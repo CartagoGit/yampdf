@@ -31,6 +31,9 @@ export interface PhpDefaultRenderProof {
 	};
 	consumer: {
 		runtime: string;
+		installedReference: string;
+		installedRootComposerSha256: string;
+		archiveFormat: 'zip';
 		defaultHtml: 'passed';
 		coldCache: true;
 		engineOverride: false;
@@ -40,6 +43,10 @@ export interface PhpDefaultRenderProof {
 		qpdf: 'passed';
 		textOracle: 'passed';
 		cleanup: 'passed';
+	};
+	engineActivation: {
+		version: string; platform: string; archiveSha256: string; binarySha256: string;
+		recordJson: string; recordSha256: string; cacheRelativePath: string; executableRelativePath: string;
 	};
 	measuredAt: string;
 }
@@ -100,11 +107,29 @@ export function validatePhpDefaultRenderProof(proof: PhpDefaultRenderProof, vers
 		throw new Error('PHP candidate consumer did not use the exact archive');
 	}
 	const measured = proof.consumer;
-	if (!measured.runtime || measured.defaultHtml !== 'passed' || measured.coldCache !== true
+	if (!measured.runtime || measured.installedReference !== proof.sourceCommit
+		|| measured.installedRootComposerSha256 !== hash(revisionFile(revision, 'composer.json', root) ?? '') || measured.archiveFormat !== 'zip' || measured.defaultHtml !== 'passed' || measured.coldCache !== true
 		|| measured.engineOverride !== false || measured.workerOverride !== false || measured.pages !== 1
 		|| !SHA.test(measured.pdfSha256) || measured.qpdf !== 'passed' || measured.textOracle !== 'passed' || measured.cleanup !== 'passed') {
 		throw new Error('Inspect, overrides or warm caches cannot qualify the default Composer render path');
 	}
+	const coreDefinition = loadRegistryAt(admitted.revision, root)?.components.core;
+	const toolchainRaw = coreDefinition && revisionFile(admitted.revision, `${coreDefinition.path}/toolchain/chrome-headless-shell.json`, root);
+	if (!toolchainRaw) throw new Error('Adopted worker release has no verified renderer toolchain');
+	const toolchain = JSON.parse(toolchainRaw);
+	const pin = toolchain.targets?.[proof.platform];
+	const activation = proof.engineActivation;
+	if (!pin || activation.version !== toolchain.version || activation.platform !== proof.platform
+		|| activation.archiveSha256 !== pin.sha256 || !SHA.test(activation.binarySha256)
+		|| !SHA.test(activation.recordSha256) || Buffer.byteLength(activation.recordJson) > 4096
+		|| hash(activation.recordJson) !== activation.recordSha256
+		|| toolchain.revoked?.includes(activation.version)) throw new Error('Actual renderer activation does not match the adopted worker pin');
+	const engineRoot = `runtime-cache/yampdf/engine/${toolchain.version}/${proof.platform}`;
+	if (activation.cacheRelativePath !== `${engineRoot}/engine.lock.json`
+		|| activation.executableRelativePath !== `${engineRoot}/${pin.archiveRoot}/${pin.executable}`) throw new Error('Renderer activation is outside the cold private cache');
+	const activationRecord = JSON.parse(activation.recordJson);
+	if (activationRecord.version !== activation.version || activationRecord.sha256 !== activation.archiveSha256
+		|| activationRecord.binarySha256 !== activation.binarySha256) throw new Error('Activation record and measured executable digest disagree');
 	return { status: 'qualified', reason: 'Exact installed candidate default HTML and admitted worker verified', proofSha256: hash(JSON.stringify(proof)),
 		workerReleaseTag: admitted.releaseTag, workerRevision: admitted.revision, coreVersion: admitted.coreVersion };
 }

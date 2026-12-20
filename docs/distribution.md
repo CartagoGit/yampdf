@@ -204,3 +204,39 @@ This change does not publish a corrected package or mutate the currently indexed
 Packagist versions. The owner can soft-delete incorrect historical Packagist
 listings after a corrected certified alias is available, preserving public Git
 history. Cold first-render provisioning has its own acceptance gates.
+
+Numeric Composer aliases now require `installed-default-render-v1` qualification.
+The offline release plan exposes `components[].composerAlias`; the durable
+release record uses `components.php.composerAlias` with `qualified` or `deferred`
+status, an explicit reason, and the exact adopted worker identity. A deferred
+PHP Git component release still gets its canonical primary tag and release
+notes, but no numeric alias. Retrying an already recorded deferred PHP version
+cannot add its alias later. Adopt the subsequently published worker manifest,
+bump PHP, and qualify that new version instead. Project-only changes do not
+bump PHP, rewrite the root PHP version, or create a new PHP alias.
+
+Run `bun tools/scripts/package/php-default-render-proof.script.ts --allow-downloads`
+in the committed candidate checkout. This creates a private exact Git ZIP and
+installs that archive with offline Composer using the one toolbox image. The
+runtime has a fresh private home/cache, no worker or renderer overrides, and
+uses only the packaged default path. Official worker/browser downloads require
+the explicit flag. The producer verifies the installed source reference,
+archive bytes, real A5 PDF and text, worker digest, activated browser executable
+and activation record against the adopted worker release's toolchain pin.
+It prints qualification JSON only after all checks pass; failures print no
+proof. Add `--record` to record successful measured evidence under
+`composerAliasQualifications.php.versions[PHP_VERSION]` in the release ledger;
+this refuses concurrent changes to the candidate HEAD or ledger. Review and
+commit that evidence before certification.
+Its source commit must remain an ancestor with identical PHP package inputs;
+recording the evidence does not require the ledger to contain its own SHA.
+
+Once the corrected certified alias exists publicly, verify a fresh exact-version
+`composer require yampdf/yampdf:PHP_VERSION` and default HTML rendering first.
+Only after that succeeds may the owner soft-delete precisely the previously
+observed wrong project-version listings. Then verify an unqualified
+`composer require yampdf/yampdf` and default HTML in another clean consumer.
+Higher wrong public versions otherwise prevent a meaningful unqualified check.
+These are distinct public observations; local candidate proof neither publishes
+nor declares Packagist availability. A clean actual npm default render remains
+required before proceeding to Python publication.

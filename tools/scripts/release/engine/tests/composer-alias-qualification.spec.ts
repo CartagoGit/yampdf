@@ -22,6 +22,7 @@ function qualificationFixture() {
 	const commit = (subject: string) => { run('add', '-A'); run('-c', 'user.name=Qualification fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', subject); return run('rev-parse', 'HEAD'); };
 	const tag = (name: string, revision: string) => run('-c', 'user.name=Qualification fixture', '-c', 'user.email=fixture@example.invalid', 'tag', '-a', name, revision, '-m', 'fixture certified release');
 	write('package.json', { version: FIXTURE_PROJECT_TAG.slice(1) });
+	write('core/toolchain/chrome-headless-shell.json', { version: 'fixture-browser', revoked: [], targets: { 'linux-x64-glibc': { sha256: 'e'.repeat(64), archiveRoot: 'fixture-browser', executable: 'browser' } } });
 	const workerRevision = commit('chore(release): fixture published worker');
 	run('tag', '-d', FIXTURE_PROJECT_TAG); tag(FIXTURE_PROJECT_TAG, workerRevision);
 	run('update-ref', 'refs/remotes/origin/main', workerRevision);
@@ -48,7 +49,8 @@ function qualificationFixture() {
 		packageFingerprint: phpAliasPackageFingerprint(source, fixture.root), workerManifestSha256: digest(readFileSync(join(fixture.root, 'bindings/php/src/worker-assets.json'), 'utf8')),
 		workerSha256: 'a'.repeat(64), workerBytes: 64, platform: 'linux-x64-glibc', measuredAt: new Date().toISOString(),
 		candidateReceipt: { schemaVersion: 1, component: 'php', commit: source, version: '0.1.1', artifacts: [{ file: 'candidate.zip', bytes: 7, sha256: 'b'.repeat(64) }], consumers: [{ platform: 'linux-x64-glibc', archives: ['b'.repeat(64)] }] },
-		consumer: { runtime: 'synthetic PHP fixture', defaultHtml: 'passed', coldCache: true, engineOverride: false, workerOverride: false, pages: 1, pdfSha256: 'c'.repeat(64), qpdf: 'passed', textOracle: 'passed', cleanup: 'passed' },
+		engineActivation: { version: 'fixture-browser', platform: 'linux-x64-glibc', archiveSha256: 'e'.repeat(64), binarySha256: 'f'.repeat(64), recordJson: JSON.stringify({ version: 'fixture-browser', sha256: 'e'.repeat(64), binarySha256: 'f'.repeat(64) }), recordSha256: digest(JSON.stringify({ version: 'fixture-browser', sha256: 'e'.repeat(64), binarySha256: 'f'.repeat(64) })), cacheRelativePath: 'runtime-cache/yampdf/engine/fixture-browser/linux-x64-glibc/engine.lock.json', executableRelativePath: 'runtime-cache/yampdf/engine/fixture-browser/linux-x64-glibc/fixture-browser/browser' },
+		consumer: { runtime: 'synthetic PHP fixture', installedReference: source, installedRootComposerSha256: digest(readFileSync(join(fixture.root, 'composer.json'), 'utf8')), archiveFormat: 'zip', defaultHtml: 'passed', coldCache: true, engineOverride: false, workerOverride: false, pages: 1, pdfSha256: 'c'.repeat(64), qpdf: 'passed', textOracle: 'passed', cleanup: 'passed' },
 	};
 	return { ...fixture, registry, php, source, proof, write, commit, tag, run };
 }
@@ -96,6 +98,9 @@ test('inspect-only, overrides, warm caches, wrong worker, archive and package id
 			(proof: PhpDefaultRenderProof) => { proof.workerSha256 = 'f'.repeat(64); },
 			(proof: PhpDefaultRenderProof) => { proof.candidateReceipt.consumers[0]!.archives = ['f'.repeat(64)]; },
 			(proof: PhpDefaultRenderProof) => { proof.packageFingerprint = 'f'.repeat(64); },
+			(proof: PhpDefaultRenderProof) => { proof.engineActivation.archiveSha256 = 'f'.repeat(64); },
+			(proof: PhpDefaultRenderProof) => { proof.engineActivation.binarySha256 = 'e'.repeat(64); },
+			(proof: PhpDefaultRenderProof) => { proof.consumer.installedReference = 'f'.repeat(40); },
 		]) {
 			const proof = structuredClone(fixture.proof); mutate(proof);
 			fixture.write('releases/state.json', ledgerWithProof(proof));
@@ -103,7 +108,7 @@ test('inspect-only, overrides, warm caches, wrong worker, archive and package id
 			expect(composerAliasQualificationAt(fixture.php, '0.1.1', revision, fixture.root).status).toBe('deferred');
 		}
 	} finally { fixture.cleanup(); }
-});
+}, 20_000);
 
 test('a recorded deferred PHP version cannot acquire a late alias on a later project release', () => {
 	const fixture = qualificationFixture();
@@ -130,6 +135,7 @@ test('after corrected PHP baseline, project-only features do not bump PHP or emi
 		const php = plan.components.find(row => row.component === 'php')!;
 		expect(plan.project.nextVersion).not.toBe(plan.project.currentVersion);
 		expect(php.nextVersion).toBe('0.1.1'); expect(php.publish).toBe(false); expect(php.bump).toBe('none');
+		expect(php.composerAlias).toBeUndefined();
 		expect(readFileSync(join(fixture.root, 'composer.json'), 'utf8')).toBe(before);
 		const tags = planTags(plan.project.nextVersion, Object.fromEntries(plan.components.map(row => [row.component, row.nextVersion])), { core: '0.2.0', php: '0.1.1', lib: '0.1.0' }, fixture.registry, { revision: target, root: fixture.root });
 		expect(tags.some(row => row.tag.startsWith('php/') || row.tag === '0.1.1')).toBe(false);
@@ -138,34 +144,35 @@ test('after corrected PHP baseline, project-only features do not bump PHP or emi
 
 
 test('a later admitted published worker bumps PHP and qualifies only its new candidate version', () => {
- const fixture = qualificationFixture();
- try {
-  for (const tag of ['v0.2.0', 'core/v0.2.0', 'php/v0.1.1']) fixture.tag(tag, fixture.source);
-  fixture.run('update-ref', 'refs/remotes/origin/main', fixture.source);
-  const ledger = { versions: { core: '0.2.0', lib: '0.1.0', php: '0.1.1' }, published: {}, components: { php: { releasedVersion: '0.1.1', composerAlias: { status: 'deferred', reason: 'Prerequisite worker release' } } }, lastRelease: { versions: { core: '0.2.0', lib: '0.1.0', php: '0.1.1' } } };
-  fixture.write('releases/state.json', ledger);
-  const worker = JSON.parse(readFileSync(join(fixture.root, 'bindings/php/src/worker-assets.json'), 'utf8'));
-  Object.assign(worker, { releaseTag: 'v0.2.0', revision: fixture.source, coreVersion: '0.2.0' });
-  for (const asset of worker.assets) Object.assign(asset, { sha256: 'd'.repeat(64), bytes: 100 });
-  fixture.write('bindings/php/src/worker-assets.json', `${JSON.stringify(worker, null, 2)}\n`);
-  fixture.write('bindings/php/src/VersionConstant.php', '<?php final class VersionConstant { public const CORE_VERSION = "0.2.0"; }');
-  const manifest = JSON.parse(readFileSync(join(fixture.root, 'bindings/php/composer.json'), 'utf8'));
-  manifest.extra['yampdf-core'] = '>=0.2.0 <0.3.0'; fixture.write('bindings/php/composer.json', manifest);
-  const changed = fixture.commit('fix(php): adopt the released default-capable worker');
-  const plan = planRelease(loadRegistryAt(changed, fixture.root)!, { versions: ledger.versions, adopted: { php: '0.1.0' }, revision: fixture.source }, fixture.source, changed, { preReleaseBumpAsMinor: true, projectMinorForFeatures: true, adoptDependencyAs: 'patch', propagateBreakingToDependents: false }, fixture.root);
-  const php = plan.components.find(row => row.component === 'php')!;
-  expect(php.publish).toBe(true); expect(php.nextVersion).toBe('0.1.2'); expect(php.adoptedCoreVersion).toBe('0.2.0');
-  expect(qualifiedComposerTagAt(fixture.php, '0.1.1', changed, fixture.root)).toBeNull();
-  manifest.version = php.nextVersion; fixture.write('bindings/php/composer.json', manifest);
-  const adapter = JSON.parse(readFileSync(join(fixture.root, 'composer.json'), 'utf8')); adapter.version = php.nextVersion; fixture.write('composer.json', adapter);
-  const candidate = fixture.commit('chore(release): prepare the independently bumped PHP');
-  const proof = structuredClone(fixture.proof);
-  Object.assign(proof, { version: php.nextVersion, sourceCommit: candidate, packageFingerprint: phpAliasPackageFingerprint(candidate, fixture.root), workerManifestSha256: digest(readFileSync(join(fixture.root, 'bindings/php/src/worker-assets.json'), 'utf8')), workerSha256: 'd'.repeat(64), workerBytes: 100 });
-  Object.assign(proof.candidateReceipt, { version: php.nextVersion, commit: candidate });
-  fixture.write('releases/state.json', { ...ledger, versions: { ...ledger.versions, php: php.nextVersion }, composerAliasQualifications: { php: { versions: { [php.nextVersion]: proof } } } });
-  const qualified = fixture.commit('chore(release): record exact installed default-render proof');
-  expect(composerAliasQualificationAt(fixture.php, php.nextVersion, qualified, fixture.root).status).toBe('qualified');
-  expect(qualifiedComposerTagAt(fixture.php, php.nextVersion, qualified, fixture.root)).toBe(php.nextVersion);
-  expect(fixture.run('tag', '--list', php.nextVersion)).toBe('');
- } finally { fixture.cleanup(); }
+	const fixture = qualificationFixture();
+	try {
+		for (const tag of ['v0.2.0', 'core/v0.2.0', 'php/v0.1.1']) fixture.tag(tag, fixture.source);
+		fixture.run('update-ref', 'refs/remotes/origin/main', fixture.source);
+		const ledger = { versions: { core: '0.2.0', lib: '0.1.0', php: '0.1.1' }, published: {}, components: { php: { releasedVersion: '0.1.1', composerAlias: { status: 'deferred', reason: 'Prerequisite worker release' } } }, lastRelease: { versions: { core: '0.2.0', lib: '0.1.0', php: '0.1.1' } } };
+		fixture.write('releases/state.json', ledger);
+		const worker = JSON.parse(readFileSync(join(fixture.root, 'bindings/php/src/worker-assets.json'), 'utf8'));
+		Object.assign(worker, { releaseTag: 'v0.2.0', revision: fixture.source, coreVersion: '0.2.0' });
+		for (const asset of worker.assets) Object.assign(asset, { sha256: 'd'.repeat(64), bytes: 100 });
+		fixture.write('bindings/php/src/worker-assets.json', `${JSON.stringify(worker, null, 2)}\n`);
+		fixture.write('bindings/php/src/VersionConstant.php', '<?php final class VersionConstant { public const CORE_VERSION = "0.2.0"; }');
+		const manifest = JSON.parse(readFileSync(join(fixture.root, 'bindings/php/composer.json'), 'utf8'));
+		manifest.extra['yampdf-core'] = '>=0.2.0 <0.3.0'; fixture.write('bindings/php/composer.json', manifest);
+		const changed = fixture.commit('fix(php): adopt the released default-capable worker');
+		const plan = planRelease(loadRegistryAt(changed, fixture.root)!, { versions: ledger.versions, adopted: { php: '0.1.0' }, revision: fixture.source }, fixture.source, changed, { preReleaseBumpAsMinor: true, projectMinorForFeatures: true, adoptDependencyAs: 'patch', propagateBreakingToDependents: false }, fixture.root);
+		const php = plan.components.find(row => row.component === 'php')!;
+		expect(php.publish).toBe(true); expect(php.nextVersion).toBe('0.1.2'); expect(php.adoptedCoreVersion).toBe('0.2.0');
+		expect(qualifiedComposerTagAt(fixture.php, '0.1.1', changed, fixture.root)).toBeNull();
+		manifest.version = php.nextVersion; fixture.write('bindings/php/composer.json', manifest);
+		const adapter = JSON.parse(readFileSync(join(fixture.root, 'composer.json'), 'utf8')); adapter.version = php.nextVersion; fixture.write('composer.json', adapter);
+		const candidate = fixture.commit('chore(release): prepare the independently bumped PHP');
+		const proof = structuredClone(fixture.proof);
+		Object.assign(proof, { version: php.nextVersion, sourceCommit: candidate, packageFingerprint: phpAliasPackageFingerprint(candidate, fixture.root), workerManifestSha256: digest(readFileSync(join(fixture.root, 'bindings/php/src/worker-assets.json'), 'utf8')), workerSha256: 'd'.repeat(64), workerBytes: 100 });
+		Object.assign(proof.candidateReceipt, { version: php.nextVersion, commit: candidate });
+		proof.consumer.installedReference = candidate; proof.consumer.installedRootComposerSha256 = digest(readFileSync(join(fixture.root, 'composer.json'), 'utf8'));
+		fixture.write('releases/state.json', { ...ledger, versions: { ...ledger.versions, php: php.nextVersion }, composerAliasQualifications: { php: { versions: { [php.nextVersion]: proof } } } });
+		const qualified = fixture.commit('chore(release): record exact installed default-render proof');
+		expect(composerAliasQualificationAt(fixture.php, php.nextVersion, qualified, fixture.root).status).toBe('qualified');
+		expect(qualifiedComposerTagAt(fixture.php, php.nextVersion, qualified, fixture.root)).toBe(php.nextVersion);
+		expect(fixture.run('tag', '--list', php.nextVersion)).toBe('');
+	} finally { fixture.cleanup(); }
 });
