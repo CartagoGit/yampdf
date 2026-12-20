@@ -3,11 +3,11 @@
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
-import { chromeTestPath, chromeToolchain, managedChromeTarget } from '../../../libs/native/chrome-toolchain.helper.ts';
+import { chromeTestPath, chromeToolchain, managedChromeTarget, nativeManagedChromePath } from '../../../libs/native/chrome-toolchain.helper.ts';
 import { resolveConsumerNode } from './consumer-runtime-smoke.script.ts';
 import { windowsProcessIdsForExecutable } from '../../../libs/native/native.helper.ts';
 import { pdfPageFixture } from '../benchmark/benchmark.service.ts';
@@ -139,6 +139,9 @@ const esmFile = join(consumer, 'consumer.mjs');
 const cjsFile = join(consumer, 'consumer.cjs');
 const pureFile = join(consumer, 'import-only.cjs');
 const sassFile = join(consumer, 'sass-consumer.cjs');
+const defaultFile = join(consumer, 'default-render.cjs');
+const policyFile = join(consumer, 'policy-render.cjs');
+const warmRenderFile = join(consumer, 'warm-render.cjs');
 const bunFile = join(bunConsumer, 'consumer.ts');
 const preload = join(consumer, 'worker-fetch-preload.cjs');
 const fetchLog = join(consumer, 'worker-fetch.log');
@@ -228,6 +231,30 @@ try {
   process.exitCode = 1;
 }
 `);
+writeFileSync(defaultFile, `
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const api = require('yampdf');
+const pdf = api.render({ html: '<main><h1>INSTALLED DEFAULT PROOF</h1></main>', size: 'A5' });
+assert.ok(Buffer.isBuffer(pdf) && pdf.length > 1000);
+const output = ${JSON.stringify(join(consumer, 'default-render.pdf'))};
+fs.writeFileSync(output, pdf);
+const geometry = api.inspect(output);
+assert.equal(geometry.pages, 1);
+console.log(JSON.stringify({ bytes: pdf.length, pages: geometry.pages, boxesMm: geometry.boxesMm, output }));
+`);
+writeFileSync(policyFile, `
+const api = require('yampdf');
+try { api.render({ html: '<main>POLICY COLD PROOF</main>', enginePolicy: process.argv[2] }); process.exitCode = 1; }
+catch (error) { console.log(JSON.stringify({ code: error?.diagnostic?.code, message: String(error?.message ?? error) })); }
+`);
+writeFileSync(warmRenderFile, `
+const fs = require('node:fs'); const api = require('yampdf');
+const pdf = api.render({ html: '<main>INSTALLED WARM PROOF</main>', size: 'A5', enginePolicy: process.argv[2] });
+const output = ${JSON.stringify(join(consumer, 'warm-render.pdf'))}; fs.writeFileSync(output, pdf);
+const geometry = api.inspect(output); if (geometry.pages !== 1) process.exit(19);
+console.log(JSON.stringify({ bytes: pdf.length, boxesMm: geometry.boxesMm }));
+`);
 writeFileSync(bunFile, `import assert from 'node:assert/strict'; import fs from 'node:fs'; import * as api from 'yampdf'; ${common}`);
 writeFileSync(preload, `
 const fs = require('node:fs');
@@ -247,9 +274,15 @@ let summary: Record<string, unknown> | null = null;
 try {
 	const install = spawnSync(npmRuntime ?? 'npm', [...(npmCli ? [npmCli] : []), 'install', '--ignore-scripts', '--offline', '--no-audit', '--no-fund', '--no-save', packed.sdk.path], { cwd: consumer, encoding: 'utf8', env: { ...process.env, npm_config_offline: 'true', npm_config_ignore_scripts: 'true' } });
 	if (install.status !== 0) throw new Error(`offline local npm install failed: ${install.stderr || install.stdout || install.error}`);
-	const coldEnv: NodeJS.ProcessEnv = { ...process.env, HOME: consumer, TMPDIR: consumer, PATH: emptyPath, YAMPDF_WORKER_CACHE: cache, npm_config_offline: 'true' };
+	const coldEnv: NodeJS.ProcessEnv = { ...process.env, HOME: consumer, USERPROFILE: consumer, XDG_CACHE_HOME: join(consumer, '.cache'), LOCALAPPDATA: join(consumer, 'Local AppData'), TMPDIR: consumer, PATH: emptyPath, YAMPDF_WORKER_CACHE: cache, npm_config_offline: 'true' };
 	delete coldEnv.YAMPDF_WORKER;
 	delete coldEnv.YAMPDF_ENGINE;
+	delete coldEnv.YAMPDF_CHROME;
+	delete coldEnv.YAMPDF_HOME;
+	delete coldEnv.CARGO_MANIFEST_DIR;
+	delete coldEnv.YAMPDF_ENGINE_URL;
+	delete coldEnv.YAMPDF_ENGINE_SHA256;
+	delete coldEnv.YAMPDF_ENGINE_POLICY;
 	const importEnv = { ...coldEnv };
 	delete importEnv.YAMPDF_OFFLINE;
 	for (const format of ['CJS', 'ESM']) {
@@ -262,6 +295,61 @@ try {
 	const provision = spawnSync(nodeExecutable, ['--require', preload, join(consumer, 'node_modules/yampdf/dist/worker-provision.js'), 'setup'], { cwd: consumer, encoding: 'utf8', env: coldEnv });
 	if (provision.status !== 0) throw new Error(`Node packaged provisioner failed: ${provision.stderr || provision.stdout || provision.error}`);
 	reports.push({ format: 'explicit provisioner with --require preload', result: { worker: provision.stdout.trim() } });
+	for (const policy of ['pinned', 'offline']) {
+		const policyEnv = { ...coldEnv, YAMPDF_OFFLINE: policy === 'offline' ? '1' : undefined };
+		const coldPolicy = spawnSync(nodeExecutable, [policyFile, policy], { cwd: consumer, encoding: 'utf8', env: policyEnv });
+		if (coldPolicy.status !== 0) throw new Error(`cold ${policy} policy probe failed: ${coldPolicy.stderr || coldPolicy.stdout}`);
+		const policyReport = JSON.parse(coldPolicy.stdout.trim()) as { code?: string };
+		if (policyReport.code !== 'ENGINE_UNAVAILABLE') throw new Error(`cold ${policy} policy did not fail closed: ${coldPolicy.stdout}`);
+	}
+	// This is the installed, omitted-policy first use. It deliberately runs from
+	// a consumer containing an unrelated core/ directory and has no engine or
+	// worker override; only the checked-in candidate worker fetch is preloaded.
+	mkdirSync(join(consumer, 'core'), { recursive: true });
+	const defaultEnv: NodeJS.ProcessEnv = { ...coldEnv, YAMPDF_WORKER_CACHE: cache };
+	delete defaultEnv.YAMPDF_OFFLINE;
+	const resolvedManagedEngine = nativeManagedChromePath(root, defaultEnv, consumer);
+	if (!resolvedManagedEngine) {
+		throw new Error(`native engine resolver did not return an isolated consumer path: ${resolvedManagedEngine ?? 'missing'}`);
+	}
+	const consumerRelativeEngine = relative(consumer, resolvedManagedEngine);
+	if (!consumerRelativeEngine || consumerRelativeEngine.startsWith(`..${sep}`) || isAbsolute(consumerRelativeEngine)) {
+		throw new Error(`native engine resolver escaped the isolated consumer: ${resolvedManagedEngine}`);
+	}
+	const engineDirectory = dirname(resolvedManagedEngine);
+	if (basename(engineDirectory) !== enginePin.archiveRoot || basename(resolvedManagedEngine) !== enginePin.executable) {
+		throw new Error(`native engine resolver returned an unexpected executable layout: ${resolvedManagedEngine}`);
+	}
+	const targetDirectory = dirname(engineDirectory);
+	if (basename(targetDirectory) !== target.id || basename(dirname(targetDirectory)) !== chromeToolchain.version) {
+		throw new Error(`native engine resolver returned an unexpected version/target layout: ${resolvedManagedEngine}`);
+	}
+	const engineRecord = join(targetDirectory, 'engine.lock.json');
+	const engineCache = dirname(dirname(targetDirectory));
+	if (existsSync(engineCache)) throw new Error('worker/PDF setup unexpectedly created an engine cache before HTML render');
+	const defaultRender = spawnSync(nodeExecutable, ['--require', preload, defaultFile], { cwd: consumer, encoding: 'utf8', env: defaultEnv, timeout: 180_000 });
+	if (defaultRender.status !== 0) throw new Error(`installed omitted-policy default render failed: ${defaultRender.stderr || defaultRender.stdout || defaultRender.error}`);
+	const defaultReport = JSON.parse(defaultRender.stdout.trim()) as { bytes: number; pages: number; boxesMm?: Array<{ w: number; h: number }>; output: string };
+	if (defaultReport.pages !== 1 || !existsSync(defaultReport.output)) throw new Error('installed default render did not produce one PDF page');
+	const defaultInspection = inspectPdf(readFileSync(defaultReport.output));
+	if (!defaultInspection.text.replace(/\s+/gu, '').includes('INSTALLEDDEFAULTPROOF')) throw new Error('installed default PDF text proof is missing');
+	if (!existsSync(engineRecord)) throw new Error(`installed default render did not leave the expected engine receipt: ${engineRecord}`);
+	const defaultActivation = JSON.parse(readFileSync(engineRecord, 'utf8')) as { version: string; sha256: string; binarySha256: string };
+	if (defaultActivation.version !== chromeToolchain.version || defaultActivation.sha256 !== enginePin.sha256 || defaultActivation.binarySha256 !== engineSha256) {
+		throw new Error('installed default engine receipt differs from the checked-in browser pin or binary');
+	}
+	const installedEngine = resolvedManagedEngine;
+	if (!existsSync(installedEngine) || createHash('sha256').update(readFileSync(installedEngine)).digest('hex') !== defaultActivation.binarySha256) throw new Error('installed engine executable digest differs from activation record');
+	if (Math.abs((defaultReport.boxesMm?.[0]?.w ?? 0) - 148) > 0.5 || Math.abs((defaultReport.boxesMm?.[0]?.h ?? 0) - 210) > 0.5) throw new Error(`installed default geometry is not A5: ${JSON.stringify(defaultReport.boxesMm)}`);
+	reports.push({ format: 'installed npm omitted-policy cold default render', result: { ...defaultReport, text: 'INSTALLED DEFAULT PROOF', engine: defaultActivation, installedEngine, unrelatedCoreDirectory: true } });
+	const activationBeforeWarm = readFileSync(engineRecord, 'utf8');
+	for (const policy of ['offline', 'pinned']) {
+		const warmPolicyEnv = { ...defaultEnv, ...(policy === 'offline' ? { YAMPDF_OFFLINE: '1' } : {}) };
+		const warmRender = spawnSync(nodeExecutable, [warmRenderFile, policy], { cwd: consumer, encoding: 'utf8', env: warmPolicyEnv });
+		if (warmRender.status !== 0) throw new Error(`warm ${policy} render failed: ${warmRender.stderr || warmRender.stdout || warmRender.error}`);
+		if (readFileSync(engineRecord, 'utf8') !== activationBeforeWarm) throw new Error(`warm ${policy} render changed the activation record`);
+		reports.push({ format: `installed ${policy} warm render`, result: JSON.parse(warmRender.stdout.trim()) });
+	}
 	const warmEnv: NodeJS.ProcessEnv = { ...coldEnv, YAMPDF_OFFLINE: '1' };
 	const warmCjs = spawnSync(nodeExecutable, [cjsFile], { cwd: consumer, encoding: 'utf8', env: warmEnv });
 	if (warmCjs.status !== 0) throw new Error(`Node CJS warm consumer failed: ${warmCjs.stderr || warmCjs.stdout || warmCjs.error}`);
@@ -286,7 +374,7 @@ try {
 	writeFileSync(join(legacyDirectory, target.binaryFilename), 'synthetic incompatible worker', { mode: 0o700 });
 	const shadowed = run(nodeExecutable, [esmFile], consumer, warmEnv);
 	reports.push({ format: 'ESM warm offline with legacy worker installed', result: JSON.parse(shadowed.trim()) });
-	mkdirSync(join(consumer, 'core'));
+	mkdirSync(join(consumer, 'core'), { recursive: true });
 	if (existsSync(join(consumer, '.git'))) throw new Error('Sass consumer unexpectedly resolves inside a Git checkout');
 	const sassHome = join(consumer, 'sass cache home');
 	const sassCssHome = join(consumer, 'CSS cache home');

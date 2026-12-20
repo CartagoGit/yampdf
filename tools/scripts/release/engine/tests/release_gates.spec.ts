@@ -13,7 +13,7 @@ import { assertCertification, assertExactPullRequestRun, assertGreenChecks, asse
 import { resolveTag, runTag } from '../tag.script.ts';
 import type { CommandResult, CommandRunner } from '../../release.script.ts';
 import { SURFACES } from '../../../ci/certification.script.ts';
-import { loadRegistry, releasesFromGit, ROOT } from '../registry.helper.ts';
+import { composerTagAt, loadRegistry, releasesFromGit, ROOT } from '../registry.helper.ts';
 import { checkChangelogs, changelogPath, renderChangelog, writeComponentChangelogs } from '../changelog_files.service.ts';
 import { extractSurface, sdkSnapshotSymbols } from '../surface.analyzer.ts';
 import { encodeCertificationAudit } from '../../../ci/certification.service.ts';
@@ -245,7 +245,7 @@ test('release certification requires the exact candidate and every recorded surf
 	}), candidate)).toThrow('exact candidate');
 });
 
-test('release certification accepts compact v2 while keeping its exact surface checks', () => {
+test('release certification accepts compact v3 while keeping its exact surface checks', () => {
 	const candidate = 'a'.repeat(40);
 	const valid = encodeCertificationAudit({
 		candidateSha: candidate,
@@ -555,7 +555,7 @@ function previewDispatchRunner(options: { readonly changed?: boolean; readonly p
 		}
 		if (command === 'git' && args[0] === 'merge-base') return success();
 		if (command === 'gh' && args[0] === 'run' && args[1] === 'download') {
-			if (args.includes('yampdf-certification-v2-1')) return { status: 1, stdout: '', stderr: 'no artifacts found for workflow run' };
+			if (args.includes('yampdf-certification-v3-1') || args.includes('yampdf-certification-v2-1')) return { status: 1, stdout: '', stderr: 'no artifacts found for workflow run' };
 			const directory = args[args.indexOf('--dir') + 1]!;
 			writeFileSync(join(directory, 'proof-receipt.json'), '{}');
 			writeFileSync(join(directory, 'project-rehearsal.json'), '{}');
@@ -670,7 +670,7 @@ test.each([
 			] }), stderr: '' };
 		}
 		if (command === 'gh' && args[0] === 'run' && args[1] === 'download') {
-			if (args.some((arg) => arg.startsWith('yampdf-certification-v2-'))) {
+			if (args.some((arg) => arg.startsWith('yampdf-certification-v3-') || arg.startsWith('yampdf-certification-v2-'))) {
 				return { status: 1, stdout: '', stderr: 'no artifacts found for workflow run' };
 			}
 			const directory = args[args.indexOf('--dir') + 1]!;
@@ -699,4 +699,47 @@ test.each([
 	expect(calls.some((call) => call.startsWith('gh pr create'))).toBe(!configured);
 	expect(calls.some((call) => call.includes('yampdf-certification-v1-1'))).toBe(true);
 	expect(calls.some((call) => call === 'git push origin develop')).toBe(false);
+});
+
+
+test('Composer alias validates root generation and blocks manifest-bearing normalized historical collisions', () => {
+ const root = mkdtempSync(join(tmpdir(), 'yampdf-composer-alias-'));
+ const php = registry.components.php!;
+ const git = (...args: string[]) => {
+  const result = Bun.spawnSync(['git', '-c', 'user.name=Composer fixture', '-c', 'user.email=fixture@example.invalid', ...args], { cwd: root });
+  if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+  return result.stdout.toString().trim();
+ };
+ try {
+  git('init', '-q');
+  writeFileSync(join(root, 'README.md'), 'historical source without Composer');
+  git('add', '.'); git('commit', '-qm', 'historical'); git('tag', 'v0.12.1');
+  mkdirSync(join(root, php.path), { recursive: true });
+  const nested = { name: 'yampdf/yampdf', version: '0.12.1', autoload: { 'psr-4': { 'YamPdf\\': 'src/' }, files: ['src/functions.php'] } };
+  const adapter = { ...nested, autoload: { 'psr-4': { 'YamPdf\\': `${php.path}/src/` }, files: [`${php.path}/src/functions.php`] } };
+  writeFileSync(join(root, php.manifest!), JSON.stringify(nested));
+  writeFileSync(join(root, 'composer.json'), JSON.stringify(adapter));
+  git('add', '.'); git('commit', '-qm', 'versioned PHP adapter');
+  const release = git('rev-parse', 'HEAD');
+  expect(composerTagAt(php, '0.12.1', release, root)).toBe('0.12.1');
+  expect(() => composerTagAt(php, '0.12.2', release, root)).toThrow('versions must agree');
+  git('tag', 'v0.12.2');
+  writeFileSync(join(root, php.manifest!), JSON.stringify({ ...nested, version: '0.12.2' }));
+  writeFileSync(join(root, 'composer.json'), JSON.stringify({ ...adapter, version: '0.12.2' }));
+  git('add', '.'); git('commit', '-qm', 'next PHP adapter');
+  const next = git('rev-parse', 'HEAD');
+  // Earlier explicit0.12.1 at tagv0.12.2 was ignored by Composer.
+  expect(composerTagAt(php, '0.12.2', next, root)).toBe('0.12.2');
+  git('tag', '-f', 'v0.12.1', next);
+  writeFileSync(join(root, 'composer.json'), JSON.stringify({ ...adapter, version: '0.12.1' }));
+  writeFileSync(join(root, php.manifest!), JSON.stringify(nested));
+  git('add', '.'); git('commit', '-qm', 'restore metadata');
+  const final = git('rev-parse', 'HEAD');
+  // A genuine unversioned package-bearing project tag reserves its number.
+  writeFileSync(join(root, 'composer.json'), JSON.stringify({ name: 'yampdf/yampdf', autoload: adapter.autoload }));
+  git('add', '.'); git('commit', '-qm', 'legacy indexed adapter'); git('tag', '-f', 'v0.12.1');
+  expect(() => composerTagAt(php, '0.12.1', final, root)).toThrow('immutable historical tag');
+  git('tag', '-d', 'v0.12.1'); git('tag', 'v0.12.1.0');
+  expect(() => composerTagAt(php, '0.12.1', final, root)).toThrow('immutable historical tag');
+ } finally { rmSync(root, { recursive: true, force: true }); }
 });
