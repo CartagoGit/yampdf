@@ -1020,3 +1020,90 @@ same manifest plus ordered PDF bytes to one file, verifies its exact source
 SHA-256, keeps a `Float64Array` offset index and records allocation, bounded
 seek bytes and materialization timings separately. This is a feasibility
 measurement and follow-up design, with no production storage policy change.
+
+The packed path was then measured again on the same 1,000-page source and on
+the actual retained 150,000-page publication. The 1,000-source packed lease
+used one 1,315,754-byte store (1,318,912 allocated data bytes), an 8,008-byte
+offset index and 18 temporary selected-source files across three windows.
+The 1,000-page packed run repeated all three exact raster comparisons and
+all semantic checks. The cold complete-canvas times were 507.3/423.1/404.9 ms
+for the original and 115.0/121.9/100.3 ms for the packed source windows on
+pages 1/500/900, with separately observed source seek plus native derivation
+of 14.58/23.72/7.97 ms, respectively. Timing varied between these independent
+runs; the result establishes repeatable small-document visual equivalence
+and substantially lower cold first-page transfer, not deterministic timing.
+
+For the 150,000-page packed run the previously retained flat and bounded
+PDFs both matched the exact common source SHA
+`dbdd5ca6fad3941cff1175ae63c1d80a4f0c42b8491ab18937d510e807fb0f87`.
+The independently verified original export SHA
+`b5ef1082ed7264a4323aa9a70a75a2871c6b66eabf89bcda196851ca191d612c`
+was checked before and after the derived-window experiment. The packed file
+actually contained 197,362,504 bytes (the full 600,004-byte manifest and
+196,762,500 ordered source bytes), occupied 197,365,760 allocated data bytes
+and used one file inode. The 150,001-entry offset index occupied 1,200,008
+bytes. Across all three windows only 18 temporary source files were needed,
+23,613 bytes read by exact source spans (73,728 allocated data bytes). A
+per-source-file lease of the same corpus would need 150,000 source-file inodes
+and an estimated 614,400,000 allocated data bytes at the observed 4,096-byte
+filesystem block size. That extrapolation excludes directory and filesystem
+metadata; the packed allocation and selected-file measurements are actual.
+
+Packed setup (corpus reconstruction, writing the immutable store, reading it
+once to verify its digest and checking the retained expectations) took 3,781.8
+ms with sampled probe RSS peaking at 126,656,512 bytes. In a product upload
+path, the store could be written while the existing staging stream hashes
+its input, avoiding a post-publication regeneration step. No such overlapping
+production setup time is claimed by this spike. The native worker and the
+managed browser were the same pinned versions as the retained bounded case.
+
+| Requested page | Source seek/materialization | Native derivation | Window complete canvas | Window response bytes / ranges |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 1.324 ms | 9.235 ms | 171.7 ms | 4,297 / 1 |
+| 75,000 | 15.264 ms | 7.635 ms | 131.9 ms | 7,153 / 1 |
+| 135,000 | 1.520 ms | 7.883 ms | 96.3 ms | 7,153 / 1 |
+
+First and deep-window canvas hashes were byte-identical to both retained
+original browser rasters. The middle-page raster was recorded and verified
+against the exact independent source-local semantic oracle, but has no
+paired original raster in the retained receipts. Its visual equivalence to
+the full-document original is therefore unestablished. Each of the 18
+projected pages passed the independent geometry, text, form/link and page
+order checks. The sampled peak combined probe and browser-tree RSS was
+499,458,048 bytes, with the same synchronous-native-subprocess sampling caveat
+as the small run. All three separate retained export checks, lease identity
+and expiry/cancel refusals passed. All generated packed inputs and selected
+window artifacts were removed after the run.
+
+The prior 150,000-page bounded full reader had taken 40,528.9 ms and 155,349,069
+response bytes from headers to its first complete canvas; the paired flat
+reader had taken 28,096.4 ms and 154,485,925 response bytes. The packed-window
+first-page reconstruction and render observations above come from a different
+run and exclude one-time lease creation. They show a plausible way to avoid
+global reader traversal for a qualified subset, with material transfer reduction
+and exact first-page raster identity, but are not an end-to-end production
+claim. The already-open bounded full reader's deep jump took 87.8 ms and zero
+additional response bytes, so this cold derived-window path does not establish
+a warm-navigation speedup. Once the full reader is open, it may be the faster
+navigation path.
+
+Reproduce the exact retained source-only spike with the verified worker, browser
+and existing offline toolbox, substituting the recorded retained directories:
+
+```bash
+bun tools/scripts/benchmark/page-window-probe.script.ts \
+  --publication=<retained-balanced-directory> \
+  --baseline=<retained-flat-directory> \
+  --output=<new-evidence-directory> --packed
+```
+
+Add `--large` for the retained 150,000-page case. Receipts for the physical
+1,000-source lease, packed 1,000-source repeat and packed 150,000-source case
+are kept at `.cache/yampdf/checkpoints/release-0.36.0/s-81fc25cf/{1000-first,1000-packed,150000-packed}/`.
+The exact candidate must be reviewed before product follow-up work. An optional
+native source-page-span receipt, bounded packed input lifetime, conservative
+source-local eligibility and safe immutable range/view identity are required
+before any production exposure. Multi-page source spans, arbitrary forms,
+search/edit semantics and links outside a provably mapped source remain
+explicit qualifications for subsequent work, with full original export and
+fallback always retained.
