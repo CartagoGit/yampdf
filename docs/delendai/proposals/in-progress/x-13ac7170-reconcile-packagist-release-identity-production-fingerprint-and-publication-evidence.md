@@ -2,7 +2,7 @@
 id: x-13ac7170
 title: "Reconcile Packagist release identity, production fingerprint and publication evidence"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
