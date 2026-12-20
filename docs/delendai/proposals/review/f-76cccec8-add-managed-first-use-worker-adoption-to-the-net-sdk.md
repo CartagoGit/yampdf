@@ -2,7 +2,7 @@
 id: f-76cccec8
 title: "Add managed first-use worker adoption to the .NET SDK"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: core
 date: 2026-12-20
@@ -31,13 +31,17 @@ The NuGet publication draft identifies the missing prerequisite: the current .NE
 - global_gate: none
 
 ### S1 — Implement shared-manifest managed worker resolution in the existing .NET package
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/bindings/dotnet/src/YamPdfClient.cs`, `product/yampdf/bindings/dotnet/src/YamPdf.csproj`, `product/yampdf/bindings/dotnet/src/README.md`, `new:product/yampdf/bindings/dotnet/src/WorkerProvisionService.cs`, `new:product/yampdf/bindings/dotnet/src/WorkerCacheSecurityService.cs`, `new:product/yampdf/bindings/dotnet/src/worker-assets.json`, `new:product/yampdf/bindings/dotnet/tests/WorkerProvisionServiceTests.cs`, `new:tools/scripts/package/dotnet-default-proof.script.ts`, `new:tools/scripts/package/dotnet-default-proof.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Reuse the shared admitted worker manifest and ownership semantics from Rust user_cache_service; require absolute cache paths, reject links/reparse objects, verify trusted ancestors and current-user-owned managed files, protect Windows DACLs, and fail closed. Every valid operation may provision the worker, PDF-only operations never provision the browser. Preserve explicit worker precedence, offline no-write failure, digest verification, exclusive lock with bounded wait and atomic activation. Keep exact private installed proof and require public proof separately.
 - acceptance:
   - "Run `bun test tools/scripts/package/dotnet-default-proof.spec.ts --bail`, `bun run typecheck`, and `bun run validate`; cover exact manifest, foreign/writable ancestor and managed file denial, explicit precedence, concurrent activation, corruption, offline miss, and browser-free PDF operations."
   - "Run actual nupkg cold and disconnected warm installed consumer proof with `bun tools/scripts/package/dotnet-default-proof.script.ts`; validate exact source/package/manifest/worker/PDF evidence, inspect/merge/save and cleanup without publishing."
+- ledger: {"activeMs":1470894,"agent":"gpt-6.2-sol","at":"2026-12-20T22:59:18.894Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-76cccec8-S1-G2/add-managed-first-use-worker-adoption-to-the-net","wallMs":6432894}
+- shipped-in: `94c1aef75546`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
