@@ -1,18 +1,21 @@
-# Dormant: repository/candidate reads and offline rehearsal only. No registry auth/write job.
-# Future trusted-publisher environment: publish-pypi; owner authorization requires separate reviewed source.
-name: pypi publisher rehearsal
+name: PyPI trusted publication
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Exact certified python component tag
+        description: Exact certified Python component tag
         required: true
         type: string
       promotion:
-        description: Merged develop-to-main promotion PR
+        description: Original merged develop-to-main promotion PR
         required: true
         type: string
+      mode:
+        description: Rehearse or publish the independently certified package
+        type: choice
+        options: [rehearse, publish]
+        default: rehearse
 
 permissions:
   contents: read
@@ -20,11 +23,95 @@ permissions:
   checks: read
   pull-requests: read
 
+concurrency:
+  group: yampdf-pypi-publication
+  cancel-in-progress: false
+
 jobs:
-  rehearse:
+  candidate:
     if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main'
-    uses: ./.github/workflows/registry-publication-common.yml
+    uses: ./.github/workflows/registry-candidate.yml
     with:
       component: python
       tag: ${{ inputs.tag }}
       promotion: ${{ inputs.promotion }}
+      release_orchestrated: true
+  qualify:
+    needs: candidate
+    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      authorized: ${{ steps.authority.outputs.authorized }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - id: authority
+        run: |
+          echo "authorized=$(jq -r '.publishers.python.registryWriteAuthorized == true' releases/distribution.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.candidate.outputs.artifact_name }}
+          path: ${{ runner.temp }}/python-candidate
+      - run: bun run toolbox build
+      - name: Prove exact private candidate in fresh consumer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHON_TAG: ${{ inputs.tag }}
+          PYTHON_PROMOTION: ${{ inputs.promotion }}
+        run: |
+          (cd "$RUNNER_TEMP/python-candidate" && sha256sum --strict --check SHA256SUMS)
+          mkdir -p .cache/yampdf/checkpoints
+          bun tools/scripts/package/python-default-proof.script.ts --candidate="$RUNNER_TEMP/python-candidate" --tag="$PYTHON_TAG" --promotion="$PYTHON_PROMOTION" --output="$PWD/.cache/yampdf/checkpoints/python-candidate-proof.json" --live
+      - uses: actions/upload-artifact@v7
+        with:
+          name: python-candidate-proof-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .cache/yampdf/checkpoints/python-candidate-proof.json
+          if-no-files-found: error
+  publish:
+    needs: [candidate, qualify]
+    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main' && inputs.mode == 'publish' && needs.qualify.outputs.authorized == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: publish-pypi
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      pull-requests: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.candidate.outputs.artifact_name }}
+          path: ${{ runner.temp }}/python-candidate
+      - uses: actions/download-artifact@v8
+        with:
+          name: python-candidate-proof-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/python-proof
+      - run: env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN bun run toolbox build
+      - name: Publish only independently certified exact archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHON_TAG: ${{ inputs.tag }}
+          PYTHON_PROMOTION: ${{ inputs.promotion }}
+        run: |
+          mkdir -p .cache/yampdf/checkpoints
+          bun tools/scripts/package/pypi-publication.script.ts --candidate="$RUNNER_TEMP/python-candidate" --proof="$RUNNER_TEMP/python-proof/python-candidate-proof.json" --tag="$PYTHON_TAG" --promotion="$PYTHON_PROMOTION" --workflow-commit="$GITHUB_SHA" --output="$PWD/.cache/yampdf/checkpoints/python-publication.json" --apply
+      - uses: actions/upload-artifact@v7
+        with:
+          name: python-publication-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .cache/yampdf/checkpoints/python-publication.json
+          if-no-files-found: error
