@@ -31,6 +31,20 @@ PDF and 128 MiB of decoded input in total. Use `merge` for existing file paths.
 `YamPdfException` exposes the stable `errorCode` and `operation`. Malformed or
 encrypted PDFs return `PDF_INVALID` with the zero-based input index.
 
+## Runtime compatibility
+
+The SDK declares PHP `>=7.4` with no artificial upper bound. Its source avoids
+PHP 8-only syntax and calls while retaining argv-array `proc_open`, worker
+validation, and SHA-256 activation checks. The compatibility target is PHP 7.4
+through current PHP 8.x (including PHP 8.6 where the host or CI provides it).
+
+PHP 7.4, 8.0, and 8.1 are upstream end-of-life releases; this declaration is a
+syntax and SDK-contract floor, not a promise of upstream security updates or
+platform certification. Windows support additionally depends on the PHP build's
+`proc_open` and process-group behavior. PHP 7.3 and older are not declared
+supported because the SDK has not established an equivalent compatibility shim
+and runtime proof for them.
+
 To inspect catalog metadata, page labels, bookmarks, form names and attachment
 names, pass the named argument `includeCatalog: true` to `YamPdf\inspect()`.
 If the selected worker predates the catalog feature, YamPdf returns
