@@ -2,7 +2,7 @@
 id: x-96e12eb0
 title: "Build byte-identical Python candidate archives from the exact certified source and worker manifest"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
