@@ -1,13 +1,15 @@
 import { expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { tmpdir } from 'node:os';
+import { createRepositoryFixture } from '../../../cache/repository-cache.service.ts';
 import { ROOT } from '../git.helper.ts';
-import { MAX_METADATA_BYTES, observePackagist, PACKAGIST_ENDPOINT, packagistExpectation, reconcilePackagist, type PackagistExpectation } from '../reconcile-packagist.script.ts';
+import { MAX_METADATA_BYTES, observePackagist, observePackagistRelease, PACKAGIST_ENDPOINT, packagistExpectation, reconcilePackagist, type PackagistExpectation } from '../reconcile-packagist.script.ts';
 
 function releaseFixture() {
-	const root = mkdtempSync(join(tmpdir(), 'yampdf-packagist-observation-'));
+	const scratch = createRepositoryFixture(ROOT);
+	const root = join(scratch, 'repo');
+	mkdirSync(root);
 	const put = (path: string, content: unknown) => {
 		mkdirSync(dirname(join(root, path)), { recursive: true });
 		writeFileSync(join(root, path), typeof content === 'string' ? content : JSON.stringify(content));
@@ -46,7 +48,7 @@ function releaseFixture() {
 	const contextCommit = commit('fixture later project carrying the same PHP');
 	tag('v0.38.0');
 	git('update-ref', 'refs/remotes/origin/main', contextCommit);
-	return { root, git, put, commit, tag, phpCommit, contextCommit, cleanup: () => rmSync(root, { recursive: true, force: true }) };
+	return { root, git, put, commit, tag, phpCommit, contextCommit, cleanup: () => rmSync(scratch, { recursive: true, force: true }) };
 }
 function packageDocument(expected: PackagistExpectation) {
 	const entry = { name: 'yampdf/yampdf', version: '0.12.1', version_normalized: '0.12.1.0', source: { type: 'git', url: 'https://github.com/CartagoGit/yampdf.git', reference: expected.phpCommit }, dist: { type: 'zip', url: `https://api.github.com/repos/CartagoGit/yampdf/zipball/${expected.phpCommit}`, reference: expected.phpCommit } };
@@ -67,11 +69,12 @@ test('exact annotated PHP alias has its own source commit and compatible worker 
 		const productBefore = readFileSync(join(fixture.root, 'composer.json'));
 		const bytes = body(packageDocument(expected));
 		const observedAt = new Date().toISOString();
-		const receipt = reconcilePackagist(bytes, 200, headers(), expected, observedAt);
+		const responseHeaders = headers();
+		const receipt = reconcilePackagist(bytes, 200, responseHeaders, expected, observedAt);
 		expect(receipt.status).toBe('verified');
 		expect(receipt.publication?.composerTag).toBe('0.12.1');
 		expect(receipt.bodySha256).toBe(createHash('sha256').update(bytes).digest('hex'));
-		expect(reconcilePackagist(bytes, 200, headers(), expected, observedAt)).toEqual(receipt);
+		expect(reconcilePackagist(bytes, 200, responseHeaders, expected, observedAt)).toEqual(receipt);
 		const observed = await observePackagist(expected, async (url, options) => {
 			expect(url).toBe(PACKAGIST_ENDPOINT);
 			expect(options).toMatchObject({ method: 'GET', redirect: 'error', credentials: 'omit' });
@@ -137,4 +140,25 @@ test('missing/lightweight alias, unrelated project tag and changed PHP worker so
 		fixture.git('update-ref', 'refs/remotes/origin/main', changed);
 		expect(() => packagistExpectation('v0.39.0', fixture.root)).toThrow();
 	} finally { fixture.cleanup(); }
+});
+
+
+test('deferred or missing local alias evidence is reported alongside public reservations without publication', async () => {
+ const fixture = releaseFixture();
+ try {
+  const expected = packagistExpectation('v0.38.0', fixture.root);
+  const bytes = body(packageDocument(expected));
+  fixture.git('tag', '-d', '0.12.1');
+  const registry = JSON.parse(readFileSync(join(fixture.root, 'releases/components.json'), 'utf8'));
+  registry.components.php.composerAliasQualification = 'installed-default-render-v1';
+  fixture.put('releases/components.json', registry); fixture.put('package.json', { version: '0.39.0' });
+  const commit = fixture.commit('fixture default-render qualification defers numeric alias');
+  fixture.tag('v0.39.0'); fixture.git('update-ref', 'refs/remotes/origin/main', commit);
+  const read = async () => new Response(bytes, { status: 200, headers: headers() });
+  const deferred = await observePackagistRelease('v0.39.0', fixture.root, read);
+  expect(deferred.releaseEvidence?.status).toBe('deferred');
+  expect(deferred.versions).toHaveLength(1); expect(deferred.publication).toBeNull();
+  const missing = await observePackagistRelease('v999.0.0', fixture.root, read);
+  expect(missing.releaseEvidence?.status).toBe('missing-proof'); expect(missing.publication).toBeNull();
+ } finally { fixture.cleanup(); }
 });

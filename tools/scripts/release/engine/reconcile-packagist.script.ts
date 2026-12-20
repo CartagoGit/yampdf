@@ -40,6 +40,8 @@ export function normalizedPhpVersion(version: string): string {
 	// Restricted project vocabulary; the official normalized field is checked too.
 	return `${match[1]}.0${match[2] ? `-${match[2]}${match[3]}` : ''}`;
 }
+export class DeferredComposerAliasError extends Error {}
+
 export interface PackagistExpectation {
 	projectTag: string;
 	projectCommit: string;
@@ -66,6 +68,10 @@ export function packagistExpectation(projectTag: string, root = ROOT): Packagist
 	normalizedPhpVersion(phpVersion);
 	const phpTag = `php/v${phpVersion}`;
 	const phpCommit = annotated(phpTag, root);
+	if (!git(['tag', '--list', phpVersion], root).trim()
+		&& (definition as typeof definition & { composerAliasQualification?: string }).composerAliasQualification === 'installed-default-render-v1') {
+		throw new DeferredComposerAliasError('Numeric PHP alias is deferred pending installed default-render qualification');
+	}
 	if (annotated(phpVersion, root) !== phpCommit) throw new Error('Composer alias and PHP tag must name the same commit');
 	git(['merge-base', '--is-ancestor', phpCommit, projectCommit], root);
 	const baseline = loadRegistryAt(phpCommit, root)?.components.php;
@@ -112,6 +118,7 @@ export interface PackagistObservation {
 	versions: ObservedVersion[];
 	publication: PackagistExpectation | null;
 	diagnostic?: string;
+	releaseEvidence?: { projectTag: string; status: 'admitted' | 'deferred' | 'missing-proof'; reason?: string };
 }
 function canonicalRepository(value: unknown): boolean {
 	return typeof value === 'string' && /^(?:https:\/\/github\.com\/|git@github\.com:)(?:CartagoGit\/yampdf)(?:\.git)?\/?$/i.test(value);
@@ -200,19 +207,33 @@ export async function observePackagist(expected: PackagistExpectation | null, re
 	} finally { clearTimeout(timer); }
 }
 
+export async function observePackagistRelease(projectTag: string, root = ROOT, read: RegistryRead = fetch): Promise<PackagistObservation> {
+	let expected: PackagistExpectation | null = null;
+	let evidence: NonNullable<PackagistObservation['releaseEvidence']>;
+	try {
+		expected = packagistExpectation(projectTag, root);
+		evidence = { projectTag, status: 'admitted' };
+	} catch (error) {
+		evidence = { projectTag, status: error instanceof DeferredComposerAliasError ? 'deferred' : 'missing-proof', reason: String(error).slice(0, 512) };
+	}
+	const observation = await observePackagist(expected, read);
+	return { ...observation, releaseEvidence: evidence };
+}
+
+
 if (import.meta.main) {
 	try {
 		const flags = new Map(process.argv.slice(2).map(argument => {
 			const [key, ...value] = argument.split('=');
 			return [key!, value.join('=')];
 		}));
-		if (!flags.has('--live') || [...flags.keys()].some(key => !['--live', '--tag', '--inventory', '--output'].includes(key))) throw new Error('Use --live with --tag=vVERSION or --inventory; all operations are read-only');
-		let expected: PackagistExpectation | null = null;
-		if (!flags.has('--inventory')) expected = packagistExpectation(flags.get('--tag') ?? '');
-		const observation = await observePackagist(expected);
+		if (!flags.has('--live') || flags.get('--live') !== '' || flags.has('--inventory') === flags.has('--tag') || [...flags.keys()].some(key => !['--live', '--tag', '--inventory', '--output'].includes(key))) throw new Error('Use --live with --tag=vVERSION or --inventory; all operations are read-only');
+		const observation = flags.has('--inventory')
+			? await observePackagist(null)
+			: await observePackagistRelease(flags.get('--tag') ?? '');
 		const text = `${JSON.stringify(observation, null, 2)}\n`;
 		if (flags.has('--output')) writeFileSync(resolve(flags.get('--output')!), text, { flag: 'wx', mode: 0o600 });
 		console.log(text);
-		if (['conflict', 'malformed', 'stale', 'unavailable'].includes(observation.status)) process.exitCode = 1;
+		if (observation.releaseEvidence?.status === 'missing-proof' || ['conflict', 'malformed', 'stale', 'unavailable'].includes(observation.status)) process.exitCode = 1;
 	} catch (error) { console.error(String(error)); process.exitCode = 1; }
 }
