@@ -2,7 +2,7 @@
 id: c-d70eadb7
 title: "Record the verified npm 0.16.1 publication and durable public consumer evidence"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
