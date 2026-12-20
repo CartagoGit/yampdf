@@ -134,8 +134,9 @@ test("localized example records expose the verified install or source channel", 
         expect(recipe).toContain(`<code>${channel.command}</code>`);
       }
       if (channel.kind === "source") expect(recipe).toContain(locale === "en" ? "Released source code" : "Código fuente de la release");
-      expect(recipe).not.toContain("pip install");
-      expect(recipe).not.toContain("composer require");
+      for (const command of ["npm install", "pip install", "composer require"]) {
+        if (channel.kind !== "published" || !channel.command.includes(command)) expect(recipe).not.toContain(command);
+      }
       expect(recipe).not.toContain("Chromium");
     }
     const renderRecord = html.match(/<template[^>]*data-operation="render" data-language="ts"[^>]*>(.*?)<\/template>/s)?.[1];
@@ -228,6 +229,7 @@ test("maps verified result fragments, source and local handoff to the same selec
     result: { kind: "json", sdkVersion: "1.2.3", runtime: "PHP 8.2.36", report: '{"pages":1}' },
   };
   const html = render(h(PlaygroundPage, { locale: "es", base: "/yampdf/", routePath: "es/playground", examples: [merge, inspect] }));
+  for (const command of ["npm install", "pip install", "composer require"]) expect(html).not.toContain(command);
   expect(html).toContain("Resultado del ejemplo");
   expect(html).toContain('<a href="https://example.com/yampdf.zip">Archivo de release verificado 1.2.3</a>');
   expect(html).toContain(`SHA-256 ${"a".repeat(64)}`);
@@ -240,4 +242,23 @@ test("maps verified result fragments, source and local handoff to the same selec
   expect(html).toContain("data-playground-record-source");
   expect(html).toContain("data-example=\"inspect-pages\"");
   expect(html).toContain("operation=merge&amp;language=ts&amp;example=merge-documents&amp;theme=brand&amp;locale=es");
+});
+
+
+test("published SDK recipes retain exact commands in both locales without leaking another registry", () => {
+  for (const locale of ["en", "es"] as const) for (const language of ["ts", "php", "python"] as const) {
+    const command = { ts: "npm install yampdf@1.2.3", php: "composer require yampdf/yampdf:1.2.3", python: "python -m pip install yampdf==1.2.3" }[language];
+    const url = { ts: "https://www.npmjs.com/package/yampdf/v/1.2.3", php: "https://packagist.org/packages/yampdf/yampdf", python: "https://pypi.org/project/yampdf/1.2.3/" }[language];
+    const example: PlaygroundExample = {
+      operation: "merge", operationTitle: "Merge PDFs", language, languageTitle: { ts: "TypeScript", php: "PHP", python: "Python" }[language],
+      example: "merge-documents", entrypoint: "yampdf", source: "merge(['first.pdf', 'second.pdf']);",
+      setup: { installation: { kind: "published", version: "1.2.3", url, command }, prerequisites: [], needsWorker: false, needsBrowser: false },
+      previewQuery: `?operation=merge&language=${language}&example=merge-documents&theme=brand`, executionTargets: [],
+    };
+    const html = render(h(PlaygroundPage, { locale, base: "/yampdf/", routePath: locale === "es" ? "es/playground" : "playground", examples: [example] }));
+    expect(html).toContain('data-sdk-setup="published"');
+    expect(html).toContain(`<code>${command}</code>`);
+    expect(html).toContain(`<a href="${url}">${locale === "en" ? "Published package" : "Paquete publicado"} 1.2.3</a>`);
+    for (const other of ["npm install", "pip install", "composer require"]) if (!command.includes(other)) expect(html).not.toContain(other);
+  }
 });

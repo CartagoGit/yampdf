@@ -156,7 +156,7 @@ test('only an exact PHP release deferral can explain an absent alias; qualificat
 			fixture.tag('v0.39.0'); fixture.git('update-ref', 'refs/remotes/origin/main', commit);
 			const document = packageDocument({ phpCommit: fixture.phpCommit });
 			const entry = { ...document.package.versions['0.12.1'], version: 'v0.36.0', version_normalized: '0.36.0.0' };
-			const bytes = body({ package: { ...document.package, versions: { 'v0.36.0': entry } } });
+			const bytes = body({ packages: { 'yampdf/yampdf': [entry] } });
 			const read = async () => new Response(bytes, { status: 200, headers: headers() });
 			const observation = await observePackagistRelease('v0.39.0', fixture.root, read);
 			expect(observation.releaseEvidence?.status).toBe(decision === 'deferred' ? 'deferred' : 'missing-proof');
@@ -165,4 +165,24 @@ test('only an exact PHP release deferral can explain an absent alias; qualificat
 			expect(missing.releaseEvidence?.status).toBe('missing-proof'); expect(missing.publication).toBeNull();
 		} finally { fixture.cleanup(); }
 	}
+});
+
+
+test('current Composer p2 verifies carried exact alias without requesting cached full inventory', async () => {
+	const fixture = releaseFixture();
+	try {
+		const expected = packagistExpectation('v0.38.0', fixture.root);
+		const entry = packageDocument(expected).package.versions['0.12.1'];
+		const read = async (url: string) => {
+			expect(url).toBe('https://repo.packagist.org/p2/yampdf/yampdf.json');
+			return new Response(JSON.stringify({ packages: { 'yampdf/yampdf': [entry] } }), { headers: headers() });
+		};
+		expect(await observePackagistRelease('v0.38.0', fixture.root, read)).toMatchObject({ status: 'verified', kind: 'composer-p2-read-only-observation', publication: expected });
+		const absent = async () => new Response(JSON.stringify({ packages: { 'yampdf/yampdf': [] } }), { headers: headers() });
+		expect((await observePackagistRelease('v0.38.0', fixture.root, absent)).status).toBe('alias-not-indexed');
+		const stale = async () => new Response(JSON.stringify({ packages: { 'yampdf/yampdf': [entry] } }), { headers: { date: new Date().toUTCString(), age: '301' } });
+		expect((await observePackagistRelease('v0.38.0', fixture.root, stale)).status).toBe('stale');
+		entry.source.reference = fixture.contextCommit;
+		expect((await observePackagistRelease('v0.38.0', fixture.root, read)).status).toBe('conflict');
+	} finally { fixture.cleanup(); }
 });

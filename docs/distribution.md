@@ -39,7 +39,7 @@ Rust source consumers can check the compiler required by the locked dependencies
 ## Choose a release identity
 
 1. Run `bun run release:plan --baseline=origin/main --target=HEAD --prerelease=alpha --json` to preview a first alpha. Each component uses its own planned version.
-2. Use the validated [Git release procedure](versioning.md) for promotion, tagging and recording. Confirm the component tag resolves to the certified `main` promotion. Go also requires the nested module tag described below.
+2. Use the validated [Git release procedure](versioning.md) for promotion, tagging and recording. Confirm the component tag resolves to the certified `main` promotion. Go also requires the nested module tag described below. After tagging, reconcile that exact `main` release into an isolated DelendAI unit and run `record.script.ts --revision=<certified-main-sha> --tag=<project-tag>` before delivery to `develop`. Git recording preserves independently verified registry receipts, history and immutable reservations; a Git tag alone never establishes a registry publication.
 3. Review the exact archive SHA-256, license and clean-consumer receipt for each target platform. A ZIP regenerated from equivalent files can differ due to packaging timestamps. Preserve the verified archives for approval and upload.
 
 ## Plan downloadable component assets
@@ -74,9 +74,27 @@ Open the successful run and download its registry candidate from **Artifacts** b
 
 GitHub Actions currently publishes the npm SDK through its protected environment. The other targets below describe registry setup and the steps for a separately authorized publisher. To manage an existing environment, open **GitHub repository → Settings → Environments**, then select its name. For a future authorized workflow that needs a secret, use **Environment secrets → Add environment secret**. Restrict its deployment refs under **Deployment branches and tags**. Shared setup information can include usernames, package IDs, namespace verification status, and workflow and environment names. Enter credential values directly in the authorized environment or supply local credentials from `{{shellEnvs}}`. [GitHub environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
 
+### Read the exact publisher configuration
+
+The [distribution catalog](../releases/distribution.json) defines the prospective workflow filename, environment and credential names. Use the same read-only command for any component, without installing additional publishing tools:
+
+```sh
+bun run release:publisher-plan --component=python
+```
+
+The result identifies the package, exact recorded release, workflow filename, environment, whether the workflow exists, and whether registry writes are authorized. Only npm currently has registry write authorization. A planned workflow name is an onboarding configuration value. `workflowPresent` reports presence in the current checkout; configure the provider only after the named workflow is present on the released `main` branch. To verify a prepared candidate against its exact merged promotion, pass its component tag, promotion number and artifact directory:
+
+```sh
+bun run release:publisher-plan --component=python --tag=python/vVERSION --promotion=PR_NUMBER --candidate=/path/to/verified-candidate
+```
+
+This command performs read-only provenance and artifact verification. It never authenticates to or uploads to a package registry.
+
 ## Configure the authorized npm publisher
 
 The registry-candidate workflow stages expiring GitHub Actions artifacts and has no registry write credentials. The owner has authorized one direct npm publication path: the guarded Git release flow dispatches `publish-npm.yml` on `main` for an exact new TypeScript component tag. That workflow verifies the promotion and package receipt, then publishes only `yampdf` with GitHub Actions OIDC through the `publish-npm` environment. No npm token or other OIDC token secret is stored in GitHub, and future certified releases require no per-release approval.
+
+Use `bun run release npm-status <project-version>` to inspect the exact release's dispatches, including queued runs with zero jobs, inconsistent workflow snapshots, and the live registry version. The command marks publication verified only when its registry integrity matches the recorded receipt for the exact release. A repeated `release finish` reports an existing dispatch. If all exact runs have consistently reached a terminal failure and the version is still absent from npm, `bun run release npm-retry <project-version>` dispatches the same certified main release. An active or inconsistent run remains pending until GitHub provides a conclusive state.
 
 The worker-artifacts workflow automatically attaches the eight verified worker files, `worker-assets.json`, `worker-builds.json`, worker notices and `SHA256SUMS` to the exact project GitHub Release. It verifies the certified promotion, manifest and checksums before writing release assets. The release script only dispatches the workflow; it does not run npm or another registry command.
 
@@ -114,7 +132,7 @@ YAMPDF_RELEASE_WORKER_DIR=/absolute/path/to/worker-assets \
 
 ### PyPI
 
-1. For the first upload, open **Your account → Publishing** on PyPI. Enter the project name from the [Python manifest](../product/yampdf/bindings/python/pyproject.toml). For an existing project, open **Your projects → Manage → Publishing**. Select **GitHub Actions**, enter owner `CartagoGit` and repository `yampdf`, then use the exact filename and environment of the approved PyPI publisher when available. Choose **Add**. TestPyPI has a separate account and publisher configuration. OIDC supplies the publishing credential. [Existing project publisher](https://docs.pypi.org/trusted-publishers/adding-a-publisher/) · [Pending trusted publishers](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)
+1. For the first upload, open **Your account → Publishing** on PyPI. Enter the project name from the [Python manifest](../product/yampdf/bindings/python/pyproject.toml). For an existing project, open **Your projects → Manage → Publishing**. Select **GitHub Actions**, enter owner `CartagoGit` and repository `yampdf`, workflow filename `publish-pypi.yml` and environment `publish-pypi` once the planned publisher exists. Choose **Add**. TestPyPI has a separate account and publisher configuration. OIDC supplies the publishing credential. [Existing project publisher](https://docs.pypi.org/trusted-publishers/adding-a-publisher/) · [Pending trusted publishers](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)
 2. Review the exact wheel and sdist with `python3 -m twine check --strict WHEEL SDIST`. The registry identity uses the projected PEP 440 version, such as `0.11.0a1`.
 3. With authorization, give the verified archives to the PyPA publishing action configured for the destination and trusted workflow. Then install the exact version in an empty virtual environment and run the real worker smoke. [PyPI publishing](https://docs.pypi.org/publishing/publishing-to-pypi/) · [Pending trusted publishers](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)
 
@@ -122,13 +140,21 @@ YAMPDF_RELEASE_WORKER_DIR=/absolute/path/to/worker-assets \
 
 YamPdf uses one Composer package, `yampdf/yampdf`, for plain PHP, Symfony and Laravel. The [root Composer manifest](../composer.json) exposes the PHP SDK in this repository. Corrected releases derive the root package version from the PHP component and expose a plain numeric Composer alias, independent of the project tag. The [PHP component manifest](../product/yampdf/bindings/php/composer.json) supplies the SDK metadata for release candidates.
 
-Use `lastRelease.tag` and `components.php.releasedVersion` in the [release ledger](../releases/state.json) to find the project tag and current PHP SDK version. Confirm that the release includes the tested root Composer package and its pinned worker manifest, then verify the existing Packagist registration; submitting a second package is unnecessary.
+Use `lastRelease.tag`, `components.php.releasedVersion` and the certified `components.php.composerTag` in the [release ledger](../releases/state.json) to find the project tag, PHP SDK version and Composer alias. The publisher plan leaves the registry version unset until the independent alias is certified. Confirm that the release includes the tested root Composer package and its pinned worker manifest, then verify the existing Packagist registration; submitting a second package is unnecessary.
 
 1. Sign in to Packagist with GitHub and open the existing `yampdf/yampdf` package.
 2. Confirm its source repository is `https://github.com/CartagoGit/yampdf`; keep the same repository and package.
 3. Open `yampdf/yampdf`, verify that the exact bare numeric PHP alias is indexed at the same certified commit as its php/v component tag, and check that GitHub synchronization is active. [Packagist submission and GitHub synchronization](https://packagist.org/about#github-hook)
 
-Automatic indexing is authorized for the exact certified PHP alias once the compatible worker has passed ordinary default rendering proof. Verify the public release reference and run the real Composer consumer before correcting the erroneous historical package listings. Keep the existing repository registration. After Packagist indexes the verified numeric PHP alias, install it in a PHP, Symfony or Laravel project.
+Automatic indexing is authorized for the exact certified PHP alias once the compatible worker has passed ordinary default rendering proof. The active GitHub push webhook updates the existing Packagist registration.
+
+For the one-time correction of historical project-version listings, use a fresh consumer directory:
+
+1. Read the exact verified PHP alias (`VERSION`) from `components.php.composerTag` in the release ledger. Run `composer require "yampdf/yampdf:VERSION"`, replacing `VERSION` with that alias. Confirm the installed version and source reference with `composer show yampdf/yampdf`, then generate real HTML with `require 'vendor/autoload.php';` and `YamPdf\render(['html' => '<h1>Hello</h1>'])` using the ordinary installed defaults.
+2. Open the [existing Packagist package](https://packagist.org/packages/yampdf/yampdf) as its maintainer. In the versions list, select the remove (×) control beside each erroneous historical general project version identified by the read-only Packagist observation, then confirm the version soft-deletion. Preserve the verified PHP alias and the package registration. [Packagist version immutability](https://packagist.org/about/version-immutability)
+3. In a separate fresh project, run `composer require yampdf/yampdf` and `composer show yampdf/yampdf`. Verify the selected independent PHP version and repeat the real default HTML render. The public registry observation must show only eligible PHP versions for ordinary version selection. Future general project tags with a different PHP manifest version are ignored, and new PHP aliases are generated by the certified release engine.
+
+After the correction, install normally in PHP, Symfony or Laravel:
 
 ```sh
 composer require yampdf/yampdf
@@ -153,7 +179,7 @@ See the [project publication policy](delendai/PROJECT-POLICY.md) for the authori
 ### crates.io
 
 1. Sign in to crates.io with GitHub and confirm the crate name in the [Rust manifest](../product/yampdf/core/Cargo.toml). For an approved first release, open **Account Settings → API Tokens → New Token**, grant the new-crate publication scope needed for bootstrap, and authenticate Cargo for that release. Build and verify the locked crate in a clean staging directory before approval.
-2. For later versions, open the crate page and choose **Settings → Trusted Publishing**. Enter GitHub owner `CartagoGit`, repository `yampdf`, the approved workflow filename and its environment if applicable. The publishing job requests `id-token: write` and exchanges its identity with `rust-lang/crates-io-auth-action@v1`. Revoke the bootstrap token once it is no longer needed.
+2. For later versions, open the crate page and choose **Settings → Trusted Publishing**. Enter GitHub owner `CartagoGit`, repository `yampdf`, workflow filename `publish-crates.yml` and environment `publish-crates` once the planned publisher exists. The publishing job requests `id-token: write` and exchanges its identity with `rust-lang/crates-io-auth-action@v1`. Revoke the bootstrap token once it is no longer needed.
 3. Verify that Cargo resolves the exact public version in a fresh consumer and compiles the worker. [Cargo publishing](https://doc.rust-lang.org/cargo/reference/publishing.html) · [crates.io trusted publishing](https://blog.rust-lang.org/2025/07/11/crates-io-development-update-2025-07/)
 
 ### Go modules
@@ -164,14 +190,14 @@ See the [project publication policy](delendai/PROJECT-POLICY.md) for the authori
 
 ### NuGet
 
-1. On NuGet.org, open your account menu and select **Trusted Publishing → Add new policy**. Enter GitHub owner `CartagoGit`, repository `yampdf`, the approved workflow filename, and its environment if applicable. Grant the new-package scope for an approved initial publication and limit the package pattern to `YamPdf`.
+1. On NuGet.org, open your account menu and select **Trusted Publishing → Add new policy**. Enter GitHub owner `CartagoGit`, repository `yampdf`, workflow filename `publish-nuget.yml` and environment `publish-nuget` once the planned publisher exists. In the GitHub environment, open **Environment variables → Add environment variable**, then enter `NUGET_USER` and your NuGet account username. Grant the new-package scope for an approved initial publication and limit the package pattern to `YamPdf`.
 2. Verify the `.nupkg` against its receipt. The approved workflow requests `id-token: write`, passes the NuGet profile username to `NuGet/login@v1`, and uses the returned short-lived API key to push the package.
 3. Restore the exact public version in a new project and verify native worker resolution. [NuGet trusted publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing)
 
 ### Maven Central
 
 1. Sign in to the Central Portal and open **Namespaces → Add Namespace**. Enter the group ID from the [Java coordinates](../product/yampdf/bindings/java/pom.xml) and complete the ownership challenge shown by the portal. [Namespace ownership](https://central.sonatype.org/faq/verify-ownership/)
-2. Open **Account → Generate User Token**, choose a display name and expiration, and save the username and password securely when the portal presents them. Prepare the approved OpenPGP signing identity. The offline rehearsal signs the JAR, POM, sources and Javadoc with a disposable local OpenPGP key. It checks the Maven coordinate paths, MD5 and SHA-1 sidecars, and all four signatures against the included rehearsal public key. Prepare the owner-approved signatures for the actual upload.
+2. Open **Account → Generate User Token**, choose a display name and expiration, and save the username and password securely when the portal presents them. Prepare the approved OpenPGP signing identity. The offline rehearsal signs the JAR, POM, sources and Javadoc with a disposable local OpenPGP key. It checks the Maven coordinate paths, MD5 and SHA-1 sidecars, and all four signatures against the included rehearsal public key. Prepare the owner-approved signatures for the actual upload. The planned `publish-maven.yml` workflow uses environment `publish-maven`. Once it exists and is authorized, configure environment secret names `MAVEN_CENTRAL_USERNAME`, `MAVEN_CENTRAL_PASSWORD`, `MAVEN_GPG_PRIVATE_KEY` and `MAVEN_GPG_PASSPHRASE` with your approved credentials and signing identity.
 3. In Central Portal, open **Namespaces → Publish Component**, select the release ZIP, and review the validated deployment before publishing it after approval. Resolve the exact coordinates from a separate Maven project and run the worker smoke. [Central requirements](https://central.sonatype.org/publish/requirements/) · [Central Portal token](https://central.sonatype.org/publish/generate-portal-token/) · [Central Portal upload](https://central.sonatype.org/publish/publish-portal-upload/)
 
 ## Add a distribution target
@@ -202,10 +228,12 @@ repointed. Prior public stable versions remain immutable even after maintainer
 soft-deletion. Public collision/deletion observations must remain separate from
 local Composer fixtures and must be reconciled before public correction.
 
-This change does not publish a corrected package or mutate the currently indexed
-Packagist versions. The owner can soft-delete incorrect historical Packagist
-listings after a corrected certified alias is available, preserving public Git
-history. Cold first-render provisioning has its own acceptance gates.
+The initial public correction is complete. The independently certified PHP alias,
+public package identity and ordinary default-consumer evidence are recorded in
+`publicationReceipts.php` in the release ledger. Historical incorrect listings
+were soft-deleted after exact-version installation and rendering succeeded;
+their immutable version reservations and Git tags remain. Subsequent PHP releases
+follow the same qualification and public verification process.
 
 Numeric Composer aliases now require `installed-default-render-v1` qualification.
 The offline release plan exposes `components[].composerAlias`; the durable
@@ -258,8 +286,8 @@ incomplete receipts do not qualify. The current runner measures inert import,
 cold default A5 HTML, qpdf/text oracles, disconnected warm reuse, official worker
 and activated browser digests, process cleanup and removed scratch. Its receipt
 files must be bounded, owner-held, regular and recent. No package is installed
-by the cleanup helper. Land the held x13 observer correction and S3 ledger before
-using this helper; missing dependencies fail closed. PHP public exact-version
+by the cleanup helper. The observation and reservation ledger must be present before using this
+helper; missing dependencies fail closed. PHP public exact-version
 installation must already have passed. An unrelated pending npm publication
 does not block correction of the PHP listings. Optional `--npm-proof=FILE`
 validates an additional npm public-default receipt when supplied; it is not a
@@ -293,3 +321,45 @@ See the [official authentication and version deletion API](https://packagist.org
 After authorized cleanup, verify unqualified Composer installation and default
 HTML again in a separate clean public consumer. The helper does not claim that
 final default verification, delete Git tags, or delete the package.
+
+
+Current PHP publication observation uses anonymous Composer p2 metadata from
+`https://repo.packagist.org/p2/yampdf/yampdf.json`, including Composer's minified
+field inheritance. The full Packagist package API remains historical inventory;
+its cached listings cannot override current Composer source/dist identity or
+remove immutable reservations. P2 receipts retain their own endpoint and body
+digest rather than being labelled as full-API evidence.
+
+After Git release recording, run
+`bun tools/scripts/release/engine/record-packagist.script.ts --live --tag=<project-tag> --consumer-proof=<public-default-receipt> --record`
+in an owned DelendAI unit. The optional consumer receipt must prove an actual
+ordinary unqualified public Composer install and cold/default plus offline/warm
+render against the exact tagged worker and browser pin. This records local
+evidence only; it sends no registry writes or credentials. Existing exact-version
+PHP cleanup proofs remain separate and continue to require an exact constraint.
+
+
+Use the tracked ordinary-public consumer producer for new evidence:
+
+```text
+bun tools/scripts/package/public-consumer-proof.script.ts npm <version> <certified-component-commit> --output=<absolute-new-checkpoint.json>
+bun tools/scripts/package/public-consumer-proof.script.ts php <version> <certified-component-commit> --exact --output=<absolute-new-checkpoint.json> --live
+```
+
+The measured runner currently supports Linux x64 glibc through the toolbox.
+The first command only plans. Add `--live` to permit an ordinary public install
+and cold worker/browser activation inside the existing toolbox. npm always
+installs the default public package. PHP `--exact` verifies a corrected alias
+before retiring historical wrong versions; omit it afterward to verify the
+ordinary unqualified Composer default. Every run requires a new output file
+below this checkout's `.cache/yampdf/checkpoints/`; existing evidence is never
+overwritten. No host credentials, dependency caches or runtime overrides enter
+the private consumer. Warm rendering uses a separate container with no network.
+
+New successful receipts use `public-installed-default-render-v1`, identify the
+producer source digest and timestamps, and require qpdf, physical A5 geometry,
+text, exact worker/browser digests and complete cleanup. The canonical receipt
+validator and Packagist recorder accept this protocol and preserve its identity.
+Existing unversioned checkpoint receipts remain supported as
+`public-consumer-checkpoint-v1`; their files and historical producer stay frozen.
+A failed receipt cannot authorize publication or version retirement.

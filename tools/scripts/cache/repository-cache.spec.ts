@@ -178,3 +178,16 @@ linuxTest('split and joined target-dir arguments resolve relative to the compile
   rmSync(root, { recursive: true, force: true });
  }
 });
+
+linuxTest('registry candidate ownership is commit-scoped and does not adopt existing generated files', () => fixture(root => {
+ const commit = 'a'.repeat(40);
+ const candidate = markRepositoryCache(root, 'registry-candidates', commit, true);
+ expect(candidate).toBe(join(cacheRoot(root, 'registry-candidates'), commit));
+ expect(cacheLockPath(root, 'registry-candidates', commit)).toContain(`registry-candidates-${commit}.lock`);
+ markRepositoryCache(root, 'registry-candidates', commit, false);
+ expect(JSON.parse(readFileSync(join(candidate, CACHE_OWNER_FILE), 'utf8')).active).toBe(false);
+ expect(() => markRepositoryCache(root, 'registry-candidates', '../outside', false)).toThrow('Invalid owned cache identity');
+ const unknown = 'b'.repeat(40);
+ mkdirSync(join(cacheRoot(root, 'registry-candidates'), unknown));
+ expect(() => markRepositoryCache(root, 'registry-candidates', unknown, false)).toThrow('unmarked');
+}));

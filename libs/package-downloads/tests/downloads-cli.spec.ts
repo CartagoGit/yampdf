@@ -32,7 +32,7 @@ function installationInputs(receipt: Record<string, unknown> | null = npmPublica
 			},
 			lastRelease: { tag: 'v0.33.0', revision: releaseCommit },
 			publicationReceipts: receipt ? { ts: receipt } : {},
-		} as DistributionInputs['state'],
+		} as unknown as DistributionInputs['state'],
 		compatibility: { components: { ts: { version: tsVersion }, python: { version: '0.12.3' }, php: { version: '0.11.2' } } },
 		manifests: {
 			[components.components.ts.manifest]: { name: 'yampdf', repository: 'https://github.com/CartagoGit/yampdf' },
@@ -447,4 +447,13 @@ test('bare PHP publication pointers, wrong project versions and forged or mismat
 	const inputs = phpInstallationInputs();
 	const changed = { ...inputs, compatibility: { components: { ...inputs.compatibility!.components, php: { version: '0.11.3', coreVersion: '0.11.2' } } } };
 	expect(installDistribution('php', changed).installation).toEqual({ kind: 'local', version: '0.11.3' });
+});
+
+
+test('current Composer p2 receipt projects PHP independently and cannot masquerade as full API provenance', () => {
+	const receipt = { ...phpPublication, kind: 'verified-composer-p2-publication', endpoint: 'https://repo.packagist.org/p2/yampdf/yampdf.json' };
+	expect(installDistribution('php', phpInstallationInputs(receipt)).verifiedPublishedVersion).toBe('0.11.2');
+	for (const wrong of [{ ...receipt, endpoint: phpPublication.endpoint }, { ...phpPublication, endpoint: receipt.endpoint }]) {
+		expect(installDistribution('php', phpInstallationInputs(wrong)).verifiedPublishedVersion).toBeNull();
+	}
 });

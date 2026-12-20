@@ -82,11 +82,14 @@ final class WorkerProvisionService
     {
         $os ??= PHP_OS_FAMILY;
         $architecture ??= php_uname('m');
-        $arch = match (strtolower($architecture)) {
-            'x86_64', 'amd64', 'x64' => 'x64',
-            'aarch64', 'arm64' => 'arm64',
-            default => null,
-        };
+        $architecture = strtolower($architecture);
+        if (in_array($architecture, ['x86_64', 'amd64', 'x64'], true)) {
+            $arch = 'x64';
+        } elseif (in_array($architecture, ['aarch64', 'arm64'], true)) {
+            $arch = 'arm64';
+        } else {
+            $arch = null;
+        }
         if ($arch === null) return null;
         if ($os === 'Darwin') return 'macos-' . $arch;
         if ($os === 'Windows') return $arch === 'x64' || $arch === 'arm64' ? 'windows-' . $arch : null;
@@ -142,7 +145,12 @@ final class WorkerProvisionService
 
     private static function filenameForTarget(string $target): string
     {
-        return 'yampdf-worker-' . $target . (str_starts_with($target, 'windows-') ? '.exe' : '');
+        return 'yampdf-worker-' . $target . (self::startsWith($target, 'windows-') ? '.exe' : '');
+    }
+
+    private static function startsWith(string $value, string $prefix): bool
+    {
+        return $prefix === '' || substr($value, 0, strlen($prefix)) === $prefix;
     }
 
     private static function detectLinuxLibc(string $architecture): ?string
@@ -219,7 +227,7 @@ final class WorkerProvisionService
         return true;
     }
 
-    private static function remainingSeconds(int|float $deadline): float
+    private static function remainingSeconds($deadline): float
     {
         $remaining = ($deadline - hrtime(true)) / 1_000_000_000;
         if ($remaining <= 0) throw new \RuntimeException('The worker download exceeded its deadline.');
@@ -233,7 +241,7 @@ final class WorkerProvisionService
             if (preg_match('/^([A-Za-z]:\\)(.*)$/', $normalized, $match) === 1) {
                 $current = $match[1];
                 $parts = explode(DIRECTORY_SEPARATOR, $match[2]);
-            } elseif (str_starts_with($normalized, DIRECTORY_SEPARATOR . DIRECTORY_SEPARATOR)) {
+            } elseif (self::startsWith($normalized, DIRECTORY_SEPARATOR . DIRECTORY_SEPARATOR)) {
                 $parts = explode(DIRECTORY_SEPARATOR, ltrim($normalized, DIRECTORY_SEPARATOR));
                 if (count($parts) < 2) throw new \RuntimeException('The worker cache UNC path is incomplete.');
                 $current = DIRECTORY_SEPARATOR . DIRECTORY_SEPARATOR . array_shift($parts) . DIRECTORY_SEPARATOR . array_shift($parts);
@@ -241,7 +249,7 @@ final class WorkerProvisionService
                 throw new \RuntimeException('The worker cache path must be absolute.');
             }
         } else {
-            if (!str_starts_with($normalized, DIRECTORY_SEPARATOR)) throw new \RuntimeException('The worker cache path must be absolute.');
+            if (!self::startsWith($normalized, DIRECTORY_SEPARATOR)) throw new \RuntimeException('The worker cache path must be absolute.');
             $current = DIRECTORY_SEPARATOR;
             $parts = explode(DIRECTORY_SEPARATOR, ltrim($normalized, DIRECTORY_SEPARATOR));
         }
@@ -264,7 +272,7 @@ final class WorkerProvisionService
     }
 
     /** @param array<string,mixed> $manifest @param array<string,mixed> $asset */
-    private static function download(array $manifest, array $asset, string $destination, int|float $deadline): void
+    private static function download(array $manifest, array $asset, string $destination, $deadline): void
     {
         if (!in_array('https', stream_get_wrappers(), true)) throw new \RuntimeException('HTTPS streams are unavailable in this PHP runtime; install PHP with HTTPS support or set YAMPDF_WORKER.');
         $url = 'https://github.com/CartagoGit/yampdf/releases/download/' . rawurlencode($manifest['releaseTag']) . '/' . rawurlencode($asset['filename']);
@@ -335,7 +343,7 @@ final class WorkerProvisionService
         $initialPath = '/CartagoGit/yampdf/releases/download/';
         $currentParts = parse_url($current);
         if (!is_array($currentParts) || !isset($currentParts['host'], $currentParts['path'])) throw new \RuntimeException('The worker asset URL is invalid.');
-        $githubPath = $host === self::RELEASE_HOST && str_starts_with($next['path'] ?? '', $initialPath)
+        $githubPath = $host === self::RELEASE_HOST && self::startsWith($next['path'] ?? '', $initialPath)
             && ($next['path'] ?? '') === $currentParts['path'];
         if (!$githubPath && !in_array($host, self::ASSET_HOSTS, true)) {
             throw new \RuntimeException('The worker asset redirect host is not approved.');
@@ -348,7 +356,7 @@ final class WorkerProvisionService
     }
 
     /** @param resource $stream @param array<string,mixed> $asset */
-    private static function writeResponse($stream, array $asset, string $destination, int|float $deadline): void
+    private static function writeResponse($stream, array $asset, string $destination, $deadline): void
     {
         $temporary = $destination . '.tmp-' . bin2hex(random_bytes(12));
         $output = @fopen($temporary, 'xb');

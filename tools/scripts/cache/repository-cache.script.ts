@@ -1,12 +1,17 @@
 #!/usr/bin/env bun
 import { dirname, join, resolve } from 'node:path';
 import { cacheLockPath, inventoryRepositoryCaches, markRepositoryCache, pruneLockedRepositoryEntry, pruneRepositoryCaches, type CacheKind } from './repository-cache.service.ts';
+import { compactLockedReleaseCandidate, compactReleaseCandidates } from './release-candidate-cache.service.ts';
 import { rustTargetIdentity } from '../ci/rust-all-targets.script.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 const script = import.meta.path;
 const [action, ...args] = process.argv.slice(2);
 try {
- if (action === '--locked-prune') {
+ if (action === '--locked-compact-candidate') {
+  const [root, commit, ledger, current] = args;
+  if (!root || !commit || !ledger || !current || args.length !== 4) throw new Error('Invalid candidate compaction invocation');
+  console.log(await compactLockedReleaseCandidate(root, commit, ledger, current));
+ } else if (action === '--locked-prune') {
   const [root, kind, key, current, now] = args;
   if (!root || !['all-targets', 'generated-test-tmp'].includes(kind ?? '') || !key || !Number.isSafeInteger(Number(now))) throw new Error('Invalid internal prune invocation');
   console.log(pruneLockedRepositoryEntry(root, kind as CacheKind, key, current || undefined, Number(now)) ? 'removed' : 'preserved');
@@ -28,6 +33,10 @@ try {
   if (git.exitCode !== 0) throw new Error('Cannot identify the shared repository');
   const root = dirname(git.stdout.toString().trim());
   const current = rustTargetIdentity(root, productPaths(root).core) ?? undefined;
+  if (action === '--prune') {
+   const revision = Bun.spawnSync(['git', 'rev-parse', 'HEAD'], { cwd: checkout });
+   if (revision.exitCode === 0) compactReleaseCandidates(checkout, revision.stdout.toString().trim());
+  }
   console.log(JSON.stringify({ root, current, policy: { targets: 'current and one most recent owned target; other inactive targets are eligible immediately', fixtures: 'owned inactive fixtures after 24h' }, entries: action === '--prune' ? pruneRepositoryCaches(root, script, current) : inventoryRepositoryCaches(root, current) }, null, 2));
  }
 } catch (error) { console.error(String(error)); process.exitCode = 1; }

@@ -67,11 +67,16 @@ function parseManifestText(path: string, text: string): unknown {
 	return null;
 }
 
-export function loadPackageManifests(root: string, registry = components): Readonly<Record<string, unknown>> {
+function packageManifestPath(id: string, releaseManifest: string | null, catalog: typeof distribution): string | null {
+	const publisher = catalog.publishers?.[id as keyof typeof catalog.publishers];
+	return releaseManifest ?? (publisher && 'packageManifest' in publisher ? publisher.packageManifest : null);
+}
+
+export function loadPackageManifests(root: string, registry = components, catalog = distribution): Readonly<Record<string, unknown>> {
 	const manifests: Record<string, unknown> = {};
-	for (const definition of Object.values(registry.components)) {
-		if (!definition.manifest) continue;
-		const path = definition.manifest;
+	for (const [id, definition] of Object.entries(registry.components)) {
+		const path = packageManifestPath(id, definition.manifest, catalog);
+		if (!path) continue;
 		manifests[path] = parseManifestText(path, readFileSync(join(root, path), 'utf8'));
 	}
 	return manifests;
@@ -109,7 +114,8 @@ function packagistPublicationIdentity(receipt: Record<string, unknown> | undefin
 	const match = version && /^(\d+\.\d+\.\d+)(?:-(alpha|beta)\.(\d+))?$/.exec(version);
 	const normalized = match ? `${match[1]}.0${match[2] ? `-${match[2]}${match[3]}` : ''}` : null;
 	if (!receipt || !version || !normalized || version !== releasedVersion || packageName !== 'yampdf/yampdf'
-		|| receipt.schemaVersion !== 1 || receipt.kind !== 'verified-packagist-publication' || receipt.registry !== 'packagist'
+		|| receipt.schemaVersion !== 1 || !((receipt.kind === 'verified-packagist-publication' && receipt.endpoint === 'https://packagist.org/packages/yampdf/yampdf.json')
+			|| (receipt.kind === 'verified-composer-p2-publication' && receipt.endpoint === 'https://repo.packagist.org/p2/yampdf/yampdf.json')) || receipt.registry !== 'packagist'
 		|| receipt.package !== packageName || receipt.version !== version || receipt.versionNormalized !== normalized
 		|| receipt.composerTag !== version || receipt.componentTag !== `php/v${version}`
 		|| receipt.commit !== commit || !commit || !COMMIT.test(commit)
@@ -119,7 +125,6 @@ function packagistPublicationIdentity(receipt: Record<string, unknown> | undefin
 		|| receipt.coreVersion !== coreVersion || !coreVersion
 		|| typeof receipt.workerReleaseTag !== 'string' || !PROJECT_TAG.test(receipt.workerReleaseTag)
 		|| typeof receipt.workerRevision !== 'string' || !COMMIT.test(receipt.workerRevision)
-		|| receipt.endpoint !== 'https://packagist.org/packages/yampdf/yampdf.json'
 		|| typeof receipt.bodySha256 !== 'string' || !SHA256.test(receipt.bodySha256)
 		|| typeof receipt.observedAt !== 'string' || !Number.isFinite(Date.parse(receipt.observedAt))) return null;
 	return { version, tag: receipt.componentProjectTag, commit };
@@ -186,7 +191,7 @@ function installationForRelease(
 }
 
 export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = readDistributionInputs(root)): readonly PackageDistribution[] {
-	const manifests = inputs.manifests ?? loadPackageManifests(root, inputs.components);
+	const manifests = inputs.manifests ?? loadPackageManifests(root, inputs.components, inputs.distribution);
 	const releasedComponents: Partial<Record<ComponentId, (typeof state.components)[keyof typeof state.components]>> = inputs.state.components;
 	const releaseTag = projectReleaseIdentity(inputs.state);
 	return Object.entries(inputs.components.components).map(([id, definition]) => {
@@ -195,7 +200,7 @@ export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = rea
 		const configuredRegistry = packageRegistry(definition.registry);
 		const plannedRegistry = packageRegistry((candidate as { plannedRegistry?: string } | undefined)?.plannedRegistry);
 		const registry = configuredRegistry ?? plannedRegistry;
-		const manifest = manifests[definition.manifest ?? ''];
+		const manifest = manifests[packageManifestPath(id, definition.manifest, inputs.distribution) ?? ''];
 		const packageName = manifestName(manifest);
 		const componentState = releasedComponents[componentId];
 		const publishedVersion = componentState?.publishedVersion ?? inputs.state.published[componentId as keyof typeof inputs.state.published] ?? null;
@@ -204,7 +209,7 @@ export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = rea
 		const compatibility = inputs.compatibility?.components[id];
 		const matchedPackagist = registry === 'packagist' && componentId === 'php'
 			? packagistPublicationIdentity(receipt, packageName, publishedVersion, componentState?.releasedVersion ?? null, componentState?.releasedCommit, compatibility?.coreVersion ?? null) : null;
-		const published = Boolean(candidate && registry && packageName && publishedVersion
+		const published = Boolean(candidate && definition.publishable && configuredRegistry && registry && packageName && publishedVersion
 			&& (registry === 'npm' ? matchedNpmReceipt : registry === 'packagist' ? matchedPackagist : publishedVersion));
 		if (componentId === 'ts' && repositoryFromManifest(manifest) !== CANONICAL_RELEASE_REPOSITORY) {
 			throw new Error(`TypeScript package repository must be ${CANONICAL_RELEASE_REPOSITORY}`);
