@@ -127,3 +127,15 @@ test('large local selection retains File references, ordered duplicates and unkn
 	expectCode(() => large.addFiles([one]), 'INVALID_INPUT'); // framing is included in the 192 MiB cap
 	expect(large.read().entries).toHaveLength(2);
 });
+
+
+test('bounded Blob assembly preserves framing and ordered bytes, and yields for cancellation', async () => {
+	const files = Array.from({ length: 5000 }, (_, index) => file(`${index}.pdf`, [index % 256]));
+	const { assembleFileMergeBlob, fileMergeManifest } = await import('../src/domain/file-merge-upload.model.ts');
+	const expected = new Blob([fileMergeManifest(files), ...files]);
+	const body = await assembleFileMergeBlob(files, new AbortController().signal);
+	expect(await body.arrayBuffer()).toEqual(await expected.arrayBuffer());
+	const controller = new AbortController();
+	setTimeout(() => controller.abort(), 0);
+	await expect(assembleFileMergeBlob(files, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+});
