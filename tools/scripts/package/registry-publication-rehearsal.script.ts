@@ -1,0 +1,236 @@
+/** Credential-free provider rehearsal. No registry authentication or upload implementation lives here. */
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseArgs } from 'node:util';
+import { createRepositoryFixture } from '../cache/repository-cache.service.ts';
+import { planRegistryPublication } from './registry-publication-plan.script.ts';
+import { verifyRegistryReceipt } from './registry-candidate.script.ts';
+import { runPhpProofToolbox } from './php-default-render-proof.script.ts';
+import { formatManifestVersion, parseVersion } from '../release/engine/version.helper.ts';
+import { ROOT } from '../release/engine/git.helper.ts';
+import distribution from '../../../releases/distribution.json';
+
+const components = ['python', 'core', 'dotnet', 'java'] as const;
+export type RehearsalComponent = typeof components[number];
+export const REHEARSAL_USAGE = 'Use --component=python|core|dotnet|java [--candidate=DIR --tag=EXACT_COMPONENT_TAG --promotion=MERGED_PR --rehearse]; default is a read-only onboarding plan';
+interface Candidate { directory: string; tag: string; promotion: number }
+type Plan = Awaited<ReturnType<typeof planRegistryPublication>>;
+export interface RehearsalDependencies {
+	plan: typeof planRegistryPublication;
+	toolbox: (scratch: string, command: readonly string[]) => Buffer;
+	fixture: typeof createRepositoryFixture;
+	remove: (path: string) => void;
+}
+
+/** No inherited environment or host credential/cache mounts enter the provider checker. */
+export function runRegistryRehearsalToolbox(scratch: string, command: readonly string[]): Buffer {
+	return runPhpProofToolbox(scratch, [...command], false);
+}
+
+const defaults: RehearsalDependencies = {
+	plan: planRegistryPublication, toolbox: runRegistryRehearsalToolbox, fixture: createRepositoryFixture,
+	remove: path => rmSync(path, { recursive: true, force: true }),
+};
+
+// Necessity: inspect the actual provider archive formats with Python's stdlib in the existing toolbox.
+// This process has no network and no credential provider; it never invokes a registry upload command.
+export const providerInspector = String.raw`
+import email.parser, json, pathlib, sys, tarfile, xml.etree.ElementTree as ET, zipfile
+component, name, version, *filenames = sys.argv[1:]
+root = pathlib.Path('/proof/candidate')
+paths = [root / filename for filename in filenames]
+assert paths and all(path.is_file() for path in paths)
+if component == 'python':
+    wheel = next(path for path in paths if path.name.endswith('.whl'))
+    source = next(path for path in paths if path.name.endswith('.tar.gz'))
+    with zipfile.ZipFile(wheel) as archive:
+        members = [member for member in archive.namelist() if member.endswith('.dist-info/METADATA')]
+        assert len(members) == 1
+        wheel_metadata = email.parser.BytesParser().parsebytes(archive.read(members[0]))
+    with tarfile.open(source, 'r:gz') as archive:
+        members = [member for member in archive.getmembers() if member.name.endswith('/PKG-INFO') and member.name.count('/') == 1]
+        assert len(members) == 1
+        source_metadata = email.parser.BytesParser().parsebytes(archive.extractfile(members[0]).read())
+    assert all(metadata['Name'].lower().replace('_','-') == name.lower().replace('_','-') and metadata['Version'] == version for metadata in [wheel_metadata, source_metadata])
+elif component == 'core':
+    import tomllib
+    assert len(paths) == 1 and paths[0].name.endswith('.crate')
+    with tarfile.open(paths[0], 'r:gz') as archive:
+        members = [member for member in archive.getmembers() if member.name.endswith('/Cargo.toml') and member.name.count('/') == 1]
+        assert len(members) == 1
+        metadata = tomllib.loads(archive.extractfile(members[0]).read().decode())['package']
+        assert metadata['name'] == name and metadata['version'] == version
+elif component == 'dotnet':
+    assert len(paths) == 1 and paths[0].name.endswith('.nupkg')
+    with zipfile.ZipFile(paths[0]) as archive:
+        members = [member for member in archive.namelist() if member.endswith('.nuspec')]
+        assert len(members) == 1
+        metadata = ET.fromstring(archive.read(members[0]))
+        values = {element.tag.rsplit('}',1)[-1]: element.text for element in metadata.iter()}
+        assert values['id'] == name and values['version'] == version
+elif component == 'java':
+    group, artifact = name.split(':')
+    pom = next(path for path in paths if path.name == artifact + '-' + version + '.pom')
+    metadata = ET.fromstring(pom.read_bytes())
+    values = {element.tag.rsplit('}',1)[-1]: element.text for element in list(metadata)}
+    assert values['groupId'] == group and values['artifactId'] == artifact and values['version'] == version
+    for path in paths:
+        if path.name.endswith('.jar'):
+            with zipfile.ZipFile(path) as archive: assert archive.testzip() is None
+    bundle = next(path for path in paths if path.name.endswith('-central-rehearsal.zip'))
+    with zipfile.ZipFile(bundle) as archive:
+        assert archive.testzip() is None
+        assert all(any(member.endswith('/' + path.name + '.asc') for member in archive.namelist()) for path in paths if path.suffix in ['.jar', '.pom'])
+else: raise RuntimeError('Unsupported provider')
+print(json.dumps({'component':component,'package':name,'version':version,'format':'verified','network':'none','registryWrites':0}))
+`;
+
+export const rehearsalWorkflowComponents = {
+	'publish-pypi.yml': 'python', 'publish-crates.yml': 'core',
+	'publish-nuget.yml': 'dotnet', 'publish-maven.yml': 'java',
+} as const;
+export const rehearsalWorkflowNames = [...Object.keys(rehearsalWorkflowComponents), 'registry-publication-common.yml'];
+
+interface WorkflowStep {
+	uses?: string;
+	run?: string;
+	with?: Record<string, unknown>;
+	if?: string;
+	'continue-on-error'?: boolean;
+}
+interface WorkflowJob {
+	if?: string;
+	uses?: string;
+	needs?: string[];
+	with?: Record<string, unknown>;
+	permissions?: Record<string, string>;
+	secrets?: unknown;
+	environment?: unknown;
+	steps?: WorkflowStep[];
+}
+interface RehearsalWorkflow {
+	on?: Record<string, unknown>;
+	permissions?: Record<string, string>;
+	jobs?: Record<string, WorkflowJob>;
+}
+
+/** Shared by the CI audit and mutation tests: these workflows cannot acquire registry write authority. */
+export function auditRegistryRehearsalWorkflows(sources: Record<string, string>): string[] {
+	const failures: string[] = [];
+	for (const name of rehearsalWorkflowNames) {
+		try {
+			const source = sources[name];
+			if (!source) throw new Error('missing workflow');
+			const workflow = Bun.YAML.parse(source) as RehearsalWorkflow;
+			const common = name === 'registry-publication-common.yml';
+			if (Object.keys(workflow.on ?? {}).join(',') !== (common ? 'workflow_call' : 'workflow_dispatch')) throw new Error('unexpected trigger');
+			const permissions = workflow.permissions;
+			if (!permissions || Object.values(permissions).some(grant => grant !== 'read')) throw new Error('write permission');
+			if (/\bsecrets\s*:|\bid-token\s*:|\benvironment\s*:|\bsecrets\./u.test(source.replace(/^\s*#.*$/gmu, ''))) throw new Error('registry authority');
+			const jobs = workflow.jobs;
+			if (!jobs || Object.keys(jobs).sort().join(',') !== (common ? 'candidate,rehearse' : 'rehearse')) throw new Error('unexpected job');
+			for (const job of Object.values(jobs) as WorkflowJob[]) {
+				if (!job.if?.includes("github.repository == 'CartagoGit/yampdf'") || !job.if?.includes("github.ref == 'refs/heads/main'")) throw new Error('missing main repository guard');
+				if (job.permissions && Object.values(job.permissions).some(grant => grant !== 'read')) throw new Error('job write permission');
+				if (job.secrets || job.environment) throw new Error('job registry authority');
+			}
+			if (!common) {
+				const component = rehearsalWorkflowComponents[name as keyof typeof rehearsalWorkflowComponents];
+				const publisher = distribution.publishers[component];
+				if (publisher.workflow !== name || publisher.registryWriteAuthorized !== false) throw new Error('publisher catalog differs');
+				if (jobs.rehearse!.uses !== './.github/workflows/registry-publication-common.yml'
+					|| jobs.rehearse!.with?.component !== component || jobs.rehearse!.with?.tag !== '${{ inputs.tag }}'
+					|| jobs.rehearse!.with?.promotion !== '${{ inputs.promotion }}') throw new Error('candidate identity wiring');
+			} else {
+				if (jobs.candidate!.uses !== './.github/workflows/registry-candidate.yml' || jobs.candidate!.with?.release_orchestrated !== true
+					|| jobs.candidate!.with?.component !== '${{ inputs.component }}' || jobs.candidate!.with?.tag !== '${{ inputs.tag }}'
+					|| jobs.candidate!.with?.promotion !== '${{ inputs.promotion }}' || jobs.rehearse!.needs?.join(',') !== 'candidate') throw new Error('candidate pipeline differs');
+				const steps = jobs.rehearse!.steps ?? [];
+				const download = steps.find(step => step.uses === 'actions/download-artifact@v8');
+				if (download?.with?.name !== '${{ needs.candidate.outputs.artifact_name }}' || download?.with?.['run-id'] || download?.with?.['github-token']) throw new Error('candidate must be same-run artifact');
+				const commands = steps.flatMap(step => step.run ? [step.run] : []).join('\n');
+				for (const required of ['sha256sum --strict --check SHA256SUMS', 'registry-publication-plan.script.ts',
+					'registry-publication-rehearsal.script.ts', '--rehearse', '.registryWrites == 0 and .authenticated == false and .published == false']) {
+					if (!commands.includes(required)) throw new Error('missing immutable offline admission');
+				}
+				if (steps.some(step => step['continue-on-error'] || step.if)) throw new Error('optional admission');
+				if (/twine upload|cargo publish|nuget push|dotnet nuget push|mvn deploy|pypa\/gh-action-pypi-publish|NuGet\/login/iu.test(source)) throw new Error('registry write implementation');
+			}
+		} catch (error) { failures.push(`${name}: ${error instanceof Error ? error.message : 'invalid workflow'}`); }
+	}
+	return failures;
+}
+
+function selected(component: string): asserts component is RehearsalComponent {
+	if (!(components as readonly string[]).includes(component)) throw new Error('Unsupported dormant publisher');
+}
+function candidateIdentity(plan: Plan) {
+	const candidate = plan.verifiedCandidate;
+	if (!candidate || candidate.status !== 'awaiting-registry-verification' || candidate.archives.length < 1
+		|| !plan.onboarding.workflow || !plan.onboarding.environment) throw new Error('Exact immutable candidate and publisher identity are required');
+	return candidate;
+}
+
+/** Existing promotion/archive/consumer admission remains authoritative; this adds only isolated provider checks. */
+export async function rehearseRegistryPublication(component: string, request: Candidate, root = ROOT, deps = defaults) {
+	selected(component);
+	const plan = await deps.plan(component, request, root);
+	const candidate = candidateIdentity(plan);
+	const receipt = JSON.parse(readFileSync(join(request.directory, 'receipt.json'), 'utf8'));
+	const expected = { component, version: candidate.version, commit: candidate.commit };
+	await verifyRegistryReceipt(request.directory, expected, receipt);
+	const scratch = deps.fixture(root);
+	try {
+		for (const name of ['candidate', 'consumer', 'home', 'runtime-cache', 'runtime-tmp', 'composer-home']) mkdirSync(join(scratch, name), { mode: 0o700 });
+		// Use exactly the admitted receipt inventory, including Maven's rehearsal-only signature/key artifacts.
+		for (const artifact of receipt.artifacts as { file: string; sha256: string }[]) {
+			copyFileSync(join(request.directory, artifact.file), join(scratch, 'candidate', artifact.file));
+		}
+		writeFileSync(join(scratch, 'candidate/receipt.json'), JSON.stringify(receipt));
+		await verifyRegistryReceipt(join(scratch, 'candidate'), expected, receipt);
+		const filenames = (receipt.artifacts as { file: string }[]).map(artifact => artifact.file);
+		const providerVersion = formatManifestVersion(parseVersion(candidate.version), component === 'python' ? 'python' : component);
+		const result = JSON.parse(deps.toolbox(scratch, ['python3', '-c', providerInspector, component,
+			plan.onboarding.package, providerVersion, ...filenames]).toString());
+		if (result.component !== component || result.package !== plan.onboarding.package || result.version !== providerVersion
+			|| result.format !== 'verified' || result.network !== 'none' || result.registryWrites !== 0) throw new Error('Provider rehearsal evidence differs from immutable plan');
+		if (component === 'python') deps.toolbox(scratch, ['python3', '-m', 'twine', 'check', '--strict',
+			...filenames.map(file => `/proof/candidate/${file}`)]);
+		return {
+			action: 'credential-free-registry-rehearsal', component, registry: plan.registry,
+			onboarding: plan.onboarding, candidate,
+			receiptSha256: createHash('sha256').update(JSON.stringify(receipt)).digest('hex'),
+			providerCheck: result, ...(component === 'python' ? { twine: 'strict-check-passed' } : {}),
+			...(component === 'java' ? { signing: 'verified-rehearsal-key-only; owner PGP required for any future publication' } : {}),
+			registryWrites: 0, authenticated: false, published: false,
+		};
+	} catch { throw new Error('Credential-free provider rehearsal failed; no registry authentication or upload was attempted'); }
+	finally {
+		deps.remove(scratch);
+		if (existsSync(scratch)) throw new Error('Rehearsal scratch cleanup failed');
+	}
+}
+
+if (import.meta.main) {
+	try {
+		const { values, positionals } = parseArgs({ options: {
+			component: { type: 'string' }, candidate: { type: 'string' }, tag: { type: 'string' },
+			promotion: { type: 'string' }, rehearse: { type: 'boolean' }, help: { type: 'boolean' },
+		} });
+		if (values.help) console.log(REHEARSAL_USAGE);
+		else {
+			if (positionals.length || !values.component) throw new Error(REHEARSAL_USAGE);
+			selected(values.component);
+			if (!values.rehearse) {
+				if (values.candidate || values.tag || values.promotion) throw new Error('Candidate rehearsal requires explicit --rehearse');
+				console.log(JSON.stringify(await planRegistryPublication(values.component), null, 2));
+			} else {
+				if (!values.candidate || !values.tag || !/^[1-9]\d*$/u.test(values.promotion ?? '')) throw new Error(REHEARSAL_USAGE);
+				console.log(JSON.stringify(await rehearseRegistryPublication(values.component, {
+					directory: values.candidate, tag: values.tag, promotion: Number(values.promotion),
+				}), null, 2));
+			}
+		}
+	} catch { console.error(REHEARSAL_USAGE); process.exitCode = 1; }
+}
