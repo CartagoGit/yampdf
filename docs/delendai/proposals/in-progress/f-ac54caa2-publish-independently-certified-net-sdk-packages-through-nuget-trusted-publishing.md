@@ -53,6 +53,7 @@ The owner configured the NuGet trusted publisher for CartagoGit/yampdf, publish-
   - "Run `bun test tools/scripts/release/engine/tests/record-nuget.spec.ts tools/scripts/release/engine/tests/release_gates.spec.ts apps/docs/tests/distribution.spec.ts` with exact source/artifacts/run mismatch, altered public package, historical receipt preservation and idempotent retry fixtures."
   - "Run `bun tools/scripts/package/dotnet-default-proof.script.ts` for an ordinary true public NuGet consumer only after the certified owner-authorized upload succeeds. Require actual installed package and both cold and offline warm render/inspect/merge/save with cleanup, record archive and signature evidence without secrets."
   - "Run `bun run validate` and `bun run typecheck` and check `git diff --check`; recorded receipt feeds canonical CLI/dashboard real public version, URL and proof."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/record-nuget.spec.ts,tools/scripts/release/engine/tests/release_gates.spec.ts,apps/docs/tests/distribution.spec.ts @f9b2465
 
 ## acceptance
 
