@@ -40,6 +40,7 @@ The owner configured the NuGet trusted publisher for CartagoGit/yampdf, publish-
   - "Run `bun test tools/scripts/package/nuget-publication.spec.ts tools/scripts/package/registry-publication-workflows.spec.ts tools/scripts/package/registry-publication-plan.spec.ts` with synthetic immutable ZIP, conflicting, repository-signature, path safety, missing managed source, credential ordering and retry cases. No real secret or upload."
   - "Require exact certified candidate private installed proof by `bun tools/scripts/package/dotnet-default-proof.script.ts` and confirm hash of the package before requesting OIDC identity; workflow qualification has read-only rights and no publish environment."
   - "Run `bun run typecheck` and `bun run validate` with exact main-policy audit. Only certified main guarded workflow may negotiate and apply write, with separate no-credentials consumer proof."
+- criterion-evidence: 1 pass tools/scripts/package/nuget-publication.spec.ts,tools/scripts/package/registry-publication-workflows.spec.ts,tools/scripts/package/registry-publication-plan.spec.ts @b9decc4
 
 ### S2 — Record real public NuGet installation evidence and mechanically dispatch certified releases
 - **Status**: pending
