@@ -40,7 +40,7 @@ The retired implementation contained a bounded owned-worker harness with a 4 KiB
   - "Run `bun run validate`, verify the fixture completes without unbounded EOF reads and changes only the declared test file."
 
 ### S2 — Isolate the Sass package cache in its integration fixture
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/core/tests/styles_package_spec.rs`
 - **Gate**: type
 - **Decisions**: Set a private absolute XDG_CACHE_HOME inside the existing EnvGuard-managed package test before exercising missing installed bundle and offline policy. Keep existing product behavior for verified cached Sass and every existing assertion. Use temporary directories and restore the original environment.
@@ -48,6 +48,8 @@ The retired implementation contained a bounded owned-worker harness with a 4 KiB
   - "Run `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test styles_package_spec -- --test-threads=1` from a machine that has a previously populated user Sass cache as well as an empty cache; existing tampered/missing bundle assertions must both pass."
   - "Run `bun run validate` and verify the actual fixture only changes its isolated test environment."
 - ledger: {"activeMs":453288,"agent":"gpt-6.2-sol","at":"2026-12-20T04:45:28.288Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-1eaa3712-S2/bound-native-worker-contract-fixtures-and","wallMs":453288}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
