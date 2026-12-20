@@ -31,7 +31,7 @@ Exact develop720a1cb82 hosted run50671928087 gate job156358876954 reported 249/2
 
 ### S1 — Reuse exact release CLI fixture dependencies across tests
 - **Status**: pending
-- **Files**: `new:tools/scripts/release/engine/tests/release-engine-fixture.helper.ts`, `tools/scripts/release/engine/tests/baseline.spec.ts`, `tools/scripts/release/engine/tests/release-notes.spec.ts`, `tools/scripts/release/engine/tests/project-changelog.spec.ts`
+- **Files**: `tools/scripts/release/engine/tests/fixture.helper.ts`, `tools/scripts/release/engine/tests/baseline.spec.ts`, `tools/scripts/release/engine/tests/release-notes.spec.ts`, `tools/scripts/release/engine/tests/project-changelog.spec.ts`
 - **Gate**: type
 - **Decisions**: Share the existing engine/native dependency copy routine, including the two cache services imported by ordinary recording. Preserve fixture-specific dependencies and real subprocess execution. Cover all duplicate release CLI copy sites using the same function so dependency additions do not drift.
 - acceptance:
