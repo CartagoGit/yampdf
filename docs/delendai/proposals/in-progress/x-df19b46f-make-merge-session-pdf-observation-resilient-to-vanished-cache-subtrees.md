@@ -2,7 +2,7 @@
 id: x-df19b46f
 title: "Make merge-session PDF observation resilient to vanished cache subtrees"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-20
