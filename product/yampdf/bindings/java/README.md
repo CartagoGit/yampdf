@@ -74,8 +74,13 @@ the client's configured operation timeout (two minutes by default).
 Select the executable with a constructor path, `YAMPDF_WORKER`, or
 `YAMPDF_HOME`. The client looks for `yampdf-worker.exe` on Windows and
 `yampdf-worker` on other platforms. Without a configured path or home, it looks
-beside its loaded Java artifact. The client uses an existing local binary. Use
-the worker from the same YamPdf archive version as this source SDK. Merge and
+beside its loaded Java artifact. When none of those overrides are present, the
+default client lazily selects and downloads the matching certified native worker
+from the embedded release manifest. The download is checked for its SHA-256 and
+size before activation in the private worker cache. Set `YAMPDF_WORKER_CACHE`
+to an absolute directory to override the cache location, or set
+`YAMPDF_OFFLINE=1` to require an already verified local worker. Constructing the
+client and rejecting invalid inputs do not download anything. Merge and
 inspection do not need a rendering engine.
 
 The adapter derives contract version, input byte limits and request size from the
