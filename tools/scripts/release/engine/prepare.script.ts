@@ -65,6 +65,11 @@ if (phpPlan) {
 for (const component of plan.components) {
 	const definition = registry.components[component.component]!;
 	if (!definition.workerManifest) continue;
+	const path = join(ROOT, definition.workerManifest);
+	const workingManifest = existsSync(path) ? readFileSync(path, 'utf8') : null;
+	if (workingManifest !== readFile(plan.target, definition.workerManifest, ROOT)) {
+		throw new Error(`${component.component}: embedded worker manifest differs from the planned source revision`);
+	}
 	const pin = managedWorkerAdoptionFromWorkingTree(component.component, definition, ROOT, true);
 	if (component.adoptedCoreVersion !== (pin?.coreVersion ?? null)) {
 		throw new Error(`${component.component}: plan does not match the admitted worker manifest`);

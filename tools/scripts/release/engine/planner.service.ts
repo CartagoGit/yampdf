@@ -318,6 +318,9 @@ export function planRelease(
 			blockers.push(`${plan.component} adopts core ${plan.adoptedCoreVersion}, newer than planned core ${corePlan.nextVersion}`);
 		}
 		const previousAdoption = plan.previousAdoptedCoreVersion;
+		if (def.workerManifest && previousAdoption && !plan.adoptedCoreVersion) {
+			blockers.push(`${plan.component} would remove its admitted worker core ${previousAdoption}`);
+		}
 		if (previousAdoption && plan.adoptedCoreVersion
 			&& compareVersions(plan.adoptedCoreVersion, previousAdoption) < 0) {
 			blockers.push(`${plan.component} would regress its adopted core from ${previousAdoption} to ${plan.adoptedCoreVersion}`);

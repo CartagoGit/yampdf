@@ -84,10 +84,14 @@ test('staged SDK version and compatibility follow ledger and embedded admitted w
 		expect(componentVersionAt(f.sdk, 'go', legacy, f.root)).toBe(sdkVersions.go);
 		expect(() => admitManagedWorkerManifest(f.pin('v0.1.0', f.sdk, '0.1.0'), f.root, 'go')).toThrow('revision does not match');
 		expect(() => admitManagedWorkerManifest(f.pin('v0.1.0', f.worker, '0.2.0'), f.root, 'go')).toThrow('disagrees with tagged core');
-		expect(() => admitManagedWorkerManifest(f.initialManifest.trim(), f.root, 'go')).toThrow('not in canonical release form');
+		expect(admitManagedWorkerManifest(JSON.stringify(JSON.parse(f.initialManifest)), f.root, 'dotnet').coreVersion).toBe('0.1.0');
+		expect(() => admitManagedWorkerManifest(f.initialManifest.replace('\"schemaVersion\": 1,', '\"schemaVersion\": 1, \"schemaVersion\": 1,'), f.root, 'go')).toThrow('not in canonical release form');
 		rmSync(join(f.root, registry.components.go!.workerManifest!));
 		expect(managedWorkerAdoptionFromWorkingTree('go', registry.components.go!, f.root)).toBeNull();
 		expect(() => managedWorkerAdoptionFromWorkingTree('go', { ...registry.components.go!, publishable: true }, f.root)).toThrow('missing managed worker manifest');
+		const removed = f.commit('fixture: accidentally drop a previously admitted pin');
+		const plan = planRelease(registry, { versions: f.versions, adopted: { go: '0.1.0' }, revision: f.sdk }, f.sdk, removed, policy, f.root);
+		expect(plan.blockers).toContain('go would remove its admitted worker core 0.1.0');
 	} finally { f.cleanup(); }
 });
 

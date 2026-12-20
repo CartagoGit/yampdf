@@ -62,7 +62,12 @@ function parseManagedWorkerManifest(raw: string, componentLabel: string): Worker
 	try { value = JSON.parse(raw) as unknown; }
 	catch { throw new Error(`${componentLabel} worker asset manifest is invalid JSON`); }
 	const manifest = parseWorkerAssetManifest(value);
-	if (raw !== `${JSON.stringify(manifest, null, 2)}\n`) {
+	// SDK resources may use compact or pretty JSON. Compare canonical tokens,
+	// preserving all strings, field order and duplicate-field rejection. PHP
+	// keeps its existing byte-for-byte release serialization contract.
+	const canonical = componentLabel === 'PHP' ? `${JSON.stringify(manifest, null, 2)}\n` : JSON.stringify(manifest);
+	const serialized = componentLabel === 'PHP' ? raw : raw.replace(/("(?:[^"\\]|\\.)*")|[ \t\r\n]+/gu, (_match, quoted: string | undefined) => quoted ?? '');
+	if (serialized !== canonical) {
 		throw new Error(`${componentLabel} worker asset manifest is not in canonical release form`);
 	}
 	return manifest;

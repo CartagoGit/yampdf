@@ -46,8 +46,8 @@
       "version": "0.2.8",
       "registry": null,
       "path": "product/yampdf/bindings/dotnet",
-      "coreVersion": null,
-      "coreVersionRange": null,
+      "coreVersion": "0.15.0",
+      "coreVersionRange": "=0.15.0",
       "contractVersions": [
         0
       ],
@@ -82,8 +82,8 @@
       "version": "0.2.8",
       "registry": null,
       "path": "product/yampdf/bindings/go",
-      "coreVersion": null,
-      "coreVersionRange": null,
+      "coreVersion": "0.15.0",
+      "coreVersionRange": "=0.15.0",
       "contractVersions": [
         0
       ],
@@ -100,8 +100,8 @@
       "version": "0.3.1",
       "registry": null,
       "path": "product/yampdf/bindings/java",
-      "coreVersion": null,
-      "coreVersionRange": null,
+      "coreVersion": "0.15.0",
+      "coreVersionRange": "=0.15.0",
       "contractVersions": [
         0
       ],

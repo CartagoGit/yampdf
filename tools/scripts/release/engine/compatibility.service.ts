@@ -236,8 +236,9 @@ export function checkCompatibility(
 		if (def.kind === 'rust' && def.dependsOn.length === 0) continue;
 		// A component that is never published ships no package: there is
 		// nothing to declare a core requirement for.
-		if (!def.publishable) continue;
+		if (!def.publishable && !def.workerManifest) continue;
 		const req = readCoreRequirement(root, id, def.kind, def.manifest, def);
+		if (!req.range && !def.publishable) continue;
 		if (!req.range) {
 			problems.push({ component: id, problem: `${id} does not declare the core version range it requires (${req.source})` });
 			continue;
