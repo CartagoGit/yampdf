@@ -32,26 +32,22 @@ test('reports every release component and matches its git and registry evidence'
 	expect(distribution.rows.find(({ id }) => id === 'core')?.version).toBe(compatibility.components.core.version);
 });
 
-test('links the recorded npm publication without promising the carried version is already installable', () => {
-	const row = distribution.rows.find(({ id }) => id === 'ts')!;
-	const publishedVersion = ledger.publicationReceipts.ts.version;
-	expect(row.publishedVersion).toBe(publishedVersion);
-	if (row.version === publishedVersion && row.releasedVersion === publishedVersion) {
-		expect(row.installation).toMatchObject({ kind: 'published', command: `npm install yampdf@${publishedVersion}` });
-	} else {
-		expect(row.installation.kind).not.toBe('published');
+test('uses exact registry commands only for the admitted carried package identity', () => {
+	const packages = resolvePackageDistributions(resolve(import.meta.dir, '../../..'));
+	const commands = { ts: 'npm install yampdf@', php: 'composer require yampdf/yampdf:' };
+	for (const id of ['ts', 'php', 'python'] as const) {
+		const row = distribution.rows.find(({ id: component }) => component === id)!;
+		const admitted = packages.find(({ identity }) => identity.componentId === id)!;
+		expect(row.publishedVersion).toBe(admitted.verifiedPublishedVersion);
+		if (admitted.installation.kind === 'published') {
+			expect(row.version).toBe(admitted.installation.version);
+			expect(row.releasedVersion).toBe(admitted.installation.version);
+			expect(row.installation).toMatchObject({ kind: 'published', command: admitted.installation.command });
+			if (id !== 'python') expect(admitted.installation.command).toBe(`${commands[id]}${admitted.installation.version}`);
+		} else {
+			expect(row.installation.kind).not.toBe('published');
+		}
 	}
-	const php = distribution.rows.find(({ id }) => id === 'php')!;
-	const phpVersion = ledger.publicationReceipts.php.version;
-	expect(php.publishedVersion).toBe(phpVersion);
-	if (php.version === phpVersion && php.releasedVersion === phpVersion) {
-		expect(php.installation).toMatchObject({ kind: 'published', command: `composer require yampdf/yampdf:${phpVersion}` });
-	} else {
-		expect(php.installation.kind).not.toBe('published');
-	}
-	const python = distribution.rows.find(({ id }) => id === 'python')!;
-	expect(python.publishedVersion).toBeNull();
-	expect(python.installation.kind).not.toBe('published');
 });
 
 test('reports registry destinations separately from release status', () => {
@@ -75,7 +71,7 @@ test('exposes both JavaScript runtime and TypeScript declaration compatibility u
 	expect(row?.runtimes.map(({ id }) => id)).toEqual(['js', 'typescript']);
 });
 
-test('planned registry identities use their package manifests without claiming publication', () => {
+test('registry identities use package manifests and require publication evidence', () => {
 	const packages = resolvePackageDistributions(resolve(import.meta.dir, '../../..'));
 	for (const [id, name] of [
 		['go', 'github.com/CartagoGit/yampdf/product/yampdf/bindings/go'],
@@ -84,9 +80,13 @@ test('planned registry identities use their package manifests without claiming p
 	] as const) {
 		const evidence = packages.find(({ identity }) => identity.componentId === id)!;
 		expect(evidence.identity.packageName).toBe(name);
-		expect(evidence.identity.published).toBe(false);
-		expect(evidence.identity.currentVersion).toBeNull();
-		expect(evidence.verifiedPublishedVersion).toBeNull();
-		expect(evidence.installation.kind).toBe('source');
+		if (evidence.verifiedPublishedVersion === null) {
+			expect(evidence.identity.published).toBe(false);
+			expect(evidence.identity.currentVersion).toBeNull();
+			expect(evidence.installation.kind).toBe('source');
+		} else {
+			expect(evidence.identity.published).toBe(true);
+			expect(evidence.identity.currentVersion).toBe(evidence.verifiedPublishedVersion);
+		}
 	}
 });
