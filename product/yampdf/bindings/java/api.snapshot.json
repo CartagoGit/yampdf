@@ -35,6 +35,16 @@
     "deprecated": false
   },
   {
+    "name": "method:io.yampdf.YamPdfClient.mergeFiles(java.util.List,java.nio.file.Path)",
+    "signature": "public java.nio.file.Path io.yampdf.YamPdfClient.mergeFiles(java.util.List<java.nio.file.Path>,java.nio.file.Path)",
+    "deprecated": false
+  },
+  {
+    "name": "method:io.yampdf.YamPdfClient.mergeFiles(java.util.List,java.nio.file.Path,boolean,int)",
+    "signature": "public java.nio.file.Path io.yampdf.YamPdfClient.mergeFiles(java.util.List<java.nio.file.Path>,java.nio.file.Path,boolean,int)",
+    "deprecated": false
+  },
+  {
     "name": "method:io.yampdf.YamPdfException.code()",
     "signature": "public java.lang.String io.yampdf.YamPdfException.code()",
     "deprecated": false
