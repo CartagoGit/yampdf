@@ -602,31 +602,55 @@ export function verifyRegistryWorkflowSource(commit: string, component: string, 
 }
 
 /** Dispatch only an unrecorded independent Python version using its original package promotion. */
-export function dispatchPythonRelease(runner: CommandRunner, mainSha: string): boolean {
-	const path = '.github/workflows/publish-pypi.yml';
+interface RegistryDispatch {
+	component: 'python' | 'core';
+	workflow: string;
+	environment: string;
+	label: string;
+	receiptKind: string;
+	mode: (priorVerified: boolean) => string;
+}
+
+/** Dispatch an unrecorded independent release from the current certified workflow main. */
+function dispatchRegistryRelease(runner: CommandRunner, mainSha: string, registry: RegistryDispatch): boolean {
+	const { component, workflow, environment, label, receiptKind } = registry;
+	const path = `.github/workflows/${workflow}`;
 	if (invoke(runner, 'git', ['ls-tree', '--name-only', mainSha, '--', path]) !== path) return false;
-	const catalog = parseJson<{ publishers?: { python?: { registryWriteAuthorized?: boolean; workflow?: string; environment?: string } } }>(invoke(runner, 'git', ['show', `${mainSha}:releases/distribution.json`]), 'Python publisher catalog');
-	const publisher = catalog.publishers?.python;
-	if (publisher?.registryWriteAuthorized !== true || publisher.workflow !== 'publish-pypi.yml' || publisher.environment !== 'publish-pypi') return false;
-	const ledger = parseJson<{ versions?: Record<string, string>; publicationReceipts?: { python?: { version?: string; kind?: string } } }>(invoke(runner, 'git', ['show', `${mainSha}:releases/state.json`]), 'Python release ledger');
-	const version = ledger.versions?.python;
+	const catalog = parseJson<{ publishers?: Record<string, { registryWriteAuthorized?: boolean; workflow?: string; environment?: string }> }>(invoke(runner, 'git', ['show', `${mainSha}:releases/distribution.json`]), 'Registry publisher catalog');
+	const publisher = catalog.publishers?.[component];
+	if (publisher?.registryWriteAuthorized !== true || publisher.workflow !== workflow || publisher.environment !== environment) return false;
+	const ledger = parseJson<{ versions?: Record<string, string>; publicationReceipts?: Record<string, { version?: string; kind?: string }> }>(invoke(runner, 'git', ['show', `${mainSha}:releases/state.json`]), 'Registry release ledger');
+	const version = ledger.versions?.[component];
 	if (!version) return false;
 	assertVersion(version);
-	if (ledger.publicationReceipts?.python?.version === version && ledger.publicationReceipts.python.kind === 'verified-pypi-publication') return false;
-	if (invoke(runner, 'git', ['ls-remote', '--heads', 'origin', 'refs/heads/main']) !== `${mainSha}\trefs/heads/main`) throw new Error('Python dispatch requires exact live main');
-	const tag = `python/v${version}`;
+	const receipt = ledger.publicationReceipts?.[component];
+	const verified = receipt?.kind === receiptKind;
+	if (verified && receipt?.version === version) return false;
+	if (invoke(runner, 'git', ['ls-remote', '--heads', 'origin', 'refs/heads/main']) !== `${mainSha}\trefs/heads/main`) throw new Error(`${label} dispatch requires exact live main`);
+	const tag = `${component}/v${version}`;
 	const commit = invoke(runner, 'git', ['rev-parse', `refs/tags/${tag}^{commit}`]);
 	exactRemoteTagTarget(runner, tag, commit);
 	invoke(runner, 'git', ['merge-base', '--is-ancestor', commit, mainSha]);
 	const matches = allPromotions(runner).filter(pr => pr.mergeCommit?.oid === commit);
-	if (matches.length !== 1) throw new Error('Python component requires one original merged promotion');
-	const runs = parseJson<{ displayTitle: string; status: string; conclusion: string | null }[]>(invoke(runner, 'gh', ['run', 'list', '--workflow', 'publish-pypi.yml', '--branch', 'main', '--event', 'workflow_dispatch', '--limit', '100', '--json', 'displayTitle,status,conclusion']), 'Python workflow history');
+	if (matches.length !== 1) throw new Error(`${label} component requires one original merged promotion`);
+	const mode = registry.mode(verified);
+	const runs = parseJson<{ displayTitle: string; status: string; conclusion: string | null }[]>(invoke(runner, 'gh', ['run', 'list', '--workflow', workflow, '--branch', 'main', '--event', 'workflow_dispatch', '--limit', '100', '--json', 'displayTitle,status,conclusion']), 'Registry workflow history');
 	// A terminal failure may have uploaded bytes before the observer failed. The guarded workflow re-observes
 	// exact public hashes before requesting credentials, so a retry never overwrites a matching release.
-	if (runs.some(run => run.displayTitle === `PyPI ${tag} (publish)`
+	if (runs.some(run => run.displayTitle === `${label} ${tag} (${mode})`
 		&& (run.status !== 'completed' || !['failure', 'cancelled'].includes(run.conclusion ?? '')))) return false;
-	invoke(runner, 'gh', ['workflow', 'run', 'publish-pypi.yml', '--ref', 'main', '-f', `tag=${tag}`, '-f', `promotion=${matches[0]!.number}`, '-f', 'mode=publish']);
+	invoke(runner, 'gh', ['workflow', 'run', workflow, '--ref', 'main', '-f', `tag=${tag}`, '-f', `promotion=${matches[0]!.number}`, '-f', `mode=${mode}`]);
 	return true;
+}
+
+export function dispatchPythonRelease(runner: CommandRunner, mainSha: string): boolean {
+	return dispatchRegistryRelease(runner, mainSha, { component: 'python', workflow: 'publish-pypi.yml', environment: 'publish-pypi',
+		label: 'PyPI', receiptKind: 'verified-pypi-publication', mode: () => 'publish' });
+}
+
+export function dispatchCratesRelease(runner: CommandRunner, mainSha: string): boolean {
+	return dispatchRegistryRelease(runner, mainSha, { component: 'core', workflow: 'publish-crates.yml', environment: 'publish-crates',
+		label: 'crates.io', receiptKind: 'verified-crates-publication', mode: prior => prior ? 'oidc' : 'bootstrap' });
 }
 
 function finish(runner: CommandRunner, requestedVersion: string): void {
@@ -642,6 +666,7 @@ function finish(runner: CommandRunner, requestedVersion: string): void {
 	console.log(`Tagged v${requestedVersion} and published its GitHub release notes on validated main commit ${mainSha}.`);
 	const npmDispatched = dispatchNpmRelease(runner, mainSha, requestedVersion, pr.number);
 	dispatchPythonRelease(runner, mainSha);
+	dispatchCratesRelease(runner, mainSha);
 	if (!npmDispatched) dispatchPreviewProof(runner, mainSha, requestedVersion, pr.number);
 	console.log('No certified release-follow route is configured. Reconcile main into develop in a separate certified Delendai work unit, then record the tag there with the Release Engine.');
 }
