@@ -200,7 +200,11 @@ export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = rea
 			releaseUrl: releaseTag ? `${RELEASES_URL}/tag/${releaseTag.tag}` : null,
 		};
 		const compatibility = inputs.compatibility?.components[id];
-		const carriedVersion = compatibility?.version ?? inputs.state.versions?.[componentId] ?? null;
+		// The registry is extensible: private Git-only applications can be
+		// added without changing the generated state type.
+		const carriedVersion = compatibility?.version
+			?? (inputs.state.versions as Readonly<Record<string, string>> | undefined)?.[componentId]
+			?? null;
 		const publication = npmPublicationIdentity(matchedNpmReceipt);
 		const lastRelease = inputs.state.lastRelease;
 		const exactPublication = publication

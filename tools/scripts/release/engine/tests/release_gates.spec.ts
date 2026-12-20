@@ -29,6 +29,34 @@ test('every released component has a changelog next to it', () => {
 	}
 });
 
+test('every runnable application is a first-class Git component with its private identity', () => {
+	const expected = {
+		docs: { path: 'apps/docs', tagPrefix: 'docs/v', validation: 'docs-suite', name: '@yampdf/docs' },
+		'external-mcp': { path: 'apps/external-mcp', tagPrefix: 'external-mcp/v', validation: 'mcp-suite', name: '@yampdf/external-mcp' },
+		runner: { path: 'apps/runner', tagPrefix: 'runner/v', validation: 'bindings-tier1', name: '@yampdf/runner' },
+	} as const;
+	for (const [id, expectation] of Object.entries(expected)) {
+		const component = registry.components[id]!;
+		expect(component.path, id).toBe(expectation.path);
+		expect(component.tagPrefix, id).toBe(expectation.tagPrefix);
+		expect(component.registry, id).toBeNull();
+		expect(component.publishable, id).toBe(false);
+		expect(component.validations, id).toContain(expectation.validation);
+		expect(existsSync(join(ROOT, expectation.path, 'package.json')), id).toBe(true);
+		const manifest = JSON.parse(readFileSync(join(ROOT, expectation.path, 'package.json'), 'utf8')) as { name?: string; private?: boolean };
+		expect(manifest.name, id).toBe(expectation.name);
+		expect(manifest.private, id).toBe(true);
+		expect(existsSync(join(ROOT, expectation.path, 'CHANGELOG.md')), id).toBe(true);
+	}
+});
+
+test('the external MCP registry input inventory covers every imported shared production area', () => {
+	const inputs = registry.components['external-mcp']?.productionInputs ?? [];
+	for (const path of ['apps/external-mcp/src', 'libs/capabilities', 'libs/native', 'libs/package-downloads', 'product/yampdf/bindings/ts/src']) {
+		expect(inputs, path).toContain(path);
+	}
+});
+
 test('Go, .NET and Java stay Git-only and preserve their product release prefixes', () => {
 	for (const [id, prefix] of [['go', 'go/v'], ['dotnet', 'dotnet/v'], ['java', 'java/v']] as const) {
 		const component = registry.components[id]!;

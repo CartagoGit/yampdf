@@ -311,6 +311,8 @@
       "productionInputs": [
         "apps/external-mcp/src",
         "libs/capabilities",
+        "libs/native",
+        "libs/package-downloads",
         "product/yampdf/bindings/ts/src"
       ],
       "validations": [
