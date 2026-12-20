@@ -2,7 +2,7 @@
 id: c-a09334ea
 title: "Prepare YamPdf 0.39.0 with independently qualified PHP 0.14.0 compatibility"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
