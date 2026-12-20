@@ -375,36 +375,46 @@ test.each([
 }, 10_000);
 
 test('Composer numeric alias has reciprocal project and PHP notes at the same exact source', () => {
- const { root } = fixture();
- const definition = { title: 'YamPdf PHP', path: 'bindings/php', kind: 'php', registry: 'packagist', manifest: 'bindings/php/composer.json', versionField: 'version', tagPrefix: 'php/v', composerVersionAlias: true, dependsOn: [], publishable: true, publicApi: [], validations: [] };
- const registry = JSON.parse(readFileSync(join(root, 'releases/components.json'), 'utf8'));
- registry.components.php = definition;
- write(root, 'releases/components.json', JSON.stringify(registry));
- write(root, 'releases/state.json', JSON.stringify({ versions: { core: '0.2.0', php: '0.12.1' }, published: {}, lastRelease: { versions: { core: '0.1.0', php: '0.12.0' } } }));
- write(root, 'bindings/php/composer.json', JSON.stringify({ name: 'yampdf/yampdf', version: '0.12.1', autoload: { 'psr-4': { 'YamPdf\\': 'src/' }, files: ['src/functions.php'] } }));
- write(root, 'composer.json', JSON.stringify({ name: 'yampdf/yampdf', version: '0.12.1', autoload: { 'psr-4': { 'YamPdf\\': 'bindings/php/src/' }, files: ['bindings/php/src/functions.php'] } }));
- write(root, 'bindings/php/CHANGELOG.md', '# PHP\n\n## 0.12.1 - 2026-02-01\n\nIndependent Composer version.\n');
- git(root, ['add', '-A']); git(root, ['commit', '-qm', 'fix(php): independent Composer identity']);
- const revision = git(root, ['rev-parse', 'HEAD']);
- const target = loadTargetRegistry(revision, root);
- const planned = planTags('1.0.0', { core: '0.2.0', php: '0.12.1' }, { core: '0.1.0', php: '0.12.0' }, target, { revision, root });
- expect(planned.map(row => row.tag)).toContain('0.12.1');
- const notes = buildReleaseNotes({ revision, repositoryUrl: 'https://github.com/Test/YamPdf', root });
- const alias = notes.moduleTags.find(row => row.tag === '0.12.1');
- expect(alias?.componentTag).toBe('php/v0.12.1');
- expect(alias?.title).toBe('YamPdf Composer PHP');
- expect(alias?.body).toContain('/releases/tag/php/v0.12.1');
- expect(alias?.body).toContain('/releases/tag/v1.0.0');
- expect(notes.components.find(row => row.tag === 'php/v0.12.1')?.body).toContain('/releases/tag/0.12.1');
- expect(notes.project.body).toContain('/releases/tag/0.12.1');
- for (const tag of planned) git(root, ['tag', '-a', tag.tag, revision, '-m', 'fixture certified release']);
- git(root, ['update-ref', 'refs/remotes/origin/main', revision]);
- for (const path of ['tools/scripts/release/engine', 'libs/native/platform-package.service.ts', 'libs/native/worker-assets.service.ts']) {
-  cpSync(join(ROOT, path), join(root, path), { recursive: true });
- }
- const record = Bun.spawnSync([process.execPath, join(root, 'tools/scripts/release/engine/record.script.ts'), `--revision=${revision}`, '--tag=v1.0.0'], { cwd: root });
- expect(record.exitCode, record.stderr.toString()).toBe(0);
- const recorded = JSON.parse(readFileSync(join(root, 'releases/state.json'), 'utf8'));
- expect(recorded.components.php.composerTag).toBe('0.12.1');
- expect(recorded.components.php.releasedCommit).toBe(revision);
+	const { root } = fixture();
+	const definition = { title: 'YamPdf PHP', path: 'bindings/php', kind: 'php', registry: 'packagist', manifest: 'bindings/php/composer.json', versionField: 'version', tagPrefix: 'php/v', composerVersionAlias: true, dependsOn: [], publishable: true, publicApi: [], validations: [] };
+	const registry = JSON.parse(readFileSync(join(root, 'releases/components.json'), 'utf8'));
+	registry.components.php = definition;
+	write(root, 'releases/components.json', JSON.stringify(registry));
+	write(root, 'releases/state.json', JSON.stringify({ versions: { core: '0.2.0', php: '0.12.1' }, published: {}, lastRelease: { versions: { core: '0.1.0', php: '0.12.0' } } }));
+	write(root, 'bindings/php/composer.json', JSON.stringify({ name: 'yampdf/yampdf', version: '0.12.1', autoload: { 'psr-4': { 'YamPdf\\': 'src/' }, files: ['src/functions.php'] } }));
+	write(root, 'composer.json', JSON.stringify({ name: 'yampdf/yampdf', version: '0.12.1', autoload: { 'psr-4': { 'YamPdf\\': 'bindings/php/src/' }, files: ['bindings/php/src/functions.php'] } }));
+	write(root, 'bindings/php/CHANGELOG.md', '# PHP\n\n## 0.12.1 - 2026-02-01\n\nIndependent Composer version.\n');
+	git(root, ['add', '-A']); git(root, ['commit', '-qm', 'fix(php): independent Composer identity']);
+	const revision = git(root, ['rev-parse', 'HEAD']);
+	const target = loadTargetRegistry(revision, root);
+	const planned = planTags('1.0.0', { core: '0.2.0', php: '0.12.1' }, { core: '0.1.0', php: '0.12.0' }, target, { revision, root });
+	expect(planned.map(row => row.tag)).toContain('0.12.1');
+	const notes = buildReleaseNotes({ revision, repositoryUrl: 'https://github.com/Test/YamPdf', root });
+	const alias = notes.moduleTags.find(row => row.tag === '0.12.1');
+	expect(alias?.componentTag).toBe('php/v0.12.1');
+	expect(alias?.title).toBe('YamPdf Composer PHP');
+	expect(alias?.body).toContain('/releases/tag/php/v0.12.1');
+	expect(alias?.body).toContain('/releases/tag/v1.0.0');
+	expect(notes.components.find(row => row.tag === 'php/v0.12.1')?.body).toContain('/releases/tag/0.12.1');
+	expect(notes.project.body).toContain('/releases/tag/0.12.1');
+	git(root, ['tag', '-a', '0.12.1', 'v0.9.0', '-m', 'fixture conflicting alias']);
+	const preflight: CommandRunner = (command, args) => {
+		if (command === 'git' && args[0] === 'ls-remote') return { status: 0, stdout: '', stderr: '' };
+		const result = Bun.spawnSync([command, ...args], { cwd: root });
+		return { status: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() };
+	};
+	expect(() => verifyPlannedTags(planned, revision, preflight)).toThrow();
+	expect(git(root, ['tag', '--list', 'v1.0.0'])).toBe('');
+	expect(git(root, ['tag', '--list', 'php/v0.12.1'])).toBe('');
+	git(root, ['tag', '-d', '0.12.1']);
+	for (const tag of planned) git(root, ['tag', '-a', tag.tag, revision, '-m', 'fixture certified release']);
+	git(root, ['update-ref', 'refs/remotes/origin/main', revision]);
+	for (const path of ['tools/scripts/release/engine', 'libs/native/platform-package.service.ts', 'libs/native/worker-assets.service.ts']) {
+		cpSync(join(ROOT, path), join(root, path), { recursive: true });
+	}
+	const record = Bun.spawnSync([process.execPath, join(root, 'tools/scripts/release/engine/record.script.ts'), `--revision=${revision}`, '--tag=v1.0.0'], { cwd: root });
+	expect(record.exitCode, record.stderr.toString()).toBe(0);
+	const recorded = JSON.parse(readFileSync(join(root, 'releases/state.json'), 'utf8'));
+	expect(recorded.components.php.composerTag).toBe('0.12.1');
+	expect(recorded.components.php.releasedCommit).toBe(revision);
 });

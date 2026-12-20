@@ -56,45 +56,46 @@ export function parseReleaseTag(tag: string): { prefix: string; version: string 
 
 /** Verify the root adapter and derive its ordinary Composer version tag. */
 export function composerTagAt(component: ComponentDef, version: string, revision: string, root = ROOT): string | null {
- if (!component.composerVersionAlias) return null;
- if (component.kind !== 'php' || component.registry !== 'packagist' || !component.manifest || !tryParseVersion(version)) {
-  throw new Error('Composer aliases require a versioned PHP Packagist component');
- }
- const read = (path: string) => {
-  const raw = readRevisionFile(revision, path, root);
-  if (!raw) throw new Error(`Missing ${path} at Composer release ${revision}`);
-  return JSON.parse(raw) as { name?: string; version?: string; autoload?: { 'psr-4'?: Record<string, string>; files?: string[] } };
- };
- const adapter = read('composer.json');
- const nested = read(component.manifest);
- if (adapter.name !== 'yampdf/yampdf' || nested.name !== adapter.name || adapter.version !== version || nested.version !== version) {
-  throw new Error('Root Composer and PHP component versions must agree exactly');
- }
- const expected = {
-  'psr-4': Object.fromEntries(Object.entries(nested.autoload?.['psr-4'] ?? {}).map(([namespace, path]) => [namespace, `${component.path}/${path}`])),
-  files: (nested.autoload?.files ?? []).map(path => `${component.path}/${path}`),
- };
- if (JSON.stringify(adapter.autoload) !== JSON.stringify(expected)) throw new Error('Root Composer autoload must match the PHP component');
- // Keep immutable project history: a tag without a root Composer manifest
- // never indexed this package, while a manifest-bearing normalized collision
- // must not be reused even if its Packagist listing was later soft-deleted.
- for (const tag of git(['tag', '--list'], root).trim().split('\n').filter(Boolean)) {
-  if (tag === version) continue;
-  const candidate = tag.replace(/^v/i, '');
-  if (tryParseVersion(candidate) && candidate !== version) continue;
-  const base = version.split('-')[0]!;
-  if (candidate !== version && (!candidate.startsWith(base) || !/^[.\-_a-zA-Z]/.test(candidate.slice(base.length)))) continue;
-  const commit = git(['rev-parse', '--verify', `refs/tags/${tag}^{commit}`], root).trim();
-  if (commit === revision) continue;
-  const raw = readRevisionFile(commit, 'composer.json', root);
-  if (!raw) continue;
-  const previous = JSON.parse(raw) as { name?: string; version?: string };
-  if (previous.name === adapter.name && (previous.version === undefined || previous.version === version || !tryParseVersion(previous.version))) {
-   throw new Error(`Composer version ${version} collides with immutable historical tag ${tag}`);
-  }
- }
- return version;
+	if (!component.composerVersionAlias) return null;
+	if (component.kind !== 'php' || component.registry !== 'packagist' || !component.manifest || !tryParseVersion(version)) {
+		throw new Error('Composer aliases require a versioned PHP Packagist component');
+	}
+	const read = (path: string) => {
+		const raw = readRevisionFile(revision, path, root);
+		if (!raw) throw new Error(`Missing ${path} at Composer release ${revision}`);
+		return JSON.parse(raw) as { name?: string; version?: string; autoload?: { 'psr-4'?: Record<string, string>; files?: string[] } };
+	};
+	const adapter = read('composer.json');
+	const nested = read(component.manifest);
+	if (adapter.name !== 'yampdf/yampdf' || nested.name !== adapter.name || adapter.version !== version || nested.version !== version) {
+		throw new Error('Root Composer and PHP component versions must agree exactly');
+	}
+	const expected = {
+		'psr-4': Object.fromEntries(Object.entries(nested.autoload?.['psr-4'] ?? {}).map(([namespace, path]) => [namespace, `${component.path}/${path}`])),
+		files: (nested.autoload?.files ?? []).map(path => `${component.path}/${path}`),
+	};
+	if (JSON.stringify(adapter.autoload) !== JSON.stringify(expected)) throw new Error('Root Composer autoload must match the PHP component');
+	// Keep immutable project history: a tag without a root Composer manifest
+	// never indexed this package, while a manifest-bearing normalized collision
+	// must not be reused even if its Packagist listing was later soft-deleted.
+	for (const tag of git(['tag', '--list'], root).trim().split('\n').filter(Boolean)) {
+		if (tag === version) continue;
+		const candidate = tag.replace(/^v/i, '');
+		if (tryParseVersion(candidate) && candidate !== version) continue;
+		const base = version.split('-')[0]!;
+		if (candidate !== version && (!candidate.startsWith(base) || !/^[.\-_a-zA-Z]/.test(candidate.slice(base.length)))) continue;
+		const commit = git(['rev-parse', '--verify', `refs/tags/${tag}^{commit}`], root).trim();
+		if (commit === revision) continue;
+		const raw = readRevisionFile(commit, 'composer.json', root);
+		if (!raw) continue;
+		const previous = JSON.parse(raw) as { name?: string; version?: string };
+		if (previous.name === adapter.name && (previous.version === undefined || previous.version === version || !tryParseVersion(previous.version))) {
+			throw new Error(`Composer version ${version} collides with immutable historical tag ${tag}`);
+		}
+	}
+	return version;
 }
+
 
 /** Compute the Go resolver ref from the module declaration at the release commit. */
 export function goModuleTagAt(component: ComponentDef, version: string, revision: string, root = ROOT): string | null {
