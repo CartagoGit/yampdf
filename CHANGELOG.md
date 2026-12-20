@@ -6,6 +6,40 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-20
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf package downloads 0.1.9. See [component changelog](apps/downloads/CHANGELOG.md).
+
+## [0.39.0] - 2026-12-20
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf TypeScript/JavaScript binding 0.16.2. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf PHP binding 0.14.0. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf local script runner 0.1.21. See [component changelog](apps/runner/CHANGELOG.md).
+- YamPdf package downloads 0.1.8. See [component changelog](apps/downloads/CHANGELOG.md).
+
+### Added
+
+- Add durable isolated public consumer proof runner
+
+### Fixed
+
+- Bound public receipts and report incomplete scratch cleanup
+- Support SDK syntax on PHP 7.4+
+- Install exact candidate archive in supported lanes
+- Mark and lock registry candidate workspaces by source
+- Compact finalized candidate archives with retained publication evidence
+- Validate archive lock and generated scripts
+- Keep namespace escapes raw in generated probes
+- Align SDK setup with managed first-use renderer policy
+- Use direct source and canonical scratch paths
+- Certify 7.4 syntax and platform cache paths
+- Keep catches compatible with PHP 7.4
+- Align mac engine cache and Windows paths
+
 ## [0.38.0] - 2026-12-20
 
 Lifecycle stage: pre-alpha.
