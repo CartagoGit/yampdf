@@ -1,11 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { chmod, mkdir, readFile, rm, statfs, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, statfs, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import type { BenchmarkWorkload } from '../../../libs/benchmark-contract/workload.registry.ts';
 import { FILE_STRESS_BUCKET_SIZE, fileMergeStressWorkloads, fileStressOracleArguments, fileStressSourceCount, materializeFileStressCorpus, selectFileMergeStressWorkload } from '../../../libs/benchmark-contract/pdf-corpus.service.ts';
 import { FILE_STRESS_RESOURCE_POLICY as RESOURCE_POLICY, fileStressContainerArgs, parseToolboxPins } from '../../../libs/benchmark-contract/toolbox-evidence.service.ts';
 import { stageFileStressWorkerRelease } from '../benchmark-artifacts/provenance.service.ts';
+import { createStressProofDirectory, finalizeStressProof, retryDefaultStressProofs } from '../cache/checkpoint-artifact.service.ts';
 
 export { fileMergeStressWorkloads, fileStressOracleArguments, fileStressPageExpectation, fileStressPdfFixture, fileStressSourceCount, materializeFileStressCorpus, selectFileMergeStressWorkload } from '../../../libs/benchmark-contract/pdf-corpus.service.ts';
 
@@ -13,7 +14,7 @@ const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 const RELEASE_PATTERN = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:alpha|beta)\.(?:0|[1-9]\d*))?$/u;
 const HELP = [
 	'Usage: bun tools/scripts/benchmark/run.script.ts --profile=stress --release=vX.Y.Z --workload=<id>',
-	'       [--output=<new directory>] [--expected-corpus-sha256=<hex>]',
+	'       [--output=<new directory>] [--expected-corpus-sha256=<hex>] [--retain-artifacts]',
 	'Provide the exact annotated project release tag. The runner resolves its origin/main revision and core ledger version.',
 	'It downloads and verifies the published Linux x64 glibc worker, worker-assets.json, and SHA256SUMS.',
 	'Uses the existing YamPdf Docker toolbox and emits native-only evidence.',
@@ -22,9 +23,14 @@ const HELP = [
 
 export function parseFileMergeStressArgs(argv: readonly string[]) {
 	const values = new Map<string, string>();
+	let retainArtifacts = false;
 	const keys = new Set(['profile', 'release', 'workload', 'output', 'expected-corpus-sha256']);
 	for (const token of argv) {
 		if (token === '--help') continue;
+		if (token === '--retain-artifacts' && !retainArtifacts) {
+			retainArtifacts = true;
+			continue;
+		}
 		const match = /^--([^=]+)=(.+)$/u.exec(token);
 		const key = match?.[1];
 		if (!key || !keys.has(key) || values.has(key)) throw new Error(`Invalid native file stress argument: ${token}`);
@@ -37,7 +43,7 @@ export function parseFileMergeStressArgs(argv: readonly string[]) {
 	const workload = selectFileMergeStressWorkload(values.get('workload') ?? '');
 	const corpusSha256 = values.get('expected-corpus-sha256');
 	if (corpusSha256 !== undefined && !SHA256_PATTERN.test(corpusSha256)) throw new Error('Expected a lowercase SHA-256 corpus digest.');
-	return { release, workload, output: values.get('output'), corpusSha256 };
+	return { release, workload, output: values.get('output'), corpusSha256, retainArtifacts };
 }
 
 interface ContainerResult {
@@ -95,10 +101,11 @@ export async function runFileMergeStress(argv: readonly string[], runtime: FileS
 		return;
 	}
 	if (process.platform !== 'linux' || process.arch !== 'x64') throw new Error('The native file stress profile requires a Linux x64 host.');
+	await retryDefaultStressProofs(runtime.root);
 	const runId = randomUUID();
 	const runDir = resolve(args.output ?? join(runtime.root, '.cache/yampdf/benchmarks', `stress-${runId}`));
 	if (!args.output) await mkdir(dirname(runDir), { recursive: true });
-	await mkdir(runDir);
+	const proofDirectory = await createStressProofDirectory(runDir, runId, args.retainArtifacts);
 	const outputDir = join(runDir, 'output');
 	const summaryPath = join(runDir, 'summary.json');
 	const summary: Record<string, unknown> = {
@@ -108,6 +115,7 @@ export async function runFileMergeStress(argv: readonly string[], runtime: FileS
 		workerSource: runtime.stageWorker ? 'local-test-worker' : 'certified-project-release',
 	};
 	let phase = 'admission';
+	let teardownVerified = true;
 	try {
 		const disk = await probeDisk(runDir, args.workload);
 		summary.disk = disk;
@@ -134,12 +142,14 @@ export async function runFileMergeStress(argv: readonly string[], runtime: FileS
 			contractVersion: 0, operation: 'mergeFiles', filePaths: corpus.filePaths,
 			outputPath: output, deadlineMs: RESOURCE_POLICY.workerDeadlineMs,
 		})}\n`, { flag: 'wx' });
+		summary.replayArtifacts = { request: await hashOutput(requestPath), expectations: await hashOutput(corpus.expectationPath) };
 		await mkdir(outputDir);
 		summary.setupMs = performance.now() - setupStarted;
 
 		phase = 'worker';
 		const helper = join(runtime.root, 'tools/scripts/benchmark/stress_pdf_oracle_helper.py');
 		const workerName = `yampdf-file-worker-${runId}`;
+		teardownVerified = false;
 		const measured = runtime.container(workerName, [
 			...fileStressContainerArgs(workerName, image, [
 				`${helper}:/stress.py:ro`, `${corpus.input}:/input:ro`, `${outputDir}:/output:rw`,
@@ -148,6 +158,7 @@ export async function runFileMergeStress(argv: readonly string[], runtime: FileS
 			'python3', '/stress.py', 'merge', '/worker', '/request.json', output,
 			String(RESOURCE_POLICY.workerDeadlineMs / 1000 + 5),
 		], { timeout: RESOURCE_POLICY.workerDeadlineMs + 30_000 });
+		teardownVerified = measured.cleanup.ok;
 		summary.workerInvocation = measured;
 		const timing = decodeContainerReceipt(measured, 'Native worker');
 		if (typeof timing.workerMs !== 'number' || !Number.isFinite(timing.workerMs) || timing.workerMs < 0) {
@@ -158,12 +169,14 @@ export async function runFileMergeStress(argv: readonly string[], runtime: FileS
 
 		phase = 'oracle';
 		const oracleName = `yampdf-file-oracle-${runId}`;
+		teardownVerified = false;
 		const checked = runtime.container(oracleName, [
 			...fileStressContainerArgs(oracleName, image, [
 				`${helper}:/stress.py:ro`, `${outputDir}:/output:ro`, `${corpus.expectationPath}:/expectations.jsonl:ro`,
 			], RESOURCE_POLICY.oracleMemory),
 			...fileStressOracleArguments(args.workload, output, '/expectations.jsonl'),
 		], { timeout: RESOURCE_POLICY.oracleTimeoutMs });
+		teardownVerified = checked.cleanup.ok;
 		summary.oracleInvocation = checked;
 		const oracle = decodeContainerReceipt(checked, 'Independent PDF oracle');
 		if (oracle.pagesVerified !== args.workload.semantics.outputPageCount
@@ -177,16 +190,13 @@ export async function runFileMergeStress(argv: readonly string[], runtime: FileS
 		summary.failure = { phase, reason: error instanceof Error ? error.message : String(error) };
 		process.exitCode = 1;
 	} finally {
-		// Only the runner-created input directory is disposable. Keep the output
-		// and exact request, expectations, and provenance for independent replay.
 		try {
-			await rm(join(runDir, 'input'), { recursive: true, force: true });
+			await finalizeStressProof(proofDirectory, summary, teardownVerified);
 		} catch (error) {
-			summary.cleanup = { reason: error instanceof Error ? error.message : String(error) };
 			summary.status = 'failed';
 			process.exitCode = 1;
+			console.error(error instanceof Error ? error.message : String(error));
 		}
-		await writeFile(summaryPath, `${JSON.stringify(summary, null, 2)}\n`, { flag: 'wx' });
 		console.log(JSON.stringify({ runId, runDir, summaryPath, status: summary.status }, null, 2));
 	}
 }
