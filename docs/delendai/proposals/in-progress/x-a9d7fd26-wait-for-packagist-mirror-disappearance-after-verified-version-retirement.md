@@ -2,7 +2,7 @@
 id: x-a9d7fd26
 title: "Wait for Packagist mirror disappearance after verified version retirement"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
