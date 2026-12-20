@@ -2,7 +2,7 @@
 id: c-ed465c53
 title: "Prepare the next certified pre-alpha release for Go, NuGet and Maven Central"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-20
@@ -30,14 +30,18 @@ Project 0.40.0 has verified npm, Packagist, crates.io and Python distribution re
 - global_gate: none
 
 ### S1 — Regenerate exact project and component release metadata
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [f-9b40ec09, f-bc165d55, f-ac54caa2]
-- **Files**: `package.json`, `CHANGELOG.md`, `releases/state.json`, `releases/compatibility.json`, `product/yampdf/bindings/go/CHANGELOG.md`, `product/yampdf/bindings/dotnet/CHANGELOG.md`, `product/yampdf/bindings/java/CHANGELOG.md`, `apps/downloads/CHANGELOG.md`
+- **Files**: `package.json`, `CHANGELOG.md`, `releases/state.json`, `releases/compatibility.json`, `product/yampdf/bindings/go/CHANGELOG.md`, `product/yampdf/bindings/dotnet/CHANGELOG.md`, `product/yampdf/bindings/java/CHANGELOG.md`, `apps/downloads/CHANGELOG.md`, `apps/docs/tests/distribution.spec.ts`
 - **Gate**: type
 - **Decisions**: Regenerate only mechanically computed manifests, changelogs and release state for the exact integrated source. Add specific generated component files to the slice scope after observing the final plan. Require unchanged lifecycle, no blockers, preserved receipts and idempotence; validate and independently review before exact hosted CI and validated develop-to-main promotion. The guarded release finish dispatches only authorized publishers; independently prove public installs and record receipts as follow-up units. Go source S1 f-2925a1b9 is canonical; its S2 public proof needs this release and therefore cannot be a release prerequisite.
 - acceptance:
   - "Run `bun run release:plan --json` and `bun tools/scripts/release/engine/prepare.script.ts`; verify mechanical version outputs, independent component identities, no blockers and unchanged historical receipts. Rerun prepare and verify no diff."
   - "Run `bun run typecheck`, `bun run validate`, `bun test tools/scripts/release/engine/tests` with relevant publication tests, and `git diff --check`; require independent review and exact hosted certification before promotion."
+- ledger: {"activeMs":227752,"agent":"gpt-6.2-sol","at":"2026-12-20T23:40:48.752Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-ed465c53-S1/prepare-041-release","wallMs":227752}
+- shipped-in: `5c093448f0ec`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
