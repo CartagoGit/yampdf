@@ -3,7 +3,7 @@ import { mkdirSync, renameSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ClientReloadActivity } from '../src/server/client-reload.service.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
-import { createRepositoryFixture, releaseRepositoryFixture } from '../../../tools/scripts/cache/repository-cache.service.ts';
+import { createRepositoryFixture, releaseRepositoryFixture } from '../../../libs/native/repository-cache.service.ts';
 
 let server: PreviewServer;
 let fixture: string;

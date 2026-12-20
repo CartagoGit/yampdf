@@ -16,7 +16,7 @@ import { expectedMergeRevision, readMergeRequest } from '../src/server/pdf-merge
 import { createPreviewServer } from '../src/server/preview.script.ts';
 import { encryptedOnePagePdf, onePagePdf } from './synthetic-pdf.helper.ts';
 import type { MergeWork } from '../../../product/yampdf/bindings/ts/src/client.service.ts';
-import { createRepositoryFixture, releaseRepositoryFixture } from '../../../tools/scripts/cache/repository-cache.service.ts';
+import { createRepositoryFixture, releaseRepositoryFixture } from '../../../libs/native/repository-cache.service.ts';
 
 function pdfFilesUnder(root: string, checkpointArchive = join(root, 'checkpoints')): string[] {
 	let entries;

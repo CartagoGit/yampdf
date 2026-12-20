@@ -2,7 +2,7 @@ import { closeSync, openSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { findDevToolsBrowser, findDevToolsPages } from './devtools-target.helper.ts';
 import { NavigationOwnership } from './navigation-ownership.helper.ts';
-import { createRepositoryFixture, releaseRepositoryFixture } from '../../../tools/scripts/cache/repository-cache.service.ts';
+import { createRepositoryFixture, releaseRepositoryFixture } from '../../../libs/native/repository-cache.service.ts';
 
 export interface CdpReply {
 	id?: number;
