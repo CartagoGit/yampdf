@@ -122,10 +122,10 @@ YAMPDF_RELEASE_WORKER_DIR=/absolute/path/to/worker-assets \
 
 YamPdf uses one Composer package, `yampdf/yampdf`, for plain PHP, Symfony and Laravel. The [root Composer manifest](../composer.json) exposes the PHP SDK in this repository. Corrected releases derive the root package version from the PHP component and expose a plain numeric Composer alias, independent of the project tag. The [PHP component manifest](../product/yampdf/bindings/php/composer.json) supplies the SDK metadata for release candidates.
 
-Use `lastRelease.tag` and `components.php.releasedVersion` in the [release ledger](../releases/state.json) to find the project tag and current PHP SDK version. Confirm that the release includes the tested root Composer package and its pinned worker manifest, then complete Packagist setup once.
+Use `lastRelease.tag` and `components.php.releasedVersion` in the [release ledger](../releases/state.json) to find the project tag and current PHP SDK version. Confirm that the release includes the tested root Composer package and its pinned worker manifest, then verify the existing Packagist registration; submitting a second package is unnecessary.
 
-1. Sign in to Packagist with GitHub and select **Submit**.
-2. Enter `https://github.com/CartagoGit/yampdf` and submit it.
+1. Sign in to Packagist with GitHub and open the existing `yampdf/yampdf` package.
+2. Confirm its source repository is `https://github.com/CartagoGit/yampdf`; keep the same repository and package.
 3. Open `yampdf/yampdf`, verify that the exact bare numeric PHP alias is indexed at the same certified commit as its php/v component tag, and check that GitHub synchronization is active. [Packagist submission and GitHub synchronization](https://packagist.org/about#github-hook)
 
 After Packagist indexes the verified numeric PHP alias, install it in a PHP, Symfony or Laravel project.
