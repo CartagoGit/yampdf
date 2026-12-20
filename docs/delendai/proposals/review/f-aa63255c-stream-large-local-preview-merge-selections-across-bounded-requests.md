@@ -10,6 +10,7 @@ delendai-version: 0.4.35
 createdAt: 2026-12-20T06:55:01.922Z
 shipped-in:
   - "67f92e158"
+  - "41af5bb3f384aabb69cbccd2324ad1df3d3d46c4"
 ---
 
 # f-aa63255c — Stream large local Preview merge selections across bounded requests
@@ -48,7 +49,7 @@ Measured real Preview merge of 150,000 distinct PDFs succeeded with 197,362,504 
 - shipped-in: `130aa4faf996`
 
 ### S2 — Expose explicit large-batch mode and progress in the merge editor
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `apps/preview/src/client/pdf-merge.model.ts`, `apps/preview/src/client/components/pdf-merge.component.tsx`, `apps/preview/src/client/styles/components/_pdf-merge.scss`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/application/preview-command.service.ts`, `apps/preview/tests/pdf-merge-model.spec.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/merge-performance.spec.ts`, `docs/quality.md`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/domain/file-merge-upload.model.ts`, `apps/preview/src/domain/document-publication.model.ts`, `apps/preview/src/server/local-file-merge-session.service.ts`, `apps/preview/src/server/local-file-merge.service.ts`, `apps/preview/src/server/preview.script.ts`
 - **Gate**: e2e
@@ -61,9 +62,11 @@ Measured real Preview merge of 150,000 distinct PDFs succeeded with 197,362,504 
   - "Run exact real `YAMPDF_PREVIEW_MULTIREQUEST_STRESS=1 bun test apps/preview/tests/merge-performance.spec.ts --test-name-pattern "multi-request" --bail` using a corpus whose actual framed bytes exceed 192 MiB, recording upload group acknowledgments, actual range/display and full export identity with independent pypdf/qpdf proof."
 - ledger: {"activeMs":138182,"agent":"gpt-6.2-sol","at":"2026-12-20T08:09:14.182Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-aa63255c-S2/stream-large-local-preview-merge-selections","wallMs":1803182}
 - shipped-in: `41af5bb3f384`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-5.6-luna
 - criterion-evidence: 5 pass apps/preview/tests/merge-performance.spec.ts @d4fac82
+- review-log: approved by gpt-5.6-luna — verified at 41af5bb3f384, validate exit 0 and tests 5/5 claimed, no recorded run cited; acceptance 5/5: (1) focused pdf-merge-model + browser suite passed 51/53 tests with 2 documented skips, 0 failures and 339 assertions; progress, consent, localization/theme/access… (2) merge-performance suite passed 2/4 with 2 documented opt-in stress skips, 0 failures and 224 assertions; retained exact 200k evidence covers the stress oracle (3) bun run typecheck and bun run validate both exited 0 (4) model/session/range suite passed 33/33 with 414 assertions, covering aggregate limits, consent/framing, exact acknowledgements, cancellation, cleanup, publicat… (5) retained exact stress receipt verified at .cache/yampdf/checkpoints/release-0.35.0/f-aa63255c-S2/multi-request/preview-merge-200000-distinct-file-QnSySp/summar… — Independent Luna review. Exact retained 200k evidence was checked rather than rerun per owner instruction; no concrete defect found.
 
 ## acceptance
 
