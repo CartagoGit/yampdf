@@ -31,7 +31,7 @@ The current browser queue is limited to 64 Base64 inputs. The native file merge 
 - global_gate: none
 
 ### S1 — Expose the native file merge page count without parsing its output
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/src/pdf/pdf_service/bulk_merge_service.rs`, `product/yampdf/core/src/transport/bulk_merge_request.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `product/yampdf/core/tests/worker_contract_spec.rs`
 - **Gate**: type
 - **Decisions**: Carry the page count already calculated by the streaming writer and the staged file byte length through the successful atomic publication. Add an opt-in includeFileMergeReceipt field to mergeFiles only. Preserve the exact historic path-only result and existing Rust and binding APIs. Keep every native budget and failure boundary.
@@ -40,6 +40,8 @@ The current browser queue is limited to 64 Base64 inputs. The native file merge 
   - "Run `cargo test --locked --offline --manifest-path product/yampdf/core/Cargo.toml --lib bulk_merge_service` and `bun run validate` with the native bounds and atomic publication unchanged."
 - ledger: {"activeMs":630129,"agent":"gpt-6.2-sol","at":"2026-12-20T03:04:58.129Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-97a9b9a7-S1-G2/merge-large-local-pdf-batches-in-preview-using","wallMs":630129}
 - shipped-in: `5f372990dc3f`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ### S2 — Stream ordered local selections into an owned native merge and ranged result
 - **Status**: pending
