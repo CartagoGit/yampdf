@@ -39,7 +39,7 @@ Rust source consumers can check the compiler required by the locked dependencies
 ## Choose a release identity
 
 1. Run `bun run release:plan --baseline=origin/main --target=HEAD --prerelease=alpha --json` to preview a first alpha. Each component uses its own planned version.
-2. Use the validated [Git release procedure](versioning.md) for promotion, tagging and recording. Confirm the component tag resolves to the certified `main` promotion. Go also requires the nested module tag described below.
+2. Use the validated [Git release procedure](versioning.md) for promotion, tagging and recording. Confirm the component tag resolves to the certified `main` promotion. Go also requires the nested module tag described below. After tagging, reconcile that exact `main` release into an isolated DelendAI unit and run `record.script.ts --revision=<certified-main-sha> --tag=<project-tag>` before delivery to `develop`. Git recording preserves independently verified registry receipts, history and immutable reservations; a Git tag alone never establishes a registry publication.
 3. Review the exact archive SHA-256, license and clean-consumer receipt for each target platform. A ZIP regenerated from equivalent files can differ due to packaging timestamps. Preserve the verified archives for approval and upload.
 
 ## Plan downloadable component assets
@@ -266,3 +266,70 @@ Higher wrong public versions otherwise prevent a meaningful unqualified check.
 These are distinct public observations; local candidate proof neither publishes
 nor declares Packagist availability. A clean actual npm default render remains
 required before proceeding to Python publication.
+
+## Retire verified wrong Packagist listings
+
+The version-only helper defaults to a read-only plan:
+
+```sh
+bun tools/scripts/release/engine/retire-packagist-versions.script.ts --tag=vPROJECT_VERSION --php-proof=PUBLIC_PHP_EXACT_RECEIPT
+```
+
+This requires the committed x13 observation/reservation ledger, the exact
+qualified Composer numeric alias and PHP source, and a successful exact-version PHP receipt from
+the ordinary public consumer runner. Private candidate, inspect-only, failed or
+incomplete receipts do not qualify. The current runner measures inert import,
+cold default A5 HTML, qpdf/text oracles, disconnected warm reuse, official worker
+and activated browser digests, process cleanup and removed scratch. Its receipt
+files must be bounded, owner-held, regular and recent. No package is installed
+by the cleanup helper. Land the held x13 observer correction and S3 ledger before
+using this helper; missing dependencies fail closed. PHP public exact-version
+installation must already have passed. An unrelated pending npm publication
+does not block correction of the PHP listings. Optional `--npm-proof=FILE`
+validates an additional npm public-default receipt when supplied; it is not a
+cleanup prerequisite. Both PHP and npm public verification remain required
+before proceeding to Python publication.
+
+The plan selects only pre-observed wrong numeric project versions with exact
+historical source and current public references. It protects the corrected
+alias, PHP primary releases, unknown versions and development references.
+Immutable reservations remain after removal. Review the exact plan digest;
+explicit `--apply --confirm=PLAN_DIGEST` re-creates the plan and requires
+`PACKAGIST_USERNAME` and `PACKAGIST_MAIN_API_TOKEN` in the environment. The main
+token is sent only in the Bearer header, never a URL, output or ledger. Do not
+put credentials on the command line or in receipt files.
+
+Only `yampdf/yampdf` version endpoints can be called. Actions run sequentially,
+with fresh bounded Composer p2 identity checks before each request and confirmed
+absence afterward. Already absent versions are skipped. A 404 is successful only
+when fresh metadata confirms absence; stale metadata, changed sources, rejected
+authentication or unconfirmed removal stops further actions. Sanitized output
+retains completed actions for a later idempotent retry. The full package API can
+be cached for twelve hours. Its historical inventory supplies the committed
+reservations; it never gates admission of the new alias or confirmation of
+deletion. Fresh expanded p2 metadata and the actual public Composer lock are
+authoritative for the installed version and source/dist identity.
+
+Packagist soft-deletes tagged numeric versions (including alpha/beta) reversibly,
+while their identities
+remain immutable. Development-version deletion is permanent and is excluded.
+See the [official authentication and version deletion API](https://packagist.org/apidoc).
+After authorized cleanup, verify unqualified Composer installation and default
+HTML again in a separate clean public consumer. The helper does not claim that
+final default verification, delete Git tags, or delete the package.
+
+
+Current PHP publication observation uses anonymous Composer p2 metadata from
+`https://repo.packagist.org/p2/yampdf/yampdf.json`, including Composer's minified
+field inheritance. The full Packagist package API remains historical inventory;
+its cached listings cannot override current Composer source/dist identity or
+remove immutable reservations. P2 receipts retain their own endpoint and body
+digest rather than being labelled as full-API evidence.
+
+After Git release recording, run
+`bun tools/scripts/release/engine/record-packagist.script.ts --live --tag=<project-tag> --consumer-proof=<public-default-receipt> --record`
+in an owned DelendAI unit. The optional consumer receipt must prove an actual
+ordinary unqualified public Composer install and cold/default plus offline/warm
+render against the exact tagged worker and browser pin. This records local
+evidence only; it sends no registry writes or credentials. Existing exact-version
+PHP cleanup proofs remain separate and continue to require an exact constraint.

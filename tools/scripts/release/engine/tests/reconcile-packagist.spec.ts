@@ -6,7 +6,7 @@ import { createRepositoryFixture } from '../../../cache/repository-cache.service
 import { ROOT } from '../git.helper.ts';
 import { MAX_METADATA_BYTES, observePackagist, observePackagistRelease, PACKAGIST_ENDPOINT, packagistExpectation, reconcilePackagist, type PackagistExpectation } from '../reconcile-packagist.script.ts';
 
-function releaseFixture() {
+function releaseFixture(decision?: 'deferred' | 'qualified') {
 	const scratch = createRepositoryFixture(ROOT);
 	const root = join(scratch, 'repo');
 	mkdirSync(root);
@@ -23,7 +23,7 @@ function releaseFixture() {
 	const tag = (name: string) => git('tag', '-a', name, '-m', 'fixture certified release');
 	git('init', '-q', '-b', 'main');
 	const phpPath = 'product/yampdf/bindings/php';
-	const definition = { title: 'PHP', path: phpPath, kind: 'php', registry: 'packagist', manifest: `${phpPath}/composer.json`, versionField: 'version', tagPrefix: 'php/v', composerVersionAlias: true, productionInputs: ['composer.json'], dependsOn: ['core'], publishable: true, publicApi: [], validations: [] };
+	const definition = { title: 'PHP', path: phpPath, kind: 'php', registry: 'packagist', manifest: `${phpPath}/composer.json`, versionField: 'version', tagPrefix: 'php/v', composerVersionAlias: true, ...(decision ? { composerAliasQualification: 'installed-default-render-v1' } : {}), productionInputs: ['composer.json'], dependsOn: ['core'], publishable: true, publicApi: [], validations: [] };
 	put('releases/components.json', { schemaVersion: 1, components: { php: definition, core: { title: 'Core', path: 'product/yampdf/core', kind: 'rust', registry: null, manifest: 'product/yampdf/core/Cargo.toml', versionField: 'package.version', tagPrefix: 'core/v', dependsOn: [], publishable: true, publicApi: [], validations: [] } } });
 	put('package.json', { version: '0.20.0' });
 	put('product/yampdf/core/Cargo.toml', '[package]\nname = "fixture-core"\nversion = "0.11.2"\n');
@@ -38,11 +38,11 @@ function releaseFixture() {
 	put(`${phpPath}/composer.json`, { name: 'yampdf/yampdf', version: '0.12.1', extra: { 'yampdf-core': '>=0.11.2 <0.12.0' }, autoload: { 'psr-4': { 'YamPdf\\': 'src/' }, files: ['src/functions.php'] } });
 	put('composer.json', { name: 'yampdf/yampdf', version: '0.12.1', autoload: { 'psr-4': { 'YamPdf\\': `${phpPath}/src/` }, files: [`${phpPath}/src/functions.php`] } });
 	put('releases/compatibility.json', { components: { php: { version: '0.12.1', coreVersion: '0.11.2' } } });
-	put('releases/state.json', { unchanged: 'publication observation never rewrites this file' });
+	put('releases/state.json', { unchanged: 'publication observation never rewrites this file', ...(decision ? { components: { php: { releasedVersion: '0.12.1', composerAlias: { status: decision, reason: 'fixture persisted immutable decision' } } } } : {}) });
 	put('package.json', { version: '0.37.0' });
 	put('product/yampdf/core/Cargo.toml', '[package]\nname = "fixture-core"\nversion = "0.14.1"\n');
 	const phpCommit = commit('fixture independent PHP package');
-	for (const name of ['v0.37.0', 'php/v0.12.1', '0.12.1']) tag(name);
+	for (const name of ['v0.37.0', 'php/v0.12.1', '0.12.1', 'v0.12.1']) tag(name);
 	put('package.json', { version: '0.38.0' });
 	put('product/yampdf/core/Cargo.toml', '[package]\nname = "fixture-core"\nversion = "0.14.2"\n');
 	const contextCommit = commit('fixture later project carrying the same PHP');
@@ -50,7 +50,7 @@ function releaseFixture() {
 	git('update-ref', 'refs/remotes/origin/main', contextCommit);
 	return { root, git, put, commit, tag, phpCommit, contextCommit, cleanup: () => rmSync(scratch, { recursive: true, force: true }) };
 }
-function packageDocument(expected: PackagistExpectation) {
+function packageDocument(expected: Pick<PackagistExpectation, 'phpCommit'>) {
 	const entry = { name: 'yampdf/yampdf', version: '0.12.1', version_normalized: '0.12.1.0', source: { type: 'git', url: 'https://github.com/CartagoGit/yampdf.git', reference: expected.phpCommit }, dist: { type: 'zip', url: `https://api.github.com/repos/CartagoGit/yampdf/zipball/${expected.phpCommit}`, reference: expected.phpCommit } };
 	return { package: { name: 'yampdf/yampdf', repository: 'https://github.com/CartagoGit/yampdf', versions: { '0.12.1': entry } } };
 }
@@ -143,22 +143,46 @@ test('missing/lightweight alias, unrelated project tag and changed PHP worker so
 });
 
 
-test('deferred or missing local alias evidence is reported alongside public reservations without publication', async () => {
- const fixture = releaseFixture();
- try {
-  const expected = packagistExpectation('v0.38.0', fixture.root);
-  const bytes = body(packageDocument(expected));
-  fixture.git('tag', '-d', '0.12.1');
-  const registry = JSON.parse(readFileSync(join(fixture.root, 'releases/components.json'), 'utf8'));
-  registry.components.php.composerAliasQualification = 'installed-default-render-v1';
-  fixture.put('releases/components.json', registry); fixture.put('package.json', { version: '0.39.0' });
-  const commit = fixture.commit('fixture default-render qualification defers numeric alias');
-  fixture.tag('v0.39.0'); fixture.git('update-ref', 'refs/remotes/origin/main', commit);
-  const read = async () => new Response(bytes, { status: 200, headers: headers() });
-  const deferred = await observePackagistRelease('v0.39.0', fixture.root, read);
-  expect(deferred.releaseEvidence?.status).toBe('deferred');
-  expect(deferred.versions).toHaveLength(1); expect(deferred.publication).toBeNull();
-  const missing = await observePackagistRelease('v999.0.0', fixture.root, read);
-  expect(missing.releaseEvidence?.status).toBe('missing-proof'); expect(missing.publication).toBeNull();
- } finally { fixture.cleanup(); }
+test('only an exact PHP release deferral can explain an absent alias; qualification flags alone cannot', async () => {
+	for (const decision of ['deferred', 'qualified', undefined] as const) {
+		const fixture = releaseFixture(decision);
+		try {
+			fixture.git('tag', '-d', '0.12.1');
+			const registry = JSON.parse(readFileSync(join(fixture.root, 'releases/components.json'), 'utf8'));
+			registry.components.php.composerAliasQualification = 'installed-default-render-v1';
+			fixture.put('releases/components.json', registry);
+			fixture.put('package.json', { version: '0.39.0' });
+			const commit = fixture.commit('fixture later project qualification policy');
+			fixture.tag('v0.39.0'); fixture.git('update-ref', 'refs/remotes/origin/main', commit);
+			const document = packageDocument({ phpCommit: fixture.phpCommit });
+			const entry = { ...document.package.versions['0.12.1'], version: 'v0.36.0', version_normalized: '0.36.0.0' };
+			const bytes = body({ packages: { 'yampdf/yampdf': [entry] } });
+			const read = async () => new Response(bytes, { status: 200, headers: headers() });
+			const observation = await observePackagistRelease('v0.39.0', fixture.root, read);
+			expect(observation.releaseEvidence?.status).toBe(decision === 'deferred' ? 'deferred' : 'missing-proof');
+			expect(observation.versions).toHaveLength(1); expect(observation.publication).toBeNull();
+			const missing = await observePackagistRelease('v999.0.0', fixture.root, read);
+			expect(missing.releaseEvidence?.status).toBe('missing-proof'); expect(missing.publication).toBeNull();
+		} finally { fixture.cleanup(); }
+	}
+});
+
+
+test('current Composer p2 verifies carried exact alias without requesting cached full inventory', async () => {
+	const fixture = releaseFixture();
+	try {
+		const expected = packagistExpectation('v0.38.0', fixture.root);
+		const entry = packageDocument(expected).package.versions['0.12.1'];
+		const read = async (url: string) => {
+			expect(url).toBe('https://repo.packagist.org/p2/yampdf/yampdf.json');
+			return new Response(JSON.stringify({ packages: { 'yampdf/yampdf': [entry] } }), { headers: headers() });
+		};
+		expect(await observePackagistRelease('v0.38.0', fixture.root, read)).toMatchObject({ status: 'verified', kind: 'composer-p2-read-only-observation', publication: expected });
+		const absent = async () => new Response(JSON.stringify({ packages: { 'yampdf/yampdf': [] } }), { headers: headers() });
+		expect((await observePackagistRelease('v0.38.0', fixture.root, absent)).status).toBe('alias-not-indexed');
+		const stale = async () => new Response(JSON.stringify({ packages: { 'yampdf/yampdf': [entry] } }), { headers: { date: new Date().toUTCString(), age: '301' } });
+		expect((await observePackagistRelease('v0.38.0', fixture.root, stale)).status).toBe('stale');
+		entry.source.reference = fixture.contextCommit;
+		expect((await observePackagistRelease('v0.38.0', fixture.root, read)).status).toBe('conflict');
+	} finally { fixture.cleanup(); }
 });

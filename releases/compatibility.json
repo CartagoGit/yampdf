@@ -61,7 +61,7 @@
     "downloads": {
       "component": "downloads",
       "title": "YamPdf package downloads",
-      "version": "0.1.6",
+      "version": "0.1.7",
       "registry": null,
       "path": "apps/downloads",
       "coreVersion": "0.15.0",
@@ -115,11 +115,11 @@
     "php": {
       "component": "php",
       "title": "YamPdf PHP binding",
-      "version": "0.13.0",
+      "version": "0.13.1",
       "registry": "packagist",
       "path": "product/yampdf/bindings/php",
-      "coreVersion": "0.11.2",
-      "coreVersionRange": ">=0.11.0 <0.12.0",
+      "coreVersion": "0.15.0",
+      "coreVersionRange": ">=0.15.0 <0.16.0",
       "contractVersions": [
         0
       ],
@@ -169,7 +169,7 @@
     "runner": {
       "component": "runner",
       "title": "YamPdf local script runner",
-      "version": "0.1.19",
+      "version": "0.1.20",
       "registry": null,
       "path": "apps/runner",
       "coreVersion": "0.15.0",
@@ -187,7 +187,7 @@
     "ts": {
       "component": "ts",
       "title": "YamPdf TypeScript/JavaScript binding",
-      "version": "0.16.0",
+      "version": "0.16.1",
       "registry": "npm",
       "path": "product/yampdf/bindings/ts",
       "coreVersion": "0.15.0",

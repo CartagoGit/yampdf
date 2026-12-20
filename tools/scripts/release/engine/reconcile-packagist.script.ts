@@ -3,7 +3,9 @@
 import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { git, readFile as revisionFile, ROOT } from './git.helper.ts';
+import { composerAliasQualificationAt } from './composer-alias-qualification.service.ts';
 import { composerTagAt, loadRegistryAt } from './registry.helper.ts';
 import { implementationHash, packageHash } from './fingerprint.service.ts';
 import { adoptedCoreVersionAtRelease, phpWorkerAdoptionAt } from './php-worker-adoption.service.ts';
@@ -11,7 +13,8 @@ import { parseCoreRange, satisfiesRange } from './compatibility.service.ts';
 import { tryParseVersion } from './version.helper.ts';
 
 export const PACKAGIST_ENDPOINT = 'https://packagist.org/packages/yampdf/yampdf.json';
-export const MAX_METADATA_BYTES = 4 * 1024 * 1024;
+import { COMPOSER_METADATA, ComposerMetadataError, MAX_METADATA_BYTES, normalizedPhpVersion, readComposerMetadata } from './composer-metadata.service.ts';
+export { MAX_METADATA_BYTES, normalizedPhpVersion } from './composer-metadata.service.ts';
 const MAX_VERSIONS = 10_000;
 const CACHE_SECONDS = 12 * 60 * 60;
 const COMMIT = /^[a-f0-9]{40}$/;
@@ -32,13 +35,6 @@ function annotated(tag: string, root: string): string {
 	if (!COMMIT.test(commit)) throw new Error('Invalid tagged commit');
 	git(['merge-base', '--is-ancestor', commit, 'refs/remotes/origin/main'], root);
 	return commit;
-}
-export function normalizedPhpVersion(version: string): string {
-	if (!tryParseVersion(version)) throw new Error('Expected canonical PHP component version');
-	const match = /^(\d+\.\d+\.\d+)(?:-(alpha|beta)\.(\d+))?$/.exec(version);
-	if (!match) throw new Error('Unsupported Composer component version');
-	// Restricted project vocabulary; the official normalized field is checked too.
-	return `${match[1]}.0${match[2] ? `-${match[2]}${match[3]}` : ''}`;
 }
 export class DeferredComposerAliasError extends Error {}
 
@@ -68,15 +64,28 @@ export function packagistExpectation(projectTag: string, root = ROOT): Packagist
 	normalizedPhpVersion(phpVersion);
 	const phpTag = `php/v${phpVersion}`;
 	const phpCommit = annotated(phpTag, root);
-	if (!git(['tag', '--list', phpVersion], root).trim()
-		&& (definition as typeof definition & { composerAliasQualification?: string }).composerAliasQualification === 'installed-default-render-v1') {
-		throw new DeferredComposerAliasError('Numeric PHP alias is deferred pending installed default-render qualification');
-	}
-	if (annotated(phpVersion, root) !== phpCommit) throw new Error('Composer alias and PHP tag must name the same commit');
 	git(['merge-base', '--is-ancestor', phpCommit, projectCommit], root);
 	const baseline = loadRegistryAt(phpCommit, root)?.components.php;
-	if (!baseline?.composerVersionAlias || composerTagAt(baseline, phpVersion, phpCommit, root) !== phpVersion) throw new Error('PHP component baseline lacks the verified root adapter');
-	if (composerTagAt(definition, phpVersion, projectCommit, root) !== phpVersion
+	if (!baseline?.composerVersionAlias) throw new Error('PHP component baseline lacks the verified root adapter');
+	const qualification = composerAliasQualificationAt(baseline, phpVersion, phpCommit, root);
+	const ledger = JSON.parse(revisionFile(phpCommit, 'releases/state.json', root) ?? '{}');
+	const recorded = ledger.components?.php;
+	const recordedQualified = recorded?.releasedVersion === phpVersion && recorded.composerAlias?.status === 'qualified';
+	const aliasExists = Boolean(git(['tag', '--list', phpVersion], root).trim());
+	if (!aliasExists) {
+		if (qualification.status === 'deferred' && !recordedQualified) {
+			throw new DeferredComposerAliasError(`Numeric PHP alias is deferred: ${qualification.reason}`);
+		}
+		throw new Error('Missing numeric PHP alias for a qualified or historical component release');
+	}
+	if (qualification.status === 'deferred') throw new Error('Numeric PHP alias exists without its exact default-render qualification');
+	if (annotated(phpVersion, root) !== phpCommit) throw new Error('Composer alias and PHP tag must name the same commit');
+	if (composerTagAt(baseline, phpVersion, phpCommit, root) !== phpVersion) throw new Error('PHP component baseline lacks the verified root adapter');
+	const rootAdapter = jsonAt(projectCommit, 'composer.json', root);
+	const baselineAdapter = jsonAt(phpCommit, 'composer.json', root);
+	// This is an existing carried package, not a new tag candidate at the later project commit.
+	if (rootAdapter.version !== phpVersion || rootAdapter.name !== baselineAdapter.name
+		|| !isDeepStrictEqual(rootAdapter.autoload, baselineAdapter.autoload)
 		|| implementationHash(projectCommit, definition, root, 'php') !== implementationHash(phpCommit, baseline, root, 'php')
 		|| packageHash(projectCommit, definition, root, 'php') !== packageHash(phpCommit, baseline, root, 'php')) {
 		throw new Error('Carried PHP production identity changed without a component release');
@@ -108,8 +117,8 @@ export interface ObservedVersion {
 }
 export interface PackagistObservation {
 	schemaVersion: 1;
-	kind: 'packagist-read-only-observation';
-	endpoint: typeof PACKAGIST_ENDPOINT;
+	kind: 'packagist-read-only-observation' | 'composer-p2-read-only-observation';
+	endpoint: typeof PACKAGIST_ENDPOINT | typeof COMPOSER_METADATA;
 	package: typeof PACKAGE;
 	observedAt: string;
 	bodySha256: string;
@@ -216,8 +225,25 @@ export async function observePackagistRelease(projectTag: string, root = ROOT, r
 	} catch (error) {
 		evidence = { projectTag, status: error instanceof DeferredComposerAliasError ? 'deferred' : 'missing-proof', reason: String(error).slice(0, 512) };
 	}
-	const observation = await observePackagist(expected, read);
-	return { ...observation, releaseEvidence: evidence };
+	const base: PackagistObservation = {
+		schemaVersion: 1, kind: 'composer-p2-read-only-observation', endpoint: COMPOSER_METADATA,
+		package: PACKAGE, observedAt: new Date().toISOString(), bodySha256: createHash('sha256').update('').digest('hex'),
+		status: 'unavailable', cacheAgeSeconds: null, versions: [], publication: null, releaseEvidence: evidence,
+	};
+	try {
+		const metadata = await readComposerMetadata(read);
+		const versions = [...metadata.versions.values()].sort((a, b) => a.normalized.localeCompare(b.normalized));
+		const current = { ...base, bodySha256: metadata.bodySha256, cacheAgeSeconds: metadata.cacheAgeSeconds, versions };
+		if (!expected) return { ...current, status: 'observed' };
+		const alias = metadata.versions.get(normalizedPhpVersion(expected.phpVersion));
+		if (!alias) return { ...current, status: 'alias-not-indexed' };
+		if (alias.version !== expected.phpVersion || alias.sourceReference !== expected.phpCommit || alias.distReference !== expected.phpCommit) {
+			return { ...current, status: 'conflict', diagnostic: 'Exact PHP alias reference mismatch' };
+		}
+		return { ...current, status: 'verified', publication: expected };
+	} catch (error) {
+		return { ...base, status: error instanceof ComposerMetadataError ? error.status : 'unavailable', diagnostic: 'Current Composer observation failed closed' };
+	}
 }
 
 
