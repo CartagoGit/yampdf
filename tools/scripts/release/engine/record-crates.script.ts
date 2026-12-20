@@ -4,7 +4,7 @@ import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { assertMergedPromotion, assertSameTree, verifyPrChecks, verifyTaggedCandidateCertification, type CommandRunner, type Promotion } from '../release.script.ts';
-import { ROOT, git } from './git.helper.ts';
+import { ROOT, git, treeRevision } from './git.helper.ts';
 import { compareVersions, tryParseVersion } from './version.helper.ts';
 import { inspectPublicCrate } from '../../package/crates-publication.service.ts';
 import { planRegistryPublication } from '../../package/registry-publication-plan.script.ts';
@@ -66,7 +66,7 @@ async function main() {
 	const authority = JSON.parse(execFileSync('gh', ['pr', 'view', String(workflowPromotion), '--json', 'number,state,baseRefName,headRefName,headRefOid,mergeCommit'], { cwd: ROOT, encoding: 'utf8', timeout: 30_000 })) as Promotion;
 	const runner: CommandRunner = (command, args, cwd = ROOT) => { const result = spawnSync(command, [...args], { cwd, encoding: 'utf8', timeout: 60_000, maxBuffer: 8 * 1024 * 1024 }); return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' }; };
 	assertMergedPromotion(authority, authority.headRefOid, workflow.head_sha);
-	assertSameTree(git(['rev-parse', `${authority.headRefOid}^{tree}`], ROOT), git(['rev-parse', `${workflow.head_sha}^{tree}`], ROOT));
+	assertSameTree(treeRevision(authority.headRefOid, ROOT), treeRevision(workflow.head_sha, ROOT));
 	verifyPrChecks(runner, authority); verifyTaggedCandidateCertification(runner, authority.headRefOid);
 	git(['merge-base', '--is-ancestor', admitted.commit, workflow.head_sha], ROOT);
 	git(['merge-base', '--is-ancestor', workflow.head_sha, 'refs/remotes/origin/main'], ROOT);
