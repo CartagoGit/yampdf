@@ -603,11 +603,12 @@ export function verifyRegistryWorkflowSource(commit: string, component: string, 
 
 /** Dispatch only an unrecorded independent Python version using its original package promotion. */
 interface RegistryDispatch {
-	component: 'python' | 'core';
+	component: 'python' | 'core' | 'java';
 	workflow: string;
 	environment: string;
 	label: string;
 	receiptKind: string;
+	requiredPackagePath?: string;
 	mode: (priorVerified: boolean) => string;
 }
 
@@ -629,6 +630,7 @@ function dispatchRegistryRelease(runner: CommandRunner, mainSha: string, registr
 	if (invoke(runner, 'git', ['ls-remote', '--heads', 'origin', 'refs/heads/main']) !== `${mainSha}\trefs/heads/main`) throw new Error(`${label} dispatch requires exact live main`);
 	const tag = `${component}/v${version}`;
 	const commit = invoke(runner, 'git', ['rev-parse', `refs/tags/${tag}^{commit}`]);
+	if (registry.requiredPackagePath && invoke(runner, 'git', ['ls-tree', '--name-only', commit, '--', registry.requiredPackagePath]) !== registry.requiredPackagePath) return false;
 	exactRemoteTagTarget(runner, tag, commit);
 	invoke(runner, 'git', ['merge-base', '--is-ancestor', commit, mainSha]);
 	const matches = allPromotions(runner).filter(pr => pr.mergeCommit?.oid === commit);
@@ -653,6 +655,12 @@ export function dispatchCratesRelease(runner: CommandRunner, mainSha: string): b
 		label: 'crates.io', receiptKind: 'verified-crates-publication', mode: prior => prior ? 'oidc' : 'bootstrap' });
 }
 
+export function dispatchMavenRelease(runner: CommandRunner, mainSha: string): boolean {
+	return dispatchRegistryRelease(runner, mainSha, { component: 'java', workflow: 'publish-maven.yml', environment: 'publish-maven',
+		label: 'Maven Central', receiptKind: 'verified-maven-publication', mode: () => 'publish',
+		requiredPackagePath: 'product/yampdf/bindings/java/src/main/resources/io/yampdf/worker-assets.json' });
+}
+
 function finish(runner: CommandRunner, requestedVersion: string): void {
 	assertVersion(requestedVersion);
 	fetchOriginTags(runner);
@@ -667,6 +675,7 @@ function finish(runner: CommandRunner, requestedVersion: string): void {
 	const npmDispatched = dispatchNpmRelease(runner, mainSha, requestedVersion, pr.number);
 	dispatchPythonRelease(runner, mainSha);
 	dispatchCratesRelease(runner, mainSha);
+	dispatchMavenRelease(runner, mainSha);
 	if (!npmDispatched) dispatchPreviewProof(runner, mainSha, requestedVersion, pr.number);
 	console.log('No certified release-follow route is configured. Reconcile main into develop in a separate certified Delendai work unit, then record the tag there with the Release Engine.');
 }

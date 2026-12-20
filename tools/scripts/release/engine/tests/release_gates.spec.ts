@@ -29,13 +29,13 @@ test('every released component has a changelog next to it', () => {
 	}
 });
 
-test('Go, .NET and Java stay Git-only and preserve their product release prefixes', () => {
+test('Go, .NET and Java preserve independently versioned release prefixes and explicit registry state', () => {
 	for (const [id, prefix] of [['go', 'go/v'], ['dotnet', 'dotnet/v'], ['java', 'java/v']] as const) {
 		const component = registry.components[id]!;
 		expect(component.tagPrefix).toBe(prefix);
-		expect(component.registry).toBeNull();
+		expect(component.registry).toBe(id === 'java' ? 'maven-central' : null);
 		expect(component.manifest).toBeNull();
-		expect(component.publishable).toBe(false);
+		expect(component.publishable).toBe(id === 'java');
 		expect(component.publicApi).toEqual([`${component.path}/api.snapshot.json`]);
 	}
 });
@@ -47,7 +47,7 @@ test('only the Go SDK opts into a nested module tag', () => {
 	expect(module).toBe(`${go.goModuleRepository}/${go.path}`);
 });
 
-test('Git-only SDKs have nonempty checked public API snapshots', () => {
+test('Staged and Git-only SDKs have nonempty checked public API snapshots', () => {
 	for (const id of ['go', 'dotnet', 'java']) {
 		const component = registry.components[id]!;
 		const [snapshotPath] = component.publicApi;
