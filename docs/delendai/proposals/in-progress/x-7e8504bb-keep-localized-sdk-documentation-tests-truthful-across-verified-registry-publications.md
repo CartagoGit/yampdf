@@ -2,7 +2,7 @@
 id: x-7e8504bb
 title: "Keep localized SDK documentation tests truthful across verified registry publications"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
