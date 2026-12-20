@@ -2,7 +2,7 @@
 id: x-520927cc
 title: "Recover immutable PyPI publication after a failed observation without rebuilding or uploading"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-20
@@ -30,7 +30,7 @@ Certified publish-pypi run 50689313894 attempt 1 built and qualified exact Pytho
 - global_gate: none
 
 ### S1 — Admit explicit read-only failed-publisher recovery and record exact installed public evidence
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [f-c5b5cdfb, x-8649fb19, c-ecf14563]
 - **Files**: `tools/scripts/release/engine/record-pypi.script.ts`, `tools/scripts/release/engine/tests/record-pypi.spec.ts`, `releases/state.json`, `new:docs/delendai/evidence/python-0.15.0-publication.md`, `docs/distribution.md`
 - **Gate**: type
@@ -39,6 +39,10 @@ Certified publish-pypi run 50689313894 attempt 1 built and qualified exact Pytho
   - "Run `bun test tools/scripts/release/engine/tests/record-pypi.spec.ts` with failed actual publisher versus failed candidate, missing qualify, wrong workflow source, wrong attempt and immutable receipt tests; existing same-run evidence must still reject mismatches."
   - "Run `bun tools/scripts/package/python-default-proof.script.ts` on the retained exact first candidate and `bun tools/scripts/package/public-consumer-proof.script.ts` against actual PyPI 0.15.0 from that candidate; verify cold disconnected warm, source, worker, browser, hashes, qpdf, A5, text, merged pages and cleanup."
   - "Run the explicit recovery mode of `bun tools/scripts/release/engine/record-pypi.script.ts` read-only then --record inside the official unit for original attempt 1/promotion 75/workflow promotion 78. Verify exact public wheel/sdist bytes, prior ledger receipts unchanged, repeat idempotent and `bun run validate`."
+- ledger: {"activeMs":156123,"agent":"gpt-6.2-sol","at":"2026-12-20T23:13:29.123Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-520927cc-S1/recover-immutable-pypi-publication-after-a","wallMs":156123}
+- shipped-in: `1655c78757a3`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 pass tools/scripts/release/engine/tests/record-pypi.spec.ts @fb27347
 
 ## acceptance
