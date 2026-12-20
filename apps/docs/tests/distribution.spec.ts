@@ -41,11 +41,17 @@ test('links the recorded npm publication without promising the carried version i
 	} else {
 		expect(row.installation.kind).not.toBe('published');
 	}
-	for (const id of ['python', 'php']) {
-		const planned = distribution.rows.find((row) => row.id === id)!;
-		expect(planned.publishedVersion).toBeNull();
-		expect(planned.installation.kind).not.toBe('published');
+	const php = distribution.rows.find(({ id }) => id === 'php')!;
+	const phpVersion = ledger.publicationReceipts.php.version;
+	expect(php.publishedVersion).toBe(phpVersion);
+	if (php.version === phpVersion && php.releasedVersion === phpVersion) {
+		expect(php.installation).toMatchObject({ kind: 'published', command: `composer require yampdf/yampdf:${phpVersion}` });
+	} else {
+		expect(php.installation.kind).not.toBe('published');
 	}
+	const python = distribution.rows.find(({ id }) => id === 'python')!;
+	expect(python.publishedVersion).toBeNull();
+	expect(python.installation.kind).not.toBe('published');
 });
 
 test('reports registry destinations separately from release status', () => {
