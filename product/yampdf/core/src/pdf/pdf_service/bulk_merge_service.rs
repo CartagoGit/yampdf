@@ -129,6 +129,25 @@ pub fn merge_files_to_path<P: AsRef<Path>>(
     limits: BulkMergeLimits,
     cancel: &AtomicBool,
 ) -> Result<PathBuf, YamPdfError> {
+    merge_files_to_path_with_receipt(inputs, output, overwrite, limits, cancel)
+        .map(|receipt| receipt.path)
+}
+
+#[derive(Debug)]
+pub struct FileMergeReceipt {
+    pub path: PathBuf,
+    pub pages: usize,
+    pub byte_length: u64,
+}
+
+/// Merge files and return metadata measured from the staged output.
+pub fn merge_files_to_path_with_receipt<P: AsRef<Path>>(
+    inputs: &[P],
+    output: &Path,
+    overwrite: bool,
+    limits: BulkMergeLimits,
+    cancel: &AtomicBool,
+) -> Result<FileMergeReceipt, YamPdfError> {
     let limits = limits.validate()?;
     let deadline = Instant::now()
         .checked_add(limits.max_duration)
@@ -389,7 +408,8 @@ pub fn merge_files_to_path<P: AsRef<Path>>(
     }
 
     check_progress(cancel, deadline)?;
-    let page_count = i64::try_from(page_ids.len())
+    let pages = page_ids.len();
+    let page_count = i64::try_from(pages)
         .map_err(|_| invalid("page count does not fit PDF integer"))?;
     writer
         .write_object(
@@ -422,10 +442,17 @@ pub fn merge_files_to_path<P: AsRef<Path>>(
     output_file
         .sync_all()
         .map_err(|error| io_error(format!("sync staged output: {error}")))?;
+    let byte_length = output_file.metadata()
+        .map_err(|error| io_error(format!("measure staged output: {error}")))?
+        .len();
     check_progress(cancel, deadline)?;
     publish_staged_file(&staging.file, output, overwrite)?;
     drop(staging);
-    Ok(fs::canonicalize(output).unwrap_or_else(|_| output.to_path_buf()))
+    Ok(FileMergeReceipt {
+        path: fs::canonicalize(output).unwrap_or_else(|_| output.to_path_buf()),
+        pages,
+        byte_length,
+    })
 }
 
 fn read_regular_file(

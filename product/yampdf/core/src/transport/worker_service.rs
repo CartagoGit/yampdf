@@ -420,6 +420,9 @@ fn handle_with_context(
         if op == bulk_merge_request::OPERATION {
             return Ok(ok_json(&bulk_merge_request::execute(&job)?));
         }
+        if job.get("includeFileMergeReceipt").is_some() {
+            return Err(YamPdfError::new("INVALID_INPUT", &op, "includeFileMergeReceipt requires mergeFiles"));
+        }
         if job.get("filePaths").is_some()
             || (!matches!(op.as_str(), "signPdf" | "repeat") && job.get("outputPath").is_some())
             || (op != "repeat" && job.get("deadlineMs").is_some())
