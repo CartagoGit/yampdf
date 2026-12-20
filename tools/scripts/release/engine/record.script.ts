@@ -16,6 +16,7 @@
 // Tools convention §3.1 (TS+Bun).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { composerAliasQualificationAt, qualifiedComposerTagAt } from './composer-alias-qualification.service.ts';
 import { goModuleTagAt, loadRegistry, loadRegistryAt, parseReleaseTag, ROOT } from './registry.helper.ts';
 import { componentVersionAt, readManifestVersion } from './planner.service.ts';
 import { git, readFile as readRevisionFile } from './git.helper.ts';
@@ -89,7 +90,7 @@ for (const [id, def] of Object.entries(registry.components)) {
 	const releasedCommit = existing ? git(['rev-parse', '--verify', `refs/tags/${componentTag}^{commit}`]).trim() : releaseRevision;
 	git(['merge-base', '--is-ancestor', releasedCommit, releaseRevision]);
 	if (version !== releaseLedger.lastRelease?.versions?.[id]) {
-		const moduleTag = goModuleTagAt(def, version, releaseRevision);
+		const moduleTag = goModuleTagAt(def, version, releaseRevision) ?? qualifiedComposerTagAt(def, version, releaseRevision);
 		if (moduleTag) {
 			const moduleCommit = git(['rev-parse', '--verify', `refs/tags/${moduleTag}^{commit}`]).trim();
 			if (moduleCommit !== releaseRevision || releasedCommit !== releaseRevision) {
@@ -101,7 +102,14 @@ for (const [id, def] of Object.entries(registry.components)) {
 	const adoptedCoreVersion = core && def.dependsOn.includes('core')
 		? adoptedCoreVersionAtRelease(id, def, releasedCommit, ROOT)
 		: null;
+	const qualification = def.composerVersionAlias ? composerAliasQualificationAt(def, version, releaseRevision) : null;
+	const composerAlias = def.composerVersionAlias && qualification?.status !== 'deferred' ? git(['tag', '--list', version]).trim() : '';
+	if (composerAlias && git(['rev-parse', '--verify', `refs/tags/${composerAlias}^{commit}`]).trim() !== releasedCommit) {
+		throw new Error(`Composer alias ${composerAlias} must match ${componentTag}`);
+	}
 	components[id] = {
+		...(composerAlias ? { composerTag: composerAlias } : {}),
+		...(qualification && def.composerAliasQualification ? { composerAlias: qualification } : {}),
 		releasedVersion: versions[id],
 		releasedCommit,
 		publishedVersion: (ledger.published?.[id] as string | undefined) ?? null,

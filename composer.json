@@ -10,6 +10,9 @@
 		"psr-4": {
 			"YamPdf\\": "product/yampdf/bindings/php/src/"
 		},
-		"files": ["product/yampdf/bindings/php/src/functions.php"]
-	}
+		"files": [
+			"product/yampdf/bindings/php/src/functions.php"
+		]
+	},
+	"version": "0.13.0"
 }

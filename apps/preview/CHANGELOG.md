@@ -4,6 +4,26 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.8.0 - 2026-12-20
+
+### Compatibility
+- Updated YamPdf Core to 0.15.0.
+
+### Added
+
+- Resolve contextual managed engine once after job validation
+
+### Changed
+
+- Derive installed engine receipt path from native platform cache rules
+- Query native engine resolver for platform-independent isolated receipt path
+
+### Fixed
+
+- Preserve installed engine cache defaults for relative jobs
+- Fall back from unsafe Windows source cache
+- Harden native Windows path resolution
+
 ## 0.7.1 - 2026-12-20
 
 ### Compatibility

@@ -1,8 +1,8 @@
 {
   "name": "yampdf",
   "private": true,
-  "version": "0.36.0",
-  "description": "Language-agnostic PDF generation — specification and planning workspace (pre-alpha).",
+  "version": "0.37.0",
+  "description": "Language-agnostic PDF generation \u2014 specification and planning workspace (pre-alpha).",
   "type": "module",
   "workspaces": [
     "apps/*",
@@ -25,6 +25,7 @@
     "release:compatibility": "bun tools/scripts/release/engine/compatibility.script.ts",
     "release:sdk-api-snapshot": "bun tools/scripts/release/engine/sdk-api-snapshot.script.ts",
     "release:plan": "bun tools/scripts/release/engine/plan.script.ts",
+    "release:adopt-php-worker": "bun tools/scripts/release/engine/adopt-php-worker.script.ts",
     "release:plan:delendai": "delendai release plan",
     "release": "bun tools/scripts/release/release.script.ts",
     "test:parity": "bun tools/scripts/rust/parity.script.ts",
@@ -42,7 +43,9 @@
     "smoke:mcp": "bun tools/scripts/package/mcp-smoke.script.ts",
     "smoke:signing": "bun tools/scripts/package/smoke-signing.script.ts",
     "docs:build": "bun run --cwd apps/docs build",
-    "docs:dev": "bun run --cwd apps/docs dev"
+    "docs:dev": "bun run --cwd apps/docs dev",
+    "cache:inventory": "bun tools/scripts/cache/repository-cache.script.ts",
+    "cache:prune": "bun tools/scripts/cache/repository-cache.script.ts --prune"
   },
   "catalog": {
     "typescript": "5.9.3",
