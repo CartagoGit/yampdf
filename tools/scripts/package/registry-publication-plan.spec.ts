@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test';
-import { existsSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { tmpdir } from 'node:os';
 import distribution from '../../../releases/distribution.json';
 import state from '../../../releases/state.json';
-import { ROOT } from '../release/engine/registry.helper.ts';
+import { loadRegistry, ROOT } from '../release/engine/registry.helper.ts';
 import { planRegistryPublication } from './registry-publication-plan.script.ts';
 
 const guide = readFileSync(join(ROOT, 'docs/distribution.md'), 'utf8');
@@ -31,7 +32,10 @@ test('publisher catalog describes every candidate without enabling another regis
 test('root Composer, Git Go module and prospective NuGet/Maven identities use actual manifests', async () => {
 	const php = await planRegistryPublication('php');
 	expect(php.onboarding).toMatchObject({ package: 'yampdf/yampdf', packageManifest: 'composer.json', mode: 'repository-index', workflow: null });
-	expect(php.versionForRegistry).toBe(state.lastRelease.tag.slice(1));
+	const releasedPhp = state.components.php;
+	expect(php.versionForRegistry).toBe('composerTag' in releasedPhp ? releasedPhp.composerTag : null);
+	expect(php.composerTag).toBe(php.versionForRegistry);
+	expect(php.releasedVersion).toBe(releasedPhp.releasedVersion);
 	const go = await planRegistryPublication('go');
 	expect(go.onboarding.package).toBe('github.com/CartagoGit/yampdf/product/yampdf/bindings/go');
 	expect(go.moduleTag).toBe(`product/yampdf/bindings/go/v${go.releasedVersion}`);
@@ -43,6 +47,48 @@ test('root Composer, Git Go module and prospective NuGet/Maven identities use ac
 		expect(plan.configuredRegistry).toBeNull();
 		expect(plan.verifiedPublishedVersion).toBeNull();
 		expect(plan.onboarding.registryWriteAuthorized).toBe(false);
+	}
+});
+
+test('Composer publication planning accepts only the recorded numeric and component aliases on the exact revision', async () => {
+	const root = mkdtempSync(join(tmpdir(), 'yampdf-publisher-composer-'));
+	const git = (...args: string[]) => {
+		const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+		if (result.status !== 0) throw new Error(result.stderr);
+		return result.stdout.trim();
+	};
+	try {
+		const registry = loadRegistry(ROOT);
+		const manifests = Object.values(registry.components).flatMap(definition => definition.manifest ? [definition.manifest] : []);
+		for (const publisher of Object.values(distribution.publishers)) {
+			if ('packageManifest' in publisher && publisher.packageManifest) manifests.push(publisher.packageManifest);
+		}
+		for (const path of new Set(['composer.json', 'releases/components.json', 'releases/state.json', 'releases/distribution.json', 'releases/compatibility.json', ...manifests])) {
+			mkdirSync(dirname(join(root, path)), { recursive: true });
+			copyFileSync(join(ROOT, path), join(root, path));
+		}
+		git('init', '-q');
+		git('config', 'user.name', 'YamPdf fixture');
+		git('config', 'user.email', 'fixture@example.invalid');
+		git('add', '.');
+		git('commit', '-qm', 'Fixture exact PHP component');
+		const commit = git('rev-parse', 'HEAD');
+		const version = JSON.parse(readFileSync(join(root, 'composer.json'), 'utf8')).version;
+		git('tag', '-a', version, '-m', 'Composer alias');
+		git('tag', '-a', `php/v${version}`, '-m', 'PHP component');
+		const ledgerPath = join(root, 'releases/state.json');
+		const ledger = JSON.parse(readFileSync(ledgerPath, 'utf8'));
+		Object.assign(ledger.components.php, { releasedVersion: version, releasedCommit: commit, composerTag: version });
+		writeFileSync(ledgerPath, JSON.stringify(ledger));
+		const plan = await planRegistryPublication('php', undefined, root);
+		expect(plan.versionForRegistry).toEqual(version);
+		expect(plan.composerTag).toEqual(version);
+		expect(plan.componentTag).toEqual(`php/v${version}`);
+		ledger.components.php.composerTag = ledger.lastRelease.tag.slice(1);
+		writeFileSync(ledgerPath, JSON.stringify(ledger));
+		await expect(planRegistryPublication('php', undefined, root)).rejects.toThrow('exact certified Composer alias');
+	} finally {
+		rmSync(root, { recursive: true, force: true });
 	}
 });
 
