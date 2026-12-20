@@ -401,3 +401,50 @@ test('rejects invalid filters and preserves setup help without starting a worker
 	expect(help.status, help.stderr).toBe(0);
 	expect(help.stdout.trim()).toBe('Usage: yampdf setup');
 });
+
+const phpPublication = {
+	schemaVersion: 1, kind: 'verified-packagist-publication', registry: 'packagist', package: 'yampdf/yampdf',
+	version: '0.11.2', versionNormalized: '0.11.2.0', componentTag: 'php/v0.11.2', composerTag: '0.11.2',
+	commit: releaseCommit, projectTag: 'v0.33.0', projectCommit: releaseCommit, componentProjectTag: 'v0.33.0',
+	coreVersion: '0.11.2', workerReleaseTag: 'v0.27.0', workerRevision: 'c'.repeat(40),
+	endpoint: 'https://packagist.org/packages/yampdf/yampdf.json', bodySha256: packageDigest, observedAt: generatedAt,
+};
+function phpInstallationInputs(receipt: Record<string, unknown> | null = phpPublication): DistributionInputs {
+	const inputs = installationInputs();
+	return {
+		...inputs,
+		state: {
+			...inputs.state,
+			published: { ...inputs.state.published, php: '0.11.2' },
+			components: { ...inputs.state.components, php: { releasedVersion: '0.11.2', releasedCommit: releaseCommit, publishedVersion: '0.11.2' } },
+			publicationReceipts: { ts: npmPublication, ...(receipt ? { php: receipt } : {}) },
+		} as DistributionInputs['state'],
+		compatibility: { components: { ...inputs.compatibility!.components, php: { version: '0.11.2', coreVersion: '0.11.2' } } },
+	};
+}
+
+test('verified Packagist evidence projects the independent PHP version as an exact Composer constraint', () => {
+	const result = installDistribution('php', phpInstallationInputs());
+	expect(result.identity.published).toBe(true);
+	expect(result.verifiedPublishedVersion).toBe('0.11.2');
+	expect(result.installation).toEqual({ kind: 'published', version: '0.11.2', url: 'https://packagist.org/packages/yampdf/yampdf', command: 'composer require yampdf/yampdf:0.11.2' });
+	expect(installDistribution('ts', phpInstallationInputs()).installation).toEqual(installDistribution('ts').installation);
+});
+
+test('bare PHP publication pointers, wrong project versions and forged or mismatched receipts cannot supply a Composer command', () => {
+	for (const receipt of [null, ...[
+		{ version: '0.33.0' }, { composerTag: 'v0.11.2' }, { componentTag: 'v0.33.0' },
+		{ commit: 'd'.repeat(40) }, { coreVersion: '0.14.1' }, { package: 'other/package' }, { registry: 'npm' },
+		{ kind: 'caller-json' }, { versionNormalized: '0.33.0.0' }, { workerRevision: 'unknown' },
+		{ workerReleaseTag: 'latest' }, { bodySha256: 'unknown' }, { endpoint: 'https://example.invalid' }, { observedAt: 'invalid' },
+	].map(fields => ({ ...phpPublication, ...fields }))]) {
+		const result = installDistribution('php', phpInstallationInputs(receipt));
+		expect(result.identity.published).toBe(false);
+		expect(result.verifiedPublishedVersion).toBeNull();
+		expect(result.installation.kind).toBe('source');
+		expect(result.installation).not.toHaveProperty('command');
+	}
+	const inputs = phpInstallationInputs();
+	const changed = { ...inputs, compatibility: { components: { ...inputs.compatibility!.components, php: { version: '0.11.3', coreVersion: '0.11.2' } } } };
+	expect(installDistribution('php', changed).installation).toEqual({ kind: 'local', version: '0.11.3' });
+});
