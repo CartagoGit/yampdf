@@ -39,6 +39,7 @@ Archived f-57275ffc at 4160c93164b99f809d72d46d82923e3d646e27e4 is still a real 
 - acceptance:
   - "Run `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test engine_trust_spec --test engine_download_budget_spec --test managed_engine_lock_spec --test engine_status_spec -- --test-threads=1` and focused new cache/zip/transport unit tests. Verify malformed archive names (Windows drive, UNC/backslash traversal, DOS devices, symlink, duplicate), expansion/entry/size limits, exact pin versus inherited wrong URL/digest, wrong and revoked pin, partial activation, corrupt cache, simultaneous process ownership and stale scratch recovery, normalized global offline, deadline and cancellation across each stage. Require actual Windows-specific private cache ACL test in existing Windows offline-platform CI leg, asserting that one test really executes without provisioning a renderer."
   - "Run `bun run validate` and native all-target checks on current Linux host; require the supported hosted renderer matrix before release. No browser fetch in unit-level fixtures."
+- ledger: {"activeMs":144400,"agent":"gpt-6.2-sol","at":"2026-12-20T14:03:08.400Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-2e452354-S1/offer-explicit-managed-first-use-chromium","wallMs":144400}
 
 ### S2 — Resolve the managed policy once for the validated render execution
 - **Status**: pending
