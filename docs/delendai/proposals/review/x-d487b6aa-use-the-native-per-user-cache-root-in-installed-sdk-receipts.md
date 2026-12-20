@@ -43,7 +43,7 @@ Linux lanes passed, but macOS lanes rendered successfully and then failed becaus
 - shipped-in: `8b777b384368`
 - review-state: in_review
 - review-implementer: gpt-5.6-luna
-- criterion-evidence: 1 pass tools/scripts/package/consumer-runtime-smoke.spec.ts @0fbe0c2
+- criterion-evidence: 1 pass tools/scripts/package/consumer-runtime-smoke.spec.ts @8f8f190
 
 ## acceptance
 
