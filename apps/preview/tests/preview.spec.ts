@@ -19,6 +19,7 @@ import { createPublicationIdentity } from '../src/client/publication-identity.mo
 import { DOTNET_SDK_LAUNCHER } from '../src/server/projection-resource.service.ts';
 import type { SessionGeneration } from '../src/domain/document-publication.model.ts';
 import { readPreviewViewSource } from './view-source.helper.ts';
+import { createRepositoryFixture, releaseRepositoryFixture } from '../../../libs/native/repository-cache.service.ts';
 
 const root = join(import.meta.dir, '../../..');
 const ENGINE = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
@@ -93,7 +94,7 @@ function requestAsset(path: string, method = 'GET', headers: Record<string, stri
 interface CdpEvaluation { result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } } }
 
 async function evaluatePreviewInBrowser(expression: string, route = '/'): Promise<unknown> {
-	const profile = mkdtempSync(join(root, '.cache/yampdf/preview-export-browser-'));
+	const profile = createRepositoryFixture(root);
 	const debugPort = 41000 + Math.floor(Math.random() * 1000);
 	const browser = Bun.spawn([
 		ENGINE,
@@ -153,6 +154,7 @@ async function evaluatePreviewInBrowser(expression: string, route = '/'): Promis
 		socket?.close();
 		browser.kill();
 		await browser.exited.catch(() => undefined);
+		releaseRepositoryFixture(profile);
 		rmSync(profile, { recursive: true, force: true });
 	}
 }
@@ -165,13 +167,16 @@ beforeAll(async () => {
 		if (r.status !== 0) throw new Error('engine fetch failed');
 	}
 	server = await createPreviewServer({ port: 0 });
-	dir = mkdtempSync(join(root, '.cache/yampdf/preview-test-'));
+	dir = createRepositoryFixture(root, false);
 }, 200000);
 
 afterAll(async () => {
 	try {
 		server?.stop();
-		if (dir) rmSync(dir, { recursive: true, force: true });
+		if (dir) {
+			releaseRepositoryFixture(dir);
+			rmSync(dir, { recursive: true, force: true });
+		}
 		await observeScopedEngineExit(ENGINE_SCOPE);
 	} finally {
 		if (previousEngineScope === undefined) delete process.env.YAMPDF_TEST_ENGINE_SCOPE;

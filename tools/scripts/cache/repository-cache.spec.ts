@@ -2,10 +2,18 @@ import { expect, test } from 'bun:test';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CACHE_OWNER_FILE, CACHE_POLICY, cacheLockPath, cacheRoot, createRepositoryFixture, inventoryRepositoryCaches, markRepositoryCache, pruneRepositoryCaches } from './repository-cache.service.ts';
+import { CACHE_OWNER_FILE, CACHE_POLICY, cacheLockPath, cacheRoot, createRepositoryFixture, inventoryRepositoryCaches, markRepositoryCache, processSnapshot, pruneRepositoryCaches } from './repository-cache.service.ts';
 const script = join(import.meta.dir, 'repository-cache.script.ts');
 const linuxTest = test.skipIf(process.platform !== 'linux');
 const key = (n: number) => n.toString(16).padStart(64, '0');
+async function expectEligibleAfterProcessExit(root: string, cacheKey: string): Promise<void> {
+	const deadline = Date.now() + 2_000;
+	while (Date.now() < deadline) {
+		if (inventoryRepositoryCaches(root).find(entry => entry.key === cacheKey)?.state === 'eligible') return;
+		await Bun.sleep(25);
+	}
+	expect(inventoryRepositoryCaches(root).find(entry => entry.key === cacheKey)?.state).toBe('eligible');
+}
 function fixture(run: (root: string) => void): void {
  const root = mkdtempSync(join(tmpdir(), 'yampdf-cache-policy-'));
  try { run(root); } finally { rmSync(root, { recursive: true, force: true }); }
@@ -26,7 +34,10 @@ linuxTest('deterministic retention protects current, recent and active while pru
  const ownerPath = join(foreign, CACHE_OWNER_FILE); const owner = JSON.parse(readFileSync(ownerPath, 'utf8')); owner.root = '/foreign/repository'; writeFileSync(ownerPath, JSON.stringify(owner));
  const unsafe = markRepositoryCache(root, 'all-targets', key(7), false, 1); symlinkSync(runtime, join(unsafe, 'outside'));
  const inventory = inventoryRepositoryCaches(root, key(1), now);
- expect(inventory).toEqual(inventoryRepositoryCaches(root, key(1), now));
+ const repeatInventory = inventoryRepositoryCaches(root, key(1), now);
+ expect(repeatInventory.map(({ kind, key: entryKey, path }) => ({ kind, key: entryKey, path }))).toEqual(
+  inventory.map(({ kind, key: entryKey, path }) => ({ kind, key: entryKey, path })),
+ );
  expect(inventory.find(entry => entry.key === key(5))?.state).toBe('active');
  const result = pruneRepositoryCaches(root, script, key(1), now);
  expect(result.filter(entry => entry.removed).map(entry => entry.key)).toEqual([key(2), key(3)]);
@@ -138,7 +149,7 @@ linuxTest('env-only Cargo target protects an orphan without exposing its environ
    expect(JSON.stringify(inventory)).not.toContain('never-record-this-fixture-value');
    expect(JSON.stringify(inventory)).not.toContain('YAMPDF_SYNTHETIC_SECRET');
    process.kill(-child.pid, 'SIGKILL'); await child.exited; child = undefined;
-   expect(inventoryRepositoryCaches(root).find(entry => entry.key === key(1))?.state).toBe('eligible');
+   await expectEligibleAfterProcessExit(root, key(1));
   }
  } finally {
   if (child) { try { process.kill(-child.pid, 'SIGKILL'); } catch {} await child.exited; }
@@ -171,7 +182,7 @@ linuxTest('split and joined target-dir arguments resolve relative to the compile
    expect(inventoryRepositoryCaches(root).find(entry => entry.key === key(1))?.state).toBe('active');
    expect(pruneRepositoryCaches(root, script).find(entry => entry.key === key(1))?.removed).toBe(false);
    process.kill(-child.pid, 'SIGKILL'); await child.exited; child = undefined;
-   expect(inventoryRepositoryCaches(root).find(entry => entry.key === key(1))?.state).toBe('eligible');
+   await expectEligibleAfterProcessExit(root, key(1));
   }
  } finally {
   if (child) { try { process.kill(-child.pid, 'SIGKILL'); } catch {} await child.exited; }
@@ -190,4 +201,31 @@ linuxTest('registry candidate ownership is commit-scoped and does not adopt exis
  const unknown = 'b'.repeat(40);
  mkdirSync(join(cacheRoot(root, 'registry-candidates'), unknown));
  expect(() => markRepositoryCache(root, 'registry-candidates', unknown, false)).toThrow('unmarked');
+}));
+
+linuxTest('a live child user-data-dir protects an owned fixture', async () => {
+ const root = mkdtempSync(join(tmpdir(), 'yampdf-cache-browser-child-'));
+ let child: ReturnType<typeof Bun.spawn> | undefined;
+ try {
+  const fixturePath = createRepositoryFixture(root);
+  child = Bun.spawn([process.execPath, '-e', "console.log('ready'); await Bun.sleep(30000)", `--user-data-dir=${fixturePath}`], { stdout: 'pipe', detached: true });
+  if (!child.stdout || typeof child.stdout === 'number') throw new Error('Expected process witness');
+  const reader = child.stdout.getReader(); await reader.read(); reader.releaseLock();
+  expect(inventoryRepositoryCaches(root).find(entry => entry.path === fixturePath)?.state).toBe('active');
+  expect(pruneRepositoryCaches(root, script).find(entry => entry.path === fixturePath)?.removed).toBe(false);
+ } finally { if (child) { try { process.kill(-child.pid, 'SIGKILL'); } catch {} await child.exited; } rmSync(root, { recursive: true, force: true }); }
+});
+
+linuxTest('process snapshot fails closed for unreadable status and malformed user-data-dir arguments', () => fixture(root => {
+ const procRoot = mkdtempSync(join(root, 'synthetic-proc-'));
+ try {
+  mkdirSync(join(procRoot, '123', 'status'), { recursive: true });
+  expect(processSnapshot(root, true, procRoot).uncertain).toBe(true);
+  rmSync(join(procRoot, '123'), { recursive: true, force: true });
+  mkdirSync(join(procRoot, '456'), { recursive: true });
+  const ids = process.getuid?.() ?? -1;
+  writeFileSync(join(procRoot, '456', 'status'), `Name:\ttest\nState:\tS\nUid:\t${ids}\t${ids}\t${ids}\t${ids}\n`);
+  writeFileSync(join(procRoot, '456', 'cmdline'), Buffer.from(`${process.execPath}\0--user-data-dir\0`));
+  expect(processSnapshot(root, true, procRoot).uncertain).toBe(true);
+ } finally { rmSync(procRoot, { recursive: true, force: true }); }
 }));

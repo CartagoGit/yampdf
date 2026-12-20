@@ -16,6 +16,7 @@ import { expectedMergeRevision, readMergeRequest } from '../src/server/pdf-merge
 import { createPreviewServer } from '../src/server/preview.script.ts';
 import { encryptedOnePagePdf, onePagePdf } from './synthetic-pdf.helper.ts';
 import type { MergeWork } from '../../../product/yampdf/bindings/ts/src/client.service.ts';
+import { createRepositoryFixture, releaseRepositoryFixture } from '../../../libs/native/repository-cache.service.ts';
 
 function pdfFilesUnder(root: string, checkpointArchive = join(root, 'checkpoints')): string[] {
 	let entries;
@@ -145,7 +146,7 @@ test('merge publishes one viewer-only generation and refusals preserve it', asyn
 	const originalTemp = process.env.TMPDIR;
 	let privateTemp: string | undefined;
 	try {
-		privateTemp = mkdtempSync(join(tmpdir(), 'yampdf-preview-merge-no-pdf-'));
+		privateTemp = createRepositoryFixture(join(import.meta.dir, '../../..'), false);
 		const cache = join(import.meta.dir, '../../../.cache/yampdf');
 		const cachePdfsBefore = pdfFilesUnder(cache);
 		process.env.TMPDIR = join(privateTemp, 'nonexistent');
@@ -205,14 +206,17 @@ test('merge publishes one viewer-only generation and refusals preserve it', asyn
 		if (originalTemp === undefined) delete process.env.TMPDIR;
 		else process.env.TMPDIR = originalTemp;
 		preview.stop();
-		if (privateTemp) rmSync(privateTemp, { recursive: true, force: true });
+		if (privateTemp) {
+			releaseRepositoryFixture(privateTemp);
+			rmSync(privateTemp, { recursive: true, force: true });
+		}
 	}
 }, 60_000);
 
 for (const mode of ['inline', 'file', 'session'] as const) test(`cancelling an active merge worker preserves the previously published PDF (${mode})`, async () => {
 	const preview = await createPreviewServer({ port: 0 });
 	const previousWorker = process.env.YAMPDF_WORKER;
-	const directory = mkdtempSync(join(tmpdir(), 'yampdf-preview-merge-cancel-'));
+	const directory = createRepositoryFixture(join(import.meta.dir, '../../..'), false);
 	const worker = join(directory, 'waiting-worker.cjs');
 	const pidPath = join(directory, 'worker.started.pid');
 	const stdinEndedPath = join(directory, 'worker.stdin-ended');
@@ -314,6 +318,7 @@ process.stdin.resume();
 		}
 		if (previousWorker === undefined) delete process.env.YAMPDF_WORKER;
 		else process.env.YAMPDF_WORKER = previousWorker;
+		releaseRepositoryFixture(directory);
 		rmSync(directory, { recursive: true, force: true });
 		preview.stop();
 	}

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
@@ -17,6 +17,7 @@ import { capturePreviewStylesheet } from './preview-stylesheet.fixture.ts';
 import { resolvePackageDistributions } from '../../../libs/package-downloads/downloads.registry.ts';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import { PREVIEW_LINK_THEMES, createPreviewLinkQuery } from '../../../libs/capabilities/preview-link.model.ts';
+import { createRepositoryFixture, releaseRepositoryFixture } from '../../../libs/native/repository-cache.service.ts';
 
 const ROOT = join(import.meta.dir, '../../..');
 const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
@@ -960,7 +961,7 @@ async function openBrowser(
 	height: number,
 	{ expectedPageUrl = url, startupTimeoutMs = 20_000, pages = 1 } = {},
 ): Promise<BrowserHarness> {
-	const profile = mkdtempSync(join(ROOT, '.cache/yampdf/s11-browser-'));
+	const profile = createRepositoryFixture(ROOT);
 	OWN_BROWSER_PROFILES.add(profile);
 	const startupLog = join(profile, 'headless-shell.stderr');
 	let chrome: ReturnType<typeof Bun.spawn> | undefined;
@@ -971,6 +972,7 @@ async function openBrowser(
 		browserClient?.close();
 		chrome?.kill();
 		await chrome?.exited.catch(() => undefined);
+		releaseRepositoryFixture(profile);
 		rmSync(profile, { recursive: true, force: true });
 	}
 	try {

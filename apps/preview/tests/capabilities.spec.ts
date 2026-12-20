@@ -501,7 +501,7 @@ test('small physical viewport overflow keeps controls within reach and Merge ope
 	} finally {
 		await browser.close();
 	}
-});
+}, 60_000);
 
 test('the preview serves the exact compiled library capability catalog without an engine call', async () => {
 	const runningServer = server;

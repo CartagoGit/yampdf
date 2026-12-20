@@ -23,6 +23,7 @@ import { nativeEngineStatus, preparePreviewTestBrowser, verifyPinnedPreviewTestB
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { provisionPackagedWorker } from '../../../product/yampdf/bindings/ts/src/client.service.ts';
 import { PreviewChrome } from '../../../libs/app-shell/preview-chrome.component.tsx';
+import { createRepositoryFixture, releaseRepositoryFixture } from '../../../libs/native/repository-cache.service.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../..');
@@ -181,7 +182,10 @@ async function closeDesignBrowser(): Promise<void> {
 	browserDebuggerUrl = '';
 	killBrowserProcessGroup(child);
 	if (child) await child.exited.catch(() => undefined);
-	if (profile) rmSync(profile, { recursive: true, force: true });
+	if (profile) {
+		releaseRepositoryFixture(profile);
+		rmSync(profile, { recursive: true, force: true });
+	}
 	if (child?.pid) {
 		const pid = child.pid;
 		expect(() => process.kill(pid, 0)).toThrow();
@@ -568,9 +572,7 @@ describe('real app logo + owner footer', () => {
 async function navigateBrowser(width: number, height: number): Promise<void> {
 	await closeDesignBrowser();
 	const { url } = await getDesignServer();
-	const profileDirectory = join(ROOT, '.cache/yampdf');
-	mkdirSync(profileDirectory, { recursive: true });
-	browserProfile = mkdtempSync(join(profileDirectory, 'design-browser-'));
+	browserProfile = createRepositoryFixture(ROOT);
 	browserProcess = Bun.spawn([
 		SETSID,
 		enginePath,

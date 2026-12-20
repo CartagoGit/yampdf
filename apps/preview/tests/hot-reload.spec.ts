@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, renameSync, rmSync, watch, writeFileSync } from 'node:fs';
+import { mkdirSync, renameSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ClientReloadActivity } from '../src/server/client-reload.service.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
+import { createRepositoryFixture, releaseRepositoryFixture } from '../../../libs/native/repository-cache.service.ts';
 
 let server: PreviewServer;
 let fixture: string;
@@ -29,9 +30,7 @@ function idleSample(subscribed: boolean, start: number, elapsedMs: number, sourc
 }
 
 beforeAll(async () => {
-	const cache = join(import.meta.dir, '../../../.cache/yampdf');
-	mkdirSync(cache, { recursive: true });
-	fixture = mkdtempSync(join(cache, 'preview-hot-reload-'));
+	fixture = createRepositoryFixture(join(import.meta.dir, '../../..'), false);
 	const client = join(fixture, 'client');
 	for (const directory of ['client/styles', 'application', 'libs']) {
 		mkdirSync(join(fixture, directory), { recursive: true });
@@ -59,7 +58,10 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(() => {
 	server?.stop();
-	if (fixture) rmSync(fixture, { recursive: true, force: true });
+	if (fixture) {
+		releaseRepositoryFixture(fixture);
+		rmSync(fixture, { recursive: true, force: true });
+	}
 });
 
 test('precompiled preview assets rebuild and notify live clients without changing the server port', async () => {

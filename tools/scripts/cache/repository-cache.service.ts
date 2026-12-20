@@ -101,6 +101,7 @@ function active(owner: Owner): boolean {
 }
 interface ProcessSnapshot {
 	activeTargets: Set<string>;
+	activeFixtures: Set<string>;
 	uncertain: boolean;
 }
 
@@ -126,22 +127,29 @@ function boundedProcessRecord(path: string): Buffer {
 }
 
 /** Retain only cache identities, never process environments or unrelated arguments. */
-function processSnapshot(root: string): ProcessSnapshot {
-	const snapshot: ProcessSnapshot = { activeTargets: new Set(), uncertain: false };
+export function processSnapshot(root: string, includeFixtures = true, procRoot = '/proc'): ProcessSnapshot {
+	const snapshot: ProcessSnapshot = { activeTargets: new Set(), activeFixtures: new Set(), uncertain: false };
 	if (process.platform !== 'linux') {
 		snapshot.uncertain = true;
 		return snapshot;
 	}
 	const parent = cacheRoot(root, 'all-targets');
+	const fixtureParent = cacheRoot(root, 'generated-test-tmp');
 	const rememberTarget = (path: string) => {
 		const normalized = resolve(path);
 		if (!normalized.startsWith(`${parent}/`)) return;
 		const key = normalized.slice(parent.length + 1).split('/')[0];
 		if (key && keyValid('all-targets', key)) snapshot.activeTargets.add(join(parent, key));
 	};
+	const rememberFixture = (path: string) => {
+		const normalized = resolve(path);
+		if (!normalized.startsWith(`${fixtureParent}/`)) return;
+		const key = normalized.slice(fixtureParent.length + 1).split('/')[0];
+		if (key && keyValid('generated-test-tmp', key)) snapshot.activeFixtures.add(join(fixtureParent, key));
+	};
 	let processes: string[];
 	try {
-		processes = readdirSync('/proc').filter(name => /^\d+$/.test(name));
+		processes = readdirSync(procRoot).filter(name => /^\d+$/.test(name));
 	} catch {
 		snapshot.uncertain = true;
 		return snapshot;
@@ -154,16 +162,17 @@ function processSnapshot(root: string): ProcessSnapshot {
 		try {
 			// Private owned entries cannot be shared with another unprivileged UID.
 			// Never inspect or expose another user's environment.
-			const status = boundedProcessRecord(`/proc/${pid}/status`).toString();
+			const processRoot = join(procRoot, pid);
+			const status = boundedProcessRecord(join(processRoot, 'status')).toString();
 			const userIds = /^Uid:\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)/m.exec(status);
 			if (!userIds) throw new Error('Cannot determine process ownership');
 			if (/^State:\s+[ZX]\b/m.test(status)) continue;
 			if (!userIds.slice(1).some(value => Number(value) === uid())) continue;
-			const command = boundedProcessRecord(`/proc/${pid}/cmdline`);
+			const command = boundedProcessRecord(join(processRoot, 'cmdline'));
 			const arguments_ = command.toString().split('\0');
 			const resolveProcessTarget = (value: string) => {
 				if (!value) throw new Error('Empty compiler target argument');
-				return value.startsWith('/') ? value : resolve(readlinkSync(`/proc/${pid}/cwd`), value);
+				return value.startsWith('/') ? value : resolve(readlinkSync(join(processRoot, 'cwd')), value);
 			};
 			for (let index = 0; index < arguments_.length; index++) {
 				const argument = arguments_[index]!;
@@ -173,10 +182,14 @@ function processSnapshot(root: string): ProcessSnapshot {
 				} else if (argument.startsWith('--target-dir=')) {
 					rememberTarget(resolveProcessTarget(argument.slice('--target-dir='.length)));
 				}
+				if (includeFixtures) {
+					if (argument === '--user-data-dir') rememberFixture(resolveProcessTarget(arguments_[++index] ?? ''));
+					else if (argument.startsWith('--user-data-dir=')) rememberFixture(resolveProcessTarget(argument.slice('--user-data-dir='.length)));
+				}
 			}
 			let environment: Buffer;
 			try {
-				environment = boundedProcessRecord(`/proc/${pid}/environ`);
+				environment = boundedProcessRecord(join(processRoot, 'environ'));
 			} catch (error) {
 				const executable = basename(command.toString().split('\0')[0] ?? '');
 				const compiler = /^(?:cargo(?:-[a-zA-Z0-9_-]+)?|rustc|rustdoc|clippy-driver|sccache)(?:\.exe)?$/.test(executable);
@@ -193,7 +206,7 @@ function processSnapshot(root: string): ProcessSnapshot {
 				if (record.subarray(0, key.length).equals(key)) {
 					const value = record.subarray(key.length).toString();
 					if (value) {
-						const target = value.startsWith('/') ? value : resolve(readlinkSync(`/proc/${pid}/cwd`), value);
+						const target = value.startsWith('/') ? value : resolve(readlinkSync(join(processRoot, 'cwd')), value);
 						rememberTarget(target);
 					}
 					break;
@@ -213,6 +226,10 @@ function processSnapshot(root: string): ProcessSnapshot {
 
 function targetProcessActive(path: string, snapshot: ProcessSnapshot): boolean {
 	return snapshot.uncertain || snapshot.activeTargets.has(path);
+}
+
+function fixtureProcessActive(path: string, snapshot: ProcessSnapshot): boolean {
+	return snapshot.uncertain || snapshot.activeFixtures.has(path);
 }
 
 function treeBytes(path: string): number {
@@ -274,15 +291,27 @@ export function inactiveRegistryCandidate(root: string, key: string): boolean {
 	}
 }
 
-export function createRepositoryFixture(root: string): string {
-	const common = Bun.spawnSync(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: root });
-	if (common.exitCode === 0) root = dirname(common.stdout.toString().trim());
+export function createRepositoryFixture(root: string, sharedRepository = true): string {
+	if (sharedRepository) {
+		const common = Bun.spawnSync(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: root });
+		if (common.exitCode === 0) root = dirname(common.stdout.toString().trim());
+	}
 	return markRepositoryCache(root, 'generated-test-tmp', `fixture-${randomUUID()}`, true);
+}
+
+/** Mark a fixture idle after its child processes have been stopped. */
+export function releaseRepositoryFixture(path: string, now = Date.now()): void {
+	const fixtureRoot = dirname(dirname(dirname(dirname(resolve(path)))));
+	const key = basename(path);
+	if (!keyValid('generated-test-tmp', key) || markRepositoryCache(fixtureRoot, 'generated-test-tmp', key, false, now) !== resolve(path)) {
+		throw new Error(`Refusing to release an unknown repository fixture ${path}`);
+	}
 }
 
 export function inventoryRepositoryCaches(root: string, current?: string, now = Date.now()): CacheEntry[] {
 	const entries: CacheEntry[] = [];
-	let processes: ProcessSnapshot | undefined;
+	let targetProcesses: ProcessSnapshot | undefined;
+	let fixtureProcesses: ProcessSnapshot | undefined;
 	for (const kind of ['all-targets', 'generated-test-tmp'] as const) {
 		const parent = cacheRoot(root, kind);
 		if (!existsSync(parent)) continue;
@@ -299,8 +328,10 @@ export function inventoryRepositoryCaches(root: string, current?: string, now = 
 				continue;
 			}
 			entry.lastUsedAt = owner.lastUsedAt;
-			if (kind === 'all-targets') processes ??= processSnapshot(root);
-			if (active(owner) || (kind === 'all-targets' && targetProcessActive(entry.path, processes!))) {
+			if (kind === 'all-targets') targetProcesses ??= processSnapshot(root, false);
+			if (kind === 'generated-test-tmp') fixtureProcesses ??= processSnapshot(root, true);
+			if (active(owner) || (kind === 'all-targets' && targetProcessActive(entry.path, targetProcesses!))
+				|| (kind === 'generated-test-tmp' && fixtureProcessActive(entry.path, fixtureProcesses!))) {
 				entry.state = 'active';
 				continue;
 			}
@@ -350,7 +381,8 @@ export function pruneLockedRepositoryEntry(root: string, kind: CacheKind, key: s
 	treeBytes(entry.path);
 	// Tree preflight can take time. Recheck process use immediately before
 	// deletion while the stable entry lock is still held by the caller.
-	if (kind === 'all-targets' && targetProcessActive(entry.path, processSnapshot(root))) return false;
+	if (kind === 'all-targets' && targetProcessActive(entry.path, processSnapshot(root, false))) return false;
+	if (kind === 'generated-test-tmp' && fixtureProcessActive(entry.path, processSnapshot(root, true))) return false;
 	rmSync(entry.path, { recursive: true });
 	return true;
 }
