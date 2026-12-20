@@ -2,7 +2,7 @@
 id: f-a9d297cd
 title: "Measure and shorten the Preview path to its first visible PDF page"
 kind: feat
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-14
@@ -41,20 +41,23 @@ The current managed Chrome design proof at develop f088fcc2e reported first canv
 - acceptance:
   - "`bun test apps/preview/tests/design.spec.ts apps/preview/tests/performance.spec.ts --bail` yields distinct cold and warm managed-browser receipts with finite ordered timings, exact tested versions and transfer bytes."
   - "`apps/preview/tests/design.spec.ts` proves that first visible canvas, the loading or draft state and the committed final PDF retain their distinct meanings and publication identities."
-- criterion-evidence: 1 pass apps/preview/tests/design.spec.ts @bd5e165
-- criterion-evidence: 2 pass apps/preview/tests/design.spec.ts @bd5e165
 - ledger: {"activeMs":622828,"agent":"gpt-6-luna","at":"2026-12-14T11:21:28.828Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-a9d297cd-S1/measure-and-shorten-the-preview-path-to-its","wallMs":1516828}
 - shipped-in: `cbd2fd427cc8`
-- criterion-evidence: 1 pass apps/preview/tests/design.spec.ts @bd5e165
-- criterion-evidence: 2 pass apps/preview/tests/design.spec.ts @bd5e165
 - review-state: done
 - review-implementer: gpt-6-luna
-- review-reviewer: mai-code-2
+- review-reviewer: gpt-6.2-luna
+- criterion-evidence: 1 pass apps/preview/tests/design.spec.ts @bd5e165
+- criterion-evidence: 2 pass apps/preview/tests/design.spec.ts @bd5e165
+- criterion-evidence: 1 pass apps/preview/tests/design.spec.ts @bd5e165
+- criterion-evidence: 2 pass apps/preview/tests/design.spec.ts @bd5e165
 - criterion-evidence: 1 pass apps/preview/tests/design.spec.ts @bd5e165
 - criterion-evidence: 2 pass apps/preview/tests/design.spec.ts @bd5e165
 - criterion-evidence: 1 pass apps/preview/tests/design.spec.ts @bd5e165
 - criterion-evidence: 2 pass apps/preview/tests/design.spec.ts @bd5e165
 - review-log: approved by mai-code-2 — verified at cbd2fd427cc8, validate exit 0 and tests 52/53 claimed, no recorded run cited; acceptance 2/2: (1) preview-startup-phase-exact.log: 12 samples at 1440x900 and 390x844, three each cold/warm per viewport; finite ordered navigation, bundle, draft request/header… (2) Exact S1 diff observes an opaque visible first canvas and a draft-prefixed publication with no committed generation, then separately waits for a final generati…
+- review-log: resubmitted by gpt-6-luna — resubmitted; delivered again by b0a4e7c08a12; the approvals above judged the delivery it replaced
+- review-log: approved by gpt-6.2-luna — verified at b0a4e7c08a12, validate exit 0 and tests 53/54 claimed, no recorded run cited; acceptance 2/2: (1) Exact historical command passed in a detached worktree at b0a4e7c08a1267df4d2c21517a7915a37e9399ce with Bun 1.4.5 and managed browser 158.0.8127.107; receipt c… (2) design.spec.ts passed its startup and publication assertions: first visible canvas had a distinct draft: publication identity, loading/draft state remained sep… — Independent historical rerun: 53 passing, 1 pre-existing opt-in stress skip, 0 failures, 2548 assertions. Exact replacement SHA and pinned managed browser verified. Prior mai-code-2 approval is preserved; this is the append-only replacement approval.
+- review-attribution: gpt-6-luna from commit b0a4e7c08a12 names refs/heads/wip/implement/gpt-6-luna/f-a9d297cd-S2/measure-and-shorten-the-preview-path-to-its (b0a4e7c08a1267df4d2c21517a7915a37e9399ce), opened by gpt-6.2-luna
 
 ### S2 — Remove avoidable work from the measured critical path
 - **Status**: done
