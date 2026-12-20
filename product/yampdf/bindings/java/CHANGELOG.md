@@ -1,8 +1,20 @@
-# YamPdf Java SDK (source distribution candidate) — changelog
+# YamPdf Java SDK — changelog
 
 Format: Keep a Changelog; versioning: SemVer.
-Every entry is written by the YamPdf Release Engine from the release plan;
+Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: maven-central);
 nothing here is typed by hand.
+
+## 0.3.2 - 2026-12-20
+
+### Added
+
+- Lazily provision certified native worker
+
+### Fixed
+
+- Reject replaceable cache ancestors
+- Reject unsafe cached executable permissions and Windows ancestors
+- Secure cache roots and prove first PDF-only operation
 
 ## 0.3.1 - 2026-12-20
 

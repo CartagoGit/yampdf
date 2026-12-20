@@ -1,8 +1,19 @@
-# YamPdf .NET SDK (source distribution candidate) — changelog
+# YamPdf .NET SDK — changelog
 
 Format: Keep a Changelog; versioning: SemVer.
-Every entry is written by the YamPdf Release Engine from the release plan;
+Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: nuget.org);
 nothing here is typed by hand.
+
+## 0.2.9 - 2026-12-20
+
+### Added
+
+- Adopt managed worker on first render
+
+### Fixed
+
+- Verify managed first-use worker and installed package lifecycle
+- Enforce cache ownership and ACL safety
 
 ## 0.2.8 - 2026-12-20
 
