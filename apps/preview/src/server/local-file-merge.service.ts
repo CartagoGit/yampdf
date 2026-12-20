@@ -3,12 +3,11 @@ import { mkdir, mkdtemp, open, rm, statfs, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import schema from '../../../../product/yampdf/core/contract/job.schema.json';
 import { callWorkerAsync, provisionPackagedWorker, YamPdfBindingError } from '../../../../product/yampdf/bindings/ts/src/client.service.ts';
-import { FILE_MERGE_MAX_FILES, FILE_MERGE_MAX_FILE_BYTES, FILE_MERGE_REQUEST_BYTES } from '../domain/file-merge-upload.model.ts';
+import { FILE_MERGE_MAX_FILES, FILE_MERGE_REQUEST_BYTES, FILE_MERGE_UPLOAD_TIMEOUT_MS, parseFileMergeManifest, type FileMergeManifest } from '../domain/file-merge-upload.model.ts';
 import { hashLocalFile, localPdfPublication, removeOwnedDirectory, reportOwnedPublicationCleanup, type LocalPdfPublication } from './local-pdf-publication.service.ts';
 
 const limits = schema['x-yampdf-file-merge-limits'];
 const nativeDeadline = schema.properties.deadlineMs.maximum;
-const uploadTimeoutMs = 120_000;
 // At most 2 MiB of owned small-file buffers and 32 exclusive writes in flight.
 const smallFileBytes = 64 * 1024;
 const stagingConcurrency = 32;
@@ -36,12 +35,18 @@ export interface LocalFileMergePublication extends LocalPdfPublication {
 	readonly workerSha256: string;
 }
 
-async function stageBatch(request: Request, directory: string, signal: AbortSignal) {
-	if (!request.body) throw invalid('Local PDF batch body is required');
-	const reader = request.body.getReader();
-	const deadline = AbortSignal.timeout(uploadTimeoutMs);
+interface PreparedFileMerge {
+	readonly manifest: FileMergeManifest;
+	readonly onManifest: () => void;
+}
+
+async function stageBatch(body: ReadableStream<Uint8Array>, directory: string, signal: AbortSignal, prepared?: PreparedFileMerge) {
+	const reader = body.getReader();
+	// Each multi-request append has its own deadline; the session owns its idle lifetime.
+	const deadline = prepared ? undefined : AbortSignal.timeout(FILE_MERGE_UPLOAD_TIMEOUT_MS);
 	const stagingFailure = new AbortController();
-	const upload = AbortSignal.any([signal, deadline, stagingFailure.signal]);
+	const upload = AbortSignal.any([signal, stagingFailure.signal, ...(deadline ? [deadline] : [])]);
+	const byteLimit = prepared?.manifest.inputBytes ?? FILE_MERGE_REQUEST_BYTES;
 	const writes: Promise<void>[] = [];
 	const drainWrites = async () => {
 		await Promise.all(writes);
@@ -49,7 +54,7 @@ async function stageBatch(request: Request, directory: string, signal: AbortSign
 	};
 	const abort = () => { void reader.cancel(upload.reason).catch(() => undefined); };
 	upload.addEventListener('abort', abort, { once: true });
-	let chunk = new Uint8Array(0);
+	let chunk: Uint8Array<ArrayBufferLike> = new Uint8Array(0);
 	let offset = 0;
 	let received = 0;
 	const nextChunk = async (): Promise<boolean> => {
@@ -61,7 +66,7 @@ async function stageBatch(request: Request, directory: string, signal: AbortSign
 			chunk = next.value;
 			offset = 0;
 			received += chunk.length;
-			if (received > FILE_MERGE_REQUEST_BYTES) throw invalid('Local PDF batch exceeds the request limit');
+			if (received > byteLimit) throw invalid('Local PDF batch exceeds the request limit');
 		}
 		return true;
 	};
@@ -81,31 +86,36 @@ async function stageBatch(request: Request, directory: string, signal: AbortSign
 		await consume(length, async (part) => { bytes.set(part, at); at += part.length; });
 		return bytes;
 	};
-	try {
+	async function readManifest(): Promise<FileMergeManifest> {
 		const countBytes = await read(4);
 		const count = new DataView(countBytes.buffer).getUint32(0);
 		if (count < 1 || count > FILE_MERGE_MAX_FILES) throw invalid('Invalid local PDF count');
-		const manifest = await read(count * 4);
-		const lengths = new DataView(manifest.buffer);
-		let inputBytes = 0;
-		for (let index = 0; index < count; index++) {
-			const bytes = lengths.getUint32(index * 4);
-			if (bytes < 1 || bytes > FILE_MERGE_MAX_FILE_BYTES) throw invalid('Invalid local PDF size');
-			inputBytes += bytes;
-			if (inputBytes > limits.totalInputFileBytes || inputBytes + manifest.byteLength + 4 > FILE_MERGE_REQUEST_BYTES) throw invalid('Local PDF batch exceeds the request limit');
-		}
+		const bytes = new Uint8Array((1 + count) * 4);
+		bytes.set(countBytes);
+		bytes.set(await read(count * 4), 4);
+		try { return parseFileMergeManifest(bytes); }
+		catch (error) { throw invalid((error as Error).message); }
+	}
+	try {
+		const { bytes, lengths, inputBytes } = prepared?.manifest ?? await readManifest();
+		const count = lengths.length;
 		const disk = await statfs(directory, { bigint: true });
 		if (BigInt(inputBytes) > disk.bavail * disk.bsize) throw invalid('Insufficient disk space for local PDF staging');
-		const sourceHash = createHash('sha256').update(countBytes).update(manifest);
-		const filePaths: string[] = [];
+		const sourceHash = createHash('sha256').update(bytes);
 		let pathBytes = 0;
+		const filePaths = lengths.map((_, index) => {
+			const path = join(directory, `${index}.pdf`);
+			const size = Buffer.byteLength(path);
+			pathBytes += size;
+			if (size > limits.inputPathBytes || pathBytes > limits.totalInputPathBytes) throw invalid('Local PDF batch exceeds native path limits');
+			return path;
+		});
+		upload.throwIfAborted();
+		prepared?.onManifest();
 		for (let index = 0; index < count; index++) {
 			upload.throwIfAborted();
-			const path = join(directory, `${index}.pdf`);
-			const bytes = Buffer.byteLength(path);
-			pathBytes += bytes;
-			if (bytes > limits.inputPathBytes || pathBytes > limits.totalInputPathBytes) throw invalid('Local PDF batch exceeds native path limits');
-			const length = lengths.getUint32(index * 4);
+			const path = filePaths[index]!;
+			const length = lengths[index]!;
 			if (length <= smallFileBytes) {
 				const data = await read(length);
 				upload.throwIfAborted();
@@ -117,7 +127,6 @@ async function stageBatch(request: Request, directory: string, signal: AbortSign
 				}));
 				if (writes.length === stagingConcurrency) await drainWrites();
 				upload.throwIfAborted();
-				filePaths.push(path);
 				continue;
 			}
 			await drainWrites();
@@ -134,7 +143,6 @@ async function stageBatch(request: Request, directory: string, signal: AbortSign
 					}
 				});
 			} finally { await file.close(); }
-			filePaths.push(path);
 		}
 		await drainWrites();
 		upload.throwIfAborted();
@@ -142,7 +150,7 @@ async function stageBatch(request: Request, directory: string, signal: AbortSign
 		return { filePaths, inputCount: count, inputBytes, sourceSha256: sourceHash.digest('hex') };
 	} catch (error) {
 		if (stagingFailure.signal.aborted && error === stagingFailure.signal.reason) throw error;
-		if (deadline.aborted && !signal.aborted) throw new YamPdfBindingError({ code: 'RENDER_TIMEOUT', operation: 'merge', message: 'request upload exceeded its deadline' });
+		if (deadline?.aborted && !signal.aborted) throw new YamPdfBindingError({ code: 'RENDER_TIMEOUT', operation: 'merge', message: 'request upload exceeded its deadline' });
 		throw error;
 	} finally {
 		upload.removeEventListener('abort', abort);
@@ -153,13 +161,23 @@ async function stageBatch(request: Request, directory: string, signal: AbortSign
 }
 
 export async function mergeLocalFiles(request: Request, signal: AbortSignal, scratchRoot: string, afterUpload: () => void): Promise<LocalFileMergePublication> {
+	if (!request.body) throw invalid('Local PDF batch body is required');
+	return mergeFilePayload(request.body, signal, scratchRoot, afterUpload);
+}
+
+/** A session feeds only the ordered file bytes after accepting its complete header. */
+export function mergeLocalFileStream(body: ReadableStream<Uint8Array>, signal: AbortSignal, scratchRoot: string, prepared: PreparedFileMerge, afterUpload: () => void): Promise<LocalFileMergePublication> {
+	return mergeFilePayload(body, signal, scratchRoot, afterUpload, prepared);
+}
+
+async function mergeFilePayload(body: ReadableStream<Uint8Array>, signal: AbortSignal, scratchRoot: string, afterUpload: () => void, prepared?: PreparedFileMerge): Promise<LocalFileMergePublication> {
 	await mkdir(scratchRoot, { recursive: true });
 	const directory = await mkdtemp(join(resolve(scratchRoot), 'yampdf-preview-merge-'));
 	try {
 		const inputDirectory = join(directory, 'inputs');
 		await mkdir(inputDirectory, { mode: 0o700 });
 		const uploadStarted = performance.now();
-		const { filePaths, inputCount, inputBytes, sourceSha256 } = await stageBatch(request, inputDirectory, signal);
+		const { filePaths, inputCount, inputBytes, sourceSha256 } = await stageBatch(body, inputDirectory, signal, prepared);
 		const uploadAndStagingMs = performance.now() - uploadStarted;
 		afterUpload();
 		const path = join(directory, 'publication.pdf');

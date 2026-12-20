@@ -2,7 +2,7 @@
 id: f-aa63255c
 title: "Stream large local Preview merge selections across bounded requests"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-20
@@ -38,6 +38,7 @@ Measured real Preview merge of 150,000 distinct PDFs succeeded with 197,362,504 
 - acceptance:
   - "Run `bun test apps/preview/tests/merge-session.spec.ts apps/preview/tests/pdf-range.spec.ts --bail` with deliberately small injectable per-request budget and real files: multi-request order, exact digest, abort/timeout/retry, stale revision, wrong origin/session/offset, disk/native bounds, previous PDF retained, full final range export. Assert identical source SHA256 for same files on both transport lanes, no temporary-directory leak after server stop, strict aggregate/individual path and size limits and no commit after incomplete manifest."
   - "Run `bun run typecheck` and `bun run validate`."
+- ledger: {"activeMs":190346,"agent":"gpt-6.2-sol","at":"2026-12-20T07:13:47.346Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-aa63255c-S1/stream-large-local-preview-merge-selections","wallMs":811346}
 
 ### S2 — Expose explicit large-batch mode and progress in the merge editor
 - **Status**: pending
