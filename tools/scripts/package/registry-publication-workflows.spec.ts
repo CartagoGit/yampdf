@@ -27,6 +27,12 @@ test('all dormant provider workflows match the catalog and retain read-only main
 for (const [description, name, before, after] of [
 	['OIDC permission', 'publish-pypi.yml', 'contents: read', 'id-token: write'],
 	['alternate branch', 'publish-crates.yml', "refs/heads/main", 'refs/heads/develop'],
+	['missing crates exchange id', 'publish-crates.yml', '        id: crates-auth\n', ''],
+	['missing crates OIDC token handoff', 'publish-crates.yml', '          CARGO_REGISTRY_TOKEN: ${{ steps.crates-auth.outputs.token }}\n', ''],
+	['wrong crates OIDC output', 'publish-crates.yml', 'steps.crates-auth.outputs.token', 'steps.crates-auth.outputs.access-token'],
+	['bootstrap secret passed to crates OIDC', 'publish-crates.yml', 'steps.crates-auth.outputs.token', 'secrets.CARGO_REGISTRY_TOKEN'],
+	['crates credential in admission', 'publish-crates.yml', '          CRATE_MODE: ${{ inputs.mode }}', '          CRATE_MODE: ${{ inputs.mode }}\n          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}'],
+	['crates credential in global environment', 'publish-crates.yml', 'permissions:\n', 'env:\n  CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}\n\npermissions:\n'],
 	['wrong provider', 'publish-nuget.yml', 'component: dotnet', 'component: python'],
 	['registry secrets', 'publish-maven.yml', '    with:', '    secrets: inherit\n    with:'],
 	['Maven private proof', 'publish-maven.yml', '--origin=candidate --allow-downloads', '--origin=public --allow-downloads'],
