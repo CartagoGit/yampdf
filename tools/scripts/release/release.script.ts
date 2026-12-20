@@ -579,6 +579,56 @@ export function verifyPrChecks(runner: CommandRunner, pr: Promotion): void {
 	}
 }
 
+/** Independently bind registry workflow source to the current exact certified main merge. */
+export function verifyRegistryWorkflowSource(commit: string, component: string, workflow: string, environment: string, runner: CommandRunner = systemRunner) {
+	if (!SHA.test(commit) || !/^[a-z0-9-]+\.yml$/u.test(workflow) || !/^[a-z0-9-]+$/u.test(component) || !/^[a-z0-9-]+$/u.test(environment)) throw new Error('Invalid registry authority identity');
+	if (invoke(runner, 'git', ['rev-parse', 'HEAD']) !== commit || invoke(runner, 'git', ['status', '--porcelain', '--untracked-files=no']) !== '') throw new Error('Workflow source is modified or differs from exact requested main');
+	if (invoke(runner, 'git', ['ls-remote', '--heads', 'origin', 'refs/heads/main']) !== `${commit}\trefs/heads/main`) throw new Error('Workflow main changed before publication');
+	const path = `.github/workflows/${workflow}`;
+	if (invoke(runner, 'git', ['ls-tree', '--name-only', commit, '--', path]) !== path) throw new Error('Certified main lacks registry workflow');
+	const catalog = parseJson<{publishers?: Record<string, {workflow?: string; environment?: string; registryWriteAuthorized?: boolean}>}>(invoke(runner, 'git', ['show', `${commit}:releases/distribution.json`]), 'Registry authority catalog');
+	const publisher = catalog.publishers?.[component];
+	if (publisher?.workflow !== workflow || publisher.environment !== environment) throw new Error('Publisher identity differs from approved policy');
+	const associated = parseJson<Array<{number: number; base?: {ref: string}; head?: {ref: string}; merge_commit_sha: string; merged_at?: string}>>(invoke(runner, 'gh', ['api', '--method', 'GET', `repos/CartagoGit/yampdf/commits/${commit}/pulls`]), 'Registry source promotions');
+	if (!Array.isArray(associated) || associated.length > 100) throw new Error('Unbounded workflow promotion list');
+	const matches = associated.filter(value => value.base?.ref === 'main' && value.head?.ref === 'develop' && value.merge_commit_sha === commit && value.merged_at);
+	if (matches.length !== 1 || !Number.isSafeInteger(matches[0]!.number) || matches[0]!.number < 1) throw new Error('Workflow source lacks one exact merged promotion');
+	const promotion = parseJson<Promotion>(invoke(runner, 'gh', ['pr', 'view', String(matches[0]!.number), '--json', 'number,state,baseRefName,headRefName,headRefOid,mergeCommit']), 'Registry source promotion');
+	assertMergedPromotion(promotion, promotion.headRefOid, commit);
+	assertSameTree(invoke(runner, 'git', ['rev-parse', `${promotion.headRefOid}^{tree}`]), invoke(runner, 'git', ['rev-parse', `${commit}^{tree}`]));
+	verifyPrChecks(runner, promotion);
+	verifyTaggedCandidateCertification(runner, promotion.headRefOid);
+	return {commit, promotion: promotion.number, certifiedCandidate: promotion.headRefOid, authorized: publisher.registryWriteAuthorized === true};
+}
+
+/** Dispatch only an unrecorded independent Python version using its original package promotion. */
+export function dispatchPythonRelease(runner: CommandRunner, mainSha: string): boolean {
+	const path = '.github/workflows/publish-pypi.yml';
+	if (invoke(runner, 'git', ['ls-tree', '--name-only', mainSha, '--', path]) !== path) return false;
+	const catalog = parseJson<{ publishers?: { python?: { registryWriteAuthorized?: boolean; workflow?: string; environment?: string } } }>(invoke(runner, 'git', ['show', `${mainSha}:releases/distribution.json`]), 'Python publisher catalog');
+	const publisher = catalog.publishers?.python;
+	if (publisher?.registryWriteAuthorized !== true || publisher.workflow !== 'publish-pypi.yml' || publisher.environment !== 'publish-pypi') return false;
+	const ledger = parseJson<{ versions?: Record<string, string>; publicationReceipts?: { python?: { version?: string; kind?: string } } }>(invoke(runner, 'git', ['show', `${mainSha}:releases/state.json`]), 'Python release ledger');
+	const version = ledger.versions?.python;
+	if (!version) return false;
+	assertVersion(version);
+	if (ledger.publicationReceipts?.python?.version === version && ledger.publicationReceipts.python.kind === 'verified-pypi-publication') return false;
+	if (invoke(runner, 'git', ['ls-remote', '--heads', 'origin', 'refs/heads/main']) !== `${mainSha}\trefs/heads/main`) throw new Error('Python dispatch requires exact live main');
+	const tag = `python/v${version}`;
+	const commit = invoke(runner, 'git', ['rev-parse', `refs/tags/${tag}^{commit}`]);
+	exactRemoteTagTarget(runner, tag, commit);
+	invoke(runner, 'git', ['merge-base', '--is-ancestor', commit, mainSha]);
+	const matches = allPromotions(runner).filter(pr => pr.mergeCommit?.oid === commit);
+	if (matches.length !== 1) throw new Error('Python component requires one original merged promotion');
+	const runs = parseJson<{ displayTitle: string; status: string; conclusion: string | null }[]>(invoke(runner, 'gh', ['run', 'list', '--workflow', 'publish-pypi.yml', '--branch', 'main', '--event', 'workflow_dispatch', '--limit', '100', '--json', 'displayTitle,status,conclusion']), 'Python workflow history');
+	// A terminal failure may have uploaded bytes before the observer failed. The guarded workflow re-observes
+	// exact public hashes before requesting credentials, so a retry never overwrites a matching release.
+	if (runs.some(run => run.displayTitle === `PyPI ${tag} (publish)`
+		&& (run.status !== 'completed' || !['failure', 'cancelled'].includes(run.conclusion ?? '')))) return false;
+	invoke(runner, 'gh', ['workflow', 'run', 'publish-pypi.yml', '--ref', 'main', '-f', `tag=${tag}`, '-f', `promotion=${matches[0]!.number}`, '-f', 'mode=publish']);
+	return true;
+}
+
 function finish(runner: CommandRunner, requestedVersion: string): void {
 	assertVersion(requestedVersion);
 	fetchOriginTags(runner);
@@ -591,6 +641,7 @@ function finish(runner: CommandRunner, requestedVersion: string): void {
 		`--candidate=${candidateSha}`, `--pr=${pr.number}`, `--version=${requestedVersion}`]);
 	console.log(`Tagged v${requestedVersion} and published its GitHub release notes on validated main commit ${mainSha}.`);
 	const npmDispatched = dispatchNpmRelease(runner, mainSha, requestedVersion, pr.number);
+	dispatchPythonRelease(runner, mainSha);
 	if (!npmDispatched) dispatchPreviewProof(runner, mainSha, requestedVersion, pr.number);
 	console.log('No certified release-follow route is configured. Reconcile main into develop in a separate certified Delendai work unit, then record the tag there with the Release Engine.');
 }
