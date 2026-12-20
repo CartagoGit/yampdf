@@ -66,6 +66,9 @@ fn installed_sass_is_exact_isolated_and_fails_closed() {
     let scss = inline("scss", "$ink: red; p { color: $ink; }");
     let sass = inline("sass", "$ink: red\np\n  color: $ink\n");
     let _explicit_default = EnvGuard::set("YAMPDF_SASS_COMPILER", "");
+    // The missing-bundle case must exercise an empty cache even when a
+    // developer already has a verified compiler in their user cache.
+    let _cache_home = EnvGuard::set("XDG_CACHE_HOME", temp.path().join("cache"));
     let checkout = Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
         .find(|path| path.join(".git").exists())
