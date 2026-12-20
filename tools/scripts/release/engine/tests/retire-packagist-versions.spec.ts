@@ -174,12 +174,19 @@ test('404 needs absence confirmation; auth failures, stale responses, unconfirme
 test('forged or changed plans, missing credentials and changed reservation ledger cannot mutate', async () => {
 	const fixture = cleanupFixture();
 	try {
+		const initialLedger = readFileSync(join(fixture.root, 'releases/state.json'), 'utf8');
 		const plan = await planRetirement(fixture.root, 'v0.2.0', fixture.phpProof, fixture.npmProof, fixture.read);
 		await expect(applyRetirement(JSON.parse(JSON.stringify(plan)), fixture.read, credentials)).rejects.toThrow('verified in this process');
 		await expect(applyRetirement(plan, fixture.read, () => ({ username: undefined, token: undefined }))).rejects.toThrow('environment credentials');
 		fixture.write('releases/state.json', { changedByOwner: true });
 		expect(await applyRetirement(plan, fixture.read, credentials)).toMatchObject({ status: 'stopped', completed: [] });
 		expect(fixture.calls.filter(call => call.method === 'DELETE')).toHaveLength(0);
+		fixture.write('releases/state.json', initialLedger);
+		let changed = false;
+		await expect(planRetirement(fixture.root, 'v0.2.0', fixture.phpProof, fixture.npmProof, async (url, options) => {
+			if (url === COMPOSER_METADATA && !changed) { fixture.write('releases/state.json', { changedDuringNetwork: true }); changed = true; }
+			return fixture.read(url, options);
+		})).rejects.toThrow('changed during planning');
 	} finally { fixture.cleanup(); }
 }, 30_000);
 

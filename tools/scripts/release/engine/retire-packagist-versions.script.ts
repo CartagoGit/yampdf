@@ -101,9 +101,8 @@ function reservationLedger(root: string): string {
 	if (!info.isFile() || info.isSymbolicLink() || info.size > 1024 * 1024) throw new Error('Verified regular bounded reservation ledger required');
 	return readFileSync(path, 'utf8');
 }
-function reservationsAt(root: string, expected: PackagistExpectation): Reservation[] {
-	const raw = reservationLedger(root);
-	if (raw !== revisionFile('HEAD', 'releases/state.json', root)) throw new Error('Reservation evidence must match the committed source ledger');
+function reservationsAt(root: string, expected: PackagistExpectation, revision: string, raw: string): Reservation[] {
+	if (raw !== revisionFile(revision, 'releases/state.json', root)) throw new Error('Reservation evidence must match the committed source ledger');
 	let ledger;
 	try { ledger = JSON.parse(raw); } catch { throw new Error('Invalid reservation ledger JSON'); }
 	const observation = ledger.registryObservations?.packagist;
@@ -164,7 +163,10 @@ export async function planRetirement(root: string, projectTag: string, phpProof:
 	const php = packagistExpectation(projectTag, root);
 	const definition = loadRegistryAt(php.phpCommit, root)?.components.php;
 	if (!definition || composerAliasQualificationAt(definition, php.phpVersion, php.phpCommit, root).status !== 'qualified') throw new Error('Correct PHP alias lacks default-render qualification');
-	const reservations = reservationsAt(root, php);
+	const reservationCommit = git(['rev-parse', 'HEAD'], root).trim();
+	const ledgerBytes = reservationLedger(root);
+	const ledgerSha256 = sha(ledgerBytes);
+	const reservations = reservationsAt(root, php, reservationCommit, ledgerBytes);
 	const observed = await observePackagistRelease(projectTag, root, read);
 	if (observed.status !== 'verified' || observed.publication?.phpCommit !== php.phpCommit) throw new Error('Fresh exact Packagist source observation required');
 	const live = await composerVersions(read);
@@ -194,10 +196,11 @@ export async function planRetirement(root: string, projectTag: string, phpProof:
 		return { ...entry, action: current ? 'delete' as const : 'already-absent' as const };
 	}).sort((a, b) => a.normalized.localeCompare(b.normalized));
 	const selected = new Set(targets.map(entry => entry.normalized));
-	const content = { reservationCommit: git(['rev-parse', 'HEAD'], root).trim(), php, npm: { version: npm.expectedVersion, commit: npm.expectedCommit }, targets,
+	if (sha(reservationLedger(root)) !== ledgerSha256 || git(['rev-parse', 'HEAD'], root).trim() !== reservationCommit) throw new Error('Reservation source changed during planning');
+	const content = { reservationCommit, php, npm: { version: npm.expectedVersion, commit: npm.expectedCommit }, targets,
 		ignored: [...live.values()].filter(entry => !selected.has(entry.normalized)).map(entry => entry.version).sort(), proofs };
 	const plan = { ...content, digest: sha(JSON.stringify(content)) };
-	verifiedPlans.set(plan, { root, ledgerSha256: sha(reservationLedger(root)), createdAt: Date.now() });
+	verifiedPlans.set(plan, { root, ledgerSha256, createdAt: Date.now() });
 	return plan;
 }
 
