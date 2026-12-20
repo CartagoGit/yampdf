@@ -98,6 +98,7 @@ function active(owner: Owner): boolean {
 }
 interface ProcessSnapshot {
 	activeTargets: Set<string>;
+	activeFixtures: Set<string>;
 	uncertain: boolean;
 }
 
@@ -123,18 +124,25 @@ function boundedProcessRecord(path: string): Buffer {
 }
 
 /** Retain only cache identities, never process environments or unrelated arguments. */
-function processSnapshot(root: string): ProcessSnapshot {
-	const snapshot: ProcessSnapshot = { activeTargets: new Set(), uncertain: false };
+function processSnapshot(root: string, includeFixtures = true): ProcessSnapshot {
+	const snapshot: ProcessSnapshot = { activeTargets: new Set(), activeFixtures: new Set(), uncertain: false };
 	if (process.platform !== 'linux') {
 		snapshot.uncertain = true;
 		return snapshot;
 	}
 	const parent = cacheRoot(root, 'all-targets');
+	const fixtureParent = cacheRoot(root, 'generated-test-tmp');
 	const rememberTarget = (path: string) => {
 		const normalized = resolve(path);
 		if (!normalized.startsWith(`${parent}/`)) return;
 		const key = normalized.slice(parent.length + 1).split('/')[0];
 		if (key && keyValid('all-targets', key)) snapshot.activeTargets.add(join(parent, key));
+	};
+	const rememberFixture = (path: string) => {
+		const normalized = resolve(path);
+		if (!normalized.startsWith(`${fixtureParent}/`)) return;
+		const key = normalized.slice(fixtureParent.length + 1).split('/')[0];
+		if (key && keyValid('generated-test-tmp', key)) snapshot.activeFixtures.add(join(fixtureParent, key));
 	};
 	let processes: string[];
 	try {
@@ -169,6 +177,10 @@ function processSnapshot(root: string): ProcessSnapshot {
 					rememberTarget(resolveProcessTarget(arguments_[++index] ?? ''));
 				} else if (argument.startsWith('--target-dir=')) {
 					rememberTarget(resolveProcessTarget(argument.slice('--target-dir='.length)));
+				}
+				if (includeFixtures) {
+					if (argument === '--user-data-dir') rememberFixture(resolveProcessTarget(arguments_[++index] ?? ''));
+					else if (argument.startsWith('--user-data-dir=')) rememberFixture(resolveProcessTarget(argument.slice('--user-data-dir='.length)));
 				}
 			}
 			let environment: Buffer;
@@ -210,6 +222,10 @@ function processSnapshot(root: string): ProcessSnapshot {
 
 function targetProcessActive(path: string, snapshot: ProcessSnapshot): boolean {
 	return snapshot.uncertain || snapshot.activeTargets.has(path);
+}
+
+function fixtureProcessActive(path: string, snapshot: ProcessSnapshot): boolean {
+	return snapshot.uncertain || snapshot.activeFixtures.has(path);
 }
 
 function treeBytes(path: string): number {
@@ -264,9 +280,19 @@ export function createRepositoryFixture(root: string): string {
 	return markRepositoryCache(root, 'generated-test-tmp', `fixture-${randomUUID()}`, true);
 }
 
+/** Mark a fixture idle after its child processes have been stopped. */
+export function releaseRepositoryFixture(path: string, now = Date.now()): void {
+	const fixtureRoot = dirname(dirname(dirname(dirname(resolve(path)))));
+	const key = basename(path);
+	if (!keyValid('generated-test-tmp', key) || markRepositoryCache(fixtureRoot, 'generated-test-tmp', key, false, now) !== resolve(path)) {
+		throw new Error(`Refusing to release an unknown repository fixture ${path}`);
+	}
+}
+
 export function inventoryRepositoryCaches(root: string, current?: string, now = Date.now()): CacheEntry[] {
 	const entries: CacheEntry[] = [];
-	let processes: ProcessSnapshot | undefined;
+	let targetProcesses: ProcessSnapshot | undefined;
+	let fixtureProcesses: ProcessSnapshot | undefined;
 	for (const kind of ['all-targets', 'generated-test-tmp'] as const) {
 		const parent = cacheRoot(root, kind);
 		if (!existsSync(parent)) continue;
@@ -283,8 +309,10 @@ export function inventoryRepositoryCaches(root: string, current?: string, now = 
 				continue;
 			}
 			entry.lastUsedAt = owner.lastUsedAt;
-			if (kind === 'all-targets') processes ??= processSnapshot(root);
-			if (active(owner) || (kind === 'all-targets' && targetProcessActive(entry.path, processes!))) {
+			if (kind === 'all-targets') targetProcesses ??= processSnapshot(root, false);
+			if (kind === 'generated-test-tmp') fixtureProcesses ??= processSnapshot(root, true);
+			if (active(owner) || (kind === 'all-targets' && targetProcessActive(entry.path, targetProcesses!))
+				|| (kind === 'generated-test-tmp' && fixtureProcessActive(entry.path, fixtureProcesses!))) {
 				entry.state = 'active';
 				continue;
 			}
@@ -330,7 +358,8 @@ export function pruneLockedRepositoryEntry(root: string, kind: CacheKind, key: s
 	treeBytes(entry.path);
 	// Tree preflight can take time. Recheck process use immediately before
 	// deletion while the stable entry lock is still held by the caller.
-	if (kind === 'all-targets' && targetProcessActive(entry.path, processSnapshot(root))) return false;
+	if (kind === 'all-targets' && targetProcessActive(entry.path, processSnapshot(root, false))) return false;
+	if (kind === 'generated-test-tmp' && fixtureProcessActive(entry.path, processSnapshot(root, true))) return false;
 	rmSync(entry.path, { recursive: true });
 	return true;
 }

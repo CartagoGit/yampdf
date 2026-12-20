@@ -1,7 +1,8 @@
-import { closeSync, mkdirSync, mkdtempSync, openSync, rmSync } from 'node:fs';
+import { closeSync, openSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { findDevToolsBrowser, findDevToolsPages } from './devtools-target.helper.ts';
 import { NavigationOwnership } from './navigation-ownership.helper.ts';
+import { createRepositoryFixture, releaseRepositoryFixture } from '../../../tools/scripts/cache/repository-cache.service.ts';
 
 export interface CdpReply {
 	id?: number;
@@ -214,9 +215,7 @@ async function stopOwnedBrowser(process: ReturnType<typeof Bun.spawn> | undefine
 
 /** Owns one headless profile/process and cleans both on setup failure or close. */
 export async function openOwnedPreviewBrowser(options: OpenOwnedBrowserOptions): Promise<OwnedPreviewBrowser> {
-	const profileRoot = join(options.root, '.cache/yampdf');
-	mkdirSync(profileRoot, { recursive: true });
-	const profile = mkdtempSync(join(profileRoot, options.profilePrefix));
+	const profile = createRepositoryFixture(options.root);
 	const startupLog = join(profile, 'headless-shell.stderr');
 	let browserProcess: ReturnType<typeof Bun.spawn> | undefined;
 	let client: PreviewCdpClient | undefined;
@@ -293,6 +292,7 @@ export async function openOwnedPreviewBrowser(options: OpenOwnedBrowserOptions):
 					}
 				} finally {
 					await stopOwnedBrowser(browserProcess);
+					releaseRepositoryFixture(profile);
 					rmSync(profile, { recursive: true, force: true });
 				}
 			},
@@ -303,6 +303,7 @@ export async function openOwnedPreviewBrowser(options: OpenOwnedBrowserOptions):
 		const diagnostic = options.startupStderr === 'capture'
 			? await Bun.file(startupLog).slice(0, 4_096).text().catch(() => '')
 			: '';
+		releaseRepositoryFixture(profile);
 		rmSync(profile, { recursive: true, force: true });
 		throw new Error(options.startupError(error, options.width, options.height, diagnostic));
 	}
