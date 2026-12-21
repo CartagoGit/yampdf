@@ -2,7 +2,7 @@
 id: x-008856f5
 title: "Reconcile PHP runtime compatibility with verified public package evidence"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: bindings
 date: 2026-12-21
