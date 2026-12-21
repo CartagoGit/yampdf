@@ -4,6 +4,13 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: maven-central);
 nothing here is typed by hand.
 
+## 0.3.3 - 2026-12-21
+
+### Fixed
+
+- Complete strict Javadoc and package discovery metadata
+- Describe only supported SDK operations
+
 ## 0.3.2 - 2026-12-20
 
 ### Added
