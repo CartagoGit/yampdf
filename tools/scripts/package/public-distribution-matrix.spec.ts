@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
-import { executeMatrixLanes, planMatrixLanes, pythonArtifactInventory, type MatrixLane } from './public-distribution-matrix.script.ts';
+import { executeMatrixLanes, planMatrixLanes, pythonArtifactInventory, mavenArtifactInventory, type MatrixLane } from './public-distribution-matrix.script.ts';
+import { mavenBundleLayout } from './registry-candidate.script.ts';
 import type { PackageDistribution } from '../../../libs/package-downloads/downloads.model.ts';
 
 const commit = 'a'.repeat(40);
@@ -41,6 +42,22 @@ test('Python replay only admits the exact wheel and sdist inventory', () => {
 	expect(pythonArtifactInventory(receipt)).toEqual(['SHA256SUMS', 'provenance.json', 'receipt.json', 'yampdf-0.1.0-py3-none-any.whl', 'yampdf-0.1.0.tar.gz']);
 	expect(() => pythonArtifactInventory({ ...receipt, files: [{ file: '../evil.whl' }, receipt.files[1]!] })).toThrow();
 	expect(() => pythonArtifactInventory({ ...receipt, files: [receipt.files[0]!, receipt.files[0]!] })).toThrow();
+});
+
+test('Maven replay binds all public archive bytes while admitting the exact private rehearsal inventory', () => {
+	const version = '0.3.2';
+	const layout = mavenBundleLayout(version);
+	const archives = layout.files.map(name => ({ name, bytes: 42, sha256: digest }));
+	const receipt = { kind: 'verified-maven-publication', version, commit, workflowCommit: commit, run: 1, attempt: 1, packagePromotion: 1, archives };
+	const artifacts = [...archives.map(({ name, ...identity }) => ({ file: name, ...identity })),
+		{ file: layout.zip, bytes: 43, sha256: digest }, { file: 'rehearsal-signing-key.gpg', bytes: 44, sha256: digest }];
+	const candidate = { schemaVersion: 1, component: 'java', commit, version, artifacts, consumers: [{ platform: "linux-x64-glibc", archives: [digest] }] };
+	expect(mavenArtifactInventory(receipt, candidate)).toEqual(['SHA256SUMS', 'provenance.json', 'receipt.json', ...artifacts.map(file => file.file)].sort());
+	expect(() => mavenArtifactInventory(receipt, { ...candidate, commit: 'b'.repeat(40) })).toThrow();
+	expect(() => mavenArtifactInventory(receipt, { ...candidate, artifacts: artifacts.slice(1) })).toThrow();
+	expect(() => mavenArtifactInventory(receipt, { ...candidate, artifacts: [{ ...artifacts[0]!, bytes: 43 }, ...artifacts.slice(1)] })).toThrow();
+	expect(() => mavenArtifactInventory(receipt, { ...candidate, artifacts: [...artifacts.slice(0, -1), { ...artifacts.at(-1)!, file: '../evil.gpg' }] })).toThrow();
+	expect(() => mavenArtifactInventory(receipt, { ...candidate, artifacts: [...artifacts.slice(0, -1), artifacts[0]!] })).toThrow();
 });
 
 test('native package managers are separate required channels tied to the same core identity', () => {
