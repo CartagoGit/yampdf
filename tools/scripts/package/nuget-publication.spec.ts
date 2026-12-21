@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { assertNugetContent, awaitNugetPublication, inspectNugetArchive, nugetRepositoryFingerprints, NugetTransientError, observeNugetVersion } from './nuget-publication.service.ts';
+import { assertNugetContent, awaitNugetPublication, classifyNugetUploadFailure, NugetUploadFailure, inspectNugetArchive, nugetRepositoryFingerprints, NugetTransientError, observeNugetVersion } from './nuget-publication.service.ts';
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
@@ -153,4 +153,49 @@ test('NuGet denied proof or unauthorized main never obtains credentials or uploa
 	deps.proof = () => { throw new Error('proof differs'); };
 	await expect(publishNugetCandidate({ ...request, apply: true }, undefined, deps)).rejects.toThrow('proof differs');
 	expect(calls).toEqual(['proof', 'context']);
+});
+
+
+test('indexing polling covers provider typical 15 minutes with finite bounded waits', async () => {
+	const waits: number[] = [];
+	let reads = 0;
+	await expect(awaitNugetPublication(async () => { reads++; return { status: 'missing' }; }, async milliseconds => { waits.push(milliseconds); })).rejects.toThrow('bounded observation window');
+	expect(reads).toBe(21);
+	expect(waits.reduce((sum, value) => sum + value, 0)).toBeGreaterThanOrEqual(900_000);
+	expect(Math.max(...waits)).toBe(60_000);
+});
+
+test('only allowlisted upload failure diagnostics survive raw secret-bearing subprocess output', () => {
+	const error = classifyNugetUploadFailure({ stdout: 'token secret-123', stderr: 'Response status code does not indicate success: 403 (Forbidden). token secret-123' });
+	expect(error.diagnostic).toBe('http-403'); expect(error.definitive).toBe(true);
+	expect(error.message).not.toContain('secret-123');
+	expect(classifyNugetUploadFailure({ code: 'ETIMEDOUT', message: 'secret-123' }).diagnostic).toBe('timeout');
+	expect(classifyNugetUploadFailure(new Error('secret-123')).diagnostic).toBe('unknown');
+});
+
+for (const status of ['accepted', 'uncertain', 'rejected', 'already-public'] as const) test(`trusted NuGet durable submission journal ${status} before visibility wait`, async () => {
+	const { request, deps, observed, candidate } = publicationFixture();
+	const path = join(candidate.directory, 'submission.json');
+	let reads = 0, uploads = 0;
+	deps.observe = async () => {
+		reads++;
+		if (status === 'already-public') return observed;
+		if (reads === 1) return { status: 'missing' };
+		expect(JSON.parse(readFileSync(path, 'utf8')).status).toBe(status);
+		return status === 'rejected' || status === 'accepted' ? { status: 'missing' } : observed;
+	};
+	deps.credential = () => { expect(JSON.parse(readFileSync(path, 'utf8')).status).toBe('prepared'); return 'synthetic-temporary-token'; };
+	deps.upload = () => {
+		uploads++;
+		if (status === 'uncertain') throw new NugetUploadFailure('timeout');
+		if (status === 'rejected') throw new NugetUploadFailure('http-403');
+	};
+	const work = publishNugetCandidate({ ...request, apply: true, submissionProof: path }, undefined, deps);
+	if (status === 'rejected') await expect(work).rejects.toThrow('http-403');
+	else if (status === 'accepted') await expect(work).rejects.toThrow('bounded observation window');
+	else await expect(work).resolves.toMatchObject({ observation: { status: 'verified' } });
+	const raw = readFileSync(path, 'utf8');
+	expect(raw).not.toContain('synthetic-temporary-token');
+	expect(JSON.parse(raw)).toMatchObject({ kind: 'nuget-submission', schemaVersion: 1, status, candidateArchive: candidate.identity, privateProofSha256: 'a'.repeat(64), run: 1, attempt: 2 });
+	expect(uploads).toBe(status === 'already-public' ? 0 : 1);
 });

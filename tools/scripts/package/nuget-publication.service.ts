@@ -158,6 +158,24 @@ export async function observeNugetVersion(version: string, candidate: NugetArchi
 	} finally { rmSync(scratch, { recursive: true, force: true }); }
 }
 
+export type NugetUploadDiagnostic = 'http-400' | 'http-401' | 'http-403' | 'http-409' | 'http-422' | 'http-429' | 'http-5xx' | 'timeout' | 'unknown';
+export class NugetUploadFailure extends Error {
+	constructor(readonly diagnostic: NugetUploadDiagnostic) { super(`Trusted NuGet submission failed (${diagnostic})`); }
+	get definitive(): boolean { return ['http-400', 'http-401', 'http-403', 'http-422'].includes(this.diagnostic); }
+}
+
+/** Never propagate subprocess output, arguments or exception messages containing credentials. */
+export function classifyNugetUploadFailure(error: unknown): NugetUploadFailure {
+	if (!error || typeof error !== 'object') return new NugetUploadFailure('unknown');
+	const value = error as { code?: string; stdout?: Buffer | string; stderr?: Buffer | string };
+	if (value.code === 'ETIMEDOUT') return new NugetUploadFailure('timeout');
+	for (const part of [value.stdout, value.stderr]) {
+		const code = /Response status code does not indicate success:\s*(400|401|403|409|422|429|5\d\d)\b/u.exec(part?.toString() ?? '')?.[1];
+		if (code) return new NugetUploadFailure(code.startsWith('5') ? 'http-5xx' : `http-${code}` as NugetUploadDiagnostic);
+	}
+	return new NugetUploadFailure('unknown');
+}
+
 /** The candidate is mounted read-only and the temporary credential is passed through stdin, never argv. */
 export function pushNugetArchive(scratch: string, filename: string, token: string): void {
 	if (!token || !/^YamPdf\.[0-9A-Za-z.-]+\.nupkg$/u.test(filename)) throw new Error('NuGet trusted publication credential or archive is unavailable');
@@ -169,7 +187,7 @@ export function pushNugetArchive(scratch: string, filename: string, token: strin
 			'env', '-i', 'PATH=/usr/local/bin:/usr/bin:/bin', 'HOME=/tmp', 'DOTNET_CLI_HOME=/tmp', 'DOTNET_CLI_TELEMETRY_OPTOUT=1',
 			'python3', '-c', entry, 'nuget', 'push', `/proof/${filename}`, '--source', nugetSource, '--no-symbols'],
 			{ input: token, timeout: 240_000, maxBuffer: 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'] });
-	} catch { throw new Error('Exact trusted NuGet upload did not complete'); }
+	} catch (error) { throw classifyNugetUploadFailure(error); }
 	finally { try { execFileSync('docker', ['rm', '--force', name], { timeout: 15_000, stdio: 'ignore' }); } catch { /* --rm removed it. */ } }
 }
 
@@ -183,12 +201,12 @@ export async function preflightNugetPublication(observe: () => Promise<NugetObse
 }
 
 export async function awaitNugetPublication(observe: () => Promise<NugetObservation>, pause = (milliseconds: number) => new Promise<void>(resolve => setTimeout(resolve, milliseconds))): Promise<Extract<NugetObservation, { status: 'verified' }>> {
-	for (let attempt = 0; attempt < 8; attempt++) {
+	for (let attempt = 0; attempt < 21; attempt++) {
 		try {
 			const observation = await observe();
 			if (observation.status === 'verified') return observation;
 		} catch (error) { if (!(error instanceof NugetTransientError)) throw error; }
-		if (attempt < 7) await pause(Math.min(30_000, 2_000 * (2 ** attempt)));
+		if (attempt < 20) await pause(Math.min(60_000, 2_000 * (2 ** attempt)));
 	}
 	throw new Error('Exact public NuGet package did not become visible within the bounded observation window');
 }

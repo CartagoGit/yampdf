@@ -1,12 +1,13 @@
-import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { parseWorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
 import { git, ROOT } from '../release/engine/git.helper.ts';
 import { verifyRegistryWorkflowSource } from '../release/release.script.ts';
 import { planRegistryPublication } from './registry-publication-plan.script.ts';
-import { awaitNugetPublication, inspectNugetArchive, nugetPackage, nugetSha256, nugetSource, observeNugetVersion, preflightNugetPublication, pushNugetArchive, type NugetArchiveIdentity, type NugetObservation } from './nuget-publication.service.ts';
+import { awaitNugetPublication, inspectNugetArchive, nugetPackage, nugetSha256, nugetSource, observeNugetVersion, preflightNugetPublication, pushNugetArchive, NugetUploadFailure, type NugetUploadDiagnostic, type NugetArchiveIdentity, type NugetObservation } from './nuget-publication.service.ts';
 
 const repository = 'CartagoGit/yampdf';
 const workflow = 'publish-nuget.yml';
@@ -20,6 +21,7 @@ export interface NugetPublicationRequest {
 	tag: string;
 	promotion: number;
 	proof?: string;
+	submissionProof?: string;
 	apply: boolean;
 }
 
@@ -104,6 +106,20 @@ const defaults: NugetPublicationDependencies = { admit: admitNugetCandidate, obs
 	source: verifyRegistryWorkflowSource, proof: proofFromFile, ancestor: (ancestor, descendant, root) => { git(['merge-base', '--is-ancestor', ancestor, descendant], root); },
 	credential: () => process.env.NUGET_API_KEY ?? '', upload: pushNugetArchive, pause: ms => new Promise(resolve => setTimeout(resolve, ms)) };
 
+type SubmissionStatus = 'prepared' | 'accepted' | 'uncertain' | 'rejected' | 'already-public';
+function submissionJournal(path: string | undefined, identity: Record<string, unknown>) {
+	let initialized = false;
+	return (status: SubmissionStatus, diagnostic?: NugetUploadDiagnostic) => {
+		if (!path) return;
+		const bytes = JSON.stringify({ ...identity, schemaVersion: 1, kind: 'nuget-submission', status,
+			...(diagnostic ? { diagnostic } : {}), observedAt: new Date().toISOString() }, null, 2) + '\n';
+		if (!initialized) { writeFileSync(path, bytes, { flag: 'wx', mode: 0o600 }); initialized = true; return; }
+		const pending = `${path}.${randomUUID()}.pending`;
+		try { writeFileSync(pending, bytes, { flag: 'wx', mode: 0o600 }); renameSync(pending, path); }
+		finally { rmSync(pending, { force: true }); }
+	};
+}
+
 /** Read-only qualification and immutable registry publication share the exact admission path. */
 export async function publishNugetCandidate(request: NugetPublicationRequest, root = ROOT, deps = defaults) {
 	const candidate = await deps.admit(request, root);
@@ -118,7 +134,10 @@ export async function publishNugetCandidate(request: NugetPublicationRequest, ro
 	const authority = deps.source(context.commit, 'dotnet', workflow, 'publish-nuget');
 	ensure(candidate.registryAuthorized && authority.authorized, 'Certified NuGet registry publication is unauthorized');
 	deps.ancestor(candidate.commit, authority.commit, root);
+	const journal = submissionJournal(request.submissionProof, { ...identity, workflowCommit: context.commit, workflowPromotion: authority.promotion,
+		workflowCertifiedCandidate: authority.certifiedCandidate, run: context.run, attempt: context.attempt });
 	let uploaded = false;
+	let failure: NugetUploadFailure | undefined;
 	if (observation.status === 'missing') {
 		const scratch = mkdtempSync(join(tmpdir(), 'yampdf-nuget-publish-'));
 		try {
@@ -127,21 +146,30 @@ export async function publishNugetCandidate(request: NugetPublicationRequest, ro
 			const exact: NugetArchiveIdentity = inspectNugetArchive(archivePath, candidate.version, false);
 			ensure(exact.sha256 === candidate.identity.sha256 && exact.bytes === candidate.identity.bytes, 'NuGet exact candidate changed before upload');
 			ensure(deps.source(context.commit, 'dotnet', workflow, 'publish-nuget').authorized, 'NuGet workflow authority changed before upload');
+			journal('prepared');
 			const credential = deps.credential();
 			ensure(credential, 'NuGet trusted publication credential is unavailable');
 			try { deps.upload(scratch, candidate.archive.name, credential); uploaded = true; }
-			catch { /* The immutable public version may have appeared after a concurrent or interrupted upload. */ }
+			catch (error) { failure = error instanceof NugetUploadFailure ? error : new NugetUploadFailure('unknown'); }
+			journal(uploaded ? 'accepted' : failure?.definitive ? 'rejected' : 'uncertain', failure?.diagnostic);
 		} finally { rmSync(scratch, { recursive: true, force: true }); }
-		observation = await awaitNugetPublication(observe, deps.pause);
-	}
+		if (failure?.definitive) {
+			observation = await preflightNugetPublication(observe, deps.pause);
+			if (observation.status !== 'verified') throw failure;
+		} else {
+			if (failure) console.error(`NuGet submission outcome uncertain (${failure.diagnostic}); observing exact public content`);
+			observation = await awaitNugetPublication(observe, deps.pause);
+		}
+	} else journal('already-public');
 	return { ...identity, observation, uploaded, workflowCommit: context.commit, workflowPromotion: authority.promotion,
 		workflowCertifiedCandidate: authority.certifiedCandidate, run: context.run, attempt: context.attempt };
 }
 
 async function main() {
-	const { values } = parseArgs({ options: { candidate: { type: 'string' }, tag: { type: 'string' }, promotion: { type: 'string' }, proof: { type: 'string' }, apply: { type: 'boolean', default: false }, 'public-proof': { type: 'string' }, 'publication-proof': { type: 'string' } }, strict: true });
+	const { values } = parseArgs({ options: { candidate: { type: 'string' }, tag: { type: 'string' }, promotion: { type: 'string' }, proof: { type: 'string' }, apply: { type: 'boolean', default: false }, 'public-proof': { type: 'string' }, 'publication-proof': { type: 'string' }, 'submission-proof': { type: 'string' } }, strict: true });
 	ensure(values.candidate && values.tag && /^[1-9]\d*$/u.test(values.promotion ?? '') && Number.isSafeInteger(Number(values.promotion)), 'Supply exact candidate, component tag and historical promotion');
-	const request: NugetPublicationRequest = { directory: values.candidate, tag: values.tag, promotion: Number(values.promotion), proof: values.proof, apply: values.apply };
+	ensure(!values.apply || (values['submission-proof'] && isAbsolute(values['submission-proof']) && values['submission-proof'].endsWith('.json')), 'Exact submission proof output is required for hosted publication');
+	const request: NugetPublicationRequest = { submissionProof: values['submission-proof'], directory: values.candidate, tag: values.tag, promotion: Number(values.promotion), proof: values.proof, apply: values.apply };
 	if (values['public-proof']) {
 		ensure(!values.apply && values['publication-proof'], 'Public consumer verification is read-only and requires publication proof');
 		const candidate = await admitNugetCandidate(request);

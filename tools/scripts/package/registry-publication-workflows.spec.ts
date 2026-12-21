@@ -40,6 +40,8 @@ for (const [description, name, before, after] of [
 	['NuGet auth without preflight', 'publish-nuget.yml', "if: steps.preflight.outputs.needs_write == 'true'", 'if: always()'],
 	['NuGet credential in qualification', 'publish-nuget.yml', '          NUGET_PR: ${{ inputs.promotion }}', '          NUGET_PR: ${{ inputs.promotion }}\n          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}'],
 	['NuGet cross-attempt public proof', 'publish-nuget.yml', 'name: nuget-publication-${{ github.run_id }}-${{ github.run_attempt }}', 'name: prior-publication-proof'],
+	['NuGet submission missing', 'publish-nuget.yml', '--submission-proof=$RUNNER_TEMP/nuget-submission.json', '--wrong-output=$RUNNER_TEMP/nuget-submission.json'],
+	['NuGet submission lost on failure', 'publish-nuget.yml', 'if: always()\n        with:\n          name: nuget-submission-', 'if: success()\n        with:\n          name: nuget-submission-'],
 	['registry secrets', 'publish-maven.yml', '    with:', '    secrets: inherit\n    with:'],
 	['Maven private proof', 'publish-maven.yml', '--origin=candidate --allow-downloads', '--origin=public --allow-downloads'],
 	['Maven public proof', 'publish-maven.yml', '--origin=public --allow-downloads', '--origin=candidate --allow-downloads'],

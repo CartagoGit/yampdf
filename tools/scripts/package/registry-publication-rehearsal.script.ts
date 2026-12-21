@@ -200,6 +200,10 @@ export function auditRegistryRehearsalWorkflows(sources: Record<string, string>)
 				for (const required of ['checkout --detach', 'dotnet-default-proof.script.ts --live', '--public-proof', '--publication-proof', 'nuget-publication.script.ts']) if (!consumer.includes(required)) throw new Error('missing ordinary public NuGet evidence');
 				const privateName = 'nuget-candidate-proof-${{ github.run_id }}-${{ github.run_attempt }}';
 				const publicationName = 'nuget-publication-${{ github.run_id }}-${{ github.run_attempt }}';
+				const submissionName = 'nuget-submission-${{ github.run_id }}-${{ github.run_attempt }}';
+				if (!steps[apply]?.run?.includes('--submission-proof=$RUNNER_TEMP/nuget-submission.json')
+					|| !steps.slice(apply + 1).some(step => step.uses === 'actions/upload-artifact@v7' && step.if === 'always()' && step.with?.name === submissionName
+						&& step.with?.path === '${{ runner.temp }}/nuget-submission.json')) throw new Error('NuGet submission proof must survive indexing failure');
 				const publicName = 'nuget-public-consumer-${{ github.run_id }}-${{ github.run_attempt }}';
 				if (!jobs.qualify!.steps?.some(step => step.uses === 'actions/upload-artifact@v7' && step.with?.name === privateName)
 					|| !steps.some(step => step.uses === 'actions/download-artifact@v8' && step.with?.name === privateName)

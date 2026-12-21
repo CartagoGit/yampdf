@@ -95,7 +95,7 @@ jobs:
     needs: [candidate, qualify]
     if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main' && inputs.mode == 'publish' && needs.qualify.outputs.authorized == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     environment: publish-nuget
     permissions:
       contents: read
@@ -147,7 +147,14 @@ jobs:
           NUGET_TAG: ${{ inputs.tag }}
           NUGET_PR: ${{ inputs.promotion }}
           NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
-        run: bun tools/scripts/package/nuget-publication.script.ts "--candidate=$RUNNER_TEMP/registry-publication-candidate" "--tag=$NUGET_TAG" "--promotion=$NUGET_PR" "--proof=$RUNNER_TEMP/nuget-qualified-proof/nuget-private-proof.json" --apply > "$RUNNER_TEMP/nuget-publication.json"
+        run: bun tools/scripts/package/nuget-publication.script.ts "--candidate=$RUNNER_TEMP/registry-publication-candidate" "--tag=$NUGET_TAG" "--promotion=$NUGET_PR" "--proof=$RUNNER_TEMP/nuget-qualified-proof/nuget-private-proof.json" "--submission-proof=$RUNNER_TEMP/nuget-submission.json" --apply > "$RUNNER_TEMP/nuget-publication.json"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: nuget-submission-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/nuget-submission.json
+          if-no-files-found: warn
+          retention-days: 30
       - uses: actions/upload-artifact@v7
         with:
           name: nuget-publication-${{ github.run_id }}-${{ github.run_attempt }}
