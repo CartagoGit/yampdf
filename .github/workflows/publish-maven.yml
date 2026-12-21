@@ -15,7 +15,23 @@ on:
         description: Certified registry publication
         required: true
         type: choice
-        options: [publish]
+        options: [publish, diagnose]
+      diagnostic_run:
+        description: Original failed publisher run ID (diagnose only)
+        required: false
+        type: string
+      diagnostic_attempt:
+        description: Original failed publisher run attempt (diagnose only)
+        required: false
+        type: string
+      diagnostic_head:
+        description: Original failed publisher main commit (diagnose only)
+        required: false
+        type: string
+      diagnostic_deployment:
+        description: Exact failed Central deployment ID (diagnose only)
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -29,7 +45,7 @@ concurrency:
 
 jobs:
   candidate:
-    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main'
+    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main' && inputs.mode == 'publish'
     uses: ./.github/workflows/registry-candidate.yml
     with:
       component: java
@@ -39,7 +55,7 @@ jobs:
 
   qualify:
     needs: [candidate]
-    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main'
+    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main' && inputs.mode == 'publish'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:
@@ -148,7 +164,7 @@ jobs:
 
   public-consumer:
     needs: [candidate, publish]
-    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main'
+    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main' && inputs.mode == 'publish'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -181,3 +197,45 @@ jobs:
           path: ${{ runner.temp }}/maven-public-consumer.json
           if-no-files-found: error
           retention-days: 30
+
+  diagnose:
+    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main' && inputs.mode == 'diagnose'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: publish-maven
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - name: Admit exact failed Maven deployment before authentication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAVEN_TAG: ${{ inputs.tag }}
+          MAVEN_PR: ${{ inputs.promotion }}
+          FAILED_RUN: ${{ inputs.diagnostic_run }}
+          FAILED_ATTEMPT: ${{ inputs.diagnostic_attempt }}
+          FAILED_HEAD: ${{ inputs.diagnostic_head }}
+          FAILED_DEPLOYMENT: ${{ inputs.diagnostic_deployment }}
+        run: bun tools/scripts/package/maven-diagnostic.script.ts "--tag=$MAVEN_TAG" "--promotion=$MAVEN_PR" "--run=$FAILED_RUN" "--attempt=$FAILED_ATTEMPT" "--head=$FAILED_HEAD" "--deployment=$FAILED_DEPLOYMENT"
+      - name: Read exact failed Maven deployment status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAVEN_TAG: ${{ inputs.tag }}
+          MAVEN_PR: ${{ inputs.promotion }}
+          FAILED_RUN: ${{ inputs.diagnostic_run }}
+          FAILED_ATTEMPT: ${{ inputs.diagnostic_attempt }}
+          FAILED_HEAD: ${{ inputs.diagnostic_head }}
+          FAILED_DEPLOYMENT: ${{ inputs.diagnostic_deployment }}
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+        run: bun tools/scripts/package/maven-diagnostic.script.ts "--tag=$MAVEN_TAG" "--promotion=$MAVEN_PR" "--run=$FAILED_RUN" "--attempt=$FAILED_ATTEMPT" "--head=$FAILED_HEAD" "--deployment=$FAILED_DEPLOYMENT" --status > "$RUNNER_TEMP/maven-diagnostic.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: maven-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/maven-diagnostic.json
+          if-no-files-found: error
+          retention-days: 7

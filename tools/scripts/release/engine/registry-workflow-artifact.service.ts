@@ -10,7 +10,7 @@ export function readRegistryGithub(path: string): Buffer {
 	return execFileSync('gh', ['api', '--method', 'GET', `repos/${repository}/${path}`],
 		{ timeout: 30_000, maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 }
-export function readRegistryWorkflowArtifact(run: number, attempt: number, prefix: string, file: string, commit: string): Buffer {
+export function readRegistryWorkflowArtifact(run: number, attempt: number, prefix: string, file: string, commit: string, allowOtherMembers = false): Buffer {
 	if (!Number.isSafeInteger(run) || run <= 0 || !Number.isSafeInteger(attempt) || attempt <= 0 || !/^[a-z0-9-]+$/u.test(prefix)
 		|| !/^[a-z0-9-]+\.json$/u.test(file) || !/^[a-f0-9]{40}$/u.test(commit)) throw new Error('Invalid workflow evidence identity');
 	const name = `${prefix}-${run}-${attempt}`;
@@ -27,7 +27,10 @@ export function readRegistryWorkflowArtifact(run: number, attempt: number, prefi
 	try {
 		const path = join(dir, 'artifact.zip');
 		writeFileSync(path, zip, { mode: 0o600 });
-		if (execFileSync('unzip', ['-Z1', path], { encoding: 'utf8' }).trim() !== file) throw new Error('Unexpected artifact inventory');
+		const members = execFileSync('unzip', ['-Z1', path], { encoding: 'utf8', timeout: 10_000, maxBuffer: 64 * 1024 }).trim().split('\n');
+		if (members.length > 100 || members.filter(member => member === file).length !== 1
+			|| members.some(member => !/^[a-zA-Z0-9._-]+$/u.test(member) || member === '.' || member === '..')
+			|| new Set(members).size !== members.length || !allowOtherMembers && members.length !== 1) throw new Error('Unexpected artifact inventory');
 		return execFileSync('unzip', ['-p', path, file], { timeout: 10_000, maxBuffer: 1024 * 1024 });
 	} finally { rmSync(dir, { recursive: true, force: true }); }
 }
