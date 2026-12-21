@@ -2,7 +2,7 @@
 id: c-5be2b21a
 title: "Prepare the next certified pre-alpha release for corrected Java Maven publication"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-21
