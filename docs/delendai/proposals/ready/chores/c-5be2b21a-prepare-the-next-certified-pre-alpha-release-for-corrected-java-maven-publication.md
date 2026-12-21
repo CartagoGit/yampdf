@@ -32,7 +32,7 @@ Project 0.41.0 exact Go0.2.9 public receipt is canonical. Maven Java0.3.2 candid
 ### S1 — Regenerate exact project and component release metadata
 - **Status**: pending
 - **DependsOn**: [c-ed465c53, c-826ce8cd, x-77ddb55f, f-2925a1b9, x-5166f8cf]
-- **Files**: `package.json`, `CHANGELOG.md`, `releases/state.json`, `releases/compatibility.json`, `product/yampdf/bindings/java/CHANGELOG.md`
+- **Files**: `package.json`, `CHANGELOG.md`, `releases/state.json`, `releases/compatibility.json`, `product/yampdf/bindings/java/CHANGELOG.md`, `apps/downloads/CHANGELOG.md`
 - **Gate**: type
 - **Decisions**: Regenerate mechanically computed exact version manifests, changelogs and release state for latest integrated reviewed source. Verify no blockers, same lifecycle, unchanged historical receipts and idempotence; amend only actual generated file scope. Require exact hosted certification and validated promotion. Do not change main while previous authorized NuGet workflow is publishing or validating public consumer. The new certified Maven flow dispatches Java0.3.3 only after promotion, then record actual public receipt separately.
 - acceptance:
