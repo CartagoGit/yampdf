@@ -13,7 +13,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { loadRegistry, loadRegistryAt, ROOT } from './registry.helper.ts';
+import { loadRegistry, loadRegistryAt, projectRootComposerManifest, ROOT } from './registry.helper.ts';
 import { git, readFile, tagRevision } from './git.helper.ts';
 import { planRelease, loadPublishedState, resolveBaseline, loadReleasePolicy } from './planner.service.ts';
 import type { ComponentDef } from './registry.helper.ts';
@@ -174,17 +174,14 @@ const previousDraftVersions = Object.fromEntries(Object.entries(ledger.versions)
 	.filter(([id, version]) => ledger.lastRelease?.versions?.[id] !== version));
 const changes: Array<{ component: string; from: string; to: string; registry: string | null }> = [];
 for (const { component: c, def, path, before, after } of prepared) {
+	const rootComposerPath = join(ROOT, 'composer.json');
+	const rootComposer = def.composerVersionAlias && after !== null ? projectRootComposerManifest(after, def.path, c.nextVersion) : null;
 	if (before === after && ledger.versions[c.component] === c.nextVersion
-		&& (!def.composerVersionAlias || JSON.parse(readFileSync(join(ROOT, 'composer.json'), 'utf8')).version === c.nextVersion)) continue;
+		&& (rootComposer === null || readFileSync(rootComposerPath, 'utf8') === rootComposer)) continue;
 	changes.push({ component: c.component, from: c.currentVersion, to: c.nextVersion, registry: c.registry });
 	if (!dryRun) {
 		if (path && after !== null && before !== after) writeFileSync(path, after);
-		if (def.composerVersionAlias) {
-			const rootComposerPath = join(ROOT, 'composer.json');
-			const adapter = JSON.parse(readFileSync(rootComposerPath, 'utf8'));
-			adapter.version = c.nextVersion;
-			writeFileSync(rootComposerPath, `${JSON.stringify(adapter, null, '\t')}\n`);
-		}
+		if (rootComposer !== null) writeFileSync(rootComposerPath, rootComposer);
 		ledger.versions[c.component] = c.nextVersion;
 		// A Rust crate's lockfile pins the crate's OWN version: a manifest
 		// bump without regenerating it leaves `cargo check --locked`

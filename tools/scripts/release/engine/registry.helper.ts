@@ -60,6 +60,27 @@ export function parseReleaseTag(tag: string): { prefix: string; version: string 
 	return prefix && version && tryParseVersion(version) ? { prefix, version } : null;
 }
 
+/** Project the canonical PHP package into the monorepo's Composer install root. */
+export function projectRootComposerManifest(raw: string, componentPath: string, version: string): string {
+	const manifest = JSON.parse(raw) as Record<string, unknown>;
+	if (manifest.name !== 'yampdf/yampdf' || manifest.version !== version || !tryParseVersion(version)) {
+		throw new Error('PHP package manifest and release version must agree exactly');
+	}
+	const autoload = manifest.autoload as { 'psr-4'?: Record<string, string>; files?: string[] } | undefined;
+	if (!autoload || !autoload['psr-4'] || !Array.isArray(autoload.files)
+		|| Object.keys(autoload).some(key => key !== 'psr-4' && key !== 'files') || manifest['autoload-dev'] !== undefined) {
+		throw new Error('Unsupported PHP package autoload layout for root Composer projection');
+	}
+	const rootPath = (path: string) => {
+		if (typeof path !== 'string' || path.startsWith('/') || path.includes('\\') || path.includes(':')
+			|| path.split('/').includes('..')) throw new Error('Composer autoload paths must be relative to the PHP package');
+		return `${componentPath}/${path}`;
+	};
+	return `${JSON.stringify({ ...manifest, version,
+		autoload: { 'psr-4': Object.fromEntries(Object.entries(autoload['psr-4']).map(([namespace, path]) => [namespace, rootPath(path)])), files: autoload.files.map(rootPath) },
+	}, null, '\t')}\n`;
+}
+
 /** Verify the root adapter and derive its ordinary Composer version tag. */
 export function composerTagAt(component: ComponentDef, version: string, revision: string, root = ROOT): string | null {
 	if (!component.composerVersionAlias) return null;
