@@ -603,11 +603,12 @@ export function verifyRegistryWorkflowSource(commit: string, component: string, 
 
 /** Dispatch only an unrecorded independent Python version using its original package promotion. */
 interface RegistryDispatch {
-	component: 'python' | 'core';
+	component: 'python' | 'core' | 'dotnet' | 'java';
 	workflow: string;
 	environment: string;
 	label: string;
 	receiptKind: string;
+	requiredSourcePaths?: readonly string[];
 	mode: (priorVerified: boolean) => string;
 }
 
@@ -631,6 +632,7 @@ function dispatchRegistryRelease(runner: CommandRunner, mainSha: string, registr
 	const commit = invoke(runner, 'git', ['rev-parse', `refs/tags/${tag}^{commit}`]);
 	exactRemoteTagTarget(runner, tag, commit);
 	invoke(runner, 'git', ['merge-base', '--is-ancestor', commit, mainSha]);
+	if (registry.requiredSourcePaths?.some(path => invoke(runner, 'git', ['ls-tree', '--name-only', commit, '--', path]) !== path)) return false;
 	const matches = allPromotions(runner).filter(pr => pr.mergeCommit?.oid === commit);
 	if (matches.length !== 1) throw new Error(`${label} component requires one original merged promotion`);
 	const mode = registry.mode(verified);
@@ -653,6 +655,18 @@ export function dispatchCratesRelease(runner: CommandRunner, mainSha: string): b
 		label: 'crates.io', receiptKind: 'verified-crates-publication', mode: prior => prior ? 'oidc' : 'bootstrap' });
 }
 
+export function dispatchNugetRelease(runner: CommandRunner, mainSha: string): boolean {
+	return dispatchRegistryRelease(runner, mainSha, { component: 'dotnet', workflow: 'publish-nuget.yml', environment: 'publish-nuget',
+		label: 'NuGet', receiptKind: 'verified-nuget-publication', mode: () => 'publish',
+		requiredSourcePaths: ['product/yampdf/bindings/dotnet/src/WorkerCacheSecurityService.cs', 'product/yampdf/bindings/dotnet/src/worker-assets.json', 'tools/scripts/package/dotnet-default-proof.script.ts'] });
+}
+
+export function dispatchMavenRelease(runner: CommandRunner, mainSha: string): boolean {
+	return dispatchRegistryRelease(runner, mainSha, { component: 'java', workflow: 'publish-maven.yml', environment: 'publish-maven',
+		label: 'Maven Central', receiptKind: 'verified-maven-publication', mode: () => 'publish',
+		requiredSourcePaths: ['product/yampdf/bindings/java/src/main/resources/io/yampdf/worker-assets.json'] });
+}
+
 function finish(runner: CommandRunner, requestedVersion: string): void {
 	assertVersion(requestedVersion);
 	fetchOriginTags(runner);
@@ -667,6 +681,8 @@ function finish(runner: CommandRunner, requestedVersion: string): void {
 	const npmDispatched = dispatchNpmRelease(runner, mainSha, requestedVersion, pr.number);
 	dispatchPythonRelease(runner, mainSha);
 	dispatchCratesRelease(runner, mainSha);
+	dispatchNugetRelease(runner, mainSha);
+	dispatchMavenRelease(runner, mainSha);
 	if (!npmDispatched) dispatchPreviewProof(runner, mainSha, requestedVersion, pr.number);
 	console.log('No certified release-follow route is configured. Reconcile main into develop in a separate certified Delendai work unit, then record the tag there with the Release Engine.');
 }
