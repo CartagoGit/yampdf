@@ -161,6 +161,51 @@ function nugetReceipt(receipt: Record<string, unknown> | undefined, packageName:
 		&& cold?.network === 'bridge' && warm?.network === 'none' && cold.mergedPages === 2 && warm.mergedPages === 2 && hash(cold.sha256) && hash(warm.sha256));
 }
 
+function goReceipt(receipt: Record<string, unknown> | undefined, packageName: string | null, version: string | null,
+	releasedVersion: string | null, releasedCommit: string | undefined, definition: typeof components.components.go,
+	lastRelease: { revision: string; tag: string }) {
+	const archive = receipt?.publicArchive as Record<string, unknown> | undefined;
+	const proof = receipt?.publicConsumer as Record<string, unknown> | undefined;
+	const registry = proof?.registry as Record<string, unknown> | undefined;
+	const network = proof?.network as Record<string, unknown> | undefined;
+	const worker = proof?.worker as Record<string, unknown> | undefined;
+	const engine = proof?.engine as Record<string, unknown> | undefined;
+	const hash = (value: unknown) => typeof value === 'string' && SHA256.test(value);
+	const sum = (value: unknown) => typeof value === 'string' && /^h1:[A-Za-z0-9+/]{43}=$/u.test(value);
+	const bytes = (value: unknown) => Number.isSafeInteger(value) && Number(value) > 0;
+	const phase = (value: unknown) => {
+		const pdf = value as Record<string, unknown> | undefined;
+		return pdf?.qpdf === 'passed' && pdf.pages === 1 && pdf.mergedPages === 2 && pdf.size === 'A5'
+			&& pdf.noWorkerProcessRemained === true && typeof pdf.text === 'string' && pdf.text.length > 0
+			&& hash(pdf.sha256) && hash(pdf.mergedSha256) && bytes(pdf.bytes) && bytes(pdf.mergedBytes);
+	};
+	if (!(receipt?.schemaVersion === 1 && receipt.kind === 'verified-go-publication' && receipt.registry === 'go-modules'
+		&& version && PROJECT_TAG.test(`v${version}`) && packageName === `${definition.goModuleRepository}/${definition.path}`
+		&& receipt.package === packageName && receipt.version === version && receipt.componentTag === `${definition.tagPrefix}${version}`
+		&& receipt.nestedTag === `${definition.path}/v${version}` && typeof receipt.commit === 'string' && COMMIT.test(receipt.commit)
+		&& (version !== releasedVersion || receipt.commit === releasedCommit)
+		&& typeof receipt.projectTag === 'string' && PROJECT_TAG.test(receipt.projectTag)
+		&& (receipt.commit !== lastRelease.revision || receipt.projectTag === lastRelease.tag)
+		&& typeof receipt.certifiedCandidate === 'string' && COMMIT.test(receipt.certifiedCandidate)
+		&& Number.isSafeInteger(receipt.promotion) && Number(receipt.promotion) > 0
+		&& hash(receipt.publicProofSha256) && hash(receipt.proxyInfoSha256)
+		&& hash(archive?.sha256) && bytes(archive?.bytes) && sum(archive?.sum) && sum(archive?.goModSum)
+		&& proof?.schemaVersion === 1 && proof.protocol === 'go-public-installed-default-render-v1' && proof.kind === 'go'
+		&& proof.result === 'passed' && proof.expectedVersion === version && proof.expectedCommit === receipt.commit
+		&& proof.certifiedCandidate === receipt.certifiedCandidate && proof.promotion === receipt.promotion && proof.nestedTag === receipt.nestedTag
+		&& proof.importInert === true && proof.pdfOnlyBeforeBrowser === true && proof.scratchRemoved === true && proof.registryWrites === 0
+		&& hash(proof.producerInputsSha256) && network?.cold === 'bridge' && network.warm === 'none'
+		&& registry?.module === packageName && registry.version === `v${version}` && registry.proxy === 'https://proxy.golang.org'
+		&& registry.sumdb === 'sum.golang.org' && registry.archiveSha256 === archive?.sha256 && registry.archiveBytes === archive?.bytes
+		&& registry.sum === archive?.sum && registry.goModSum === archive?.goModSum
+		&& registry.installTarget === (version.includes('-') ? `${packageName}@v${version}` : packageName)
+		&& bytes(registry.exactSourceFiles) && typeof registry.runtime === 'string' && /^go\d+\.\d+(?:\.\d+)?$/u.test(registry.runtime)
+		&& hash(worker?.sha256) && hash(worker?.manifestSha256) && bytes(worker?.bytes)
+		&& hash(engine?.archiveSha256) && hash(engine?.binarySha256) && hash(engine?.recordSha256)
+		&& phase(proof.cold) && phase(proof.warm))) return null;
+	return { version, tag: receipt.projectTag, commit: receipt.commit };
+}
+
 function mavenReceipt(receipt: Record<string, unknown> | undefined, packageName: string | null, version: string | null, commit: string | undefined) {
 	const proof = receipt?.publicConsumer as Record<string, unknown> | undefined;
 	const artifact = packageName?.split(':')[1];
@@ -226,6 +271,8 @@ function installationForRelease(
 		|| !releasedCommit || !COMMIT.test(releasedCommit)) return { kind: 'local', version: carriedVersion };
 	const componentTag = `${tagPrefix}${carriedVersion}`;
 	if (publication?.version === carriedVersion && publication.commit === releasedCommit && identity.packageName && identity.registryUrl) {
+		if (identity.registry === 'go-modules') return { kind: 'published', version: carriedVersion,
+			url: `${identity.registryUrl}@v${carriedVersion}`, command: `go get ${identity.packageName}@v${carriedVersion}` };
 		if (identity.registry === 'nuget.org') return { kind: 'published', version: carriedVersion,
 			url: `${identity.registryUrl}/${carriedVersion}`, command: `dotnet add package ${identity.packageName} --version ${carriedVersion}` };
 		return {
@@ -261,9 +308,10 @@ export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = rea
 		const matchedPackagist = registry === 'packagist' && componentId === 'php'
 			? packagistPublicationIdentity(receipt, packageName, publishedVersion, componentState?.releasedVersion ?? null, componentState?.releasedCommit, compatibility?.coreVersion ?? null) : null;
 		const matchedNuget = registry === 'nuget.org' && nugetReceipt(receipt, packageName, publishedVersion, componentState?.releasedVersion ?? null, componentState?.releasedCommit);
+		const matchedGo = registry === 'go-modules' && componentId === 'go' ? goReceipt(receipt, packageName, publishedVersion, componentState?.releasedVersion ?? null, componentState?.releasedCommit, inputs.components.components.go, inputs.state.lastRelease) : null;
 		const matchedMaven = registry === 'maven-central' && componentId === 'java' ? mavenReceipt(receipt, packageName, publishedVersion, componentState?.releasedCommit) : null;
 		const published = Boolean(candidate && definition.publishable && configuredRegistry && registry && packageName && publishedVersion
-			&& (registry === 'npm' ? matchedNpmReceipt : registry === 'packagist' ? matchedPackagist : registry === 'pypi' ? pypiReceipt(receipt, packageName, publishedVersion, componentState?.releasedCommit) : registry === 'maven-central' ? matchedMaven : registry === 'nuget.org' ? matchedNuget : publishedVersion));
+			&& (registry === 'npm' ? matchedNpmReceipt : registry === 'packagist' ? matchedPackagist : registry === 'pypi' ? pypiReceipt(receipt, packageName, publishedVersion, componentState?.releasedCommit) : registry === 'maven-central' ? matchedMaven : registry === 'nuget.org' ? matchedNuget : registry === 'go-modules' ? matchedGo : publishedVersion));
 		if (componentId === 'ts' && repositoryFromManifest(manifest) !== CANONICAL_RELEASE_REPOSITORY) {
 			throw new Error(`TypeScript package repository must be ${CANONICAL_RELEASE_REPOSITORY}`);
 		}
@@ -283,7 +331,7 @@ export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = rea
 			releaseUrl: releaseTag ? `${RELEASES_URL}/tag/${releaseTag.tag}` : null,
 		};
 		const carriedVersion = compatibility?.version ?? inputs.state.versions?.[componentId] ?? null;
-		const publication = matchedPackagist ?? matchedMaven ?? npmPublicationIdentity(matchedNpmReceipt) ?? (matchedNuget && receipt ? { version: receipt.version as string, tag: receipt.projectTag as string, commit: receipt.commit as string } : null);
+		const publication = matchedPackagist ?? matchedGo ?? matchedMaven ?? npmPublicationIdentity(matchedNpmReceipt) ?? (matchedNuget && receipt ? { version: receipt.version as string, tag: receipt.projectTag as string, commit: receipt.commit as string } : null);
 		const lastRelease = inputs.state.lastRelease;
 		const exactPublication = publication
 			&& (publication.version !== identity.releasedVersion || publication.commit === componentState?.releasedCommit)
