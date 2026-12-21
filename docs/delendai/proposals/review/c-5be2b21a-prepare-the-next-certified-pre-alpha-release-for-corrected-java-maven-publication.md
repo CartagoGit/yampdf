@@ -2,7 +2,7 @@
 id: c-5be2b21a
 title: "Prepare the next certified pre-alpha release for corrected Java Maven publication"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-21
@@ -30,7 +30,7 @@ Project 0.41.0 exact Go0.2.9 public receipt is canonical. Maven Java0.3.2 candid
 - global_gate: none
 
 ### S1 — Regenerate exact project and component release metadata
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [c-ed465c53, c-826ce8cd, x-77ddb55f, f-2925a1b9, x-5166f8cf]
 - **Files**: `package.json`, `CHANGELOG.md`, `releases/state.json`, `releases/compatibility.json`, `product/yampdf/bindings/java/CHANGELOG.md`, `apps/downloads/CHANGELOG.md`
 - **Gate**: type
@@ -38,6 +38,9 @@ Project 0.41.0 exact Go0.2.9 public receipt is canonical. Maven Java0.3.2 candid
 - acceptance:
   - "Run `bun run release:plan --json` and `bun tools/scripts/release/engine/prepare.script.ts`; verify mechanical version outputs, independent component identities, no blockers and unchanged historical receipts. Rerun prepare and verify no diff."
   - "Run `bun run typecheck`, `bun run validate`, `bun test tools/scripts/release/engine/tests` with relevant publication tests, and `git diff --check`; require independent review and exact hosted certification before promotion."
+- shipped-in: `025f2c6b93bd`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
@@ -47,4 +50,4 @@ Project 0.41.0 exact Go0.2.9 public receipt is canonical. Maven Java0.3.2 candid
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-21T00:42:12.443Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/c-5be2b21a-all/nuget-indexing-recovery"}
+- ledger: {"activeMs":751142,"agent":"gpt-6.2-sol","at":"2026-12-21T00:42:12.443Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/c-5be2b21a-all/nuget-indexing-recovery","wallMs":751142}
