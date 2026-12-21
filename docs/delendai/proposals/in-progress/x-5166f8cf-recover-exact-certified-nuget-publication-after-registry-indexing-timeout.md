@@ -2,7 +2,7 @@
 id: x-5166f8cf
 title: "Recover exact certified NuGet publication after registry indexing timeout"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-21
