@@ -39,6 +39,7 @@ Canonical Composer metadata correction x-5f057dc2 and PHP runtime evidence x-008
   - "Run `bun run release:plan --json` and `bun tools/scripts/release/engine/prepare.script.ts --json`; verify exact generated source, no unrelated version changes, independent PHP manifest and root metadata, and prior receipts preserved."
   - "Run `bun tools/scripts/package/php-default-render-proof.script.ts --allow-downloads --record` only from the committed, current candidate; commit evidence and replan as qualified; rerun prepare and assert clean/idempotent. Exact A5, text/qpdf, worker/browser digest and cleanup must pass."
   - "Run `bun run validate`, `bun run typecheck`, `bun test tools/scripts/release/engine/tests/composer-alias-qualification.spec.ts tools/scripts/release/engine/tests/composer-metadata.spec.ts tools/scripts/package/composer-root-compatibility.spec.ts tools/scripts/package/php-default-render-proof.spec.ts tools/scripts/release/engine/tests/adopt-php-worker.spec.ts`; require independent review, frozen exact hosted certification and PHP runtime matrix evidence before promotion."
+- criterion-evidence: 3 pass tools/scripts/release/engine/tests/composer-alias-qualification.spec.ts,tools/scripts/release/engine/tests/composer-metadata.spec.ts,tools/scripts/package/composer-root-compatibility.spec.ts,tools/scripts/package/php-default-render-proof.spec.ts,tools/scripts/release/engine/tests/adopt-php-worker.spec.ts @e5230a0
 
 ## acceptance
 
