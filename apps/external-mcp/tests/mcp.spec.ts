@@ -8,6 +8,7 @@ import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import type { CompiledCapabilityCatalog, CompiledLanguageCapability } from '../../../libs/capabilities/capability.model.ts';
 import { resolvePackageDistributions } from '../../../libs/package-downloads/downloads.registry.ts';
+import type { PackageInstallation } from '../../../libs/package-downloads/downloads.model.ts';
 import { parseJavaToolchainPin } from '../../../libs/native/java-toolchain.helper.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { buildSdkOperationExample } from '../../../libs/capabilities/sdk-operation-examples.service.ts';
@@ -18,6 +19,16 @@ const ROOT = resolve(import.meta.dir, '../../..');
 const SERVER = join(import.meta.dir, '../src/server.script.ts');
 const WORKER = resolve(process.env.YAMPDF_WORKER ?? join(productPaths(ROOT).core, 'target/release/yampdf-worker'));
 const ENV = { YAMPDF_WORKER: WORKER, YAMPDF_CHROME: '/missing-rendering-engine' };
+
+function expectInstallation(actual: PackageInstallation | undefined, expected: PackageInstallation | undefined): void {
+	expect(expected).toBeDefined();
+	expect(actual).toEqual(expected);
+	if (expected?.kind === 'published') {
+		expect(actual).toHaveProperty('command', expected.command);
+	} else {
+		expect(actual).not.toHaveProperty('command');
+	}
+}
 
 function resourceText(result: Awaited<ReturnType<Client['readResource']>>): string {
 	const [content] = result.contents;
@@ -39,7 +50,7 @@ test('official MCP client discovers the native catalog and every shared SDK desc
 			if (language.transport === 'local-http' || language.transport === 'c-abi') {
 				expect(language).not.toHaveProperty('installation');
 			} else {
-				expect(language.installation).toEqual(distributions[language.bindingId]);
+				expectInstallation(language.installation, distributions[language.bindingId]);
 			}
 		}
 		const listed = (await client.listResources()).resources.map(({ uri }) => uri).sort();
@@ -61,7 +72,6 @@ test('official MCP client discovers the native catalog and every shared SDK desc
 				expect(language.transport).toBe('local-worker');
 				expect(language.setup).toContain('Set YAMPDF_WORKER to the compatible worker executable.');
 				expect(language.setup.join(' ')).not.toMatch(/archive|Chromium|dotnet add package YamPdf|go get github\.com\/CartagoGit\/yampdf|mvn .*dependency:get/);
-				expect(language.installation).not.toHaveProperty('command');
 				expect(guide.example?.entrypoint).toBe(language.entrypoint);
 				expect(guide.example?.source).toContain(workerExampleId === 'go' ? 'MergeBytes(context.Background(), inputs)' : workerExampleId === 'dotnet' ? 'MergeBytesAsync(inputs)' : 'mergeBytes(inputs)');
 			}
@@ -80,6 +90,9 @@ test('bundled MCP exposes local archive paths only while their SDK files are pre
 		mkdirSync(mcp);
 		copyFileSync(WORKER, join(folder, 'yampdf-worker'));
 		writeFileSync(join(mcp, 'catalog.json'), JSON.stringify(await compileMcpCapabilityCatalog(ROOT)));
+		const distributions = Object.fromEntries(
+			resolvePackageDistributions(ROOT).map(({ identity, installation }) => [identity.componentId, installation]),
+		);
 		const result = await Bun.build({ entrypoints: [SERVER], outdir: mcp, target: 'node', naming: 'server.mjs' });
 		if (!result.success) throw new Error(result.logs.map(String).join('\n'));
 
@@ -121,7 +134,7 @@ test('bundled MCP exposes local archive paths only while their SDK files are pre
 					const guide = JSON.parse(resourceText(await client.readResource({ uri: `yampdf://sdk/${id}` })));
 					expect(guide.setup).toEqual(catalog.languages.find((language) => language.id === id)?.setup);
 					expect(guide.example.setup).toEqual(guide.setup);
-					expect(guide.installation).not.toHaveProperty('command');
+					expectInstallation(guide.installation, distributions[guide.bindingId]);
 					check(id, guide);
 				}
 			} finally {
