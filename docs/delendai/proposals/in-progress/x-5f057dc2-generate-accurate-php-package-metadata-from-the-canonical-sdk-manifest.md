@@ -2,7 +2,7 @@
 id: x-5f057dc2
 title: "Generate accurate PHP package metadata from the canonical SDK manifest"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-21
