@@ -2,7 +2,7 @@
 id: c-b6d77817
 title: "Prepare YamPdf 0.42.1 with independently qualified PHP 0.14.1 package metadata"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-21
@@ -30,7 +30,7 @@ Canonical Composer metadata correction x-5f057dc2 and PHP runtime evidence x-008
 - global_gate: none
 
 ### S1 — Prepare mechanical versions and qualify the exact PHP alias before the certified promotion
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-5f057dc2, x-008856f5, x-07d90906, c-33eecd05, c-826ce8cd, c-ddfebfde, c-11d06467, c-ecf14563]
 - **Files**: `CHANGELOG.md`, `composer.json`, `package.json`, `product/yampdf/bindings/php/CHANGELOG.md`, `product/yampdf/bindings/php/composer.json`, `product/yampdf/bindings/php/src/VersionConstant.php`, `releases/compatibility.json`, `releases/state.json`
 - **Gate**: type
@@ -39,6 +39,11 @@ Canonical Composer metadata correction x-5f057dc2 and PHP runtime evidence x-008
   - "Run `bun run release:plan --json` and `bun tools/scripts/release/engine/prepare.script.ts --json`; verify exact generated source, no unrelated version changes, independent PHP manifest and root metadata, and prior receipts preserved."
   - "Run `bun tools/scripts/package/php-default-render-proof.script.ts --allow-downloads --record` only from the committed, current candidate; commit evidence and replan as qualified; rerun prepare and assert clean/idempotent. Exact A5, text/qpdf, worker/browser digest and cleanup must pass."
   - "Run `bun run validate`, `bun run typecheck`, `bun test tools/scripts/release/engine/tests/composer-alias-qualification.spec.ts tools/scripts/release/engine/tests/composer-metadata.spec.ts tools/scripts/package/composer-root-compatibility.spec.ts tools/scripts/package/php-default-render-proof.spec.ts tools/scripts/release/engine/tests/adopt-php-worker.spec.ts`; require independent review, frozen exact hosted certification and PHP runtime matrix evidence before promotion."
+- ledger: {"activeMs":157668,"agent":"gpt-6.2-sol","at":"2026-12-21T01:53:13.668Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-b6d77817-S1/prepare-yampdf-0-42-1-with-independently","wallMs":157668}
+- shipped-in: `4c98a5d457cb`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 3 pass tools/scripts/release/engine/tests/composer-alias-qualification.spec.ts,tools/scripts/release/engine/tests/composer-metadata.spec.ts,tools/scripts/package/composer-root-compatibility.spec.ts,tools/scripts/package/php-default-render-proof.spec.ts,tools/scripts/release/engine/tests/adopt-php-worker.spec.ts @e5230a0
 
 ## acceptance
 
