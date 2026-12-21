@@ -2,7 +2,7 @@
 id: x-07d90906
 title: "Diagnose failed certified Maven Central deployments without registry mutation"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-21
