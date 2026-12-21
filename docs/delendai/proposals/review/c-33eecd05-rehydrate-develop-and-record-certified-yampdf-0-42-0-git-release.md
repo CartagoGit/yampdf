@@ -2,7 +2,7 @@
 id: c-33eecd05
 title: "Rehydrate develop and record certified YamPdf 0.42.0 Git release"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-21
@@ -30,7 +30,7 @@ PR80 promoted exact certified f930f376 to main c549096d8de65fe894ede3e9ecc670b2c
 - global_gate: none
 
 ### S1 — Reconcile exact certified main and record tagged release
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [c-5be2b21a, x-743ab859, c-826ce8cd, c-ddfebfde, c-11d06467, c-ecf14563]
 - **Files**: `releases/state.json`
 - **Gate**: type
@@ -38,6 +38,10 @@ PR80 promoted exact certified f930f376 to main c549096d8de65fe894ede3e9ecc670b2c
 - acceptance:
   - "Run `bun tools/scripts/release/engine/record.script.ts --revision=c549096d8de65fe894ede3e9ecc670b2c962b6f7 --tag=v0.42.0` and verify main ancestry and exact Git tags/recorded component identity; rerun record and verify no diff."
   - "Run `git diff -- releases/state.json` and assert prior registry receipt/history and qualification objects remain byte-equivalent, then `bun run validate` and relevant release engine tests."
+- ledger: {"activeMs":295103,"agent":"gpt-6.2-sol","at":"2026-12-21T01:27:51.103Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-33eecd05-S1/rehydrate-develop-and-record-certified-yampdf-0","wallMs":295103}
+- shipped-in: `05c6ed55db86`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
