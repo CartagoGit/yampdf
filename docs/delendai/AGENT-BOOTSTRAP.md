@@ -4,7 +4,7 @@ Every agent working in this repository reads this file first. `AGENTS.md`, `CLAU
 
 ## Read before working
 
-1. `docs/delendai/PROJECT-POLICY.md` — binding obligations (language, branches, releases, Docker, UX, method, gates).
+1. `docs/delendai/PROJECT-POLICY.md` — binding obligations (language, branches, releases, Docker, UX, method, gates), including [public distribution and product acceptance (§2.2)](PROJECT-POLICY.md#22-public-distribution-and-product-acceptance-owner-requirements).
 2. `docs/planning/PLAN.md` — product specification and guiding principle; then the numbered planning docs in its reading order.
 3. `docs/delendai/proposals/` — the work queue; pick work through delendai (`auto_work`), never freelance outside a proposal.
 
