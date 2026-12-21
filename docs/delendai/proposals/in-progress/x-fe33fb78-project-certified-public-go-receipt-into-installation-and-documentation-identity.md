@@ -2,7 +2,7 @@
 id: x-fe33fb78
 title: "Project certified public Go receipt into installation and documentation identity"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-21
