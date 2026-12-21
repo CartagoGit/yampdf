@@ -193,6 +193,9 @@ test('root Composer projection preserves canonical metadata and all independentl
 	const next = { ...nested, version: '0.99.1', description: 'Updated PHP SDK details' };
 	expect(JSON.parse(projectRootComposerManifest(JSON.stringify(next), path, next.version))).toMatchObject({ version: next.version, description: next.description });
 	expect(() => projectRootComposerManifest(raw, path, next.version)).toThrow('release version');
+	expect(() => projectRootComposerManifest(JSON.stringify({ ...nested, name: 'other/package' }), path, nested.version)).toThrow('release version');
+	expect(() => projectRootComposerManifest(JSON.stringify({ ...nested, 'autoload-dev': { files: ['tests/bootstrap.php'] } }), path, nested.version)).toThrow('autoload layout');
+	expect(() => projectRootComposerManifest(JSON.stringify({ ...nested, autoload: { ...nested.autoload, classmap: ['src/'] } }), path, nested.version)).toThrow('autoload layout');
 	for (const file of ['../unowned.php', '/absolute.php', 'C:\\unsafe.php']) {
 		expect(() => projectRootComposerManifest(JSON.stringify({ ...nested, autoload: { ...nested.autoload, files: [file] } }), path, nested.version)).toThrow('relative');
 	}
