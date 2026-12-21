@@ -23,8 +23,8 @@
     "dotnet": "0.2.9"
   },
   "lastRelease": {
-    "tag": "v0.41.0",
-    "revision": "78de381dea3b2e63a6fdb1d856fa842405945b69",
+    "tag": "v0.42.0",
+    "revision": "c549096d8de65fe894ede3e9ecc670b2c962b6f7",
     "versions": {
       "core": "0.15.0",
       "ts": "0.16.2",
@@ -32,11 +32,11 @@
       "php": "0.14.0",
       "go": "0.2.9",
       "dotnet": "0.2.9",
-      "java": "0.3.2",
+      "java": "0.3.3",
       "preview": "0.8.0",
       "runner": "0.1.21",
       "benchmarks": "0.1.7",
-      "downloads": "0.1.10"
+      "downloads": "0.1.11"
     }
   },
   "publishedAt": "",
@@ -82,13 +82,15 @@
       "releasedVersion": "0.2.9",
       "releasedCommit": "78de381dea3b2e63a6fdb1d856fa842405945b69",
       "publishedVersion": "0.2.9",
-      "adoptedCoreVersion": "0.15.0"
+      "adoptedCoreVersion": "0.15.0",
+      "lastPublishedVersion": "0.2.9"
     },
     "dotnet": {
       "releasedVersion": "0.2.9",
       "releasedCommit": "78de381dea3b2e63a6fdb1d856fa842405945b69",
       "publishedVersion": "0.2.9",
-      "adoptedCoreVersion": "0.15.0"
+      "adoptedCoreVersion": "0.15.0",
+      "lastPublishedVersion": "0.2.9"
     },
     "preview": {
       "releasedVersion": "0.8.0",
@@ -97,8 +99,8 @@
       "adoptedCoreVersion": "0.15.0"
     },
     "java": {
-      "releasedVersion": "0.3.2",
-      "releasedCommit": "78de381dea3b2e63a6fdb1d856fa842405945b69",
+      "releasedVersion": "0.3.3",
+      "releasedCommit": "c549096d8de65fe894ede3e9ecc670b2c962b6f7",
       "publishedVersion": null,
       "adoptedCoreVersion": "0.15.0"
     },
@@ -108,8 +110,8 @@
       "publishedVersion": null
     },
     "downloads": {
-      "releasedVersion": "0.1.10",
-      "releasedCommit": "78de381dea3b2e63a6fdb1d856fa842405945b69",
+      "releasedVersion": "0.1.11",
+      "releasedCommit": "c549096d8de65fe894ede3e9ecc670b2c962b6f7",
       "publishedVersion": null
     },
     "benchmarks": {
