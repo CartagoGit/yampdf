@@ -6,6 +6,21 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.42.0] - 2026-12-21
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Java SDK 0.3.3. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+
+### Added
+
+- Admit exact certified public module consumer proof into release ledger
+
+### Fixed
+
+- Complete strict Javadoc and package discovery metadata
+- Describe only supported SDK operations
+
 ## [0.41.0] - 2026-12-20
 
 Lifecycle stage: pre-alpha.

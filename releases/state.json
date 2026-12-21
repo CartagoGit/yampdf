@@ -9,7 +9,7 @@
     "go": "0.2.9",
     "dotnet": "0.2.9",
     "preview": "0.8.0",
-    "java": "0.3.2",
+    "java": "0.3.3",
     "runner": "0.1.21",
     "downloads": "0.1.10",
     "benchmarks": "0.1.7"

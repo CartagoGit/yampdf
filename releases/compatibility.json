@@ -97,7 +97,7 @@
     "java": {
       "component": "java",
       "title": "YamPdf Java SDK",
-      "version": "0.3.2",
+      "version": "0.3.3",
       "registry": "maven-central",
       "path": "product/yampdf/bindings/java",
       "coreVersion": "0.15.0",
