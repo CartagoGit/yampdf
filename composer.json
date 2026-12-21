@@ -1,6 +1,6 @@
 {
 	"name": "yampdf/yampdf",
-	"version": "0.14.0",
+	"version": "0.14.1",
 	"description": "PHP SDK for local PDF generation, manipulation, inspection and signing through the certified YamPdf Rust core and native worker.",
 	"type": "library",
 	"license": "BSD-3-Clause",
