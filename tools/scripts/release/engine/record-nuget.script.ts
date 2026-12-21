@@ -1,7 +1,7 @@
 /** Admit exact signed public NuGet evidence without any registry write. */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { parseArgs } from 'node:util';
@@ -87,7 +87,8 @@ export function validateNugetRecoveryJobs(jobs: NugetJob[], log: string): void {
 
 export function verifyNugetRecoveryCandidate(directory: string, archiveName: string, workflow: NugetWorkflowIdentity, read = readRegistryGithub): { artifactId: number; artifactSha256: string } {
 	const list = JSON.parse(read(`actions/runs/${workflow.run}/artifacts?per_page=100`).toString());
-	ensure(Array.isArray(list.artifacts) && list.total_count <= 100, 'Original NuGet artifact list exceeds bound');
+	ensure(Array.isArray(list.artifacts) && Number.isSafeInteger(list.total_count) && list.total_count >= 0 && list.total_count <= 100
+		&& list.artifacts.length <= 100 && list.artifacts.length === list.total_count, 'Original NuGet artifact list exceeds bound');
 	const matches = list.artifacts.filter((item: any) => item.name === `registry-candidate-${workflow.run}-${workflow.attempt}`);
 	ensure(matches.length === 1, 'Expected one original NuGet candidate artifact');
 	const artifact = matches[0];
@@ -100,7 +101,7 @@ export function verifyNugetRecoveryCandidate(directory: string, archiveName: str
 	try {
 		const file = join(scratch, 'candidate.zip'); writeFileSync(file, bytes, { mode: 0o600 });
 		const inventory = ['SHA256SUMS', 'provenance.json', 'receipt.json', archiveName].sort();
-		ensure(JSON.stringify(execFileSync('unzip', ['-Z1', file], { encoding: 'utf8' }).trim().split('\n').sort()) === JSON.stringify(inventory), 'Original NuGet candidate inventory differs');
+		ensure(JSON.stringify(execFileSync('unzip', ['-Z1', file], { encoding: 'utf8', timeout: 10_000, maxBuffer: 64 * 1024 }).trim().split('\n').sort()) === JSON.stringify(inventory), 'Original NuGet candidate inventory differs');
 		for (const name of inventory) ensure(execFileSync('unzip', ['-p', file, name], { timeout: 10_000, maxBuffer: 8 * 1024 * 1024 }).equals(readFileSync(join(directory, name))), 'Original NuGet candidate bytes differ');
 	} finally { rmSync(scratch, { recursive: true, force: true }); }
 	return { artifactId: artifact.id, artifactSha256 };
@@ -145,6 +146,8 @@ async function main() {
 	let recovery: Record<string, unknown> | undefined;
 	if (recoverProof) {
 		const original = verifyNugetRecoveryCandidate(directory, candidate.archive.name, workflowIdentity);
+		const info = lstatSync(recoverProof);
+		ensure(info.isFile() && !info.isSymbolicLink() && info.size > 0 && info.size <= 64 * 1024, 'Recovered public NuGet proof must be a bounded regular file');
 		publicBytes = readFileSync(recoverProof);
 		ensure(publicBytes.length > 0 && publicBytes.length <= 64 * 1024, 'Recovered public NuGet proof exceeds its bound');
 		proof = validateNugetConsumerProof(JSON.parse(publicBytes.toString()), candidate, 'public', observation.archive.sha256);
