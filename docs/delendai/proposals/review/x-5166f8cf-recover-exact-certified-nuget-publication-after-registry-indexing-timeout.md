@@ -2,7 +2,7 @@
 id: x-5166f8cf
 title: "Recover exact certified NuGet publication after registry indexing timeout"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-21
@@ -29,7 +29,7 @@ Run 50699919096 attempt 1 built and qualified the exact dotnet/v0.2.9 archive, e
 - global_gate: none
 
 ### S1 — Admit original failed-observation workflow and exact fresh public proof
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [f-ac54caa2]
 - **Files**: `tools/scripts/release/engine/record-nuget.script.ts`, `tools/scripts/release/engine/tests/record-nuget.spec.ts`, `releases/state.json`
 - **Gate**: type
@@ -37,8 +37,16 @@ Run 50699919096 attempt 1 built and qualified the exact dotnet/v0.2.9 archive, e
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/record-nuget.spec.ts` with normal and failed-observation recovery, mutated run, step, artifact and fresh proof rejection."
   - "Run read-only `bun tools/scripts/release/engine/record-nuget.script.ts` with exact original artifact and public proof, then record in this owned unit and rerun idempotently; run `bun run typecheck`, `bun run validate` and `git diff --check`. Require actual public signed identity and fresh clean-container PDF proof before ledger update."
+- shipped-in: `b8e343a4d435`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
 - Run `bun test tools/scripts/release/engine/tests/record-nuget.spec.ts` with normal and failed-observation recovery, mutated run, step, artifact and fresh proof rejection.
 - Run read-only `bun tools/scripts/release/engine/record-nuget.script.ts` with exact original artifact and public proof, then record in this owned unit and rerun idempotently; run `bun run typecheck`, `bun run validate` and `git diff --check`. Require actual public signed identity and fresh clean-container PDF proof before ledger update.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"activeMs":244991,"agent":"gpt-6.2-sol","at":"2026-12-21T00:40:25.991Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/x-5166f8cf-all/nuget-indexing-recovery","wallMs":244991}
