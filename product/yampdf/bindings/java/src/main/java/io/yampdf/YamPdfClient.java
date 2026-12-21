@@ -54,22 +54,38 @@ public final class YamPdfClient {
         this.transport = new WorkerTransportService(resolvedWorker == null ? null : resolvedWorker.toString());
     }
 
-    /** Renders one HTML document from the neutral render fields JSON object. */
+    /**
+     * Renders one HTML document from the neutral render fields JSON object.
+     * @param fieldsJson neutral render fields encoded as a JSON object
+     * @return the rendered PDF bytes
+     */
     public byte[] render(String fieldsJson) {
         return renderOperation("render", fieldsJson);
     }
 
-    /** Renders and merges an ordered documents array from the neutral batch fields JSON object. */
+    /**
+     * Renders and merges an ordered documents array from the neutral batch fields JSON object.
+     * @param fieldsJson neutral batch fields encoded as a JSON object
+     * @return the merged PDF bytes in document order
+     */
     public byte[] renderBatch(String fieldsJson) {
         return renderOperation("renderBatch", fieldsJson);
     }
 
-    /** Repeats one HTML source using the neutral repeat fields JSON object, returning PDF bytes. */
+    /**
+     * Repeats one HTML source using the neutral repeat fields JSON object.
+     * @param fieldsJson neutral repeat fields encoded as a JSON object
+     * @return the repeated PDF bytes
+     */
     public byte[] repeat(String fieldsJson) {
         return renderOperation("repeat", fieldsJson);
     }
 
-    /** Executes an exact neutral render, renderBatch or repeat job with its explicit contract version. */
+    /**
+     * Executes an exact neutral render, renderBatch or repeat job with its explicit contract version.
+     * @param jobJson complete neutral job encoded as a JSON object
+     * @return the resulting PDF bytes
+     */
     public byte[] renderNeutral(String jobJson) {
         return renderOperation(null, jobJson);
     }

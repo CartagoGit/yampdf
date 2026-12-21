@@ -480,3 +480,46 @@ test('Maven publication requires the exact public consumer and all independently
 		{ ...receipt, publicConsumer: { ...receipt.publicConsumer, jarSha256: 'c'.repeat(64) } }])
 		expect(installDistribution('java', withReceipt(value)).identity.published).toBe(false);
 });
+
+test('Go installation requires independently verified module and actual public PDF proof', () => {
+	const version = '0.2.9';
+	const module = `${components.components.go.goModuleRepository}/${components.components.go.path}`;
+	const nestedTag = `${components.components.go.path}/v${version}`;
+	const sum = `h1:${Buffer.alloc(32, 1).toString('base64')}`;
+	const goModSum = `h1:${Buffer.alloc(32, 2).toString('base64')}`;
+	const publicArchive = { sha256: packageDigest, bytes: 42, sum, goModSum };
+	const phase = { qpdf: 'passed', pages: 1, mergedPages: 2, size: 'A5', text: 'verified', bytes: 8, mergedBytes: 16,
+		sha256: packageDigest, mergedSha256: packageDigest, noWorkerProcessRemained: true };
+	const proof = { schemaVersion: 1, protocol: 'go-public-installed-default-render-v1', kind: 'go', result: 'passed', expectedVersion: version,
+		expectedCommit: releaseCommit, promotion: 79, certifiedCandidate: 'c'.repeat(40), nestedTag, importInert: true, pdfOnlyBeforeBrowser: true,
+		scratchRemoved: true, registryWrites: 0, producerInputsSha256: packageDigest, network: { cold: 'bridge', warm: 'none' },
+		registry: { module, version: `v${version}`, proxy: 'https://proxy.golang.org', sumdb: 'sum.golang.org', archiveSha256: packageDigest,
+			archiveBytes: 42, sum, goModSum, installTarget: module, exactSourceFiles: 18, runtime: 'go1.27.5' },
+		worker: { sha256: packageDigest, manifestSha256: packageDigest, bytes: 42 },
+		engine: { archiveSha256: packageDigest, binarySha256: packageDigest, recordSha256: packageDigest }, cold: phase, warm: phase };
+	const receipt = { schemaVersion: 1, kind: 'verified-go-publication', registry: 'go-modules', package: module, version, commit: releaseCommit,
+		componentTag: `go/v${version}`, projectTag: 'v0.33.0', nestedTag, promotion: 79, certifiedCandidate: proof.certifiedCandidate,
+		publicArchive, publicConsumer: proof, publicProofSha256: packageDigest, proxyInfoSha256: packageDigest };
+	const base = installationInputs();
+	const withReceipt = (value: unknown) => ({ ...base, state: { ...base.state, published: { ...base.state.published, go: version },
+		components: { ...base.state.components, go: { releasedVersion: version, releasedCommit: releaseCommit, publishedVersion: version } },
+		publicationReceipts: { ...base.state.publicationReceipts, go: value } },
+		compatibility: { components: { ...base.compatibility?.components, go: { version } } },
+		manifests: { ...base.manifests, [distribution.publishers.go.packageManifest]: { name: module } } }) as unknown as DistributionInputs;
+	const installed = installDistribution('go', withReceipt(receipt));
+	expect(installed.identity.published).toBe(true);
+	expect(installed.identity.currentVersion).toBe(version);
+	expect(installed.verifiedPublishedVersion).toBe(version);
+	expect(installed.installation).toEqual({ kind: 'published', version, command: `go get ${module}@v${version}`, url: `https://pkg.go.dev/${module}@v${version}` });
+	for (const value of [undefined, { ...receipt, commit: 'd'.repeat(40) }, { ...receipt, nestedTag: `go/v${version}` }, { ...receipt, projectTag: 'v0.99.0' },
+		{ ...receipt, publicArchive: { ...publicArchive, sum: 'missing' } }, { ...receipt, publicArchive: { ...publicArchive, sha256: 'd'.repeat(64) } },
+		{ ...receipt, publicConsumer: { ...proof, scratchRemoved: false } }, { ...receipt, publicConsumer: { ...proof, result: 'failed' } },
+		{ ...receipt, publicConsumer: { ...proof, network: { cold: 'bridge', warm: 'bridge' } } },
+		{ ...receipt, publicConsumer: { ...proof, registry: { ...proof.registry, sumdb: 'off' } } },
+		{ ...receipt, publicConsumer: { ...proof, warm: { ...phase, mergedPages: 1 } } }]) {
+		const invalid = installDistribution('go', withReceipt(value));
+		expect(invalid.identity.published).toBe(false);
+		expect(invalid.verifiedPublishedVersion).toBeNull();
+		expect(invalid.installation.kind).toBe('source');
+	}
+});

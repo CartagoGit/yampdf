@@ -2,12 +2,14 @@
 id: x-520927cc
 title: "Recover immutable PyPI publication after a failed observation without rebuilding or uploading"
 kind: fix
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-20
 delendai-version: 0.4.36
 createdAt: 2026-12-20T23:06:35.816Z
+shipped-in:
+  - "549a1d06"
 ---
 
 # x-520927cc — Recover immutable PyPI publication after a failed observation without rebuilding or uploading
@@ -30,7 +32,7 @@ Certified publish-pypi run 50689313894 attempt 1 built and qualified exact Pytho
 - global_gate: none
 
 ### S1 — Admit explicit read-only failed-publisher recovery and record exact installed public evidence
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [f-c5b5cdfb, x-8649fb19, c-ecf14563]
 - **Files**: `tools/scripts/release/engine/record-pypi.script.ts`, `tools/scripts/release/engine/tests/record-pypi.spec.ts`, `releases/state.json`, `new:docs/delendai/evidence/python-0.15.0-publication.md`, `docs/distribution.md`
 - **Gate**: type
@@ -41,9 +43,11 @@ Certified publish-pypi run 50689313894 attempt 1 built and qualified exact Pytho
   - "Run the explicit recovery mode of `bun tools/scripts/release/engine/record-pypi.script.ts` read-only then --record inside the official unit for original attempt 1/promotion 75/workflow promotion 78. Verify exact public wheel/sdist bytes, prior ledger receipts unchanged, repeat idempotent and `bun run validate`."
 - ledger: {"activeMs":156123,"agent":"gpt-6.2-sol","at":"2026-12-20T23:13:29.123Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-520927cc-S1/recover-immutable-pypi-publication-after-a","wallMs":156123}
 - shipped-in: `1655c78757a3`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-5.6-luna
 - criterion-evidence: 1 pass tools/scripts/release/engine/tests/record-pypi.spec.ts @fb27347
+- review-log: approved by gpt-5.6-luna — verified at 549a1d06, validate exit 0 and tests 3/3 claimed, no recorded run cited; acceptance 3/3: (1) focused record-pypi suite passed 3/3, including failed-publisher recovery and same-run proof checks (2) checkpoint python-public-local-proof.json and python-recovery-private.log document exact retained archives, cold/disconnected warm consumer, source/worker/brow… (3) checkpoint python-recovery-admission.json, python-recovery-record.json, python-recovery-repeat.json and python-recovery-final-repeat.json show read-only then r… — Independent review of canonical merge 549a1d06; no source changes. Focused tests pass and retained checkpoint evidence covers all acceptance criteria.
 
 ## acceptance
 
