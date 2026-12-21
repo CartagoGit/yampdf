@@ -2,7 +2,7 @@
 id: c-b6d77817
 title: "Prepare YamPdf 0.42.1 with independently qualified PHP 0.14.1 package metadata"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-21
