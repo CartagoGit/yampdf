@@ -14,7 +14,7 @@
 // then it must never claim to test code that does not exist.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
-import { loadRegistry, type Registry } from '../release/engine/registry.helper.ts';
+import { loadRegistry, projectRootComposerManifest, type Registry } from '../release/engine/registry.helper.ts';
 import { checkCompatibility } from '../release/engine/compatibility.service.ts';
 import { managedWorkerAdoptionFromWorkingTree } from '../release/engine/php-worker-adoption.service.ts';
 import { checkChangelogs } from '../release/engine/changelog_files.service.ts';
@@ -755,8 +755,10 @@ function checkReleaseEngine(): void {
 	}
 	if (componentRegistry.components.php?.composerVersionAlias) {
 		if (componentRegistry.components.php.composerAliasQualification !== 'installed-default-render-v1') fail('releases', 'current PHP aliases require installed default-render qualification');
-		const adapter = JSON.parse(readFileSync(join(root, 'composer.json'), 'utf8'));
-		if (adapter.version !== ledgerVersions.php) fail('releases', 'root Composer version must be generated from the PHP component');
+		const php = componentRegistry.components.php;
+		const adapter = readFileSync(join(root, 'composer.json'), 'utf8');
+		const manifest = readFileSync(join(root, php.manifest!), 'utf8');
+		if (adapter !== projectRootComposerManifest(manifest, php.path, ledgerVersions.php!)) fail('releases', 'root Composer metadata must be generated from the PHP component');
 	}
 	if (!failures.some((f) => f.startsWith('releases: '))) ok('release engine registry, policy and ledger agree (versions are engine-decided)');
 

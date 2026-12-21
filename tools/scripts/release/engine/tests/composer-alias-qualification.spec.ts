@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { createFixture, FIXTURE_PROJECT_TAG } from './fixture.helper.ts';
 import { git, ROOT } from '../git.helper.ts';
-import { loadRegistryAt, type ComponentDef } from '../registry.helper.ts';
+import { loadRegistryAt, projectRootComposerManifest, type ComponentDef } from '../registry.helper.ts';
 import { composerAliasQualificationAt, phpAliasPackageFingerprint, qualifiedComposerTagAt, type PhpDefaultRenderProof } from '../composer-alias-qualification.service.ts';
 import { phpWorkerAdoptionAt } from '../php-worker-adoption.service.ts';
 import { planTags } from '../tag.script.ts';
@@ -174,5 +174,48 @@ test('a later admitted published worker bumps PHP and qualifies only its new can
 		expect(composerAliasQualificationAt(fixture.php, php.nextVersion, qualified, fixture.root).status).toBe('qualified');
 		expect(qualifiedComposerTagAt(fixture.php, php.nextVersion, qualified, fixture.root)).toBe(php.nextVersion);
 		expect(fixture.run('tag', '--list', php.nextVersion)).toBe('');
+	} finally { fixture.cleanup(); }
+});
+
+
+test('root Composer projection preserves canonical metadata and all independently adopted PHP requirements', () => {
+	const path = 'product/yampdf/bindings/php';
+	const raw = readFileSync(join(ROOT, path, 'composer.json'), 'utf8');
+	const nested = JSON.parse(raw);
+	const projected = projectRootComposerManifest(raw, path, nested.version);
+	const root = JSON.parse(projected);
+	expect(root).toEqual({ ...nested, autoload: { 'psr-4': { 'YamPdf\\': `${path}/src/` }, files: [`${path}/src/functions.php`] } });
+	expect(projected).toBe(readFileSync(join(ROOT, 'composer.json'), 'utf8'));
+	expect(root.homepage).toBe('https://cartagogit.github.io/yampdf/downloads/php/');
+	expect(root.support.source).toBe('https://github.com/CartagoGit/yampdf/tree/main/product/yampdf/bindings/php');
+	expect(root.require.php).toBe(nested.require.php);
+	expect(root.extra['yampdf-core']).toBe(nested.extra['yampdf-core']);
+	const next = { ...nested, version: '0.99.1', description: 'Updated PHP SDK details' };
+	expect(JSON.parse(projectRootComposerManifest(JSON.stringify(next), path, next.version))).toMatchObject({ version: next.version, description: next.description });
+	expect(() => projectRootComposerManifest(raw, path, next.version)).toThrow('release version');
+	for (const file of ['../unowned.php', '/absolute.php', 'C:\\unsafe.php']) {
+		expect(() => projectRootComposerManifest(JSON.stringify({ ...nested, autoload: { ...nested.autoload, files: [file] } }), path, nested.version)).toThrow('relative');
+	}
+});
+
+test('PHP metadata changes bump the SDK and cannot reuse a historical alias qualification', () => {
+	const fixture = qualificationFixture();
+	try {
+		fixture.write('releases/state.json', ledgerWithProof(fixture.proof));
+		const baseline = fixture.commit('chore(release): corrected qualified PHP baseline');
+		for (const tag of ['v0.2.0', 'core/v0.2.0', 'php/v0.1.1', '0.1.1']) fixture.tag(tag, baseline);
+		fixture.run('update-ref', 'refs/remotes/origin/main', baseline);
+		const manifest = JSON.parse(readFileSync(join(fixture.root, 'bindings/php/composer.json'), 'utf8'));
+		manifest.description = 'Updated PHP SDK details';
+		fixture.write('bindings/php/composer.json', manifest);
+		fixture.write('composer.json', projectRootComposerManifest(JSON.stringify(manifest), 'bindings/php', manifest.version));
+		const changed = fixture.commit('fix(php): correct public package metadata');
+		const plan = planRelease(loadRegistryAt(changed, fixture.root)!, { versions: { core: '0.2.0', php: '0.1.1', lib: '0.1.0' }, adopted: { php: '0.1.0' }, revision: baseline }, baseline, changed, { preReleaseBumpAsMinor: true, projectMinorForFeatures: true, adoptDependencyAs: 'patch', propagateBreakingToDependents: false }, fixture.root);
+		const php = plan.components.find(row => row.component === 'php')!;
+		expect(php.nextVersion).toBe('0.1.2');
+		expect(php.publish).toBe(true);
+		expect(qualifiedComposerTagAt(fixture.php, '0.1.1', baseline, fixture.root)).toBe('0.1.1');
+		expect(qualifiedComposerTagAt(fixture.php, '0.1.1', changed, fixture.root)).toBeNull();
+		expect(qualifiedComposerTagAt(fixture.php, '0.1.2', changed, fixture.root)).toBeNull();
 	} finally { fixture.cleanup(); }
 });
