@@ -37,6 +37,7 @@ Java 0.3.3 run 50707224925-1 successfully qualified its exact archives and recei
 - acceptance:
   - "Run `bun test tools/scripts/package/maven-diagnostic.spec.ts tools/scripts/package/registry-publication-workflows.spec.ts`; authenticate only after exact failed workflow, journal, deployment and promotion admission; reject alternate head, wrong deployment, malformed status, oversized response and credential reflection; assert exactly one status request with no registry mutations."
   - "Run `bun run typecheck` and `bun run validate`; read-only mode must never stage candidate or invoke signing/upload and cannot expose credentials or unsafe raw provider response."
+- criterion-evidence: 1 pass tools/scripts/package/maven-diagnostic.spec.ts,tools/scripts/package/registry-publication-workflows.spec.ts @6e94605
 
 ## acceptance
 
