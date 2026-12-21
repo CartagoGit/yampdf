@@ -6,7 +6,7 @@
   <artifactId>yampdf-java</artifactId>
   <version>0.1.0-SNAPSHOT</version>
   <name>YamPdf Java SDK</name>
-  <description>Java SDK for local PDF generation, manipulation, inspection and signing through the certified YamPdf Rust core and native worker.</description>
+  <description>Java SDK for local HTML/CSS PDF generation, repeated documents, merging and inspection through the certified YamPdf Rust core and native worker.</description>
   <url>https://cartagogit.github.io/yampdf/downloads/java/</url>
   <licenses>
     <license><name>BSD 3-Clause</name><url>https://opensource.org/license/bsd-3-clause/</url></license>
