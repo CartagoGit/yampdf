@@ -1,5 +1,9 @@
 import { expect, test } from 'bun:test';
-import { updateNugetLedger, validateNugetPublicationEvidence, validateNugetPublicEvidence, type NugetWorkflowIdentity } from '../record-nuget.script.ts';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { updateNugetLedger, validateNugetPublicationEvidence, validateNugetPublicEvidence, validateNugetRecoveryJobs, verifyNugetRecoveryCandidate, type NugetWorkflowIdentity } from '../record-nuget.script.ts';
 import { type AdmittedNugetCandidate } from '../../../package/nuget-publication.script.ts';
 import { nugetSha256 } from '../../../package/nuget-publication.service.ts';
 
@@ -51,4 +55,37 @@ test('records independent NuGet release monotonically, preserves other receipts 
 	expect(updateNugetLedger(updated, receipt)).toBe(updated);
 	expect(() => updateNugetLedger(updated, { ...receipt, publicArchive: { ...publicArchive, sha256: 'wrong' } })).toThrow('conflict');
 	expect(() => updateNugetLedger(raw, { ...receipt, version: '0.2.8' })).toThrow('independently released');
+});
+
+const publishStep = 'Publish exact admitted package or verify matching existing signed bytes';
+const indexingLog = `publish\t${publishStep}\t2026-12-21T00:32:59Z Exact public NuGet package did not become visible within the bounded observation window`;
+const recoveryJobs = [
+	{ name: 'candidate / stage-candidate', conclusion: 'success' }, { name: 'qualify', conclusion: 'success' },
+	{ name: 'publish', conclusion: 'failure', steps: [
+		{ name: 'Verify exact candidate and signature-aware public preflight before OIDC', conclusion: 'success' },
+		{ name: 'Exchange trusted publisher identity', conclusion: 'success' }, { name: publishStep, conclusion: 'failure' },
+	] }, { name: 'public-consumer', conclusion: 'skipped' },
+];
+test('indexing recovery requires completed original qualification, OIDC and exact original visibility failure', () => {
+	expect(() => validateNugetRecoveryJobs(recoveryJobs, indexingLog)).not.toThrow();
+	for (const jobs of [recoveryJobs.slice(1), recoveryJobs.map(job => job.name === 'qualify' ? { ...job, conclusion: 'failure' } : job),
+		recoveryJobs.map(job => job.name === 'publish' ? { ...job, steps: job.steps?.slice(1) } : job), recoveryJobs.map(job => job.name === 'publish' ? { ...job, conclusion: 'success' } : job)])
+		expect(() => validateNugetRecoveryJobs(jobs, indexingLog)).toThrow();
+	expect(() => validateNugetRecoveryJobs(recoveryJobs, 'invalid API key')).toThrow('reason differs');
+});
+test('indexing recovery rechecks exact original GitHub candidate ZIP identity and retained bytes', () => {
+	const directory = mkdtempSync(join(tmpdir(), 'yampdf-nuget-recovery-test-'));
+	try {
+		const archive = `YamPdf.${version}.nupkg`;
+		const names = ['SHA256SUMS', 'provenance.json', 'receipt.json', archive];
+		for (const name of names) writeFileSync(join(directory, name), name);
+		execFileSync('zip', ['-q', 'candidate.zip', ...names], { cwd: directory });
+		const zip = readFileSync(join(directory, 'candidate.zip'));
+		const artifact = { name: `registry-candidate-${workflow.run}-${workflow.attempt}`, id: 33, expired: false, digest: `sha256:${nugetSha256(zip)}`, workflow_run: { id: workflow.run, head_sha: workflow.commit } };
+		const read = (path: string) => path.endsWith('/zip') ? zip : Buffer.from(JSON.stringify({ total_count: 1, artifacts: [artifact] }));
+		expect(verifyNugetRecoveryCandidate(directory, archive, workflow, read)).toEqual({ artifactId: 33, artifactSha256: nugetSha256(zip) });
+		writeFileSync(join(directory, archive), 'changed');
+		expect(() => verifyNugetRecoveryCandidate(directory, archive, workflow, read)).toThrow('bytes differ');
+		expect(() => verifyNugetRecoveryCandidate(directory, archive, workflow, path => path.endsWith('/zip') ? zip : Buffer.from(JSON.stringify({ total_count: 1, artifacts: [{ ...artifact, digest: 'wrong' }] })))).toThrow('digest differs');
+	} finally { rmSync(directory, { recursive: true, force: true }); }
 });

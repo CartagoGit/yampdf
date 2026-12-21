@@ -16,7 +16,13 @@ const versionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:alpha|be
 const checksum = /^h1:[A-Za-z0-9+/]{43}=$/u;
 const sha = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
 const platform = 'linux-x64-glibc';
-const sentinel = 'YamPdf public Go installed default render';
+export const goPublicSentinel = 'YamPdf public Go installed default render';
+
+export function goProducerInputsSha256(): string {
+	const inputs = [import.meta.path, join(import.meta.dir, 'php-default-render-proof.script.ts'),
+		join(import.meta.dir, 'public-consumer-proof.script.ts'), join(import.meta.dir, 'registry-candidate-provenance.script.ts')];
+	return sha(JSON.stringify(inputs.map(path => [path.split('/').at(-1), sha(readFileSync(path))])));
+}
 
 export interface GoProofOptions { version: string; commit: string; promotion: number; output: string; live: boolean }
 function requireProof(condition: unknown, detail: string): asserts condition {
@@ -138,7 +144,7 @@ func main() {
         pages(client, ctx, "pdf-only.pdf", 2)
         assertAbsent(filepath.Join(root, "yampdf", "engine"))
     }
-    pdf, err := client.Render(ctx, yampdf.Job{"html": "<p>${sentinel}</p>", "size": "A5"})
+    pdf, err := client.Render(ctx, yampdf.Job{"html": "<p>${goPublicSentinel}</p>", "size": "A5"})
     check(err)
     output := "/proof/consumer/" + mode + ".pdf"
     _, err = client.Save(ctx, pdf, output, false)
@@ -190,7 +196,7 @@ export async function provePublicGo(options: GoProofOptions, root = ROOT): Promi
 	if (!files.has('LICENSE')) files.set('LICENSE', sha(git(['show', `${options.commit}:LICENSE`], root)));
 	const result: Record<string, unknown> = { schemaVersion: 1, protocol: 'go-public-installed-default-render-v1', kind: 'go', expectedVersion: options.version,
 		expectedCommit: options.commit, promotion: options.promotion, certifiedCandidate: provenance.certifiedCandidate, nestedTag, startedAt: new Date().toISOString(),
-		platform, network: {cold:'bridge',warm:'none'}, registryWrites: 0, result: 'failed' };
+		platform, producerInputsSha256: goProducerInputsSha256(), network: {cold:'bridge',warm:'none'}, registryWrites: 0, result: 'failed' };
 	const scratch = createRepositoryFixture(root);
 	try {
 		for (const name of ['consumer','home','runtime-cache','runtime-tmp','module-cache','build-cache']) mkdirSync(join(scratch,name), {mode:0o700});
@@ -216,7 +222,9 @@ export async function provePublicGo(options: GoProofOptions, root = ROOT): Promi
 		};
 		verifyGoModuleFiles(local(downloaded.Dir),files);
 		go(['mod','verify']);
-		result.registry = { module, version: downloaded.Version, sum: downloaded.Sum, goModSum: downloaded.GoModSum, archiveSha256: sha(readFileSync(local(downloaded.Zip))),
+		const archive = local(downloaded.Zip);
+		result.registry = { module, version: downloaded.Version, sum: downloaded.Sum, goModSum: downloaded.GoModSum,
+			archiveSha256: sha(readFileSync(archive)), archiveBytes: statSync(archive).size,
 			runtime:go(['env','GOVERSION']).trim(), installTarget, proxy:'https://proxy.golang.org', sumdb:'sum.golang.org', exactSourceFiles:files.size };
 		go(['build','-o','consumer','.']);
 		run(['./consumer','inert']); result.importInert = true;
@@ -228,10 +236,13 @@ export async function provePublicGo(options: GoProofOptions, root = ROOT): Promi
 			const start=Date.now();
 			requireProof(run(network?['./consumer',mode]:['env','YAMPDF_OFFLINE=1','./consumer',mode],network).trim()==='passed','Go consumer did not complete');
 			const path=`/proof/consumer/${mode}.pdf`;
-			run(['qpdf','--check',path]); assertOneA5Page(run(['pdfinfo',path])); assertRenderedText(run(['pdftotext',path,'-']),sentinel);
+			run(['qpdf','--check',path]); assertOneA5Page(run(['pdfinfo',path])); assertRenderedText(run(['pdftotext',path,'-']),goPublicSentinel);
 			run(['qpdf','--check',`/proof/consumer/${mode}-merged.pdf`]);
 			requireProof(/^Pages:\s+2\s*$/mu.test(run(['pdfinfo',`/proof/consumer/${mode}-merged.pdf`])), 'Merged PDF oracle failed');
-			return {milliseconds:Date.now()-start,qpdf:'passed',pages:1,mergedPages:2,size:'A5',text:sentinel,sha256:sha(readFileSync(join(consumer,`${mode}.pdf`))),noWorkerProcessRemained:true};
+			const pdf = readFileSync(join(consumer, `${mode}.pdf`));
+			const merged = readFileSync(join(consumer, `${mode}-merged.pdf`));
+			return { milliseconds: Date.now()-start, qpdf: 'passed', pages: 1, mergedPages: 2, size: 'A5',
+				text: goPublicSentinel, bytes: pdf.length, sha256: sha(pdf), mergedBytes: merged.length, mergedSha256: sha(merged), noWorkerProcessRemained: true }; 
 		};
 		result.cold=oracle('cold',true);
 		run(['qpdf','--check','/proof/consumer/pdf-only.pdf']); result.pdfOnlyBeforeBrowser=true;

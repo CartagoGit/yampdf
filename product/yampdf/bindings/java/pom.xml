@@ -5,9 +5,9 @@
   <groupId>io.yampdf</groupId>
   <artifactId>yampdf-java</artifactId>
   <version>0.1.0-SNAPSHOT</version>
-  <name>YamPdf Java worker client</name>
-  <description>Local Java client for the YamPdf native worker.</description>
-  <url>https://github.com/CartagoGit/yampdf</url>
+  <name>YamPdf Java SDK</name>
+  <description>Java SDK for local HTML/CSS PDF generation, repeated documents, merging and inspection through the certified YamPdf Rust core and native worker.</description>
+  <url>https://cartagogit.github.io/yampdf/downloads/java/</url>
   <licenses>
     <license><name>BSD 3-Clause</name><url>https://opensource.org/license/bsd-3-clause/</url></license>
   </licenses>
@@ -21,7 +21,8 @@
   <scm>
     <connection>scm:git:https://github.com/CartagoGit/yampdf.git</connection>
     <developerConnection>scm:git:ssh://git@github.com/CartagoGit/yampdf.git</developerConnection>
-    <url>https://github.com/CartagoGit/yampdf</url>
+    <url>https://github.com/CartagoGit/yampdf/tree/main/product/yampdf/bindings/java</url>
+    <tag>java/v${project.version}</tag>
   </scm>
   <properties>
     <maven.compiler.release>17</maven.compiler.release>
