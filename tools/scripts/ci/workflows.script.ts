@@ -298,6 +298,16 @@ if (pr) {
 	const refreshPreflight = refreshSteps.findIndex(({ run }) => run === "grep -q '^  revision:' .github/actions/build-docs/action.yml");
 	const triggeringRevision = "${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}";
 	const refreshRevision = '${{ env.DOCS_REVISION }}';
+	// The shared action validates independently adopted worker release tags, including older annotated tags.
+	for (const [caller, checkout] of [
+		['pr.yml docs-suite', docsJob?.steps?.[docsCheckout]],
+		['docs.yml build', refreshSteps[refreshCheckout]],
+	] as const) {
+		if (!checkout || checkout.if || checkout['continue-on-error']
+			|| String(checkout.with?.['fetch-depth']) !== '0' || checkout.with?.['persist-credentials'] !== false) {
+			fail(`${caller}: Docs checkout must fetch complete history and tags without persisting credentials`);
+		} else ok(`${caller} provides historical worker tags to Docs validation`);
+	}
 	const proofRevision = '${{ inputs.revision }}';
 	if (refreshJob?.env?.DOCS_REVISION !== triggeringRevision || refreshCheckout < 0
 		|| refreshSteps[refreshCheckout]?.with?.ref !== refreshRevision
