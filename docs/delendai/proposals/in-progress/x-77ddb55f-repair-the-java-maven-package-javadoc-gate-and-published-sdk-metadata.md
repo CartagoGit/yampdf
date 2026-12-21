@@ -2,7 +2,7 @@
 id: x-77ddb55f
 title: "Repair the Java Maven package Javadoc gate and published SDK metadata"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-21
