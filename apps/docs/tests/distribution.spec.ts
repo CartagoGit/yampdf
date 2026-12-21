@@ -1,5 +1,9 @@
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
+import { h } from 'preact';
+import { render } from 'preact-render-to-string';
+import { copy } from '../src/i18n/site.constant.ts';
+import { DistributionPage } from '../src/components/distribution-page.component.tsx';
 import { distribution } from '../src/data/distribution.service';
 import { resolvePackageDistributions } from '../../../libs/package-downloads/downloads.registry.ts';
 import support from '../../../docs/planning/support-matrix.json';
@@ -34,8 +38,8 @@ test('reports every release component and matches its git and registry evidence'
 
 test('uses exact registry commands only for the admitted carried package identity', () => {
 	const packages = resolvePackageDistributions(resolve(import.meta.dir, '../../..'));
-	const commands = { ts: 'npm install yampdf@', php: 'composer require yampdf/yampdf:' };
-	for (const id of ['ts', 'php', 'python'] as const) {
+	const commands = { ts: 'npm install yampdf@', php: 'composer require yampdf/yampdf:', go: `go get ${registry.components.go.goModuleRepository}/${registry.components.go.path}@v` };
+	for (const id of ['ts', 'php', 'python', 'go'] as const) {
 		const row = distribution.rows.find(({ id: component }) => component === id)!;
 		const admitted = packages.find(({ identity }) => identity.componentId === id)!;
 		expect(row.publishedVersion).toBe(admitted.verifiedPublishedVersion);
@@ -116,4 +120,19 @@ test('NuGet distribution requires a verified signed public archive and ordinary 
 	for (const value of [undefined, { ...receipt, repositorySignaturesVerified: false }, { ...receipt, publicArchive: { ...publicArchive, contentSha256: 'a'.repeat(64) } },
 		{ ...receipt, publicConsumer: { ...proof, warm: { ...proof.warm, network: 'bridge' } } }, { ...receipt, publicConsumer: { ...proof, packageSha256: candidateArchive.sha256 } }])
 		expect(evidence(value).verifiedPublishedVersion).toBeNull();
+});
+
+test.each(['en', 'es'] as const)('renders the exact public Go installation in %s distribution', (locale) => {
+	const go = distribution.rows.find(({ id }) => id === 'go')!;
+	const html = render(h(DistributionPage, { locale, base: '/yampdf/', routePath: locale === 'es' ? 'es/distribution' : 'distribution', distribution }));
+	if (go.installation.kind === 'published') {
+		const module = `${registry.components.go.goModuleRepository}/${registry.components.go.path}`;
+		expect(go.installation.command).toBe(`go get ${module}@v${go.installation.version}`);
+		expect(go.installation.url).toBe(`https://pkg.go.dev/${module}@v${go.installation.version}`);
+		const row = html.split('<tr>').find(value => value.includes(`>${go.title}</th>`));
+		expect(row).toContain(`<span class="badge published">${copy[locale].published}</span>`);
+		expect(row).toContain(`<small>${go.installation.version}</small>`);
+	} else {
+		expect(html).not.toContain(`go get ${registry.components.go.goModuleRepository}/${registry.components.go.path}@v`);
+	}
 });
