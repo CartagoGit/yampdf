@@ -124,13 +124,413 @@
       "notes": "stdlib only; from __future__ import annotations keeps type hints 3.8-compatible"
     },
     "php": {
-      "minimum": "8.0",
+      "minimum": "7.4",
+      "legacyMinimum": true,
       "tested": [
-        "8.2 (toolbox)",
-        "8.0.30 (slim archive)",
-        "8.5.13 (slim archive)"
+        "8.2.37 (macos-15, darwin-arm64)",
+        "8.6.1 (macos-15, darwin-arm64)",
+        "8.4.29 (macos-15-intel, darwin-x64)",
+        "7.4.33 (ubuntu-22.04, linux-x64)",
+        "8.0.30 (ubuntu-22.04, linux-x64)",
+        "8.1.34 (ubuntu-22.04, linux-x64)",
+        "8.2.37 (ubuntu-22.04, linux-x64)",
+        "8.3.38 (ubuntu-22.04, linux-x64)",
+        "8.4.29 (ubuntu-22.04, linux-x64)",
+        "8.5.14 (ubuntu-22.04, linux-x64)",
+        "8.6.1 (ubuntu-22.04, linux-x64)",
+        "8.2.37 (windows-2022, win32-x64)",
+        "8.4.29 (windows-2022, win32-x64)",
+        "8.6.1 (windows-2022, win32-x64)"
       ],
-      "notes": "typed properties + arrow fns (7.4); match expressions and the mixed type (8.0); proc_open argv array; the timeout is a real deadline"
+      "notes": "The Composer floor is PHP 7.4 (argv-array proc_open, typed properties and arrow functions). The hosted matrix installed an exact source ZIP with Composer, rendered and inspected A5 output with the certified worker and managed browser, and repeated with the offline policy and warm cache (host network isolation was not independently asserted). This is runtime compatibility evidence, including legacy runtimes, not a maintenance or security-support promise. Installer version and compiler version were not recorded. The archive source is byte-identical to the published PHP package inputs; the independent public install receipt is in the release ledger.",
+      "matrixEvidence": {
+        "run": 50678180255,
+        "sourceCommit": "8ae71a541fb43892a10a89647fc1d9548d722bfb",
+        "installation": "Composer source ZIP, not the public registry install",
+        "phpVersion": "0.14.0",
+        "publicReceiptVersion": "0.14.0",
+        "lanes": {
+          "8.2.37 (macos-15, darwin-arm64)": {
+            "job": 156377491187,
+            "artifact": "php-runtime-macos-15-8.2-50678180255",
+            "receiptSha256": "cd67141735a97323b3633b00ee98201f5d1c4c602f77f038bf1472b0e551ab72",
+            "receipt": {
+              "schemaVersion": 1,
+              "kind": "php-runtime-matrix",
+              "runtime": "8.2.37",
+              "phpExecutable": "php",
+              "platform": "darwin-arm64",
+              "composerSourceRevision": "8ae71a541fb43892a10a89647fc1d9548d722bfb",
+              "workerSha256": "5d04ff7ea23946535ef52562aed664da9dc001604d4d8720727449ad9e68dc1f",
+              "pdfSha256": "043c71cb9b3b7ca6494a32141757adae19a88cf43473dd17fa206a202d3719d8",
+              "pdfBytes": 17140,
+              "workerTransport": "managed-manifest-default",
+              "engine": "managed-manifest-default",
+              "engineActivation": {
+                "version": "158.0.8127.107",
+                "archiveSha256": "9ab7c86e4bee7ad5d0d6ae4eb7f23ebf82392cb404ed1e92664095bd152265e7",
+                "binarySha256": "6eb299c93fa56dadeb201176422b8acd3c48e26e68a42e123cec2ba8bf320285",
+                "lockPath": "<consumer>/Library/Caches/yampdf/engine/158.0.8127.107/macos-arm64/engine.lock.json",
+                "executablePath": "<consumer>/Library/Caches/yampdf/engine/158.0.8127.107/macos-arm64/chrome-headless-shell-mac-arm64/chrome-headless-shell"
+              },
+              "warmOffline": true,
+              "warmIsolation": "offline-policy-and-managed-cache-reuse; host network isolation not independently asserted"
+            }
+          },
+          "8.6.1 (macos-15, darwin-arm64)": {
+            "job": 156377491348,
+            "artifact": "php-runtime-macos-15-8.6-50678180255",
+            "receiptSha256": "87ba143266268dd1731e78b6b65781fda7e3e2b465c63436215881a654895fb7",
+            "receipt": {
+              "schemaVersion": 1,
+              "kind": "php-runtime-matrix",
+              "runtime": "8.6.1",
+              "phpExecutable": "php",
+              "platform": "darwin-arm64",
+              "composerSourceRevision": "8ae71a541fb43892a10a89647fc1d9548d722bfb",
+              "workerSha256": "5d04ff7ea23946535ef52562aed664da9dc001604d4d8720727449ad9e68dc1f",
+              "pdfSha256": "086da1eb757b1c6e9775235838cf08a866b274c6e480e99da585c4089c3dcc7b",
+              "pdfBytes": 17140,
+              "workerTransport": "managed-manifest-default",
+              "engine": "managed-manifest-default",
+              "engineActivation": {
+                "version": "158.0.8127.107",
+                "archiveSha256": "9ab7c86e4bee7ad5d0d6ae4eb7f23ebf82392cb404ed1e92664095bd152265e7",
+                "binarySha256": "6eb299c93fa56dadeb201176422b8acd3c48e26e68a42e123cec2ba8bf320285",
+                "lockPath": "<consumer>/Library/Caches/yampdf/engine/158.0.8127.107/macos-arm64/engine.lock.json",
+                "executablePath": "<consumer>/Library/Caches/yampdf/engine/158.0.8127.107/macos-arm64/chrome-headless-shell-mac-arm64/chrome-headless-shell"
+              },
+              "warmOffline": true,
+              "warmIsolation": "offline-policy-and-managed-cache-reuse; host network isolation not independently asserted"
+            }
+          },
+          "8.4.29 (macos-15-intel, darwin-x64)": {
+            "job": 156377491224,
+            "artifact": "php-runtime-macos-15-intel-8.4-50678180255",
+            "receiptSha256": "608fbdae52dee1e6e2ea6b927dc3770637cc712f8be0f53d6ed34b5b8d95feac",
+            "receipt": {
+              "schemaVersion": 1,
+              "kind": "php-runtime-matrix",
+              "runtime": "8.4.29",
+              "phpExecutable": "php",
+              "platform": "darwin-x64",
+              "composerSourceRevision": "8ae71a541fb43892a10a89647fc1d9548d722bfb",
+              "workerSha256": "7572ec14a3413bd2f11d350cb960863609180b98f1a812c259475bdc1c3eb547",
+              "pdfSha256": "ab6529356a159357452939c5e2f752304ce5569219c1db3abc42fad7f4b8f8e5",
+              "pdfBytes": 17140,
+              "workerTransport": "managed-manifest-default",
+              "engine": "managed-manifest-default",
+              "engineActivation": {
+                "version": "158.0.8127.107",
+                "archiveSha256": "342b6f94805bc36cfd19118e34991d8416956d79189cf027c6c1fd74d75b91b7",
+                "binarySha256": "2e9bd467bc59c3444fe5256cb729ffbedd5fe3eccd85e42642808a62b17b365c",
+                "lockPath": "<consumer>/Library/Caches/yampdf/engine/158.0.8127.107/macos-x64/engine.lock.json",
+                "executablePath": "<consumer>/Library/Caches/yampdf/engine/158.0.8127.107/macos-x64/chrome-headless-shell-mac-x64/chrome-headless-shell"
+              },
+              "warmOffline": true,
+              "warmIsolation": "offline-policy-and-managed-cache-reuse; host network isolation not independently asserted"
+            }
+          },
+          "7.4.33 (ubuntu-22.04, linux-x64)": {
+            "job": 156377491242,
+            "artifact": "php-runtime-ubuntu-22.04-7.4-50678180255",
+            "receiptSha256": "cdda5d24ee1c8369bca065029967b0bee19eb7528e478f5de9c778ca67467842",
+            "receipt": {
+              "schemaVersion": 1,
+              "kind": "php-runtime-matrix",
+              "runtime": "7.4.33",
+              "phpExecutable": "php",
+              "platform": "linux-x64",
+              "composerSourceRevision": "8ae71a541fb43892a10a89647fc1d9548d722bfb",
+              "workerSha256": "bb46a3c79b18df52d2c379a3abc6e291e056912017d123a3603d67d94fe1b639",
+              "pdfSha256": "828c383b9065c8036cb1eedf1e02108844ba84feb1a5a8953ab8d82ce06fd084",
+              "pdfBytes": 9134,
+              "workerTransport": "managed-manifest-default",
+              "engine": "managed-manifest-default",
+              "engineActivation": {
+                "version": "158.0.8127.107",
+                "archiveSha256": "a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af",
+                "binarySha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+                "lockPath": "<consumer>/.cache/yampdf/engine/158.0.8127.107/linux-x64-glibc/engine.lock.json",
+                "executablePath": "<consumer>/.cache/yampdf/engine/158.0.8127.107/linux-x64-glibc/chrome-headless-shell-linux64/chrome-headless-shell"
+              },
+              "warmOffline": true,
+              "warmIsolation": "offline-policy-and-managed-cache-reuse; host network isolation not independently asserted"
+            }
+          },
+          "8.0.30 (ubuntu-22.04, linux-x64)": {
+            "job": 156377491235,
+            "artifact": "php-runtime-ubuntu-22.04-8.0-50678180255",
+            "receiptSha256": "c4e42d1d9d8c78bab227f34d4aedb34a9f153d9d5ddcd0bbbdf7c8f589533b32",
+            "receipt": {
+              "schemaVersion": 1,
+              "kind": "php-runtime-matrix",
+              "runtime": "8.0.30",
+              "phpExecutable": "php",
+              "platform": "linux-x64",
+              "composerSourceRevision": "8ae71a541fb43892a10a89647fc1d9548d722bfb",
+              "workerSha256": "bb46a3c79b18df52d2c379a3abc6e291e056912017d123a3603d67d94fe1b639",
+              "pdfSha256": "fb91c96e6e747b57e362510db6cde0c2cb861c669f57e5f3984e6f0d1559944f",
+              "pdfBytes": 9134,
+              "workerTransport": "managed-manifest-default",
+              "engine": "managed-manifest-default",
+              "engineActivation": {
+                "version": "158.0.8127.107",
+                "archiveSha256": "a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af",
+                "binarySha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+                "lockPath": "<consumer>/.cache/yampdf/engine/158.0.8127.107/linux-x64-glibc/engine.lock.json",
+                "executablePath": "<consumer>/.cache/yampdf/engine/158.0.8127.107/linux-x64-glibc/chrome-headless-shell-linux64/chrome-headless-shell"
+              },
+              "warmOffline": true,
+              "warmIsolation": "offline-policy-and-managed-cache-reuse; host network isolation not independently asserted"
+            }
+          },
+          "8.1.34 (ubuntu-22.04, linux-x64)": {
+            "job": 156377491279,
+            "artifact": "php-runtime-ubuntu-22.04-8.1-50678180255",
+            "receiptSha256": "efe952680f63259319b1c6f4c6b775df8bb79def473e8068e6495759f7981903",
+            "receipt": {
+              "schemaVersion": 1,
+              "kind": "php-runtime-matrix",
+              "runtime": "8.1.34",
+              "phpExecutable": "php",
+              "platform": "linux-x64",
+              "composerSourceRevision": "8ae71a541fb43892a10a89647fc1d9548d722bfb",
+              "workerSha256": "bb46a3c79b18df52d2c379a3abc6e291e056912017d123a3603d67d94fe1b639",
+              "pdfSha256": "c13de9eca7c05ec7074a67b10aab685217c13955d8dea8622d81b609c4208c8f",
+              "pdfBytes": 9134,
+              "workerTransport": "managed-manifest-default",
+              "engine": "managed-manifest-default",
+              "engineActivation": {
+                "version": "158.0.8127.107",
+                "archiveSha256": "a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af",
+                "binarySha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+                "lockPath": "<consumer>/.cache/yampdf/engine/158.0.8127.107/linux-x64-glibc/engine.lock.json",
+                "executablePath": "<consumer>/.cache/yampdf/engine/158.0.8127.107/linux-x64-glibc/chrome-headless-shell-linux64/chrome-headless-shell"
+              },
+              "warmOffline": true,
+              "warmIsolation": "offline-policy-and-managed-cache-reuse; host network isolation not independently asserted"
+            }
+          },
+          "8.2.37 (ubuntu-22.04, linux-x64)": {
+            "job": 156377491240,
+            "artifact": "php-runtime-ubuntu-22.04-8.2-50678180255",
+            "receiptSha256": "08f099bf5c53df7067975c59f7326a13df2625c1d0c4274bcfbfe3e174573ed4",
+            "receipt": {
+              "schemaVersion": 1,
+              "kind": "php-runtime-matrix",
+              "runtime": "8.2.37",
+              "phpExecutable": "php",
+              "platform": "linux-x64",
+              "composerSourceRevision": "8ae71a541fb43892a10a89647fc1d9548d722bfb",
+              "workerSha256": "bb46a3c79b18df52d2c379a3abc6e291e056912017d123a3603d67d94fe1b639",
+              "pdfSha256": "a72bf29785b7c111cabb5e17d480f88a9741dd798c7977bf3c0e3fd96d82dabe",
+              "pdfBytes": 9134,
+              "workerTransport": "managed-manifest-default",
+              "engine": "managed-manifest-default",
+              "engineActivation": {
+                "version": "158.0.8127.107",
+                "archiveSha256": "a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af",
+                "binarySha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+                "lockPath": "<consumer>/.cache/yampdf/engine/158.0.8127.107/linux-x64-glibc/engine.lock.json",
+                "executablePath": "<consumer>/.cache/yampdf/engine/158.0.8127.107/linux-x64-glibc/chrome-headless-shell-linux64/chrome-headless-shell"
+              },
+              "warmOffline": true,
+              "warmIsolation": "offline-policy-and-managed-cache-reuse; host network isolation not independently asserted"
+            }
+          },
+          "8.3.38 (ubuntu-22.04, linux-x64)": {
+            "job": 156377491258,
+            "artifact": "php-runtime-ubuntu-22.04-8.3-50678180255",
+            "receiptSha256": "0243b12e6e6de8f6fb606faac5172beaed9e66e160c26c5f0f0e49758c71c2cb",
+            "receipt": {
+              "schemaVersion": 1,
+              "kind": "php-runtime-matrix",
+              "runtime": "8.3.38",
+              "phpExecutable": "php",
+              "platform": "linux-x64",
+              "composerSourceRevision": "8ae71a541fb43892a10a89647fc1d9548d722bfb",
+              "workerSha256": "bb46a3c79b18df52d2c379a3abc6e291e056912017d123a3603d67d94fe1b639",
+              "pdfSha256": "fb91c96e6e747b57e362510db6cde0c2cb861c669f57e5f3984e6f0d1559944f",
+              "pdfBytes": 9134,
+              "workerTransport": "managed-manifest-default",
+              "engine": "managed-manifest-default",
+              "engineActivation": {
+                "version": "158.0.8127.107",
+                "archiveSha256": "a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af",
+                "binarySha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+                "lockPath": "<consumer>/.cache/yampdf/engine/158.0.8127.107/linux-x64-glibc/engine.lock.json",
+                "executablePath": "<consumer>/.cache/yampdf/engine/158.0.8127.107/linux-x64-glibc/chrome-headless-shell-linux64/chrome-headless-shell"
+              },
+              "warmOffline": true,
+              "warmIsolation": "offline-policy-and-managed-cache-reuse; host network isolation not independently asserted"
+            }
+          },
+          "8.4.29 (ubuntu-22.04, linux-x64)": {
+            "job": 156377491185,
+            "artifact": "php-runtime-ubuntu-22.04-8.4-50678180255",
+            "receiptSha256": "3d8db9be2e444e5d564cbaac10008256073c6c85b359c46da0334977693d9a8c",
+            "receipt": {
+              "schemaVersion": 1,
+              "kind": "php-runtime-matrix",
+              "runtime": "8.4.29",
+              "phpExecutable": "php",
+              "platform": "linux-x64",
+              "composerSourceRevision": "8ae71a541fb43892a10a89647fc1d9548d722bfb",
+              "workerSha256": "bb46a3c79b18df52d2c379a3abc6e291e056912017d123a3603d67d94fe1b639",
+              "pdfSha256": "c13de9eca7c05ec7074a67b10aab685217c13955d8dea8622d81b609c4208c8f",
+              "pdfBytes": 9134,
+              "workerTransport": "managed-manifest-default",
+              "engine": "managed-manifest-default",
+              "engineActivation": {
+                "version": "158.0.8127.107",
+                "archiveSha256": "a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af",
+                "binarySha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+                "lockPath": "<consumer>/.cache/yampdf/engine/158.0.8127.107/linux-x64-glibc/engine.lock.json",
+                "executablePath": "<consumer>/.cache/yampdf/engine/158.0.8127.107/linux-x64-glibc/chrome-headless-shell-linux64/chrome-headless-shell"
+              },
+              "warmOffline": true,
+              "warmIsolation": "offline-policy-and-managed-cache-reuse; host network isolation not independently asserted"
+            }
+          },
+          "8.5.14 (ubuntu-22.04, linux-x64)": {
+            "job": 156377491205,
+            "artifact": "php-runtime-ubuntu-22.04-8.5-50678180255",
+            "receiptSha256": "54cc84ea846c163ba98dce9370c237b7c4219ee217cd369aa5f765fe5fd8c3cf",
+            "receipt": {
+              "schemaVersion": 1,
+              "kind": "php-runtime-matrix",
+              "runtime": "8.5.14",
+              "phpExecutable": "php",
+              "platform": "linux-x64",
+              "composerSourceRevision": "8ae71a541fb43892a10a89647fc1d9548d722bfb",
+              "workerSha256": "bb46a3c79b18df52d2c379a3abc6e291e056912017d123a3603d67d94fe1b639",
+              "pdfSha256": "c13de9eca7c05ec7074a67b10aab685217c13955d8dea8622d81b609c4208c8f",
+              "pdfBytes": 9134,
+              "workerTransport": "managed-manifest-default",
+              "engine": "managed-manifest-default",
+              "engineActivation": {
+                "version": "158.0.8127.107",
+                "archiveSha256": "a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af",
+                "binarySha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+                "lockPath": "<consumer>/.cache/yampdf/engine/158.0.8127.107/linux-x64-glibc/engine.lock.json",
+                "executablePath": "<consumer>/.cache/yampdf/engine/158.0.8127.107/linux-x64-glibc/chrome-headless-shell-linux64/chrome-headless-shell"
+              },
+              "warmOffline": true,
+              "warmIsolation": "offline-policy-and-managed-cache-reuse; host network isolation not independently asserted"
+            }
+          },
+          "8.6.1 (ubuntu-22.04, linux-x64)": {
+            "job": 156377490972,
+            "artifact": "php-runtime-ubuntu-22.04-8.6-50678180255",
+            "receiptSha256": "ab4cb6c2c7d815a9c1e38c1daee5631247e9d7b923cfee55d6fd75543fbaef16",
+            "receipt": {
+              "schemaVersion": 1,
+              "kind": "php-runtime-matrix",
+              "runtime": "8.6.1",
+              "phpExecutable": "php",
+              "platform": "linux-x64",
+              "composerSourceRevision": "8ae71a541fb43892a10a89647fc1d9548d722bfb",
+              "workerSha256": "bb46a3c79b18df52d2c379a3abc6e291e056912017d123a3603d67d94fe1b639",
+              "pdfSha256": "c13de9eca7c05ec7074a67b10aab685217c13955d8dea8622d81b609c4208c8f",
+              "pdfBytes": 9134,
+              "workerTransport": "managed-manifest-default",
+              "engine": "managed-manifest-default",
+              "engineActivation": {
+                "version": "158.0.8127.107",
+                "archiveSha256": "a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af",
+                "binarySha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+                "lockPath": "<consumer>/.cache/yampdf/engine/158.0.8127.107/linux-x64-glibc/engine.lock.json",
+                "executablePath": "<consumer>/.cache/yampdf/engine/158.0.8127.107/linux-x64-glibc/chrome-headless-shell-linux64/chrome-headless-shell"
+              },
+              "warmOffline": true,
+              "warmIsolation": "offline-policy-and-managed-cache-reuse; host network isolation not independently asserted"
+            }
+          },
+          "8.2.37 (windows-2022, win32-x64)": {
+            "job": 156377491168,
+            "artifact": "php-runtime-windows-2022-8.2-50678180255",
+            "receiptSha256": "ff3d7cfd5c5a5809588347f9192ffb9f252eae0800e4c074d92de09d37e8f0ba",
+            "receipt": {
+              "schemaVersion": 1,
+              "kind": "php-runtime-matrix",
+              "runtime": "8.2.37",
+              "phpExecutable": "php",
+              "platform": "win32-x64",
+              "composerSourceRevision": "8ae71a541fb43892a10a89647fc1d9548d722bfb",
+              "workerSha256": "2f098a7ab98d29b074a2cf4a0090a271bde0cbad082734cc57b5e1c7af8c6162",
+              "pdfSha256": "88d7af3de05287744da171550ce404ae1b58982da65957ee282437fe6261d9ff",
+              "pdfBytes": 18882,
+              "workerTransport": "managed-manifest-default",
+              "engine": "managed-manifest-default",
+              "engineActivation": {
+                "version": "158.0.8127.107",
+                "archiveSha256": "8d16d67cab7cd6a45a90af8cb56446c02afad7e5d6f2e3741f026054607b7de8",
+                "binarySha256": "aee9722746aeb07693b43bde860e393ef4f1507bc39508676ab24cbdc8b88f9c",
+                "lockPath": "<consumer>\\LocalAppData\\yampdf\\engine\\158.0.8127.107\\windows-x64\\engine.lock.json",
+                "executablePath": "<consumer>\\LocalAppData\\yampdf\\engine\\158.0.8127.107\\windows-x64\\chrome-headless-shell-win64\\chrome-headless-shell.exe"
+              },
+              "warmOffline": true,
+              "warmIsolation": "offline-policy-and-managed-cache-reuse; host network isolation not independently asserted"
+            }
+          },
+          "8.4.29 (windows-2022, win32-x64)": {
+            "job": 156377491217,
+            "artifact": "php-runtime-windows-2022-8.4-50678180255",
+            "receiptSha256": "8ca5f3ddc861975bff27cb2a436aa45a1f340b973e49cd4eff8b4681fad28509",
+            "receipt": {
+              "schemaVersion": 1,
+              "kind": "php-runtime-matrix",
+              "runtime": "8.4.29",
+              "phpExecutable": "php",
+              "platform": "win32-x64",
+              "composerSourceRevision": "8ae71a541fb43892a10a89647fc1d9548d722bfb",
+              "workerSha256": "2f098a7ab98d29b074a2cf4a0090a271bde0cbad082734cc57b5e1c7af8c6162",
+              "pdfSha256": "fa194f77306325f00866a4779dad021d50ab3cfc95e979bb6e88cfae04cdd165",
+              "pdfBytes": 18882,
+              "workerTransport": "managed-manifest-default",
+              "engine": "managed-manifest-default",
+              "engineActivation": {
+                "version": "158.0.8127.107",
+                "archiveSha256": "8d16d67cab7cd6a45a90af8cb56446c02afad7e5d6f2e3741f026054607b7de8",
+                "binarySha256": "aee9722746aeb07693b43bde860e393ef4f1507bc39508676ab24cbdc8b88f9c",
+                "lockPath": "<consumer>\\LocalAppData\\yampdf\\engine\\158.0.8127.107\\windows-x64\\engine.lock.json",
+                "executablePath": "<consumer>\\LocalAppData\\yampdf\\engine\\158.0.8127.107\\windows-x64\\chrome-headless-shell-win64\\chrome-headless-shell.exe"
+              },
+              "warmOffline": true,
+              "warmIsolation": "offline-policy-and-managed-cache-reuse; host network isolation not independently asserted"
+            }
+          },
+          "8.6.1 (windows-2022, win32-x64)": {
+            "job": 156377491221,
+            "artifact": "php-runtime-windows-2022-8.6-50678180255",
+            "receiptSha256": "c8b531124c5aa115ff44d523e21be8bad87f6f4db11f84e20334a2501424f477",
+            "receipt": {
+              "schemaVersion": 1,
+              "kind": "php-runtime-matrix",
+              "runtime": "8.6.1",
+              "phpExecutable": "php",
+              "platform": "win32-x64",
+              "composerSourceRevision": "8ae71a541fb43892a10a89647fc1d9548d722bfb",
+              "workerSha256": "2f098a7ab98d29b074a2cf4a0090a271bde0cbad082734cc57b5e1c7af8c6162",
+              "pdfSha256": "3e95b64d80e85cf0983062c58c588fd3a534fc4b87609a816756cbaadddbd78a",
+              "pdfBytes": 18882,
+              "workerTransport": "managed-manifest-default",
+              "engine": "managed-manifest-default",
+              "engineActivation": {
+                "version": "158.0.8127.107",
+                "archiveSha256": "8d16d67cab7cd6a45a90af8cb56446c02afad7e5d6f2e3741f026054607b7de8",
+                "binarySha256": "aee9722746aeb07693b43bde860e393ef4f1507bc39508676ab24cbdc8b88f9c",
+                "lockPath": "<consumer>\\LocalAppData\\yampdf\\engine\\158.0.8127.107\\windows-x64\\engine.lock.json",
+                "executablePath": "<consumer>\\LocalAppData\\yampdf\\engine\\158.0.8127.107\\windows-x64\\chrome-headless-shell-win64\\chrome-headless-shell.exe"
+              },
+              "warmOffline": true,
+              "warmIsolation": "offline-policy-and-managed-cache-reuse; host network isolation not independently asserted"
+            }
+          }
+        },
+        "packageFingerprint": "9b129a118e63ca7ea14c67c8295fd2781b390273c9763d1bad318d9783486a79"
+      }
     },
     "js": {
       "minimum": "node 18 (spawnSync with argv array, ESM)",
