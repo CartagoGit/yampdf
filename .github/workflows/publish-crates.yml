@@ -107,6 +107,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
@@ -118,80 +119,15 @@ jobs:
       - name: Build current canonical toolbox
         run: bun run toolbox build
       - name: Resolve public Rust dependency and render in clean containers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CRATES_TAG: ${{ inputs.tag }}
+          CRATES_PROMOTION: ${{ inputs.promotion }}
         run: |
           set -euo pipefail
           directory="$RUNNER_TEMP/registry-publication-candidate"
           (cd "$directory" && sha256sum --strict --check SHA256SUMS)
-          version=$(jq -er '.version | select(test("^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$"))' "$directory/provenance.json")
-          expected=$(jq -er '.artifacts | select(length == 1) | .[0].sha256 | select(test("^[0-9a-f]{64}$"))' "$directory/receipt.json")
-          proof=$(mktemp -d)
-          trap 'rm -rf "$proof"' EXIT
-          mkdir -p "$proof/src" "$proof/home" "$proof/cache"
-          tar -xOzf "$directory/yampdf-$version.crate" "yampdf-$version/toolchain/chrome-headless-shell.json" > "$proof/engine-pin.json"
-          cat > "$proof/Cargo.toml" <<MANIFEST
-          [package]
-          name = "yampdf-public-consumer"
-          version = "0.0.0"
-          edition = "2021"
-          [dependencies]
-          yampdf = "=$version"
-          MANIFEST
-          cat > "$proof/src/main.rs" <<'RUST'
-          fn main() {
-              let job = r#"{ "contractVersion": 0, "operation": "render", "html": "<p>Public crates.io YamPdf proof</p>", "size": "A5" }"#;
-              let pdf = yampdf::render_json(job, None).expect("render public crate");
-              assert!(pdf.starts_with(b"%PDF-"));
-              assert_eq!(yampdf::pdf_service::inspect(&pdf, "inspect").expect("inspect PDF").pages, 1);
-              yampdf::save_service::save(&pdf, "proof.pdf", &yampdf::save_service::SaveOptions { overwrite: true }).expect("save PDF");
-              let merged = yampdf::pdf_service::merge_bytes(&[pdf.as_slice(), pdf.as_slice()], "merge").expect("merge PDF");
-              assert_eq!(yampdf::pdf_service::inspect(&merged, "inspect").expect("inspect merged PDF").pages, 2);
-              yampdf::save_service::save(&merged, "merged.pdf", &yampdf::save_service::SaveOptions { overwrite: true }).expect("save merged PDF");
-          }
-          RUST
-          image=$(docker image inspect yampdf-toolbox --format '{{.Id}}')
-          docker_args=(--rm --user "$(id -u):$(id -g)" -e HOME=/proof/home -e CARGO_HOME=/proof/home/cargo -e XDG_CACHE_HOME=/proof/cache -v "$proof:/proof" -w /proof)
-          docker run "${docker_args[@]}" "$image" bash -euc '
-            cargo generate-lockfile
-            python3 -c "import tomllib; x=tomllib.load(open(\"Cargo.lock\",\"rb\")); p=[p for p in x[\"package\"] if p[\"name\"]==\"yampdf\"]; assert len(p)==1 and p[0][\"source\"]==\"registry+https://github.com/rust-lang/crates.io-index\" and p[0][\"checksum\"]==\"$1\""
-            cargo run --locked
-            qpdf --check proof.pdf
-            qpdf --check merged.pdf
-            test "$(qpdf --show-npages merged.pdf)" = 2
-            pdftotext proof.pdf - | grep -F "Public crates.io YamPdf proof"
-            test "$(qpdf --show-npages proof.pdf)" = 1
-            pdfinfo proof.pdf | grep -E "Page size: +4(1[8-9]|2[0-2])([.][0-9]+)? x 59[3-8]([.][0-9]+)? pts"
-            mv proof.pdf cold.pdf
-          ' bash "$expected"
-          python3 - "$proof" <<'PYTHON'
-          import hashlib, json, pathlib, sys
-          root = pathlib.Path(sys.argv[1])
-          pin = json.loads((root / "engine-pin.json").read_text())
-          target = pin["targets"]["linux-x64-glibc"]
-          engine = root / "cache/yampdf/engine" / pin["version"] / "linux-x64-glibc"
-          record = engine / "engine.lock.json"
-          activation = json.loads(record.read_text())
-          binary = engine / target["archiveRoot"] / target["executable"]
-          assert activation["version"] == pin["version"] and activation["sha256"] == target["sha256"]
-          assert activation["binarySha256"] == hashlib.sha256(binary.read_bytes()).hexdigest()
-          (root / "cold-engine.sha").write_text(hashlib.sha256(record.read_bytes()).hexdigest())
-          PYTHON
-          docker run "${docker_args[@]}" --network none -e YAMPDF_OFFLINE=1 "$image" bash -euc '
-            cargo run --locked --offline
-            qpdf --check proof.pdf
-            qpdf --check merged.pdf
-            test "$(qpdf --show-npages merged.pdf)" = 2
-            pdftotext proof.pdf - | grep -F "Public crates.io YamPdf proof"
-            test "$(qpdf --show-npages proof.pdf)" = 1
-            pdfinfo proof.pdf | grep -E "Page size: +4(1[8-9]|2[0-2])([.][0-9]+)? x 59[3-8]([.][0-9]+)? pts"
-          '
-          record=$(find "$proof/cache/yampdf/engine" -name engine.lock.json -type f)
-          test "$(sha256sum "$record" | cut -d" " -f1)" = "$(cat "$proof/cold-engine.sha")"
-          commit=$(jq -er '.commit' "$directory/provenance.json")
-          promotion=$(jq -er '.pullRequest' "$directory/provenance.json")
-          certified=$(jq -er '.certifiedCandidate' "$directory/provenance.json")
-          jq -n --arg commit "$commit" --argjson promotion "$promotion" --arg certified "$certified" --arg workflowCommit "$GITHUB_SHA" --argjson run "$GITHUB_RUN_ID" --argjson attempt "$GITHUB_RUN_ATTEMPT" --arg engineRecord "$(cat "$proof/cold-engine.sha")" --arg version "$version" --arg digest "$expected" --arg image "$image" --arg merged "$(sha256sum "$proof/merged.pdf" | cut -d" " -f1)" --arg cold "$(sha256sum "$proof/cold.pdf" | cut -d" " -f1)" --arg warm "$(sha256sum "$proof/proof.pdf" | cut -d" " -f1)" --arg lock "$(sha256sum "$proof/Cargo.lock" | cut -d" " -f1)" '{schemaVersion:1,kind:"crates-public-default-consumer",registry:"crates.io",package:"yampdf",commit:$commit,promotion:$promotion,certifiedCandidate:$certified,workflowCommit:$workflowCommit,run:$run,attempt:$attempt,version:$version,archiveSha256:$digest,toolboxImage:$image,cargoLockSha256:$lock,coldPdfSha256:$cold,warmPdfSha256:$warm,warmNetwork:"none",oracle:"qpdf+pdftotext",defaultRender:true,inspectPages:1,mergedPages:2,save:true,mergedPdfSha256:$merged,geometry:"A5",engineRecordSha256:$engineRecord,cleanup:true}' > "$RUNNER_TEMP/crates-public-consumer.json"
-          rm -rf "$proof"
-          trap - EXIT
+          bun tools/scripts/package/crates-consumer-proof.script.ts --live "--candidate=$directory" "--tag=$CRATES_TAG" "--promotion=$CRATES_PROMOTION" > "$RUNNER_TEMP/crates-public-consumer.json"
       - uses: actions/upload-artifact@v7
         with:
           name: crates-public-consumer-${{ github.run_id }}-${{ github.run_attempt }}

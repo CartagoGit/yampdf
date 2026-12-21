@@ -35,15 +35,15 @@ file_put_contents('/proof/installed.json', json_encode(['runtime' => PHP_VERSION
 `;
 
 /** No inherited host environment, credentials, worker paths or warm cache enter the consumer. */
-export function runPhpProofToolbox(scratch: string, command: string[], network: boolean): Buffer {
+export function runPhpProofToolbox(scratch: string, command: string[], network: boolean, options: { image?: string; timeoutMs?: number } = {}): Buffer {
 	const name = `yampdf-php-proof-${randomUUID()}`;
 	try {
 		return execFileSync('docker', ['run', '--pull=never', '--rm', '--init', '--name', name,
 		'--network', network ? 'bridge' : 'none', '--user', `${process.getuid!()}:${process.getgid!()}`,
-		'--mount', `type=bind,src=${scratch},dst=/proof`, '--workdir', '/proof/consumer', 'yampdf-toolbox',
+		'--mount', `type=bind,src=${scratch},dst=/proof`, '--workdir', '/proof/consumer', options.image ?? 'yampdf-toolbox',
 		'env', '-i', 'PATH=/usr/local/bin:/usr/bin:/bin', 'HOME=/proof/home', 'XDG_CACHE_HOME=/proof/runtime-cache',
 		'TMPDIR=/proof/runtime-tmp', 'COMPOSER_HOME=/proof/composer-home', 'COMPOSER_AUTH={}',
-		'COMPOSER_DISABLE_NETWORK=1', ...command], { timeout: 240_000, maxBuffer: 1024 * 1024 });
+		'COMPOSER_DISABLE_NETWORK=1', ...command], { timeout: options.timeoutMs ?? 240_000, maxBuffer: 1024 * 1024 });
 	} finally {
 		// A timed-out Docker client must not leave the private consumer running.
 		try { execFileSync('docker', ['rm', '--force', name], { timeout: 15_000, stdio: 'ignore' }); } catch { /* --rm normally removed it already. */ }

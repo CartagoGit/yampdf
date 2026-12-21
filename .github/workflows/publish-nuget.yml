@@ -70,16 +70,7 @@ jobs:
           set -euo pipefail
           directory="$RUNNER_TEMP/registry-publication-candidate"
           (cd "$directory" && sha256sum --strict --check SHA256SUMS)
-          commit=$(jq -er '.commit | select(test("^[0-9a-f]{40}$"))' "$directory/provenance.json")
-          version=$(jq -er '.version | select(test("^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$"))' "$directory/provenance.json")
-          source="$RUNNER_TEMP/nuget-qualified-source"
-          git clone --no-hardlinks --no-checkout . "$source"
-          trap 'rm -rf "$source"' EXIT
-          git -C "$source" checkout --detach "$commit"
-          output="$source/.cache/yampdf/checkpoints/nuget-private-proof.json"
-          mkdir -p "$(dirname "$output")"
-          (cd "$source" && bun tools/scripts/package/dotnet-default-proof.script.ts --live "--version=$version" "--candidate=$directory/YamPdf.$version.nupkg" "--output=$output")
-          cp "$output" "$RUNNER_TEMP/nuget-private-proof.json"
+          bun tools/scripts/package/nuget-consumer-proof.script.ts --live --origin=private "--candidate=$directory" "--tag=$NUGET_TAG" "--promotion=$NUGET_PR" "--output=$RUNNER_TEMP/nuget-private-proof.json"
           bun tools/scripts/package/nuget-publication.script.ts "--candidate=$directory" "--tag=$NUGET_TAG" "--promotion=$NUGET_PR" "--proof=$RUNNER_TEMP/nuget-private-proof.json" > "$RUNNER_TEMP/nuget-qualification.json"
           jq -e '.registryWrites == 0' "$RUNNER_TEMP/nuget-qualification.json" > /dev/null
           authorized=$(jq -er '.registryAuthorized | tostring' "$RUNNER_TEMP/nuget-qualification.json")
@@ -187,15 +178,8 @@ jobs:
           set -euo pipefail
           directory="$RUNNER_TEMP/registry-publication-candidate"
           (cd "$directory" && sha256sum --strict --check SHA256SUMS)
-          commit=$(jq -er '.commit | select(test("^[0-9a-f]{40}$"))' "$directory/provenance.json")
-          version=$(jq -er '.version | select(test("^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$"))' "$directory/provenance.json")
-          source="$RUNNER_TEMP/nuget-public-source"
-          git clone --no-hardlinks --no-checkout . "$source"
-          trap 'rm -rf "$source"' EXIT
-          git -C "$source" checkout --detach "$commit"
-          output="$source/.cache/yampdf/checkpoints/nuget-public-proof.json"
-          mkdir -p "$(dirname "$output")"
-          (cd "$source" && bun tools/scripts/package/dotnet-default-proof.script.ts --live "--version=$version" "--output=$output")
+          output="$RUNNER_TEMP/nuget-public-proof.json"
+          bun tools/scripts/package/nuget-consumer-proof.script.ts --live --origin=public "--candidate=$directory" "--tag=$NUGET_TAG" "--promotion=$NUGET_PR" "--output=$output"
           bun tools/scripts/package/nuget-publication.script.ts "--candidate=$directory" "--tag=$NUGET_TAG" "--promotion=$NUGET_PR" "--publication-proof=$RUNNER_TEMP/nuget-publication/nuget-publication.json" "--public-proof=$output" > "$RUNNER_TEMP/nuget-public-consumer.json"
       - uses: actions/upload-artifact@v7
         with:

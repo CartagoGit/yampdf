@@ -7,24 +7,17 @@ import { assertMergedPromotion, assertSameTree, verifyPrChecks, verifyTaggedCand
 import { ROOT, git, treeRevision } from './git.helper.ts';
 import { compareVersions, tryParseVersion } from './version.helper.ts';
 import { inspectPublicCrate } from '../../package/crates-publication.service.ts';
+import { validateCratesConsumerMeasurement } from '../../package/crates-consumer-proof.service.ts';
 import { planRegistryPublication } from '../../package/registry-publication-plan.script.ts';
 import { readRegistryGithub, readRegistryWorkflowArtifact, registryEvidenceSha256 } from './registry-workflow-artifact.service.ts';
 
 const repository = 'CartagoGit/yampdf';
-const shaPattern = /^[a-f0-9]{64}$/u;
 function ensure(value: unknown, detail: string): asserts value { if (!value) throw new Error(detail); }
 export interface CrateProofIdentity {
 	version: string; commit: string; promotion: number; certifiedCandidate: string; workflowCommit: string; run: number; attempt: number; archiveSha256: string;
 }
 export function validateCratesConsumerProof(proof: unknown, expected: CrateProofIdentity): Record<string, unknown> {
-	ensure(proof && typeof proof === 'object' && !Array.isArray(proof), 'Expected public crate proof');
-	const row = proof as Record<string, unknown>;
-	ensure(row.schemaVersion === 1 && row.kind === 'crates-public-default-consumer' && row.registry === 'crates.io' && row.package === 'yampdf'
-		&& Object.entries(expected).every(([key, value]) => row[key] === value)
-		&& row.defaultRender === true && row.inspectPages === 1 && row.mergedPages === 2 && row.save === true && row.warmNetwork === 'none' && row.oracle === 'qpdf+pdftotext' && row.geometry === 'A5' && row.cleanup === true
-		&& ['coldPdfSha256', 'warmPdfSha256', 'cargoLockSha256', 'engineRecordSha256', 'mergedPdfSha256'].every(key => typeof row[key] === 'string' && shaPattern.test(row[key] as string))
-		&& typeof row.toolboxImage === 'string' && /^sha256:[a-f0-9]{64}$/u.test(row.toolboxImage), 'Public crate consumer proof differs');
-	return row;
+	return validateCratesConsumerMeasurement(proof, expected);
 }
 export function updateCratesLedger(raw: string, receipt: Record<string, unknown>): string {
 	const ledger = JSON.parse(raw);

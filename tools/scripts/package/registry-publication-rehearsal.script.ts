@@ -162,8 +162,13 @@ export function auditRegistryRehearsalWorkflows(sources: Record<string, string>)
 					|| Object.values(jobs).some(job => job.env?.CARGO_REGISTRY_TOKEN !== undefined)
 					|| Object.values(jobs).some(job => (job.steps ?? []).some((step, index) => step.env?.CARGO_REGISTRY_TOKEN !== undefined
 						&& (job !== jobs.publish || (index !== bootstrap && index !== oidc))))) throw new Error('crates credential outside publish step');
-				const consumer = jobs['public-consumer']!.steps?.flatMap(step => step.run ? [step.run] : []).join('\n') ?? '';
-				for (const required of ['cargo generate-lockfile', 'cargo run --locked --offline', '--network none', 'qpdf --check', 'pdftotext', 'Cargo.lock']) if (!consumer.includes(required)) throw new Error('missing public crate consumer evidence');
+				const consumerSteps = jobs['public-consumer']!.steps ?? [];
+				const consumer = consumerSteps.find(step => step.run?.includes('crates-consumer-proof.script.ts'));
+				const consumerCheckout = consumerSteps.find(step => step.uses?.startsWith('actions/checkout@'));
+				if (!consumer || consumer.if || consumer['continue-on-error'] || String(consumerCheckout?.with?.['fetch-depth']) !== '0'
+					|| consumerCheckout?.with?.['persist-credentials'] !== false || consumer.env?.CRATES_TAG !== '${{ inputs.tag }}'
+					|| consumer.env?.CRATES_PROMOTION !== '${{ inputs.promotion }}' || consumer.run?.includes('--publish')
+					|| !['sha256sum --strict --check SHA256SUMS', 'crates-consumer-proof.script.ts --live', '--candidate=$directory', '--tag=$CRATES_TAG', '--promotion=$CRATES_PROMOTION'].every(required => consumer.run?.includes(required))) throw new Error('missing exact shared public crate consumer evidence');
 				continue;
 			}
 			if (name === 'publish-nuget.yml' && workflow.jobs?.publish) {
@@ -196,8 +201,8 @@ export function auditRegistryRehearsalWorkflows(sources: Record<string, string>)
 					|| (job.steps ?? []).some((step, index) => step.env?.NUGET_API_KEY !== undefined && (job !== publish || index !== apply)))) throw new Error('NuGet credential outside exact publisher step');
 				const qualification = jobs.qualify!.steps?.flatMap(step => step.run ? [step.run] : []).join('\n') ?? '';
 				const consumer = jobs['public-consumer']!.steps?.flatMap(step => step.run ? [step.run] : []).join('\n') ?? '';
-				for (const required of ['sha256sum --strict --check SHA256SUMS', 'checkout --detach', 'dotnet-default-proof.script.ts --live', '--candidate=$directory/YamPdf.$version.nupkg', 'nuget-publication.script.ts', 'registryAuthorized']) if (!qualification.includes(required)) throw new Error('missing exact NuGet private qualification');
-				for (const required of ['checkout --detach', 'dotnet-default-proof.script.ts --live', '--public-proof', '--publication-proof', 'nuget-publication.script.ts']) if (!consumer.includes(required)) throw new Error('missing ordinary public NuGet evidence');
+				for (const required of ['sha256sum --strict --check SHA256SUMS', 'nuget-consumer-proof.script.ts --live --origin=private', '--candidate=$directory', '--tag=$NUGET_TAG', '--promotion=$NUGET_PR', 'nuget-publication.script.ts', 'registryAuthorized']) if (!qualification.includes(required)) throw new Error('missing exact NuGet private qualification');
+				for (const required of ['nuget-consumer-proof.script.ts --live --origin=public', '--candidate=$directory', '--tag=$NUGET_TAG', '--promotion=$NUGET_PR', '--public-proof', '--publication-proof', 'nuget-publication.script.ts']) if (!consumer.includes(required)) throw new Error('missing ordinary public NuGet evidence');
 				const privateName = 'nuget-candidate-proof-${{ github.run_id }}-${{ github.run_attempt }}';
 				const publicationName = 'nuget-publication-${{ github.run_id }}-${{ github.run_attempt }}';
 				const publicName = 'nuget-public-consumer-${{ github.run_id }}-${{ github.run_attempt }}';
