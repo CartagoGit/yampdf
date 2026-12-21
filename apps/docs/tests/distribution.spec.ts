@@ -83,7 +83,10 @@ test('registry identities use package manifests and require publication evidence
 		if (evidence.verifiedPublishedVersion === null) {
 			expect(evidence.identity.published).toBe(false);
 			expect(evidence.identity.currentVersion).toBeNull();
-			expect(evidence.installation.kind).toBe('source');
+			const hasExactReleasedSource = evidence.carriedVersion === evidence.identity.releasedVersion
+				&& Boolean(ledger.components[id]?.releasedCommit);
+			expect(evidence.installation.kind).toBe(hasExactReleasedSource ? 'source' : 'local');
+			expect(evidence.installation.version).toBe(evidence.carriedVersion);
 		} else {
 			expect(evidence.identity.published).toBe(true);
 			expect(evidence.identity.currentVersion).toBe(evidence.verifiedPublishedVersion);
