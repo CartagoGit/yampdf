@@ -46,6 +46,7 @@ The published v0.2.8 module is the older explicit-worker SDK. The managed SDK so
 - acceptance:
   - "Run `bun tools/scripts/package/go-public-consumer-proof.script.ts VERSION COMMIT --promotion=PR --output=ABSOLUTE_CHECKPOINT --live` to verify ordinary public go get/real PDF oracles and network-none warmed run; record exact evidence and remove scratch."
   - "Run `bun test tools/scripts/release/engine/tests/record-go.spec.ts` to ensure failure leaves publication status unverified."
+- criterion-evidence: 2 pass tools/scripts/release/engine/tests/record-go.spec.ts @a9d01ee
 
 ## acceptance
 
