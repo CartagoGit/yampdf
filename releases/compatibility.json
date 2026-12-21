@@ -61,7 +61,7 @@
     "downloads": {
       "component": "downloads",
       "title": "YamPdf package downloads",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "registry": null,
       "path": "apps/downloads",
       "coreVersion": "0.15.0",

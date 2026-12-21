@@ -11,6 +11,7 @@ only, then `develop` rehydrated.
 Lifecycle stage: pre-alpha.
 
 - YamPdf Java SDK 0.3.3. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+- YamPdf package downloads 0.1.11. See [component changelog](apps/downloads/CHANGELOG.md).
 
 ### Added
 
@@ -20,6 +21,7 @@ Lifecycle stage: pre-alpha.
 
 - Complete strict Javadoc and package discovery metadata
 - Describe only supported SDK operations
+- Project verified Go publication and exact module install
 
 ## [0.41.0] - 2026-12-20
 
