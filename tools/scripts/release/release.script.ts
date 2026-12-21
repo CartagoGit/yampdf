@@ -612,6 +612,24 @@ interface RegistryDispatch {
 	mode: (priorVerified: boolean) => string;
 }
 
+/** A previous NuGet submission may have succeeded before public indexing. Never rebuild it implicitly. */
+function nugetSubmissionMayHaveStarted(runner: CommandRunner, runId: number): boolean {
+	if (!Number.isSafeInteger(runId) || runId <= 0) throw new Error('NuGet original workflow run identity unavailable');
+	const base = `repos/CartagoGit/yampdf/actions/runs/${runId}`;
+	const artifacts = parseJson<{ total_count: number; artifacts: { name: string; workflow_run?: { id: number } }[] }>(
+		invoke(runner, 'gh', ['api', '--method', 'GET', `${base}/artifacts?per_page=100`]), 'NuGet original submission artifacts');
+	if (!Array.isArray(artifacts.artifacts) || !Number.isSafeInteger(artifacts.total_count) || artifacts.total_count !== artifacts.artifacts.length || artifacts.total_count > 100)
+		throw new Error('NuGet original submission artifact inventory unavailable');
+	const receiptPattern = new RegExp(`^nuget-submission-${runId}-[1-9]\\d*$`, 'u');
+	if (artifacts.artifacts.some(item => receiptPattern.test(item.name) && item.workflow_run?.id === runId)) return true;
+	const jobs = parseJson<{ total_count: number; jobs: { name: string; steps?: { name: string; conclusion?: string; started_at?: string }[] }[] }>(
+		invoke(runner, 'gh', ['api', '--method', 'GET', `${base}/jobs?filter=all&per_page=100`]), 'NuGet original workflow jobs');
+	if (!Array.isArray(jobs.jobs) || !Number.isSafeInteger(jobs.total_count) || jobs.total_count !== jobs.jobs.length || jobs.total_count > 100)
+		throw new Error('NuGet original workflow job inventory unavailable');
+	return jobs.jobs.some(job => job.name === 'publish' && job.steps?.some(step => step.name === 'Publish exact admitted package or verify matching existing signed bytes'
+		&& !!step.started_at && step.conclusion !== 'skipped'));
+}
+
 /** Dispatch an unrecorded independent release from the current certified workflow main. */
 function dispatchRegistryRelease(runner: CommandRunner, mainSha: string, registry: RegistryDispatch): boolean {
 	const { component, workflow, environment, label, receiptKind } = registry;
@@ -636,11 +654,21 @@ function dispatchRegistryRelease(runner: CommandRunner, mainSha: string, registr
 	const matches = allPromotions(runner).filter(pr => pr.mergeCommit?.oid === commit);
 	if (matches.length !== 1) throw new Error(`${label} component requires one original merged promotion`);
 	const mode = registry.mode(verified);
-	const runs = parseJson<{ displayTitle: string; status: string; conclusion: string | null }[]>(invoke(runner, 'gh', ['run', 'list', '--workflow', workflow, '--branch', 'main', '--event', 'workflow_dispatch', '--limit', '100', '--json', 'displayTitle,status,conclusion']), 'Registry workflow history');
+	const runs = parseJson<{ databaseId: number; displayTitle: string; status: string; conclusion: string | null }[]>(invoke(runner, 'gh', ['run', 'list', '--workflow', workflow, '--branch', 'main', '--event', 'workflow_dispatch', '--limit', '100', '--json', 'databaseId,displayTitle,status,conclusion']), 'Registry workflow history').filter(run => run.displayTitle === `${label} ${tag} (${mode})`);
 	// A terminal failure may have uploaded bytes before the observer failed. The guarded workflow re-observes
 	// exact public hashes before requesting credentials, so a retry never overwrites a matching release.
-	if (runs.some(run => run.displayTitle === `${label} ${tag} (${mode})`
-		&& (run.status !== 'completed' || !['failure', 'cancelled'].includes(run.conclusion ?? '')))) return false;
+	if (runs.some(run => run.status !== 'completed' || !['failure', 'cancelled'].includes(run.conclusion ?? ''))) return false;
+	if (component === 'dotnet') {
+		try {
+			if (runs.some(run => nugetSubmissionMayHaveStarted(runner, run.databaseId))) {
+				console.log(`NuGet ${tag} has an original submission attempt; recover its exact public evidence before another dispatch.`);
+				return false;
+			}
+		} catch {
+			console.error(`NuGet ${tag} original submission state unavailable; defer dispatch until it can be verified.`);
+			return false;
+		}
+	}
 	invoke(runner, 'gh', ['workflow', 'run', workflow, '--ref', 'main', '-f', `tag=${tag}`, '-f', `promotion=${matches[0]!.number}`, '-f', `mode=${mode}`]);
 	return true;
 }

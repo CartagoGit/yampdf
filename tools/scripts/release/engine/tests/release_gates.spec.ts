@@ -860,7 +860,7 @@ test('Crates bootstrap and OIDC dispatch is independently versioned and refuses 
 
 test('NuGet dispatch carries independently versioned managed .NET source and refuses legacy or duplicate publication', () => {
 	const main = 'a'.repeat(40), source = 'b'.repeat(40), tag = 'dotnet/v0.2.9';
-	for (const mode of ['ready', 'recorded', 'duplicate', 'active', 'failure', 'cancelled', 'disabled', 'legacy', 'wrong-main'] as const) {
+	for (const mode of ['ready', 'recorded', 'duplicate', 'active', 'failure', 'cancelled', 'submission', 'journal', 'unknown', 'disabled', 'legacy', 'wrong-main'] as const) {
 		const calls: string[][] = [];
 		const runner: CommandRunner = (command, args) => {
 			calls.push([command, ...args]);
@@ -873,7 +873,10 @@ test('NuGet dispatch carries independently versioned managed .NET source and ref
 			if (args[0] === 'ls-remote') return ok(`${'c'.repeat(40)}\trefs/tags/${tag}\n${source}\trefs/tags/${tag}^{}`);
 			if (args[0] === 'merge-base') return ok('');
 			if (args[0] === 'pr') return ok(JSON.stringify([{number:79,mergeCommit:{oid:source}}]));
-			if (args[0] === 'run') return ok(JSON.stringify(['duplicate','active','failure','cancelled'].includes(mode)?[{displayTitle:`NuGet ${tag} (publish)`,status:mode==='active'?'in_progress':'completed',conclusion:mode==='duplicate'?'success':mode==='active'?null:mode}]:[]));
+			if (args[0] === 'run') return ok(JSON.stringify(['duplicate','active','failure','cancelled','submission','journal','unknown'].includes(mode)?[{databaseId:42,displayTitle:`NuGet ${tag} (publish)`,status:mode==='active'?'in_progress':'completed',conclusion:mode==='duplicate'?'success':mode==='active'?null:mode==='submission'||mode==='journal'||mode==='unknown'?'failure':mode}]:[]));
+			if (args[0] === 'api' && args.at(-1)?.includes('/artifacts?') && mode==='unknown') return {status:1,stdout:'',stderr:'unavailable'};
+			if (args[0] === 'api' && args.at(-1)?.includes('/artifacts?')) return ok(JSON.stringify(mode==='journal'?{total_count:1,artifacts:[{name:'nuget-submission-42-1',workflow_run:{id:42}}]}:{total_count:0,artifacts:[]}));
+			if (args[0] === 'api' && args.at(-1)?.includes('/jobs?')) return ok(JSON.stringify(mode==='submission'?{total_count:1,jobs:[{name:'publish',steps:[{name:'Publish exact admitted package or verify matching existing signed bytes',started_at:'2026-12-21T00:00:00Z',conclusion:'failure'}]}]}:{total_count:0,jobs:[]}));
 			if (args[0] === 'workflow') return ok('');
 			throw new Error('Unexpected mocked command');
 		};
