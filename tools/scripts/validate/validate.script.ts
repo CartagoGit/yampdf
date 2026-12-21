@@ -13,9 +13,11 @@
 // When product code lands, this gate grows real typecheck/test steps; until
 // then it must never claim to test code that does not exist.
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { loadRegistry, projectRootComposerManifest, type Registry } from '../release/engine/registry.helper.ts';
 import { checkCompatibility } from '../release/engine/compatibility.service.ts';
+import { phpAliasPackageFingerprint } from '../release/engine/composer-alias-qualification.service.ts';
 import { managedWorkerAdoptionFromWorkingTree } from '../release/engine/php-worker-adoption.service.ts';
 import { checkChangelogs } from '../release/engine/changelog_files.service.ts';
 import { formatManifestVersion, parsePep440Version, parseVersion, tryParseVersion } from '../release/engine/version.helper.ts';
@@ -761,6 +763,7 @@ function checkReleaseEngine(): void {
 		if (adapter !== projectRootComposerManifest(manifest, php.path, ledgerVersions.php!)) fail('releases', 'root Composer metadata must be generated from the PHP component');
 	}
 	if (!failures.some((f) => f.startsWith('releases: '))) ok('release engine registry, policy and ledger agree (versions are engine-decided)');
+	checkPhpRuntimeSupport(ledgerPath);
 
 	// The compatibility manifest and the per-component changelogs are
 	// GENERATED: they must describe the repository as it is, never as it
@@ -772,6 +775,64 @@ function checkReleaseEngine(): void {
 	const changelogProblems = checkChangelogs(componentRegistry, ledgerVersions, root);
 	for (const c of changelogProblems) fail('releases', `${c.component}: ${c.problem}`);
 	if (!changelogProblems.length) ok('every released component has its own changelog');
+}
+
+function checkPhpRuntimeSupport(ledgerPath: string): void {
+	const manifest = JSON.parse(readFileSync(join(root, bindingRel.php, 'composer.json'), 'utf8'));
+	const support = JSON.parse(readFileSync(join(root, 'docs/planning/support-matrix.json'), 'utf8')).runtimeVersions?.php;
+	const floor = /^>=(\d+\.\d+)$/u.exec(manifest.require?.php ?? '')?.[1];
+	if (!floor || support?.minimum !== floor) {
+		fail('support matrix', 'PHP runtime minimum must match the canonical Composer requirement');
+		return;
+	}
+	const evidence = support.matrixEvidence;
+	const ledger = JSON.parse(readFileSync(ledgerPath, 'utf8'));
+	const receipt = ledger.publicationHistory?.php?.[evidence?.publicReceiptVersion];
+	const qualification = ledger.composerAliasQualifications?.php?.versions?.[evidence?.publicReceiptVersion];
+	const lanes = Object.keys(evidence?.lanes ?? {});
+	const sha256 = /^[a-f0-9]{64}$/u;
+	const commit = /^[a-f0-9]{40}$/u;
+	if (receipt?.kind !== 'verified-composer-p2-publication' || receipt.version !== evidence.phpVersion
+		|| receipt.publicDefaultConsumer?.version !== receipt.version || receipt.publicDefaultConsumer?.commit !== receipt.commit
+		|| !sha256.test(receipt.publicDefaultConsumer?.sha256 ?? '') || !commit.test(receipt.commit)
+		|| !sha256.test(evidence.packageFingerprint ?? '') || qualification?.packageFingerprint !== evidence.packageFingerprint
+		|| qualification.version !== receipt.version || !commit.test(qualification.sourceCommit)
+		|| !Number.isSafeInteger(evidence.run) || evidence.run <= 0 || !commit.test(evidence.sourceCommit)
+		|| !Array.isArray(support.tested) || !lanes.some(lane => lane.startsWith(`${floor}.`))
+		|| lanes.length !== support.tested.length || lanes.some(lane => !support.tested.includes(lane))
+		|| Object.entries(evidence.lanes).some(([label, value]) => {
+			const lane = value as { job: number; artifact: string; receiptSha256: string; receipt?: { schemaVersion: number; kind: string; runtime: string; platform: string; composerSourceRevision: string; warmOffline: boolean; warmIsolation: string; workerTransport: string; engine: string } };
+			const artifactIdentity = typeof lane.artifact === 'string' ? /^php-runtime-(.+)-(\d+\.\d+)-(\d+)$/u.exec(lane.artifact) : null;
+			return !artifactIdentity || artifactIdentity[3] !== String(evidence.run) || !Number.isSafeInteger(lane.job) || lane.job <= 0
+				|| lane.receipt?.schemaVersion !== 1 || lane.receipt.kind !== 'php-runtime-matrix' || lane.receipt.composerSourceRevision !== evidence.sourceCommit
+				|| !lane.receipt.runtime?.startsWith(`${artifactIdentity[2]}.`) || label !== `${lane.receipt.runtime} (${artifactIdentity[1]}, ${lane.receipt.platform})`
+				|| lane.receipt.workerTransport !== 'managed-manifest-default' || lane.receipt.engine !== 'managed-manifest-default' || lane.receipt.warmOffline !== true
+				|| lane.receipt.warmIsolation !== 'offline-policy-and-managed-cache-reuse; host network isolation not independently asserted'
+				|| createHash('sha256').update(JSON.stringify(lane.receipt, null, 2)).digest('hex') !== lane.receiptSha256;
+		})) {
+		fail('support matrix', 'PHP runtime evidence must link tested lanes, exact source and historical public consumer receipt');
+		return;
+	}
+	// Full local histories independently recompute the same package fingerprint.
+	// The release workflow can use a shallow checkout; its immutable qualification
+	// ledger still binds the recorded fingerprint without a network fetch.
+	const git = (args: string[]) => spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+	const shallow = git(['rev-parse', '--is-shallow-repository']).stdout?.trim() === 'true';
+	const missing: string[] = [];
+	for (const revision of [evidence.sourceCommit, receipt.commit, qualification.sourceCommit]) {
+		if (git(['cat-file', '-e', `${revision}^{commit}`]).status !== 0) {
+			if (shallow) { missing.push(revision); continue; }
+			fail('support matrix', `PHP runtime evidence commit ${revision} is absent from the local history`);
+			return;
+		}
+		try {
+			if (phpAliasPackageFingerprint(revision, root) !== evidence.packageFingerprint) throw new Error('PHP package fingerprint differs');
+		} catch (error) {
+			fail('support matrix', `PHP package evidence mismatch at ${revision}: ${(error as Error).message}`);
+			return;
+		}
+	}
+	ok(`PHP runtime support matches the Composer floor, exact receipts and package fingerprint${missing.length ? ` (${missing.length} historical commits use the ledger in this shallow checkout)` : ' (local history verified)'}`);
 }
 
 function checkWorkerEnvironment(): void {
