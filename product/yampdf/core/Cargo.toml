@@ -20,7 +20,7 @@ jpeg-decoder = { version = "0.3", default-features = false }
 lopdf = "0.48"
 sha2 = "0.11"
 # Exact pin: bounded ZIP central-directory iteration uses zip::unstable::read::ZipIterable.
-zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }
+zip = { version = "=9.10.0", default-features = false, features = ["deflate"] }
 flate2 = "1.1.11"
 ureq = { version = "2", default-features = false, features = ["tls"] }
 webpki-roots = "1.0"
