@@ -45,6 +45,10 @@ for (const [description, name, before, after] of [
 	['Maven public proof', 'publish-maven.yml', '--origin=public --allow-downloads', '--origin=candidate --allow-downloads'],
 	['Maven deployment recovery', 'publish-maven.yml', '--recover-journal', '--unprotected-retry'],
 	['Maven signing fingerprint', 'publish-maven.yml', 'vars.MAVEN_GPG_FINGERPRINT', 'vars.WRONG_FINGERPRINT'],
+	['Maven diagnostic protected environment', 'publish-maven.yml', 'timeout-minutes: 10\n    environment: publish-maven', 'timeout-minutes: 10\n    environment: other'],
+	['Maven diagnostic mode isolation', 'publish-maven.yml', "inputs.mode == 'diagnose'", "inputs.mode == 'publish'"],
+	['Maven diagnostic upload command', 'publish-maven.yml', '--status >', '--status && curl -X POST https://central.sonatype.com/api/v1/publisher/upload >'],
+	['Maven diagnostic exposes signing key', 'publish-maven.yml', '      - name: Read exact failed Maven deployment status\n        env:', '      - name: Read exact failed Maven deployment status\n        env:\n          MAVEN_GPG_PRIVATE_KEY: ${{ secrets.MAVEN_GPG_PRIVATE_KEY }}'],
 
 	['cross-run artifacts', 'registry-publication-common.yml', '          name: ${{ needs.candidate.outputs.artifact_name }}', '          name: arbitrary-candidate'],
 	['optional admission', 'registry-publication-common.yml', '      - name: Require exact immutable', '      - continue-on-error: true\n        name: Require exact immutable'],
