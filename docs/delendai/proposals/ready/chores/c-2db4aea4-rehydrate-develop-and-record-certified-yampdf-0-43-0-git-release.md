@@ -32,17 +32,19 @@ Promotion #86 merged certified d5cbab0d into main at 7249c22bc. The Git release 
 ### S1 — Reconcile exact certified main and record tagged release
 - **Status**: pending
 - **DependsOn**: [c-ddfebfde, c-826ce8cd, c-11d06467, c-33eecd05, c-ecf14563]
-- **Files**: `releases/state.json`
+- **Files**: `releases/state.json`, `docs/distribution.md`, `tools/scripts/release/engine/publish.script.ts`, `tools/scripts/release/engine/reconcile-packagist.script.ts`, `tools/scripts/release/engine/record.script.ts`, `tools/scripts/release/engine/release-notes.service.ts`, `tools/scripts/release/engine/release-publication.service.ts`, `new:tools/scripts/release/engine/release-registry-scope.service.ts`, `tools/scripts/release/engine/tag.script.ts`, `tools/scripts/release/engine/tests/reconcile-packagist.spec.ts`, `tools/scripts/release/engine/tests/release-notes.spec.ts`, `tools/scripts/release/engine/tests/release-publication.spec.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/release/release.script.ts`
 - **Gate**: type
-- **Decisions**: Join the exact certified main in the isolated unit only. Use the existing Release Engine recorder and preserve registry evidence. Confirm idempotence before certified delivery.
+- **Decisions**: Include only the reviewed npm-only release engine changes from the distribution unit, preserve the origin tag object's publication scope and require matching existing registry aliases. Reuse the normal Release Engine recorder to record exact main; retain all registry history and confirm idempotence. Leave the distribution unit and registry-facing aliases pending.
 - acceptance:
-  - "Run `bun tools/scripts/release/engine/record.script.ts --revision=7249c22bc038ce36944724402e58e4f895307068 --tag=v0.43.0` twice. Verify the annotated tags, exact main ancestry, component versions and byte idempotence."
-  - "Run `git diff -- releases/state.json` to verify preserved registry receipts and qualifications, then `bun run validate`."
+  - "Run `bun tools/scripts/release/engine/record.script.ts --revision=7249c22bc038ce36944724402e58e4f895307068 --tag=v0.43.0` twice. Verify exact main ancestry, component versions, preserved registry evidence, and byte idempotence."
+  - "Run `bun test tools/scripts/release/engine/tests` for exact origin tag authentication, missing deferred aliases, normal release publication, and receipt preservation."
+  - "Run `bun run validate` and `bun run typecheck`."
 
 ## acceptance
 
-- Run `bun tools/scripts/release/engine/record.script.ts --revision=7249c22bc038ce36944724402e58e4f895307068 --tag=v0.43.0` twice. Verify the annotated tags, exact main ancestry, component versions and byte idempotence.
-- Run `git diff -- releases/state.json` to verify preserved registry receipts and qualifications, then `bun run validate`.
+- Run `bun tools/scripts/release/engine/record.script.ts --revision=7249c22bc038ce36944724402e58e4f895307068 --tag=v0.43.0` twice. Verify exact main ancestry, component versions, preserved registry evidence, and byte idempotence.
+- Run `bun test tools/scripts/release/engine/tests` for exact origin tag authentication, missing deferred aliases, normal release publication, and receipt preservation.
+- Run `bun run validate` and `bun run typecheck`.
 
 ## Ledger
 
