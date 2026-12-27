@@ -2,7 +2,7 @@
 id: c-54982913
 title: "Prepare the YamPdf 0.46.0 pre-alpha candidate with tagged PDFs and the resume gallery"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-27
