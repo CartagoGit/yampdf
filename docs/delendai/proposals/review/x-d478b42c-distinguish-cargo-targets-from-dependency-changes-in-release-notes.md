@@ -2,7 +2,7 @@
 id: x-d478b42c
 title: "Distinguish Cargo targets from dependency changes in release notes"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-27
@@ -30,13 +30,18 @@ The candidate core changelog reports changed dependencies when the only manifest
 - global_gate: none
 
 ### S1 — Project real Cargo dependency data and refresh the untagged notes
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/release/engine/fingerprint.service.ts`, `tools/scripts/release/engine/tests/fingerprint.spec.ts`, `product/yampdf/core/CHANGELOG.md`
 - **Gate**: none
 - **Decisions**: For Cargo manifests, retain dependency tables, target-specific requirements, feature wiring and dependency overrides in the dependency fingerprint. Keep package-target declarations in normal package inputs. Keep the existing lockfile projection and fall back to the original manifest hash for malformed TOML. Regenerate the untagged changelog with the engine.
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/fingerprint.spec.ts tools/scripts/release/engine/tests/project-changelog.spec.ts tools/scripts/release/engine/tests/baseline.spec.ts` for bin-only, actual dependency and lockfile changes."
   - "Run `bun tools/scripts/release/engine/prepare.script.ts --json` twice, check core 0.17.0 notes omit the false dependency line, and verify versions and receipts are unchanged."
+- shipped-in: `ea7fadce897f`
+- ledger: {"activeMs":100766,"agent":"gpt-6.2-sol","at":"2026-12-27T19:39:12.766Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-d478b42c-S1/rust-dependency-notes","wallMs":100766}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/fingerprint.spec.ts,tools/scripts/release/engine/tests/project-changelog.spec.ts,tools/scripts/release/engine/tests/baseline.spec.ts @7e7a35e
 
 ## acceptance
 

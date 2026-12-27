@@ -38,6 +38,63 @@ const LOCKFILES = ['Cargo.lock', 'package-lock.json', 'bun.lock', 'bun.lockb', '
 /** Build configuration: it is read by the build, so it is a build input. */
 const BUILD_CONFIG = /(Cargo\.toml|tsconfig[^/]*\.json|composer\.json|pyproject\.toml|setup\.py|setup\.cfg|Makefile|\.cargo\/config[^/]*)$/i;
 
+const CARGO_DEPENDENCY_TABLES = new Set([
+	'dependencies', 'build-dependencies', 'dev-dependencies', 'build_dependencies', 'dev_dependencies',
+]);
+
+function cargoDependencyTables(manifest: Record<string, unknown>) {
+	return Object.fromEntries(Object.entries(manifest).filter(([key]) => CARGO_DEPENDENCY_TABLES.has(key)));
+}
+
+/** Cargo target and package metadata are build inputs, independent of dependency requirements. */
+function rustDependencyManifest(manifest: string, def: ComponentDef): string {
+	try {
+		const cargo = Bun.TOML.parse(manifest) as {
+			target?: Record<string, Record<string, unknown>>;
+			workspace?: {
+				dependencies?: unknown;
+				resolver?: unknown;
+				members?: unknown;
+				exclude?: unknown;
+				'default-members'?: unknown;
+				package?: { edition?: unknown; 'rust-version'?: unknown };
+			};
+			package?: { resolver?: unknown; edition?: unknown; 'rust-version'?: unknown; workspace?: unknown; links?: unknown };
+			features?: unknown;
+			patch?: unknown;
+			replace?: unknown;
+		};
+		const target = Object.entries(cargo.target ?? {})
+			.map(([name, tables]) => [name, cargoDependencyTables(tables)] as const)
+			.filter(([, tables]) => Object.keys(tables).length > 0);
+		return hashJson({
+			...cargoDependencyTables(cargo),
+			target: Object.fromEntries(target),
+			features: cargo.features,
+			patch: cargo.patch,
+			replace: cargo.replace,
+			package: {
+				resolver: cargo.package?.resolver,
+				edition: cargo.package?.edition,
+				rustVersion: cargo.package?.['rust-version'],
+				workspace: cargo.package?.workspace,
+				links: cargo.package?.links,
+			},
+			workspace: {
+				dependencies: cargo.workspace?.dependencies,
+				resolver: cargo.workspace?.resolver,
+				members: cargo.workspace?.members,
+				exclude: cargo.workspace?.exclude,
+				defaultMembers: cargo.workspace?.['default-members'],
+				edition: cargo.workspace?.package?.edition,
+				rustVersion: cargo.workspace?.package?.['rust-version'],
+			},
+		});
+	} catch {
+		return stripVersion(manifest, def);
+	}
+}
+
 /** Ignore a Rust component's own version while keeping every locked dependency. */
 function rustDependencyLock(lock: string, manifest: string): string {
 	try {
@@ -200,7 +257,8 @@ export function dependenciesHash(revision: string, def: ComponentDef, root?: Roo
 	if (workspaceInput) files.push(workspaceInput);
 	const manifest = def.manifest ? readFile(revision, def.manifest, root) : null;
 	if (def.manifest && manifest !== null) {
-		files.push({ path: canonicalRepositoryPath(def.manifest), content: stripVersion(manifest, def) });
+		const content = def.kind === 'rust' ? rustDependencyManifest(manifest, def) : stripVersion(manifest, def);
+		files.push({ path: canonicalRepositoryPath(def.manifest), content });
 	}
 	for (const lock of ownLockfiles(revision, def, root)) {
 		const raw = readFile(revision, lock, root);

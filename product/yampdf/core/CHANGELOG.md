@@ -6,9 +6,6 @@ nothing here is typed by hand.
 
 ## 0.17.0 - 2026-12-27
 
-### Compatibility
-- Changed production dependency requirements or locked versions.
-
 ### Added
 
 - Install the native PDF CLI through Cargo
