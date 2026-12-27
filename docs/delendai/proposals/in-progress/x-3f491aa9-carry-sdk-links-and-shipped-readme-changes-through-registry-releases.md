@@ -46,9 +46,9 @@ Live registry reads show missing project links on PyPI and crates.io, no SDK pag
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/fingerprint.spec.ts` and prove a shipped README changes package identity but not implementation or build hashes, and unrelated Markdown cannot propagate a bump."
   - "Run `bun tools/scripts/release/engine/plan.script.ts --json` against current history and verify exact independent package versions remain mechanically computed."
-- criterion-evidence: 1 pass tools/scripts/release/engine/tests/fingerprint.spec.ts @1eeb01e
 - shipped-in: `40b56040a1ee`
 - ledger: {"activeMs":140026,"agent":"gpt-6.2-sol","at":"2026-12-27T13:59:36.026Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-3f491aa9-S2/shipped-readme-release-fingerprint","wallMs":140026}
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/fingerprint.spec.ts @54041d7
 
 ## acceptance
 
