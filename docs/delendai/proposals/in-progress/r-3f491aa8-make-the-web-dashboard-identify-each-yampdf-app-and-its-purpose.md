@@ -36,6 +36,7 @@ The hosted playground is a static SDK example gallery, while the actual PDF stud
 - acceptance:
   - "Run `bun test apps/docs/tests/playground.spec.ts` with the approved headless engine and verify the en/es routes distinguish recorded examples from local Preview and preserve locale/theme in app navigation."
   - "Run `bun run docs:build` and inspect the desktop and mobile dashboard links, focus order and active app label with the existing shared theme tokens."
+- criterion-evidence: 1 pass apps/docs/tests/playground.spec.ts @bbf2176
 
 ## acceptance
 
