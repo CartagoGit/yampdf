@@ -145,6 +145,29 @@ test('live matrix rejects source substitutes, altered archives and a connected w
 });
 
 
+test('a CLI-enabled Cargo lane needs both recorded and fresh standalone proof', () => {
+	const f = fixture();
+	const lane = planPublicDistribution('v0.12.0', f.root).lanes.find(item => item.id === 'core')!;
+	expect(lane.requiresNativeCli).toBe(false);
+	const digest = 'a'.repeat(64);
+	const proof = { kind: 'crates-public-default-consumer', registry: 'crates.io', package: 'yampdf',
+		version: lane.version, commit: lane.componentCommit, archiveSha256: digest, defaultRender: true,
+		inspectPages: 1, mergedPages: 2, save: true, geometry: 'A5', oracle: 'qpdf+pdftotext', cleanup: true, scratchRemoved: true,
+		cold: { network: 'bridge', sha256: digest, mergedSha256: digest },
+		warm: { network: 'none', sha256: digest, mergedSha256: digest }, warmNetwork: 'none',
+		cargoLockSha256: digest, engineRecordSha256: digest, engineBinarySha256: digest,
+		coldPdfSha256: digest, warmPdfSha256: digest, mergedPdfSha256: digest };
+	const nativeCli = { binarySha256: digest, pdfSha256: digest, version: lane.version, network: 'none',
+		inspectPages: 1, geometry: 'A5', oracle: 'qpdf+pdftotext', installMilliseconds: 10, renderMilliseconds: 1 };
+	const receipt = { archiveSha256: digest, publicConsumer: proof };
+	const withCli = { ...proof, nativeCli };
+	const enabled = { ...lane, requiresNativeCli: true };
+	expect(matchesPublicConsumer(lane, receipt, proof)).toBe(true);
+	expect(matchesPublicConsumer(enabled, receipt, withCli)).toBe(false);
+	expect(matchesPublicConsumer(enabled, { ...receipt, publicConsumer: withCli }, proof)).toBe(false);
+	expect(matchesPublicConsumer(enabled, { ...receipt, publicConsumer: withCli }, withCli)).toBe(true);
+});
+
 test('provider checks reject private .NET and Python archive substitutes', () => {
  const f = fixture();
  const lane = planPublicDistribution('v0.12.0', f.root).lanes.find(item => item.id === 'ts')!;
