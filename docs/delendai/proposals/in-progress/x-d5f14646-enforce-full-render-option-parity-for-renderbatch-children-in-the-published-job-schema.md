@@ -2,7 +2,7 @@
 id: x-d5f14646
 title: "Enforce full render option parity for renderBatch children in the published job schema"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: contract
 date: 2026-12-20
