@@ -37,6 +37,8 @@ The shared C ABI, CMake files and disconnected C99/C++11 consumers already passe
 - **Decisions**: Reuse the existing Rust build and CMake staging. Package one native-only archive per qualified core version and platform using an explicit inventory of library, headers, CMake config, engine helper, compatibility metadata and exact notices, checksums and SBOM. Leave browser, Sass and unrelated language bindings to their existing managed delivery paths. Keep the existing aggregate archive for its existing consumers.
 - acceptance:
   - "Run `bun run package -- --native-sdk` and inspect the archive allowlist, measured bytes and component/source digest. Run `bun tools/scripts/package/native-sdk-consumer.script.ts --package=DIR --engine=FILE --output=JSON` for the C99 and C++11 render/inspection from the extracted archive."
+- shipped-in: `970e75fe2d90`
+- ledger: {"activeMs":277673,"agent":"gpt-6.2-sol","at":"2026-12-27T19:50:20.673Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e8e1615f-S1/native-sdk-archive","wallMs":277673}
 
 ### S2 — Attach only the exact certified archive and provenance
 - **Status**: pending
