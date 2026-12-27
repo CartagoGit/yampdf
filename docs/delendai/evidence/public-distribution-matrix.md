@@ -30,3 +30,20 @@ The release PR merged the certified candidate `ed63d6eed73842186a319b9c414856785
 The private Linux archive (SHA-256 `03771b8cc594440def77397588ff40592d1a773d429c75422c81b6bb3e629270`) passed disconnected C99 and C++11 render and inspection checks with A5 output validated by qpdf and Poppler. Its offline MCP examples and the runner's render using the archive worker also passed. Public C and C++ installation remains pending.
 
 The npm workflow was in progress when the Git release was recorded. The previous npm publication receipt remains available until an exact public consumer verifies `0.17.1`. The project release deferred the numeric Composer tag alias and the Go module tag alias. [npm publication run](https://github.com/CartagoGit/yampdf/actions/runs/52155225864)
+
+## C and C++ public archive qualification
+
+The live matrix resolves the core component carried by the recorded project
+release and checks its annotated GitHub Release. It downloads the slim Linux
+x64 glibc archive, checksum and signed evidence without credentials. It verifies
+all three attestation subjects against the exact core source and publication
+workflow before extracting the archive. One verification run exercises independent
+C99 and C++11 CMake consumers, including the disconnected warm browser cache and
+the PDF oracle. Each lane reports its own outcome and uses the same canonical
+archive URL and digest.
+
+The runner requires the project toolbox and an existing verified browser pin.
+Run the live matrix with an absolute output path under
+`.cache/yampdf/checkpoints/`. A missing archive or attestation keeps the native
+lanes pending. Fixture tests exercise the verification path and its failure cases.
+They do not record a public installation.

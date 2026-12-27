@@ -1,9 +1,11 @@
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { afterEach, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { git } from '../release/engine/git.helper.ts';
-import { matchesPublicConsumer, planPublicDistribution, provePublicDistribution } from './public-distribution-matrix.script.ts';
+import { matchesPublicConsumer, planPublicDistribution, provePublicDistribution, provePublicNativeSdk } from './public-distribution-matrix.script.ts';
 
 const roots = new Set<string>();
 afterEach(() => {
@@ -11,7 +13,12 @@ afterEach(() => {
 	roots.clear();
 });
 
-function fixture(annotated = true) {
+import distributionCatalog from '../../../releases/distribution.json';
+import { nativeCoreSbom } from './native-sbom.service.ts';
+import { nativeSdkEvidence } from './native-sdk-release.script.ts';
+import { releaseAssetChecksum } from './release-asset-plan.service.ts';
+
+function fixture(annotated = true, nativeEnabled = false) {
 	const root = mkdtempSync(join(tmpdir(), 'yampdf-distribution-plan-'));
 	roots.add(root);
 	const run = (...args: string[]) => git(args, root).trim();
@@ -34,7 +41,9 @@ function fixture(annotated = true) {
 	const versions = { core: '0.2.0', ts: '0.7.0', java: '0.1.0' };
 	put('package.json', { version: '0.11.0' });
 	put('releases/components.json', { components: definitions });
-	put('releases/distribution.json', { candidateFormats: { core: { format: 'crate' }, ts: { format: 'npm-tarball' }, java: { format: 'maven' } }, publishers: {} });
+	put('releases/distribution.json', { candidateFormats: { core: { format: 'crate' }, ts: { format: 'npm-tarball' }, java: { format: 'maven' } }, publishers: {},
+		...(nativeEnabled ? { releaseAssets: distributionCatalog.releaseAssets } : {}) });
+	if (nativeEnabled) put('.github/workflows/publish-native-sdk.yml', 'name: fixture');
 	put('releases/compatibility.json', { abiVersion: 0, components: Object.fromEntries(Object.entries(versions).map(([id, version]) => [id, { version }])) });
 	put('docs/planning/support-matrix.json', { bindings: [{ id: 'c', registry: 'native-archive' }, { id: 'cpp', registry: 'native-archive' }] });
 	put('core/Cargo.toml', '[package]\nname = "yampdf"\n');
@@ -214,4 +223,176 @@ test('matching Maven archive hashes cannot substitute for successful cold and wa
  expect(matchesPublicConsumer(lane, receipt, {...proof,result:'failed'})).toBe(false);
  expect(matchesPublicConsumer(lane, receipt, {...proof,warm:{}})).toBe(false);
  expect(matchesPublicConsumer(lane, receipt, {...proof,engineSha256:undefined})).toBe(false);
+});
+
+const nativeDigest = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
+
+function nativeFixture(directory: string, source: Parameters<typeof provePublicNativeSdk>[0]) {
+	const stem = `yampdf-native-sdk-linux-x64-glibc-${source.version}`;
+	const archive = `${stem}.tar.gz`;
+	const sdk = join(directory, stem);
+	const members = new Map([
+		['LICENSE', 'BSD-3-Clause'], ['README.md', 'SDK'], ['THIRD-PARTY.md', 'Notices'], ['THIRD-PARTY-NATIVE.md', 'Native notices'],
+		['THIRD-PARTY-NATIVE.json', '{"schemaVersion":1,"notices":[]}'],
+		['yampdf-engine', 'engine helper'], ['libyampdf.so', 'library'], ['include/yampdf.h', 'header'],
+		['lib/cmake/YamPdf/YamPdfConfig.cmake', 'config'], ['lib/cmake/YamPdf/YamPdfConfigVersion.cmake', 'version'],
+		['core/contract/job.schema.json', '{}'], ['core/contract/compatibility.json', '{}'],
+		['core/toolchain/chrome-headless-shell.json', JSON.stringify({
+			version: '1.0.0', targets: { 'linux-x64-glibc': { sha256: 'e'.repeat(64) } },
+		})],
+		['core/toolchain/dart-sass.json', '{}'],
+		['native-sdk.json', JSON.stringify({
+			schemaVersion: 1, kind: 'yampdf-native-sdk', target: 'linux-x64-glibc', version: source.version,
+			source: { commit: source.commit, tree: source.tree }, abiVersion: source.abiVersion,
+		})],
+	]);
+	for (const [family, filenames] of [['jpeg-decoder', ['MIT', 'APACHE']], ['jpeg-encoder', ['MIT', 'APACHE', 'IJG']]] as const) {
+		for (const license of filenames) members.set(`licenses/${family}/LICENSE-${license}`, 'notice');
+	}
+	const manifest = join(directory, 'Cargo.toml');
+	writeFileSync(join(directory, 'Cargo.lock'), '');
+	members.set('native-core.cdx.json', JSON.stringify(nativeCoreSbom(manifest, {
+		packages: [{ id: 'yampdf', name: 'yampdf', version: source.version, license: 'BSD-3-Clause', source: null, manifest_path: manifest }],
+		resolve: { root: 'yampdf', nodes: [{ id: 'yampdf', deps: [] }] },
+	}, { version: source.version, target: 'x86_64-unknown-linux-gnu', librarySha256: nativeDigest(members.get('libyampdf.so')!) })));
+	const hashes = Object.fromEntries([...members].map(([file, value]) => [file, nativeDigest(value)]));
+	members.set('SHA256SUMS', Object.entries(hashes).map(([file, digest]) => `${digest}  ${file}\n`).join(''));
+	for (const [file, contents] of members) {
+		const destination = join(sdk, file);
+		mkdirSync(dirname(destination), { recursive: true });
+		writeFileSync(destination, contents);
+	}
+	const archivePath = join(directory, archive);
+	execFileSync('tar', ['-czf', archivePath, '-C', directory, stem]);
+	const consumer = {
+		schemaVersion: 2, kind: 'native-sdk-private-consumer', target: 'linux-x64-glibc', version: source.version,
+		engineVersion: '1.0.0', engineArchiveSha256: 'e'.repeat(64), engineSha256: 'f'.repeat(64), engineActivationSha256: 'd'.repeat(64),
+		archiveEvidence: { source: { commit: source.commit, tree: source.tree }, abiVersion: source.abiVersion,
+			manifestSha256: hashes['native-sdk.json'], engineHelperSha256: hashes['yampdf-engine'],
+			runtimePins: Object.fromEntries(Object.entries(hashes).filter(([file]) => file.startsWith('core/toolchain/'))) },
+		librarySha256: hashes['libyampdf.so'], headerSha256: hashes['include/yampdf.h'],
+		cmakeConfigSha256: hashes['lib/cmake/YamPdf/YamPdfConfig.cmake'],
+		cmakeVersionConfigSha256: hashes['lib/cmake/YamPdf/YamPdfConfigVersion.cmake'], nativeCoreSbomSha256: hashes['native-core.cdx.json'],
+		nativeCoreDependencyCount: 0, cmakeLink: 'YamPdf::YamPdf', consumerIsolation: 'docker', buildNetwork: 'none', consumerNetwork: 'none',
+		oracle: 'qpdf+pdftotext', incompatibleVersionRejected: true, scratchRemoved: true,
+		consumers: [['C', 'c99'], ['CXX', 'c++11']].map(([language, standard]) => ({
+			language, standard, invalidJobRejected: true, emptyOfflineCacheError: 'ENGINE_UNAVAILABLE',
+			invocations: [['cold', 'explicit'], ['warm', 'verified-user-cache']].map(([phase, engineSource]) => ({
+				phase, engineSource, postContainerEngineExit: { finalPids: [] },
+				documents: [1, 2].map(pages => ({ pages, geometry: 'A5', sha256: 'f'.repeat(64) })),
+			})),
+		})),
+	};
+	const evidence = nativeSdkEvidence(archivePath, consumer, { ...source, promotion: 93, certifiedCandidate: 'd'.repeat(40) });
+	const checksum = releaseAssetChecksum(archive, evidence.archive.sha256);
+	const files = new Map([
+		[archive, readFileSync(archivePath)], [checksum.name, Buffer.from(checksum.text)],
+		[`${archive}.evidence.json`, Buffer.from(JSON.stringify(evidence, null, 2) + '\n')],
+	]);
+	return { files, consumer };
+}
+
+function nativeGitHub(source: Parameters<typeof provePublicNativeSdk>[0], files: Map<string, Buffer>,
+	defect?: 'absent' | 'digest' | 'anchor' | 'signature' | 'redirect') {
+	const coreUrl = `/repos/CartagoGit/yampdf/releases/tags/${encodeURIComponent(source.coreTag)}`;
+	const tagId = 'c'.repeat(40);
+	const metadata = [...files].map(([name, bytes]) => ({
+		name, size: bytes.length, state: 'uploaded', digest: `sha256:${nativeDigest(bytes)}`,
+		browser_download_url: `https://github.com/CartagoGit/yampdf/releases/download/${source.coreTag}/${name}`,
+	}));
+	const requests: string[] = [];
+	const request = ((input: string | URL | Request, options: RequestInit) => {
+		const url = new URL(String(input));
+		requests.push(url.href);
+		expect(options.credentials).toBe('omit');
+		expect(new Headers(options.headers).has('Authorization')).toBe(false);
+		expect(options.method).toBeUndefined();
+		if (url.pathname === coreUrl) return Promise.resolve(Response.json({ id: 8, tag_name: source.coreTag, draft: false }));
+		if (url.pathname === '/repos/CartagoGit/yampdf/git/ref/' + encodeURIComponent(`tags/${source.coreTag}`)) {
+			return Promise.resolve(Response.json({ ref: `refs/tags/${source.coreTag}`, object: { type: 'tag', sha: tagId } }));
+		}
+		if (url.pathname === '/repos/CartagoGit/yampdf/git/tags/' + tagId) {
+			return Promise.resolve(Response.json({
+				tag: source.coreTag, sha: tagId, object: { type: 'commit', sha: defect === 'anchor' ? tagId : source.commit },
+			}));
+		}
+		if (url.pathname === '/repos/CartagoGit/yampdf/releases/8/assets') {
+			return Promise.resolve(Response.json(defect === 'absent' ? metadata.slice(0, 2) : metadata));
+		}
+		if (url.pathname.startsWith('/repos/CartagoGit/yampdf/attestations/')) {
+			return Promise.resolve(Response.json({ attestations: defect === 'signature' ? [] : [{ bundle: { test: 'fixture' } }] }));
+		}
+		const name = url.pathname.split('/').at(-1)!;
+		const asset = files.get(name);
+		if (!asset) throw new Error(`Unexpected fixture request ${url}`);
+		if (url.hostname === 'github.com') return Promise.resolve(new Response(null, { status: 302, headers: {
+			location: `https://${defect === 'redirect' ? 'unknown.example.invalid' : 'release-assets.githubusercontent.com'}/fixture/${name}`,
+		} }));
+		expect(url.hostname).toBe('release-assets.githubusercontent.com');
+		return Promise.resolve(new Response(defect === 'digest' ? 'substituted bytes' : new Uint8Array(asset)));
+	}) as typeof fetch;
+	return { request, requests };
+}
+
+test('live native proof uses the carried annotated core release once and projects independent C99 and C++11 results', async () => {
+	const f = fixture(true, true);
+	const checkpoint = join(f.root, '.cache/yampdf/checkpoints');
+	mkdirSync(checkpoint, { recursive: true });
+	const fixtures = mkdtempSync(join(f.root, 'sdk-'));
+	let calls = 0;
+	const result = await provePublicDistribution('v0.12.0', { output: join(checkpoint, 'native.json') }, f.root,
+		async () => ({ unavailable: 'Fixture registry' }),
+		async (source, scratch, root) => {
+			calls++;
+			expect(source.projectTag).toBe('v0.11.0');
+			expect(source.commit).toBe(f.componentCommit);
+			const fixture = nativeFixture(fixtures, source);
+			const github = nativeGitHub(source, fixture.files);
+			return provePublicNativeSdk(source, scratch, root, github.request, (_workdir, identity, subjects) => {
+				expect(identity.commit).toBe(f.componentCommit);
+				expect(subjects.size).toBe(3);
+				for (const bundle of subjects.values()) expect(readFileSync(bundle, 'utf8')).toBe('{"test":"fixture"}\n');
+			}, (extracted) => {
+				expect(readFileSync(join(extracted, 'include/yampdf.h'), 'utf8')).toBe('header');
+				return fixture.consumer;
+			});
+		});
+	expect(calls).toBe(1);
+	const c = result.lanes.find(lane => lane.id === 'c')!;
+	const cpp = result.lanes.find(lane => lane.id === 'cpp')!;
+	expect(c.recordedReceiptSha256).toBe(cpp.recordedReceiptSha256);
+	expect(c.proofSha256).not.toBe(cpp.proofSha256);
+	expect(c).toMatchObject({ availability: 'verified-publication', consumerCertification: 'passed', proof: { standard: 'c99' } });
+	expect(cpp).toMatchObject({ availability: 'verified-publication', consumerCertification: 'passed', proof: { standard: 'c++11' } });
+	expect(c.installation?.url).toBe(cpp.installation?.url);
+	expect(c.installation?.command).toContain('sha256sum --check');
+	expect(result.complete).toBe(false);
+	expect(readdirSync(checkpoint)).toEqual(['native.json']);
+});
+
+test('public native proof fails closed for missing subjects, changed bytes or tags, and untrusted redirects', async () => {
+	const f = fixture(true, true);
+	const checkout = join(f.root, '.cache/yampdf/checkpoints');
+	mkdirSync(checkout, { recursive: true });
+	const fixtureRoot = mkdtempSync(join(f.root, 'public-fixture-'));
+	const source = { projectTag: 'v0.11.0', coreTag: 'core/v0.2.0', commit: f.componentCommit,
+		version: '0.2.0', abiVersion: 0, tree: f.run('rev-parse', `${f.componentCommit}^{tree}`) };
+	const assets = nativeFixture(fixtureRoot, source);
+	for (const [index, defect] of ['absent', 'digest', 'anchor', 'signature', 'redirect', 'rejected-attestation'].entries()) {
+		const github = nativeGitHub(source, assets.files, defect as Parameters<typeof nativeGitHub>[2]);
+		const result = await provePublicDistribution('v0.12.0', { output: join(checkout, `case-${index}.json`), component: 'cpp' }, f.root,
+			async () => { throw new Error('Unselected registry'); },
+			(source, scratch, root) => provePublicNativeSdk(source, scratch, root, github.request,
+				() => {
+					if (defect === 'rejected-attestation') throw new Error('Signature verification rejected the fixture');
+					throw new Error('Defect must be rejected before attestation verification');
+				},
+				() => { throw new Error('Defect must be rejected before running CMake'); }));
+		const lane = result.lanes.find(item => item.id === 'cpp')!;
+		expect(lane).toMatchObject({ availability: 'pending-native-distribution', installation: null, recordedReceiptSha256: null });
+		expect(lane.consumerCertification).toBe(defect === 'absent' || defect === 'signature' ? 'unavailable' : 'failed');
+		if (defect === 'rejected-attestation') expect(lane).toMatchObject({ reason: 'Signature verification rejected the fixture' });
+		expect(result.complete).toBe(false);
+	}
+	expect(readdirSync(checkout).sort()).toEqual(['case-0.json', 'case-1.json', 'case-2.json', 'case-3.json', 'case-4.json', 'case-5.json']);
 });
