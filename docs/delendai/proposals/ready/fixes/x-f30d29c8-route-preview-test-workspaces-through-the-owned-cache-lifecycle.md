@@ -32,7 +32,7 @@ Current Preview suites create browser profiles and generated workspaces directly
 
 ### S1 — Share owned Preview workspace and browser lifecycle primitives
 - **Status**: pending
-- **Files**: `apps/preview/tests/devtools-browser.helper.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/capabilities.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/hot-reload.spec.ts`, `apps/preview/tests/projection.spec.ts`, `apps/preview/tests/sdk-execution.spec.ts`, `apps/preview/tests/merge-performance.spec.ts`, `apps/preview/tests/merge-session.spec.ts`, `tools/scripts/cache/repository-cache.service.ts`, `tools/scripts/cache/repository-cache.spec.ts`, `libs/repository-cache/repository-cache.service.ts`
+- **Files**: `apps/preview/tests/devtools-browser.helper.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/capabilities.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/hot-reload.spec.ts`, `apps/preview/tests/projection.spec.ts`, `apps/preview/tests/sdk-execution.spec.ts`, `apps/preview/tests/merge-performance.spec.ts`, `apps/preview/tests/merge-session.spec.ts`, `tools/scripts/cache/repository-cache.service.ts`, `tools/scripts/cache/repository-cache.spec.ts`, `new:libs/repository-cache/repository-cache.service.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
