@@ -198,6 +198,23 @@ async function staged(check: (directory: string) => Promise<void>): Promise<void
 	});
 }
 
+test('publishes only the verified archive evidence fields, including nested source and runtime pins', async () => {
+	await fixture(({ archive, rawProof }) => {
+		const expected = nativeSdkEvidence(archive, rawProof, release);
+		const privateEvidence = {
+			...rawProof.archiveEvidence,
+			privateCachePath: '/private/archive/path',
+			source: { ...rawProof.archiveEvidence.source, privateWorktree: '/private/source/path' },
+			runtimePins: { ...rawProof.archiveEvidence.runtimePins, 'private/runtime': 'fixture value' },
+		};
+		const actual = nativeSdkEvidence(archive, { ...rawProof, archiveEvidence: privateEvidence }, release);
+		expect(actual).toEqual(expected);
+		expect(JSON.stringify(actual)).not.toContain('privateWorktree');
+		expect(JSON.stringify(actual)).not.toContain('privateCachePath');
+		expect(JSON.stringify(actual)).not.toContain('private/runtime');
+	});
+});
+
 test('attaches exactly three verified assets to the core release and skips matching retries', async () => {
 	await staged(async (directory) => {
 		const forge = github();
@@ -215,6 +232,25 @@ test('attaches exactly three verified assets to the core release and skips match
 		forge.assets.splice(1, 1);
 		await attachNativeSdk(directory, release, 'fixture-token', forge.request, attest);
 		expect(forge.writes).toEqual([checksumName]);
+	});
+});
+
+test('rejects incomplete or wrong-size assets with matching digests before treating a retry as complete', async () => {
+	await staged(async (directory) => {
+		const attest = () => {};
+		for (const metadata of [{ state: 'starter' }, { size: 1 }]) {
+			const forge = github();
+			for (const name of [archiveName, checksumName, evidenceName]) {
+				const bytes = readFileSync(join(directory, name));
+				forge.assets.push({
+					name, digest: `sha256:${sha256(bytes)}`, state: 'uploaded', size: bytes.length,
+					...(name === evidenceName ? metadata : {}),
+				});
+			}
+			await expect(attachNativeSdk(directory, release, 'fixture-token', forge.request, attest))
+				.rejects.toThrow('unexpected state or size');
+			expect(forge.writes).toEqual([]);
+		}
 	});
 });
 

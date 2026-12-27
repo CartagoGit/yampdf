@@ -163,16 +163,15 @@ function verifyConsumer(raw: unknown, release: CertifiedRelease, archive: Return
 		|| proof.oracle !== 'qpdf+pdftotext' || proof.incompatibleVersionRejected !== true || proof.scratchRemoved !== true) {
 		throw new Error('Expected the exact isolated native SDK consumer receipt');
 	}
+	const runtimePinPaths = ['core/toolchain/chrome-headless-shell.json', 'core/toolchain/dart-sass.json'];
+	const runtimePins = record(identity.runtimePins);
 	const expected = [
 		[proof.librarySha256, 'libyampdf.so'], [proof.headerSha256, 'include/yampdf.h'],
 		[proof.cmakeConfigSha256, 'lib/cmake/YamPdf/YamPdfConfig.cmake'],
 		[proof.cmakeVersionConfigSha256, 'lib/cmake/YamPdf/YamPdfConfigVersion.cmake'],
 		[proof.nativeCoreSbomSha256, NATIVE_CORE_SBOM_FILE], [identity.manifestSha256, 'native-sdk.json'],
 		[identity.engineHelperSha256, 'yampdf-engine'],
-		...['chrome-headless-shell.json', 'dart-sass.json'].map((name) => {
-			const file = `core/toolchain/${name}`;
-			return [record(identity.runtimePins)[file], file];
-		}),
+		...runtimePinPaths.map((file) => [runtimePins[file], file] as const),
 	] as const;
 	if (expected.some(([hash, file]) => typeof file !== 'string' || hash !== archive.hashes.get(file))) {
 		throw new Error('Consumer digest differs from the native archive');
@@ -209,7 +208,14 @@ function verifyConsumer(raw: unknown, release: CertifiedRelease, archive: Return
 	// Timings, temporary runtime paths and rendered PDF digests belong to the private
 	// receipt. The signed release evidence is stable on a retry of the same archive.
 	return {
-		schemaVersion: 2, kind: proof.kind, target, version: release.version, archiveEvidence: identity,
+		schemaVersion: 2, kind: proof.kind, target, version: release.version,
+		archiveEvidence: {
+			source: { commit: release.commit, tree: release.tree },
+			abiVersion: release.abiVersion,
+			manifestSha256: archive.hashes.get('native-sdk.json')!,
+			engineHelperSha256: archive.hashes.get('yampdf-engine')!,
+			runtimePins: Object.fromEntries(runtimePinPaths.map((file) => [file, archive.hashes.get(file)!])),
+		},
 		engineVersion: archive.engine.version, engineArchiveSha256: archive.engine.sha256,
 		librarySha256: proof.librarySha256, headerSha256: proof.headerSha256,
 		cmakeConfigSha256: proof.cmakeConfigSha256, cmakeVersionConfigSha256: proof.cmakeVersionConfigSha256,
@@ -328,12 +334,20 @@ export async function attachNativeSdk(
 		if (batch.length < 100) break;
 	}
 	const missing = missingReleaseAssets(files, existing);
+	const bodies = new Map([...files.keys()].map((name) =>
+		[name, Bun.file(join(directory, name), { type: 'application/octet-stream' })]));
+	for (const { name, state, size } of existing) {
+		const body = bodies.get(name);
+		if (body && (state !== 'uploaded' || size !== body.size)) {
+			throw new Error(`The release already has a conflicting asset named ${name} with unexpected state or size`);
+		}
+	}
 	if (missing.length === 0) return;
 	if (core.immutable !== false || existing.length + missing.length > releaseAssetLimit) {
 		throw new Error('The core release cannot accept the authorized assets');
 	}
 	for (const name of missing) {
-		const body = Bun.file(join(directory, name), { type: 'application/octet-stream' });
+		const body = bodies.get(name)!;
 		const published = await json<GitHubAsset>(`https://uploads.github.com${repositoryPath}${assetPath}?name=${encodeURIComponent(name)}`, body);
 		if (published.name !== name || published.digest !== `sha256:${files.get(name)}`
 			|| published.state !== 'uploaded' || published.size !== body.size) {
