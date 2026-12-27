@@ -39,6 +39,8 @@ Anonymous Integrity API observations for both yampdf 0.15.0 files returned HTTP 
   - "Run `bun test tools/scripts/package/pypi-publication.spec.ts tools/scripts/package/registry-publication-workflows.spec.ts` with missing/partial/existing files, stale proof, invalid workflow and signer failure, and verify no upload on guard failure."
   - "Run `bun run toolbox build` and inspect the pinned tools with no OIDC available; run `bun run validate`."
 - criterion-evidence: 1 pass tools/scripts/package/pypi-publication.spec.ts,tools/scripts/package/registry-publication-workflows.spec.ts @8b332bd
+- shipped-in: `dcbdf3fa93e1`
+- ledger: {"activeMs":60319,"agent":"gpt-6.2-sol","at":"2026-12-27T14:46:20.319Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-77e8e56d-S1/attest-qualified-python-archives","wallMs":60319}
 
 ### S2 — Verify and record anonymous per-file PyPI provenance
 - **Status**: pending
