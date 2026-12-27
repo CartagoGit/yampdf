@@ -30,6 +30,7 @@ function run(command, args, cwd, extra = {}) {
 			HOME: temp,
 			TMPDIR: temp,
 			PATH: nodeBin,
+			YAMPDF_OFFLINE: '1',
 			...extra,
 		},
 	});
