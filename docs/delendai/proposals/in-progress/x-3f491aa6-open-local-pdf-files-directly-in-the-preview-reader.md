@@ -2,7 +2,7 @@
 id: x-3f491aa6
 title: "Open local PDF files directly in the Preview reader"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-27
