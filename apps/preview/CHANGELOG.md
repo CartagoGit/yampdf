@@ -4,6 +4,16 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.10.1 - 2026-12-27
+
+### Compatibility
+- Updated YamPdf Core to 0.17.1.
+
+### Fixed
+
+- Preserve rendered pages while scrolling
+- Repaint retained canvases at matching sizes
+
 ## 0.10.0 - 2026-12-27
 
 ### Compatibility
