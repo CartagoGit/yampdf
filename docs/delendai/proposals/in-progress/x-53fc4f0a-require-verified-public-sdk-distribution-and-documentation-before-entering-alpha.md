@@ -45,9 +45,9 @@ Require every admitted public lane to show a verified ordinary installation, rea
 ### S2 — Enforce the same evidence at promotion and tagging
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tag.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `docs/versioning.md`
+- **Files**: `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tag.script.ts`, `new:tools/scripts/release/engine/alpha-distribution-check.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `docs/versioning.md`
 - **Gate**: type
-- **Decisions**: Check the same committed evidence before opening an alpha promotion and before creating alpha tags for a validated main promotion, so a separate caller cannot bypass it. Both calls use exact content from their certified Git revision. Preserve normal pre-alpha operations and historical idempotent retries. Dry-run lifecycle plans may report eligibility without acting.
+- **Decisions**: Use the same exact-revision alpha check from both promotion entry points. Run it before hosted promotion or tag mutation and keep the check available for read-only operator preflight.
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/release_gates.spec.ts tools/scripts/release/engine/tests/alpha-distribution-gate.spec.ts` proving fail-before-mutation, exact admitted alpha input, pre-alpha behavior and existing idempotent recovery."
   - "Run `bun run typecheck` and `bun run validate`."
