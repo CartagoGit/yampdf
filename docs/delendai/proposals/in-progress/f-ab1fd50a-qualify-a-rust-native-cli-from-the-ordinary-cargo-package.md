@@ -2,7 +2,7 @@
 id: f-ab1fd50a
 title: "Qualify a Rust-native CLI from the ordinary Cargo package"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: product
 date: 2026-12-27
