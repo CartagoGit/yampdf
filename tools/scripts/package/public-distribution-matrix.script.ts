@@ -58,10 +58,10 @@ function resolveAnnotatedTag(tag: string, ancestorOf: string, root: string): str
 	return revision;
 }
 
-export function planPublicDistribution(tag: string, root = ROOT) {
+export function planPublicDistribution(tag: string, root = ROOT, ledgerRevision = 'HEAD') {
 	const version = versionFromProjectTag(tag);
 	const release: ReleaseIdentity = { tag, commit: resolveAnnotatedTag(tag, 'refs/remotes/origin/main', root) };
-	const ledgerCommit = resolveRevision('HEAD', root);
+	const ledgerCommit = resolveRevision(ledgerRevision, root);
 	const state = readTaggedJson<DistributionInputs['state']>(ledgerCommit, 'releases/state.json', root);
 	if (state.lastRelease.tag !== tag || state.lastRelease.revision !== release.commit) {
 		throw new Error('Matrix targets the latest recorded project release and its exact tag commit');
