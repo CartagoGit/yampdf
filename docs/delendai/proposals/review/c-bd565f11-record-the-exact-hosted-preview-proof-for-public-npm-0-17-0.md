@@ -2,7 +2,7 @@
 id: c-bd565f11
 title: "Record the exact hosted Preview proof for public npm 0.17.0"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-27
@@ -30,7 +30,7 @@ The verified npm evidence links the package and provenance but omits the same-ru
 - global_gate: none
 
 ### S1 — Bind the hosted Preview report to the public npm archive
-- **Status**: pending
+- **Status**: review
 - **Files**: `docs/delendai/evidence/npm-0.17.0-publication.md`
 - **Gate**: type
 - **Decisions**: Verify the immutable Actions artifact digest and the archive SHA-256 across the Preview job, npm publication ledger and public registry bytes. State the tested scope as the packaged Preview lane and keep the ordinary public install evidence separate.
@@ -38,6 +38,10 @@ The verified npm evidence links the package and provenance but omits the same-ru
   - "Use `gh api repos/CartagoGit/yampdf/actions/runs/52140191023/artifacts` and `sha256sum` to verify the hosted proof artifact; compare its exact TypeScript archive digest, certified source and worker with the npm publication."
   - "Use `unzip -p` to verify the JUnit and archive receipt inside the verified artifact. Record run links and observed test counts and identify which other SDK archives were staged."
   - "Run `bun run validate`."
+- shipped-in: `370818b93d32`
+- ledger: {"activeMs":44564,"agent":"gpt-6.2-sol","at":"2026-12-27T18:16:13.564Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-bd565f11-S1/link-hosted-preview-evidence","wallMs":44564}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
