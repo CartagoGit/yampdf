@@ -41,7 +41,7 @@ Set required_ruby_version from installation and contract evidence on the oldest 
 
 ### S2 — Stage an independently versioned gem and an isolated publication plan
 - **Status**: pending
-- **Files**: `releases/components.json`, `releases/distribution.json`, `releases/compatibility.json`, `releases/state.json`, `docs/distribution.md`, `docs/planning/support-matrix.json`, `new:tools/scripts/package/ruby-registry-candidate.script.ts`, `new:tools/scripts/package/ruby-registry-candidate.spec.ts`, `docker/toolbox/Dockerfile`
+- **Files**: `releases/components.json`, `releases/distribution.json`, `releases/compatibility.json`, `releases/state.json`, `docs/distribution.md`, `docs/planning/support-matrix.json`, `new:tools/scripts/package/ruby-registry-candidate.script.ts`, `new:tools/scripts/package/ruby-registry-candidate.spec.ts`
 - **Gate**: none
 - **Decisions**: Extend the existing release catalog and toolbox rather than adding a second release engine, repository or image. Keep package source, SBOM, digest and native worker evidence bound to one candidate. Record the intended protected workflow and environment without granting registry-write capability.
 Before any later authorized first upload, recheck the owner-confirmed pending publisher, its immutable owner claim, the exact workflow and environment and the signed origin mechanism. See https://guides.rubygems.org/trusted-publishing/.
