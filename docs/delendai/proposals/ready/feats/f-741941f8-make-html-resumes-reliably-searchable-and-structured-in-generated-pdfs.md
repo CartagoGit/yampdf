@@ -44,7 +44,7 @@ The exact 0.45.0 candidate emitted selectable text and semantic tags for single 
 - **DependsOn**: [S1]
 - **Files**: `new:apps/preview/templates/resume.template.json`, `apps/preview/templates/data-variants.registry.json`, `apps/preview/src/client/template-gallery.registry.ts`, `apps/preview/tests/template-operation.spec.ts`
 - **Gate**: none
-- **Decisions**: Use synthetic resume details, conventional visible section headings, visible contact text, dates, normal bullets and no images for text. Give English and Spanish names and compatible distinct registry variants through the existing template model. Keep the HTML self-contained and use the standard Preview export and copy flow.
+- **Decisions**: Use synthetic resume details, conventional visible section headings, visible contact text, dates, normal bullets and no images for text. Give English and Spanish names and compatible distinct registry variants through the existing template model. Keep the HTML self-contained and use the standard Preview export and copy flow. After a validated YamPdf production release, track the owner CV application rebuild separately. Preserve its bilingual source model and distinguish the owner-reviewed showcase from the reusable synthetic template.
 - acceptance:
   - "Run `bun test apps/preview/tests/template-operation.spec.ts` and validate gallery registration and variant compatibility."
   - "Scenario: With either supported locale the resume is discoverable in Preview, renders through the ordinary selected SDK path, downloads as a one-column text PDF, and independent extraction sees the name, contact, experience, education and skills in order."
