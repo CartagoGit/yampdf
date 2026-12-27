@@ -36,6 +36,7 @@ The viewer replaces the raster with a placeholder whenever a completed scroll re
 - acceptance:
   - "Run `bun test apps/preview/tests/performance.spec.ts --test-name-pattern=scroll` for repeated forward and reverse boundary scroll, nonblank raster continuity and bounded large document virtualization."
   - "Run `bun run typecheck` and `bun run validate`."
+- criterion-evidence: 1 fail apps/preview/tests/performance.spec.ts @92a9fd7
 
 ## acceptance
 
