@@ -35,6 +35,7 @@ publish-maven.yml hardcodes the publish run title for both dispatch modes. The o
 - **Decisions**: none
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/record-maven.spec.ts tools/scripts/package/maven-diagnostic.spec.ts` and show a successful diagnostic run does not suppress the publisher while an existing successful publisher still does."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/record-maven.spec.ts,tools/scripts/package/maven-diagnostic.spec.ts @1cac981
 
 ## acceptance
 
