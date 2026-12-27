@@ -2,7 +2,7 @@
 id: x-3f67e2ad
 title: "Normalize only verified native SDK evidence fields and require completed release assets on retry"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-27
