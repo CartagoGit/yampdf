@@ -26,6 +26,14 @@
       "plannedRegistry": "maven-central"
     }
   },
+  "releaseAssets": {
+    "nativeSdk": {
+      "repository": "CartagoGit/yampdf",
+      "workflow": "publish-native-sdk.yml",
+      "target": "linux-x64-glibc",
+      "maximumArchiveBytes": 8388608
+    }
+  },
   "publishers": {
     "core": {
       "mode": "trusted-publisher-after-bootstrap",
