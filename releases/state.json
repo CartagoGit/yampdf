@@ -147,6 +147,12 @@
         "artifactId": 17988029624,
         "artifactDigest": "sha256:0828fe0f66d9effabf6d06afed4c4d09728f0bd2b7e9a09e58371b14b1b8ac98"
       },
+      "publicDefaultConsumer": {
+        "sha256": "956d007b5a0b7e91ab14240c4ebecd69a74d3f6aefdbab7dd6d1f685c6982234",
+        "version": "0.17.0",
+        "commit": "7249c22bc038ce36944724402e58e4f895307068",
+        "protocol": "public-installed-default-render-v1"
+      },
       "versions": {
         "0.11.5": {
           "registry": "npm",
@@ -579,6 +585,12 @@
             "attempt": 1,
             "artifactId": 17988029624,
             "artifactDigest": "sha256:0828fe0f66d9effabf6d06afed4c4d09728f0bd2b7e9a09e58371b14b1b8ac98"
+          },
+          "publicDefaultConsumer": {
+            "sha256": "956d007b5a0b7e91ab14240c4ebecd69a74d3f6aefdbab7dd6d1f685c6982234",
+            "version": "0.17.0",
+            "commit": "7249c22bc038ce36944724402e58e4f895307068",
+            "protocol": "public-installed-default-render-v1"
           }
         }
       },

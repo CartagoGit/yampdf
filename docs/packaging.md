@@ -196,6 +196,20 @@ records verified registry publications. The public npm SDK uses the approved
 Trusted Publishing workflow. Each additional registry follows the authorization
 requirements in the [project policy](delendai/PROJECT-POLICY.md).
 
+### Record an ordinary npm consumer
+
+After the public consumer runner writes its successful npm receipt, bind that
+proof to the exact certified publication in the release ledger:
+
+```sh
+bun tools/scripts/release/engine/record-npm.script.ts PROJECT_TAG TS_TAG WORKFLOW_RUN WORKFLOW_ATTEMPT --consumer-proof=CHECKPOINT_JSON
+```
+
+The recorder checks the public tarball, its worker manifest and the tagged
+browser pin. It verifies both the connected cold render and the disconnected
+warm render, then records the canonical JSON hash of the first accepted proof.
+Downloads uses that recorded evidence for the matching public version.
+
 ### Optional signing archive
 
 `bun run package:signing` builds the standard Linux x64 slim archive and a

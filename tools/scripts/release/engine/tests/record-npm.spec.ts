@@ -3,7 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { ROOT } from '../git.helper.ts';
 import { recordNpmPublication } from '../record-npm.script.ts';
 import { markRepositoryCache } from '../../../cache/repository-cache.service.ts';
 
@@ -22,7 +23,7 @@ const archive = 'synthetic certified SDK bytes';
 const artifactHash = createHash('sha256').update(archive).digest('hex');
 const integrity = `sha512-${createHash('sha512').update(archive).digest('base64')}`;
 
-function fixture(initialRequest = request, lifecycleStage = 'production') {
+function fixture(initialRequest = request, lifecycleStage = 'production', includeWorker = false) {
 	const request = initialRequest;
 	const version = request.tsTag.slice('ts/v'.length);
 	const name = `yampdf-${version}.tgz`;
@@ -35,7 +36,13 @@ function fixture(initialRequest = request, lifecycleStage = 'production') {
 	const statePath = join(root, 'releases/state.json');
 	writeFileSync(statePath, JSON.stringify({ versions: { ts: version } }));
 	writeFileSync(join(root, 'releases/policy.json'), JSON.stringify({ versioning: { lifecycleStage } }));
-	git('add', 'releases/state.json', 'releases/policy.json');
+	const pinPath = 'product/yampdf/core/toolchain/chrome-headless-shell.json';
+	if (includeWorker) {
+		mkdirSync(dirname(join(root, pinPath)), { recursive: true });
+		writeFileSync(join(root, pinPath), readFileSync(join(ROOT, pinPath)));
+		writeFileSync(join(root, 'releases/components.json'), readFileSync(join(ROOT, 'releases/components.json')));
+	}
+	git('add', '.');
 	git('commit', '-qm', 'Fixture source');
 	const commit = git('rev-parse', 'HEAD');
 	git('update-ref', 'refs/remotes/origin/main', commit);
@@ -57,6 +64,19 @@ function fixture(initialRequest = request, lifecycleStage = 'production') {
 	const state = () => readFileSync(statePath, 'utf8');
 	save();
 
+	const worker = includeWorker ? {
+		...JSON.parse(readFileSync(join(ROOT, 'product/yampdf/bindings/php/src/worker-assets.json'), 'utf8')),
+		releaseTag: request.projectTag, revision: commit,
+	} : undefined;
+	let archive: string | Buffer = 'synthetic certified SDK bytes';
+	if (worker) {
+		const member = 'package/dist/worker-assets.json';
+		mkdirSync(dirname(join(root, member)), { recursive: true });
+		writeFileSync(join(root, member), JSON.stringify(worker));
+		archive = execFileSync('tar', ['-czf', '-', member], { cwd: root });
+	}
+	const artifactHash = createHash('sha256').update(archive).digest('hex');
+	const integrity = `sha512-${createHash('sha512').update(archive).digest('base64')}`;
 	const candidate = join(root, 'candidate');
 	mkdirSync(candidate);
 	const identity = { schemaVersion: 1, component: 'ts', commit, version };
@@ -136,12 +156,12 @@ function fixture(initialRequest = request, lifecycleStage = 'production') {
 		if (url === `${registry}/-/package/yampdf/dist-tags`) return Response.json(tags);
 		if (url === tarball && publicArchive.canonicalNotFound) return new Response(null, { status: 404 });
 		if (url === tarball || url.startsWith(`${tarball}?yampdf-verification=`)) {
-			return new Response(publicArchive.contents, { status: publicArchive.status });
+			return new Response(typeof publicArchive.contents === 'string' ? publicArchive.contents : new Uint8Array(publicArchive.contents), { status: publicArchive.status });
 		}
 		throw new Error(`Unexpected registry request for ${url}`);
 	};
-	const record = (input = request) => recordNpmPublication(input, { root, read, fetchRegistry });
-	return { record, ledger, save, state, statePath, root, metadata, tags, publicArchive, workflow, step, artifact, git, retryAttachment };
+	const record = (input = request, consumerProof?: unknown) => recordNpmPublication(input, { root, read, fetchRegistry, consumerProof });
+	return { record, ledger, save, state, statePath, root, metadata, tags, publicArchive, workflow, step, artifact, git, retryAttachment, worker };
 }
 
 async function rejectsWithoutWriting(setup: ReturnType<typeof fixture>, message: string) {
@@ -409,4 +429,56 @@ test.skipIf(process.platform !== 'linux')('successful ordinary npm recording com
  expect(existsSync(path)).toBe(false);
  expect(existsSync(join(candidate, 'compacted-receipt.json'))).toBe(true);
  expect(JSON.parse(setup.state()).publicationHistory.php).toEqual(setup.ledger.publicationHistory.php);
+});
+
+test('enriches the exact published npm receipt only with a valid ordinary offline-warm consumer proof', async () => {
+	const setup = fixture(request, 'production', true);
+	const worker = setup.worker;
+	const asset = worker.assets.find((entry: { target: string }) => entry.target === 'linux-x64-glibc');
+	const pin = JSON.parse(readFileSync(join(setup.root, 'product/yampdf/core/toolchain/chrome-headless-shell.json'), 'utf8'));
+	const render = {
+		version: { bindingVersion: version, coreVersion: worker.coreVersion }, qpdf: 'passed',
+		noWorkerProcessRemained: true, pages: 1, bytes: 42, size: 'A5', sha256: artifactHash,
+		text: 'YamPdf public npm installed default render', milliseconds: 2,
+	};
+	const now = new Date().toISOString();
+	const proof = {
+		schemaVersion: 1, protocol: 'public-installed-default-render-v1', kind: 'npm', result: 'passed',
+		expectedVersion: version, expectedCommit: worker.revision, platform: 'linux-x64-glibc',
+		producerSourceSha256: artifactHash, startedAt: now, finishedAt: now, exactConstraint: false,
+		importInert: true, scratchRemoved: true, network: { cold: 'bridge', warm: 'none' },
+		registry: { runtime: 'v22.24.0', installed: version, tags: { latest: version },
+			integrity: setup.metadata.dist.integrity, topLevelPackages: ['yampdf'] },
+		worker: { ...asset, releaseTag: worker.releaseTag, revision: worker.revision, coreVersion: worker.coreVersion },
+		engine: { version: pin.version, archiveSha256: pin.targets['linux-x64-glibc'].sha256,
+			binarySha256: artifactHash, recordSha256: artifactHash },
+		cold: render, warm: render,
+	};
+	expect(await setup.record()).toBe(true);
+	const before = setup.state();
+	for (const invalid of [
+		{ ...proof, network: { cold: 'bridge', warm: 'bridge' } },
+		{ ...proof, expectedCommit: 'f'.repeat(40) },
+		{ ...proof, registry: { ...proof.registry, integrity: 'sha512-YQ==' } },
+		{ ...proof, worker: { ...proof.worker, sha256: 'f'.repeat(64) } },
+	]) {
+		await expect(setup.record(request, invalid)).rejects.toThrow('Public consumer proof rejected');
+		expect(setup.state()).toBe(before);
+	}
+	expect(await setup.record(request, proof)).toBe(true);
+	const ledger = JSON.parse(setup.state());
+	const previous = JSON.parse(before);
+	const current = ledger.publicationReceipts.ts;
+	const history = current.versions[version];
+	const expected = {
+		sha256: createHash('sha256').update(JSON.stringify(proof)).digest('hex'),
+		version, commit: worker.revision, protocol: proof.protocol,
+	};
+	expect(current.publicDefaultConsumer).toEqual(expected);
+	expect(history.publicDefaultConsumer).toEqual(expected);
+	expect(ledger.publicationReceipts.python).toEqual(previous.publicationReceipts.python);
+	const after = setup.state();
+	expect(await setup.record()).toBe(false);
+	expect(await setup.record(request, { ...proof, warm: { ...render, milliseconds: 3 } })).toBe(false);
+	expect(setup.state()).toBe(after);
 });

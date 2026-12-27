@@ -595,6 +595,16 @@ test('current verified registry link stays attached to its own version while the
  expect(installDistribution('ts', installationInputs({...npmPublication,sha256:'invalid'})).identity.publicEvidence).toBeUndefined();
 });
 
+test('npm exposes its recorded consumer proof only for the matching public source', () => {
+	const proof = { protocol: 'public-installed-default-render-v1', version: npmPublication.version,
+		commit: npmPublication.commit, sha256: packageDigest };
+	const identity = (evidence: typeof proof) =>
+		installDistribution('ts', installationInputs({ ...npmPublication, publicDefaultConsumer: evidence })).identity;
+	expect(identity(proof).publicEvidence?.consumer).toEqual({ sha256: packageDigest, workflowUrl: null });
+	expect(identity({ ...proof, commit: 'f'.repeat(40) }).publicEvidence?.consumer).toBeNull();
+	expect(identity({ ...proof, version: '0.99.0' }).publicEvidence?.consumer).toBeNull();
+});
+
 test('offline snapshots validate evidence links and exact version while preserving existing snapshots', () => {
  const identity = installDistribution('ts').identity;
  const snapshot = {schemaVersion:1 as const,generatedAt,requestedWindow:{start:'2026-03-04',end:'2026-03-04'},packages:[identity],observations:[]};

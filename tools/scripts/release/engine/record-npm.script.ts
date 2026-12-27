@@ -7,7 +7,10 @@ import { dirname, join } from 'node:path';
 import { lifecycleStageAt, type LifecycleStage } from './lifecycle.helper.ts';
 import { npmChannel, npmLatest } from '../../package/npm-release.script.ts';
 import { verifyRegistryReceipt } from '../../package/registry-candidate.script.ts';
-import { git, ROOT } from './git.helper.ts';
+import { git, readFile, ROOT } from './git.helper.ts';
+import { parseWorkerAssetManifest } from '../../../../libs/native/worker-assets.service.ts';
+import { readPublicConsumerReceipt, validatePublicConsumerReceipt, type PublicConsumerValidation } from '../../package/public-consumer-receipt.service.ts';
+import { loadRegistryAt } from './registry.helper.ts';
 import { compactReleaseCandidates } from '../../cache/release-candidate-cache.service.ts';
 import { compareVersions, tryParseVersion } from './version.helper.ts';
 
@@ -33,6 +36,22 @@ const githubRead: GithubRead = (path) => {
 };
 
 interface ReleaseRequest { projectTag: string; tsTag: string; run: number; attempt: number }
+
+function validateNpmConsumer(proof: unknown, archive: Buffer, integrity: string, version: string, commit: string, root: string): PublicConsumerValidation {
+	const manifest = execFileSync('tar', ['-xOzf', '-', 'package/dist/worker-assets.json'], {
+		input: archive, encoding: 'utf8', timeout: 10_000, maxBuffer: 64 * 1024,
+	});
+	const worker = parseWorkerAssetManifest(JSON.parse(manifest));
+	const core = loadRegistryAt(worker.revision, root)?.components.core;
+	const pin = JSON.parse(core ? readFile(worker.revision, `${core.path}/toolchain/chrome-headless-shell.json`, root) ?? '{}' : '{}');
+	const archiveSha256 = pin.targets?.['linux-x64-glibc']?.sha256;
+	if (typeof pin.version !== 'string' || typeof archiveSha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(archiveSha256)
+		|| pin.revoked?.includes(pin.version)) throw new Error('Public consumer browser pin unavailable');
+	const evidence = validatePublicConsumerReceipt(proof, { kind: 'npm', version, commit, worker,
+		engine: { version: pin.version, archiveSha256 }, npmIntegrity: integrity, exactConstraint: false });
+	if (evidence.protocol !== 'public-installed-default-render-v1') throw new Error('Current ordinary npm consumer protocol required');
+	return evidence;
+}
 interface JobResult { name: string; status: string; conclusion: string; started_at?: string; completed_at?: string }
 interface WorkflowJob extends JobResult {
 	id: number;
@@ -302,6 +321,7 @@ interface PublicationReceipt {
 	version: string;
 	commit: string;
 	sha256: string;
+	publicDefaultConsumer?: PublicConsumerValidation;
 	channel?: string;
 	channelVersion?: string;
 	latest?: string;
@@ -344,7 +364,9 @@ function updateLedger(path: string, receipt: PublicationReceipt, stage: Lifecycl
 	if (established && (established.commit !== receipt.commit || established.sha256 !== receipt.sha256)) {
 		throw new Error('The verified npm receipt conflicts with the existing version');
 	}
-	const versions = { ...existingVersions, [receipt.version]: established ?? receipt };
+	const recorded = established && !established.publicDefaultConsumer && receipt.publicDefaultConsumer
+		? { ...established, publicDefaultConsumer: receipt.publicDefaultConsumer } : established ?? receipt;
+	const versions = { ...existingVersions, [receipt.version]: recorded };
 	const channelOf = (value: PublicationReceipt): Parameters<typeof npmLatest>[2] | undefined => {
 		if (!tryParseVersion(value.version)) return undefined;
 		const channel = npmChannel(`v${value.version}`);
@@ -398,18 +420,23 @@ function updateLedger(path: string, receipt: PublicationReceipt, stage: Lifecycl
 
 export async function recordNpmPublication(
 	request: ReleaseRequest,
-	{ root = ROOT, read = githubRead, fetchRegistry = fetch }: { root?: string; read?: GithubRead; fetchRegistry?: RegistryRead } = {},
+	{ root = ROOT, read = githubRead, fetchRegistry = fetch, consumerProof }: {
+		root?: string; read?: GithubRead; fetchRegistry?: RegistryRead; consumerProof?: unknown;
+	} = {},
 ): Promise<boolean> {
 	const release = taggedRelease(request, root);
 	const workflow = certifiedWorkflow(request, release.commit, read);
 	const candidate = await certifiedCandidate(workflow.zip, release, request);
 	const stage = lifecycleStageAt('HEAD', root);
 	const published = await publicPublication(release, candidate, fetchRegistry, stage);
+	const publicDefaultConsumer = consumerProof === undefined ? undefined
+		: validateNpmConsumer(consumerProof, candidate.archive, candidate.integrity, release.version, release.commit, root);
 	const changed = recordReceipt(root, {
 		registry: 'npm', package: 'yampdf', version: release.version, commit: release.commit,
 		projectTag: request.projectTag, componentTag: request.tsTag, pullRequest: candidate.pullRequest,
 		certifiedCandidate: candidate.certifiedCandidate, ...candidate.artifact, integrity: candidate.integrity,
 		...published, publishedAt: workflow.publishedAt,
+		...(publicDefaultConsumer ? { publicDefaultConsumer } : {}),
 		workflow: {
 			repository, path: workflowPath, run: request.run, attempt: request.attempt,
 			artifactId: workflow.artifactId, artifactDigest: workflow.artifactDigest,
@@ -422,11 +449,14 @@ export async function recordNpmPublication(
 
 if (import.meta.main) {
 	try {
-		const [projectTag, tsTag, run, attempt, ...extra] = process.argv.slice(2);
-		if (!projectTag || !tsTag || !run || !attempt || extra.length || !/^[1-9]\d*$/u.test(run) || !/^[1-9]\d*$/u.test(attempt)) {
-			throw new Error('Usage: record-npm.script.ts PROJECT_TAG TS_TAG WORKFLOW_RUN WORKFLOW_ATTEMPT');
+		const [projectTag, tsTag, run, attempt, proofArg, ...extra] = process.argv.slice(2);
+		const proofPrefix = '--consumer-proof=';
+		const proofPath = proofArg?.startsWith(proofPrefix) ? proofArg.slice(proofPrefix.length) : undefined;
+		if (!projectTag || !tsTag || !run || !attempt || extra.length || (proofArg !== undefined && !proofPath) || !/^[1-9]\d*$/u.test(run) || !/^[1-9]\d*$/u.test(attempt)) {
+			throw new Error('Usage: record-npm.script.ts PROJECT_TAG TS_TAG WORKFLOW_RUN WORKFLOW_ATTEMPT [--consumer-proof=PATH]');
 		}
-		const changed = await recordNpmPublication({ projectTag, tsTag, run: Number(run), attempt: Number(attempt) });
+		const changed = await recordNpmPublication({ projectTag, tsTag, run: Number(run), attempt: Number(attempt) },
+			{ consumerProof: proofPath ? readPublicConsumerReceipt(proofPath) : undefined });
 		console.log(changed ? `Recorded the verified npm receipt for ${tsTag}` : `Verified the existing npm receipt for ${tsTag}`);
 	} catch (error) {
 		console.error(error instanceof Error ? error.message : String(error));

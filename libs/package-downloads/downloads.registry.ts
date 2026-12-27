@@ -332,15 +332,15 @@ function installationForRelease(
 function recordedPublicConsumer(
 	componentId: string, receipt: Record<string, unknown>, version: string, commit: string,
 ): NonNullable<PackageIdentity['publicEvidence']>['consumer'] {
-	const consumer = (componentId === 'php' ? receipt.publicDefaultConsumer : receipt.publicConsumer) as Record<string, unknown> | undefined;
+	const consumer = ((componentId === 'php' || componentId === 'ts') ? receipt.publicDefaultConsumer : receipt.publicConsumer) as Record<string, unknown> | undefined;
 	if (!consumer) return null;
-	const compact = componentId === 'php' || componentId === 'python';
+	const compact = componentId === 'php' || componentId === 'ts' || componentId === 'python';
 	const digest = compact ? consumer.sha256 : receipt.publicProofSha256;
 	const validDigest = (value: unknown): value is string => typeof value === 'string' && SHA256.test(value);
 	if (!validDigest(digest)) return null;
 	if (compact) {
 		// Recorders emit this summary only after validating the full successful public proof.
-		const protocol = componentId === 'php' ? 'public-installed-default-render-v1' : 'python-public-installed-default-render-v1';
+		const protocol = componentId === 'python' ? 'python-public-installed-default-render-v1' : 'public-installed-default-render-v1';
 		if (Object.keys(consumer).length !== 4 || consumer.protocol !== protocol || consumer.version !== version || consumer.commit !== commit) return null;
 	} else if (componentId === 'core') {
 		if (consumer.cleanup !== true || consumer.oracle !== 'qpdf+pdftotext' || consumer.inspectPages !== 1
