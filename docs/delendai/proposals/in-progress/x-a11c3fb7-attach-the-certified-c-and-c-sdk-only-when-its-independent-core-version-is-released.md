@@ -2,7 +2,7 @@
 id: x-a11c3fb7
 title: "Attach the certified C and C++ SDK only when its independent core version is released"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-27
