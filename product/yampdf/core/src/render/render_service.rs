@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child as BrowserChild, Command, Stdio};
 #[cfg(windows)]
 use crate::io::windows_browser_service::BrowserChild;
-use std::sync::mpsc;
+use std::sync::{mpsc, atomic::{AtomicBool, Ordering}};
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
@@ -27,7 +27,7 @@ use crate::contract::job_contract::{
 use crate::engine::engine_service::{ensure_engine, no_sandbox, ApprovedEngine};
 use crate::io::process_guard::{create_private_file, TempDir};
 use crate::io::source_reader_service::read_source;
-use crate::contract::errors_constant::{classify_engine_failure, YamPdfError, ENGINE_UNAVAILABLE, IO_ERROR, RENDER_TIMEOUT, RESOURCE_MISSING};
+use crate::contract::errors_constant::{classify_engine_failure, YamPdfError, CANCELLED, ENGINE_UNAVAILABLE, IO_ERROR, RENDER_TIMEOUT, RESOURCE_MISSING};
 use crate::contract::job_contract::{margin_mm, size_mm, RenderJob};
 use crate::styles::styles_service::{
     prepare_render_stylesheet, rebase_stylesheet, RenderStylesheet, StylesheetSourceBudget,
@@ -479,7 +479,15 @@ fn startup_socket_error(error: io::Error, deadline: Instant, label: &str) -> Yam
     YamPdfError::new(code, "render", label)
 }
 
-fn connect_devtools(url: &str, deadline: Instant) -> Result<Ws, YamPdfError> {
+fn startup_checkpoint(cancel: &AtomicBool) -> Result<(), YamPdfError> {
+    if cancel.load(Ordering::Relaxed) {
+        return Err(YamPdfError::new(CANCELLED, "render", "render startup cancelled"));
+    }
+    Ok(())
+}
+
+fn connect_devtools(url: &str, deadline: Instant, cancel: &AtomicBool) -> Result<Ws, YamPdfError> {
+    startup_checkpoint(cancel)?;
     let rest = url.strip_prefix("ws://").ok_or_else(|| YamPdfError::new(ENGINE_UNAVAILABLE, "render", "bad devtools url"))?;
     let (hostport, _) = rest.split_once('/').ok_or_else(|| YamPdfError::new(ENGINE_UNAVAILABLE, "render", "bad devtools url"))?;
     let socket = hostport.parse::<std::net::SocketAddr>()
@@ -495,6 +503,7 @@ fn connect_devtools(url: &str, deadline: Instant) -> Result<Ws, YamPdfError> {
     remaining_time(deadline, "cdp handshake deadline")?;
     let mut handshake = tungstenite::client(url, stream);
     loop {
+        startup_checkpoint(cancel)?;
         match handshake {
             Ok((mut ws, _)) => {
                 remaining_time(deadline, "cdp handshake deadline")?;
@@ -518,6 +527,11 @@ fn connect_devtools(url: &str, deadline: Instant) -> Result<Ws, YamPdfError> {
 impl RenderSession {
     /// Start the pinned engine and attach to its browser-level CDP socket.
     pub fn start(chrome_override: Option<&ApprovedEngine>, timeout_ms: u64) -> Result<Self, YamPdfError> {
+        Self::start_controlled(chrome_override, timeout_ms, &AtomicBool::new(false))
+    }
+
+    pub(crate) fn start_controlled(chrome_override: Option<&ApprovedEngine>, timeout_ms: u64, cancel: &AtomicBool) -> Result<Self, YamPdfError> {
+        startup_checkpoint(cancel)?;
         let chrome = match chrome_override {
             Some(engine) => engine.path().to_path_buf(),
             None => ensure_engine("pinned")?,
@@ -566,13 +580,16 @@ impl RenderSession {
         let stderr = proc.stderr.take().unwrap();
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || { let _ = tx.send(read_devtools_url(stderr)); });
-        let ws_url = match rx.recv_timeout(remaining_time(deadline, "devtools url")?) {
-            Ok(Ok(url)) => url,
-            Ok(Err(detail)) => return Err(YamPdfError::new(ENGINE_UNAVAILABLE, "render", detail)),
-            Err(mpsc::RecvTimeoutError::Disconnected) => return Err(YamPdfError::new(ENGINE_UNAVAILABLE, "render", "Chromium startup channel disconnected")),
-            Err(mpsc::RecvTimeoutError::Timeout) => return Err(YamPdfError::new(RENDER_TIMEOUT, "render", "devtools url")),
+        let ws_url = loop {
+            startup_checkpoint(cancel)?;
+            match rx.recv_timeout(remaining_time(deadline, "devtools url")?.min(Duration::from_millis(25))) {
+                Ok(Ok(url)) => break url,
+                Ok(Err(detail)) => return Err(YamPdfError::new(ENGINE_UNAVAILABLE, "render", detail)),
+                Err(mpsc::RecvTimeoutError::Disconnected) => return Err(YamPdfError::new(ENGINE_UNAVAILABLE, "render", "Chromium startup channel disconnected")),
+                Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            }
         };
-        let ws = connect_devtools(&ws_url, deadline)?;
+        let ws = connect_devtools(&ws_url, deadline, cancel)?;
 
         let mut s = Self {
             engine: guard,
@@ -588,10 +605,11 @@ impl RenderSession {
         if let Ok(remaining) = remaining_time(deadline, "cdp version deadline") {
             s.ws.get_mut().set_write_timeout(Some(remaining))
                 .map_err(|error| startup_socket_error(error, deadline, "cdp socket deadline"))?;
-            if let Ok(v) = s.send_until("Browser.getVersion", json!({}), None, deadline) {
+            if let Ok(v) = s.send_until_controlled("Browser.getVersion", json!({}), None, deadline, Some(cancel)) {
                 s.engine_version = v.get("product").and_then(|p| p.as_str()).unwrap_or("").to_string();
             }
         }
+        startup_checkpoint(cancel)?;
         s.ws.get_mut().set_read_timeout(Some(timeout))
             .and_then(|_| s.ws.get_mut().set_write_timeout(Some(timeout)))
             .map_err(|_| YamPdfError::new(ENGINE_UNAVAILABLE, "render", "cdp socket deadline"))?;
@@ -607,8 +625,14 @@ impl RenderSession {
     /// that the wait is over, and the deadline answers with the honest
     /// RENDER_TIMEOUT.
     fn read_message(&mut self, deadline: Instant, label: &str) -> Result<Message, YamPdfError> {
+        self.read_message_controlled(deadline, label, None)
+    }
+
+    fn read_message_controlled(&mut self, deadline: Instant, label: &str, cancel: Option<&AtomicBool>) -> Result<Message, YamPdfError> {
         loop {
-            let remaining = remaining_time(deadline, label)?;
+            if let Some(cancel) = cancel { startup_checkpoint(cancel)?; }
+            let mut remaining = remaining_time(deadline, label)?;
+            if cancel.is_some() { remaining = remaining.min(Duration::from_millis(25)); }
             self.ws.get_mut().set_read_timeout(Some(remaining))
                 .map_err(|_| YamPdfError::new(ENGINE_UNAVAILABLE, "render", "cdp socket deadline"))?;
             match self.ws.read() {
@@ -681,12 +705,17 @@ impl RenderSession {
     }
 
     fn send_until(&mut self, method: &str, params: Value, session_id: Option<&str>, deadline: Instant) -> Result<Value, YamPdfError> {
+        self.send_until_controlled(method, params, session_id, deadline, None)
+    }
+
+    fn send_until_controlled(&mut self, method: &str, params: Value, session_id: Option<&str>, deadline: Instant, cancel: Option<&AtomicBool>) -> Result<Value, YamPdfError> {
+        if let Some(cancel) = cancel { startup_checkpoint(cancel)?; }
         let id = self.write_command(method, params, session_id)?;
         loop {
             if Instant::now() > deadline {
                 return Err(YamPdfError::new(RENDER_TIMEOUT, "render", method));
             }
-            let m = self.read_message(deadline, method)?;
+            let m = self.read_message_controlled(deadline, method, cancel)?;
             let Message::Text(txt) = m else { continue };
             let v: Value = serde_json::from_str(&txt)
                 .map_err(|e| classify_engine_failure(&format!("cdp json: {e}"), "render"))?;
