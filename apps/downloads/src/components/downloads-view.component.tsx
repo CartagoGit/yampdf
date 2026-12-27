@@ -33,6 +33,14 @@ function safeHttpsUrl(value: string | null | undefined): string | undefined {
 	return undefined;
 }
 
+function currentPublicEvidence(item: PackageIdentity | undefined) {
+	return item?.published && item.currentVersion === item.publicEvidence?.version ? item.publicEvidence : undefined;
+}
+
+function registryPackageUrl(item: PackageIdentity): string | undefined {
+	return safeHttpsUrl(currentPublicEvidence(item)?.installUrl) ?? safeHttpsUrl(item.registryUrl);
+}
+
 function exportReport(value: unknown): void {
 	const blob = new Blob([`${JSON.stringify(value, null, 2)}\n`], { type: 'application/json' });
 	const url = URL.createObjectURL(blob);
@@ -108,7 +116,7 @@ function PackageCards({ packages, locale, prefix }: {
 			</div>
 			<div class="downloads__package-grid">
 				{packages.map((item) => {
-					const registryUrl = safeHttpsUrl(item.registryUrl);
+					const registryUrl = registryPackageUrl(item);
 					const detailUrl = `${prefix}downloads/${item.componentId}/`;
 					return (
             <AppPanel as="article" className="downloads__package-card" key={item.componentId}>
@@ -121,6 +129,7 @@ function PackageCards({ packages, locale, prefix }: {
 										? <>{text.publishedVersion} <strong>{item.currentVersion}</strong></>
 										: text.statuses['not-yet-published']}
 								</p>
+								<p>{currentPublicEvidence(item)?.consumer ? text.publicConsumerVerified : text.publicConsumerPending}</p>
 							</div>
 							<div class="downloads__package-actions">
                 <AppActionLink className="downloads__detail-link" href={detailUrl}>{text.viewPackage}</AppActionLink>
@@ -212,6 +221,10 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, packageId }: 
 	const freshnessTime = (value: string | null) => value === null ? null : snapshotTime.format(new Date(value));
 	const registryLinks = selected ? packageLinks(selected) : [];
 	const releaseLink = selected ? safeHttpsUrl(selected.releaseUrl) : undefined;
+	const evidence = currentPublicEvidence(selected);
+	const componentRelease = safeHttpsUrl(evidence?.componentReleaseUrl);
+	const consumer = evidence?.consumer;
+	const workflowLink = safeHttpsUrl(consumer?.workflowUrl);
 	return (
 		<section class="downloads">
 			<header class="downloads__heading">
@@ -220,11 +233,17 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, packageId }: 
 				<p>{selected ? text.packageIntro : text.overviewIntro}</p>
 				{selected && <div class="downloads__links">
 					{registryLinks.filter(({ type }) => type === 'registry').map(({ link, type }) => <a href={link} key={type} target="_blank" rel="noopener noreferrer">{text.registryDetails}</a>)}
+					{componentRelease && <a href={componentRelease} target="_blank" rel="noopener noreferrer">{text.componentRelease}</a>}
 					{releaseLink && <a href={releaseLink} target="_blank" rel="noopener noreferrer">{text.projectRelease}</a>}
 				</div>}
 				{selected && <p class="downloads__release-identity">
 					{selected.projectReleaseTag ? <>{text.projectReleaseTag} <strong>{selected.projectReleaseTag}</strong> · {selected.projectReleaseIdentitySource === 'verified-npm-publication' ? text.releaseIdentityFromReceipt : text.releaseIdentityFromGit}</> : text.noProjectRelease}
 				</p>}
+				{selected && (consumer ? <details class="downloads__provenance">
+					<summary>{text.publicConsumerVerified} · {evidence?.version}</summary>
+					<p>{text.consumerProofDigest} <code>{consumer.sha256}</code></p>
+					{workflowLink && <a href={workflowLink} target="_blank" rel="noopener noreferrer">{text.publicationWorkflow}</a>}
+				</details> : <p>{text.publicConsumerPending}</p>)}
 			</header>
 			{report && report.packages.filter((item) => item.registry === 'npm' && (!packageId || item.componentId === packageId))
 				.map((item) => <DownloadChart key={item.componentId} locale={locale}
@@ -287,7 +306,7 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, packageId }: 
 }
 
 function packageLinks(item: PackageIdentity): { type: 'registry' | 'release'; link: string }[] {
-	const registry = safeHttpsUrl(item.registryUrl);
+	const registry = registryPackageUrl(item);
 	const release = safeHttpsUrl(item.releaseUrl);
 	return [
 		...(registry ? [{ type: 'registry' as const, link: registry }] : []),

@@ -68,6 +68,26 @@ function validTimestamp(value: unknown): value is string {
 	return typeof value === 'string' && ISO_TIMESTAMP.test(value) && Number.isFinite(Date.parse(value));
 }
 
+function validHttpsLink(value: unknown): boolean {
+	if (typeof value !== 'string' || value.length > 1024) return false;
+	try {
+		const url = new URL(value);
+		return url.protocol === 'https:' && !url.username && !url.password;
+	} catch { return false; }
+}
+
+function validPublicEvidence(packageItem: Record<string, unknown>): boolean {
+	if (packageItem.publicEvidence === undefined) return true;
+	const evidence = object(packageItem.publicEvidence);
+	if (!evidence || packageItem.published !== true || typeof evidence.version !== 'string'
+		|| evidence.version !== packageItem.currentVersion || !validHttpsLink(evidence.installUrl)
+		|| !validHttpsLink(evidence.componentReleaseUrl)) return false;
+	if (evidence.consumer === null) return true;
+	const proof = object(evidence.consumer);
+	return proof !== null && typeof proof.sha256 === 'string' && /^[a-f0-9]{64}$/u.test(proof.sha256)
+		&& (proof.workflowUrl === null || validHttpsLink(proof.workflowUrl));
+}
+
 function validPackage(value: unknown): value is PackageIdentity {
 	const item = object(value);
 	return item !== null
@@ -79,7 +99,7 @@ function validPackage(value: unknown): value is PackageIdentity {
 		&& isStringOrNull(item.projectReleaseTag) && isStringOrNull(item.projectReleaseCommit)
 		&& (item.projectReleaseIdentitySource === null || (typeof item.projectReleaseIdentitySource === 'string'
 			&& PROJECT_RELEASE_SOURCES.includes(item.projectReleaseIdentitySource as typeof PROJECT_RELEASE_SOURCES[number])))
-		&& isStringOrNull(item.releaseUrl);
+		&& isStringOrNull(item.releaseUrl) && validPublicEvidence(item);
 }
 
 function validObservation(value: unknown): value is DownloadObservation {

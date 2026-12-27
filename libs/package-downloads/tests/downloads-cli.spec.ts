@@ -568,3 +568,26 @@ test('Go installation requires independently verified module and actual public P
 		expect(invalid.installation.kind).toBe('source');
 	}
 });
+
+
+test('current verified registry link stays attached to its own version while the next draft is prepared', () => {
+ const lane = installDistribution('ts', installationInputs(npmPublication, '0.15.0'));
+ expect(lane.installation.kind).toBe('local');
+ expect(lane.identity.publicEvidence).toEqual({version:'0.14.0',
+  installUrl:'https://www.npmjs.com/package/yampdf/v/0.14.0',
+  componentReleaseUrl:'https://github.com/CartagoGit/yampdf/releases/tag/ts%2Fv0.14.0',consumer:null});
+ expect(installDistribution('ts', installationInputs({...npmPublication,sha256:'invalid'})).identity.publicEvidence).toBeUndefined();
+});
+
+test('offline snapshots validate evidence links and exact version while preserving existing snapshots', () => {
+ const identity = installDistribution('ts').identity;
+ const snapshot = {schemaVersion:1 as const,generatedAt,requestedWindow:{start:'2026-03-04',end:'2026-03-04'},packages:[identity],observations:[]};
+ expect(parseDownloadSnapshot(snapshot)).toEqual(snapshot);
+ const evidence = identity.publicEvidence!;
+ for (const invalid of [{...evidence,version:'0.15.0'}, {...evidence,installUrl:'javascript:void(0)'},
+  {...evidence,componentReleaseUrl:'https://test:secret@github.com/'}, {...evidence,consumer:{sha256:'bad',workflowUrl:null}}]) {
+  expect(() => parseDownloadSnapshot({...snapshot,packages:[{...identity,publicEvidence:invalid}]})).toThrow('schemaVersion');
+ }
+ const {publicEvidence: _evidence, ...legacy} = identity;
+ expect(parseDownloadSnapshot({...snapshot,packages:[legacy]}).packages[0]).toEqual(legacy);
+});

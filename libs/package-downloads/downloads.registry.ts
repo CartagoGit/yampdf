@@ -277,6 +277,33 @@ function readDistributionInputs(root: string): DistributionInputs {
 	};
 }
 
+function publicRegistryInstallation(
+	identity: PackageIdentity, version: string, registryVersion?: string,
+): Extract<PackageInstallation, { kind: 'published' }> | null {
+	if (!identity.packageName || !identity.registryUrl || !PROJECT_TAG.test(`v${version}`)) return null;
+	const { packageName, registryUrl } = identity;
+	const installWith = (command: string, url: string): Extract<PackageInstallation, { kind: 'published' }> =>
+		({ kind: 'published', version, url, command });
+	switch (identity.registry) {
+		case 'npm':
+			return installWith(`npm install ${packageName}@${version}`, `${registryUrl}/v/${version}`);
+		case 'pypi':
+			if (registryVersion) return installWith(`python -m pip install ${packageName}==${registryVersion}`, `${registryUrl}${registryVersion}/`);
+			break;
+		case 'crates.io':
+			return installWith(`cargo add ${packageName}@=${version}`, `${registryUrl}/${version}`);
+		case 'packagist':
+			return installWith(`composer require ${packageName}:${version}`, registryUrl);
+		case 'maven-central':
+			return installWith(`mvn dependency:get -Dartifact=${packageName}:${version}`, `${registryUrl}/${version}`);
+		case 'go-modules':
+			return installWith(`go get ${packageName}@v${version}`, `${registryUrl}@v${version}`);
+		case 'nuget.org':
+			return installWith(`dotnet add package ${packageName} --version ${version}`, `${registryUrl}/${version}`);
+	}
+	return null;
+}
+
 function installationForRelease(
 	identity: PackageIdentity,
 	carriedVersion: string | null,
@@ -288,33 +315,29 @@ function installationForRelease(
 	if (!carriedVersion || carriedVersion !== identity.releasedVersion || !PROJECT_TAG.test(`v${carriedVersion}`)
 		|| !releasedCommit || !COMMIT.test(releasedCommit)) return { kind: 'local', version: carriedVersion };
 	const componentTag = `${tagPrefix}${carriedVersion}`;
-	if (publication?.version === carriedVersion && publication.commit === releasedCommit && identity.packageName && identity.registryUrl) {
-		const { packageName, registryUrl } = identity;
-		const installWith = (command: string, url: string): PackageInstallation =>
-			({ kind: 'published', version: carriedVersion, url, command });
-		switch (identity.registry) {
-			case 'npm':
-				return installWith(`npm install ${packageName}@${carriedVersion}`, `${registryUrl}/v/${carriedVersion}`);
-			case 'pypi':
-				if (publication.registryVersion) return installWith(`python -m pip install ${packageName}==${publication.registryVersion}`, `${registryUrl}${publication.registryVersion}/`);
-				break;
-			case 'crates.io':
-				return installWith(`cargo add ${packageName}@=${carriedVersion}`, `${registryUrl}/${carriedVersion}`);
-			case 'packagist':
-				return installWith(`composer require ${packageName}:${carriedVersion}`, registryUrl);
-			case 'maven-central':
-				return installWith(`mvn dependency:get -Dartifact=${packageName}:${carriedVersion}`, `${registryUrl}/${carriedVersion}`);
-			case 'go-modules':
-				return installWith(`go get ${packageName}@v${carriedVersion}`, `${registryUrl}@v${carriedVersion}`);
-			case 'nuget.org':
-				return installWith(`dotnet add package ${packageName} --version ${carriedVersion}`, `${registryUrl}/${carriedVersion}`);
-		}
+	if (publication?.version === carriedVersion && publication.commit === releasedCommit) {
+		const installation = publicRegistryInstallation(identity, carriedVersion, publication.registryVersion);
+		if (installation) return installation;
 	}
 	if (archive?.component === identity.componentId && archive.version === carriedVersion && archive.commit === releasedCommit
 		&& archive.componentTag === componentTag && ARCHIVE_NAME.test(archive.name) && SHA256.test(archive.sha256)) {
 		return { kind: 'archive', version: carriedVersion, sha256: archive.sha256, url: `${RELEASES_URL}/download/${encodeURIComponent(componentTag)}/${encodeURIComponent(archive.name)}` };
 	}
 	return { kind: 'source', version: carriedVersion, url: `${RELEASES_URL}/tag/${encodeURIComponent(componentTag)}` };
+}
+
+function recordedPublicConsumer(
+	componentId: string, receipt: Record<string, unknown>, version: string, commit: string,
+): NonNullable<PackageIdentity['publicEvidence']>['consumer'] {
+	const consumer = (componentId === 'php' ? receipt.publicDefaultConsumer : receipt.publicConsumer) as Record<string, unknown> | undefined;
+	if (!consumer) return null;
+	const digest = componentId === 'php' || componentId === 'python' ? consumer.sha256 : receipt.publicProofSha256;
+	if (typeof digest !== 'string' || !SHA256.test(digest)) return null;
+	if (componentId === 'php' && (consumer.version !== version || consumer.commit !== commit
+		|| consumer.protocol !== 'public-installed-default-render-v1')) return null;
+	if (componentId === 'core' && consumer.cleanup !== true) return null;
+	const run = typeof receipt.run === 'number' && Number.isSafeInteger(receipt.run) && receipt.run > 0 ? receipt.run : null;
+	return { sha256: digest, workflowUrl: run === null ? null : `https://github.com/${CANONICAL_RELEASE_REPOSITORY}/actions/runs/${run}` };
 }
 
 export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = readDistributionInputs(root)): readonly PackageDistribution[] {
@@ -365,14 +388,25 @@ export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = rea
 		const carriedVersion = compatibility?.version ?? inputs.state.versions?.[componentId] ?? null;
 
 		const lastRelease = inputs.state.lastRelease;
-		const exactPublication = publication
+		const exactPublication: { version: string; commit: string; registryVersion?: string } | null = publication
 			&& (publication.version !== identity.releasedVersion || publication.commit === componentState?.releasedCommit)
 			&& (!('tag' in publication) || publication.commit !== lastRelease.revision || publication.tag === lastRelease.tag)
 			? publication : null;
+		const installation = installationForRelease(identity, carriedVersion, definition.tagPrefix, componentState?.releasedCommit, exactPublication, inputs.archiveReceipts?.[id]);
+		const publicInstall = identity.published && identity.currentVersion && exactPublication?.version === identity.currentVersion
+			? publicRegistryInstallation(identity, identity.currentVersion, exactPublication.registryVersion) : null;
+		const publicEvidence = publicInstall && receipt && exactPublication
+			? {
+				version: publicInstall.version,
+				installUrl: publicInstall.url,
+				componentReleaseUrl: `${RELEASES_URL}/tag/${encodeURIComponent(`${definition.tagPrefix}${publicInstall.version}`)}`,
+				consumer: recordedPublicConsumer(componentId, receipt, exactPublication.version, exactPublication.commit),
+			} : undefined;
 		return {
-			identity, configuredRegistry, plannedRegistry, carriedVersion, coreVersion: compatibility?.coreVersion ?? null,
+			identity: publicEvidence ? { ...identity, publicEvidence } : identity,
+			configuredRegistry, plannedRegistry, carriedVersion, coreVersion: compatibility?.coreVersion ?? null,
 			verifiedPublishedVersion: exactPublication?.version ?? null,
-			installation: installationForRelease(identity, carriedVersion, definition.tagPrefix, componentState?.releasedCommit, exactPublication, inputs.archiveReceipts?.[id]),
+			installation,
 		};
 	});
 }

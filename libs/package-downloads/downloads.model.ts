@@ -13,6 +13,13 @@ export type DownloadStatus =
 export type DownloadLevel = 'package' | 'version' | 'native-asset';
 export type DownloadInterval = 'daily' | 'weekly' | 'seven-day-version' | 'cumulative';
 
+export interface PublicPackageEvidence {
+	readonly version: string;
+	readonly installUrl: string;
+	readonly componentReleaseUrl: string;
+	readonly consumer: { readonly sha256: string; readonly workflowUrl: string | null } | null;
+}
+
 export interface PackageIdentity {
 	readonly componentId: string;
 	readonly title: string;
@@ -27,6 +34,7 @@ export interface PackageIdentity {
 	readonly projectReleaseCommit: string | null;
 	readonly projectReleaseIdentitySource: 'verified-npm-publication' | 'latest-git-release' | null;
 	readonly releaseUrl: string | null;
+	readonly publicEvidence?: PublicPackageEvidence;
 }
 
 export type PackageInstallation =
