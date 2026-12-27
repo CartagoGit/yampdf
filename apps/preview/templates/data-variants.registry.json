@@ -2,7 +2,7 @@
   "format": "yampdf-data-variants",
   "version": 1,
   "capabilityOperationId": "repeat",
-  "projection": "const escapeText = (value) => String(value).replace(/[&<>\"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' })[character]);\nconst source = typeof base.html === 'string' ? base.html : '';\nconst label = typeof item?.copy === 'string' ? item.copy : '';\nlet html = source;\nif (typeof item?.image === 'string' && /^[a-z0-9_-]+$/.test(item.image)) {\n  html = html.replace(/src=\"asset:[a-z0-9_-]+\"/u, 'src=\"asset:' + item.image + '\"');\n}\nconst banner = label ? '<aside data-yampdf-variant=\"true\" style=\"position:fixed;left:8mm;top:8mm;z-index:2147483647;max-width:78mm;padding:2.5mm 4mm;background:#F7F0E3;color:#0A1E5E;border-left:2mm solid #3FE0D0;font:700 8pt system-ui,sans-serif\">' + escapeText(label) + '</aside>' : '';\nconst generated = { html: banner + html };\nif (item?.size !== undefined) generated.size = item.size;\nreturn generated;",
+  "projection": "const escapeText = (value) => String(value).replace(/[&<>\"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' })[character]);\nconst source = typeof base.html === 'string' ? base.html : '';\nif (source.includes('data-yampdf-resume=\"true\"') && (item?.language === 'en' || item?.language === 'es')) {\n  const language = item.language;\n  const localized = source\n    .replace(/(<main lang=\")(?:en|es)(\" data-yampdf-resume=\"true\">)/u, (_, start, end) => start + language + end)\n    .replace(/(<(?:h[1-3]|p|li) data-resume-field=\"([a-z][a-zA-Z]*)\">)[^<]*(<\\/(?:h[1-3]|p|li)>)/gu, (original, start, field, end) =>\n      Object.hasOwn(item, field) && typeof item[field] === 'string' ? start + escapeText(item[field]) + end : original);\n  return item.size === undefined ? { html: localized } : { html: localized, size: item.size };\n}\nconst label = typeof item?.copy === 'string' ? item.copy : '';\nlet html = source;\nif (typeof item?.image === 'string' && /^[a-z0-9_-]+$/.test(item.image)) {\n  html = html.replace(/src=\"asset:[a-z0-9_-]+\"/u, 'src=\"asset:' + item.image + '\"');\n}\nconst banner = label ? '<aside data-yampdf-variant=\"true\" style=\"position:fixed;left:8mm;top:8mm;z-index:2147483647;max-width:78mm;padding:2.5mm 4mm;background:#F7F0E3;color:#0A1E5E;border-left:2mm solid #3FE0D0;font:700 8pt system-ui,sans-serif\">' + escapeText(label) + '</aside>' : '';\nconst generated = { html: banner + html };\nif (item?.size !== undefined) generated.size = item.size;\nreturn generated;",
   "variants": [
     {
       "id": "badge-keynote",
@@ -3934,6 +3934,496 @@
           "copy": "Documento claro disponible en inglés y español.",
           "language": "es",
           "image": "unicode-view-03"
+        }
+      ]
+    },
+    {
+      "id": "resume-operations",
+      "templateId": "resume",
+      "name": {
+        "en": "Operations coordinator",
+        "es": "Coordinación de operaciones"
+      },
+      "suggestedFor": [
+        "resume"
+      ],
+      "help": {
+        "en": "Uses editable synthetic resume details in English and Spanish.",
+        "es": "Usa datos ficticios y editables de un currículum en inglés y español."
+      },
+      "schema": [
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "name",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Name",
+            "es": "Nombre"
+          }
+        },
+        {
+          "field": "contact",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Contact",
+            "es": "Contacto"
+          }
+        },
+        {
+          "field": "experienceHeading",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Experience heading",
+            "es": "Título de experiencia"
+          }
+        },
+        {
+          "field": "role",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Role",
+            "es": "Puesto"
+          }
+        },
+        {
+          "field": "employerAndDates",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Organization and dates",
+            "es": "Organización y fechas"
+          }
+        },
+        {
+          "field": "achievement",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "First achievement",
+            "es": "Primer logro"
+          }
+        },
+        {
+          "field": "contribution",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Second achievement",
+            "es": "Segundo logro"
+          }
+        },
+        {
+          "field": "educationHeading",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Education heading",
+            "es": "Título de formación"
+          }
+        },
+        {
+          "field": "education",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Studies and graduation date",
+            "es": "Estudios y fecha de graduación"
+          }
+        },
+        {
+          "field": "skillsHeading",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Skills heading",
+            "es": "Título de competencias"
+          }
+        },
+        {
+          "field": "skills",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Skills",
+            "es": "Competencias"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          }
+        }
+      ],
+      "data": [
+        {
+          "language": "en",
+          "name": "Mara Example",
+          "contact": "mara@example.com",
+          "experienceHeading": "Experience",
+          "role": "Service Operations Coordinator",
+          "employerAndDates": "Example Civic Lab · 2022–2026",
+          "achievement": "Coordinated weekly service requests and tracked delivery dates.",
+          "contribution": "Published clear handover notes for operations and support teams.",
+          "educationHeading": "Education",
+          "education": "Diploma in Business Administration · Example Training Centre · 2021",
+          "skillsHeading": "Skills",
+          "skills": "Documentation, scheduling and issue tracking",
+          "size": "A4"
+        },
+        {
+          "language": "es",
+          "name": "Mara Modelo",
+          "contact": "mara@example.com",
+          "experienceHeading": "Experiencia",
+          "role": "Coordinadora de operaciones",
+          "employerAndDates": "Laboratorio Cívico de Ejemplo · 2022–2026",
+          "achievement": "Coordinó las solicitudes semanales y registró las fechas de entrega.",
+          "contribution": "Publicó guías de traspaso para los equipos de operaciones y atención.",
+          "educationHeading": "Formación",
+          "education": "Diploma en Administración de Empresas · Centro de Formación de Ejemplo · 2021",
+          "skillsHeading": "Competencias",
+          "skills": "Documentación, planificación y seguimiento de incidencias"
+        }
+      ]
+    },
+    {
+      "id": "resume-design",
+      "templateId": "resume",
+      "name": {
+        "en": "Product designer",
+        "es": "Diseño de producto"
+      },
+      "suggestedFor": [
+        "resume"
+      ],
+      "help": {
+        "en": "Uses editable synthetic resume details in English and Spanish.",
+        "es": "Usa datos ficticios y editables de un currículum en inglés y español."
+      },
+      "schema": [
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "name",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Name",
+            "es": "Nombre"
+          }
+        },
+        {
+          "field": "contact",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Contact",
+            "es": "Contacto"
+          }
+        },
+        {
+          "field": "experienceHeading",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Experience heading",
+            "es": "Título de experiencia"
+          }
+        },
+        {
+          "field": "role",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Role",
+            "es": "Puesto"
+          }
+        },
+        {
+          "field": "employerAndDates",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Organization and dates",
+            "es": "Organización y fechas"
+          }
+        },
+        {
+          "field": "achievement",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "First achievement",
+            "es": "Primer logro"
+          }
+        },
+        {
+          "field": "contribution",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Second achievement",
+            "es": "Segundo logro"
+          }
+        },
+        {
+          "field": "educationHeading",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Education heading",
+            "es": "Título de formación"
+          }
+        },
+        {
+          "field": "education",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Studies and graduation date",
+            "es": "Estudios y fecha de graduación"
+          }
+        },
+        {
+          "field": "skillsHeading",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Skills heading",
+            "es": "Título de competencias"
+          }
+        },
+        {
+          "field": "skills",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Skills",
+            "es": "Competencias"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          }
+        }
+      ],
+      "data": [
+        {
+          "language": "en",
+          "name": "Iris Example",
+          "contact": "iris@example.com",
+          "experienceHeading": "Experience",
+          "role": "Product Designer",
+          "employerAndDates": "Example Design Studio · 2021–2025",
+          "achievement": "Tested service prototypes with volunteers and summarized findings.",
+          "contribution": "Documented reusable interface patterns and accessibility decisions.",
+          "educationHeading": "Education",
+          "education": "Certificate in Interaction Design · Example Design School · 2020",
+          "skillsHeading": "Skills",
+          "skills": "Prototyping, usability testing and accessible design"
+        },
+        {
+          "language": "es",
+          "name": "Iris Modelo",
+          "contact": "iris@example.com",
+          "experienceHeading": "Experiencia",
+          "role": "Diseñadora de producto",
+          "employerAndDates": "Estudio de Diseño de Ejemplo · 2021–2025",
+          "achievement": "Probó prototipos de servicio con voluntarios y resumió los resultados.",
+          "contribution": "Documentó patrones de interfaz reutilizables y decisiones de accesibilidad.",
+          "educationHeading": "Formación",
+          "education": "Certificado en Diseño de Interacción · Escuela de Diseño de Ejemplo · 2020",
+          "skillsHeading": "Competencias",
+          "skills": "Prototipado, pruebas de usabilidad y diseño accesible"
+        }
+      ]
+    },
+    {
+      "id": "resume-support",
+      "templateId": "resume",
+      "name": {
+        "en": "Technical support specialist",
+        "es": "Soporte técnico"
+      },
+      "suggestedFor": [
+        "resume"
+      ],
+      "help": {
+        "en": "Uses editable synthetic resume details in English and Spanish.",
+        "es": "Usa datos ficticios y editables de un currículum en inglés y español."
+      },
+      "schema": [
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "name",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Name",
+            "es": "Nombre"
+          }
+        },
+        {
+          "field": "contact",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Contact",
+            "es": "Contacto"
+          }
+        },
+        {
+          "field": "experienceHeading",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Experience heading",
+            "es": "Título de experiencia"
+          }
+        },
+        {
+          "field": "role",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Role",
+            "es": "Puesto"
+          }
+        },
+        {
+          "field": "employerAndDates",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Organization and dates",
+            "es": "Organización y fechas"
+          }
+        },
+        {
+          "field": "achievement",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "First achievement",
+            "es": "Primer logro"
+          }
+        },
+        {
+          "field": "contribution",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Second achievement",
+            "es": "Segundo logro"
+          }
+        },
+        {
+          "field": "educationHeading",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Education heading",
+            "es": "Título de formación"
+          }
+        },
+        {
+          "field": "education",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Studies and graduation date",
+            "es": "Estudios y fecha de graduación"
+          }
+        },
+        {
+          "field": "skillsHeading",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Skills heading",
+            "es": "Título de competencias"
+          }
+        },
+        {
+          "field": "skills",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Skills",
+            "es": "Competencias"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          }
+        }
+      ],
+      "data": [
+        {
+          "language": "en",
+          "name": "Leo Example",
+          "contact": "leo@example.com",
+          "experienceHeading": "Experience",
+          "role": "Technical Support Specialist",
+          "employerAndDates": "Example Support Desk · 2020–2025",
+          "achievement": "Investigated incoming requests and recorded clear troubleshooting steps.",
+          "contribution": "Maintained setup guides and checked instructions against new releases.",
+          "educationHeading": "Education",
+          "education": "Diploma in Information Systems · Example Technical School · 2019",
+          "skillsHeading": "Skills",
+          "skills": "Troubleshooting, technical writing and incident triage"
+        },
+        {
+          "language": "es",
+          "name": "Leo Modelo",
+          "contact": "leo@example.com",
+          "experienceHeading": "Experiencia",
+          "role": "Especialista en soporte técnico",
+          "employerAndDates": "Servicio de Soporte de Ejemplo · 2020–2025",
+          "achievement": "Investigó las solicitudes y registró pasos claros de diagnóstico.",
+          "contribution": "Mantuvo las guías de instalación y las comprobó en cada versión.",
+          "educationHeading": "Formación",
+          "education": "Diploma en Sistemas de Información · Escuela Técnica de Ejemplo · 2019",
+          "skillsHeading": "Competencias",
+          "skills": "Diagnóstico, redacción técnica y clasificación de incidencias"
         }
       ]
     }

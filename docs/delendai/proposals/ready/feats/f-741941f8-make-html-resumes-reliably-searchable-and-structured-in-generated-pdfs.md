@@ -43,7 +43,7 @@ The exact 0.45.0 candidate emitted selectable text and semantic tags for single 
 ### S2 — Add a single-column resume template to the bilingual Preview gallery
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `new:apps/preview/templates/resume.template.json`, `apps/preview/templates/data-variants.registry.json`, `apps/preview/src/client/template-gallery.registry.ts`, `apps/preview/tests/template-operation.spec.ts`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/repeat.spec.ts`, `apps/preview/tests/performance.spec.ts`
+- **Files**: `new:apps/preview/templates/resume.template.json`, `apps/preview/templates/data-variants.registry.json`, `apps/preview/src/client/template-gallery.registry.ts`, `apps/preview/tests/template-operation.spec.ts`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/repeat.spec.ts`, `apps/preview/tests/performance.spec.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/sdk-media.spec.ts`
 - **Gate**: none
 - **Decisions**: Use synthetic resume details, conventional visible section headings, visible contact text, dates, normal bullets and no images for text. Give English and Spanish names and compatible distinct registry variants through the existing template model. Keep the HTML self-contained and use the standard Preview export and copy flow. After a validated YamPdf production release, track the owner CV application rebuild separately. Preserve its bilingual source model and distinguish the owner-reviewed showcase from the reusable synthetic template.
 - acceptance:
