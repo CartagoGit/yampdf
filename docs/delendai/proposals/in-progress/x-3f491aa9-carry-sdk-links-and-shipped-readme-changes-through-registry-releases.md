@@ -44,6 +44,7 @@ Live registry reads show missing project links on PyPI and crates.io, no SDK pag
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/fingerprint.spec.ts` and prove a shipped README changes package identity but not implementation or build hashes, and unrelated Markdown cannot propagate a bump."
   - "Run `bun tools/scripts/release/engine/plan.script.ts --json` against current history and verify exact independent package versions remain mechanically computed."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/fingerprint.spec.ts @1eeb01e
 
 ## acceptance
 
