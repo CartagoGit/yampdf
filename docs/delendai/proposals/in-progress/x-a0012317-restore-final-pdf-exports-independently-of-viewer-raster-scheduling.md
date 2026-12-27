@@ -2,7 +2,7 @@
 id: x-a0012317
 title: "Restore final PDF exports independently of viewer raster scheduling"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-27
