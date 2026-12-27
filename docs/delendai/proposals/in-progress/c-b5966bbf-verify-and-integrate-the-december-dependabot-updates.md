@@ -47,6 +47,8 @@ Four distinct dependency changes remain open and OpenSSL requires a paired lock 
 - acceptance:
   - "`bun run toolbox build` builds the existing toolbox from the new digest."
   - "`bun run test:fixtures` passes with the rebuilt toolbox."
+- shipped-in: `9d18a3cb9636`
+- ledger: {"activeMs":482233,"agent":"gpt-6.2-sol","at":"2026-12-27T17:38:47.233Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-b5966bbf-S2/toolbox-debian-refresh","wallMs":482233}
 
 ## acceptance
 
