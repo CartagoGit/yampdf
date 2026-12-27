@@ -32,6 +32,7 @@ import {
 	calculatePdfPageScales,
 	calculatePdfScaleAtZoom,
 	destroyPdfRenderCache,
+	inspectUploadPageCount,
 	pagePlaceholderHeight,
 	pdfDocumentCacheKey,
 	pdfBytesSha256,
@@ -373,6 +374,22 @@ describe('reader toolbar: zoom + fullscreen + export', () => {
 		expect(downloadPdf).toContain('download="yampdf-preview.pdf"');
 	});
 
+	test('local PDF controls expose the private source and explicit return path in both locales', () => {
+		const viewerMarkup = render(h(PdfViewerComponent, {}));
+		for (const id of ['openLocalPdf', 'localPdfFile', 'viewerSource', 'returnToPreview', 'localPdfStatus']) {
+			expect(viewerMarkup).toContain(`id="${id}"`);
+		}
+		expect(viewerMarkup).toContain('accept="application/pdf,.pdf"');
+		for (const key of ['openLocalPdf', 'openLocalPdfTitle', 'localPdfSource', 'returnToPreview', 'localPdfInvalid', 'localPdfOpenFailed', 'localPdfOpened', 'localPdfReading']) {
+			const match = i18n.match(new RegExp(`${key}: \\{ en: '([^']+)', es: '([^']+)' \\}`));
+			expect(match).not.toBeNull();
+			expect(match![1]!.length).toBeGreaterThan(2);
+			expect(match![2]!.length).toBeGreaterThan(2);
+		}
+		expect(pdfViewerController).toContain("source === 'local'");
+		expect(pdfViewerController).toContain('this.finalSource ?? this.localReturnSource');
+	});
+
 	test('viewer progress remains a stable element with state on a data contract', () => {
 		expect(viewerProgressComponent).toContain('className="viewer-progress-border"');
 		expect(viewerProgressComponent).toContain('data-state={kind}');
@@ -397,6 +414,24 @@ describe('reader toolbar: zoom + fullscreen + export', () => {
 			// An empty page window loads the real document without requiring a DOM canvas.
 			await renderPdfPageWindow(bytes, [], { publicationId: 'reader-owned-pdf' });
 			expect(await pdfBytesSha256(bytes)).toBe(originalDigest);
+		} finally {
+			GlobalWorkerOptions.workerSrc = previousWorkerSrc;
+			await destroyPdfRenderCache();
+		}
+	});
+
+	test('local PDF admission reads valid bytes without disturbing the live document cache', async () => {
+		const { core } = productPaths(join(HERE, '../../..'));
+		const pdf = await Bun.file(join(core, 'tests/fixtures/signatures/certification.pdf')).arrayBuffer();
+		const bytes = new Uint8Array(pdf);
+		const previousWorkerSrc = GlobalWorkerOptions.workerSrc;
+		GlobalWorkerOptions.workerSrc = import.meta.resolve('pdfjs-dist/build/pdf.worker.mjs');
+		try {
+			await renderPdfPageWindow(pdf, [], { publicationId: 'live-before-local-admission' });
+			const pages = await inspectUploadPageCount(bytes.slice(), new AbortController().signal);
+			expect(pages).toBeGreaterThan(0);
+			await expect(inspectUploadPageCount(new Uint8Array([1, 2, 3]), new AbortController().signal)).rejects.toBeDefined();
+			await expect(renderPdfPageWindow(pdf, [], { publicationId: 'live-before-local-admission' })).resolves.toEqual([]);
 		} finally {
 			GlobalWorkerOptions.workerSrc = previousWorkerSrc;
 			await destroyPdfRenderCache();

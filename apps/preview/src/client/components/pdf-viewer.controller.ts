@@ -72,6 +72,7 @@ export interface ViewerCandidate {
 	readonly info: ViewerPdfInfo;
 	readonly publicationId: string;
 	readonly verifiedPdfSha256?: string;
+	readonly source?: 'local';
 }
 
 export interface PreparedViewer {
@@ -84,6 +85,23 @@ export interface PreparedViewer {
 	readonly publicationId: string;
 	readonly contentSha256: string;
 	readonly replacePdf: boolean;
+	readonly info: ViewerPdfInfo;
+	readonly source?: 'local';
+}
+
+interface ViewerSourceSnapshot {
+	readonly pdf: ArrayBuffer | PdfRangeSource;
+	readonly info: ViewerPdfInfo;
+	readonly publicationId: string;
+	readonly contentSha256: string;
+	readonly isFinal: boolean;
+}
+
+interface LocalPdfOpenEventDetail {
+	readonly pdf: ArrayBuffer;
+	readonly info: ViewerPdfInfo;
+	readonly resolve: (opened: boolean) => void;
+	readonly reject: (error: unknown) => void;
 }
 
 export interface PdfViewerControllerDependencies {
@@ -120,6 +138,9 @@ export class PdfViewerController {
 	private readonly pageCountLabel: HTMLSpanElement;
 	private readonly openPdf: HTMLAnchorElement;
 	private readonly downloadPdf: HTMLAnchorElement;
+	private readonly viewerSource: HTMLSpanElement;
+	private readonly returnToPreviewButton: HTMLButtonElement;
+	private readonly localPdfStatus: HTMLSpanElement;
 	private pdf: ArrayBuffer | PdfRangeSource | null = null;
 	private finalPdfBlob: Blob | null = null;
 	private finalPdfUrl: string | null = null;
@@ -128,6 +149,11 @@ export class PdfViewerController {
 	private documentRevision = 0;
 	private renderRevision = 0;
 	private geometry = boundsFromInfo();
+	private currentInfo: ViewerPdfInfo = { pages: 0 };
+	private localMode = false;
+	private localReturnSource: ViewerSourceSnapshot | null = null;
+	private localReturnExportable = false;
+	private finalSource: ViewerSourceSnapshot | null = null;
 	private layout: PdfViewerLayout | null = null;
 	private track: PdfViewerScrollTrack | null = null;
 	private trackAnchor = 0;
@@ -168,6 +194,9 @@ export class PdfViewerController {
 		this.pageCountLabel = this.element('pageCount');
 		this.openPdf = this.element('openPdf');
 		this.downloadPdf = this.element('downloadPdf');
+		this.viewerSource = this.element('viewerSource');
+		this.returnToPreviewButton = this.element('returnToPreview');
+		this.localPdfStatus = this.element('localPdfStatus');
 		this.wireEvents();
 	}
 
@@ -180,6 +209,12 @@ export class PdfViewerController {
 	}
 
 	setPdf(pdf: ArrayBuffer, info?: ViewerPdfInfo | null, publicationId = '', verifiedPdfSha256 = ''): void {
+		const resolvedInfo = info ?? { pages: this.pageCount };
+		if (this.localMode) {
+			this.localReturnSource = { pdf, info: resolvedInfo, publicationId, contentSha256: verifiedPdfSha256, isFinal: false };
+			this.returnToPreviewButton.hidden = false;
+			return;
+		}
 		this.invalidateResizeAnchor();
 		this.cancelCrispRender();
 		this.rasterController?.abort();
@@ -190,7 +225,8 @@ export class PdfViewerController {
 		this.pages.dataset.pdfPublicationId = publicationId;
 		this.documentRevision++;
 		this.renderRevision++;
-		this.updatePageCount(info?.pages ?? this.pageCount);
+		this.currentInfo = resolvedInfo;
+		this.updatePageCount(resolvedInfo.pages || this.pageCount);
 		this.geometry = boundsFromInfo(info);
 		this.clearSheets();
 		if (!this.pageCount) {
@@ -217,6 +253,14 @@ export class PdfViewerController {
 
 	/** Install an immutable range-backed publication while preserving byte callers. */
 	setRangeSource(source: PdfRangeSource, info: ViewerPdfInfo, publicationId = source.url): void {
+		const snapshot = { pdf: source, info, publicationId, contentSha256: source.etag.slice(1, -1), isFinal: true };
+		this.finalSource = snapshot;
+		if (this.localMode) {
+			this.localReturnSource = snapshot;
+			this.localReturnExportable = true;
+			this.returnToPreviewButton.hidden = false;
+			return;
+		}
 		this.suppressBackgroundUntilPublish = true;
 		this.invalidateResizeAnchor();
 		this.cancelCrispRender();
@@ -225,6 +269,7 @@ export class PdfViewerController {
 		this.pdf = source;
 		this.publicationId = publicationId;
 		this.contentSha256 = source.etag.slice(1, -1);
+		this.currentInfo = info;
 		this.pages.dataset.pdfPublicationId = publicationId;
 		this.documentRevision++;
 		this.renderRevision++;
@@ -234,6 +279,40 @@ export class PdfViewerController {
 		this.rebuildGeometry(null);
 		this.renderPageSummary();
 		this.installRangeExports(source);
+	}
+
+	async openLocalPdf(pdf: ArrayBuffer, info: ViewerPdfInfo): Promise<boolean> {
+		const candidate: ViewerCandidate = {
+			pdf,
+			info,
+			publicationId: `local:${crypto.randomUUID()}`,
+			source: 'local',
+		};
+		const prepared = await this.prepare(candidate);
+		return prepared !== null && this.publish(prepared);
+	}
+
+	async returnToPreview(): Promise<boolean> {
+		const source = this.finalSource ?? this.localReturnSource;
+		if (!this.localMode || !source) return false;
+		const isFinal = source.isFinal || this.localReturnExportable;
+		this.localMode = false;
+		this.localReturnSource = null;
+		this.localReturnExportable = false;
+		this.viewerSource.hidden = true;
+		this.returnToPreviewButton.hidden = true;
+		this.localPdfStatus.hidden = true;
+		if ('fetchRange' in source.pdf) this.setRangeSource(source.pdf, source.info, source.publicationId);
+		else {
+			this.setPdf(source.pdf, source.info, source.publicationId, source.contentSha256);
+			if (isFinal) {
+				this.finalPdfBlob = new Blob([source.pdf], { type: 'application/pdf' });
+				this.replaceFinalPdfUrl();
+			}
+		}
+		const rendered = await this.render();
+		if (rendered) this.setEnabled(true, isFinal);
+		return rendered;
 	}
 
 	invalidate(): void {
@@ -249,8 +328,9 @@ export class PdfViewerController {
 	}
 
 	setEnabled(on: boolean, exportable = false): void {
-		this.exportable = on && exportable;
-		this.root.classList.toggle('result-viewer--ready', on);
+		const viewerReady = this.localMode ? this.pdf !== null && this.pageCount > 0 : on;
+		this.exportable = !this.localMode && on && exportable;
+		this.root.classList.toggle('result-viewer--ready', viewerReady);
 		this.root.classList.toggle('result-viewer--exportable', this.exportable);
 		for (const control of [
 			this.zoomOut,
@@ -262,15 +342,21 @@ export class PdfViewerController {
 			this.resetView,
 			this.fullscreen,
 			this.pageJump,
-		]) control.disabled = !on;
-		this.zoomIn.disabled = !on || this.zoom >= PDF_ZOOM_MAX;
-		this.zoomOut.disabled = !on || this.zoom <= PDF_ZOOM_MIN;
+		]) control.disabled = !viewerReady;
+		this.zoomIn.disabled = !viewerReady || this.zoom >= PDF_ZOOM_MAX;
+		this.zoomOut.disabled = !viewerReady || this.zoom <= PDF_ZOOM_MIN;
 		this.syncExportLinks();
 	}
 
 	setFinalPdf(pdf: ArrayBuffer): void {
 		this.finalPdfBlob = new Blob([pdf], { type: 'application/pdf' });
 		this.replaceFinalPdfUrl();
+		if (this.localMode && this.localReturnSource) {
+			this.finalSource = { ...this.localReturnSource, isFinal: true };
+			this.localReturnExportable = true;
+			this.returnToPreviewButton.hidden = false;
+		}
+		else if (this.pdf && pdfIsBytes(this.pdf)) this.finalSource = this.snapshot(this.pdf, true);
 		this.syncExportLinks();
 	}
 
@@ -337,15 +423,37 @@ export class PdfViewerController {
 			publicationId,
 			contentSha256,
 			replacePdf: candidate !== undefined,
+			info: candidate?.info ?? this.currentInfo,
+			...(candidate?.source ? { source: candidate.source } : {}),
 		};
 	}
 
 	publish(prepared: PreparedViewer): boolean {
 		if (prepared.documentRevision !== this.documentRevision || prepared.renderRevision !== this.renderRevision) return false;
+		if (prepared.replacePdf && prepared.source === 'local') {
+			if (!this.localMode) {
+				this.localReturnSource = this.finalSource ?? (this.pdf ? this.snapshot(this.pdf, this.exportable && this.finalPdfUrl !== null) : null);
+				this.localReturnExportable = this.exportable && this.finalPdfUrl !== null;
+			}
+		} else if (this.localMode && prepared.replacePdf) {
+			const snapshot = {
+				pdf: prepared.pdf,
+				info: prepared.info,
+				publicationId: prepared.publicationId,
+				contentSha256: prepared.contentSha256,
+				isFinal: true,
+			};
+			this.localReturnSource = snapshot;
+			this.finalSource = snapshot;
+			this.localReturnExportable = true;
+			this.returnToPreviewButton.hidden = false;
+			return true;
+		}
 		const anchor = prepared.replacePdf ? null : this.captureAnchor();
 		if (prepared.replacePdf) {
 			this.pdf = prepared.pdf;
 			this.publicationId = prepared.publicationId;
+			this.currentInfo = prepared.info;
 			this.pages.dataset.pdfPublicationId = prepared.publicationId;
 			this.updatePageCount(prepared.pageCount);
 			this.geometry = prepared.geometry ?? boundsFromInfo();
@@ -366,7 +474,19 @@ export class PdfViewerController {
 		this.renderPageSummary();
 		this.pages.dataset.renderedPublicationId = prepared.publicationId;
 		this.suppressBackgroundUntilPublish = false;
+		if (prepared.replacePdf && prepared.source === 'local') {
+			this.localMode = true;
+			this.viewerSource.hidden = false;
+			this.returnToPreviewButton.hidden = this.localReturnSource === null && this.finalSource === null;
+			this.exportable = false;
+			this.root.classList.remove('result-viewer--exportable');
+			this.syncExportLinks();
+		} else if (prepared.replacePdf && !this.localMode) {
+			this.viewerSource.hidden = true;
+			this.returnToPreviewButton.hidden = true;
+		}
 		if (prepared.replacePdf && 'fetchRange' in prepared.pdf) this.installRangeExports(prepared.pdf);
+		if (this.localMode && prepared.replacePdf && prepared.source === 'local') this.setEnabled(true, false);
 		return true;
 	}
 
@@ -380,6 +500,16 @@ export class PdfViewerController {
 		const element = document.getElementById(id);
 		if (!element) throw new Error(`Missing PDF viewer element #${id}`);
 		return element as T;
+	}
+
+	private snapshot(pdf: ArrayBuffer | PdfRangeSource, isFinal = false): ViewerSourceSnapshot {
+		return {
+			pdf,
+			info: this.currentInfo,
+			publicationId: this.publicationId,
+			contentSha256: this.contentSha256,
+			isFinal,
+		};
 	}
 
 	private viewerSizing(): { width: number; height: number; gap: number; labelHeight: number } {
@@ -697,6 +827,13 @@ export class PdfViewerController {
 	}
 
 	private wireEvents(): void {
+		this.returnToPreviewButton.addEventListener('click', () => void this.returnToPreview());
+		document.addEventListener('yampdf:cancel-local-pdf-open', () => this.cancelPending());
+		document.addEventListener('yampdf:open-local-pdf', (event) => {
+			const detail = (event as CustomEvent<LocalPdfOpenEventDetail>).detail;
+			if (!detail) return;
+			void this.openLocalPdf(detail.pdf, detail.info).then(detail.resolve, detail.reject);
+		});
 		this.zoomOut.addEventListener('click', () => this.applyZoom(this.zoom / 1.25));
 		this.zoomIn.addEventListener('click', () => this.applyZoom(this.zoom * 1.25));
 		this.zoomLevel.addEventListener('focus', () => this.zoomLevel.select());
