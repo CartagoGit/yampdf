@@ -55,6 +55,11 @@ function processDisappeared(error: unknown): boolean {
 	return code === 'ENOENT' || code === 'ESRCH';
 }
 
+function permissionDenied(error: unknown): boolean {
+	const code = (error as NodeJS.ErrnoException).code;
+	return code === 'EACCES' || code === 'EPERM';
+}
+
 function linuxEngineEnvironment(pid: number, candidates: ReadonlySet<number>): string | null {
 	const visited = new Set<number>();
 	let current = pid;
@@ -63,6 +68,8 @@ function linuxEngineEnvironment(pid: number, candidates: ReadonlySet<number>): s
 		try {
 			return readFileSync(`/proc/${current}/environ`, 'utf8');
 		} catch (error) {
+			if (processDisappeared(error)) return null;
+			if (!permissionDenied(error)) throw error;
 			let uid: number;
 			try { uid = statSync(`/proc/${current}`).uid; }
 			catch (statError) {
@@ -73,16 +80,17 @@ function linuxEngineEnvironment(pid: number, candidates: ReadonlySet<number>): s
 
 			// Chromium's sandbox can hide a renderer's environment. Its engine
 			// ancestor carries the inherited scope marker while it is alive.
-			const code = (error as NodeJS.ErrnoException).code;
-			const message = `cannot read environment for same-user engine candidate ${current}: ${String(error)}`;
-			const failure = code === 'EACCES' || code === 'EPERM'
-				? new UnresolvedEngineScopeError(message, { cause: error })
-				: new Error(message, { cause: error });
+			const failure = new UnresolvedEngineScopeError(
+				`cannot read environment for same-user engine candidate ${current}: ${String(error)}`, { cause: error },
+			);
 			let status: string;
 			try { status = readFileSync(`/proc/${current}/status`, 'utf8'); }
 			catch (statusError) {
 				if (processDisappeared(statusError)) return null;
-				throw failure;
+				if (!permissionDenied(statusError)) throw statusError;
+				throw new UnresolvedEngineScopeError(
+					`cannot read status for same-user engine candidate ${current}: ${String(statusError)}`, { cause: statusError },
+				);
 			}
 			const parent = Number(/^PPid:\s+(\d+)$/mu.exec(status)?.[1]);
 			if (!candidates.has(parent)) throw failure;
@@ -129,11 +137,13 @@ export async function observeScopedEngineExit(scope: string) {
 	});
 	while (performance.now() < deadline) {
 		try {
-			finalPids = orphanEnginePidsForScope(scope, deadline);
+			const pids = orphanEnginePidsForScope(scope, deadline);
+			if (performance.now() >= deadline) break;
+			finalPids = pids;
 			unresolved = undefined;
 			if (sampleCount++ === 0) initialPids = finalPids;
 			if (finalPids.length > 0) lastLivePids = finalPids;
-			if (finalPids.length === 0 && performance.now() < deadline) return observation();
+			if (finalPids.length === 0) return observation();
 		} catch (error) {
 			if (unresolved && (error instanceof EngineScanDeadlineError
 				|| (error as NodeJS.ErrnoException).code === 'ETIMEDOUT')) break;
