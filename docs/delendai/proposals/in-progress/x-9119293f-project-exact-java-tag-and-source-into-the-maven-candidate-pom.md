@@ -2,7 +2,7 @@
 id: x-9119293f
 title: "Project exact Java tag and source into the Maven candidate POM"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-27
