@@ -2,7 +2,7 @@
 id: x-3f491aa7
 title: "Recover the tested native Rust PDF command line"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-27
