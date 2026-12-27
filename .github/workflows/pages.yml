@@ -47,6 +47,18 @@ jobs:
           name="docs-site-${DOCS_RUN_ID}-${attempt}"
           rm -rf "$RUNNER_TEMP/docs-site"
           gh run download "$DOCS_RUN_ID" --name "$name" --dir "$RUNNER_TEMP/docs-site"
+          manifest="$RUNNER_TEMP/docs-site/app-versions.json"
+          jq -e --arg revision "$tag_sha" --arg version "${RELEASE_TAG#v}" '
+            .schemaVersion == 1 and .revision == $revision and .projectVersion == $version
+            and (.applications | (type == "object" and length > 0)
+              and all(.[]; (.routes | keys == ["en","es"]
+                and (.en | type == "string") and (.es | type == "string"))))
+          ' "$manifest" > /dev/null
+          routes=$(jq -r '.applications[] | .routes[]' "$manifest")
+          while IFS= read -r route; do
+            [[ "$route" =~ ^[a-z0-9-]+(/[a-z0-9-]+)*$ || "$route" == "" ]]
+            test -s "$RUNNER_TEMP/docs-site/${route:+$route/}index.html"
+          done <<< "$routes"
           test -s "$RUNNER_TEMP/docs-site/index.html"
           for route in es/index.html downloads/ts/index.html benchmarks/index.html es/benchmarks/index.html; do test -s "$RUNNER_TEMP/docs-site/$route"; done
           cp -a "$RUNNER_TEMP/docs-site/." apps-docs-dist

@@ -4,6 +4,8 @@ export type Locale = "en" | "es";
 export const copy = {
   en: {
     navHome: "Home",
+    buildVersions: "Site build versions",
+    appVersion: "Version",
     navDistribution: "Installation",
     navPlayground: "SDK examples",
     navDownloads: "Package activity",
@@ -82,6 +84,8 @@ export const copy = {
   },
   es: {
     navHome: "Inicio",
+    buildVersions: "Versiones del sitio",
+    appVersion: "Versión",
     navDistribution: "Instalación",
     navPlayground: "Ejemplos de SDK",
     navDownloads: "Actividad de paquetes",

@@ -1,0 +1,70 @@
+import { expect, test } from "bun:test";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describeSiteApps, readSiteAppVersions, verifyBuiltAppRoutes, type SiteAppVersions } from "../src/data/app-versions.service";
+
+import { buildDocs } from "../src/server/build.script";
+
+const revision = "a".repeat(40);
+const versions = { benchmarks: "0.1.7", downloads: "0.1.13" };
+
+test("the built site describes each application at its own version and excludes local Preview", () => {
+  const manifest = describeSiteApps(revision, "0.45.0", versions);
+  expect(manifest).toEqual({
+    schemaVersion: 1,
+    revision,
+    projectVersion: "0.45.0",
+    applications: {
+      docs: { version: "0.45.0", routes: { en: "", es: "es" } },
+      playground: { version: "0.45.0", routes: { en: "playground", es: "es/playground" } },
+      benchmarks: { version: "0.1.7", routes: { en: "benchmarks", es: "es/benchmarks" } },
+      downloads: { version: "0.1.13", routes: { en: "downloads", es: "es/downloads" } },
+    },
+  });
+});
+
+test("the manifest rejects invalid versions and a nonmatching source revision", async () => {
+  expect(() => describeSiteApps(revision, "dev", versions)).toThrow("version for docs");
+  expect(() => describeSiteApps(revision, "0.45.0", { ...versions, downloads: "" })).toThrow("version for downloads");
+  const root = join(import.meta.dir, "../../..");
+  const actual = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: root }).stdout.toString().trim();
+  expect((await readSiteAppVersions(root, actual)).revision).toBe(actual);
+  await expect(readSiteAppVersions(root, revision)).rejects.toThrow("requested build revision");
+});
+
+test("every advertised route needs a nonempty page in the static artifact", async () => {
+  const root = await mkdtemp(join(tmpdir(), "yampdf-site-app-versions-"));
+  const manifest = describeSiteApps(revision, "0.45.0", versions);
+  const routes = Object.values(manifest.applications).flatMap(({ routes }) => Object.values(routes));
+  try {
+    await Promise.all(routes.map(async (route) => {
+      const directory = join(root, route);
+      await mkdir(directory, { recursive: true });
+      await writeFile(join(directory, "index.html"), route === "es/downloads" ? "" : "YamPdf");
+    }));
+    await expect(verifyBuiltAppRoutes(root, manifest)).rejects.toThrow("/es/downloads");
+    await writeFile(join(root, "es/downloads/index.html"), "YamPdf");
+    await verifyBuiltAppRoutes(root, manifest);
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+test("the built site serves the matching manifest and labels in both locales", async () => {
+  const output = await mkdtemp(join(tmpdir(), "yampdf-site-app-manifest-"));
+  try {
+    await buildDocs("/yampdf", output);
+    const manifest: SiteAppVersions = await Bun.file(join(output, "app-versions.json")).json();
+    expect(manifest).toEqual(await readSiteAppVersions(join(import.meta.dir, "../../..")));
+    for (const [locale, label] of [["en", "Site build versions"], ["es", "Versiones del sitio"]] as const) {
+      const home = await Bun.file(join(output, manifest.applications.docs.routes[locale], "index.html")).text();
+      expect(home).toContain(label);
+      expect(home).toContain('href="/yampdf/app-versions.json"');
+      expect(home).toContain(`v${manifest.applications.benchmarks.version}`);
+      expect(home).toContain(`v${manifest.applications.downloads.version}`);
+    }
+  } finally {
+    await rm(output, { force: true, recursive: true });
+  }
+});
