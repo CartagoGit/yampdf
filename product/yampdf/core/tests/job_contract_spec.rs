@@ -118,7 +118,14 @@ fn the_wire_schema_requires_an_exclusive_source_and_count_mode() {
     let batch = when("renderBatch");
     assert_eq!(batch["required"], json!(["documents"]));
     assert_eq!(batch["properties"]["documents"]["minItems"], 1);
-    assert_eq!(batch["properties"]["documents"]["items"], source_ref);
+    assert_eq!(
+        batch["properties"]["documents"]["items"],
+        json!({"$ref": "#/definitions/renderBatchDocument"})
+    );
+    assert_eq!(
+        schema["definitions"]["renderBatchDocument"]["allOf"],
+        json!([source_ref])
+    );
     let repeat = when("repeat");
     assert_eq!(repeat["required"], json!(["repeat"]));
     assert!(repeat["allOf"].as_array().unwrap().contains(&source_ref));
@@ -127,6 +134,29 @@ fn the_wire_schema_requires_an_exclusive_source_and_count_mode() {
         repeat["properties"]["repeat"]["not"]["required"],
         json!(["data"])
     );
+}
+
+#[test]
+fn the_render_batch_parity_corpus_matches_rust_validation() {
+    let corpus: serde_json::Value =
+        serde_json::from_str(include_str!("../contract/fixtures/render-batch-parity.json"))
+            .expect("render batch parity corpus");
+    for case in corpus.as_array().expect("array of render batch cases") {
+        let name = case["name"].as_str().expect("case name");
+        let expected = case["valid"].as_bool().expect("case verdict");
+        match validate_job(&case["job"]) {
+            Ok(Job::Batch(documents)) if expected => {
+                if let Some(policies) = case["enginePolicies"].as_array() {
+                    let actual: Vec<_> = documents.iter()
+                        .map(|document| document.engine_policy.as_str())
+                        .collect();
+                    assert_eq!(json!(actual), json!(policies), "{name}");
+                }
+            }
+            Err(error) if !expected => assert_eq!(error.code, "INVALID_INPUT", "{name}"),
+            result => panic!("{name}: expected valid={expected}, received {result:?}"),
+        }
+    }
 }
 
 #[test]
