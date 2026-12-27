@@ -37,6 +37,7 @@ The candidate core changelog reports changed dependencies when the only manifest
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/fingerprint.spec.ts tools/scripts/release/engine/tests/project-changelog.spec.ts tools/scripts/release/engine/tests/baseline.spec.ts` for bin-only, actual dependency and lockfile changes."
   - "Run `bun tools/scripts/release/engine/prepare.script.ts --json` twice, check core 0.17.0 notes omit the false dependency line, and verify versions and receipts are unchanged."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/fingerprint.spec.ts,tools/scripts/release/engine/tests/project-changelog.spec.ts,tools/scripts/release/engine/tests/baseline.spec.ts @7e7a35e
 
 ## acceptance
 
