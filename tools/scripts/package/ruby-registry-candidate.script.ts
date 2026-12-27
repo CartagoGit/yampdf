@@ -4,6 +4,7 @@ import { createReadStream, existsSync } from 'node:fs';
 import { chmod, copyFile, lstat, mkdir, readFile, realpath, rename, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import distribution from '../../../releases/distribution.json';
 import { openRepositoryFixture } from '../cache/repository-cache.service.ts';
 import { verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
 import { parseWorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
@@ -21,15 +22,14 @@ const rubyLocaleFixture = 'fixtures/contract/cases.json';
 const rubyOperationFixture = 'product/yampdf/core/contract/fixtures/render-job-operations.json';
 const usage = 'Usage: bun tools/scripts/package/ruby-registry-candidate.script.ts --plan | --prepare --workers=<verified release assets> --browser=<verified headless-shell> [--toolbox=<local image>]';
 
+const rubyPublisher = distribution.stagedPublishers.ruby;
+if (rubyPublisher.registryWriteAuthorized !== false || Object.hasOwn(distribution.publishers, 'ruby')) {
+	throw new Error('The local Ruby candidate cannot enable a registry publisher');
+}
 export const stagedRubyPublisher = {
 	component: 'ruby',
-	registry: 'rubygems',
-	package: 'yampdf',
 	repository: CANONICAL_RELEASE_REPOSITORY,
-	workflow: 'publish-rubygems.yml',
-	environment: 'publish-rubygems',
-	firstPushRequiresOwnerClaim: true,
-	registryWriteAuthorized: false,
+	...rubyPublisher,
 } as const;
 
 export function parseRubyCandidateArguments(args: string[]) {
@@ -116,7 +116,15 @@ consumer() (
     qpdf --check "$file" >/dev/null
   done
   pdftotext -layout merge.pdf - | grep LABEL100
-  pdfinfo -box render.pdf | grep 'Page size'
+  pdfinfo -box render.pdf | /usr/bin/ruby -rjson -e '
+    fixtures = JSON.parse(File.read(File.join(ENV.fetch("YAMPDF_RUBY_FIXTURES"), "fixtures/contract/cases.json")))
+    label = fixtures.fetch("cases").find { |fixture| fixture.fetch("id") == "label-100x50" }
+    expected = label.fetch("size").map { |side| Float(side.delete_suffix("mm")) * 72 / 25.4 }
+    dimensions = STDIN.read.match(/^Page size:\\s+([0-9.]+) x ([0-9.]+) pts/)
+    abort "Poppler measurements disagree with the shared paper geometry" unless dimensions &&
+      dimensions.captures.map(&:to_f).zip(expected).all? { |actual, points| (actual - points).abs < 72 / 25.4 }
+    puts dimensions[0]
+  '
 )
 consumer /usr/bin/ruby /usr/bin/bundle 3.1
 consumer /usr/local/bin/ruby /usr/local/bin/bundle 4.1
