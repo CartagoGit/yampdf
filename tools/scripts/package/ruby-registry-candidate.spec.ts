@@ -51,6 +51,6 @@ test('the Ruby SBOM binds the gem digest to the selected external release worker
 		hashes: [{ content: worker.sha256 }],
 		externalReferences: [{ url: 'https://github.com/CartagoGit/yampdf/releases/download/v0.45.0/yampdf-worker-linux-x64-glibc' }],
 	}]);
-	expect(sbom.dependencies[0]?.dependsOn).toEqual([sbom.components[0]?.purl]);
+	expect(sbom.dependencies[0]?.dependsOn).toEqual(['pkg:generic/yampdf-worker@0.17.0?target=linux-x64-glibc']);
 	expect(() => rubyCandidateSbom('0.2.0', digest, manifest, { ...worker, sha256: 'b'.repeat(64) })).toThrow();
 });
