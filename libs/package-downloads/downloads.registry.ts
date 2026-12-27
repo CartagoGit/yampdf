@@ -6,6 +6,8 @@ import distribution from '../../releases/distribution.json';
 import state from '../../releases/state.json';
 import { CANONICAL_RELEASE_REPOSITORY, PACKAGE_REGISTRY_ORIGINS, type InstallArchiveReceipt, type PackageDistribution, type PackageIdentity, type PackageInstallation, type PackageRegistry } from './downloads.model.ts';
 
+import { NATIVE_DISTRIBUTION_SUPPORT_PATH, nativeDistributionLanes, type DistributionSupportInventory } from './native-distribution.service.ts';
+
 type ComponentId = keyof typeof components.components;
 type Manifest = Record<string, unknown>;
 export { CANONICAL_RELEASE_REPOSITORY } from './downloads.model.ts';
@@ -425,6 +427,20 @@ export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = rea
 
 export function resolvePackageIdentities(root = REPOSITORY_ROOT, inputs?: DistributionInputs): readonly PackageIdentity[] {
 	return resolvePackageDistributions(root, inputs).map(({ identity }) => identity);
+}
+
+export function resolveDownloadCatalog(root = REPOSITORY_ROOT) {
+	const inputs = readDistributionInputs(root);
+	const catalog = resolvePackageIdentities(root, inputs);
+	const support: DistributionSupportInventory = JSON.parse(readFileSync(join(root, NATIVE_DISTRIBUTION_SUPPORT_PATH), 'utf8'));
+	const released = inputs.state.components.core;
+	const version = released?.releasedVersion;
+	const commit = released?.releasedCommit;
+	const prefix = inputs.components.components.core.tagPrefix;
+	const core = version && commit && PROJECT_TAG.test(`v${version}`)
+		? { version, componentTag: `${prefix}${version}`, componentCommit: commit } : null;
+	const nativeChannels = nativeDistributionLanes(support, core, catalog.map(({ componentId }) => componentId));
+	return { catalog, nativeChannels };
 }
 
 export function npmRangeUrl(packageName: string, start: string, end: string): string {
