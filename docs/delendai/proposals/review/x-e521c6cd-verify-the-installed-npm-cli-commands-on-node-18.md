@@ -2,7 +2,7 @@
 id: x-e521c6cd
 title: "Verify the installed npm CLI commands on Node 18"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-27
@@ -29,13 +29,15 @@ The current npm package prints setup, version and downloads. The offline release
 - global_gate: none
 
 ### S1 — Certify the offline npm executable contract
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/package/node18-smoke.script.mjs`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "Run `node tools/scripts/package/node18-smoke.script.mjs` with Node 18 and pinned Chromium. The installed package metadata must match its CLI version receipt."
 - shipped-in: `bad49480f9be`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
