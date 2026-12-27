@@ -49,6 +49,7 @@ The exact 0.45.0 candidate emitted selectable text and semantic tags for single 
 - acceptance:
   - "Run `bun test apps/preview/tests/template-operation.spec.ts` and validate gallery registration and variant compatibility."
   - "Scenario: With either supported locale the resume is discoverable in Preview, renders through the ordinary selected SDK path, downloads as a one-column text PDF, and independent extraction sees the name, contact, experience, education and skills in order."
+- criterion-evidence: 1 pass apps/preview/tests/template-operation.spec.ts @f032a55
 
 ### S3 — Qualify preservation of logical structure in bounded repeat and merge
 - **Status**: pending
