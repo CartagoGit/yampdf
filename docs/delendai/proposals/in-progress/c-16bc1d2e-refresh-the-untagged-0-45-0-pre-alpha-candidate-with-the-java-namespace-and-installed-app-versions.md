@@ -2,7 +2,7 @@
 id: c-16bc1d2e
 title: "Refresh the untagged 0.45.0 pre-alpha candidate with the Java namespace and installed app versions"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-27
