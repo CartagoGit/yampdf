@@ -39,6 +39,8 @@ A component tag records a released source version. GitHub Pages serves a separat
   - "Run `bun run docs:build` and confirm the emitted manifest only describes built routes and records their exact versions and build revision."
   - "Run `bun test apps/docs/tests/` to confirm EN and ES render project/app versions using the app shell and keep theme/locale handoff. Run `bun run validate`."
 - criterion-evidence: 1 pass apps/docs/tests/app-versions.spec.ts @a68c9f4
+- shipped-in: `cd3db5b41be0`
+- ledger: {"activeMs":98927,"agent":"gpt-6.2-sol","at":"2026-12-27T20:04:50.927Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-4e187f32-S1/project-exact-application-versions-into-pages","wallMs":98927}
 
 ### S2 — Expose the installed application manifest through each actual CLI entry point
 - **Status**: pending
