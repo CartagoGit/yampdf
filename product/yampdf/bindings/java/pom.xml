@@ -22,7 +22,7 @@
     <connection>scm:git:https://github.com/CartagoGit/yampdf.git</connection>
     <developerConnection>scm:git:ssh://git@github.com/CartagoGit/yampdf.git</developerConnection>
     <url>https://github.com/CartagoGit/yampdf/tree/main/product/yampdf/bindings/java</url>
-    <tag>java/v${project.version}</tag>
+    <tag>HEAD</tag>
   </scm>
   <properties>
     <maven.compiler.release>17</maven.compiler.release>
