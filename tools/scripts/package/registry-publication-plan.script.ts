@@ -5,8 +5,10 @@ import type distribution from '../../../releases/distribution.json';
 import type state from '../../../releases/state.json';
 import { CANONICAL_RELEASE_REPOSITORY, resolvePackageDistributions } from '../../../libs/package-downloads/downloads.registry.ts';
 import { composerTagAt, goModuleTagAt, loadRegistry, loadRegistryAt, ROOT } from '../release/engine/registry.helper.ts';
-import { git, tagRevision } from '../release/engine/git.helper.ts';
+import { git, readFile, tagRevision } from '../release/engine/git.helper.ts';
 import { composerAliasQualificationAt, type ComposerAliasQualification } from '../release/engine/composer-alias-qualification.service.ts';
+import { projectTagDefersRegistryAliases } from '../release/engine/release-registry-scope.service.ts';
+import { tryParseVersion } from '../release/engine/version.helper.ts';
 import { verifyRegistryCandidateProvenance } from './registry-candidate-provenance.script.ts';
 import { planRegistryReleaseAssets } from './registry-candidate.script.ts';
 
@@ -24,6 +26,15 @@ const candidateVerification = {
 	provenance: verifyRegistryCandidateProvenance,
 	assets: planRegistryReleaseAssets,
 };
+
+function composerAliasDeferredByRelease(alias: string, revision: string, root: string): boolean {
+	if (git(['tag', '--list', alias], root).trim()) return false;
+	const manifest = readFile(revision, 'package.json', root);
+	if (!manifest) return false;
+	const { version } = JSON.parse(manifest) as { version?: unknown };
+	return typeof version === 'string' && Boolean(tryParseVersion(version))
+		&& projectTagDefersRegistryAliases(`v${version}`, revision, root);
+}
 
 export async function planRegistryPublication(componentValue: string, candidate?: CandidateRequest, root = ROOT,
 	verify = candidateVerification) {
@@ -50,6 +61,7 @@ export async function planRegistryPublication(componentValue: string, candidate?
 	const registryWriteAuthorized = publisher.registryWriteAuthorized === true && definition.publishable && configuredRegistry === identity.registry;
 	const packageManifest = 'packageManifest' in publisher ? publisher.packageManifest : definition.manifest;
 	let composerTag: string | null = null;
+	let composerAliasDeferred = false;
 	let composerAliasQualification: ComposerAliasQualification | null = null;
 	if (publisher.mode === 'repository-index' && released?.releasedVersion && released.releasedCommit) {
 		const historical = loadRegistryAt(released.releasedCommit, root)?.components[component];
@@ -66,11 +78,13 @@ export async function planRegistryPublication(componentValue: string, candidate?
 				}
 			} else {
 				const expected = composerTagAt(historical, released.releasedVersion, released.releasedCommit, root);
-				if (!expected || recorded !== expected || tagRevision(`refs/tags/${expected}`, root) !== released.releasedCommit
-					|| git(['cat-file', '-t', `refs/tags/${expected}`], root).trim() !== 'tag') {
+				composerAliasDeferred = !recorded && expected !== null
+					&& composerAliasDeferredByRelease(expected, released.releasedCommit, root);
+				if (!composerAliasDeferred && (!expected || recorded !== expected || tagRevision(`refs/tags/${expected}`, root) !== released.releasedCommit
+					|| git(['cat-file', '-t', `refs/tags/${expected}`], root).trim() !== 'tag')) {
 					throw new Error('PHP registry version lacks its exact certified Composer alias');
 				}
-				composerTag = expected;
+				if (!composerAliasDeferred) composerTag = expected;
 			}
 		}
 	}
@@ -112,6 +126,7 @@ export async function planRegistryPublication(componentValue: string, candidate?
 		componentTag,
 		composerTag,
 		composerAliasQualification,
+		composerAliasDeferred,
 		moduleTag,
 		onboarding,
 		verifiedCandidate,
