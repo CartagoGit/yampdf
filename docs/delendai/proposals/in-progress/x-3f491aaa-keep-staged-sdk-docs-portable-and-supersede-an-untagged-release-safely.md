@@ -2,7 +2,7 @@
 id: x-3f491aaa
 title: "Keep staged SDK docs portable and supersede an untagged release safely"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-27
@@ -35,6 +35,8 @@ Rust and Python package README files still contain repository-relative text link
 - **Decisions**: none
 - acceptance:
   - "Run `bun run validate` and verify the external links and the native CLI help from its recorded binary test evidence."
+- shipped-in: `a313bff1d2d6`
+- ledger: {"activeMs":66833,"agent":"gpt-6.2-sol","at":"2026-12-27T14:10:11.833Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-3f491aaa-S1/portable-sdk-documentation","wallMs":66833}
 
 ### S2 — Allow explicit supersession only for a proven untagged project draft
 - **Status**: pending
