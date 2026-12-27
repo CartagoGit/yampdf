@@ -21,6 +21,10 @@ Lifecycle stage: pre-alpha.
 
 - Certify public native SDK consumers
 
+### Changed
+
+- Add bilingual synthetic resume examples to Preview
+
 ### Fixed
 
 - Preserve rendered pages while scrolling

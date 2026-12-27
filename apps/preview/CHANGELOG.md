@@ -9,6 +9,10 @@ nothing here is typed by hand.
 ### Compatibility
 - Updated YamPdf Core to 0.17.1.
 
+### Changed
+
+- Add bilingual synthetic resume examples to Preview
+
 ### Fixed
 
 - Preserve rendered pages while scrolling
