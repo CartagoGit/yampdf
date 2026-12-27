@@ -40,7 +40,7 @@ The root README opens with Bun workspace commands and stale distribution claims,
 
 ### S2 — Use verified Python and Rust receipts for native install commands
 - **Status**: pending
-- **Files**: `libs/package-downloads/downloads.registry.ts`, `libs/package-downloads/tests/downloads-cli.spec.ts`, `apps/docs/tests/distribution.spec.ts`
+- **Files**: `libs/package-downloads/downloads.registry.ts`, `libs/package-downloads/tests/downloads-cli.spec.ts`, `apps/docs/tests/distribution.spec.ts`, `apps/docs/src/components/distribution-page.component.tsx`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
