@@ -29,6 +29,7 @@ export function copyReleaseEngineFixture(root: string): void {
 		'tools/scripts/release/engine',
 		'libs/native/platform-package.service.ts',
 		'libs/native/worker-assets.service.ts',
+		'libs/repository-cache/repository-cache.service.ts',
 		'tools/scripts/cache/repository-cache.service.ts',
 		'tools/scripts/cache/release-candidate-cache.service.ts',
 	]) {

@@ -9,6 +9,7 @@ import { PREVIEW_LINK_THEMES } from '../../../libs/capabilities/preview-link.mod
 import { selectSdkExecution } from '../../../libs/capabilities/sdk-execution.model.ts';
 import bindingSchema from '../../../product/yampdf/bindings/capability.schema.json';
 import { operationJob, operationOptionRecords, parseCapabilityCatalog, projectionLanguageRecords } from '../src/client/capability-catalog.model.ts';
+import { BUILTIN_TEMPLATE_IDS } from '../src/client/template-gallery.registry.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { openOwnedPreviewBrowser } from './devtools-browser.helper.ts';
 import { ensureTestChrome } from '../../../libs/native/chrome-toolchain.helper.ts';
@@ -247,7 +248,9 @@ async function evaluateCapabilityUi(
 			const transport = byId('templateTransportWorkspace');
 			const launch = byId('templateOpenMergeDialog');
 			const dialog = document.querySelector('#pdfMergeMount dialog.pdf-merge');
-			const initialTemplates = byId('templateQuickList').querySelectorAll('button:not([hidden])').length;
+			const visibleTemplateIds = () => [...byId('templateQuickList').querySelectorAll('button:not([hidden])')]
+				.map((item) => item.dataset.exampleId).sort();
+			const initialTemplateIds = visibleTemplateIds();
 			groups.querySelector('[data-operation-id="merge"]').click();
 			const mergeMode = sources.hidden && !transport.hidden && !launch.hidden && !dialog.open
 				&& byId('templateOperationInputs').textContent.includes('inputs');
@@ -294,9 +297,8 @@ async function evaluateCapabilityUi(
 			exampleLanguage.value = 'java';
 			exampleLanguage.dispatchEvent(new Event('change', { bubbles: true }));
 			const javaRenderExample = byId('operationSdkExampleSource').dataset.copySource;
-			const templateRoundTrip = !example.hidden && javaRenderExample?.includes('client.render(') && !sources.hidden && transport.hidden
-				&& byId('templateQuickList').querySelectorAll('button:not([hidden])').length === initialTemplates
-				&& initialTemplates === 18;
+			const templateRoundTrip = !example.hidden && javaRenderExample?.includes('client.render(') && !sources.hidden && transport.hidden;
+			const visibleTemplateIdsAfterRoundTrip = visibleTemplateIds();
 			const sourcePreserved = html.value === initialHtml
 				&& document.documentElement.dataset.committedPublicationId === initialPublication;
 			byId('editorTabData').click();
@@ -351,6 +353,7 @@ async function evaluateCapabilityUi(
 				selectedOperation: initialOperation,
 				mergeActionClipping, clippedControl, clippedSyntheticResult,
 				noOverlap, themeGeometry, mergeMode, mergeOpened, mergeFocusRestored, saveMode, templateRoundTrip, sourcePreserved,
+				initialTemplateIds, restoredTemplateIds: visibleTemplateIdsAfterRoundTrip,
 				renderAllowsRepeatAuthoring, otherOperationHasNoPresets, presetRestored, customRemainsCustom,
 				copiedJavaExample, saveUsesSupportedExamples, copiedArrangementExample,
 			};
@@ -667,6 +670,9 @@ for (const viewport of viewportCases) {
 		}).toEqual({
 			mergeMode: true, mergeOpened: true, mergeFocusRestored: true, saveMode: true, templateRoundTrip: true, sourcePreserved: true,
 		});
+		const expectedTemplateIds = [...BUILTIN_TEMPLATE_IDS].sort();
+		expect(result.initialTemplateIds).toEqual(expectedTemplateIds);
+		expect(result.restoredTemplateIds).toEqual(expectedTemplateIds);
 		expect(result.renderAllowsRepeatAuthoring).toBe(true);
 		expect(result.otherOperationHasNoPresets).toBe(true);
 		expect(result.presetRestored).toBe(true);
