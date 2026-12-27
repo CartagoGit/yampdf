@@ -2,7 +2,7 @@
 id: x-d5f14646
 title: "Enforce full render option parity for renderBatch children in the published job schema"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: contract
 date: 2026-12-20
@@ -30,7 +30,7 @@ Audit against fa130e9e9 identified accepted malformed batch entries with engineP
 - global_gate: none
 
 ### S1 — Reuse canonical render property constraints for every batch child
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-f5e0d44b]
 - **Files**: `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/tests/job_contract_spec.rs`, `new:product/yampdf/core/contract/fixtures/render-batch-parity.json`
 - **Gate**: type
@@ -39,6 +39,10 @@ Audit against fa130e9e9 identified accepted malformed batch entries with engineP
   - "Run `cargo test --manifest-path product/yampdf/core/Cargo.toml --test job_contract_spec` with the shared valid/invalid corpus and stable INVALID_INPUT refusals."
   - "Run `python3 -c "import jsonschema; print(jsonschema.Draft7Validator)"` to qualify the installed Draft7 validator, then validate each corpus entry against the exact committed schema and compare the Rust verdicts. Record empirical parity for malformed enginePolicy, recycleEvery, size and other render options, and accepted valid/inherited child cases."
   - "Run `bun run validate` and `git diff --check`; confirm root render/repeat and current SDK fixture semantics remain valid."
+- shipped-in: `4166ed3b8e8e`
+- ledger: {"activeMs":42720,"agent":"gpt-6.2-sol","at":"2026-12-27T19:02:02.720Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-d5f14646-S1-G2/render-batch-option-parity","wallMs":42720}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
