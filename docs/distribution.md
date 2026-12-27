@@ -110,6 +110,11 @@ This command performs read-only provenance and artifact verification. It never a
 
 The registry-candidate workflow stages expiring GitHub Actions artifacts and has no registry write credentials. The owner has authorized one direct npm publication path: the guarded Git release flow dispatches `publish-npm.yml` on `main` for an exact new TypeScript component tag. That workflow verifies the promotion and package receipt, then publishes only `yampdf` with GitHub Actions OIDC through the `publish-npm` environment. No npm token or other OIDC token secret is stored in GitHub, and future certified releases require no per-release approval.
 
+When only npm publication is authorized, use `bun run release finish <project-version> --npm-only`.
+The engine records the scope on the project tag, retains the project and canonical component tag checks, and leaves the Composer numeric alias and Go resolver tag uncreated.
+It also keeps the other registry publishing workflows idle. A root Composer version that could resolve the project tag, or a root Go module, makes the constrained release fail before writing tags.
+The release notes and ledger retain the original scope. A later authorized finish on that same certified main commit can create the deferred aliases without rewriting the existing annotated tags.
+
 Use `bun run release npm-status <project-version>` to inspect the exact release's dispatches, including queued runs with zero jobs, inconsistent workflow snapshots, and the live registry version. The command marks publication verified only when its registry integrity matches the recorded receipt for the exact release. A repeated `release finish` reports an existing dispatch. If all exact runs have consistently reached a terminal failure and the version is still absent from npm, `bun run release npm-retry <project-version>` dispatches the same certified main release. An active or inconsistent run remains pending until GitHub provides a conclusive state.
 
 The worker-artifacts workflow automatically attaches the eight verified worker files, `worker-assets.json`, `worker-builds.json`, worker notices and `SHA256SUMS` to the exact project GitHub Release. It verifies the certified promotion, manifest and checksums before writing release assets. The release script only dispatches the workflow; it does not run npm or another registry command.

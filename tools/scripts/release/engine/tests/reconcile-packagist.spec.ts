@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { createRepositoryFixture } from '../../../cache/repository-cache.service.ts';
 import { ROOT } from '../git.helper.ts';
 import { MAX_METADATA_BYTES, observePackagist, observePackagistRelease, PACKAGIST_ENDPOINT, packagistExpectation, reconcilePackagist, type PackagistExpectation } from '../reconcile-packagist.script.ts';
+import { NPM_ONLY_TAG_MARKER } from '../release-registry-scope.service.ts';
 
 function releaseFixture(decision?: 'deferred' | 'qualified') {
 	const scratch = createRepositoryFixture(ROOT);
@@ -167,6 +168,24 @@ test('only an exact PHP release deferral can explain an absent alias; qualificat
 	}
 });
 
+
+test('Composer observation recognizes npm-only alias deferral at the exact PHP source release', async () => {
+	const fixture = releaseFixture();
+	try {
+		fixture.git('tag', '-d', '0.12.1', 'v0.38.0');
+		const note = (version: string) => `YamPdf v${version} (BSD-3-Clause)\n\n${NPM_ONLY_TAG_MARKER}`;
+		fixture.git('tag', '-a', 'v0.38.0', fixture.contextCommit, '-m', note('0.38.0'));
+		expect(() => packagistExpectation('v0.38.0', fixture.root)).toThrow('Missing numeric PHP alias');
+		fixture.git('tag', '-d', 'v0.37.0');
+		fixture.git('tag', '-a', 'v0.37.0', fixture.phpCommit, '-m', note('0.37.0'));
+		const bytes = body({ packages: { 'yampdf/yampdf': [] } });
+		const observed = await observePackagistRelease('v0.38.0', fixture.root, async () => new Response(bytes, { headers: headers() }));
+		expect(observed.releaseEvidence).toMatchObject({ status: 'deferred', reason: expect.stringContaining('npm-only') });
+		expect(observed.publication).toBeNull();
+		fixture.git('tag', '-a', '0.12.1', fixture.phpCommit, '-m', 'fixture authorized alias');
+		expect(packagistExpectation('v0.38.0', fixture.root).phpCommit).toBe(fixture.phpCommit);
+	} finally { fixture.cleanup(); }
+});
 
 test('current Composer p2 verifies carried exact alias without requesting cached full inventory', async () => {
 	const fixture = releaseFixture();
