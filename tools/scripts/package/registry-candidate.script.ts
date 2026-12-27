@@ -891,7 +891,29 @@ async function rehearseNuGet({ source, staged, scratch, license, core }: SourceC
 	return { files: [archive], runtimeArchives };
 }
 
-async function rehearseMaven({ source, staged, scratch, license, core }: SourceCandidate, version: string): Promise<SourceRehearsal> {
+export function projectMavenCandidatePom(pom: string, { version, commit }: Pick<CandidateIdentity, 'version' | 'commit'>): string {
+	const { packageName, artifact } = parseMavenPomCoordinates(pom);
+	mavenRepositoryPath(packageName, version);
+	if (artifact !== YAMPDF_MAVEN_ARTIFACT || !commitPattern.test(commit)) throw new Error('Invalid Maven candidate source identity');
+
+	const scm = /<scm>[\s\S]*?<\/scm>/u.exec(pom)?.[0];
+	const repository = scm?.match(/<connection>scm:git:(https:\/\/github\.com\/[\w.-]+\/[\w.-]+)\.git<\/connection>/u)?.[1];
+	const module = catalog.components.java;
+	const sourceUrl = `<url>${repository}/tree/main/${module.path}</url>`;
+	if (!repository || !scm?.includes(sourceUrl) || !scm.includes('<tag>HEAD</tag>')) {
+		throw new Error('The Java source POM must declare the binding SCM URL and untagged HEAD');
+	}
+	const projectedScm = scm
+		.replace(sourceUrl, `<url>${repository}/tree/${commit}/${module.path}</url>`)
+		.replace('<tag>HEAD</tag>', `<tag>${module.tagPrefix}${version}</tag>`);
+	const versionElement = /(<artifactId>yampdf-java<\/artifactId>\s*<version>)[^<]+(<\/version>)/u;
+	if (!versionElement.test(pom)) throw new Error('The Java POM must declare the YamPdf artifact version');
+	return pom.replace(scm, projectedScm)
+		.replace(versionElement, (_, opening: string, closing: string) => `${opening}${version}${closing}`);
+}
+
+async function rehearseMaven({ source, staged, scratch, license, core }: SourceCandidate, identity: CandidateIdentity): Promise<SourceRehearsal> {
+	const { version } = identity;
 	const seed = process.env.YAMPDF_MAVEN_LOCAL_REPOSITORY;
 	if (!seed || !(await stat(seed)).isDirectory()) throw new Error('Set YAMPDF_MAVEN_LOCAL_REPOSITORY to a pre-seeded Maven repository');
 	const repository = join(scratch, 'maven-repository');
@@ -905,9 +927,8 @@ async function rehearseMaven({ source, staged, scratch, license, core }: SourceC
 	if (!compilerVersion || !javaRelease) throw new Error('The Java POM must pin the Maven compiler and Java release');
 	const jackson = join(repository, 'tools/jackson/core/jackson-core', jacksonCoreVersion, `jackson-core-${jacksonCoreVersion}.jar`);
 	if (await hashFile(jackson) !== jacksonCoreSha256) throw new Error('The local Maven Jackson archive does not match the repository pin');
-	const versionElement = /(<artifactId>yampdf-java<\/artifactId>\s*<version>)[^<]+(<\/version>)/u;
-	if (!versionElement.test(pom)) throw new Error('The Java POM must declare the YamPdf artifact version');
-	await writeFile(join(source, 'pom.xml'), pom.replace(versionElement, (_, opening: string, closing: string) => `${opening}${version}${closing}`));
+	const projectedPom = projectMavenCandidatePom(pom, identity);
+	await writeFile(join(source, 'pom.xml'), projectedPom);
 	const resources = join(source, 'src/main/resources/META-INF');
 	await mkdir(resources, { recursive: true });
 	await copyFile(license, join(resources, 'LICENSE'));
@@ -919,6 +940,9 @@ async function rehearseMaven({ source, staged, scratch, license, core }: SourceC
 	const packedLicense = runCandidateCommand('unzip', ['-p', jar, 'META-INF/LICENSE'], scratch);
 	if (!packedLicense.equals(await readFile(license))) throw new Error('The Maven archive must include the canonical license');
 	const [jarFile, pomFile, sourcesArchive, javadocArchive] = mavenFiles;
+	if (await readFile(join(artifactDirectory, pomFile), 'utf8') !== projectedPom) {
+		throw new Error('Maven installed POM differs from the certified source projection');
+	}
 	for (const file of [jarFile, pomFile]) await copyFile(join(artifactDirectory, file), join(staged, file));
 	const sourcesDirectory = join(source, 'src/main/java');
 	const javaSources = (await readdir(sourcesDirectory, { recursive: true }))
@@ -1053,7 +1077,7 @@ const preparers = new Map<string, { component: string; prepare: CandidatePrepare
 	['--prepare-go', { component: 'go', prepare: (base, identity) =>
 		prepareSourceReceipt(base, identity, 'go', ['go.mod'], (candidate) => rehearseGo(candidate, identity)) }],
 	['--prepare-maven', { component: 'java', prepare: (base, identity) =>
-		prepareSourceReceipt(base, identity, 'java', ['src', 'pom.xml'], rehearseMaven) }],
+		prepareSourceReceipt(base, identity, 'java', ['src', 'pom.xml'], (candidate) => rehearseMaven(candidate, identity)) }],
 	['--prepare-nuget', { component: 'dotnet', prepare: (base, identity) =>
 		prepareSourceReceipt(base, identity, 'dotnet', ['src', 'smoke/Consumer.csproj'], rehearseNuGet) }],
 	['--prepare-crate', { component: 'core', prepare: (base, identity) =>

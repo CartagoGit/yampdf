@@ -11,7 +11,7 @@ import { formatManifestVersion, parseVersion } from '../release/engine/version.h
 import registry from '../../../releases/components.json';
 import support from '../../../docs/planning/support-matrix.json';
 import { verifyRegistryCandidateProvenance } from './registry-candidate-provenance.script.ts';
-import { mavenBundleLayout, planRegistryReleaseAssets, prepareMavenBundle, verifyRegistryReceipt } from './registry-candidate.script.ts';
+import { mavenBundleLayout, planRegistryReleaseAssets, prepareMavenBundle, projectMavenCandidatePom, verifyRegistryReceipt } from './registry-candidate.script.ts';
 
 const identity = { component: 'ts', commit: 'a'.repeat(40), version: '0.19.0-alpha.1' };
 const sdk = Buffer.from('synthetic SDK archive');
@@ -311,5 +311,28 @@ describe('hosted registry candidate provenance', () => {
 		expect(() => verifyRegistryCandidateProvenance({ component, tag: wrongTag, pullRequest }, directory, run)).toThrow('Expected component tag');
 		promotion.mergeCommit.oid = promotion.headRefOid;
 		expect(() => verifyRegistryCandidateProvenance({ component, tag, pullRequest }, directory, run)).toThrow('exact merged develop candidate');
+	});
+});
+
+describe('Java candidate POM source identity', () => {
+	const source = Bun.file(new URL('../../../product/yampdf/bindings/java/pom.xml', import.meta.url));
+	const commit = 'a'.repeat(40);
+
+	test.each(['0.3.5', '0.3.5-alpha.1'])('serializes the exact component tag and source for %s', async (version) => {
+		const pom = await source.text();
+		const expectedTag = registry.components.java.tagPrefix + version;
+		const projected = projectMavenCandidatePom(pom, { version, commit });
+		expect(projected).toContain(`<version>${version}</version>`);
+		expect(projected).toContain(`<tag>${expectedTag}</tag>`);
+		expect(projected).toContain(`<url>https://github.com/CartagoGit/yampdf/tree/${commit}/${registry.components.java.path}</url>`);
+		expect(projected).toContain('<connection>scm:git:https://github.com/CartagoGit/yampdf.git</connection>');
+		expect(projected).toContain('<url>https://cartagogit.github.io/yampdf/downloads/java/</url>');
+		expect(projected).toContain('<version>${jackson-core.version}</version>');
+		expect(pom).toContain('<tag>HEAD</tag>');
+	});
+
+	test('rejects source metadata already carrying an external tag', async () => {
+		const pom = (await source.text()).replace('<tag>HEAD</tag>', '<tag>v0.45.0</tag>');
+		expect(() => projectMavenCandidatePom(pom, { version: '0.3.5', commit })).toThrow('untagged HEAD');
 	});
 });
