@@ -2,7 +2,7 @@
 id: x-3f491aaa
 title: "Keep staged SDK docs portable and supersede an untagged release safely"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-27
