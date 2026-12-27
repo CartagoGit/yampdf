@@ -1,0 +1,48 @@
+---
+id: x-5ff7c322
+title: "Keep rendered PDF pages painted while scrolling the Preview viewer"
+kind: fix
+status: ready
+type: proposal
+track: preview
+date: 2026-12-27
+delendai-version: 0.4.49
+createdAt: 2026-12-27T20:40:24.857Z
+---
+
+# x-5ff7c322 — Keep rendered PDF pages painted while scrolling the Preview viewer
+
+## goal
+
+Keep a continuous painted PDF surface at page boundaries during scroll in either direction and preserve the crisp raster at rest.
+
+## why
+
+The viewer replaces the raster with a placeholder whenever a completed scroll render omits a page that remains in the mounted overscan. Immediate reverse scrolling brings that page into view before the next raster is ready. Equal-size canvases are also repeatedly replaced during scroll even when the publication and raster size are unchanged.
+
+## non-goals
+
+- Do not replace PDF.js, alter the published PDF or extend the mounted page window to the entire document. Do not mix rasters across document revisions.
+
+## slices
+
+- global_gate: none
+
+### S1 — Retain a bounded set of current-publication canvases across scroll updates
+- **Status**: pending
+- **Files**: `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/tests/performance.spec.ts`
+- **Gate**: none
+- **Decisions**: Reuse an already painted page while it stays in the mounted window for one publication. Avoid replacing a same-size raster during scroll. Preserve the active versus idle budget, replace canvases when a new resolution is needed, and bound retained off-screen raster memory. Replacing the document clears the old canvases. Use a frame-level browser regression based on the real PDF viewer.
+- acceptance:
+  - "Run `bun test apps/preview/tests/performance.spec.ts --test-name-pattern=scroll` for repeated forward and reverse boundary scroll, nonblank raster continuity and bounded large document virtualization."
+  - "Run `bun run typecheck` and `bun run validate`."
+
+## acceptance
+
+- Run `bun test apps/preview/tests/performance.spec.ts --test-name-pattern=scroll` for repeated forward and reverse boundary scroll, nonblank raster continuity and bounded large document virtualization.
+- Run `bun run typecheck` and `bun run validate`.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-27T20:40:33.499Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/x-5ff7c322-all/preview-scroll-flicker"}
