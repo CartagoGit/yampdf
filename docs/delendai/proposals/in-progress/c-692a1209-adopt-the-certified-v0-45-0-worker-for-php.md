@@ -2,7 +2,7 @@
 id: c-692a1209
 title: "Adopt the certified v0.45.0 worker for PHP"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-27
