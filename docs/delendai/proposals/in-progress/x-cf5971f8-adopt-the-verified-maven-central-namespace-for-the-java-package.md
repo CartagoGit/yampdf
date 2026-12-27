@@ -2,7 +2,7 @@
 id: x-cf5971f8
 title: "Adopt the verified Maven Central namespace for the Java package"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-27
