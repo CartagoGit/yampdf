@@ -2,7 +2,7 @@
 id: f-e8e1615f
 title: "Distribute the slim C and C++ SDK through certified GitHub Release assets"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-27
