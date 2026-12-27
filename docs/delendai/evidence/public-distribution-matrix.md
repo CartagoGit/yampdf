@@ -22,3 +22,11 @@ The Rust proof used Cargo `1.99.0` and toolbox image `sha256:2cba1fb8a70dddbe59d
 | `rust-shared-consumer-v0.15.0.json` | `3be900e732d166767cb8aa7b58014a77d3db7e37fbb15a69ede8a5528ad2831e` |
 
 The first report retains a failed PyPI candidate comparison from a retried build with different archive hashes. The subsequent PyPI-only report resolves the same package version using the original certified candidate. Every report keeps `complete` false while a required public lane remains unavailable or untested in that run. None of the evidence alters a registry or promotes the project lifecycle.
+
+## v0.44.0 candidate and Git release
+
+The release PR merged the certified candidate `ed63d6eed73842186a319b9c4148567855d99920` with an identical tree at tagged commit `0bbbb9a783b7b5e2f691d6c95b1934a3fc7be035`. Both the exact candidate push and the pull request passed CI and the release gate. [Candidate certification](https://github.com/CartagoGit/yampdf/actions/runs/52152655501), [release PR checks](https://github.com/CartagoGit/yampdf/actions/runs/52154837333), [GitHub release](https://github.com/CartagoGit/yampdf/releases/tag/v0.44.0)
+
+The private Linux archive (SHA-256 `03771b8cc594440def77397588ff40592d1a773d429c75422c81b6bb3e629270`) passed disconnected C99 and C++11 render and inspection checks with A5 output validated by qpdf and Poppler. Its offline MCP examples and the runner's render using the archive worker also passed. Public C and C++ installation remains pending.
+
+The npm workflow was in progress when the Git release was recorded. The previous npm publication receipt remains available until an exact public consumer verifies `0.17.1`. The project release deferred the numeric Composer tag alias and the Go module tag alias. [npm publication run](https://github.com/CartagoGit/yampdf/actions/runs/52155225864)
