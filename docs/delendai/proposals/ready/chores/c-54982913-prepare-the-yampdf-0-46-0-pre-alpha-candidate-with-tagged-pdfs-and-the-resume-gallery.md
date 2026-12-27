@@ -31,17 +31,19 @@ The tagged HTML rendering contract and Preview work deliver searchable PDF resum
 
 ### S1 — Prepare and certify the exact 0.46.0 pre-alpha source
 - **Status**: pending
-- **Files**: `package.json`, `CHANGELOG.md`, `releases/state.json`, `releases/compatibility.json`, `product/yampdf/core/Cargo.toml`, `product/yampdf/core/CHANGELOG.md`, `product/yampdf/bindings/ts/package.json`, `product/yampdf/bindings/ts/CHANGELOG.md`, `product/yampdf/bindings/python/pyproject.toml`, `product/yampdf/bindings/python/CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `apps/runner/CHANGELOG.md`, `apps/downloads/CHANGELOG.md`, `product/yampdf/core/Cargo.lock`, `product/yampdf/bindings/ts/src/version.constant.ts`, `product/yampdf/bindings/python/src/yampdf/version_constant.py`, `apps/preview/src/server/version.constant.ts`
+- **Files**: `CHANGELOG.md`, `apps/downloads/CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `apps/preview/src/server/version.constant.ts`, `apps/runner/CHANGELOG.md`, `composer.json`, `package.json`, `product/yampdf/bindings/php/CHANGELOG.md`, `product/yampdf/bindings/php/composer.json`, `product/yampdf/bindings/php/src/VersionConstant.php`, `product/yampdf/bindings/python/CHANGELOG.md`, `product/yampdf/bindings/python/pyproject.toml`, `product/yampdf/bindings/python/src/yampdf/version_constant.py`, `product/yampdf/bindings/ts/CHANGELOG.md`, `product/yampdf/bindings/ts/package.json`, `product/yampdf/bindings/ts/src/version.constant.ts`, `product/yampdf/core/CHANGELOG.md`, `product/yampdf/core/Cargo.lock`, `product/yampdf/core/Cargo.toml`, `releases/compatibility.json`, `releases/state.json`
 - **Gate**: type
-- **Decisions**: Use the mechanically generated lifecycle, version and changelog state. Preserve all public receipts, certify the exact current candidate, and use the npm-only promotion scope.
+- **Decisions**: Generate versions and changelogs mechanically; preserve old receipt identity. Certify the exact candidate before promotion. Qualify an eligible PHP alias and include it only after the actual default-render package proof. Publishing is handled by the protected release of each newly certified component, independently of scheduled preparation.
 - acceptance:
   - "Run `bun tools/scripts/release/engine/prepare.script.ts --json` twice, compare the generated source for idempotence, and verify historical public receipts are unchanged."
   - "Run `bun run validate` and `bun run typecheck`. Qualify exact tagged PDF text and structure, native CLI and Preview resume download, then require hosted certification at the exact proposed SHA."
+  - "When PHP adopts the certified worker, run `bun tools/scripts/package/php-default-render-proof.script.ts --allow-downloads --record` at the exact committed package source. Validate the numeric alias qualification and retain the prior public Composer receipt."
 
 ## acceptance
 
 - Run `bun tools/scripts/release/engine/prepare.script.ts --json` twice, compare the generated source for idempotence, and verify historical public receipts are unchanged.
 - Run `bun run validate` and `bun run typecheck`. Qualify exact tagged PDF text and structure, native CLI and Preview resume download, then require hosted certification at the exact proposed SHA.
+- When PHP adopts the certified worker, run `bun tools/scripts/package/php-default-render-proof.script.ts --allow-downloads --record` at the exact committed package source. Validate the numeric alias qualification and retain the prior public Composer receipt.
 
 ## Ledger
 
