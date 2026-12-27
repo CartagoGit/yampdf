@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT } from '../release/engine/git.helper.ts';
@@ -23,14 +23,57 @@ function fixture(authorized = false) {
  const proofPath = join(root,'proof.json'); writeFileSync(proofPath,JSON.stringify(proof));
  let uploaded = false; const calls:string[]=[];
  const observation = (): PypiVersionObservation => ({status:uploaded?'verified':'absent',version:candidate.version,pep440Version:candidate.version,metadataUrl:'https://pypi.org/pypi/yampdf/0.1.0/json',metadataSha256:uploaded?'f'.repeat(64):null,files:uploaded?archives.map(a=>({...a,format:a.file.endsWith('.whl')?'wheel':'sdist',url:'https://files.pythonhosted.org/packages/aa/bb/'+a.file})):[],missing:uploaded?[]:archives.map(a=>a.file)});
- const deps: PypiPublicationDependencies = {context:()=>({repository:'CartagoGit/yampdf',ref:'refs/heads/main',sha:'f'.repeat(40),run:2,attempt:1}),source:()=>({commit:'f'.repeat(40),promotion:2,certifiedCandidate:'e'.repeat(40),authorized}),admit:async()=>candidate,proof:()=>proof,credentials:()=>{calls.push('auth');return {};},observe:async()=>observation(),archive:async()=>Buffer.alloc(0),ancestor:()=>{},fixture:()=>{const p=join(root,'scratch');mkdirSync(p);return p;},remove:p=>rmSync(p,{recursive:true,force:true}),check:()=>{calls.push('check');},upload:()=>{calls.push('upload');uploaded=true;},pause:async()=>{}};
+ const deps: PypiPublicationDependencies = {context:()=>({repository:'CartagoGit/yampdf',ref:'refs/heads/main',sha:'f'.repeat(40),run:2,attempt:1}),source:()=>({commit:'f'.repeat(40),promotion:2,certifiedCandidate:'e'.repeat(40),authorized}),admit:async()=>candidate,proof:()=>proof,credentials:()=>{calls.push('auth');return {};},observe:async()=>observation(),archive:async()=>Buffer.alloc(0),ancestor:()=>{},fixture:()=>{const p=join(root,'scratch');mkdirSync(p);return p;},remove:p=>rmSync(p,{recursive:true,force:true}),check:()=>{calls.push('check');},attest:(scratch,files)=>{calls.push('attest');for(const file of files)writeFileSync(join(scratch,'archives',`${file}.publish.attestation`),'{}');},upload:()=>{calls.push('upload');uploaded=true;},pause:async()=>{}};
  return {root,proof,deps,calls,request:{directory:root,proof:proofPath,tag:candidate.tag,promotion:1,workflowCommit:'f'.repeat(40),apply:true}};
 }
 test('unauthorized and private read-only paths never request credentials',async()=>{const f=fixture();await expect(publishPythonCandidate(f.request,f.root,f.deps)).rejects.toThrow('not authorized');expect(f.calls).toEqual([]);expect(await publishPythonCandidate({...f.request,apply:false},f.root,f.deps)).toHaveProperty('authenticated',false);expect(f.calls).toEqual([]);});
-test('exact candidate proof and source authority precede upload; retry does not acquire credentials',async()=>{const f=fixture(true);expect(await publishPythonCandidate(f.request,f.root,f.deps)).toHaveProperty('published',true);expect(f.calls).toEqual(['check','auth','upload']);expect(await publishPythonCandidate(f.request,f.root,f.deps)).toHaveProperty('uploadPerformed',false);expect(f.calls).toEqual(['check','auth','upload']);});
+test('exact candidate proof and source authority precede upload; retry does not acquire credentials',async()=>{const f=fixture(true);expect(await publishPythonCandidate(f.request,f.root,f.deps)).toHaveProperty('published',true);expect(f.calls).toEqual(['check','auth','attest','upload']);expect(await publishPythonCandidate(f.request,f.root,f.deps)).toHaveProperty('uploadPerformed',false);expect(f.calls).toEqual(['check','auth','attest','upload']);});
 test('wrong proof promotion and public protocol fail before OIDC',async()=>{const f=fixture(true);f.proof.candidate.promotion=2;await expect(publishPythonCandidate(f.request,f.root,f.deps)).rejects.toThrow('promotion identity');f.proof.candidate.promotion=1;f.proof.protocol='python-public-installed-default-render-v1';await expect(publishPythonCandidate(f.request,f.root,f.deps)).rejects.toThrow();expect(f.calls).toEqual([]);});
 test('terminal upload error is sanitized, no token-bearing exception escapes',async()=>{
  const f=fixture(true); f.deps.upload=()=>{throw new Error('SECRET_TOKEN_SENTINEL');};
  try { await publishPythonCandidate(f.request,f.root,f.deps); throw new Error('unexpected success'); }
  catch(error){expect(String(error)).toContain('Exact Python files not verified public after upload');expect(String(error)).not.toContain('SECRET_TOKEN_SENTINEL');}
+});
+
+
+test('partial publication signs and uploads only the missing admitted file', async () => {
+ const f = fixture(true);
+ const candidate = await f.deps.admit(f.request, f.root);
+ const [wheel, sdist] = candidate.archives;
+ const observe = f.deps.observe;
+ const sign = f.deps.attest;
+ const upload = f.deps.upload;
+ f.deps.observe = async (...args) => {
+  const observation = await observe(...args);
+  return observation.status === 'absent' ? { ...observation, status: 'partial', files: [
+   { ...wheel!, format: 'wheel', url: `https://files.pythonhosted.org/packages/aa/bb/${wheel!.file}` },
+  ], missing: [sdist!.file] } : observation;
+ };
+ f.deps.attest = (scratch, files, credentials) => {
+  expect(files).toEqual([sdist!.file]);
+  sign(scratch, files, credentials);
+ };
+ f.deps.upload = (scratch, files, credentials) => {
+  expect(files).toEqual([sdist!.file]);
+  upload(scratch, files, credentials);
+ };
+ expect(await publishPythonCandidate(f.request, f.root, f.deps)).toHaveProperty('published', true);
+ expect(f.calls).toEqual(['check', 'auth', 'attest', 'upload']);
+});
+
+test('signer failure and missing or modified signing outputs fail before upload', async () => {
+ for (const defect of ['signer', 'missing', 'changed'] as const) {
+  const f = fixture(true);
+  const sign = f.deps.attest;
+  f.deps.attest = (scratch, files, credentials) => {
+   if (defect === 'signer') throw new Error('SECRET_TOKEN_SENTINEL');
+   if (defect === 'missing') return;
+   sign(scratch, files, credentials);
+   writeFileSync(join(scratch, 'archives', files[0]!), 'Changed bytes');
+  };
+  const reason = { signer: 'signing did not complete', missing: 'attestation is missing', changed: 'archive changed after signing' };
+  await expect(publishPythonCandidate(f.request, f.root, f.deps)).rejects.toThrow(reason[defect]);
+  expect(f.calls).not.toContain('upload');
+  expect(existsSync(join(f.root, 'scratch'))).toBe(false);
+ }
 });

@@ -1,7 +1,7 @@
 /** Exact PyPI publication kernel. Default plan is read-only; ambient OIDC is read only after every guard. */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createRepositoryFixture } from '../cache/repository-cache.service.ts';
@@ -46,19 +46,27 @@ export function readAmbientPypiOidc(): Record<string, string> {
 	return { GITHUB_ACTIONS: 'true', ACTIONS_ID_TOKEN_REQUEST_URL: url, ACTIONS_ID_TOKEN_REQUEST_TOKEN: token };
 }
 /** Credentials travel through stdin into process memory, never Docker config/env arguments or files. */
-export function uploadPythonArchives(scratch: string, files: readonly string[], credentials: Record<string, string>): void {
+function runPythonPublisher(scratch: string, module: 'pypi_attestations' | 'twine', args: readonly string[], credentials: Record<string, string>): void {
 	ensure(Object.keys(credentials).sort().join(',') === 'ACTIONS_ID_TOKEN_REQUEST_TOKEN,ACTIONS_ID_TOKEN_REQUEST_URL,GITHUB_ACTIONS', 'Unexpected publisher credential provider');
 	const name = `yampdf-pypi-upload-${randomUUID()}`;
-	const entry = 'import json,os,runpy,sys; os.environ.update(json.load(sys.stdin)); sys.argv=["twine",*sys.argv[1:]]; runpy.run_module("twine",run_name="__main__")';
+	const entry = 'import json,os,runpy,sys; os.environ.update(json.load(sys.stdin)); sys.argv=sys.argv[1:]; runpy.run_module(sys.argv[0],run_name="__main__")';
+	const mount = `type=bind,src=${join(scratch, 'archives')},dst=/archives${module === 'twine' ? ',readonly' : ''}`;
 	try {
 		execFileSync('docker', ['run', '--pull=never', '--rm', '--init', '-i', '--name', name, '--user', `${process.getuid!()}:${process.getgid!()}`,
-			'--network', 'bridge', '--mount', `type=bind,src=${scratch},dst=/proof,readonly`, 'yampdf-toolbox',
+			'--network', 'bridge', '--tmpfs', '/tmp:rw,nosuid,nodev,mode=1777', '--mount', mount, 'yampdf-toolbox',
 			'env', '-i', 'PATH=/usr/local/bin:/usr/bin:/bin', 'HOME=/tmp', 'PYTHON_KEYRING_BACKEND=keyring.backends.null.Keyring',
-			'/opt/yampdf-publisher/bin/python', '-c', entry, 'upload', '--non-interactive', '--config-file', '/dev/null',
-			'--disable-progress-bar', '--repository-url', 'https://upload.pypi.org/legacy/', ...files.map(file => `/proof/archives/${file}`)],
+			'/opt/yampdf-publisher/bin/python', '-c', entry, module, ...args],
 			{ input: JSON.stringify(credentials), timeout: 240_000, maxBuffer: 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'] });
-	} catch { throw new Error('Exact trusted Python upload did not complete'); }
+	} catch { throw new Error(module === 'twine' ? 'Exact trusted Python upload did not complete' : 'Exact Python archive signing did not complete'); }
 	finally { try { execFileSync('docker', ['rm', '--force', name], { timeout: 15_000, stdio: 'ignore' }); } catch { /* --rm removed it. */ } }
+}
+function attestPythonArchives(scratch: string, files: readonly string[], credentials: Record<string, string>): void {
+	runPythonPublisher(scratch, 'pypi_attestations', ['sign', ...files.map(file => `/archives/${file}`)], credentials);
+}
+export function uploadPythonArchives(scratch: string, files: readonly string[], credentials: Record<string, string>): void {
+	runPythonPublisher(scratch, 'twine', ['upload', '--attestations', '--non-interactive', '--config-file', '/dev/null',
+		'--disable-progress-bar', '--repository-url', 'https://upload.pypi.org/legacy/',
+		...files.flatMap(file => [`/archives/${file}`, `/archives/${file}.publish.attestation`])], credentials);
 }
 export interface PypiPublicationDependencies {
 	context: typeof workflowContext;
@@ -72,6 +80,7 @@ export interface PypiPublicationDependencies {
 	fixture: typeof createRepositoryFixture;
 	remove: (path: string) => void;
 	check: (scratch: string, files: readonly string[]) => void;
+	attest: typeof attestPythonArchives;
 	upload: typeof uploadPythonArchives;
 	pause: (milliseconds: number) => Promise<void>;
 }
@@ -82,7 +91,7 @@ const defaults: PypiPublicationDependencies = {
 	ancestor: (ancestor, descendant, root) => { invoke(runner, 'git', ['merge-base', '--is-ancestor', ancestor, descendant], root); },
 	fixture: createRepositoryFixture, remove: path => rmSync(path, { recursive: true, force: true }),
 	check: (scratch, files) => { runPhpProofToolbox(scratch, ['/opt/yampdf-publisher/bin/python', '-m', 'twine', 'check', '--strict', ...files.map(file => `/proof/archives/${file}`)], false); },
-	upload: uploadPythonArchives, pause: milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds)),
+	attest: attestPythonArchives, upload: uploadPythonArchives, pause: milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds)),
 };
 async function verifyObservedFiles(observation: PypiVersionObservation, deps: PypiPublicationDependencies): Promise<void> {
 	for (const archive of observation.files) await deps.archive(archive);
@@ -120,6 +129,18 @@ export async function publishPythonCandidate(request: PypiPublicationRequest, ro
 			deps.check(scratch, candidate.archives.map(archive => archive.file));
 			ensure(deps.source(request.workflowCommit, root).authorized, 'Workflow authority changed before OIDC');
 			const credentials = deps.credentials();
+			try { deps.attest(scratch, observation.missing, credentials); }
+			catch { throw new Error('Exact Python archive signing did not complete'); }
+			for (const file of observation.missing) {
+				const archive = candidate.archives.find(entry => entry.file === file);
+				const path = join(scratch, 'archives', file);
+				const metadata = lstatSync(path);
+				ensure(archive && metadata.isFile() && metadata.size === archive.bytes && digest(readFileSync(path)) === archive.sha256, 'Python archive changed after signing');
+				const sidecar = `${path}.publish.attestation`;
+				ensure(existsSync(sidecar), 'Python publish attestation is missing');
+				const attestation = lstatSync(sidecar);
+				ensure(attestation.isFile() && attestation.size > 0 && attestation.size <= 1024 * 1024, 'Invalid Python publish attestation file');
+			}
 			try { deps.upload(scratch, observation.missing, credentials); uploaded = true; }
 			catch { /* Re-observe: a successful concurrent exact upload is idempotent; all conflicts still fail. */ }
 		} finally { deps.remove(scratch); ensure(!existsSync(scratch), 'Publisher private scratch remains'); }
