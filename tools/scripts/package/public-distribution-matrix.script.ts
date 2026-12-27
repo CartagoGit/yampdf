@@ -1,13 +1,17 @@
 /** Read-only release inventory. Public availability and fresh consumer certification are different evidence. */
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
-import { parseArgs } from 'node:util';
-import { NATIVE_DISTRIBUTION_SUPPORT_PATH, nativeDistributionLanes, type DistributionSupportInventory } from '../../../libs/package-downloads/native-distribution.service.ts';
-import { loadPackageManifests, resolvePackageDistributions, type DistributionInputs } from '../../../libs/package-downloads/downloads.registry.ts';
+import { isDeepStrictEqual, parseArgs } from 'node:util';
+import { NATIVE_DISTRIBUTION_SUPPORT_PATH, nativeDistributionLanes, nativeSdkInstallation, nativeSdkReleaseAsset, type DistributionSupportInventory } from '../../../libs/package-downloads/native-distribution.service.ts';
+import { githubReleaseAssetsUrl, loadPackageManifests, resolvePackageDistributions, type DistributionInputs } from '../../../libs/package-downloads/downloads.registry.ts';
 import { git, readFile, resolveRevision, ROOT, tagRevision } from '../release/engine/git.helper.ts';
 import { tryParseVersion } from '../release/engine/version.helper.ts';
 import { hasStandaloneCrateCli, matchesStandaloneCrateCli } from './crates-public-consumer-proof.script.ts';
+import distributionCatalog from '../../../releases/distribution.json';
+import { nativeSdkEvidence } from './native-sdk-release.script.ts';
+import { releaseAssetChecksum } from './release-asset-plan.service.ts';
 import { validateMavenConsumerReceipt } from './public-consumer-receipt.service.ts';
 
 const usage = 'Usage: bun tools/scripts/package/public-distribution-matrix.script.ts --tag=vPROJECT_VERSION [--live --output=ABS_NEW_CHECKPOINT_JSON [--component=ID] [--python-candidate=DIR] [--java-candidate=DIR]]';
@@ -279,7 +283,214 @@ async function readConsumerProof(path: string): Promise<Receipt> {
 	return object(await file.json());
 }
 
-export async function provePublicDistribution(tag: string, options: LiveOptions, root = ROOT, attempt = attemptPublicConsumer) {
+const nativeChannel = distributionCatalog.releaseAssets.nativeSdk;
+const nativeApi = `https://api.github.com/repos/${nativeChannel.repository}`;
+type NativeRelease = Parameters<typeof nativeSdkEvidence>[2];
+type NativeSource = Omit<NativeRelease, 'certifiedCandidate' | 'promotion'>;
+type NativeProof = ReturnType<typeof nativeSdkEvidence>;
+interface NativeAttempt {
+	evidence?: NativeProof;
+	consumer?: Receipt;
+	publicEvidenceSha256?: string;
+	attestationBundleSha256?: Record<string, string>;
+	unavailable?: string;
+}
+
+function resolveNativeSource(lane: MatrixLane, project: ReleaseIdentity & { abiVersion: number }, root: string): NativeSource | null {
+	const commit = lane.componentCommit;
+	const config = readTaggedJson<{ releaseAssets?: { nativeSdk?: Partial<typeof nativeChannel> } }>(
+		commit, 'releases/distribution.json', root,
+	).releaseAssets?.nativeSdk;
+	if (!config || (Object.keys(nativeChannel) as Array<keyof typeof nativeChannel>).some(key => config[key] !== nativeChannel[key])
+		|| readFile(commit, `.github/workflows/${nativeChannel.workflow}`, root) === null) return null;
+	const projectTag = `v${readTaggedJson<{ version: string }>(commit, 'package.json', root).version}`;
+	versionFromProjectTag(projectTag);
+	const compatibility = readTaggedJson<TaggedCompatibility>(commit, 'releases/compatibility.json', root);
+	if (resolveAnnotatedTag(projectTag, project.commit, root) !== commit || compatibility.abiVersion !== project.abiVersion
+		|| compatibility.components.core?.version !== lane.version) {
+		throw new Error('The native SDK source does not match the recorded project and core releases');
+	}
+	return { projectTag, coreTag: lane.componentTag, version: lane.version, commit,
+		tree: git(['rev-parse', `${commit}^{tree}`], root).trim(), abiVersion: compatibility.abiVersion };
+}
+
+async function anonymousNativeDownload(url: string, limit: number, request: typeof fetch): Promise<Buffer | null> {
+	let current = new URL(url);
+	for (let redirects = 0; redirects < 4; redirects++) {
+		if (current.protocol !== 'https:' || current.username || current.password || current.port
+			|| !['api.github.com', 'github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com'].includes(current.hostname)) {
+			throw new Error('Unexpected public native asset origin');
+		}
+		const response = await request(current, {
+			credentials: 'omit', redirect: 'manual', signal: AbortSignal.timeout(90_000),
+			headers: { Accept: current.hostname === 'api.github.com' ? 'application/vnd.github+json' : 'application/octet-stream',
+				...(current.hostname === 'api.github.com' ? { 'X-GitHub-Api-Version': '2022-11-28' } : {}) },
+		});
+		if (response.status >= 300 && response.status < 400) {
+			const location = response.headers.get('location');
+			await response.body?.cancel();
+			if (!location || current.hostname === 'api.github.com') throw new Error('Unexpected public native asset redirect');
+			current = new URL(location, current);
+			continue;
+		}
+		if (!response.ok || !response.body) {
+			await response.body?.cancel();
+			if (response.status === 404) return null;
+			throw new Error(`Public native asset request failed (HTTP ${response.status})`);
+		}
+		const reader = response.body.getReader();
+		const chunks: Uint8Array[] = [];
+		let size = 0;
+		try {
+			for (;;) {
+				const { value, done } = await reader.read();
+				if (done) break;
+				size += value.length;
+				if (size > limit) throw new Error('Public native asset exceeds its allowed byte limit');
+				chunks.push(value);
+			}
+			return Buffer.concat(chunks, size);
+		} finally { await reader.cancel(); }
+	}
+	throw new Error('Public native asset has too many redirects');
+}
+
+const publicDigest = (bytes: Uint8Array | string): string => createHash('sha256').update(bytes).digest('hex');
+async function nativeJson(url: string, request: typeof fetch) {
+	const bytes = await anonymousNativeDownload(url, 4 * 1024 * 1024, request);
+	return bytes && JSON.parse(bytes.toString()) as unknown;
+}
+
+function attestNativeSubjects(workdir: string, source: NativeSource, subjects: ReadonlyMap<string, string>) {
+	const ghConfig = join(workdir, 'github-config');
+	mkdirSync(ghConfig);
+	const env: NodeJS.ProcessEnv = {
+		...process.env, GH_CONFIG_DIR: ghConfig, GH_PROMPT_DISABLED: '1', XDG_CACHE_HOME: join(workdir, 'trust-cache'),
+	};
+	for (const name of ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GH_HOST']) delete env[name];
+	const rootPath = join(workdir, 'trusted-root.jsonl');
+	const trusted = execFileSync('gh', ['attestation', 'trusted-root', '--hostname', 'github.com'], { env, timeout: 60_000 });
+	writeFileSync(rootPath, trusted, { flag: 'wx' });
+	for (const [file, bundle] of subjects) {
+		execFileSync('gh', ['attestation', 'verify', file, '--repo', nativeChannel.repository,
+			'--bundle', bundle, '--custom-trusted-root', rootPath,
+			'--signer-workflow', `${nativeChannel.repository}/.github/workflows/${nativeChannel.workflow}`,
+			'--source-ref', 'refs/heads/main', '--source-digest', source.commit, '--signer-digest', source.commit,
+			'--deny-self-hosted-runners'], { env, timeout: 60_000 });
+	}
+}
+
+function qualifyNativeInstallation(extracted: string, workdir: string, root: string): Receipt {
+	const verification = object(JSON.parse(execFileSync(process.execPath, ['run', 'fetch-engine', 'verify'], {
+		cwd: root, encoding: 'utf8', timeout: 90_000,
+	})));
+	if (verification.ok !== true || typeof verification.path !== 'string' || !isAbsolute(verification.path)) {
+		throw new Error('An existing verified pinned browser is required for native SDK qualification');
+	}
+	const output = join(workdir, 'native-consumer.json');
+	execFileSync(process.execPath, ['tools/scripts/package/native-sdk-consumer.script.ts',
+		`--package=${extracted}`, `--engine=${verification.path}`, `--output=${output}`], { cwd: root, timeout: 480_000 });
+	return object(JSON.parse(readFileSync(output, 'utf8')));
+}
+
+export async function provePublicNativeSdk(source: NativeSource, scratch: string, root: string,
+	request: typeof fetch = fetch, attest = attestNativeSubjects, qualify = qualifyNativeInstallation,
+): Promise<NativeAttempt> {
+	const remote = object(await nativeJson(`${nativeApi}/releases/tags/${encodeURIComponent(source.coreTag)}`, request));
+	if (Object.keys(remote).length === 0) return { unavailable: 'Public native SDK core release is absent' };
+	if (remote.tag_name !== source.coreTag || remote.draft !== false || typeof remote.id !== 'number'
+		|| !Number.isSafeInteger(remote.id) || remote.id < 1) throw new Error('Unexpected public native SDK release');
+	const tagRef = `tags/${source.coreTag}`;
+	const ref = object(await nativeJson(`${nativeApi}/git/ref/${encodeURIComponent(tagRef)}`, request));
+	const refObject = object(ref.object);
+	if (ref.ref !== `refs/${tagRef}` || refObject.type !== 'tag'
+		|| typeof refObject.sha !== 'string' || !commitPattern.test(refObject.sha)) throw new Error('Expected the annotated public native SDK tag');
+	const annotated = object(await nativeJson(`${nativeApi}/git/tags/${refObject.sha}`, request));
+	const annotatedObject = object(annotated.object);
+	if (annotated.sha !== refObject.sha || annotated.tag !== source.coreTag || annotatedObject.type !== 'commit'
+		|| annotatedObject.sha !== source.commit) throw new Error('Public native SDK tag moved away from its certified source');
+
+	const asset = nativeSdkReleaseAsset({
+		version: source.version, componentTag: source.coreTag, componentCommit: source.commit,
+	}, nativeChannel.repository, nativeChannel.target);
+	const names = [asset.filename, `${asset.filename}.sha256`, `${asset.filename}.evidence.json`];
+	const assets = new Map<string, Receipt>();
+	for (let page = 1; page <= 10; page++) {
+		const entries = await nativeJson(githubReleaseAssetsUrl(remote.id, page), request);
+		if (!Array.isArray(entries) || entries.length > 100) throw new Error('Unexpected public native SDK asset inventory');
+		for (const entry of entries.map(object)) {
+			if (typeof entry.name !== 'string' || !names.includes(entry.name)) continue;
+			if (assets.has(entry.name)) throw new Error('Duplicate public native SDK asset');
+			assets.set(entry.name, entry);
+		}
+		if (entries.length < 100) break;
+	}
+	if (assets.size !== names.length) return { unavailable: 'Public native SDK archive, checksum or evidence is absent' };
+
+	const workdir = mkdtempSync(join(scratch, '.native-sdk-'));
+	let result: NativeAttempt;
+	try {
+		const subjects = new Map<string, string>();
+		for (const name of names) {
+			const entry = assets.get(name)!;
+			const limit = name === asset.filename ? nativeChannel.maximumArchiveBytes : 1024 * 1024;
+			const url = asset.downloadUrl.replace(asset.filename, name);
+			const encodedTagUrl = url.replace(`/download/${source.coreTag}/`, `/download/${encodeURIComponent(source.coreTag)}/`);
+			if (entry.state !== 'uploaded' || typeof entry.size !== 'number' || !Number.isSafeInteger(entry.size)
+				|| entry.size < 1 || entry.size > limit || typeof entry.digest !== 'string' || !entry.digest.startsWith('sha256:')
+				|| !sha256(entry.digest.slice(7)) || (entry.browser_download_url !== url && entry.browser_download_url !== encodedTagUrl)) {
+				throw new Error('Public native SDK asset metadata differs from the canonical release');
+			}
+			const bytes = await anonymousNativeDownload(url, limit, request);
+			if (!bytes) return { unavailable: 'Public native SDK asset download is absent' };
+			if (bytes.length !== entry.size || `sha256:${publicDigest(bytes)}` !== entry.digest) {
+				throw new Error('Public native SDK asset digest or byte count changed');
+			}
+			const payload = object(await nativeJson(`${nativeApi}/attestations/${entry.digest}`, request));
+			const bundles = Array.isArray(payload.attestations) ? payload.attestations.map(object).map(item => item.bundle) : [];
+			if (!bundles.length) return { unavailable: 'Public native SDK attestation is absent' };
+			if (bundles.some(bundle => !Object.keys(object(bundle)).length)) throw new Error('Invalid public native SDK attestation bundle');
+			const file = join(workdir, name);
+			const bundlePath = join(workdir, `${name}.bundle.jsonl`);
+			writeFileSync(file, bytes, { flag: 'wx' });
+			writeFileSync(bundlePath, bundles.map(bundle => JSON.stringify(bundle)).join('\n') + '\n', { flag: 'wx' });
+			subjects.set(file, bundlePath);
+		}
+		attest(workdir, source, subjects);
+		const archive = join(workdir, asset.filename);
+		const evidencePath = join(workdir, names[2]!);
+		const evidenceBytes = readFileSync(evidencePath, 'utf8');
+		const signed = object(JSON.parse(evidenceBytes));
+		if (typeof signed.promotion !== 'number' || !Number.isSafeInteger(signed.promotion) || signed.promotion < 1
+			|| typeof signed.certifiedCandidate !== 'string' || !commitPattern.test(signed.certifiedCandidate)) {
+			throw new Error('Native SDK evidence is missing its certified promotion');
+		}
+		const identity = { ...source, promotion: signed.promotion, certifiedCandidate: signed.certifiedCandidate };
+		const evidence = nativeSdkEvidence(archive, signed.consumer, identity, false);
+		const checksum = releaseAssetChecksum(asset.filename, evidence.archive.sha256);
+		if (!isDeepStrictEqual(evidence, signed)
+			|| readFileSync(join(workdir, checksum.name), 'utf8') !== checksum.text) {
+			throw new Error('Public native SDK evidence or checksum differs from the downloaded archive');
+		}
+		execFileSync('tar', ['--no-same-owner', '--no-same-permissions', '--keep-old-files',
+			'-xzf', archive, '-C', workdir], { env: { ...process.env, TAR_OPTIONS: '' }, timeout: 20_000 });
+		const consumer = qualify(join(workdir, asset.filename.slice(0, -7)), workdir, root);
+		const fresh = nativeSdkEvidence(archive, consumer, identity);
+		if (!isDeepStrictEqual(fresh.consumer, evidence.consumer)) {
+			throw new Error('Fresh native CMake evidence differs from the signed qualification');
+		}
+		result = {
+			evidence, consumer, publicEvidenceSha256: publicDigest(evidenceBytes),
+			attestationBundleSha256: Object.fromEntries([...subjects].map(([file, bundle]) =>
+				[file.slice(workdir.length + 1), publicDigest(readFileSync(bundle))])),
+		};
+	} finally { rmSync(workdir, { recursive: true, force: true }); }
+	return result;
+}
+
+export async function provePublicDistribution(
+	tag: string, options: LiveOptions, root = ROOT, attempt = attemptPublicConsumer, attemptNative = provePublicNativeSdk,
+) {
 	const { assertPublicProofOutput } = await import('./public-consumer-proof.script.ts');
 	assertPublicProofOutput(root, options.output);
 	for (const candidate of [options.pythonCandidate, options.javaCandidate]) {
@@ -290,11 +501,55 @@ export async function provePublicDistribution(tag: string, options: LiveOptions,
 	const { publicationReceipts } = readTaggedJson<DistributionInputs['state']>(plan.ledgerCommit, 'releases/state.json', root);
 	const scratch = mkdtempSync(join(dirname(options.output), '.matrix-proofs-'));
 	const lanes = [];
+	let nativeRun: Promise<NativeAttempt> | undefined;
 	const startedAt = new Date().toISOString();
 	try {
 		for (const lane of plan.lanes) {
 			if (options.component && options.component !== lane.id) {
 				lanes.push({ ...lane, consumerCertification: 'not-selected' as const });
+				continue;
+			}
+			if (lane.registry === 'native-archive') {
+				try {
+					const source = resolveNativeSource(lane, plan.release, root);
+					if (!source) {
+						lanes.push({ ...lane, consumerCertification: 'unavailable' as const, reason: 'Exact core release has no native publication channel' });
+						continue;
+					}
+					const native = await (nativeRun ??= attemptNative(source, scratch, root));
+					if (!native.evidence || !native.consumer || !native.publicEvidenceSha256 || !native.attestationBundleSha256) {
+						lanes.push({ ...lane, consumerCertification: 'unavailable' as const, reason: native.unavailable ?? 'No exact public native receipt' });
+						continue;
+					}
+					const standard = lane.id === 'c' ? 'c99' : lane.id === 'cpp' ? 'c++11' : null;
+					const consumers = Array.isArray(native.consumer.consumers) ? native.consumer.consumers.map(object) : [];
+					const language = standard ? consumers.find(value => value.standard === standard) : null;
+					if (!language || native.evidence.coreTag !== source.coreTag || native.evidence.commit !== source.commit
+						|| native.evidence.version !== source.version || native.evidence.target !== nativeChannel.target
+						|| native.consumer.scratchRemoved !== true || native.consumer.consumerNetwork !== 'none') {
+						throw new Error('Public native SDK lane lacks its exact independent consumer');
+					}
+					const asset = nativeSdkReleaseAsset(lane, nativeChannel.repository, nativeChannel.target);
+					if (native.evidence.archive.name !== asset.filename || !sha256(native.evidence.archive.sha256)
+						|| !sha256(native.publicEvidenceSha256)) throw new Error('Public native archive identity changed');
+					const observed = Array.isArray(language.invocations) ? language.invocations.map(object).map(invocation => ({
+						phase: invocation.phase, engineSource: invocation.engineSource, launchToExitMs: invocation.launchToExitMs,
+						documents: Array.isArray(invocation.documents) ? invocation.documents.map(object).map(({ pages, geometry, sha256 }) =>
+							({ pages, geometry, sha256 })) : [],
+					})) : [];
+					const proof = { schemaVersion: 1, kind: 'native-sdk-public-cmake-consumer', id: lane.id, standard,
+						source, archiveUrl: asset.downloadUrl, archive: native.evidence.archive,
+						archiveInventorySha256: native.evidence.inventorySha256, sbomSha256: native.evidence.sbomSha256,
+						attestation: { repository: nativeChannel.repository, workflow: nativeChannel.workflow,
+							sourceCommit: source.commit, bundleSha256: native.attestationBundleSha256 },
+						compilerVersion: language.compilerVersion, observed, scratchRemoved: true, network: { build: 'none', warm: 'none' } };
+					lanes.push({ ...lane, availability: 'verified-publication' as const, registryUrl: asset.releaseUrl,
+						installation: nativeSdkInstallation(asset, lane.id, native.evidence.archive.sha256), consumerCertification: 'passed' as const, proof,
+						recordedReceiptSha256: native.publicEvidenceSha256, proofSha256: publicDigest(JSON.stringify(proof)) });
+				} catch (error) {
+					lanes.push({ ...lane, consumerCertification: 'failed' as const,
+						reason: error instanceof Error ? error.message.split('\n')[0] : 'Public native consumer could not safely complete' });
+				}
 				continue;
 			}
 			if (lane.availability !== 'verified-publication') {

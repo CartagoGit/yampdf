@@ -30,3 +30,56 @@ The release PR merged the certified candidate `ed63d6eed73842186a319b9c414856785
 The private Linux archive (SHA-256 `03771b8cc594440def77397588ff40592d1a773d429c75422c81b6bb3e629270`) passed disconnected C99 and C++11 render and inspection checks with A5 output validated by qpdf and Poppler. Its offline MCP examples and the runner's render using the archive worker also passed. Public C and C++ installation remains pending.
 
 The npm workflow was in progress when the Git release was recorded. The previous npm publication receipt remains available until an exact public consumer verifies `0.17.1`. The project release deferred the numeric Composer tag alias and the Go module tag alias. [npm publication run](https://github.com/CartagoGit/yampdf/actions/runs/52155225864)
+
+## C and C++ public archive qualification
+
+The live matrix resolves the core component carried by the recorded project
+release and checks its annotated GitHub Release. It downloads the slim Linux
+x64 glibc archive, checksum and signed evidence without credentials. It verifies
+all three attestation subjects against the exact core source and publication
+workflow before extracting the archive. Shared validation caps manifest sizes,
+entry count and unpacked bytes, and verifies the exact member inventory and
+digests. The single signed evidence file must cover both languages even when
+the operator selects one lane. One verification run exercises independent
+C99 and C++11 CMake consumers, including the disconnected warm browser cache and
+the PDF oracle. Each lane reports its own outcome and uses the same canonical
+archive URL and digest.
+
+The runner requires the project toolbox and an existing verified browser pin.
+Run the live matrix with an absolute output path under
+`.cache/yampdf/checkpoints/`. A missing archive or attestation keeps the native
+lanes pending. Fixture tests exercise the verification path and its failure cases.
+They do not record a public installation.
+
+### v0.45.0 public native receipt
+
+The `v0.45.0` project and `core/v0.17.0` core tags identify
+`c862e0576b63af9409e3904d8f2c87fba92885e7`, ABI 0. The anonymous native
+run downloaded the 4,395,065-byte archive from the public core release and
+checked SHA-256 `5429907ae053019de2ac0f52fada4ef374ce5a60e4dac98a28d07f5aa02b1640`.
+It verified the archive, checksum and signed evidence attestations against the
+publisher workflow at that exact commit, then checked the complete archive
+inventory and locked SBOM. The public signed evidence SHA-256 was
+`426b2bf16e5a62105c673c634770b934002b5506c901f122ceb535099f469a50`.
+[Core release](https://github.com/CartagoGit/yampdf/releases/tag/core/v0.17.0)
+· [Publication workflow run](https://github.com/CartagoGit/yampdf/actions/runs/52173387736).
+
+| Consumer | Cold with explicit verified browser | Disconnected warm | Fresh proof SHA-256 |
+| --- | ---: | ---: | --- |
+| C99 | 1,783 ms | 4,009 ms | `9475516e119cabdfe3d9e90185009c3e486d101d99d2cf172192fcfe2c89b71b` |
+| C++11 | 1,010 ms | 3,720 ms | `8a83b4ef62f962e836cadc118be2a5865d45f26ff9567e964139e673e6ab989e` |
+
+Both isolated CMake consumers ran with networking disabled. Each invocation
+produced a one-page render and two-page repeat at A5, independently verified
+with qpdf and Poppler text extraction. The runner verified cleanup. The
+Debian GCC 12.2.0 toolbox uses glibc 2.36 and reported a nonfatal weak
+`GLIBC_2.39` version warning for the helper and library. This run establishes
+the tested toolbox behavior and does not establish a general glibc support
+floor.
+
+The native-only run verified both native lanes. Its overall matrix remains
+incomplete because the other providers were outside this run. The report
+`live-both-v0.45.0.json` and diagnostic log are retained in
+`.cache/yampdf/checkpoints/release-0.45.0/native-sdk-s3-rehydrated-34acb489/`.
+The report SHA-256 is
+`4d604b576caec178a2cd7a0a9915ffc5a27247fefdb2a71836ba651affafe754`.
