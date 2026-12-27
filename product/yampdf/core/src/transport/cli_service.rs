@@ -15,7 +15,7 @@ use super::{bulk_merge_request, worker_service};
 
 const HELP_COMMANDS: &str = "\
   help, --help                         Show this help
-  version, --version                   Show core and contract versions
+  version, --version                   Show CLI, core and contract versions
   setup                                Provision or verify the pinned browser
   render --input HTML --output PDF [--overwrite]
                                        Render a resolved HTML file
@@ -180,7 +180,14 @@ fn run(args: &[String], invocation: &str, cancel: &AtomicBool) -> Result<String,
     if args.len() <= 1 {
         match command {
             "help" | "--help" => return Ok(format!("YamPdf native CLI\n\nUsage: {invocation} <command> [options]\n\n{HELP_COMMANDS}")),
-            "version" | "--version" => return Ok(json!({"coreVersion":env!("CARGO_PKG_VERSION"),"contractVersion":CONTRACT_VERSION}).to_string()),
+            "version" | "--version" => {
+                let version = env!("CARGO_PKG_VERSION");
+                return Ok(json!({
+                    "applications": { "native-cli": version },
+                    "coreVersion": version,
+                    "contractVersion": CONTRACT_VERSION
+                }).to_string());
+            }
             "setup" => {
                 check_cancel(cancel).map_err(diagnostic)?;
                 let path = ensure_pinned_engine_managed("managed", provisioning_deadline(), cancel).map_err(diagnostic)?;

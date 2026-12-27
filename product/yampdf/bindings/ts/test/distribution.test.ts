@@ -12,6 +12,7 @@ import {
 	NATIVE_NOTICE_PATHS,
 } from '../../../../../libs/native/platform-package.service.ts';
 import { workerAssetFilename } from '../../../../../libs/native/worker-assets.service.ts';
+import { CONTRACT_VERSION } from '../src/version.constant.ts';
 import { signingJobs, workerEnvironment } from '../src/worker-environment.service.ts';
 
 const packageRoot = resolve(import.meta.dir, '..');
@@ -148,6 +149,18 @@ test('built entrypoints and declarations support ESM and CommonJS on Node 18', (
 		copyFileSync(join(packageRoot, 'package.json'), join(missingPackage, 'package.json'));
 		const env = { ...process.env };
 		delete env.YAMPDF_WORKER;
+		const sdk = JSON.parse(readFileSync(join(missingPackage, 'package.json'), 'utf8'));
+		const version = spawnSync(node, [join(missingPackage, sdk.bin.yampdf), '--version'], {
+			cwd: missingConsumer,
+			encoding: 'utf8',
+			env: { ...env, YAMPDF_OFFLINE: '1' },
+		});
+		expect(version.status, version.stderr).toBe(0);
+		expect(JSON.parse(version.stdout)).toEqual({
+			applications: { 'npm-cli': sdk.version },
+			requiredCoreVersion: coreVersion,
+			contractVersion: CONTRACT_VERSION,
+		});
 		const missing = spawnSync(node, ['-e', `const api = require('yampdf'); try { api.inspect('not-a-real-input.pdf'); process.exitCode = 1; } catch (error) { console.log(JSON.stringify({ code: error.diagnostic?.code, message: error.message })); }`], {
 			cwd: missingConsumer,
 			encoding: 'utf8',
