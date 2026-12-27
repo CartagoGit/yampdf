@@ -1,6 +1,7 @@
 //! Transport domain: the framed worker protocol.
 mod bulk_merge_request;
 pub mod worker_service;
+pub mod cli_service;
 
 pub mod signer_registry_service;
 #[cfg(all(feature = "pdf-signatures", target_os = "linux"))]

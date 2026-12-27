@@ -7,6 +7,9 @@ fn main() {
     if let Some(status) = yampdf::io::worker_supervisor_service::run_if_requested() {
         std::process::exit(status);
     }
+    if let Some(status) = yampdf::transport::cli_service::run_if_requested() {
+        std::process::exit(status);
+    }
     let registry = match yampdf::transport::signer_config_service::load_from_env() {
         Ok(registry) => registry,
         Err(_) => {
@@ -23,6 +26,9 @@ fn main() {
 fn main() {
     #[cfg(target_os = "linux")]
     if let Some(status) = yampdf::io::worker_supervisor_service::run_if_requested() {
+        std::process::exit(status);
+    }
+    if let Some(status) = yampdf::transport::cli_service::run_if_requested() {
         std::process::exit(status);
     }
     yampdf::worker_service::run();
