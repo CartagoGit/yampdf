@@ -40,7 +40,7 @@ The hosted playground is a static SDK example gallery, while the actual PDF stud
 - ledger: {"activeMs":488430,"agent":"gpt-6.2-sol","at":"2026-12-27T13:58:26.430Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/r-3f491aa8-S1/dashboard-app-entrypoints","wallMs":488430}
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
-- criterion-evidence: 1 pass apps/docs/tests/playground.spec.ts @bbf2176
+- criterion-evidence: 1 pass apps/docs/tests/playground.spec.ts @6bb768c
 
 ## acceptance
 
