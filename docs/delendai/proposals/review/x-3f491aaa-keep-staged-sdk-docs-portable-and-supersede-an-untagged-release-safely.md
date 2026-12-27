@@ -52,7 +52,7 @@ Rust and Python package README files still contain repository-relative text link
 - ledger: {"activeMs":98997,"agent":"gpt-6.2-sol","at":"2026-12-27T14:12:14.997Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-3f491aaa-S2/supersede-untagged-release","wallMs":98997}
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
-- criterion-evidence: 1 pass tools/scripts/release/engine/tests/project-changelog.spec.ts @bc6d39b
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/project-changelog.spec.ts @4c5f0ed
 
 ## acceptance
 
