@@ -2,7 +2,7 @@
 id: c-633d6eb9
 title: "Record the certified YamPdf 0.44.0 Git release and archive evidence"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-27
