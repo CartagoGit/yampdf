@@ -2,7 +2,7 @@
 id: x-dfc5ad88
 title: "Make protected Chromium cleanup observation resilient to process exit"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-27
