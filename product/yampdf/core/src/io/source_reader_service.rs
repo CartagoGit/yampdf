@@ -1,13 +1,14 @@
-//! Bounded UTF-8 reads for local document sources and private snapshots.
+//! Bounded local document reads for UTF-8 sources and binary input.
 
 use std::{
     fs::{self, OpenOptions},
     io::Read,
     path::Path,
+    sync::atomic::{AtomicBool, Ordering},
 };
 
 use crate::contract::{
-    errors_constant::{YamPdfError, INVALID_INPUT},
+    errors_constant::{YamPdfError, CANCELLED, INVALID_INPUT, IO_ERROR},
     job_contract::enforce_render_source_bytes,
 };
 
@@ -18,6 +19,22 @@ pub(crate) fn read_source(
     name: &str,
     read_error_code: &'static str,
 ) -> Result<String, YamPdfError> {
+    let bytes = read_source_bytes(path, limit, operation, name, read_error_code, None)?;
+    String::from_utf8(bytes)
+        .map_err(|_| YamPdfError::new(INVALID_INPUT, operation, format!("{name} is not valid UTF-8")))
+}
+
+/// The opened file handle is authoritative; reject nonregular replacements
+/// and growth beyond the caller's canonical byte budget. The optional flag
+/// allows the native CLI to cancel bounded local binary reads.
+pub(crate) fn read_source_bytes(
+    path: &Path,
+    limit: usize,
+    operation: &str,
+    name: &str,
+    read_error_code: &'static str,
+    cancel: Option<&AtomicBool>,
+) -> Result<Vec<u8>, YamPdfError> {
     let read_error = |error| YamPdfError::new(read_error_code, operation, format!("{name}: {error}"));
     let invalid_kind = || YamPdfError::new(INVALID_INPUT, operation, format!("{name} must be a regular file"));
     if !fs::metadata(path).map_err(read_error)?.is_file() {
@@ -40,10 +57,21 @@ pub(crate) fn read_source(
     enforce_render_source_bytes(declared_size, limit, operation, name)?;
 
     let mut bytes = Vec::new();
-    file.take(limit as u64 + 1).read_to_end(&mut bytes).map_err(read_error)?;
+    let mut file = file.take(limit as u64 + 1);
+    if let Some(cancel) = cancel {
+        let mut chunk = [0u8; 64 * 1024];
+        loop {
+            if cancel.load(Ordering::Relaxed) {
+                return Err(YamPdfError::new(CANCELLED, operation, format!("{name} read cancelled")));
+            }
+            let count = file.read(&mut chunk).map_err(read_error)?;
+            if count == 0 { break; }
+            bytes.try_reserve(count).map_err(|_| YamPdfError::new(IO_ERROR, operation, format!("could not reserve {name} buffer")))?;
+            bytes.extend_from_slice(&chunk[..count]);
+        }
+    } else { file.read_to_end(&mut bytes).map_err(read_error)?; }
     enforce_render_source_bytes(bytes.len(), limit, operation, name)?;
-    String::from_utf8(bytes)
-        .map_err(|_| YamPdfError::new(INVALID_INPUT, operation, format!("{name} is not valid UTF-8")))
+    Ok(bytes)
 }
 
 #[cfg(test)]

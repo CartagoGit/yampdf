@@ -3,7 +3,12 @@ name = "yampdf"
 version = "0.15.0"
 edition = "2021"
 license = "BSD-3-Clause"
-description = "YamPdf core — neutral contract v0, CDP render over the pinned headless engine, lopdf PDF ops, imposition, C ABI + worker transport."
+description = "Native PDF engine for HTML/CSS rendering, PDF manipulation and imposition, with Rust, C ABI and worker interfaces."
+repository = "https://github.com/CartagoGit/yampdf"
+homepage = "https://cartagogit.github.io/yampdf/downloads/core/"
+documentation = "https://docs.rs/yampdf/"
+readme = "README.md"
+keywords = ["pdf", "html-to-pdf", "pdf-generation", "pdf-merge", "rendering"]
 
 [lib]
 name = "yampdf"
