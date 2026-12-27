@@ -1,8 +1,7 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { unzipSync } from 'fflate';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
@@ -28,7 +27,7 @@ import { markedPagesPdf } from './synthetic-pdf.helper.ts';
 import { draftCancellationMode, DraftRenderService, DraftRenderUnavailable } from '../src/server/draft-render.service.ts';
 import { inspectPreviewPdf } from '../src/server/preview-pdf.service.ts';
 import { BRAND_ASSET_DIRECTORY, BRAND_ASSETS, BRAND_LOGO_MAX_BYTES, BRAND_LOGO_VARIANTS, BRAND_LOGO_WIDTH } from '../../../libs/app-shell/brand-assets.constant.ts';
-import { NativeError, type NativeEngineStatus } from '../../../libs/native/native.helper.ts';
+import { NativeError, preparePreviewTestBrowser, type NativeEngineStatus } from '../../../libs/native/native.helper.ts';
 
 let server: PreviewServer | null = null;
 afterEach(() => {
@@ -462,7 +461,11 @@ test('400000-page file-backed preview', async () => {
 }, 240_000);
 
 const root = join(import.meta.dir, '../../..');
-const engine = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+let enginePath: string;
+
+beforeAll(() => {
+	enginePath = preparePreviewTestBrowser();
+}, 320_000);
 const REPORT_BASELINE_BYTE_LENGTH = 2_500_000;
 const REPORT_MAX_BYTE_LENGTH = REPORT_BASELINE_BYTE_LENGTH * 0.25;
 const MIN_VIEWER_IMAGE_PSNR = 32;
@@ -517,13 +520,9 @@ async function openPerformanceBrowser(
 	width = 1440,
 	height = 900,
 ): Promise<PerformanceBrowser> {
-	if (!existsSync(engine)) {
-		const provision = spawnSync('bun', [join(root, 'tools/scripts/engine/fetch-engine.script.ts')], { cwd: root, stdio: 'inherit', timeout: 180_000 });
-		if (provision.status !== 0) throw new Error('engine fetch failed');
-	}
 	return await openOwnedPreviewBrowser({
 		root,
-		enginePath: engine,
+		enginePath,
 		url,
 		profilePrefix: 'performance-browser-',
 		width,
