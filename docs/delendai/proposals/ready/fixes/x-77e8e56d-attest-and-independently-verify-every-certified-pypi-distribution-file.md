@@ -44,16 +44,16 @@ Anonymous Integrity API observations for both yampdf 0.15.0 files returned HTTP 
 - **DependsOn**: [S1]
 - **Files**: `tools/scripts/release/engine/pypi-metadata.service.ts`, `tools/scripts/release/engine/record-pypi.script.ts`, `tools/scripts/release/engine/tests/pypi-metadata.spec.ts`, `tools/scripts/release/engine/tests/record-pypi.spec.ts`
 - **Gate**: none
-- **Decisions**: Use the bounded official Integrity API for exact published filenames. Independently validate published signed subjects and established Sigstore trust and exact Google/GitHub issuer, GitHub repository, workflow and source revision/ref identity using the supporting maintained verifier. Restrict results to the project’s approved GitHub publisher; no assertion based solely on public JSON shape. Persist verifiable per-file evidence and retain historical receipts without raising their assurance level. Incomplete/mismatched new provenance prevents recording that release as provenance-verified.
+- **Decisions**: Use the bounded official Integrity API for exact published filenames. Independently validate published signed subjects and Sigstore trust, the GitHub Actions OIDC issuer, the exact GitHub repository and workflow, and the certified workflow revision/ref identity using the supporting maintained verifier. Restrict results to the project’s approved GitHub publisher; no assertion based solely on public JSON shape. Persist verifiable per-file evidence and retain historical receipts without raising their assurance level. Incomplete/mismatched new provenance prevents recording that release as provenance-verified.
 - acceptance:
-  - "Run `bun test tools/scripts/release/engine/tests/pypi-metadata.spec.ts tools/scripts/release/engine/tests/record-pypi.spec.ts` with missing, malformed, oversized, mismatched digest/subject, wrong publisher/ref, expired or invalid verification evidence, complete and historical receipt cases. Use a known public attested fixture to verify the real tool without registry writes."
+  - "Run `bun test tools/scripts/release/engine/tests/pypi-metadata.spec.ts tools/scripts/release/engine/tests/record-pypi.spec.ts` with missing, malformed, oversized, mismatched digest/subject, wrong publisher/ref, invalid signing-time or transparency-log evidence, complete and historical receipt cases. Use a known public attested fixture to verify the real tool without registry writes."
   - "Run `bun run validate` and verify new recording remains fail-closed and idempotent."
 
 ## acceptance
 
 - Run `bun test tools/scripts/package/pypi-publication.spec.ts tools/scripts/package/registry-publication-workflows.spec.ts` with missing/partial/existing files, stale proof, invalid workflow and signer failure, and verify no upload on guard failure.
 - Run `bun run toolbox build` and inspect the pinned tools with no OIDC available; run `bun run validate`.
-- Run `bun test tools/scripts/release/engine/tests/pypi-metadata.spec.ts tools/scripts/release/engine/tests/record-pypi.spec.ts` with missing, malformed, oversized, mismatched digest/subject, wrong publisher/ref, expired or invalid verification evidence, complete and historical receipt cases. Use a known public attested fixture to verify the real tool without registry writes.
+- Run `bun test tools/scripts/release/engine/tests/pypi-metadata.spec.ts tools/scripts/release/engine/tests/record-pypi.spec.ts` with missing, malformed, oversized, mismatched digest/subject, wrong publisher/ref, invalid signing-time or transparency-log evidence, complete and historical receipt cases. Use a known public attested fixture to verify the real tool without registry writes.
 - Run `bun run validate` and verify new recording remains fail-closed and idempotent.
 
 ## Ledger
