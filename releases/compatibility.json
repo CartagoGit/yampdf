@@ -166,6 +166,24 @@
         0
       ]
     },
+    "ruby": {
+      "component": "ruby",
+      "title": "YamPdf Ruby SDK",
+      "version": "0.0.0",
+      "registry": null,
+      "path": "product/yampdf/bindings/ruby",
+      "coreVersion": "0.17.0",
+      "coreVersionRange": "=0.17.0",
+      "contractVersions": [
+        0
+      ],
+      "workerProtocolVersions": [
+        0
+      ],
+      "abiVersions": [
+        0
+      ]
+    },
     "runner": {
       "component": "runner",
       "title": "YamPdf local script runner",
