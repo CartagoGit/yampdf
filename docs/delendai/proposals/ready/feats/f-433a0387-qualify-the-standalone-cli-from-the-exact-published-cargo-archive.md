@@ -31,9 +31,9 @@ The standalone CLI now passes a real locally installed archive proof, while the 
 
 ### S1 — Exercise the exact installed native CLI in the existing toolbox
 - **Status**: pending
-- **Files**: `tools/scripts/package/crates-public-consumer-proof.script.ts`, `tools/scripts/package/crates-public-consumer-proof.spec.ts`, `tools/scripts/release/engine/record-crates.script.ts`, `tools/scripts/release/engine/tests/record-crates.spec.ts`
+- **Files**: `tools/scripts/package/crates-public-consumer-proof.script.ts`, `tools/scripts/package/crates-public-consumer-proof.spec.ts`, `tools/scripts/release/engine/record-crates.script.ts`, `tools/scripts/release/engine/tests/record-crates.spec.ts`, `tools/scripts/package/public-distribution-matrix.script.ts`, `tools/scripts/package/public-distribution-matrix.spec.ts`
 - **Gate**: none
-- **Decisions**: Derive the standalone requirement from the exact tagged Cargo manifest. Preserve historical library-only receipts. Run ordinary Cargo installation and verify the checksum, standalone version, real render and inspection offline in the existing toolbox. Require the exact CLI evidence at release recording for each certified crate declaring the standalone target.
+- **Decisions**: Derive the standalone requirement from the exact tagged Cargo manifest. Preserve historical library-only receipts. Run ordinary Cargo installation and verify the checksum, standalone version, real render and inspection offline in the existing toolbox. Require the exact CLI evidence at release recording and matrix admission for each certified crate declaring the standalone target.
 - acceptance:
   - "Run `bun test tools/scripts/package/crates-public-consumer-proof.spec.ts` with historical and standalone manifests and malformed/mismatched native CLI results."
   - "Run `bun run validate` and preserve later real public execution as pending until the exact CLI-enabled crate is available."
