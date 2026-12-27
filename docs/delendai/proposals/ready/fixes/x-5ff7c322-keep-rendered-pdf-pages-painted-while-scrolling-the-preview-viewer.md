@@ -30,9 +30,9 @@ The viewer replaces the raster with a placeholder whenever a completed scroll re
 
 ### S1 — Retain a bounded set of current-publication canvases across scroll updates
 - **Status**: pending
-- **Files**: `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/tests/performance.spec.ts`
+- **Files**: `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/src/client/styles/components/_viewer.scss`, `apps/preview/tests/performance.spec.ts`
 - **Gate**: none
-- **Decisions**: Reuse an already painted page while it stays in the mounted window for one publication. Avoid replacing a same-size raster during scroll. Preserve the active versus idle budget, replace canvases when a new resolution is needed, and bound retained off-screen raster memory. Replacing the document clears the old canvases. Use a frame-level browser regression based on the real PDF viewer.
+- **Decisions**: Keep mounted same-document raster surfaces stable during scrolling; when new resolution arrives copy it synchronously into the existing canvas. Reclaim old rasters outside the viewport first under the existing idle pixel budget and nine-canvas bound. Raster surfaces appear at full opacity immediately; panel and empty-state motion remain independent.
 - acceptance:
   - "Run `bun test apps/preview/tests/performance.spec.ts --test-name-pattern=scroll` for repeated forward and reverse boundary scroll, nonblank raster continuity and bounded large document virtualization."
   - "Run `bun run typecheck` and `bun run validate`."
