@@ -58,7 +58,7 @@ test('Maven publication planning uses the verified namespace and the actual mani
 	const java = await planRegistryPublication('java');
 	expect(java.onboarding).toMatchObject({ package: 'io.github.cartagogit:yampdf-java', namespace: 'io.github.cartagogit', workflow: 'publish-maven.yml' });
 	const definition = loadRegistry(ROOT).components.java!;
-	expect(java.configuredRegistry).toBe(definition.registry);
+	expect(java.configuredRegistry === definition.registry).toBe(true);
 	if (!state.components.java.publishedVersion) expect(java.verifiedPublishedVersion).toBeNull();
 	expect(java.onboarding.registryWriteAuthorized).toBe(distribution.publishers.java.registryWriteAuthorized && definition.publishable && java.configuredRegistry === java.registry);
 });
