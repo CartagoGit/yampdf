@@ -32,3 +32,18 @@ export function nativeDistributionLanes(
 		return { id, version, componentTag, componentCommit, registry: 'native-archive', availability: 'pending-native-distribution' };
 	});
 }
+
+export function nativeSdkReleaseAsset(core: ReleasedCore, repository: string, target: string) {
+	const filename = `yampdf-native-sdk-${target}-${core.version}.tar.gz`;
+	const releaseUrl = `https://github.com/${repository}/releases/tag/${core.componentTag}`;
+	const downloadUrl = `https://github.com/${repository}/releases/download/${core.componentTag}/${filename}`;
+	return { filename, releaseUrl, downloadUrl } as const;
+}
+
+export function nativeSdkInstallation(asset: ReturnType<typeof nativeSdkReleaseAsset>, language: string, archiveSha256: string) {
+	const cmakeLanguage = language === 'cpp' ? 'CXX' : 'C';
+	return {
+		url: asset.downloadUrl,
+		command: `curl --fail --location --remote-name '${asset.downloadUrl}' && printf '%s  %s\n' '${archiveSha256}' '${asset.filename}' | sha256sum --check && tar -xzf '${asset.filename}' && cmake -S . -B build -DCMAKE_PREFIX_PATH="$PWD/${asset.filename.slice(0, -7)}" -DYAMPDF_CONSUMER_LANGUAGE=${cmakeLanguage}`,
+	};
+}

@@ -347,8 +347,7 @@
 	border-radius: 3px;
 	box-shadow: 0 4px 18px var(--shadow), 0 1px 4px var(--shadow-soft);
 	max-width: none;
-	animation: rise var(--speed-slow) var(--motion-standard) both;
-	transition: opacity var(--speed) var(--motion-standard), box-shadow var(--speed) var(--motion-standard);
+	transition: box-shadow var(--speed) var(--motion-standard);
 }
 .frame-empty {
 	position: absolute;

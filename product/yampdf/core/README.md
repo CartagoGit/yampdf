@@ -39,6 +39,12 @@ The render command takes resolved HTML and resolves local resources from the HTM
 
 To try the executable from this crate directory before publication, run `cargo run --locked --bin yampdf -- --help`. The worker still accepts the same commands through `yampdf-worker --cli`.
 
+### Searchable documents and resumes
+
+HTML text stays selectable and searchable in the generated PDF. The renderer requests tagged output from Chromium, so semantic HTML supplies headings, lists, links and reading order for tools that use the structure. For a resume, use a single column in document order, visible contact text, descriptive section headings and ordinary dates and bullets. Keep important text in HTML when adding visual elements. The selection workflow can also be checked by extracting the generated PDF with `pdftotext` and checking the order of the fields.
+
+Text embedded only in a raster image requires OCR. Page operations can preserve selectable text while dropping logical tags. PDF/UA conformance and compatibility with specific applicant tracking systems require separate validation.
+
 ## Layout
 
 Architectural domains — each folder owns one responsibility, with a `mod.rs`
