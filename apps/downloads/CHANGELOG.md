@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.12 - 2026-12-27
+
+### Fixed
+
+- Project pip and cargo from verified releases
+
 ## 0.1.11 - 2026-12-21
 
 ### Fixed

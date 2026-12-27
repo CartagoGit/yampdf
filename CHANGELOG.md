@@ -6,11 +6,28 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
-## [0.42.1] - 2026-12-21
+## [0.43.0] - 2026-12-27
 
 Lifecycle stage: pre-alpha.
 
-- YamPdf PHP binding 0.14.1. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf Rust core 0.16.0. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.17.0. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.16.0. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.15.0. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf Go SDK 0.2.10. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
+- YamPdf .NET SDK 0.2.10. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
+- YamPdf Preview 0.9.0. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.22. See [component changelog](apps/runner/CHANGELOG.md).
+- YamPdf package downloads 0.1.12. See [component changelog](apps/downloads/CHANGELOG.md).
+
+### Added
+
+- Open local PDFs in the reader
+- Add native PDF CLI mode to worker
+
+### Fixed
+
+- Project pip and cargo from verified releases
 
 ## [0.42.0] - 2026-12-21
 
