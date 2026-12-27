@@ -41,12 +41,25 @@ The owner requires a coherent project release in which all existing language com
   - "Run `bun run typecheck` and `bun run validate`; confirm generated release-wide proof references authoritative component versions, all channel URLs and exact receipts, and no credentials, temporary build/cache residue or manual version edits."
   - "Run `bun test libs/package-downloads/tests/downloads-cli.spec.ts` and validate the Downloads view against the authoritative matrix, with working per-package hyperlinks and exact verification receipt references; missing/unverified channels remain visibly pending."
 
+### S2 — Project full public consumer evidence into Downloads
+- **Status**: pending
+- **DependsOn**: [S1]
+- **Files**: `libs/package-downloads/downloads.model.ts`, `libs/package-downloads/downloads-query.service.ts`, `libs/package-downloads/tests/downloads-cli.spec.ts`, `apps/downloads/src/components/downloads-view.component.tsx`
+- **Gate**: type
+- **Decisions**: Project exact public package links and release evidence hashes from the shared matrix and registry; show availability separately from a fresh actual public installation and PDF proof. Bind each exact provider archive and certified source, including the native C and C++ channels when admitted. Preserve responsive shared components and translation. Keep every absent, invalid or refused lane visible as pending. Certify the full public matrix only after every required producer and ordinary public install exists, including Maven and C/C++.
+- acceptance:
+  - "Run `bun test libs/package-downloads/tests/downloads-cli.spec.ts` and validate the Downloads view against the authoritative matrix, with working per-package hyperlinks and exact verification receipt references; missing/unverified channels remain visibly pending."
+  - "Run `bun tools/scripts/package/public-distribution-matrix.script.ts --tag=vPROJECT_VERSION --live --output=ABSOLUTE_CHECKPOINT_JSON` on the next coherent release once all current SDK distributors are ready. Each required channel must install from its actual public registry in an independently isolated consumer and pass the real PDF oracle; record reproducible receipts, no unavailable lane may be marked passed."
+  - "Run `bun run typecheck` and `bun run validate`."
+
 ## acceptance
 
 - Run `bun test tools/scripts/package/public-distribution-matrix.spec.ts` with missing/incorrect receipts, wrong tag/version, local substitute, failed container, network isolation and cleanup, carried version, and complete matrix cases; require fail-closed behavior.
 - Run `bun tools/scripts/package/public-distribution-matrix.script.ts --tag=vPROJECT_VERSION --live` on the next coherent release once all current SDK distributors are ready. Each required channel must install from its actual public registry in an independently isolated consumer and pass the real PDF oracle; record reproducible receipts, no unavailable lane may be marked passed.
 - Run `bun run typecheck` and `bun run validate`; confirm generated release-wide proof references authoritative component versions, all channel URLs and exact receipts, and no credentials, temporary build/cache residue or manual version edits.
 - Run `bun test libs/package-downloads/tests/downloads-cli.spec.ts` and validate the Downloads view against the authoritative matrix, with working per-package hyperlinks and exact verification receipt references; missing/unverified channels remain visibly pending.
+- Run `bun tools/scripts/package/public-distribution-matrix.script.ts --tag=vPROJECT_VERSION --live --output=ABSOLUTE_CHECKPOINT_JSON` on the next coherent release once all current SDK distributors are ready. Each required channel must install from its actual public registry in an independently isolated consumer and pass the real PDF oracle; record reproducible receipts, no unavailable lane may be marked passed.
+- Run `bun run typecheck` and `bun run validate`.
 
 ## Ledger
 
