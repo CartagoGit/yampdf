@@ -112,6 +112,13 @@ h2 {
     margin: var(--space-3) 0 0;
   }
 
+  &__version {
+    display: inline-block;
+    margin-block-start: var(--space-2);
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
   &__intro {
     display: grid;
     grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);

@@ -114,6 +114,7 @@ runs:
       run: bun run docs:build
       env:
         DOCS_BASE: /yampdf/
+        DOCS_SOURCE_REVISION: ${{ inputs.revision }}
         DOCS_PLAYGROUND_REVISION: ${{ inputs.revision }}
     - name: Validate repository documentation and workflow
       shell: bash

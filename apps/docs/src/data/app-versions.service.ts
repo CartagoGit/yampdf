@@ -1,0 +1,74 @@
+import { readFile, stat } from "node:fs/promises";
+import { join } from "node:path";
+import { DOCS_PAGES, docsRoutePath } from "../../../../libs/app-shell/navigation.service.ts";
+
+const applicationPages = {
+  docs: DOCS_PAGES.home,
+  playground: DOCS_PAGES.playground,
+  benchmarks: DOCS_PAGES.benchmarks,
+  downloads: DOCS_PAGES.downloads,
+} as const;
+
+const versionPattern = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u;
+
+export type SiteAppVersions = {
+  schemaVersion: 1;
+  revision: string;
+  projectVersion: string;
+  applications: Record<keyof typeof applicationPages, {
+    version: string;
+    routes: { en: string; es: string };
+  }>;
+};
+
+export function describeSiteApps(
+  revision: string,
+  projectVersion: string,
+  versions: Readonly<Record<"benchmarks" | "downloads", string>>,
+): SiteAppVersions {
+  if (!/^[a-f0-9]{40}$/u.test(revision)) throw new Error("Docs build requires an exact source revision");
+  for (const [component, version] of Object.entries({ docs: projectVersion, ...versions })) {
+    if (!versionPattern.test(version)) throw new Error(`Invalid Docs build version for ${component}`);
+  }
+  const application = (id: keyof typeof applicationPages, version: string) => ({
+    version,
+    routes: {
+      en: docsRoutePath("en", applicationPages[id]),
+      es: docsRoutePath("es", applicationPages[id]),
+    },
+  });
+  return {
+    schemaVersion: 1,
+    revision,
+    projectVersion,
+    applications: {
+      docs: application("docs", projectVersion),
+      playground: application("playground", projectVersion),
+      benchmarks: application("benchmarks", versions.benchmarks),
+      downloads: application("downloads", versions.downloads),
+    },
+  };
+}
+
+export async function readSiteAppVersions(root: string, expectedRevision?: string): Promise<SiteAppVersions> {
+  const git = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: root });
+  const revision = git.stdout.toString().trim();
+  if (git.exitCode !== 0 || (expectedRevision !== undefined && expectedRevision !== revision)) {
+    throw new Error("Docs source does not match the requested build revision");
+  }
+  const [project, ledger] = await Promise.all([
+    readFile(join(root, "package.json"), "utf8"),
+    readFile(join(root, "releases/state.json"), "utf8"),
+  ]);
+  const { version } = JSON.parse(project);
+  const { versions } = JSON.parse(ledger);
+  return describeSiteApps(revision, version, { benchmarks: versions.benchmarks, downloads: versions.downloads });
+}
+
+export async function verifyBuiltAppRoutes(output: string, manifest: SiteAppVersions): Promise<void> {
+  const routes = Object.values(manifest.applications).flatMap(({ routes }) => Object.values(routes));
+  await Promise.all(routes.map(async (route) => {
+    const file = await stat(join(output, route, "index.html")).catch(() => undefined);
+    if (!file?.isFile() || !file.size) throw new Error(`Missing built Docs app route: /${route}`);
+  }));
+}
