@@ -16,6 +16,7 @@ import { resolveDownloadCatalog } from "../../../../libs/package-downloads/downl
 import { HomePage } from "../components/home-page.component";
 import { DistributionPage } from "../components/distribution-page.component";
 import { loadDistribution } from "../data/distribution.service";
+import { readSiteAppVersions, verifyBuiltAppRoutes } from "../data/app-versions.service";
 import { playgroundOutputKey, playgroundWorkerSha256, verifyPlaygroundOutputs } from "../data/playground-output.service";
 import type { Locale } from "../i18n/site.constant";
 import { resolvePackageDistributions } from "../../../../libs/package-downloads/downloads.registry.ts";
@@ -166,6 +167,7 @@ export async function buildDocs(
 ): Promise<void> {
   const base = docsBasePath(docsBase);
   const repositoryRoot = resolve(appRoot, "../..");
+  const appVersions = await readSiteAppVersions(repositoryRoot, process.env.DOCS_SOURCE_REVISION);
   const installations = Object.fromEntries(
     resolvePackageDistributions(repositoryRoot).map(({ identity, installation }) => [identity.componentId, installation]),
   );
@@ -275,7 +277,7 @@ ${studioStyles}`);
   for (const route of routes) {
     const page =
       route.page === "home"
-        ? h(HomePage, { locale: route.locale, base, routePath: route.path })
+        ? h(HomePage, { locale: route.locale, base, routePath: route.path, appVersions })
         : route.page === "distribution"
           ? h(DistributionPage, {
               locale: route.locale,
@@ -293,6 +295,8 @@ ${studioStyles}`);
   }
   const downloadsRoutes = await buildDownloadsPages(repositoryRoot, output, base, undefined, themeScript);
   const benchmarkRoutes = await buildBenchmarksPages(repositoryRoot, output, base, themeScript);
+  await verifyBuiltAppRoutes(output, appVersions);
+  await writeFile(join(output, "app-versions.json"), `${JSON.stringify(appVersions, null, 2)}\n`);
   console.log(`Built ${routes.length + downloadsRoutes + benchmarkRoutes} static routes at ${output} with base ${base}`);
 }
 

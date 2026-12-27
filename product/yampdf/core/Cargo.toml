@@ -1,6 +1,6 @@
 [package]
 name = "yampdf"
-version = "0.16.1"
+version = "0.17.0"
 edition = "2021"
 license = "BSD-3-Clause"
 description = "Native PDF engine for HTML/CSS rendering, PDF manipulation and imposition, with Rust, C ABI and worker interfaces."
@@ -51,6 +51,10 @@ windows-sys = { version = "0.101.0", features = [
     "Win32_System_Pipes",
     "Win32_System_Threading",
 ] }
+
+[[bin]]
+name = "yampdf"
+path = "src/bin/yampdf/main.rs"
 
 [[bin]]
 name = "yampdf-worker"

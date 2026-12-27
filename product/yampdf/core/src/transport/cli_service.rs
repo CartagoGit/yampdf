@@ -1,5 +1,6 @@
-//! Explicit native CLI entrypoint on the existing per-platform worker binary.
+//! Shared commands for the standalone CLI and explicit worker CLI mode.
 //! No-argument invocations retain the exact SDK framed protocol.
+use std::ffi::OsString;
 use std::io::{self, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -12,7 +13,23 @@ use crate::io::save_service::{save, SaveOptions};
 use crate::io::source_reader_service::read_source_bytes;
 use super::{bulk_merge_request, worker_service};
 
-const HELP: &str = "YamPdf native CLI\n\nUsage: yampdf-worker --cli <command> [options]\n\n  help, --help                         Show this help\n  version, --version                   Show core and contract versions\n  setup                                Provision or verify the pinned browser\n  render --job JSON --output PDF [--overwrite]\n                                       Render, batch or repeat a neutral job\n  inspect --input PDF [--catalog]      Inspect a local PDF (JSON output)\n  merge --input PDF --input PDF --output PDF [--overwrite]\n  merge --job JSON --output PDF [--overwrite]\n                                       Merge ordered PDF files with bounded native I/O\n\nJob files use the neutral contract. For large repeat, explicitly set repeat.allowLargeOutput in the job. The output path and overwrite permission come only from the command line. Relative paths resolve from the current directory.\n";
+const HELP_COMMANDS: &str = "\
+  help, --help                         Show this help
+  version, --version                   Show CLI, core and contract versions
+  setup                                Provision or verify the pinned browser
+  render --input HTML --output PDF [--overwrite]
+                                       Render a resolved HTML file
+  render --job JSON --output PDF [--overwrite]
+                                       Render, batch or repeat a neutral job
+  inspect --input PDF [--catalog]      Inspect a local PDF (JSON output)
+  merge --input PDF --input PDF --output PDF [--overwrite]
+  merge --job JSON --output PDF [--overwrite]
+                                       Merge ordered PDF files with bounded native I/O
+
+Job files use the neutral contract. For large repeat, explicitly set repeat.allowLargeOutput in the job.
+The output path and overwrite permission come only from the command line.
+Relative arguments resolve from the current directory. Direct HTML resources resolve from the HTML file.
+";
 static CANCEL: AtomicBool = AtomicBool::new(false);
 
 #[cfg(unix)]
@@ -115,8 +132,16 @@ fn diagnostic(error: YamPdfError) -> Value {
 
 fn dispatch(command: &str, opts: Options, cancel: &AtomicBool) -> Result<Value, Value> {
     let job = match command {
-        "render" if opts.inputs.is_empty() && !opts.catalog && opts.output.is_some() => {
-            let mut job = load_job(opts.job.as_deref().ok_or_else(|| diagnostic(invalid("render requires --job")))?, cancel).map_err(diagnostic)?;
+        "render" if !opts.catalog && opts.output.is_some() => {
+            let mut job = match (opts.job.as_deref(), opts.inputs.as_slice()) {
+                (Some(job_path), []) => load_job(job_path, cancel).map_err(diagnostic)?,
+                (None, [html_path]) => json!({
+                    "contractVersion": CONTRACT_VERSION,
+                    "operation": "render",
+                    "htmlFile": html_path,
+                }),
+                _ => return Err(diagnostic(invalid("render requires one --input or --job"))),
+            };
             if !matches!(job["operation"].as_str(), Some("render" | "renderBatch" | "repeat")) {
                 return Err(diagnostic(invalid("render requires a render, renderBatch or repeat job")));
             }
@@ -145,17 +170,24 @@ fn dispatch(command: &str, opts: Options, cancel: &AtomicBool) -> Result<Value, 
             job["includeFileMergeReceipt"] = json!(true);
             job
         }
-        _ => return Err(diagnostic(invalid("invalid command arguments; use --cli --help"))),
+        _ => return Err(diagnostic(invalid("invalid command arguments; see help"))),
     };
     execute_job(&job, opts.output.as_deref(), opts.overwrite, cancel)
 }
 
-fn run(args: &[String], cancel: &AtomicBool) -> Result<String, Value> {
+fn run(args: &[String], invocation: &str, cancel: &AtomicBool) -> Result<String, Value> {
     let command = args.first().map(String::as_str).unwrap_or("help");
     if args.len() <= 1 {
         match command {
-            "help" | "--help" => return Ok(HELP.to_string()),
-            "version" | "--version" => return Ok(json!({"coreVersion":env!("CARGO_PKG_VERSION"),"contractVersion":CONTRACT_VERSION}).to_string()),
+            "help" | "--help" => return Ok(format!("YamPdf native CLI\n\nUsage: {invocation} <command> [options]\n\n{HELP_COMMANDS}")),
+            "version" | "--version" => {
+                let version = env!("CARGO_PKG_VERSION");
+                return Ok(json!({
+                    "applications": { "native-cli": version },
+                    "coreVersion": version,
+                    "contractVersion": CONTRACT_VERSION
+                }).to_string());
+            }
             "setup" => {
                 check_cancel(cancel).map_err(diagnostic)?;
                 let path = ensure_pinned_engine_managed("managed", provisioning_deadline(), cancel).map_err(diagnostic)?;
@@ -173,20 +205,29 @@ fn run(args: &[String], cancel: &AtomicBool) -> Result<String, Value> {
 pub fn run_if_requested() -> Option<i32> {
     let mut args = std::env::args_os().skip(1);
     if args.next()? != "--cli" { return None; }
+    Some(i32::from(run_process(args, "yampdf-worker --cli")))
+}
+
+/// Run the standalone command without a worker transport prefix.
+pub fn run_cli() -> u8 {
+    run_process(std::env::args_os().skip(1), "yampdf")
+}
+
+fn run_process(args: impl Iterator<Item = OsString>, invocation: &str) -> u8 {
     let result = args.map(|arg| arg.into_string().map_err(|_| diagnostic(invalid("CLI arguments must be valid UTF-8")))).collect::<Result<Vec<_>, _>>()
         .and_then(|args| {
             if !matches!(args.first().map(String::as_str), None | Some("help" | "--help" | "version" | "--version")) {
                 install_cancel_handler().map_err(diagnostic)?;
             }
-            run(&args, &CANCEL)
+            run(&args, invocation, &CANCEL)
         });
-    Some(match result {
+    match result {
         Ok(output) => if writeln!(io::stdout().lock(), "{output}").is_ok() { 0 } else { 1 },
         Err(error) => {
             let _ = writeln!(io::stderr().lock(), "{error}");
             match error["code"].as_str() { Some(INVALID_INPUT) => 2, Some(CANCELLED) => 130, _ => 1 }
         }
-    })
+    }
 }
 
 #[cfg(test)]
@@ -194,7 +235,7 @@ mod tests {
     use super::*;
     #[test]
     fn precancelled_execution_never_provisions_or_dispatches() {
-        let error = run(&["setup".into()], &AtomicBool::new(true)).unwrap_err();
+        let error = run(&["setup".into()], "yampdf", &AtomicBool::new(true)).unwrap_err();
         assert_eq!(error["code"], CANCELLED);
         let error = execute_job(&json!({"operation":"render"}), Some("never-created.pdf"), false, &AtomicBool::new(true)).unwrap_err();
         assert_eq!(error["code"], CANCELLED);

@@ -26,6 +26,14 @@
       "plannedRegistry": "maven-central"
     }
   },
+  "releaseAssets": {
+    "nativeSdk": {
+      "repository": "CartagoGit/yampdf",
+      "workflow": "publish-native-sdk.yml",
+      "target": "linux-x64-glibc",
+      "maximumArchiveBytes": 8388608
+    }
+  },
   "publishers": {
     "core": {
       "mode": "trusted-publisher-after-bootstrap",
@@ -78,7 +86,7 @@
       "workflow": "publish-maven.yml",
       "environment": "publish-maven",
       "environmentSecrets": ["MAVEN_CENTRAL_USERNAME", "MAVEN_CENTRAL_PASSWORD", "MAVEN_GPG_PRIVATE_KEY", "MAVEN_GPG_PASSPHRASE"],
-      "verifiedNamespace": "io.yampdf",
+      "verifiedNamespace": "io.github.cartagogit",
       "signingFingerprint": "1A9846B4EC6F0B3733136FD16C1A98D4F927F1ED",
       "signingKeyVerified": true,
       "environmentVariables": ["MAVEN_GPG_FINGERPRINT"],

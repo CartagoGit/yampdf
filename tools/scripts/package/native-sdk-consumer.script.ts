@@ -44,6 +44,18 @@ if (!browser || !verification.ok || verification.sha256 !== browser.sha256 || re
 	|| join(engineRoot, browser.archiveRoot, browser.executable) !== engine) {
 	throw new Error('The explicit browser must match the verified canonical browser activation');
 }
+const manifestPath = join(packageRoot, 'native-sdk.json');
+const hasNativeManifest = existsSync(manifestPath);
+const archiveIdentity = hasNativeManifest ? JSON.parse(readFileSync(manifestPath, 'utf8')) : null;
+const commitHash = /^[a-f0-9]{40}$/u;
+if (hasNativeManifest && (!archiveIdentity || archiveIdentity.schemaVersion !== 1 || archiveIdentity.kind !== 'yampdf-native-sdk'
+	|| archiveIdentity.version !== version || archiveIdentity.target !== target
+	|| !Number.isSafeInteger(archiveIdentity.abiVersion) || archiveIdentity.abiVersion < 0
+	|| archiveIdentity.abiVersion !== compatibility.abiVersion || !commitHash.test(archiveIdentity.source?.commit)
+	|| !commitHash.test(archiveIdentity.source?.tree))) {
+	throw new Error('Native SDK archive identity does not match the installed core');
+}
+let archiveEvidence;
 const engineSha256 = await sha256(engine);
 const engineActivationSha256 = await sha256(join(engineRoot, 'engine.lock.json'));
 const engineCachePath = `cache/yampdf/engine/${verification.version}/${target}`;
@@ -93,6 +105,27 @@ try {
 		version, target: 'x86_64-unknown-linux-gnu', librarySha256,
 	});
 	identity = { librarySha256, headerSha256, cmakeConfigSha256, cmakeVersionConfigSha256, nativeCoreSbomSha256, nativeCoreDependencyCount };
+	if (archiveIdentity) {
+		const engineHelper = 'yampdf-engine';
+		copyFileSync(join(packageRoot, engineHelper), join(sdk, engineHelper));
+		const pin = JSON.parse(inToolbox([`./sdk/${engineHelper}`, 'pin']));
+		if (pin.version !== verification.version || pin.sha256 !== browser.sha256 || pin.url !== browser.url) {
+			throw new Error('The packaged engine helper does not report the verified browser pin');
+		}
+		const runtimePins: Record<string, string> = {};
+		for (const file of ['chrome-headless-shell.json', 'dart-sass.json']) {
+			const path = `core/toolchain/${file}`;
+			const digest = await sha256(join(packageRoot, path));
+			if (digest !== await sha256(join(repository, 'product/yampdf/core', path.slice('core/'.length)))) {
+				throw new Error(`The packaged ${file} differs from the qualification source`);
+			}
+			runtimePins[path] = digest;
+		}
+		archiveEvidence = {
+			source: archiveIdentity.source, abiVersion: archiveIdentity.abiVersion,
+			manifestSha256: await sha256(manifestPath), engineHelperSha256: await sha256(join(sdk, engineHelper)), runtimePins,
+		};
+	}
 	cmakeVersion = inToolbox(['cmake', '--version']).split('\n')[0]!;
 	const rejectedVersion = spawnSync(docker, toolbox(configure('C', 'wrong-version', '9999.0.0')),
 		{ encoding: 'utf8', timeout: 60_000 });
@@ -149,7 +182,7 @@ try {
 
 writeFileSync(output, JSON.stringify({
 	schemaVersion: 2, kind: 'native-sdk-private-consumer', target, version,
-	...identity, cmakeVersion, toolboxImage, cmakeLink: 'YamPdf::YamPdf', buildNetwork: 'none', incompatibleVersionRejected: true,
+	...identity, ...(archiveEvidence ? { archiveEvidence } : {}), cmakeVersion, toolboxImage, cmakeLink: 'YamPdf::YamPdf', buildNetwork: 'none', incompatibleVersionRejected: true,
 	engineVersion: verification.version, engineArchiveSha256: verification.sha256, engineSha256, engineActivationSha256,
 	enginePolicy: 'offline', consumerNetwork: 'none', consumerIsolation: 'docker',
 	oracle: 'qpdf+pdftotext', consumers, scratchRemoved: !existsSync(root),

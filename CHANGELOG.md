@@ -6,6 +6,29 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.45.0] - 2026-12-27
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.17.0. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.18.0. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.17.0. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.16.0. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf Java SDK 0.3.4. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+- YamPdf Preview 0.10.0. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.24. See [component changelog](apps/runner/CHANGELOG.md).
+
+### Added
+
+- Install the native PDF CLI through Cargo
+- Build a dedicated C and C++ SDK archive
+- Report the application installed by each distribution
+
+### Fixed
+
+- Validate render options for every batch document
+- Use the verified Maven Central namespace
+
 ## [0.44.0] - 2026-12-27
 
 Lifecycle stage: pre-alpha.

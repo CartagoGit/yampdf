@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.24 - 2026-12-27
+
+### Added
+
+- Report the application installed by each distribution
+
 ## 0.1.23 - 2026-12-27
 
 ### Changed

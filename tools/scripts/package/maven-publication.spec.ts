@@ -12,11 +12,11 @@ const fingerprint = 'A'.repeat(40);
 const deployment = '12345678-1234-1234-1234-123456789abc';
 const scratch: string[] = [];
 afterEach(() => { for (const path of scratch.splice(0)) rmSync(path, { recursive: true, force: true }); });
-function fixture() {
+function fixture(group = 'io.github.cartagogit') {
 	const directory = mkdtempSync(join(tmpdir(), 'yampdf-maven-publication-test-')); scratch.push(directory);
-	const version = '0.99.0', packageName = 'io.yampdf:yampdf-java';
-	const bytes = new Map<string, Buffer>(mavenBundleLayout(version).files.map(name => [name, Buffer.from(name.endsWith('.pom')
-		? `<project><groupId>io.yampdf</groupId><artifactId>yampdf-java</artifactId><version>${version}</version></project>` : `test-${name}`)]));
+	const version = '0.99.0', packageName = `${group}:yampdf-java`;
+	const bytes = new Map<string, Buffer>(mavenBundleLayout(version, packageName).files.map(name => [name, Buffer.from(name.endsWith('.pom')
+		? `<project><groupId>${group}</groupId><artifactId>yampdf-java</artifactId><version>${version}</version></project>` : `test-${name}`)]));
 	const archives = [...bytes].map(([name, content]) => {
 		writeFileSync(join(directory, name), content);
 		return { name, bytes: content.length, sha256: digest(content) };
@@ -27,9 +27,13 @@ function fixture() {
 
 test('namespace and fingerprint must exactly match approved package and certified POM', () => {
 	const item = fixture();
-	expect(validateMavenAuthority(item.candidate.package, 'io.yampdf', fingerprint)).toBe(fingerprint);
-	expect(() => validateMavenAuthority(item.candidate.package, 'io.github.cartagogit', fingerprint)).toThrow('namespace');
-	expect(() => validateMavenAuthority(item.candidate.package, 'io.yampdf', 'A'.repeat(41))).toThrow('fingerprint');
+	expect(validateMavenAuthority(item.candidate.package, 'io.github.cartagogit', fingerprint)).toBe(fingerprint);
+	expect(item.candidate.coordinate).toBe('io/github/cartagogit/yampdf-java/0.99.0');
+	expect(() => validateMavenAuthority(item.candidate.package, 'io.yampdf', fingerprint)).toThrow('namespace');
+	expect(() => validateMavenAuthority(item.candidate.package, 'io.github.cartagogit', 'A'.repeat(41))).toThrow('fingerprint');
+	expect(() => prepareMavenCandidate(item.directory, 'io.yampdf:yampdf-java', item.candidate.version, item.candidate.commit, item.archives)).toThrow('POM coordinate');
+	const historical = fixture('io.yampdf');
+	expect(historical.candidate.coordinate).toBe('io/yampdf/yampdf-java/0.99.0');
 	writeFileSync(join(item.directory, item.archives[0]!.name), 'tampered');
 	expect(() => prepareMavenCandidate(item.directory, item.candidate.package, item.candidate.version, item.candidate.commit, item.archives)).toThrow('size');
 });
@@ -62,7 +66,7 @@ test('automatic deployment writes durable journal before upload, resumes status 
 		if (url.includes('/status?')) {
 			if (statusFails) return new Response(null, { status: 503 });
 			published = true;
-			return Response.json({ deploymentId: deployment, deploymentState: 'PUBLISHED', purls: ['pkg:maven/io.yampdf/yampdf-java@0.99.0'] });
+			return Response.json({ deploymentId: deployment, deploymentState: 'PUBLISHED', purls: ['pkg:maven/io.github.cartagogit/yampdf-java@0.99.0'] });
 		}
 		return published ? new Response(new Uint8Array(item.bytes.get(url.split('/').at(-1)!)!)) : new Response(null, { status: 404 });
 	}) as typeof fetch;
@@ -110,7 +114,7 @@ test.skipIf(!Bun.which('gpg') || !Bun.which('jar'))('disposable isolated OpenPGP
 		const bundle = signMavenBundle(item.directory, item.candidate, { fingerprint: actualFingerprint, privateKey: key, passphrase });
 		const path = join(item.directory, 'fixture.zip');
 		writeFileSync(path, bundle);
-		expect(execFileSync('unzip', ['-Z1', path]).toString().trim().split('\n').sort()).toEqual(mavenBundleLayout(item.candidate.version).entries.sort());
+		expect(execFileSync('unzip', ['-Z1', path]).toString().trim().split('\n').sort()).toEqual(mavenBundleLayout(item.candidate.version, item.candidate.package).entries.sort());
 		for (const artifact of item.archives) {
 			const name = `${item.candidate.coordinate}/${artifact.name}`;
 			expect(digest(execFileSync('unzip', ['-p', path, name]))).toBe(artifact.sha256);
@@ -144,7 +148,7 @@ test('failure before upload leaves durable ready journal and can retry signing w
 	let signingFails = true;
 	const request = (async (url: string) => {
 		if (url.includes('/upload?')) { uploads++; return new Response(deployment, { status: 201 }); }
-		if (url.includes('/status?')) { published = true; return Response.json({ deploymentId: deployment, deploymentState: 'PUBLISHED', purls: ['pkg:maven/io.yampdf/yampdf-java@0.99.0'] }); }
+		if (url.includes('/status?')) { published = true; return Response.json({ deploymentId: deployment, deploymentState: 'PUBLISHED', purls: ['pkg:maven/io.github.cartagogit/yampdf-java@0.99.0'] }); }
 		return published ? new Response(new Uint8Array(item.bytes.get(url.split('/').at(-1)!)!)) : new Response(null, { status: 404 });
 	}) as typeof fetch;
 	const deps = { request, sleep: async () => {}, readJournal: () => journal, writeJournal: (value: MavenJournal) => { journal = value; },

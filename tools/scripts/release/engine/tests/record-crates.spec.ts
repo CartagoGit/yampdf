@@ -18,3 +18,13 @@ test('recording independent core publication preserves npm and PHP; immutable re
 	expect(updateCratesLedger(updated, receipt)).toBe(updated);
 	expect(() => updateCratesLedger(updated, { ...receipt, archiveSha256: 'f'.repeat(64) })).toThrow('conflict');
 });
+
+test('CLI-enabled crates require a standalone offline receipt and reject inconsistent evidence', () => {
+	const nativeCli = { version: expected.version, network: 'none', inspectPages: 1, geometry: 'A5',
+		oracle: 'qpdf+pdftotext', binarySha256: 'a'.repeat(64), pdfSha256: 'b'.repeat(64), installMilliseconds: 10, renderMilliseconds: 2 };
+	expect(validateCratesConsumerProof({ ...proof, nativeCli }, expected, true).nativeCli).toEqual(nativeCli);
+	expect(() => validateCratesConsumerProof(proof, expected, true)).toThrow('standalone CLI proof differs');
+	for (const change of [{ network: 'bridge' }, { version: '0.14.0' }, { pdfSha256: 'bad' }, { inspectPages: 2 }, { renderMilliseconds: -1 }]) {
+		expect(() => validateCratesConsumerProof({ ...proof, nativeCli: { ...nativeCli, ...change } }, expected, true)).toThrow('standalone CLI proof differs');
+	}
+});

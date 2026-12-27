@@ -25,16 +25,19 @@ fn main() -> Result<(), yampdf::YamPdfError> {
 
 Run it with `cargo run`. The rendering engine follows the installed crate's verified browser policy. PDF-only operations do not start a browser.
 
-## Run the native CLI from source
+## Native CLI
 
-In this crate directory, use Cargo to run the worker's human-facing commands.
+Install the native executable from a Cargo release that includes the `yampdf` binary.
 
 ```sh
-cargo run --locked --release --bin yampdf-worker -- --cli --help
-cargo run --locked --release --bin yampdf-worker -- --cli inspect --input invoice.pdf
+cargo install --locked yampdf --bin yampdf
+yampdf render --input invoice.html --output invoice.pdf
+yampdf inspect --input invoice.pdf
 ```
 
-The same command surface can render a neutral job and merge PDF files. The help output lists the supported options.
+The render command takes resolved HTML and resolves local resources from the HTML file's directory. It uses the same pinned browser policy as the library. Existing output files are protected unless you pass `--overwrite`. Inspect returns JSON and needs no browser. The CLI also accepts neutral job files and merges ordered input PDFs. Run `yampdf --help` for the shared command options.
+
+To try the executable from this crate directory before publication, run `cargo run --locked --bin yampdf -- --help`. The worker still accepts the same commands through `yampdf-worker --cli`.
 
 ## Layout
 
@@ -63,6 +66,7 @@ core/
     transport/          worker_service.rs (framed protocol v0)
     abi/                capi_service.rs (C boundary)
     bin/
+      yampdf/main.rs          standalone native CLI
       yampdf_worker/main.rs   universal worker binary (TS/Python/PHP spawn it)
       yampdf_engine/main.rs   engine manager CLI (status|ensure|pin)
     lib.rs              domain modules + stable public re-exports

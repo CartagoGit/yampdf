@@ -11,6 +11,14 @@ let directory: string;
 beforeAll(() => { directory = mkdtempSync(join(tmpdir(), 'yampdf-host-test-')); });
 afterAll(() => { rmSync(directory, { recursive: true, force: true }); });
 
+test('the source runner reports its own ledger version outside the repository', () => {
+	const entry = resolve(import.meta.dir, '../src/yampdf.script.ts');
+	const ledger = JSON.parse(readFileSync(resolve(import.meta.dir, '../../../releases/state.json'), 'utf8'));
+	const result = spawnSync(process.execPath, [entry, '--version'], { cwd: directory, encoding: 'utf8', timeout: 10_000 });
+	expect(result.status, result.stderr).toBe(0);
+	expect(JSON.parse(result.stdout)).toEqual({ applications: { runner: ledger.versions.runner } });
+});
+
 test('trusted script renders through the public binding and publishes an inspected PDF', async () => {
 	const script = join(directory, 'render.ts');
 	const output = join(directory, 'rendered.pdf');

@@ -7,12 +7,17 @@ import { registryEvidenceSha256 } from '../release/engine/registry-workflow-arti
 const request: MavenDiagnosticRequest = { run: 78, attempt: 2, head: 'a'.repeat(40), tag: 'java/v0.3.3', promotion: 80, deployment: 'a5237118-c07b-46fd-942e-d88c7b1587c0' };
 const repository = 'CartagoGit/yampdf';
 const version = '0.3.3', commit = 'b'.repeat(40), certifiedCandidate = 'c'.repeat(40), fingerprint = 'D'.repeat(40);
-const digest = 'e'.repeat(64), layout = mavenBundleLayout(version), packageName = 'io.yampdf:yampdf-java';
-const archive = layout.files.map(name => ({ kind: 'archive', name, bytes: 42, sha256: digest }));
-const candidate = { package: packageName, version, commit, coordinate: layout.coordinate, archives: archive };
+const digest = 'e'.repeat(64);
 const manifest = JSON.stringify({ revision: commit, assets: [{ target: 'linux-x64-glibc', sha256: digest }] });
 const oracle = { sha256: digest, bytes: 15, pages: 1, size: 'A5', mergedPages: 2, noRuntimeProcessRemained: true };
-function fixture() {
+function fixture(group = 'io.yampdf') {
+	const packageName = `${group}:yampdf-java`;
+	const layout = mavenBundleLayout(version, packageName);
+	const archive = layout.files.map(name => ({ kind: 'archive', name, bytes: 42, sha256: digest }));
+	const candidate = { package: packageName, version, commit, coordinate: layout.coordinate, archives: archive };
+	const pom = `<project><groupId>${group}</groupId><artifactId>yampdf-java</artifactId><version>0.1.0-SNAPSHOT</version></project>`;
+	const publisher = { registryWriteAuthorized: true, signingKeyVerified: true, environment: 'publish-maven', workflow: 'publish-maven.yml',
+		packageManifest: 'product/yampdf/bindings/java/pom.xml', verifiedNamespace: group, signingFingerprint: fingerprint };
 	const run = { id: request.run, run_attempt: request.attempt, path: '.github/workflows/publish-maven.yml', event: 'workflow_dispatch', status: 'completed', conclusion: 'failure', head_branch: 'main', repository: { full_name: repository }, head_repository: { full_name: repository }, head_sha: request.head, display_title: `Maven Central ${request.tag} (publish)` };
 	const jobs = { total_count: 3, jobs: [{ name: 'candidate / stage-candidate', conclusion: 'success' }, { name: 'qualify', conclusion: 'success' }, { name: 'publish', conclusion: 'failure', steps: [{ name: 'Publish Maven artifacts', conclusion: 'failure' }] }] };
 	const promotion = { number: request.promotion, merged: true, base: { ref: 'main' }, head: { ref: 'develop', sha: certifiedCandidate }, merge_commit_sha: commit };
@@ -25,14 +30,16 @@ function fixture() {
 		read: (path: string) => encode(path.endsWith('/jobs?per_page=100') ? jobs : path.startsWith('pulls/') ? promotion : run),
 		artifact: (_run: number, _attempt: number, _prefix: string, file: string) => encode(({ 'maven-deployment.json': journal, 'receipt.json': receipt, 'provenance.json': provenance, 'maven-candidate-proof.json': proof })[file]),
 		git: (args: string[]) => args[0] === 'cat-file' ? 'tag' : args[0] === 'rev-parse' ? args[1]!.endsWith('^{tree}') ? 'f'.repeat(40) : commit : args[0] === 'merge-base' ? ''
-			: args[1]!.endsWith('distribution.json') ? JSON.stringify({ publishers: { java: { registryWriteAuthorized: true, signingKeyVerified: true, environment: 'publish-maven', workflow: 'publish-maven.yml', verifiedNamespace: 'io.yampdf', signingFingerprint: fingerprint } } })
+			: args[1]!.endsWith('distribution.json') ? JSON.stringify({ publishers: { java: publisher } })
+			: args[1]!.endsWith('pom.xml') ? pom
+			: args[1]!.endsWith('state.json') ? JSON.stringify({ versions: { java: version } })
 			: args[1]!.endsWith('worker-assets.json') ? manifest : JSON.stringify({ version: '1', targets: { 'linux-x64-glibc': { sha256: digest } } }),
 	};
-	return { deps, run, jobs, promotion, journal, receipt, provenance, proof };
+	return { deps, run, jobs, promotion, journal, receipt, provenance, proof, publisher, packageName };
 }
 
-test('admits exact failed deployment with original authenticated journal and archive identity', () => {
-	const { deps, journal } = fixture();
+test.each(['io.yampdf', 'io.github.cartagogit'])('admits exact failed deployment for %s with original authenticated journal and archives', (group) => {
+	const { deps, journal, packageName } = fixture(group);
 	const admitted = admitMavenDiagnostic(request, deps);
 	expect(admitted).toMatchObject({ ...request, package: packageName, commit, journalIdentity: journal.identity, bundleSha256: digest });
 });
@@ -41,6 +48,7 @@ for (const [label, mutate] of [
 	['attempt', (f: ReturnType<typeof fixture>) => { f.run.run_attempt++; }],
 	['title', (f: ReturnType<typeof fixture>) => { f.run.display_title = 'Maven Central java/v0.3.4 (publish)'; }],
 	['deployment', (f: ReturnType<typeof fixture>) => { f.journal.deploymentId = 'a5237118-c07b-46fd-942e-d88c7b1587c1'; }],
+	['original namespace authority', (f: ReturnType<typeof fixture>) => { f.publisher.verifiedNamespace = 'io.github.cartagogit'; }],
 	['journal identity', (f: ReturnType<typeof fixture>) => { f.journal.identity = '0'.repeat(64); }],
 	['promotion', (f: ReturnType<typeof fixture>) => { f.provenance.pullRequest++; }],
 	['archive bytes', (f: ReturnType<typeof fixture>) => { f.receipt.artifacts[0]!.bytes++; }],
@@ -63,7 +71,7 @@ test('requests only authenticated status and emits bounded sanitized validation 
 		expect(options?.redirect).toBe('error');
 		expect(options?.body).toBeUndefined();
 		expect(new Headers(options?.headers).get('authorization')).toBe(`Bearer ${encoded}`);
-		return Response.json({ deploymentId: request.deployment, deploymentState: 'FAILED', reflected: password, errors: { [packageName]: ['Missing GPG signature for yampdf-java-0.3.3.jar', `Validation error ${username} ${password} ${encoded} ${Buffer.from(password).toString('base64')}`, `Authorization: Bearer ${encoded}`, '-----BEGIN PGP PRIVATE KEY BLOCK-----'] } });
+		return Response.json({ deploymentId: request.deployment, deploymentState: 'FAILED', reflected: password, errors: { [admitted.package]: ['Missing GPG signature for yampdf-java-0.3.3.jar', `Validation error ${username} ${password} ${encoded} ${Buffer.from(password).toString('base64')}`, `Authorization: Bearer ${encoded}`, '-----BEGIN PGP PRIVATE KEY BLOCK-----'] } });
 	});
 	expect(calls).toBe(1);
 	expect(status.registryWrites).toBe(0);

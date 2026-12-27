@@ -47,6 +47,39 @@ export function verifyCratesCargoLock(raw: string, version: string, archiveSha25
 	}
 }
 
+export function hasStandaloneCrateCli(manifest: string): boolean {
+	const parsed = Bun.TOML.parse(manifest) as { bin?: { name?: string }[] };
+	return parsed.bin?.some(binary => binary.name === 'yampdf') ?? false;
+}
+
+export function requiresStandaloneCrateCli(commit: string, root = ROOT): boolean {
+	const core = loadTargetRegistry(commit, root).components.core;
+	const manifest = core && readFile(commit, `${core.path}/Cargo.toml`, root);
+	if (!manifest) throw new Error('Certified Rust package manifest unavailable');
+	return hasStandaloneCrateCli(manifest);
+}
+
+export function matchesStandaloneCrateCli(value: unknown, version: string, required: boolean): boolean {
+	if (value === undefined) return !required;
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+	const cli = value as Record<string, unknown>;
+	return cli.version === version && cli.network === 'none' && cli.inspectPages === 1
+		&& cli.geometry === 'A5' && cli.oracle === 'qpdf+pdftotext'
+		&& [cli.binarySha256, cli.pdfSha256].every(hash => typeof hash === 'string' && digestPattern.test(hash))
+		&& [cli.installMilliseconds, cli.renderMilliseconds].every(time => typeof time === 'number' && Number.isSafeInteger(time) && time >= 0);
+}
+
+export function assertCrateCliVersion(output: string, version: string, contractVersion: number): void {
+	const result = JSON.parse(output);
+	if (result?.coreVersion !== version || result.contractVersion !== contractVersion) {
+		throw new Error('Public Rust CLI returned the wrong package or contract version');
+	}
+}
+
+export function assertCrateCliInspection(output: string): void {
+	if (JSON.parse(output)?.pages !== 1) throw new Error('Public Rust CLI inspection did not report one page');
+}
+
 function runContainer(root: string, image: string, network: 'bridge' | 'none', args: string[]): string {
 	const name = `yampdf-crates-proof-${randomUUID()}`;
 	try {
@@ -72,7 +105,8 @@ export async function proveCrateConsumer(identity: CrateConsumerIdentity, root =
 	git(['merge-base', '--is-ancestor', identity.commit, 'refs/remotes/origin/main'], root);
 	const core = loadTargetRegistry(identity.commit, root).components.core;
 	const pin = core && readFile(identity.commit, `${core.path}/toolchain/chrome-headless-shell.json`, root);
-	if (!pin) throw new Error('Certified Rust engine pin unavailable');
+	if (!core || !pin) throw new Error('Certified Rust engine pin unavailable');
+	const requiresCli = requiresStandaloneCrateCli(identity.commit, root);
 	const engine = JSON.parse(pin);
 	const target = engine.targets?.[platform];
 	if (!target || engine.revoked?.includes(engine.version)) throw new Error('Certified Rust engine target unavailable');
@@ -95,8 +129,13 @@ export async function proveCrateConsumer(identity: CrateConsumerIdentity, root =
 		const downloadMilliseconds = Date.now() - downloadStarted;
 		const cache = join(scratch, 'home/cargo/registry/cache');
 		const archiveName = `yampdf-${identity.version}.crate`;
-		const archives = readdirSync(cache).map(name => join(cache, name, archiveName)).filter(path => existsSync(path));
-		if (archives.length !== 1 || contentHash(archives[0]!) !== identity.archiveSha256) throw new Error('Actual Cargo download differs from exact public archive');
+		const verifyArchive = () => {
+			const archives = readdirSync(cache).map(name => join(cache, name, archiveName)).filter(path => existsSync(path));
+			if (archives.length !== 1 || contentHash(archives[0]!) !== identity.archiveSha256) {
+				throw new Error('Actual Cargo download differs from exact public archive');
+			}
+		};
+		verifyArchive();
 		const buildStarted = Date.now();
 		toolbox('none', 'cargo', 'build', '--locked', '--offline');
 		const buildMilliseconds = Date.now() - buildStarted;
@@ -122,10 +161,37 @@ export async function proveCrateConsumer(identity: CrateConsumerIdentity, root =
 		}
 		const warm = oracle('none');
 		if (contentHash(activationPath) !== engineRecordSha256 || contentHash(binaryPath) !== engineBinarySha256) throw new Error('Warm Rust consumer changed browser identity');
+		let nativeCli;
+		if (requiresCli) {
+			const schema = readFile(identity.commit, `${core.path}/contract/job.schema.json`, root);
+			const contractVersion = schema && JSON.parse(schema).properties?.contractVersion?.const;
+			if (!Number.isSafeInteger(contractVersion) || contractVersion < 0) throw new Error('Certified Rust contract version unavailable');
+			const installStarted = Date.now();
+			toolbox('bridge', 'cargo', 'install', '--locked', 'yampdf', '--version', `=${identity.version}`,
+				'--bin', 'yampdf', '--root', '/proof/cli');
+			const installMilliseconds = Date.now() - installStarted;
+			verifyArchive();
+			const binary = '/proof/cli/bin/yampdf';
+			const binarySha256 = contentHash(join(scratch, 'cli/bin/yampdf'));
+			assertCrateCliVersion(toolbox('none', binary, '--version'), identity.version, contractVersion);
+			writeFileSync(join(scratch, 'cli.html'), `<style>@page { size: A5; }</style><p>${sentinel}</p>`);
+			const renderStarted = Date.now();
+			toolbox('none', binary, 'render', '--input', 'cli.html', '--output', 'cli.pdf');
+			const renderMilliseconds = Date.now() - renderStarted;
+			assertCrateCliInspection(toolbox('none', binary, 'inspect', '--input', 'cli.pdf'));
+			toolbox('none', 'qpdf', '--check', 'cli.pdf');
+			assertOneA5Page(toolbox('none', 'pdfinfo', 'cli.pdf'));
+			assertRenderedText(toolbox('none', 'pdftotext', 'cli.pdf', '-'), sentinel);
+			if (contentHash(activationPath) !== engineRecordSha256 || contentHash(binaryPath) !== engineBinarySha256) {
+				throw new Error('Public Rust CLI changed browser identity');
+			}
+			nativeCli = { binarySha256, pdfSha256: contentHash(join(scratch, 'cli.pdf')), version: identity.version,
+				network: 'none', inspectPages: 1, geometry: 'A5', oracle: 'qpdf+pdftotext', installMilliseconds, renderMilliseconds };
+		}
 		const proof = { schemaVersion: 1, kind: 'crates-public-default-consumer', registry: 'crates.io', package: 'yampdf', ...identity,
 			toolboxImage: image, cargoVersion, cargoLockSha256: contentHash(lockPath), coldPdfSha256: cold.sha256, warmPdfSha256: warm.sha256,
 			warmNetwork: 'none', oracle: 'qpdf+pdftotext', defaultRender: true, inspectPages: 1, mergedPages: 2, save: true,
-			mergedPdfSha256: warm.mergedSha256, geometry: 'A5', engineRecordSha256, engineBinarySha256, cold, warm, downloadMilliseconds, buildMilliseconds };
+			mergedPdfSha256: warm.mergedSha256, geometry: 'A5', engineRecordSha256, engineBinarySha256, cold, warm, downloadMilliseconds, buildMilliseconds, ...(nativeCli && { nativeCli }) };
 		rmSync(scratch, { recursive: true, force: true });
 		if (existsSync(scratch)) throw new Error('Rust consumer scratch cleanup failed');
 		return { ...proof, cleanup: true, scratchRemoved: true };
