@@ -31,17 +31,19 @@ An ordinary finish currently looks up any carried unrecorded component tag and q
 
 ### S1 — Guard exact component dispatch and state the alpha prerequisite
 - **Status**: pending
-- **Files**: `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/release/engine/tests/record-maven.spec.ts`, `docs/delendai/PROJECT-POLICY.md`, `docs/distribution.md`
+- **Files**: `.github/workflows/publish-crates.yml`, `.github/workflows/publish-maven.yml`, `.github/workflows/publish-nuget.yml`, `.github/workflows/publish-pypi.yml`, `.github/workflows/registry-candidate.yml`, `docs/delendai/PROJECT-POLICY.md`, `docs/distribution.md`, `tools/scripts/package/registry-publication-rehearsal.script.ts`, `tools/scripts/package/registry-publication-workflows.spec.ts`, `tools/scripts/release/engine/tests/record-maven.spec.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/release/release.script.ts`
 - **Gate**: none
-- **Decisions**: Require each ordinary non-npm dispatch to match a version change relative to the prior recorded release and an annotated component tag resolving to the exact newly finished live main. Preserve recorded/active deduplication, explicit historical bootstrap and certified recovery routes, terminal retry semantics, npm routing, and conditional Composer and Go tags. Record the event-only owner policy and link the existing public-distribution acceptance for alpha.
+- **Decisions**: Share expected_main through the existing reusable registry candidate and keep npm and resolver alias qualification unchanged.
 - acceptance:
-  - "Run `bun test tools/scripts/release/engine/tests/release_gates.spec.ts tools/scripts/release/engine/tests/record-maven.spec.ts` with unrelated carried and historical source rejections, exact new component dispatch and existing retry/deduplication behavior."
-  - "Run `bun run validate` and verify the release policy distinguishes artifacts, public installation evidence, and component event dispatch."
+  - "An ordinary finish dispatches each authorized independent package only when its new annotated component tag and promotion identify the exact live main merge."
+  - "A stale branch dispatch or mismatched component provenance fails before candidate staging and publisher credentials. Intentional historical recovery continues to use the protected exact-tag workflow."
+  - "Hourly execution only prepares or verifies publication evidence. Alpha eligibility links to f-3201dc8b distribution evidence."
 
 ## acceptance
 
-- Run `bun test tools/scripts/release/engine/tests/release_gates.spec.ts tools/scripts/release/engine/tests/record-maven.spec.ts` with unrelated carried and historical source rejections, exact new component dispatch and existing retry/deduplication behavior.
-- Run `bun run validate` and verify the release policy distinguishes artifacts, public installation evidence, and component event dispatch.
+- An ordinary finish dispatches each authorized independent package only when its new annotated component tag and promotion identify the exact live main merge.
+- A stale branch dispatch or mismatched component provenance fails before candidate staging and publisher credentials. Intentional historical recovery continues to use the protected exact-tag workflow.
+- Hourly execution only prepares or verifies publication evidence. Alpha eligibility links to f-3201dc8b distribution evidence.
 
 ## Ledger
 
