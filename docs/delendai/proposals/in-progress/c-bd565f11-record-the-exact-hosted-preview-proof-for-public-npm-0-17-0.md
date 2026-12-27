@@ -2,7 +2,7 @@
 id: c-bd565f11
 title: "Record the exact hosted Preview proof for public npm 0.17.0"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-27
