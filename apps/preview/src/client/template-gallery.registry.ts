@@ -14,6 +14,7 @@ import portfolio from '../../templates/portfolio.template.json';
 import proposal from '../../templates/proposal.template.json';
 import recipe from '../../templates/recipe.template.json';
 import report from '../../templates/report.template.json';
+import resume from '../../templates/resume.template.json';
 import shippingLabel from '../../templates/shipping-label.template.json';
 import unicode from '../../templates/unicode.template.json';
 import type { TemplateRecord } from './template-manager.ui.ts';
@@ -42,6 +43,7 @@ export const BUILTIN_TEMPLATE_IDS = [
 	'proposal',
 	'recipe',
 	'report',
+	'resume',
 	'shipping-label',
 	'unicode',
 ] as const;
@@ -84,6 +86,7 @@ const BUILTIN_SOURCES: readonly (readonly [BuiltinTemplateId, unknown])[] = [
 	['proposal', proposal],
 	['recipe', recipe],
 	['report', report],
+	['resume', resume],
 	['shipping-label', shippingLabel],
 	['unicode', unicode],
 ];
