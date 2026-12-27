@@ -72,12 +72,15 @@ function packageManifestPath(id: string, releaseManifest: string | null, catalog
 	return releaseManifest ?? (publisher && 'packageManifest' in publisher ? publisher.packageManifest : null);
 }
 
-export function loadPackageManifests(root: string, registry = components, catalog = distribution): Readonly<Record<string, unknown>> {
+export function loadPackageManifests(
+	root: string, registry = components, catalog = distribution,
+	readManifest: (path: string) => string = (path) => readFileSync(join(root, path), 'utf8'),
+): Readonly<Record<string, unknown>> {
 	const manifests: Record<string, unknown> = {};
 	for (const [id, definition] of Object.entries(registry.components)) {
 		const path = packageManifestPath(id, definition.manifest, catalog);
 		if (!path) continue;
-		manifests[path] = parseManifestText(path, readFileSync(join(root, path), 'utf8'));
+		manifests[path] = parseManifestText(path, readManifest(path));
 	}
 	return manifests;
 }
@@ -130,15 +133,30 @@ function packagistPublicationIdentity(receipt: Record<string, unknown> | undefin
 	return { version, tag: receipt.componentProjectTag, commit };
 }
 
-function pypiReceipt(receipt: Record<string, unknown> | undefined, packageName: string | null, version: string | null, commit: string | undefined) {
-	return Boolean(receipt?.schemaVersion === 1 && receipt.kind === 'verified-pypi-publication' && receipt.registry === 'pypi'
-		&& packageName === 'yampdf' && receipt.package === packageName && receipt.version === version && receipt.commit === commit
-		&& typeof commit === 'string' && COMMIT.test(commit) && receipt.componentTag === `python/v${version}`
-		&& Array.isArray(receipt.files) && receipt.files.length === 2
-		&& receipt.files.every(file => typeof file?.sha256 === 'string' && SHA256.test(file.sha256))
-		&& receipt.publicConsumer && (receipt.publicConsumer as Record<string, unknown>).protocol === 'python-public-installed-default-render-v1'
-		&& (receipt.publicConsumer as Record<string, unknown>).commit === commit
-		&& (receipt.publicConsumer as Record<string, unknown>).version === version);
+function pypiPublicationIdentity(receipt: Record<string, unknown> | undefined, packageName: string | null, version: string | null, commit: string | undefined) {
+	const registryVersion = version?.replace(/-(alpha|beta)\./u, (_, channel: string) => channel === 'alpha' ? 'a' : 'b');
+	const consumer = receipt?.publicConsumer as Record<string, unknown> | undefined;
+	if (!version || !PROJECT_TAG.test(`v${version}`) || !registryVersion || !commit || !COMMIT.test(commit)
+		|| receipt?.schemaVersion !== 1 || receipt.kind !== 'verified-pypi-publication' || receipt.registry !== 'pypi'
+		|| packageName !== 'yampdf' || receipt.package !== packageName || receipt.version !== version
+		|| receipt.pep440Version !== registryVersion || receipt.commit !== commit || receipt.componentTag !== `python/v${version}`
+		|| !Array.isArray(receipt.files) || receipt.files.length !== 2
+		|| !receipt.files.every(file => typeof file?.sha256 === 'string' && SHA256.test(file.sha256))
+		|| consumer?.protocol !== 'python-public-installed-default-render-v1' || consumer.commit !== commit || consumer.version !== version) return null;
+	return { version, commit, registryVersion };
+}
+
+function cratesPublicationIdentity(receipt: Record<string, unknown> | undefined, packageName: string | null, version: string | null, commit: string | undefined) {
+	const consumer = receipt?.publicConsumer as Record<string, unknown> | undefined;
+	if (!version || !PROJECT_TAG.test(`v${version}`) || !commit || !COMMIT.test(commit)
+		|| receipt?.schemaVersion !== 1 || receipt.kind !== 'verified-crates-publication' || receipt.registry !== 'crates.io'
+		|| packageName !== 'yampdf' || receipt.package !== packageName || receipt.version !== version
+		|| receipt.componentTag !== `core/v${version}` || receipt.commit !== commit
+		|| typeof receipt.archiveSha256 !== 'string' || !SHA256.test(receipt.archiveSha256)
+		|| consumer?.kind !== 'crates-public-default-consumer' || consumer.package !== packageName
+		|| consumer.commit !== commit || consumer.version !== version || consumer.archiveSha256 !== receipt.archiveSha256
+		|| consumer.defaultRender !== true || consumer.warmNetwork !== 'none') return null;
+	return { version, commit };
 }
 
 function nugetReceipt(receipt: Record<string, unknown> | undefined, packageName: string | null, version: string | null,
@@ -264,22 +282,33 @@ function installationForRelease(
 	carriedVersion: string | null,
 	tagPrefix: string,
 	releasedCommit: string | undefined,
-	publication: ReturnType<typeof npmPublicationIdentity>,
+	publication: { version: string; commit: string; registryVersion?: string } | null,
 	archive?: InstallArchiveReceipt,
 ): PackageInstallation {
 	if (!carriedVersion || carriedVersion !== identity.releasedVersion || !PROJECT_TAG.test(`v${carriedVersion}`)
 		|| !releasedCommit || !COMMIT.test(releasedCommit)) return { kind: 'local', version: carriedVersion };
 	const componentTag = `${tagPrefix}${carriedVersion}`;
 	if (publication?.version === carriedVersion && publication.commit === releasedCommit && identity.packageName && identity.registryUrl) {
-		if (identity.registry === 'go-modules') return { kind: 'published', version: carriedVersion,
-			url: `${identity.registryUrl}@v${carriedVersion}`, command: `go get ${identity.packageName}@v${carriedVersion}` };
-		if (identity.registry === 'nuget.org') return { kind: 'published', version: carriedVersion,
-			url: `${identity.registryUrl}/${carriedVersion}`, command: `dotnet add package ${identity.packageName} --version ${carriedVersion}` };
-		return {
-			kind: 'published', version: carriedVersion,
-			url: identity.registry === 'packagist' ? identity.registryUrl : identity.registry === 'maven-central' ? `${identity.registryUrl}/${carriedVersion}` : `${identity.registryUrl}/v/${carriedVersion}`,
-			command: identity.registry === 'packagist' ? `composer require ${identity.packageName}:${carriedVersion}` : identity.registry === 'maven-central' ? `mvn dependency:get -Dartifact=${identity.packageName}:${carriedVersion}` : `npm install ${identity.packageName}@${carriedVersion}`,
-		};
+		const { packageName, registryUrl } = identity;
+		const installWith = (command: string, url: string): PackageInstallation =>
+			({ kind: 'published', version: carriedVersion, url, command });
+		switch (identity.registry) {
+			case 'npm':
+				return installWith(`npm install ${packageName}@${carriedVersion}`, `${registryUrl}/v/${carriedVersion}`);
+			case 'pypi':
+				if (publication.registryVersion) return installWith(`python -m pip install ${packageName}==${publication.registryVersion}`, `${registryUrl}${publication.registryVersion}/`);
+				break;
+			case 'crates.io':
+				return installWith(`cargo add ${packageName}@=${carriedVersion}`, `${registryUrl}/${carriedVersion}`);
+			case 'packagist':
+				return installWith(`composer require ${packageName}:${carriedVersion}`, registryUrl);
+			case 'maven-central':
+				return installWith(`mvn dependency:get -Dartifact=${packageName}:${carriedVersion}`, `${registryUrl}/${carriedVersion}`);
+			case 'go-modules':
+				return installWith(`go get ${packageName}@v${carriedVersion}`, `${registryUrl}@v${carriedVersion}`);
+			case 'nuget.org':
+				return installWith(`dotnet add package ${packageName} --version ${carriedVersion}`, `${registryUrl}/${carriedVersion}`);
+		}
 	}
 	if (archive?.component === identity.componentId && archive.version === carriedVersion && archive.commit === releasedCommit
 		&& archive.componentTag === componentTag && ARCHIVE_NAME.test(archive.name) && SHA256.test(archive.sha256)) {
@@ -310,8 +339,11 @@ export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = rea
 		const matchedNuget = registry === 'nuget.org' && nugetReceipt(receipt, packageName, publishedVersion, componentState?.releasedVersion ?? null, componentState?.releasedCommit);
 		const matchedGo = registry === 'go-modules' && componentId === 'go' ? goReceipt(receipt, packageName, publishedVersion, componentState?.releasedVersion ?? null, componentState?.releasedCommit, inputs.components.components.go, inputs.state.lastRelease) : null;
 		const matchedMaven = registry === 'maven-central' && componentId === 'java' ? mavenReceipt(receipt, packageName, publishedVersion, componentState?.releasedCommit) : null;
-		const published = Boolean(candidate && definition.publishable && configuredRegistry && registry && packageName && publishedVersion
-			&& (registry === 'npm' ? matchedNpmReceipt : registry === 'packagist' ? matchedPackagist : registry === 'pypi' ? pypiReceipt(receipt, packageName, publishedVersion, componentState?.releasedCommit) : registry === 'maven-central' ? matchedMaven : registry === 'nuget.org' ? matchedNuget : registry === 'go-modules' ? matchedGo : publishedVersion));
+		const matchedPython = registry === 'pypi' && componentId === 'python' ? pypiPublicationIdentity(receipt, packageName, publishedVersion, componentState?.releasedCommit) : null;
+		const matchedCrates = registry === 'crates.io' && componentId === 'core' ? cratesPublicationIdentity(receipt, packageName, publishedVersion, componentState?.releasedCommit) : null;
+		const publication = matchedPackagist ?? matchedGo ?? matchedMaven ?? npmPublicationIdentity(matchedNpmReceipt)
+			?? matchedPython ?? matchedCrates ?? (matchedNuget && receipt ? { version: receipt.version as string, tag: receipt.projectTag as string, commit: receipt.commit as string } : null);
+		const published = Boolean(candidate && definition.publishable && configuredRegistry && packageName && publishedVersion && publication);
 		if (componentId === 'ts' && repositoryFromManifest(manifest) !== CANONICAL_RELEASE_REPOSITORY) {
 			throw new Error(`TypeScript package repository must be ${CANONICAL_RELEASE_REPOSITORY}`);
 		}
@@ -331,11 +363,11 @@ export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = rea
 			releaseUrl: releaseTag ? `${RELEASES_URL}/tag/${releaseTag.tag}` : null,
 		};
 		const carriedVersion = compatibility?.version ?? inputs.state.versions?.[componentId] ?? null;
-		const publication = matchedPackagist ?? matchedGo ?? matchedMaven ?? npmPublicationIdentity(matchedNpmReceipt) ?? (matchedNuget && receipt ? { version: receipt.version as string, tag: receipt.projectTag as string, commit: receipt.commit as string } : null);
+
 		const lastRelease = inputs.state.lastRelease;
 		const exactPublication = publication
 			&& (publication.version !== identity.releasedVersion || publication.commit === componentState?.releasedCommit)
-			&& (publication.commit !== lastRelease.revision || publication.tag === lastRelease.tag)
+			&& (!('tag' in publication) || publication.commit !== lastRelease.revision || publication.tag === lastRelease.tag)
 			? publication : null;
 		return {
 			identity, configuredRegistry, plannedRegistry, carriedVersion, coreVersion: compatibility?.coreVersion ?? null,

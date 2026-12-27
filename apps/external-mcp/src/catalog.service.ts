@@ -106,6 +106,7 @@ function withMcpSdkSetup(
 			const archive = mergeExample ? archiveSetup?.(language) ?? [] : [];
 			return {
 				...language,
+				...(archive.length ? { installation: { kind: 'local', version: null } as const } : {}),
 				setup: [
 					...prerequisites,
 					...archive,

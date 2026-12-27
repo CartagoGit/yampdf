@@ -101,6 +101,25 @@ Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
   inert imports. The [support matrix](planning/support-matrix.json) records
   the verified SDK, runtime, and platform combinations with their evidence,
   including the separate Java worker and compiler-target checks.
+  PHP's declared floor is read from the canonical Composer manifest by
+  validation. The [PHP runtime matrix run 50678180255](https://github.com/CartagoGit/yampdf/actions/runs/50678180255)
+  passed all 14 lanes at `8ae71a541fb43892a10a89647fc1d9548d722bfb`,
+  including PHP 7.4.33 on Linux x64 and PHP 8.6.1 on Linux x64,
+  macOS ARM64 and Windows x64. These are source-ZIP Composer installs with
+  cold default render, inspection and warm offline policy checks. The
+  independently verified Packagist 0.14.0 install is recorded in
+  `releases/state.json` under `publicationHistory.php`. The matrix source
+  matches the published PHP package inputs by the canonical release-engine
+  fingerprint. Exact runtime and platform combinations, job identifiers and
+  receipt contents and digests are recorded in the support matrix. Validation
+  checks their source revision, digest and fingerprint against the historical
+  qualification ledger and recomputes the fingerprint from available local
+  Git history without downloading history or artifacts. Warm offline policy
+  and cache reuse were verified; host network isolation was not independently
+  asserted. Composer's own version was not captured in these receipts.
+  Legacy runtime compatibility is separate from ongoing security support. Earlier slim
+  archive compatibility checks for PHP 8.0.30 and 8.5.13 are preserved in
+  [the portable runtime certification proposal](delendai/proposals/done/feats/f-c731a815-certify-the-same-sdk-artifact-across-consumer-runtime-and-compiler-versions.md).
 - **Preview projection policy**:
   `bun test apps/preview/tests/projection-boundary.spec.ts --bail` proves the
   environment allowlist, finite limits, exact mount layout and monotonic

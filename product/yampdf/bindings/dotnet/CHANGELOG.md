@@ -4,6 +4,11 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: nuget.org);
 nothing here is typed by hand.
 
+## 0.2.10 - 2026-12-27
+
+### Changed
+- implementation + package changed, public API and contract unchanged
+
 ## 0.2.9 - 2026-12-20
 
 ### Added

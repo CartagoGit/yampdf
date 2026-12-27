@@ -211,8 +211,12 @@ export function planRelease(
 		// Before production inputs were recorded, compare the declared inputs
 		// against their historical contents. Declaring an existing input alone
 		// must not bump the consumer. Preserve an explicit historical list.
+		const legacyReadme = def.packageReadme && canonicalRepositoryPath(def.packageReadme);
+		const baselineReadme = def.packageReadme && listFiles(baseline, def.packageReadme, root).length === 0
+			? legacyReadme : def.packageReadme;
 		const baselineDef: ComponentDef = {
 			...recordedDef,
+			packageReadme: recordedDef.packageReadme ?? baselineReadme,
 			productionInputs: recordedDef.productionInputs ?? def.productionInputs?.map((path) => {
 				const legacyPath = canonicalRepositoryPath(path);
 				return legacyPath !== path && listFiles(baseline, path, root).length === 0 ? legacyPath : path;

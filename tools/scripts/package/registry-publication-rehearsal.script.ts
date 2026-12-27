@@ -162,8 +162,20 @@ export function auditRegistryRehearsalWorkflows(sources: Record<string, string>)
 					|| Object.values(jobs).some(job => job.env?.CARGO_REGISTRY_TOKEN !== undefined)
 					|| Object.values(jobs).some(job => (job.steps ?? []).some((step, index) => step.env?.CARGO_REGISTRY_TOKEN !== undefined
 						&& (job !== jobs.publish || (index !== bootstrap && index !== oidc))))) throw new Error('crates credential outside publish step');
-				const consumer = jobs['public-consumer']!.steps?.flatMap(step => step.run ? [step.run] : []).join('\n') ?? '';
-				for (const required of ['cargo generate-lockfile', 'cargo run --locked --offline', '--network none', 'qpdf --check', 'pdftotext', 'Cargo.lock']) if (!consumer.includes(required)) throw new Error('missing public crate consumer evidence');
+				const consumerSteps = jobs['public-consumer']!.steps ?? [];
+				const checkout = consumerSteps.find(step => step.uses === 'actions/checkout@v7');
+				const upload = consumerSteps.find(step => step.uses === 'actions/upload-artifact@v7');
+				if (checkout?.with?.['fetch-depth'] !== 0 || checkout.with['persist-credentials'] !== false
+					|| upload?.with?.name !== 'crates-public-consumer-${{ github.run_id }}-${{ github.run_attempt }}'
+					|| upload.with.path !== '${{ runner.temp }}/crates-public-consumer.json'
+					|| upload.with['if-no-files-found'] !== 'error') throw new Error('crates public checkout or proof artifact differs');
+				const consumer = consumerSteps.find(step => step.run?.includes('crates-public-consumer-proof.script.ts'))?.run ?? '';
+				for (const required of ['set -euo pipefail', 'sha256sum --strict --check SHA256SUMS',
+					'--version=$version', '--commit=$commit', '--sha256=$expected', '--live',
+					'promotion:$promotion', 'certifiedCandidate:$certified', 'workflowCommit:$workflowCommit',
+					'run:$run', 'attempt:$attempt', 'crates-public-consumer.json']) {
+					if (!consumer.includes(required)) throw new Error('missing public crate consumer evidence');
+				}
 				continue;
 			}
 			if (name === 'publish-nuget.yml' && workflow.jobs?.publish) {
@@ -210,12 +222,13 @@ export function auditRegistryRehearsalWorkflows(sources: Record<string, string>)
 			}
 			if (name === 'publish-maven.yml') {
 				const jobs = workflow.jobs;
-				if (!jobs || Object.keys(jobs).sort().join(',') !== 'candidate,public-consumer,publish,qualify') throw new Error('unexpected Maven jobs');
-				const publish = jobs.publish!, qualify = jobs.qualify!;
+				if (!jobs || Object.keys(jobs).sort().join(',') !== 'candidate,diagnose,public-consumer,publish,qualify') throw new Error('unexpected Maven jobs');
+				const publish = jobs.publish!, qualify = jobs.qualify!, diagnose = jobs.diagnose!;
 				for (const job of Object.values(jobs)) {
-					if (!job.if?.includes("github.repository == 'CartagoGit/yampdf'") || !job.if?.includes("github.ref == 'refs/heads/main'")) throw new Error('missing Maven main guard');
-					if (job.secrets || Object.values(job.permissions ?? {}).some(grant => grant !== 'read') || job !== publish && job.environment)
-						throw new Error('Maven registry authority outside guarded publish job');
+					const mode = job === diagnose ? 'diagnose' : 'publish';
+					const guard = `github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main' && inputs.mode == '${mode}'${job === publish ? " && needs.qualify.outputs.authorized == 'true'" : ''}`;
+					if (job.secrets || Object.values(job.permissions ?? {}).some(grant => grant !== 'read') || job !== publish && job !== diagnose && job.environment || job.if !== guard)
+						throw new Error('Maven registry authority outside guarded or mode-exclusive job');
 				}
 				const policy = distribution.publishers.java;
 				if (policy.registryWriteAuthorized !== true || policy.signingKeyVerified !== true || !policy.verifiedNamespace || !/^[A-F0-9]{40}$/u.test(policy.signingFingerprint)
@@ -243,6 +256,18 @@ export function auditRegistryRehearsalWorkflows(sources: Record<string, string>)
 				const credentials = steps[upload]!.env ?? {};
 				if (policy.environmentSecrets.some(secret => credentials[secret] !== '$' + '{{ secrets.' + secret + ' }}')
 					|| credentials.MAVEN_GPG_FINGERPRINT !== '${{ vars.MAVEN_GPG_FINGERPRINT }}') throw new Error('Maven credential identity differs');
+				const diagnosticSteps = diagnose.steps ?? [];
+				const diagnosticCommand = 'bun tools/scripts/package/maven-diagnostic.script.ts "--tag=$MAVEN_TAG" "--promotion=$MAVEN_PR" "--run=$FAILED_RUN" "--attempt=$FAILED_ATTEMPT" "--head=$FAILED_HEAD" "--deployment=$FAILED_DEPLOYMENT"';
+				const diagnosticEnvironment = { GH_TOKEN: '${{ github.token }}', MAVEN_TAG: '${{ inputs.tag }}', MAVEN_PR: '${{ inputs.promotion }}', FAILED_RUN: '${{ inputs.diagnostic_run }}', FAILED_ATTEMPT: '${{ inputs.diagnostic_attempt }}', FAILED_HEAD: '${{ inputs.diagnostic_head }}', FAILED_DEPLOYMENT: '${{ inputs.diagnostic_deployment }}' };
+				const authenticatedEnvironment = { ...diagnosticEnvironment, MAVEN_CENTRAL_USERNAME: '${{ secrets.MAVEN_CENTRAL_USERNAME }}', MAVEN_CENTRAL_PASSWORD: '${{ secrets.MAVEN_CENTRAL_PASSWORD }}' };
+				const [checkout, setup, admissionStep, statusStep, receiptStep] = diagnosticSteps;
+				if (diagnose.environment !== 'publish-maven' || diagnose.needs || diagnosticSteps.length !== 5
+					|| checkout?.uses !== 'actions/checkout@v7' || checkout.with?.['persist-credentials'] !== false || checkout.with?.['fetch-depth'] !== 0
+					|| setup?.uses !== 'oven-sh/setup-bun@v2' || admissionStep?.run !== diagnosticCommand
+					|| statusStep?.run !== `${diagnosticCommand} --status > "$RUNNER_TEMP/maven-diagnostic.json"`
+					|| JSON.stringify(admissionStep.env) !== JSON.stringify(diagnosticEnvironment) || JSON.stringify(statusStep.env) !== JSON.stringify(authenticatedEnvironment)
+					|| receiptStep?.uses !== 'actions/upload-artifact@v7' || receiptStep.with?.name !== 'maven-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}'
+					|| diagnosticSteps.some(step => step.if || step['continue-on-error'] || step.with?.['run-id'] || step.with?.['github-token'])) throw new Error('Maven diagnostic authentication or read-only mode differs');
 				const qualifyCommands = qualify.steps?.flatMap(step => step.run ? [step.run] : []).join('\n') ?? '';
 				const publicCommands = jobs['public-consumer']!.steps?.flatMap(step => step.run ? [step.run] : []).join('\n') ?? '';
 				if (!qualifyCommands.includes('--origin=candidate --allow-downloads') || !qualifyCommands.includes('maven-publication.script.ts')

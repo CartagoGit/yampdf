@@ -1,0 +1,68 @@
+---
+id: f-50a13c42
+title: "Certify complete public distribution for every current YamPdf SDK"
+kind: feat
+status: in-progress
+type: proposal
+track: release
+date: 2026-12-20
+delendai-version: 0.4.36
+createdAt: 2026-12-20T21:48:58.997Z
+---
+
+# f-50a13c42 — Certify complete public distribution for every current YamPdf SDK
+
+## goal
+
+Produce an exact release-wide public distribution matrix for every current SDK and native consumer, proving ordinary registry installations in dedicated fresh containers against the component versions carried by the certified project release.
+
+## why
+
+The owner requires a coherent project release in which all existing language components are distributed and empirically proven from their actual public channels before further language expansion. npm and Composer already have actual private-cache cold/disconnected-warm proofs; PyPI, NuGet, crates.io, Maven Central, Go Modules and C/C++ distribution are being completed. A shared manifest-driven proof runner and release-wide receipt prevent a collection of unrelated version or support claims.
+
+## non-goals
+
+- No synthetic or local archive substitution for an actual public-channel proof; no forced component version bump merely to synchronize numbers.
+- No new specialized Docker images per language, concurrent heavy builds, credential leakage, registry writes from proof runners or production deployment.
+- Do not claim community registry availability before its published recipe/port and actual ordinary installation are observed.
+
+## slices
+
+- global_gate: none
+
+### S1 — Run exact public SDK consumers from the tagged release inventory
+- **Status**: pending
+- **Files**: `new:tools/scripts/package/public-distribution-matrix.script.ts`, `new:tools/scripts/package/public-distribution-matrix.spec.ts`, `new:tools/scripts/package/crates-public-consumer-proof.script.ts`, `new:tools/scripts/package/crates-public-consumer-proof.spec.ts`, `tools/scripts/package/registry-publication-rehearsal.script.ts`, `tools/scripts/package/registry-publication-workflows.spec.ts`, `.github/workflows/publish-crates.yml`, `docs/distribution.md`, `new:docs/delendai/evidence/public-distribution-matrix.md`, `libs/package-downloads/downloads.registry.ts`
+- **Gate**: type
+- **Decisions**: Read exact project and component tags and their immutable recorded receipts. The default command is an inert plan; explicit live mode serially reuses qualified registry producers, refuses local substitutes and preserves private cleanup. Rust uses the same ordinary crates.io producer in CI and the matrix. Missing required producers or publication evidence remain visible and keep complete false. S2 retains complete public-channel verification and Downloads projection.
+- acceptance:
+  - "Run `bun test tools/scripts/package/public-distribution-matrix.spec.ts tools/scripts/package/crates-public-consumer-proof.spec.ts tools/scripts/package/registry-publication-workflows.spec.ts`; cover wrong source or checksums, missing/unavailable lanes, unsuccessful proofs, cold/warm isolation, registry identity and cleanup."
+  - "Run `bun tools/scripts/package/public-distribution-matrix.script.ts --tag=vPROJECT_VERSION` and its explicit `--live` invocation for currently public packages against the latest recorded release. Verify ordinary package installation from the correct registry and persist fresh cold/warm PDF proofs. Assert a required unavailable lane keeps complete false."
+  - "Run `bun run typecheck` and `bun run validate`."
+- criterion-evidence: 1 pass tools/scripts/package/public-distribution-matrix.spec.ts,tools/scripts/package/crates-public-consumer-proof.spec.ts,tools/scripts/package/registry-publication-workflows.spec.ts @04c6b37
+- shipped-in: `43130838d520`
+- ledger: {"activeMs":1012544,"agent":"gpt-6.2-sol","at":"2026-12-27T15:15:15.544Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-50a13c42-S1-G2/public-distribution-matrix","wallMs":1012544}
+
+### S2 — Project full public consumer evidence into Downloads
+- **Status**: pending
+- **DependsOn**: [S1]
+- **Files**: `libs/package-downloads/downloads.model.ts`, `libs/package-downloads/downloads-query.service.ts`, `libs/package-downloads/tests/downloads-cli.spec.ts`, `apps/downloads/src/components/downloads-view.component.tsx`
+- **Gate**: type
+- **Decisions**: Project exact public package links and release evidence hashes from the shared matrix and registry; show availability separately from a fresh actual public installation and PDF proof. Bind each exact provider archive and certified source, including the native C and C++ channels when admitted. Preserve responsive shared components and translation. Keep every absent, invalid or refused lane visible as pending. Certify the full public matrix only after every required producer and ordinary public install exists, including Maven and C/C++.
+- acceptance:
+  - "Run `bun test libs/package-downloads/tests/downloads-cli.spec.ts` and validate the Downloads view against the authoritative matrix, with working per-package hyperlinks and exact verification receipt references; missing/unverified channels remain visibly pending."
+  - "Run `bun tools/scripts/package/public-distribution-matrix.script.ts --tag=vPROJECT_VERSION --live --output=ABSOLUTE_CHECKPOINT_JSON` on the next coherent release once all current SDK distributors are ready. Each required channel must install from its actual public registry in an independently isolated consumer and pass the real PDF oracle; record reproducible receipts, no unavailable lane may be marked passed."
+  - "Run `bun run typecheck` and `bun run validate`."
+
+## acceptance
+
+- Run `bun test tools/scripts/package/public-distribution-matrix.spec.ts tools/scripts/package/crates-public-consumer-proof.spec.ts tools/scripts/package/registry-publication-workflows.spec.ts`; cover wrong source or checksums, missing/unavailable lanes, unsuccessful proofs, cold/warm isolation, registry identity and cleanup.
+- Run `bun tools/scripts/package/public-distribution-matrix.script.ts --tag=vPROJECT_VERSION` and its explicit `--live` invocation for currently public packages against the latest recorded release. Verify ordinary package installation from the correct registry and persist fresh cold/warm PDF proofs. Assert a required unavailable lane keeps complete false.
+- Run `bun test libs/package-downloads/tests/downloads-cli.spec.ts` and validate the Downloads view against the authoritative matrix, with working per-package hyperlinks and exact verification receipt references; missing/unverified channels remain visibly pending.
+- Run `bun tools/scripts/package/public-distribution-matrix.script.ts --tag=vPROJECT_VERSION --live --output=ABSOLUTE_CHECKPOINT_JSON` on the next coherent release once all current SDK distributors are ready. Each required channel must install from its actual public registry in an independently isolated consumer and pass the real PDF oracle; record reproducible receipts, no unavailable lane may be marked passed.
+- Run `bun run typecheck` and `bun run validate`.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-20T21:49:05.027Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/f-50a13c42-all/public-distribution-matrix"}

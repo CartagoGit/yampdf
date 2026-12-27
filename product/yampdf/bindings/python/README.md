@@ -1,5 +1,26 @@
 # YamPdf Python SDK
 
+Generate, merge and inspect PDFs in Python with the YamPdf native worker.
+
+## Install
+
+```sh
+python -m pip install yampdf
+```
+
+Requires Python 3.8 or later.
+
+Save this as `report.py` and run `python report.py`.
+
+```python
+from yampdf import render, save
+
+pdf = render({"html": "<h1>Invoice</h1>", "size": "A5"})
+save(pdf, "invoice.pdf")
+```
+
+## Use
+
 The Python SDK is a standard-library wrapper around the native YamPdf worker.
 Importing it starts no processes and makes no network requests.
 
@@ -31,7 +52,7 @@ own policy; this does not change an already published wheel. Source checkouts
 keep their pinned default. Explicit `pinned`/`offline` render policies and
 `YAMPDF_OFFLINE=1` prevent browser downloads. An approved `YAMPDF_ENGINE` is
 optional operator configuration and the fallback for targets without a managed
-browser pin. See [engine management](../../../../docs/engine-management.md).
+browser pin. See [engine management](https://github.com/CartagoGit/yampdf/blob/main/docs/engine-management.md).
 
 ```python
 from yampdf import merge_bytes, render_job, save
@@ -58,3 +79,7 @@ decoded input in total. Use `merge` for existing file paths.
 
 `YamPdfError` exposes the stable `code`, `operation` and `message`. Malformed or
 encrypted PDFs return `PDF_INVALID` with the zero-based input index.
+
+## Project and distribution
+
+[YamPdf project](https://github.com/CartagoGit/yampdf#readme) · [SDK distribution and compatibility](https://cartagogit.github.io/yampdf/downloads/python/) · [PyPI](https://pypi.org/project/yampdf/)

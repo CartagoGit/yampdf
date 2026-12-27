@@ -1084,6 +1084,89 @@ describe('preview server (localhost only, real core)', () => {
 			storedTheme: null,
 		});
 	}, 60000);
+	test('opens a private local PDF in the reader and returns to the preserved final without network writes', async () => {
+		const fixture = readFileSync(join(root, 'product/yampdf/core/tests/fixtures/signatures/certification.pdf')).toString('base64');
+		const generated = await fetch(`${server.url}/api/render`, {
+			method: 'POST', headers: { 'content-type': 'application/json', origin: server.url },
+			body: JSON.stringify({ html: '<main>LOCAL READER RETURN</main>', styles: [{ type: 'css', content: '@page{size:100mm 50mm;margin:0}*{margin:0}' }], size: ['100mm', '50mm'] }),
+		});
+		if (generated.status !== 200) throw new Error(`Could not prepare the generated return PDF: ${await generated.text()}`);
+		expect(generated.status).toBe(200);
+		const result = await evaluatePreviewInBrowser(`(async () => {
+			const waitFor = async (check, label = 'reader state') => {
+				const deadline = Date.now() + 15000;
+				while (Date.now() < deadline) {
+					const value = check();
+					if (value) return value;
+					await new Promise((resolve) => setTimeout(resolve, 25));
+				}
+				throw new Error('Timed out waiting for ' + label);
+			};
+			const root = document.documentElement;
+			const pages = await waitFor(() => document.getElementById('pages'));
+			const links = ['openPdf', 'downloadPdf'].map((id) => document.getElementById(id));
+			const exportsEnabled = () => links.every((link) => link.getAttribute('aria-disabled') === 'false' && link.hasAttribute('href'));
+			await waitFor(() => root.dataset.committedPublicationId && pages.dataset.renderedPublicationId === root.dataset.committedPublicationId, 'initial generated reader');
+			await waitFor(exportsEnabled, 'initial final export affordance');
+			const committedPublication = root.dataset.committedPublicationId;
+			const committedDigest = root.dataset.committedPdfSha256;
+			const beforePublication = pages.dataset.renderedPublicationId;
+			// Pause the studio's automatic draft before observing reader network activity.
+			const livePreview = document.getElementById('livePreview');
+			livePreview.checked = false;
+			livePreview.dispatchEvent(new Event('change', { bubbles: true }));
+			const writes = [];
+			const fetchBefore = window.fetch.bind(window);
+			window.fetch = (input, init = {}) => {
+				const method = init.method ?? (input instanceof Request ? input.method : 'GET');
+				if (!['GET', 'HEAD'].includes(method.toUpperCase())) writes.push(method.toUpperCase());
+				return fetchBefore(input, init);
+			};
+			const input = document.getElementById('localPdfFile');
+			const bytes = Uint8Array.from(atob(${JSON.stringify(fixture)}), (value) => value.charCodeAt(0));
+			const supersededTransfer = new DataTransfer();
+			supersededTransfer.items.add(new File([bytes], 'superseded.pdf', { type: 'application/pdf' }));
+			input.files = supersededTransfer.files;
+			input.dispatchEvent(new Event('change', { bubbles: true }));
+			await new Promise((resolve) => setTimeout(resolve, 0));
+			const invalidTransfer = new DataTransfer();
+			invalidTransfer.items.add(new File([new Uint8Array([1, 2, 3])], 'invalid.pdf', { type: 'application/pdf' }));
+			input.files = invalidTransfer.files;
+			input.dispatchEvent(new Event('change', { bubbles: true }));
+			await waitFor(() => document.getElementById('localPdfStatus').textContent.includes('current document remains open'), 'invalid PDF rejection');
+			const invalidPreserved = pages.dataset.renderedPublicationId === beforePublication && document.getElementById('viewerSource').hidden;
+			const transfer = new DataTransfer();
+			transfer.items.add(new File([bytes], 'private-local.pdf', { type: 'application/pdf' }));
+			input.files = transfer.files;
+			input.dispatchEvent(new Event('change', { bubbles: true }));
+			await waitFor(() => !document.getElementById('viewerSource').hidden && pages.dataset.renderedPublicationId?.startsWith('local:'), 'local PDF publication');
+			const localPageCount = Number(document.getElementById('pageJumpTotal').textContent);
+			const localSourceVisible = !document.getElementById('viewerSource').hidden;
+			const localExportsDisabled = links.every((link) => link.getAttribute('aria-disabled') === 'true' && !link.hasAttribute('href'));
+			const preservedPublication = root.dataset.committedPublicationId === committedPublication;
+			document.getElementById('returnToPreview').click();
+			if (!exportsEnabled()) throw new Error('Final exports must be restored before raster work completes');
+			await waitFor(() => document.getElementById('viewerSource').hidden && pages.dataset.renderedPublicationId === committedPublication, 'return to final publication');
+			const exportDigests = await Promise.all(links.map(async (link) => {
+				const response = await fetch(link.href);
+				if (!response.ok) throw new Error('Final export failed with HTTP ' + response.status);
+				const digest = await crypto.subtle.digest('SHA-256', await response.arrayBuffer());
+				return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+			}));
+			return {
+				localPageCount,
+				localSourceVisible,
+				invalidPreserved,
+				localExportsDisabled,
+				returnedToFinal: pages.dataset.renderedPublicationId === committedPublication,
+				exportsMatchFinal: exportDigests.every((digest) => digest === committedDigest),
+				preservedPublication,
+				writes,
+			};
+		})()`, '/?locale=en');
+		expect(result).toEqual({ localPageCount: expect.any(Number), localSourceVisible: true, invalidPreserved: true, localExportsDisabled: true, returnedToFinal: true, exportsMatchFinal: true, preservedPublication: true, writes: [] });
+		expect((result as { localPageCount: number }).localPageCount).toBeGreaterThan(0);
+	}, 120000);
 	test('serves the shared responsive logo derivatives and canonical fallback', async () => {
 		const html = await fetch(server.url).then((response) => response.text());
 		expect(html).toContain(`srcset="${brandLogoSrcSet('/')}"`);

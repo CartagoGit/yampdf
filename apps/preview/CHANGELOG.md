@@ -4,6 +4,15 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.9.0 - 2026-12-27
+
+### Compatibility
+- Updated YamPdf Core to 0.16.0.
+
+### Added
+
+- Open local PDFs in the reader
+
 ## 0.8.0 - 2026-12-20
 
 ### Compatibility

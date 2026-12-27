@@ -1,5 +1,9 @@
 # YamPdf Go SDK
 
+Generate, merge and inspect PDFs in Go with the YamPdf native worker.
+
+## Install
+
 Install using Go modules from the public module proxy and checksum database:
 
 ```sh
@@ -7,6 +11,8 @@ go get github.com/CartagoGit/yampdf/product/yampdf/bindings/go
 ```
 
 Import `github.com/CartagoGit/yampdf/product/yampdf/bindings/go` as `yampdf`. The module has an independent version; pin an exact managed SDK release with `@vVERSION`. The native worker is selected automatically for the consumer platform.
+
+## Use
 
 Create a client with `yampdf.Config{}`. Importing and creating a client are inert. The first valid operation downloads the single certified worker for the current supported platform. A user-local verified cache supports subsequent operations and offline use. The cache rejects unsafe ownership, writable ancestors and symbolic links. Independent processes may download concurrently and activate only a complete verified worker. Explicit WorkerPath, YAMPDF_WORKER and an adjacent worker retain priority.
 
@@ -36,3 +42,7 @@ The current native distribution and cancellation checks target Linux x64.
 The prototype has a process-group stop on Linux, macOS and FreeBSD. Other
 platforms use the runtime's worker-only cancellation until native process
 lifecycle support is verified there.
+
+## Project and distribution
+
+[YamPdf project](https://github.com/CartagoGit/yampdf#readme) · [SDK distribution and compatibility](https://cartagogit.github.io/yampdf/downloads/go/) · [Go packages](https://pkg.go.dev/github.com/CartagoGit/yampdf/product/yampdf/bindings/go)

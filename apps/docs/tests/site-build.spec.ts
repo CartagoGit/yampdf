@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { BRAND_ASSET_DIRECTORY, BRAND_ASSETS, BRAND_LOGO_MAX_BYTES, brandLogoSrcSet } from "../../../libs/app-shell/brand-assets.constant.ts";
 import { buildBrandLogoVariants } from "../../../libs/app-shell/brand-variants.service.ts";
 import { buildDocs } from "../src/server/build.script";
+import { distribution } from "../src/data/distribution.service";
 import { copy } from "../src/i18n/site.constant";
 import support from "../../../docs/planning/support-matrix.json";
 import catalog from "../../../releases/distribution.json";
@@ -103,7 +104,13 @@ test.each(["en", "es"] as const)("shows catalog runtime and configured or planne
     const row = matrix.split("<tr>").find((fragment) => fragment.startsWith(`<th scope="row">${component.title}</th>`))?.split("</tr>")[0];
     expect(row).toBeDefined();
     const registry = component.registry ?? catalog.candidateFormats[id].plannedRegistry;
-    if (component.registry) {
+    const installation = distribution.rows.find((entry) => entry.id === id)?.installation;
+    expect(installation).toBeDefined();
+    if (installation?.kind === "published") {
+      expect(row).toContain(`<a href="${installation.url}">${registry}</a>`);
+      expect(row).toContain(`<small><code>${installation.command}</code></small>`);
+      expect(row).not.toContain(`<small>${copy[locale].plannedRegistry}</small>`);
+    } else if (component.registry) {
       expect(row).toContain(`<td>${registry}</td>`);
       expect(row).not.toContain(`<small>${copy[locale].plannedRegistry}</small>`);
     } else {

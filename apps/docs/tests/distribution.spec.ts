@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
+import { createHash } from 'node:crypto';
 import { h } from 'preact';
 import { render } from 'preact-render-to-string';
 import { copy } from '../src/i18n/site.constant.ts';
@@ -11,6 +12,7 @@ import catalog from '../../../releases/distribution.json';
 import compatibility from '../../../releases/compatibility.json';
 import registry from '../../../releases/components.json';
 import ledger from '../../../releases/state.json';
+import phpManifest from '../../../product/yampdf/bindings/php/composer.json';
 
 const candidateFormats: Readonly<Record<string, { format: string; plannedRegistry?: string }>> = catalog.candidateFormats;
 const released: Readonly<Record<string, { releasedVersion: string }>> = ledger.components;
@@ -38,8 +40,8 @@ test('reports every release component and matches its git and registry evidence'
 
 test('uses exact registry commands only for the admitted carried package identity', () => {
 	const packages = resolvePackageDistributions(resolve(import.meta.dir, '../../..'));
-	const commands = { ts: 'npm install yampdf@', php: 'composer require yampdf/yampdf:', go: `go get ${registry.components.go.goModuleRepository}/${registry.components.go.path}@v` };
-	for (const id of ['ts', 'php', 'python', 'go'] as const) {
+	const commands = { ts: 'npm install yampdf@', php: 'composer require yampdf/yampdf:', python: 'python -m pip install yampdf==', core: 'cargo add yampdf@=', go: `go get ${registry.components.go.goModuleRepository}/${registry.components.go.path}@v` };
+	for (const id of ['ts', 'php', 'python', 'core', 'go'] as const) {
 		const row = distribution.rows.find(({ id: component }) => component === id)!;
 		const admitted = packages.find(({ identity }) => identity.componentId === id)!;
 		expect(row.publishedVersion).toBe(admitted.verifiedPublishedVersion);
@@ -47,7 +49,8 @@ test('uses exact registry commands only for the admitted carried package identit
 			expect(row.version).toBe(admitted.installation.version);
 			expect(row.releasedVersion).toBe(admitted.installation.version);
 			expect(row.installation).toMatchObject({ kind: 'published', command: admitted.installation.command });
-			if (id !== 'python') expect(admitted.installation.command).toBe(`${commands[id]}${admitted.installation.version}`);
+			const version = id === 'python' ? ledger.publicationReceipts.python.pep440Version : admitted.installation.version;
+			expect(admitted.installation.command).toBe(`${commands[id]}${version}`);
 		} else {
 			expect(row.installation.kind).not.toBe('published');
 		}
@@ -122,6 +125,19 @@ test('NuGet distribution requires a verified signed public archive and ordinary 
 		expect(evidence(value).verifiedPublishedVersion).toBeNull();
 });
 
+test.each(['en', 'es'] as const)('renders Rust and Python installation without other ecosystems in %s distribution', (locale) => {
+	const html = render(h(DistributionPage, { locale, base: '/yampdf/', routePath: 'distribution', distribution }));
+	for (const [id, prefix] of [['python', 'python -m pip install '], ['core', 'cargo add ']] as const) {
+		const sdk = distribution.rows.find((row) => row.id === id)!;
+		if (sdk.installation.kind !== 'published') continue;
+		const row = html.split('<tr>').find(value => value.includes(`>${sdk.title}</th>`));
+		expect(row).toContain(`href="${sdk.installation.url}"`);
+		expect(row).toContain(`<code>${sdk.installation.command}</code>`);
+		expect(sdk.installation.command).toStartWith(prefix);
+		expect(row).not.toContain('npm install');
+	}
+});
+
 test.each(['en', 'es'] as const)('renders the exact public Go installation in %s distribution', (locale) => {
 	const go = distribution.rows.find(({ id }) => id === 'go')!;
 	const html = render(h(DistributionPage, { locale, base: '/yampdf/', routePath: locale === 'es' ? 'es/distribution' : 'distribution', distribution }));
@@ -132,7 +148,28 @@ test.each(['en', 'es'] as const)('renders the exact public Go installation in %s
 		const row = html.split('<tr>').find(value => value.includes(`>${go.title}</th>`));
 		expect(row).toContain(`<span class="badge published">${copy[locale].published}</span>`);
 		expect(row).toContain(`<small>${go.installation.version}</small>`);
+		expect(row).toContain(`href="${go.installation.url}"`);
+		expect(row).toContain(`<code>${go.installation.command}</code>`);
 	} else {
 		expect(html).not.toContain(`go get ${registry.components.go.goModuleRepository}/${registry.components.go.path}@v`);
+	}
+});
+
+
+test('shows the Composer floor and all exact PHP runtime lanes independently of publication', () => {
+	const row = distribution.rows.find(({ id }) => id === 'php');
+	const profile = support.runtimeVersions.php;
+	expect(profile.minimum).toBe(phpManifest.require.php.replace(/^>=/u, ''));
+	expect(row?.runtimes).toEqual([{ id: 'php', minimum: profile.minimum, tested: profile.tested, legacyMinimum: true }]);
+	expect(profile.tested).toContain('7.4.33 (ubuntu-22.04, linux-x64)');
+	expect(profile.tested).toContain('8.6.1 (macos-15, darwin-arm64)');
+	expect(profile.tested).toContain('8.6.1 (windows-2022, win32-x64)');
+	expect(Object.keys(profile.matrixEvidence.lanes).sort()).toEqual([...profile.tested].sort());
+	const evidence = profile.matrixEvidence;
+	expect(evidence.packageFingerprint).toBe(ledger.composerAliasQualifications.php.versions[evidence.publicReceiptVersion as keyof typeof ledger.composerAliasQualifications.php.versions].packageFingerprint);
+	for (const lane of Object.values(evidence.lanes)) {
+		expect(lane.receipt.composerSourceRevision).toBe(evidence.sourceCommit);
+		expect(lane.receipt.warmIsolation).toBe('offline-policy-and-managed-cache-reuse; host network isolation not independently asserted');
+		expect(createHash('sha256').update(JSON.stringify(lane.receipt, null, 2)).digest('hex')).toBe(lane.receiptSha256);
 	}
 });

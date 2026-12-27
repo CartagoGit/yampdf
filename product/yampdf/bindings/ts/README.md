@@ -1,4 +1,26 @@
-# YamPdf TS/JS binding (pre-alpha, contract v0)
+# YamPdf JavaScript and TypeScript SDK
+
+Generate, merge and inspect PDFs with the YamPdf native worker.
+
+## Install
+
+| Package manager | Command |
+|---|---|
+| npm | `npm install yampdf` |
+| pnpm | `pnpm add yampdf` |
+| Yarn | `yarn add yampdf` |
+| Bun | `bun add yampdf` |
+
+## Use
+
+Run the following as `node report.mjs`, or import the same API into a TypeScript project.
+
+```js
+import { render, save } from 'yampdf';
+
+const pdf = render({ html: '<h1>Invoice</h1>', size: 'A5' });
+save(pdf, 'invoice.pdf');
+```
 
 Functional API over the private contract worker. **Importing starts nothing**:
 no engine, no downloads, no daemon. One worker process per call; pure PDF ops
@@ -24,7 +46,7 @@ const perItem = await repeat({ repeat: { data, template: (item) => ({ html: `<p>
   Browser `Blob` and `File` values are unsupported. Use `merge(paths)` for
   existing files.
 - Node >=18 supports the built ESM and CommonJS entrypoints; declarations cover
-  the same API. Build them with `bun tools/scripts/package/build-ts-binding.script.ts`.
+  the same API.
 - The worker resolves from `YAMPDF_WORKER`, a package-local binary or a
   repository release build when used in a checkout. An installed SDK provisions
   its exact OS, architecture and Linux libc worker from the matching GitHub
@@ -48,4 +70,6 @@ const perItem = await repeat({ repeat: { data, template: (item) => ({ html: `<p>
 - The npm tarball carries the SDK and the platform worker manifest. The
   download selects and caches only the worker for the current machine.
 
-Tests: `bun test product/yampdf/bindings/ts/test` (real PDFs, common fixtures, zero orphan engines).
+## Project and distribution
+
+[YamPdf project](https://github.com/CartagoGit/yampdf#readme) · [SDK distribution and compatibility](https://cartagogit.github.io/yampdf/downloads/ts/) · [npm](https://www.npmjs.com/package/yampdf)

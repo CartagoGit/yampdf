@@ -1,14 +1,28 @@
 {
 	"name": "yampdf",
-	"version": "0.16.2",
-	"description": "YamPdf TS/JS binding (pre-alpha, contract v0): functional PDF generation from HTML/CSS over the native worker binary. No downloads on import; verified browser provisioning on first HTML render on managed targets.",
+	"version": "0.17.0",
+	"description": "TypeScript and JavaScript SDK for HTML/CSS PDF generation, manipulation and inspection using the native YamPdf worker.",
+	"homepage": "https://cartagogit.github.io/yampdf/downloads/ts/",
+	"bugs": {
+		"url": "https://github.com/CartagoGit/yampdf/issues"
+	},
+	"keywords": [
+		"pdf",
+		"html-to-pdf",
+		"pdf-generation",
+		"pdf-merge",
+		"pdf-split",
+		"pdf-inspection",
+		"typescript",
+		"javascript"
+	],
 	"license": "BSD-3-Clause",
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/CartagoGit/yampdf.git",
 		"directory": "product/yampdf/bindings/ts"
 	},
-	"yampdfCore": ">=0.15.0 <0.16.0",
+	"yampdfCore": ">=0.16.0 <0.17.0",
 	"type": "module",
 	"main": "./dist/index.cjs",
 	"module": "./dist/index.js",

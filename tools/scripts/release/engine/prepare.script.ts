@@ -13,12 +13,13 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { loadRegistry, loadRegistryAt, ROOT } from './registry.helper.ts';
+import { loadRegistry, loadRegistryAt, projectRootComposerManifest, ROOT } from './registry.helper.ts';
 import { git, readFile, tagRevision } from './git.helper.ts';
 import { planRelease, loadPublishedState, resolveBaseline, loadReleasePolicy } from './planner.service.ts';
 import type { ComponentDef } from './registry.helper.ts';
 import { readCoreRequirement, satisfiesRange } from './compatibility.service.ts';
 import { applyBump, compareVersions, formatManifestVersion, formatPep440Version, formatVersion, parseVersion, tryParseVersion } from './version.helper.ts';
+import { readReleaseSectionBody, removeReleaseSection } from './changelog-section.service.ts';
 import { writeComponentChangelogs } from './changelog_files.service.ts';
 import { componentReleasePaths, insertProjectRelease, projectChangeNotes } from './project-changelog.service.ts';
 import { managedWorkerAdoptionFromWorkingTree, phpCoreAdoptionFromWorkingTree } from './php-worker-adoption.service.ts';
@@ -28,7 +29,13 @@ const dryRun = args.includes('--dry-run');
 const asJson = args.includes('--json');
 const prereleaseFlags = args.filter((arg) => arg === '--prerelease' || arg.startsWith('--prerelease='));
 const prereleaseValue = prereleaseFlags.length === 1 ? prereleaseFlags[0]!.slice('--prerelease='.length) : undefined;
-const unknownOptions = args.filter((arg) => arg.startsWith('--') && !['--dry-run', '--json'].includes(arg) && !prereleaseFlags.includes(arg));
+const supersedeFlags = args.filter((arg) => arg === '--supersede-untagged' || arg.startsWith('--supersede-untagged='));
+const supersede = supersedeFlags[0]?.slice('--supersede-untagged='.length);
+if (supersedeFlags.length > 1 || (supersedeFlags.length === 1 && (!supersede || !tryParseVersion(supersede)))) {
+	throw new Error('Use exactly one --supersede-untagged=VERSION');
+}
+const unknownOptions = args.filter((arg) => arg.startsWith('--') && !['--dry-run', '--json'].includes(arg)
+	&& !prereleaseFlags.includes(arg) && !supersedeFlags.includes(arg));
 if (unknownOptions.length > 0 || prereleaseFlags.length > 1 || (prereleaseFlags.length === 1 && prereleaseValue !== 'alpha' && prereleaseValue !== 'beta')) {
 	throw new Error('Use exactly one --prerelease=alpha or --prerelease=beta to prepare a candidate');
 }
@@ -134,16 +141,51 @@ function isPublishedPrereleaseRecovery(version: string): boolean {
 	return manifest !== null && JSON.parse(manifest).version === version;
 }
 
+const changelogPath = join(ROOT, 'CHANGELOG.md');
+const previousDraftVersions = Object.fromEntries(Object.entries(ledger.versions)
+	.filter(([id, version]) => ledger.lastRelease?.versions?.[id] !== version));
+
+function isSupersededUnpublishedDraft(version: string): boolean {
+	if (version !== projectManifest.version || compareVersions(version, currentVersion) <= 0
+		|| compareVersions(version, nextVersion) >= 0) return false;
+	if (ledger.lastRelease?.tag !== `v${currentVersion}`) return false;
+	const committedManifest = readFile(target, 'package.json', ROOT);
+	const committedNotes = readFile(target, 'CHANGELOG.md', ROOT);
+	if (!committedManifest || JSON.parse(committedManifest).version !== version || !committedNotes) return false;
+	const matchesDraft = (heading: string) => heading.startsWith(`## [${version}] - `);
+	const draft = readReleaseSectionBody(committedNotes, matchesDraft);
+	if (!draft?.startsWith('Lifecycle stage: ')
+		|| readReleaseSectionBody(readFileSync(changelogPath, 'utf8'), matchesDraft) !== draft) return false;
+
+	const tags = new Set([`v${version}`, `v${nextVersion}`]);
+	for (const [id, draftVersion] of Object.entries(previousDraftVersions)) {
+		const definition = registry.components[id];
+		if (!tryParseVersion(draftVersion) || draftVersion === ledger.published[id]) return false;
+		if (!definition?.tagPrefix) continue;
+		tags.add(`${definition.tagPrefix}${draftVersion}`);
+		if (definition.composerVersionAlias) tags.add(draftVersion);
+		if (definition.goModuleRepository) tags.add(`${definition.path}/v${draftVersion}`);
+	}
+	const refs = [...tags].map((tag) => `refs/tags/${tag}`);
+	return refs.every((ref) => !tagRevision(ref, ROOT))
+		&& git(['ls-remote', '--tags', 'origin', ...refs], ROOT).trim() === '';
+}
+
+if (supersede && !isSupersededUnpublishedDraft(supersede)) {
+	throw new Error(`Cannot supersede ${supersede}: expected the committed, untagged project draft before ${nextVersion}`);
+}
 if (projectManifest.version !== currentVersion && projectManifest.version !== nextVersion
-	&& !isPublishedPrereleaseRecovery(projectManifest.version)) {
+	&& !supersede && !isPublishedPrereleaseRecovery(projectManifest.version)) {
 	throw new Error(`package.json carries ${projectManifest.version}; expected ${currentVersion} or ${nextVersion}`);
 }
 const projectManifestAfter = projectManifestBefore.replace(/("version"\s*:\s*")[^"]+("\s*)/u, `$1${nextVersion}$2`);
 
 function prepareProject(): void {
 	if (!tagRevision(`v${nextVersion}`, ROOT)) {
-		const changelogPath = join(ROOT, 'CHANGELOG.md');
-		const changelog = readFileSync(changelogPath, 'utf8');
+		const existingChangelog = readFileSync(changelogPath, 'utf8');
+		const changelog = supersede
+			? removeReleaseSection(existingChangelog, (heading) => heading.startsWith(`## [${supersede}] - `))
+			: existingChangelog;
 		const historical = loadRegistryAt(plan.baseline)?.components ?? {};
 		const productionPaths = [
 			'tools/scripts/package', 'docker/toolbox',
@@ -156,7 +198,7 @@ function prepareProject(): void {
 		const updated = insertProjectRelease(changelog, nextVersion, new Date().toISOString().slice(0, 10), [
 			`Lifecycle stage: ${stage}.`, components.join('\n'), projectChangeNotes(plan.baseline, plan.target, scope, ROOT),
 		]);
-		if (updated !== changelog) writeFileSync(changelogPath, updated);
+		if (updated !== existingChangelog) writeFileSync(changelogPath, updated);
 	}
 	if (projectManifestAfter !== projectManifestBefore) writeFileSync(projectManifestPath, projectManifestAfter);
 }
@@ -170,21 +212,16 @@ const prepared = plan.components.filter((component) => component.publish).map((c
 		? adoptCore(def, component.component, versioned, component.adoptedCoreVersion) : versioned;
 	return { component, def, path, before, after };
 });
-const previousDraftVersions = Object.fromEntries(Object.entries(ledger.versions)
-	.filter(([id, version]) => ledger.lastRelease?.versions?.[id] !== version));
 const changes: Array<{ component: string; from: string; to: string; registry: string | null }> = [];
 for (const { component: c, def, path, before, after } of prepared) {
+	const rootComposerPath = join(ROOT, 'composer.json');
+	const rootComposer = def.composerVersionAlias && after !== null ? projectRootComposerManifest(after, def.path, c.nextVersion) : null;
 	if (before === after && ledger.versions[c.component] === c.nextVersion
-		&& (!def.composerVersionAlias || JSON.parse(readFileSync(join(ROOT, 'composer.json'), 'utf8')).version === c.nextVersion)) continue;
+		&& (rootComposer === null || readFileSync(rootComposerPath, 'utf8') === rootComposer)) continue;
 	changes.push({ component: c.component, from: c.currentVersion, to: c.nextVersion, registry: c.registry });
 	if (!dryRun) {
 		if (path && after !== null && before !== after) writeFileSync(path, after);
-		if (def.composerVersionAlias) {
-			const rootComposerPath = join(ROOT, 'composer.json');
-			const adapter = JSON.parse(readFileSync(rootComposerPath, 'utf8'));
-			adapter.version = c.nextVersion;
-			writeFileSync(rootComposerPath, `${JSON.stringify(adapter, null, '\t')}\n`);
-		}
+		if (rootComposer !== null) writeFileSync(rootComposerPath, rootComposer);
 		ledger.versions[c.component] = c.nextVersion;
 		// A Rust crate's lockfile pins the crate's OWN version: a manifest
 		// bump without regenerating it leaves `cargo check --locked`

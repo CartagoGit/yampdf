@@ -1,11 +1,40 @@
 # YamPdf core (Rust)
 
-ONE Rust implementation, compiled once per platform. The architecture from
-day one (ADR-004/005): this crate owns the neutral contract v0, the CDP
-render session over the pinned headless engine, PDF operations (lopdf),
-imposition, atomic save, real Sass styles and the framed worker transport.
-Every language binding is a thin adapter over the C ABI or the worker
-binary — there is no second implementation.
+Generate, merge and inspect PDFs directly in Rust.
+
+## Install
+
+```sh
+cargo add yampdf
+```
+
+## Use
+
+```rust
+use yampdf::save_service::{save, SaveOptions};
+
+fn main() -> Result<(), yampdf::YamPdfError> {
+    let pdf = yampdf::render_json(
+        r#"{"contractVersion":0,"operation":"render","html":"<h1>Invoice</h1>","size":"A5"}"#,
+        None,
+    )?;
+    save(&pdf, "invoice.pdf", &SaveOptions { overwrite: false })?;
+    Ok(())
+}
+```
+
+Run it with `cargo run`. The rendering engine follows the installed crate's verified browser policy. PDF-only operations do not start a browser.
+
+## Run the native CLI from source
+
+In this crate directory, use Cargo to run the worker's human-facing commands.
+
+```sh
+cargo run --locked --release --bin yampdf-worker -- --cli --help
+cargo run --locked --release --bin yampdf-worker -- --cli inspect --input invoice.pdf
+```
+
+The same command surface can render a neutral job and merge PDF files. The help output lists the supported options.
 
 ## Layout
 
@@ -48,14 +77,8 @@ internal domain folders.
 ## Build & verify
 
 ```bash
-cargo build --release                  # or: bun tools/scripts/rust/build.script.ts
-cargo test --release -- --test-threads=1   # real renders; engine provisioned
-bun tools/scripts/rust/fixtures.script.ts  # shared neutral fixtures, qpdf oracle
-bun tools/scripts/rust/parity.script.ts    # C ABI render + recorded baselines
-bun tools/scripts/rust/planner-parity.script.ts
-bun tools/scripts/rust/pdf-parity.script.ts
-bun tools/scripts/rust/engine-parity.script.ts
-bun tools/scripts/rust/worker-parity.script.ts  # all Tier-1 bindings
+cargo build --locked --release
+cargo test --locked --release -- --test-threads=1
 ```
 
 The independent judge is **qpdf** (toolbox image), never another yampdf
@@ -102,7 +125,7 @@ explicit certificate trust and the expected signer fingerprint.
 Run `yampdf-worker` and write a newline-terminated `mergeFiles` request on stdin.
 The worker reads ordered regular PDFs in the local filesystem, merges through the
 file-backed native path, and returns a framed JSON object with the published
-path. See the [neutral API contract](../../../docs/planning/03-api-contract.md#file-backed-pdf-merge)
+path. See the [neutral API contract](https://github.com/CartagoGit/yampdf/blob/main/docs/planning/03-api-contract.md#file-backed-pdf-merge)
 for the request fields, overwrite policy and resource limits.
 
 ### In-memory PDF merges
@@ -111,5 +134,9 @@ Call `merge_bytes` with ordered byte slices to produce one PDF without
 filesystem staging. The worker's binary `merge` form accepts ordered
 `inputsBase64` within the neutral schema limits. Opt into the inspection frame
 for final page geometry and into merge metrics for bounded work counters.
-See the [neutral API contract](../../../docs/planning/03-api-contract.md#in-memory-pdf-merge)
+See the [neutral API contract](https://github.com/CartagoGit/yampdf/blob/main/docs/planning/03-api-contract.md#in-memory-pdf-merge)
 for supported inputs and the graph accounting model.
+
+## Project and distribution
+
+[YamPdf project](https://github.com/CartagoGit/yampdf#readme) · [SDK distribution and compatibility](https://cartagogit.github.io/yampdf/downloads/core/) · [crates.io](https://crates.io/crates/yampdf)

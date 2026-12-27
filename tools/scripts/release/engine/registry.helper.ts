@@ -37,6 +37,8 @@ export interface ComponentDef {
 	publicApi: string[];
 	/** Additional repository files or directories read by the shipped production code. */
 	productionInputs?: string[];
+	/** README shipped in the public package. Contributes only to its artifact fingerprint. */
+	packageReadme?: string;
 	/** One path or a list, files or directories; may lie outside `path`. */
 	contract?: string | string[];
 	validations: string[];
@@ -58,6 +60,27 @@ export function parseReleaseTag(tag: string): { prefix: string; version: string 
 	const prefix = match?.[1];
 	const version = match?.[2];
 	return prefix && version && tryParseVersion(version) ? { prefix, version } : null;
+}
+
+/** Project the canonical PHP package into the monorepo's Composer install root. */
+export function projectRootComposerManifest(raw: string, componentPath: string, version: string): string {
+	const manifest = JSON.parse(raw) as Record<string, unknown>;
+	if (manifest.name !== 'yampdf/yampdf' || manifest.version !== version || !tryParseVersion(version)) {
+		throw new Error('PHP package manifest and release version must agree exactly');
+	}
+	const autoload = manifest.autoload as { 'psr-4'?: Record<string, string>; files?: string[] } | undefined;
+	if (!autoload || !autoload['psr-4'] || !Array.isArray(autoload.files)
+		|| Object.keys(autoload).some(key => key !== 'psr-4' && key !== 'files') || manifest['autoload-dev'] !== undefined) {
+		throw new Error('Unsupported PHP package autoload layout for root Composer projection');
+	}
+	const rootPath = (path: string) => {
+		if (typeof path !== 'string' || path.startsWith('/') || path.includes('\\') || path.includes(':')
+			|| path.split('/').includes('..')) throw new Error('Composer autoload paths must be relative to the PHP package');
+		return `${componentPath}/${path}`;
+	};
+	return `${JSON.stringify({ ...manifest, version,
+		autoload: { 'psr-4': Object.fromEntries(Object.entries(autoload['psr-4']).map(([namespace, path]) => [namespace, rootPath(path)])), files: autoload.files.map(rootPath) },
+	}, null, '\t')}\n`;
 }
 
 /** Verify the root adapter and derive its ordinary Composer version tag. */
@@ -148,6 +171,7 @@ export function legacyComponentLayout(component: ComponentDef): ComponentDef {
 		manifest: component.manifest === null ? null : canonicalRepositoryPath(component.manifest),
 		publicApi: component.publicApi.map(canonicalRepositoryPath),
 		productionInputs: component.productionInputs?.map(canonicalRepositoryPath),
+		packageReadme: component.packageReadme && canonicalRepositoryPath(component.packageReadme),
 		contract: typeof component.contract === 'string'
 			? canonicalRepositoryPath(component.contract)
 			: component.contract?.map(canonicalRepositoryPath),
@@ -188,6 +212,10 @@ function parseRegistry(raw: string): Registry {
 			typeof path !== 'string' || path !== path.trim() || path.includes(':') || path.includes('\\')
 			|| path.includes('\0') || path.split('/').some((part) => !part || part === '.' || part === '..')))) {
 			throw new Error(`component ${id}: productionInputs must contain repository-relative files or directories`);
+		}
+		if (c.packageReadme !== undefined && (!c.publishable || typeof c.packageReadme !== 'string'
+			|| !c.packageReadme.startsWith(`${c.path}/`) || !/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*\/README\.md$/u.test(c.packageReadme))) {
+			throw new Error(`component ${id}: packageReadme must be a shipped README.md below the publishable component path`);
 		}
 		for (const dep of c.dependsOn) {
 			if (!parsed.components[dep]) throw new Error(`component ${id}: unknown dependency ${dep}`);

@@ -124,7 +124,10 @@ test('bundled MCP exposes local archive paths only while their SDK files are pre
 			writeFileSync(join(folder, 'SHA256SUMS'), sums.join('\n') + '\n');
 		};
 		writeChecksums();
-		const readGuides = async (check: (id: keyof typeof paths, guide: CompiledLanguageCapability) => void) => {
+		const readGuides = async (
+			bundled: readonly (keyof typeof paths)[],
+			check: (id: keyof typeof paths, guide: CompiledLanguageCapability) => void,
+		) => {
 			const client = new Client({ name: 'YamPdf bundled setup test', version: '1.0.0' });
 			const transport = new StdioClientTransport({ command: process.execPath, args: [join(mcp, 'server.mjs')], env: { ...ENV, YAMPDF_WORKER: join(folder, 'yampdf-worker') } });
 			try {
@@ -132,21 +135,25 @@ test('bundled MCP exposes local archive paths only while their SDK files are pre
 				const catalog = JSON.parse(resourceText(await client.readResource({ uri: 'yampdf://capabilities' }))) as CompiledCapabilityCatalog;
 				for (const id of SDK_EXAMPLE_ONLY_LANGUAGES) {
 					const guide = JSON.parse(resourceText(await client.readResource({ uri: `yampdf://sdk/${id}` })));
-					expect(guide.setup).toEqual(catalog.languages.find((language) => language.id === id)?.setup);
+					const capability = catalog.languages.find((language) => language.id === id);
+					expect(guide.setup).toEqual(capability?.setup);
 					expect(guide.example.setup).toEqual(guide.setup);
-					expectInstallation(guide.installation, distributions[guide.bindingId]);
+					expect(guide.installation).toEqual(capability?.installation);
+					expectInstallation(guide.installation, bundled.includes(id)
+						? { kind: 'local', version: null }
+						: distributions[guide.bindingId]);
 					check(id, guide);
 				}
 			} finally {
 				await client.close();
 			}
 		};
-		await readGuides((id, guide) => {
+		await readGuides(['go', 'dotnet', 'java'], (id, guide) => {
 			expect(guide.setup).toContain('Set YAMPDF_WORKER to yampdf-worker from this archive.');
 			expect(guide.setup.join(' ')).toContain(id === 'go' ? 'bindings/go' : paths[id]);
 			if (guide.id === 'java') expect(guide.setup.join(' ')).toContain(jackson);
 		});
-		const checkMissingJavaArchive = async () => readGuides((id, guide) => {
+		const checkMissingJavaArchive = async () => readGuides(['go', 'dotnet'], (id, guide) => {
 			if (id === 'java') {
 				expect(guide.setup).toContain('Set YAMPDF_WORKER to the compatible worker executable.');
 				expect(guide.setup.join(' ')).not.toContain('archive');

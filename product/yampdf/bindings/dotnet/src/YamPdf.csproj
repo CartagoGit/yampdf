@@ -5,10 +5,13 @@
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <PackageId>YamPdf</PackageId>
-    <Description>.NET client for the YamPdf native PDF worker</Description>
+    <Description>.NET SDK for HTML/CSS PDF generation, PDF merging and inspection using the native YamPdf worker.</Description>
+    <PackageProjectUrl>https://cartagogit.github.io/yampdf/downloads/dotnet/</PackageProjectUrl>
+    <PackageTags>pdf;html-to-pdf;dotnet;csharp;pdf-merge;pdf-inspection</PackageTags>
     <PackageLicenseExpression>BSD-3-Clause</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <RepositoryUrl>https://github.com/CartagoGit/yampdf</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
     <Version Condition="'$(YamPdfReleaseVersion)' != ''">$(YamPdfReleaseVersion)</Version>
     <IsPackable Condition="'$(YamPdfReleaseVersion)' == ''">false</IsPackable>
   </PropertyGroup>

@@ -1,5 +1,26 @@
 # YamPdf PHP SDK
 
+Generate, merge and inspect PDFs in PHP with the YamPdf native worker.
+
+## Install
+
+```sh
+composer require yampdf/yampdf
+```
+
+Save this as `report.php` in your Composer project and run `php report.php`.
+
+```php
+<?php
+
+require __DIR__ . '/vendor/autoload.php';
+
+$pdf = YamPdf\render(['html' => '<h1>Invoice</h1>', 'size' => 'A5']);
+YamPdf\save($pdf, 'invoice.pdf');
+```
+
+## Use
+
 The PHP adapter uses the native YamPdf worker. Including it does not start
 any processes or download a rendering engine.
 
@@ -49,3 +70,7 @@ To inspect catalog metadata, page labels, bookmarks, form names and attachment
 names, pass the named argument `includeCatalog: true` to `YamPdf\inspect()`.
 If the selected worker predates the catalog feature, YamPdf returns
 `UNSUPPORTED_CAPABILITY`. Ordinary inspection remains available with that worker.
+
+## Project and distribution
+
+[YamPdf project](https://github.com/CartagoGit/yampdf#readme) · [SDK distribution and compatibility](https://cartagogit.github.io/yampdf/downloads/php/) · [Packagist](https://packagist.org/packages/yampdf/yampdf)

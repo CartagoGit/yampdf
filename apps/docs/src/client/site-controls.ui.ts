@@ -8,6 +8,14 @@ const themeSelect = document.querySelector<HTMLSelectElement>("#theme");
 const localeSelect = document.querySelector<HTMLSelectElement>("#lang");
 const theme = readAppTheme();
 applyAppTheme(root, theme);
+const localPreview = document.querySelector<HTMLAnchorElement>("[data-local-preview]");
+const refreshLocalPreviewLink = () => {
+  if (!localPreview) return;
+  const locale = root.lang === "es" ? "es" : "en";
+  const appliedTheme = root.dataset.theme;
+  localPreview.href = localPreviewHref(new URLSearchParams({ locale, theme: isAppTheme(appliedTheme) ? appliedTheme : "brand" }));
+};
+refreshLocalPreviewLink();
 let refreshPlaygroundLink = (): void => {};
 if (themeSelect) {
   themeSelect.value = theme;
@@ -17,6 +25,7 @@ if (themeSelect) {
     if (!isAppTheme(chosenTheme)) return;
     applyAppTheme(root, chosenTheme, true);
     saveAppTheme(chosenTheme);
+    refreshLocalPreviewLink();
     refreshPlaygroundLink();
   });
 }
