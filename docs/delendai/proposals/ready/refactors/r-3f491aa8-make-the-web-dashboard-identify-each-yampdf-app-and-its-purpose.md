@@ -30,7 +30,7 @@ The hosted playground is a static SDK example gallery, while the actual PDF stud
 
 ### S1 — Give SDK guides, local Preview, benchmarks and downloads distinct accessible destinations
 - **Status**: pending
-- **Files**: `apps/docs/src/components/home-page.component.tsx`, `apps/docs/src/components/site-layout.component.tsx`, `apps/docs/src/i18n/site.constant.ts`, `libs/app-shell/navigation.service.ts`, `apps/docs/tests/playground.spec.ts`
+- **Files**: `apps/docs/src/components/home-page.component.tsx`, `apps/docs/src/i18n/site.constant.ts`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/src/styles/base.scss`, `apps/docs/tests/playground.spec.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
