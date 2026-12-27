@@ -54,7 +54,7 @@ The exact 0.45.0 candidate emitted selectable text and semantic tags for single 
 - **DependsOn**: [S1]
 - **Files**: `new:docs/delendai/evidence/tagged-pdf-multipage.md`, `new:tools/scripts/benchmark/tagged-pdf-probe.script.ts`
 - **Gate**: none
-- **Decisions**: Measure logical structure preservation separately from searchable text for repeat, file merge and split. Evaluate the shared PDF object graph importer and spec-compliant structure remapping on bounded inputs, including per-page parent-tree keys and links. Keep existing large-output performance and fail honestly for unsupported structure.
+- **Decisions**: Best starting point is an opt-in capped projector over already parsed lopdf objects and the existing per-copy visual object mapping. Rebuild ordered K and parent relationships, page MCIDs and fresh StructParents keys, tagged annotation OBJR and StructParent mappings, ParentTree and ParentTreeNextKey. For supported tables namespace per-copy IDs and Headers and rebuild IDTree. Preserve original marked-content stream bytes and explicit document language and role semantics. Refuse unsupported graphs, stale annotation targets and unknown references before publishing output. Keep the existing 150k streaming route unchanged and measure the bounded work and output size separately.
 - acceptance:
   - "Run `bun tools/scripts/benchmark/tagged-pdf-probe.script.ts` to compare current text, structure, pages, links and resource use with an independently checked candidate or record an explicit unsupported outcome."
 
