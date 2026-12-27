@@ -1,5 +1,5 @@
 import { openRepositoryFixture } from '../../../libs/repository-cache/repository-cache.service.ts';
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { mkdirSync, renameSync, watch, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ClientReloadActivity } from '../src/server/client-reload.service.ts';
@@ -30,7 +30,8 @@ function idleSample(subscribed: boolean, start: number, elapsedMs: number, sourc
 	};
 }
 
-beforeAll(async () => {
+beforeEach(async () => {
+	activity.length = 0;
 	workspace = openRepositoryFixture(join(import.meta.dir, '../../..'));
 	fixture = workspace.path;
 	try {
@@ -63,7 +64,7 @@ beforeAll(async () => {
 		throw error;
 	}
 }, 120_000);
-afterAll(async () => {
+afterEach(async () => {
 	await server?.stopAndWaitForClientBuild();
 	workspace?.dispose();
 });

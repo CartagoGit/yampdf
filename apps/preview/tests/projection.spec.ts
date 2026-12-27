@@ -104,7 +104,7 @@ let projectionServer: PreviewServer;
 beforeAll(async () => {
 	projectionServer = await createPreviewServer({ port: 0, projectionTimeoutMs: POSITIVE_PROJECTION_BUDGET_MS });
 }, 120_000);
-afterAll(() => projectionServer?.stop());
+afterAll(() => projectionServer?.stopAndWaitForClientBuild());
 
 describe('projection adapter', () => {
 

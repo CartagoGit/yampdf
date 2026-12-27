@@ -1,4 +1,4 @@
-import { describe, expect, test, beforeAll, afterAll } from 'bun:test';
+import { describe, expect, test, beforeAll, afterAll, afterEach } from 'bun:test';
 import { cpSync, existsSync, readFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -67,7 +67,6 @@ const PREVIEW_SEMANTIC_PUBLICATION_HELPERS = `
 	};
 `;
 let server: PreviewServer;
-let dir: string;
 let workspace: ReturnType<typeof openRepositoryFixture> | undefined;
 
 interface AssetResponse {
@@ -99,7 +98,7 @@ async function evaluatePreviewInBrowser(expression: string, route = '/'): Promis
 		root, enginePath: ENGINE, url: new URL(route, server.url).href, profilePrefix: 'preview-export-browser',
 		width: 1280, height: 900, defaultEvaluateTimeoutMs: 60_000, startupStderr: 'capture',
 		evaluateTimeoutMessage: () => 'Preview browser evaluation timed out',
-		startupError: (error) => `Preview browser did not expose a CDP page: ${error}`,
+		startupError: (error, _width, _height, diagnostic) => `Preview browser startup failed: ${error}\n${diagnostic}`,
 	});
 	try {
 		return await browser.client.evaluateAtCurrentReadyDocument(expression);
@@ -116,19 +115,25 @@ beforeAll(async () => {
 		if (r.status !== 0) throw new Error('engine fetch failed');
 	}
 	server = await createPreviewServer({ port: 0 });
-	workspace = openRepositoryFixture(root);
-	dir = workspace.path;
 }, 200000);
 
 afterAll(async () => {
 	try {
 		await server?.stopAndWaitForClientBuild();
 		await observeScopedEngineExit(ENGINE_SCOPE);
-		workspace?.dispose();
 	} finally {
 		if (previousEngineScope === undefined) delete process.env.YAMPDF_TEST_ENGINE_SCOPE;
 		else process.env.YAMPDF_TEST_ENGINE_SCOPE = previousEngineScope;
 	}
+});
+
+function openPreviewTestWorkspace(): string {
+	return (workspace ??= openRepositoryFixture(root)).path;
+}
+
+afterEach(() => {
+	workspace?.dispose();
+	workspace = undefined;
 });
 
 describe('preview server (localhost only, real core)', () => {
@@ -163,7 +168,7 @@ describe('preview server (localhost only, real core)', () => {
 			engine: { version: string; sha256: string };
 			observedRuntimes: Record<string, { runtimeVersion: string; architecture: string; system: string }>;
 		};
-		const testConfig = mkdtempSync(join(dir, 'selected-sdk-'));
+		const testConfig = openPreviewTestWorkspace();
 		const php = join(testConfig, 'php');
 		cpSync(sdkArtifacts.installations.php!.directory, php, { recursive: true });
 		sdkArtifacts.installations.php!.directory = php;
@@ -301,7 +306,7 @@ describe('preview server (localhost only, real core)', () => {
 			expect(health).toMatchObject({ host: { system: process.platform, architecture: process.arch }, sdkExecution: { final: generation.execution } });
 			expect(JSON.stringify(health)).not.toContain(testConfig);
 		} finally {
-			configured.stop();
+			await configured.stopAndWaitForClientBuild();
 		}
 	}, 120_000);
 
@@ -378,15 +383,16 @@ describe('preview server (localhost only, real core)', () => {
 		} finally {
 			request.abort();
 			await first;
-			await configured.stop();
+			await configured.stopAndWaitForClientBuild();
 		}
 	}, 45_000);
 
 	test('file-backed repeat cannot write through raw Preview HTTP', async () => {
-		const destination = join(dir, 'retained-repeat.pdf');
+		const directory = openPreviewTestWorkspace();
+		const destination = join(directory, 'retained-repeat.pdf');
 		const previous = Buffer.from('retained destination');
 		writeFileSync(destination, previous);
-		const missing = join(dir, 'forbidden-new-repeat.pdf');
+		const missing = join(directory, 'forbidden-new-repeat.pdf');
 		const job = {
 			operation: 'repeat',
 			html: '<main>A local file must never be published through Preview</main>',
@@ -887,7 +893,7 @@ describe('preview server (localhost only, real core)', () => {
 		expect(j.boxesMm[0]!.w).toBeCloseTo(100, 0);
 	}, 30000);
 	test('POST /api/save writes explicitly; refuses overwrite by default', async () => {
-		const p = join(dir, 'out.pdf');
+		const p = join(openPreviewTestWorkspace(), 'out.pdf');
 		const r1 = await fetch(`${server.url}/api/save`, { method: 'POST', headers: { 'content-type': 'application/json', origin: server.url }, body: JSON.stringify({ path: p }) });
 		const j1 = await r1.json() as { ok: boolean; path: string };
 		expect(j1.ok).toBe(true);
