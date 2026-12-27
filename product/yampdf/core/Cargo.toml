@@ -53,6 +53,10 @@ windows-sys = { version = "0.101.0", features = [
 ] }
 
 [[bin]]
+name = "yampdf"
+path = "src/bin/yampdf/main.rs"
+
+[[bin]]
 name = "yampdf-worker"
 path = "src/bin/yampdf_worker/main.rs"
 
