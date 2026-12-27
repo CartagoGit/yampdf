@@ -52,7 +52,9 @@ export async function publishExistingTags(args: readonly string[], root = ROOT, 
 		if (runner('git', ['merge-base', '--is-ancestor', target, mainRevision], root).status !== 0) {
 			throw new Error(`Release ${projectTag} at ${target} is not verifiably in origin/main`);
 		}
-		const { project, components, moduleTags } = buildReleaseNotes({ root, revision: target, repositoryUrl, projectTag });
+		const { project, components, moduleTags } = buildReleaseNotes({
+			root, revision: target, repositoryUrl, projectTag, publishedRegistryAlias: (tag) => remoteTags.has(tag),
+		});
 		if (project.tag !== projectTag) throw new Error(`Changelog generator returned ${project.tag} for ${projectTag}`);
 		const prerelease = isPrerelease(project.version);
 		// Components on earlier commits are linked in the project notes but

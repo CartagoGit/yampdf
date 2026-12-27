@@ -11,6 +11,7 @@ import { qualifiedComposerTagAt } from './composer-alias-qualification.service.t
 import { goModuleTagAt, loadTargetRegistry, ROOT, topoOrder } from './registry.helper.ts';
 import { githubRepository, readRemoteMainRevision } from './release-publication.service.ts';
 import { componentVersionAt } from './planner.service.ts';
+import { assertNpmOnlyProjectTag, NPM_ONLY_TAG_MARKER, projectTagDefersRegistryAliases } from './release-registry-scope.service.ts';
 import { buildReleaseNotes } from './release-notes.service.ts';
 import { publishExistingTags } from './publish.script.ts';
 import { tryParseVersion } from './version.helper.ts';
@@ -18,7 +19,7 @@ import { assertMergedPromotion, assertSameTree, verifyHostedCertification, verif
 import type { CommandResult, CommandRunner, Promotion } from '../release.script.ts';
 
 const SHA = /^[a-f0-9]{40}$/u;
-const TAG_ARGUMENT = /^--(?:(revision|candidate|pr|version)=(.+)|(dry-run))$/u;
+const TAG_ARGUMENT = /^--(?:(revision|candidate|pr|version)=(.+)|(dry-run|npm-only))$/u;
 
 const runner: CommandRunner = (command, argv, cwd = ROOT): CommandResult => {
 	const result = spawnSync(command, [...argv], { cwd, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
@@ -88,7 +89,7 @@ export function planTags(
 	componentVersions: Readonly<Record<string, string>>,
 	previousVersions: Readonly<Record<string, string>>,
 	registry: ReturnType<typeof loadTargetRegistry>,
-	target?: { revision: string; root: string },
+	target?: { revision: string; root: string; deferRegistryAliases?: boolean },
 ): PlannedTag[] {
 	if (!tryParseVersion(projectVersion)) throw new Error(`Invalid project version ${projectVersion}`);
 	const components = topoOrder(registry).flatMap((id) => {
@@ -97,6 +98,7 @@ export function planTags(
 		if (!definition.tagPrefix || !version || version === previousVersions[id]) return [];
 		if (!tryParseVersion(version)) throw new Error(`Invalid ${id} version ${version}`);
 		const primary = { tag: `${definition.tagPrefix}${version}`, message: `YamPdf ${id} ${version} (BSD-3-Clause)` };
+		if (target?.deferRegistryAliases) return [primary];
 		if (definition.composerVersionAlias) {
 			if (!target) throw new Error('Composer alias tags require the certified release revision');
 			const alias = qualifiedComposerTagAt(definition, version, target.revision, target.root);
@@ -137,9 +139,9 @@ export function parseTagArguments(args: readonly string[]) {
 	const expectedVersion = values.get('version');
 	if (!revision || !SHA.test(revision) || !candidate || !SHA.test(candidate) || !pr || !/^\d+$/u.test(pr)
 		|| !Number.isSafeInteger(prNumber) || prNumber < 1 || !expectedVersion || !tryParseVersion(expectedVersion)) {
-		throw new Error('usage: tag.script.ts --revision=<main-merge-sha> --candidate=<certified-develop-sha> --pr=<merged-pr-number> --version=<engine-version> [--dry-run]');
+		throw new Error('usage: tag.script.ts --revision=<main-merge-sha> --candidate=<certified-develop-sha> --pr=<merged-pr-number> --version=<engine-version> [--dry-run] [--npm-only]');
 	}
-	return { revision, candidate, prNumber, expectedVersion, dryRun: values.has('dry-run') };
+	return { revision, candidate, prNumber, expectedVersion, dryRun: values.has('dry-run'), npmOnly: values.has('npm-only') };
 }
 
 export function writeVerifiedTags(actions: readonly TagAction[], revision: string, runCommand: CommandRunner): void {
@@ -172,7 +174,7 @@ export function writeVerifiedTags(actions: readonly TagAction[], revision: strin
 }
 
 export async function runTag(args: readonly string[], runCommand = runner): Promise<void> {
-	const { revision, candidate, prNumber, expectedVersion, dryRun } = parseTagArguments(args);
+	const { revision, candidate, prNumber, expectedVersion, dryRun, npmOnly } = parseTagArguments(args);
 	execute('git', ['fetch', 'origin', '--tags'], runCommand);
 	const stage = lifecycleStageFromPolicy(execute('git', ['show', `${revision}:releases/policy.json`], runCommand));
 	assertLiveReleaseStage(expectedVersion, stage);
@@ -194,17 +196,23 @@ export async function runTag(args: readonly string[], runCommand = runner): Prom
 	}
 	if (!projectManifest.version) throw new Error('Project manifest at main merge has no version');
 	if (projectManifest.version !== expectedVersion) throw new Error(`Main merge carries v${projectManifest.version}, expected validated v${expectedVersion}`);
+	const projectTag = `v${expectedVersion}`;
+	if (npmOnly && localTag(projectTag, runCommand) === revision && !projectTagDefersRegistryAliases(projectTag, revision, ROOT)) {
+		throw new Error('The existing project tag has a different registry publication scope');
+	}
+	if (npmOnly) assertNpmOnlyProjectTag(expectedVersion, revision, ROOT);
 	const notes = buildReleaseNotes({
 		root: ROOT,
 		revision,
 		repositoryUrl: `https://github.com/${githubRepository(execute('git', ['remote', 'get-url', 'origin'], runCommand))}`,
-		projectTag: `v${projectManifest.version}`,
+		projectTag, deferRegistryAliases: npmOnly,
 	});
-	const tags = planTags(projectManifest.version, componentVersions, ledger.lastRelease?.versions ?? {}, registry, { revision, root: ROOT })
+	const tags = planTags(projectManifest.version, componentVersions, ledger.lastRelease?.versions ?? {}, registry, { revision, root: ROOT, deferRegistryAliases: npmOnly })
 		.map(({ tag, message }) => {
 			const body = notes.byTag[tag];
 			if (body === undefined) throw new Error(`No deterministic release notes were generated for ${tag}`);
-			return { tag, message: `${message}\n\n${body}` };
+			const scope = npmOnly && tag === projectTag ? `${NPM_ONLY_TAG_MARKER}\n\n` : '';
+			return { tag, message: `${message}\n\n${scope}${body}` };
 		});
 	const actions = verifyPlannedTags(tags, revision, runCommand);
 

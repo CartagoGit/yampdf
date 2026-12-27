@@ -18,6 +18,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { composerAliasQualificationAt, qualifiedComposerTagAt } from './composer-alias-qualification.service.ts';
 import { goModuleTagAt, loadRegistry, loadRegistryAt, parseReleaseTag, ROOT } from './registry.helper.ts';
+import { projectTagDefersRegistryAliases } from './release-registry-scope.service.ts';
 import { componentVersionAt, readManifestVersion } from './planner.service.ts';
 import { git, readFile as readRevisionFile } from './git.helper.ts';
 import { canonicalManifestVersion } from './version.helper.ts';
@@ -43,6 +44,7 @@ if (releaseRevision !== requestedRevision) {
 	process.exit(1);
 }
 git(['merge-base', '--is-ancestor', releaseRevision, 'origin/main']);
+const deferRegistryAliases = projectTagDefersRegistryAliases(tag, releaseRevision, ROOT);
 
 const registry = loadRegistryAt(releaseRevision, ROOT);
 if (!registry) throw new Error(`No component registry at ${releaseRevision}`);
@@ -55,7 +57,7 @@ const ledger = JSON.parse(readFileSync(ledgerPath, 'utf8')) as {
 	versions: Record<string, string>;
 	published: Record<string, string>;
 	components?: Record<string, unknown>;
-	lastRelease?: { tag: string; revision: string; versions: Record<string, string> };
+	lastRelease?: { tag: string; revision: string; versions: Record<string, string>; registryAliasesDeferred?: true };
 	publishedAt?: string;
 	publishedBy?: string;
 };
@@ -98,7 +100,7 @@ for (const [id, def] of Object.entries(registry.components)) {
 			throw new Error(`${componentTag} must point at ${releaseRevision}`);
 		}
 		const moduleTag = goModuleTagAt(def, version, releaseRevision) ?? qualifiedComposerTagAt(def, version, releaseRevision);
-		if (moduleTag) {
+		if (moduleTag && (!deferRegistryAliases || git(['tag', '--list', moduleTag]).trim())) {
 			const moduleCommit = git(['rev-parse', '--verify', `refs/tags/${moduleTag}^{commit}`]).trim();
 			if (moduleCommit !== releaseRevision || releasedCommit !== releaseRevision) {
 				throw new Error(`${moduleTag} and ${componentTag} must both point at ${releaseRevision}`);
@@ -128,7 +130,7 @@ for (const [id, def] of Object.entries(registry.components)) {
 ledger.versions = { ...ledger.versions, ...carriedVersions };
 ledger.published = ledger.published ?? {};
 ledger.components = components;
-ledger.lastRelease = { tag, revision: releaseRevision, versions };
+ledger.lastRelease = { tag, revision: releaseRevision, versions, ...(deferRegistryAliases ? { registryAliasesDeferred: true } : {}) };
 ledger.publishedAt = ledger.publishedAt ?? '';
 ledger.publishedBy = ledger.publishedBy ?? '';
 

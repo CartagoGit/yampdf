@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { dirname, posix } from 'node:path';
 import { composerAliasQualificationAt, qualifiedComposerTagAt } from './composer-alias-qualification.service.ts';
 import { canonicalRepositoryPath, goModuleTagAt, loadRegistryAt, loadTargetRegistry, parseReleaseTag } from './registry.helper.ts';
+import { projectTagDefersRegistryAliases } from './release-registry-scope.service.ts';
 import { componentVersionAt } from './planner.service.ts';
 import { readReleaseSectionBody } from './changelog-section.service.ts';
 import { componentReleasePaths, releaseHistoryPaths, scopedReleaseCommits, scopedReleaseDiffPaths, type ReleaseHistoryScope } from './project-changelog.service.ts';
@@ -19,6 +20,8 @@ export interface BuildReleaseNotesOptions {
 	readonly repositoryUrl: string;
 	/** Explicit for historical project tags whose manifest is unavailable. */
 	readonly projectTag?: string;
+	readonly deferRegistryAliases?: boolean;
+	readonly publishedRegistryAlias?: (tag: string) => boolean;
 }
 
 export interface ReleaseNote {
@@ -194,6 +197,7 @@ export function buildReleaseNotes(options: BuildReleaseNotesOptions): BuiltRelea
 		throw new Error('Release notes require package.json or an explicit historical projectTag at the target revision');
 	}
 	const targetProjectTag = projectTag ?? `v${projectVersion}`;
+	const deferRegistryAliases = options.deferRegistryAliases ?? projectTagDefersRegistryAliases(targetProjectTag, revision, root);
 	if (ledgerText !== null) {
 		try { ledger = JSON.parse(ledgerText) as Ledger; }
 		catch { throw new Error('Release ledger at target revision is invalid JSON'); }
@@ -252,7 +256,9 @@ export function buildReleaseNotes(options: BuildReleaseNotesOptions): BuiltRelea
 			const sourceLink = componentSection !== null
 				? `Source changelog: [${markdownText(definition.title)} CHANGELOG.md](${repositoryUrl}/blob/${revision}/${changelogPath}).`
 				: projectSection !== null ? projectChangelog : null;
-			const moduleTag = version === ledger.lastRelease?.versions?.[id] ? null : (goModuleTagAt(definition, version, revision, root) ?? qualifiedComposerTagAt(definition, version, revision, root));
+			const resolverTag = version === ledger.lastRelease?.versions?.[id] ? null
+				: (goModuleTagAt(definition, version, revision, root) ?? qualifiedComposerTagAt(definition, version, revision, root));
+			const moduleTag = resolverTag && (!deferRegistryAliases || options.publishedRegistryAlias?.(resolverTag)) ? resolverTag : null;
 			const moduleLink = moduleTag ? `${definition.composerVersionAlias ? 'Composer PHP' : 'Go module'} release: [${moduleTag}](${tagUrl(repositoryUrl, moduleTag)}).` : null;
 			const qualification = definition.composerVersionAlias ? composerAliasQualificationAt(definition, version, revision, root) : null;
 			const deferral = qualification?.status === 'deferred' ? `Composer numeric alias deferred: ${qualification.reason}. Canonical PHP component release remains available from Git.` : null;
@@ -272,7 +278,8 @@ export function buildReleaseNotes(options: BuildReleaseNotesOptions): BuiltRelea
 		`| ${markdownCell(project.title)} | ${project.version} | [${project.tag}](${tagUrl(repositoryUrl, project.tag)}) |`,
 		...[...components, ...moduleTags].map((item) => `| ${markdownCell(item.title)} | ${item.version} | [${item.tag}](${tagUrl(repositoryUrl, item.tag)}) |`),
 	].join('\n');
-	const body = [projectBody, matrix, sourceCommit, projectSection !== null ? projectChangelog : null].filter(Boolean).join('\n\n');
+	const scope = deferRegistryAliases ? 'The initial npm-only release deferred registry resolver tags for Composer and Go.' : null;
+	const body = [projectBody, matrix, scope, sourceCommit, projectSection !== null ? projectChangelog : null].filter(Boolean).join('\n\n');
 	const projectNote: ReleaseNote = { ...project, body };
 	const byTag: Record<string, string> = { [projectNote.tag]: projectNote.body };
 	for (const component of [...components, ...moduleTags]) {
