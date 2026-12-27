@@ -29,6 +29,8 @@ module YamPdf
     end
 
     def render_batch(documents)
+      raise Error.new('INVALID_INPUT', 'renderBatch', 'Expected a document array') unless documents.is_a?(Array)
+
       pdf(neutral('renderBatch', documents: documents.map { |document| neutral('render', document) }))
     end
 
@@ -59,6 +61,9 @@ module YamPdf
     end
 
     def pdf(job)
+      if job.key?('outputPath')
+        raise Error.new('INVALID_INPUT', job['operation'], 'Use execute for file-backed results')
+      end
       require_relative 'worker_service'
       response = WorkerService.call(job, worker: @worker, engine: @engine, timeout: @timeout)
       if response.kind != 'pdf' || !response.value.start_with?('%PDF-')

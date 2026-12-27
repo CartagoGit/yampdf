@@ -55,6 +55,9 @@ end
 expect_error('IO_ERROR') { YamPdf::WorkerService.parse_frame("\x00\x00\xff\xff".b) }
 expect_error('IO_ERROR') { YamPdf::WorkerService.parse_frame([2].pack('N') + '{}') }
 expect_error('INVALID_INPUT') { YamPdf::Client.new(timeout: 0).render(document) }
+expect_error('INVALID_INPUT') { client.render_batch('not a list') }
+expect_error('INVALID_INPUT') { client.render(document.merge('outputPath' => 'unexpected.pdf')) }
+assert(!File.exist?('unexpected.pdf'), 'PDF byte API unexpectedly wrote an output file')
 expect_error('ENGINE_UNAVAILABLE') { YamPdf::Client.new(worker: './missing-worker').render(document) }
 
 if RUBY_PLATFORM.include?('linux')
@@ -73,9 +76,17 @@ if RUBY_PLATFORM.include?('linux')
     assert(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started < 3, 'Worker timeout did not remain bounded')
     descendant = Integer(File.read(marker), 10)
     path = "/proc/#{descendant}/stat"
-    if File.exist?(path)
-      status = File.read(path).split(') ', 2).last[0]
-      assert(status == 'Z', 'Timed-out worker left a live process')
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 2
+    loop do
+      begin
+        status = File.read(path).split(') ', 2).last[0]
+      rescue Errno::ENOENT
+        break
+      end
+      break if %w[Z X].include?(status)
+
+      assert(Process.clock_gettime(Process::CLOCK_MONOTONIC) < deadline, 'Timed-out worker left a live process')
+      sleep 0.02
     end
   end
 end

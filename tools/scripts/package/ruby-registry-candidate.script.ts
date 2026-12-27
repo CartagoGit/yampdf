@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, existsSync } from 'node:fs';
-import { chmod, copyFile, mkdir, readFile, realpath, rename, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, lstat, mkdir, readFile, realpath, rename, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { openRepositoryFixture } from '../cache/repository-cache.service.ts';
@@ -147,7 +147,11 @@ async function prepare(options: Extract<ReturnType<typeof parseRubyCandidateArgu
 	if (!gitRevisionPattern.test(commit)) throw new Error('Could not establish the gem source revision');
 	const version = rubyVersionFromLedger(npmReleaseVersionsAt(commit, ROOT).ruby);
 	const workerManifestPath = join(options.workers, 'worker-assets.json');
-	const workerManifest = parseWorkerAssetManifest(await Bun.file(workerManifestPath).json());
+	const manifestInfo = await lstat(workerManifestPath);
+	if (!manifestInfo.isFile() || manifestInfo.size > 64 * 1024) throw new Error('Invalid worker manifest file');
+	const manifestBytes = await readFile(workerManifestPath);
+	if (manifestBytes.byteLength > 64 * 1024) throw new Error('Invalid worker manifest size');
+	const workerManifest = parseWorkerAssetManifest(JSON.parse(manifestBytes.toString('utf8')));
 	const workerCore = npmReleaseVersionsAt(workerManifest.revision, ROOT).core;
 	if (!workerCore) throw new Error('The tagged project release has no core version in its release ledger');
 	verifyNpmWorkerManifestIdentity(workerManifest, workerManifest.revision, workerCore);
@@ -166,7 +170,8 @@ async function prepare(options: Extract<ReturnType<typeof parseRubyCandidateArgu
 	if (existsSync(evidence)) {
 		const receipt = await Bun.file(join(evidence, 'receipt.json')).json();
 		if (receipt.commit !== commit || receipt.version !== version || receipt.archive.sha256 !== sha256(await readFile(join(evidence, artifact)))
-			|| receipt.worker.sha256 !== worker.sha256 || receipt.browser.binarySha256 !== browserDigest || receipt.toolbox !== toolbox) {
+			|| receipt.worker.sha256 !== worker.sha256 || receipt.worker.releaseTag !== workerManifest.releaseTag
+			|| receipt.worker.revision !== workerManifest.revision || receipt.browser.binarySha256 !== browserDigest || receipt.toolbox !== toolbox) {
 			throw new Error('Existing Ruby candidate evidence differs from the requested inputs');
 		}
 		return { ...receipt, directory: evidence };
@@ -182,7 +187,7 @@ async function prepare(options: Extract<ReturnType<typeof parseRubyCandidateArgu
 		run('tar', ['-xf', '-', '-C', source], archivedSource);
 		const binding = join(source, rubyPath);
 		await copyFile(join(source, 'LICENSE'), join(binding, 'LICENSE'));
-		await copyFile(workerManifestPath, join(binding, 'lib/yampdf/worker-assets.json'));
+		await writeFile(join(binding, 'lib/yampdf/worker-assets.json'), manifestBytes);
 		const versionFile = join(binding, 'lib/yampdf/version_constant.rb');
 		await writeFile(versionFile, projectRubyVersion(await readFile(versionFile, 'utf8'), version));
 		const manifestFile = join(binding, 'yampdf.gemspec');
