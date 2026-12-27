@@ -108,6 +108,16 @@
 		color: var(--muted);
 	}
 }
+
+@media (min-width: 1081px) and (max-width: 1320px) {
+	.viewer-open-local {
+		flex: 0 0 32px;
+		width: 32px;
+		min-width: 32px;
+		padding: 0;
+	}
+	.viewer-open-local__label { display: none; }
+}
 .measurement-rail-toggle[aria-expanded='true'] {
 	border-color: color-mix(in srgb, var(--accent) 68%, var(--line));
 	color: var(--accent);
