@@ -4,6 +4,11 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: packagist);
 nothing here is typed by hand.
 
+## 0.16.0 - 2026-12-27
+
+### Changed
+- the neutral contract / worker protocol changed
+
 ## 0.15.0 - 2026-12-27
 
 ### Changed
