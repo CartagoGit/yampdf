@@ -271,3 +271,8 @@ RUN python3 -m venv /opt/yampdf-publisher \
       --require-hashes -r /tmp/yampdf-publisher-requirements.txt \
     && /opt/yampdf-publisher/bin/python -m twine --version \
     && rm -f /tmp/yampdf-publisher-requirements.txt
+
+# Build independent C and C++ consumers of the installed native SDK.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      cmake=3.25.1-1 g++=4:12.2.0-3 \
+    && rm -rf /var/lib/apt/lists/*

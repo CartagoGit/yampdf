@@ -31,6 +31,9 @@ The one project toolbox is a build dependency.
   are projected from the Rust-owned `core/toolchain/dart-sass.json` and the
   complete manifest is included in the inventory. Only the Linux x64 glibc
   runtime is bundled in this slim archive today.
+- `native-core.cdx.json` — CycloneDX inventory of the C ABI library's locked
+  Cargo build graph. Its subject is the SHA-256 of `libyampdf.so`.
+  It covers Cargo normal and build dependencies for the binary's target.
 - `LICENSE` (BSD-3-Clause), `THIRD-PARTY.md`, `SHA256SUMS`, `README.md`.
   The archive also carries the JPEG encoder's MIT, Apache and IJG notices and
   the JPEG decoder's MIT and Apache notices. Their inventory uses locked
@@ -42,6 +45,71 @@ an explicitly approved engine. It also checks the built declarations and runs
 both Node 18 entrypoints against the extracted worker and Sass runtime, with
 an empty consumer `PATH`. Use the Node version from `.github/.node-version` or
 set `YAMPDF_NODE_RUNTIME` to its absolute executable path.
+
+## C and C++ installation
+
+Extract the Linux x64 glibc SDK, then point CMake at that directory with
+`cmake -S . -B build -DCMAKE_PREFIX_PATH=/path/to/extracted-sdk`.
+Both languages include `<yampdf.h>` and link to the same core:
+
+```cmake
+find_package(YamPdf CONFIG REQUIRED)
+target_link_libraries(my_target PRIVATE YamPdf::YamPdf)
+```
+
+For a numeric core version, pass that version and `EXACT` to `find_package`.
+Version constraints refer to the core component version in the archive's
+compatibility manifest. Select prerelease SDKs by their extracted directory.
+
+### Run the CMake example
+
+Put the extracted SDK in `sdk/` and copy
+[the example CMakeLists.txt](../product/yampdf/core/tests/fixtures/native-sdk/CMakeLists.txt)
+and [render.c](../product/yampdf/core/tests/fixtures/native-sdk/render.c) into
+`example/` alongside it. Use the core component version from
+`sdk/core/contract/compatibility.json` for `CORE_VERSION`.
+
+```bash
+./sdk/yampdf-engine ensure managed
+cmake -S example -B build-c -DCMAKE_PREFIX_PATH="$PWD/sdk" \
+  -DYAMPDF_CONSUMER_LANGUAGE=C -DYAMPDF_EXPECTED_CORE_VERSION="$CORE_VERSION"
+cmake --build build-c
+./build-c/render "$CORE_VERSION"
+```
+
+For C++11, use `build-cpp` and set `YAMPDF_CONSUMER_LANGUAGE=CXX`. Run each
+example from the directory where you want `render.pdf` and `repeat.pdf`.
+The engine manager prepares the pinned browser in the per-user cache. After
+that succeeds, add `YAMPDF_OFFLINE=1` when running the example to exercise the
+verified cache without network access.
+
+### Maintainer qualification
+
+`bun run smoke` tests the archived CMake SDK with the project toolbox and
+the verified pinned browser from the engine fetch script. The checker copies the installed
+CMake configuration, shared library and header into an independent temporary
+prefix. It rejects a mismatched version, then builds separate C99 and C++11
+consumers with networking disabled during configuration, compilation and
+execution. Each consumer first checks the empty-cache diagnostic, then runs
+from the same installation with an explicit browser and with automatic
+discovery of the verified read-only user cache. Each invocation uses a fresh
+container. Both renders verify the ABI version, error diagnostics, A5 render
+and repeat output using qpdf and Poppler. The receipt records the absence of
+scoped browser processes after container exit. The runtime proof uses Docker
+isolation and covers the project toolbox environment.
+
+```bash
+bun tools/scripts/package/native-sdk-consumer.script.ts \
+  --package=/path/to/extracted-sdk \
+  --engine=/path/to/verified/chrome-headless-shell \
+  --output=/path/to/native-sdk-proof.json
+```
+
+This private proof records the library, header and SBOM digests and verifies
+that the SBOM identifies the library that the consumers load. Public
+distribution also requires installation from the actual public channel and
+independent qualification on each advertised target. Developers using the
+archive link the C ABI with their own compiler.
 
 ## Slim vs full
 
@@ -127,6 +195,20 @@ archives, consumer checks, and publication steps. The [release ledger](../releas
 records verified registry publications. The public npm SDK uses the approved
 Trusted Publishing workflow. Each additional registry follows the authorization
 requirements in the [project policy](delendai/PROJECT-POLICY.md).
+
+### Record an ordinary npm consumer
+
+After the public consumer runner writes its successful npm receipt, bind that
+proof to the exact certified publication in the release ledger:
+
+```sh
+bun tools/scripts/release/engine/record-npm.script.ts PROJECT_TAG TS_TAG WORKFLOW_RUN WORKFLOW_ATTEMPT --consumer-proof=CHECKPOINT_JSON
+```
+
+The recorder checks the public tarball, its worker manifest, the tagged
+browser pin and the exact tagged proof producer. It verifies both the connected cold render and the disconnected
+warm render, then records the canonical JSON hash of the first accepted proof.
+Downloads uses that recorded evidence for the matching public version.
 
 ### Optional signing archive
 

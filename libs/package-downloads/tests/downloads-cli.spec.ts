@@ -51,7 +51,7 @@ test('verified PyPI and crates.io receipts expose only native ecosystem commands
 		schemaVersion: 1, kind: 'verified-pypi-publication', registry: 'pypi', package: 'yampdf',
 		version: '0.12.3-alpha.1', pep440Version: '0.12.3a1', commit: releaseCommit, componentTag: 'python/v0.12.3-alpha.1',
 		files: [{ sha256: packageDigest }, { sha256: packageDigest }],
-		publicConsumer: { protocol: 'python-public-installed-default-render-v1', version: '0.12.3-alpha.1', commit: releaseCommit },
+		publicConsumer: { protocol: 'python-public-installed-default-render-v1', version: '0.12.3-alpha.1', commit: releaseCommit, sha256: packageDigest },
 	};
 	const core = {
 		schemaVersion: 1, kind: 'verified-crates-publication', registry: 'crates.io', package: 'yampdf',
@@ -75,6 +75,12 @@ test('verified PyPI and crates.io receipts expose only native ecosystem commands
 		version: python.version, command: 'python -m pip install yampdf==0.12.3a1', url: 'https://pypi.org/project/yampdf/0.12.3a1/' });
 	expect(installDistribution('core', qualified).installation).toEqual({ kind: 'published',
 		version: core.version, command: 'cargo add yampdf@=0.14.2', url: 'https://crates.io/crates/yampdf/0.14.2' });
+
+	expect(installDistribution('python', qualified).identity.publicEvidence?.consumer?.sha256).toBe(packageDigest);
+	const rejected = { ...qualified, state: { ...qualified.state, publicationReceipts: {
+		python: { ...python, publicConsumer: { ...python.publicConsumer, result: 'failed' } }, core,
+	} } as unknown as DistributionInputs['state'] };
+	expect(installDistribution('python', rejected).identity.publicEvidence?.consumer).toBeNull();
 
 	for (const [component, receipt] of [
 		['python', { ...python, pep440Version: '0.12.3' }],
@@ -495,6 +501,16 @@ test('bare PHP publication pointers, wrong project versions and forged or mismat
 });
 
 
+test('Composer availability does not verify a mismatched or failed consumer receipt', () => {
+	const proof = { protocol: 'public-installed-default-render-v1', version: phpPublication.version, commit: releaseCommit, sha256: packageDigest };
+	const qualified = (value: object) => installDistribution('php', phpInstallationInputs({ ...phpPublication, publicDefaultConsumer: value })).identity;
+	expect(qualified(proof).publicEvidence?.consumer?.sha256).toBe(packageDigest);
+	for (const invalid of [{ ...proof, result: 'failed' }, { ...proof, commit: 'c'.repeat(40) }, { ...proof, sha256: undefined }]) {
+		expect(qualified(invalid).published).toBe(true);
+		expect(qualified(invalid).publicEvidence?.consumer).toBeNull();
+	}
+});
+
 test('current Composer p2 receipt projects PHP independently and cannot masquerade as full API provenance', () => {
 	const receipt = { ...phpPublication, kind: 'verified-composer-p2-publication', endpoint: 'https://repo.packagist.org/p2/yampdf/yampdf.json' };
 	expect(installDistribution('php', phpInstallationInputs(receipt)).verifiedPublishedVersion).toBe('0.11.2');
@@ -567,4 +583,40 @@ test('Go installation requires independently verified module and actual public P
 		expect(invalid.verifiedPublishedVersion).toBeNull();
 		expect(invalid.installation.kind).toBe('source');
 	}
+});
+
+
+test('current verified registry link stays attached to its own version while the next draft is prepared', () => {
+ const lane = installDistribution('ts', installationInputs(npmPublication, '0.15.0'));
+ expect(lane.installation.kind).toBe('local');
+ expect(lane.identity.publicEvidence).toEqual({version:'0.14.0',
+  installUrl:'https://www.npmjs.com/package/yampdf/v/0.14.0',
+  componentReleaseUrl:'https://github.com/CartagoGit/yampdf/releases/tag/ts%2Fv0.14.0',consumer:null});
+ expect(installDistribution('ts', installationInputs({...npmPublication,sha256:'invalid'})).identity.publicEvidence).toBeUndefined();
+});
+
+test('npm exposes its recorded consumer proof only for the matching public source', () => {
+	const proof = { protocol: 'public-installed-default-render-v1', version: npmPublication.version,
+		commit: npmPublication.commit, sha256: packageDigest };
+	const identity = (evidence: typeof proof) =>
+		installDistribution('ts', installationInputs({ ...npmPublication, publicDefaultConsumer: evidence })).identity;
+	expect(identity(proof).publicEvidence?.consumer).toEqual({ sha256: packageDigest, workflowUrl: null });
+	expect(identity({ ...proof, commit: 'f'.repeat(40) }).publicEvidence?.consumer).toBeNull();
+	expect(identity({ ...proof, version: '0.99.0' }).publicEvidence?.consumer).toBeNull();
+});
+
+test('offline snapshots validate evidence links and exact version while preserving existing snapshots', () => {
+ const identity = installDistribution('ts').identity;
+ const snapshot = {schemaVersion:1 as const,generatedAt,requestedWindow:{start:'2026-03-04',end:'2026-03-04'},packages:[identity],observations:[]};
+ expect(parseDownloadSnapshot(snapshot)).toEqual(snapshot);
+ const evidence = identity.publicEvidence!;
+ for (const invalid of [{...evidence,version:'0.15.0'}, {...evidence,installUrl:'javascript:void(0)'},
+  {...evidence,installUrl:'https://example.invalid/package/yampdf'}, {...evidence,componentReleaseUrl:'https://test:secret@github.com/'},
+  {...evidence,componentReleaseUrl:'https://github.com/other/yampdf/releases/tag/ts%2Fv0.14.0'},
+  {...evidence,consumer:{sha256:packageDigest,workflowUrl:'https://github.com/other/yampdf/actions/runs/99'}},
+  {...evidence,consumer:{sha256:'bad',workflowUrl:null}}]) {
+  expect(() => parseDownloadSnapshot({...snapshot,packages:[{...identity,publicEvidence:invalid}]})).toThrow('schemaVersion');
+ }
+ const {publicEvidence: _evidence, ...legacy} = identity;
+ expect(parseDownloadSnapshot({...snapshot,packages:[legacy]}).packages[0]).toEqual(legacy);
 });

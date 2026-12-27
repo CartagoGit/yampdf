@@ -12,7 +12,7 @@ async function initialize(container: HTMLElement, path: string, prefix: string):
 	const snapshot = data.snapshot ? parseDownloadSnapshot(data.snapshot) : null;
 	const locale = document.documentElement.lang === 'es' ? 'es' : 'en';
 	const packageId = container.dataset.package;
-	hydrate(h(DownloadsView, { locale, prefix, snapshot, catalog: data.catalog, ...(packageId && { packageId }) }), container);
+	hydrate(h(DownloadsView, { locale, prefix, snapshot, catalog: data.catalog, nativeChannels: data.nativeChannels, ...(packageId && { packageId }) }), container);
 }
 
 const root = document.querySelector<HTMLElement>('[data-downloads-source]');

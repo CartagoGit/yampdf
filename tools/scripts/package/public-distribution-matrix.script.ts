@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { NATIVE_DISTRIBUTION_SUPPORT_PATH, nativeDistributionLanes, type DistributionSupportInventory } from '../../../libs/package-downloads/native-distribution.service.ts';
 import { loadPackageManifests, resolvePackageDistributions, type DistributionInputs } from '../../../libs/package-downloads/downloads.registry.ts';
 import { git, readFile, resolveRevision, ROOT, tagRevision } from '../release/engine/git.helper.ts';
 import { tryParseVersion } from '../release/engine/version.helper.ts';
@@ -96,19 +97,15 @@ export function planPublicDistribution(tag: string, root = ROOT) {
 			recordedReceiptSha256: publicInstall ? createHash('sha256').update(JSON.stringify(receipt)).digest('hex') : null,
 			consumerCertification: 'pending' });
 	}
-	const support = readTaggedJson<{ bindings: { id: string; registry: string }[] }>(release.commit, 'docs/planning/support-matrix.json', root);
-	const nativeBindings = support.bindings.filter(binding => binding.registry === 'native-archive');
-	if (nativeBindings.length) {
-		const core = lanes.find(lane => lane.id === 'core');
-		if (!core || !Number.isSafeInteger(compatibility.abiVersion) || compatibility.abiVersion < 0) {
-			throw new Error('Native distribution must identify a released core and ABI');
-		}
-		for (const binding of nativeBindings) {
-			if (!componentIdPattern.test(binding.id) || lanes.some(lane => lane.id === binding.id)) throw new Error('Conflicting native binding identity');
-			lanes.push({ id: binding.id, version: core.version, registry: binding.registry, packageName: null, registryUrl: null,
-				componentTag: core.componentTag, componentCommit: core.componentCommit, availability: 'pending-native-distribution',
-				installation: null, recordedReceiptSha256: null, consumerCertification: 'pending' });
-		}
+	const support = readTaggedJson<DistributionSupportInventory>(release.commit, NATIVE_DISTRIBUTION_SUPPORT_PATH, root);
+	const core = lanes.find(lane => lane.id === 'core') ?? null;
+	const native = nativeDistributionLanes(support, core, lanes.map(({ id }) => id));
+	if (native.length && (!Number.isSafeInteger(compatibility.abiVersion) || compatibility.abiVersion < 0)) {
+		throw new Error('Native distribution must identify a released ABI');
+	}
+	for (const lane of native) {
+		lanes.push({ ...lane, packageName: null, registryUrl: null, installation: null,
+			recordedReceiptSha256: null, consumerCertification: 'pending' });
 	}
 	if (!lanes.length) throw new Error('No public distribution channels declared by the tagged release');
 	return { schemaVersion: 1, kind: 'public-distribution-plan', release: { ...release, version, abiVersion: compatibility.abiVersion },

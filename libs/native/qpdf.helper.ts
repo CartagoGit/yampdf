@@ -23,8 +23,8 @@ const MM_PER_IN = 25.4;
 const user = (): string => `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`;
 
 interface Staged { dir: string; mount: string[]; map: (p: string) => string }
-function stage(): Staged {
-	const dir = mkdtempSync(join(ROOT, '.cache/yampdf/qpdf-oracle-'));
+function stage(scratch = join(ROOT, '.cache/yampdf')): Staged {
+	const dir = mkdtempSync(join(scratch, 'qpdf-oracle-'));
 	return {
 		dir,
 		mount: ['-v', `${dir}:/pdf`],
@@ -82,8 +82,8 @@ function contentBoxMm(stream: string, pageBox: BoxMm): BoxMm | null {
 }
 
 /** Independent qpdf measurement: page count, mm boxes, encryption. */
-export function qpdfInspect(pdf: Buffer | string): InspectResult {
-	const st = stage();
+export function qpdfInspect(pdf: Buffer | string, scratch?: string): InspectResult {
+	const st = stage(scratch);
 	try {
 		const input = Buffer.isBuffer(pdf) ? (() => { const p = join(st.dir, 'in.pdf'); writeFileSync(p, pdf); return p; })() : stageExternal(st, pdf, 'in.pdf');
 		const out = run(st, ['--json', st.map(input)]);

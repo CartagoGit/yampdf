@@ -12,7 +12,7 @@ import { readBenchmarkFile } from "../../../../libs/benchmark-contract/artifacts
 import { DownloadsView, downloadsPackageId, type DownloadsData } from "../../../downloads/src/components/downloads-view.component.tsx";
 import { downloadsCopy } from "../../../downloads/src/components/downloads-copy.constant.ts";
 import { readDownloadSnapshot } from "../../../../libs/package-downloads/downloads-cli.service.ts";
-import { resolvePackageIdentities } from "../../../../libs/package-downloads/downloads.registry.ts";
+import { resolveDownloadCatalog } from "../../../../libs/package-downloads/downloads.registry.ts";
 import { HomePage } from "../components/home-page.component";
 import { DistributionPage } from "../components/distribution-page.component";
 import { loadDistribution } from "../data/distribution.service";
@@ -59,12 +59,12 @@ export async function buildDownloadsPages(
   themeBootstrap?: string,
 ): Promise<number> {
   const themeScript = themeBootstrap ?? await buildThemeBootstrap();
-  const catalog = resolvePackageIdentities(repositoryRoot);
+  const { catalog, nativeChannels } = resolveDownloadCatalog(repositoryRoot);
   const snapshot = await readDownloadSnapshot(snapshotPath).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== "ENOENT") console.warn("Package downloads snapshot rejected", error.message);
     return null;
   });
-  const data: DownloadsData = { catalog, snapshot };
+  const data: DownloadsData = { catalog, snapshot, nativeChannels };
   const assets = join(siteOutput, "assets");
   await mkdir(assets, { recursive: true });
   await writeFile(join(assets, "downloads-data.json"), JSON.stringify(data));
@@ -81,13 +81,15 @@ export async function buildDownloadsPages(
   for (const locale of ["en", "es"] as const) {
     const prefix = docsHref(base, locale);
     const route = docsRoutePath(locale, DOCS_PAGES.downloads);
-    for (const packageId of [undefined, ...packageIds]) {
+    for (const packageId of [undefined, ...packageIds, ...nativeChannels.map(({ id }) => id)]) {
       const routePath = packageId ? `${route}/${packageId}` : route;
-      const title = packageId ? catalog.find(({ componentId }) => componentId === packageId)?.title : downloadsCopy[locale].title;
+      const native = nativeChannels.find(({ id }) => id === packageId);
+      const title = native ? downloadsCopy[locale].nativeLanguageNames[native.id] ?? native.id
+        : packageId ? catalog.find(({ componentId }) => componentId === packageId)?.title : downloadsCopy[locale].title;
       const view = h(DownloadsView, { locale, prefix, ...data, ...(packageId && { packageId }) });
       const page = h(SiteLayout, {
         locale, base, routePath, title: `YamPdf · ${title}`,
-        children: [
+        children: native ? view : [
           h("div", {
             "data-downloads-source": `${base}assets/downloads-data.json`,
             "data-locale-prefix": prefix,

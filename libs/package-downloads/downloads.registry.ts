@@ -4,11 +4,13 @@ import { fileURLToPath } from 'node:url';
 import components from '../../releases/components.json';
 import distribution from '../../releases/distribution.json';
 import state from '../../releases/state.json';
-import type { InstallArchiveReceipt, PackageDistribution, PackageIdentity, PackageInstallation, PackageRegistry } from './downloads.model.ts';
+import { CANONICAL_RELEASE_REPOSITORY, PACKAGE_REGISTRY_ORIGINS, type InstallArchiveReceipt, type PackageDistribution, type PackageIdentity, type PackageInstallation, type PackageRegistry } from './downloads.model.ts';
+
+import { NATIVE_DISTRIBUTION_SUPPORT_PATH, nativeDistributionLanes, type DistributionSupportInventory } from './native-distribution.service.ts';
 
 type ComponentId = keyof typeof components.components;
 type Manifest = Record<string, unknown>;
-export const CANONICAL_RELEASE_REPOSITORY = 'CartagoGit/yampdf';
+export { CANONICAL_RELEASE_REPOSITORY } from './downloads.model.ts';
 const PROJECT_TAG = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:alpha|beta)\.(?:0|[1-9]\d*))?$/u;
 const COMMIT = /^[a-f0-9]{40}$/u;
 const SHA256 = /^[a-f0-9]{64}$/u;
@@ -28,7 +30,7 @@ function manifestName(value: unknown): string | null {
 }
 
 function packageRegistry(value: string | null | undefined): PackageRegistry | null {
-	if (value && ['npm', 'pypi', 'packagist', 'crates.io', 'nuget.org', 'maven-central', 'go-modules'].includes(value)) return value as PackageRegistry;
+	if (value && Object.hasOwn(PACKAGE_REGISTRY_ORIGINS, value)) return value as PackageRegistry;
 	return null;
 }
 
@@ -87,17 +89,18 @@ export function loadPackageManifests(
 
 function registryUrl(registry: PackageRegistry | null, packageName: string | null): string | null {
 	if (!registry || !packageName) return null;
+	const origin = PACKAGE_REGISTRY_ORIGINS[registry];
 	const name = encodeURIComponent(packageName);
-	if (registry === 'npm') return `https://www.npmjs.com/package/${packageName}`;
-	if (registry === 'pypi') return `https://pypi.org/project/${packageName}/`;
-	if (registry === 'packagist') return `https://packagist.org/packages/${packageName}`;
-	if (registry === 'crates.io') return `https://crates.io/crates/${name}`;
-	if (registry === 'nuget.org') return `https://www.nuget.org/packages/${name}`;
+	if (registry === 'npm') return `${origin}/package/${packageName}`;
+	if (registry === 'pypi') return `${origin}/project/${packageName}/`;
+	if (registry === 'packagist') return `${origin}/packages/${packageName}`;
+	if (registry === 'crates.io') return `${origin}/crates/${name}`;
+	if (registry === 'nuget.org') return `${origin}/packages/${name}`;
 	if (registry === 'maven-central') {
 		const [group, artifact] = packageName.split(':');
-		return group && artifact ? `https://central.sonatype.com/artifact/${encodeURIComponent(group)}/${encodeURIComponent(artifact)}` : null;
+		return group && artifact ? `${origin}/artifact/${encodeURIComponent(group)}/${encodeURIComponent(artifact)}` : null;
 	}
-	return `https://pkg.go.dev/${packageName}`;
+	return `${origin}/${packageName}`;
 }
 
 export interface ProjectReleaseIdentity {
@@ -277,6 +280,33 @@ function readDistributionInputs(root: string): DistributionInputs {
 	};
 }
 
+function publicRegistryInstallation(
+	identity: PackageIdentity, version: string, registryVersion?: string,
+): Extract<PackageInstallation, { kind: 'published' }> | null {
+	if (!identity.packageName || !identity.registryUrl || !PROJECT_TAG.test(`v${version}`)) return null;
+	const { packageName, registryUrl } = identity;
+	const installWith = (command: string, url: string): Extract<PackageInstallation, { kind: 'published' }> =>
+		({ kind: 'published', version, url, command });
+	switch (identity.registry) {
+		case 'npm':
+			return installWith(`npm install ${packageName}@${version}`, `${registryUrl}/v/${version}`);
+		case 'pypi':
+			if (registryVersion) return installWith(`python -m pip install ${packageName}==${registryVersion}`, `${registryUrl}${registryVersion}/`);
+			break;
+		case 'crates.io':
+			return installWith(`cargo add ${packageName}@=${version}`, `${registryUrl}/${version}`);
+		case 'packagist':
+			return installWith(`composer require ${packageName}:${version}`, registryUrl);
+		case 'maven-central':
+			return installWith(`mvn dependency:get -Dartifact=${packageName}:${version}`, `${registryUrl}/${version}`);
+		case 'go-modules':
+			return installWith(`go get ${packageName}@v${version}`, `${registryUrl}@v${version}`);
+		case 'nuget.org':
+			return installWith(`dotnet add package ${packageName} --version ${version}`, `${registryUrl}/${version}`);
+	}
+	return null;
+}
+
 function installationForRelease(
 	identity: PackageIdentity,
 	carriedVersion: string | null,
@@ -288,33 +318,40 @@ function installationForRelease(
 	if (!carriedVersion || carriedVersion !== identity.releasedVersion || !PROJECT_TAG.test(`v${carriedVersion}`)
 		|| !releasedCommit || !COMMIT.test(releasedCommit)) return { kind: 'local', version: carriedVersion };
 	const componentTag = `${tagPrefix}${carriedVersion}`;
-	if (publication?.version === carriedVersion && publication.commit === releasedCommit && identity.packageName && identity.registryUrl) {
-		const { packageName, registryUrl } = identity;
-		const installWith = (command: string, url: string): PackageInstallation =>
-			({ kind: 'published', version: carriedVersion, url, command });
-		switch (identity.registry) {
-			case 'npm':
-				return installWith(`npm install ${packageName}@${carriedVersion}`, `${registryUrl}/v/${carriedVersion}`);
-			case 'pypi':
-				if (publication.registryVersion) return installWith(`python -m pip install ${packageName}==${publication.registryVersion}`, `${registryUrl}${publication.registryVersion}/`);
-				break;
-			case 'crates.io':
-				return installWith(`cargo add ${packageName}@=${carriedVersion}`, `${registryUrl}/${carriedVersion}`);
-			case 'packagist':
-				return installWith(`composer require ${packageName}:${carriedVersion}`, registryUrl);
-			case 'maven-central':
-				return installWith(`mvn dependency:get -Dartifact=${packageName}:${carriedVersion}`, `${registryUrl}/${carriedVersion}`);
-			case 'go-modules':
-				return installWith(`go get ${packageName}@v${carriedVersion}`, `${registryUrl}@v${carriedVersion}`);
-			case 'nuget.org':
-				return installWith(`dotnet add package ${packageName} --version ${carriedVersion}`, `${registryUrl}/${carriedVersion}`);
-		}
+	if (publication?.version === carriedVersion && publication.commit === releasedCommit) {
+		const installation = publicRegistryInstallation(identity, carriedVersion, publication.registryVersion);
+		if (installation) return installation;
 	}
 	if (archive?.component === identity.componentId && archive.version === carriedVersion && archive.commit === releasedCommit
 		&& archive.componentTag === componentTag && ARCHIVE_NAME.test(archive.name) && SHA256.test(archive.sha256)) {
 		return { kind: 'archive', version: carriedVersion, sha256: archive.sha256, url: `${RELEASES_URL}/download/${encodeURIComponent(componentTag)}/${encodeURIComponent(archive.name)}` };
 	}
 	return { kind: 'source', version: carriedVersion, url: `${RELEASES_URL}/tag/${encodeURIComponent(componentTag)}` };
+}
+
+function recordedPublicConsumer(
+	componentId: string, receipt: Record<string, unknown>, version: string, commit: string,
+): NonNullable<PackageIdentity['publicEvidence']>['consumer'] {
+	const consumer = ((componentId === 'php' || componentId === 'ts') ? receipt.publicDefaultConsumer : receipt.publicConsumer) as Record<string, unknown> | undefined;
+	if (!consumer) return null;
+	const compact = componentId === 'php' || componentId === 'ts' || componentId === 'python';
+	const digest = compact ? consumer.sha256 : receipt.publicProofSha256;
+	const validDigest = (value: unknown): value is string => typeof value === 'string' && SHA256.test(value);
+	if (!validDigest(digest)) return null;
+	if (compact) {
+		// Recorders emit this summary only after validating the full successful public proof.
+		const protocol = componentId === 'python' ? 'python-public-installed-default-render-v1' : 'public-installed-default-render-v1';
+		if (Object.keys(consumer).length !== 4 || consumer.protocol !== protocol || consumer.version !== version || consumer.commit !== commit) return null;
+	} else if (componentId === 'core') {
+		if (consumer.cleanup !== true || consumer.oracle !== 'qpdf+pdftotext' || consumer.inspectPages !== 1
+			|| consumer.mergedPages !== 2 || consumer.save !== true || consumer.geometry !== 'A5'
+			|| ![consumer.coldPdfSha256, consumer.warmPdfSha256, consumer.mergedPdfSha256].every(validDigest)
+			|| ('result' in consumer && consumer.result !== 'passed') || ('status' in consumer && consumer.status !== 'passed')) return null;
+	} else if (componentId !== 'go' && componentId !== 'dotnet' && componentId !== 'java') {
+		return null;
+	}
+	const run = typeof receipt.run === 'number' && Number.isSafeInteger(receipt.run) && receipt.run > 0 ? receipt.run : null;
+	return { sha256: digest, workflowUrl: run === null ? null : `https://github.com/${CANONICAL_RELEASE_REPOSITORY}/actions/runs/${run}` };
 }
 
 export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = readDistributionInputs(root)): readonly PackageDistribution[] {
@@ -365,20 +402,45 @@ export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = rea
 		const carriedVersion = compatibility?.version ?? inputs.state.versions?.[componentId] ?? null;
 
 		const lastRelease = inputs.state.lastRelease;
-		const exactPublication = publication
+		const exactPublication: { version: string; commit: string; registryVersion?: string } | null = publication
 			&& (publication.version !== identity.releasedVersion || publication.commit === componentState?.releasedCommit)
 			&& (!('tag' in publication) || publication.commit !== lastRelease.revision || publication.tag === lastRelease.tag)
 			? publication : null;
+		const installation = installationForRelease(identity, carriedVersion, definition.tagPrefix, componentState?.releasedCommit, exactPublication, inputs.archiveReceipts?.[id]);
+		const publicInstall = identity.published && identity.currentVersion && exactPublication?.version === identity.currentVersion
+			? publicRegistryInstallation(identity, identity.currentVersion, exactPublication.registryVersion) : null;
+		const publicEvidence = publicInstall && receipt && exactPublication
+			? {
+				version: publicInstall.version,
+				installUrl: publicInstall.url,
+				componentReleaseUrl: `${RELEASES_URL}/tag/${encodeURIComponent(`${definition.tagPrefix}${publicInstall.version}`)}`,
+				consumer: recordedPublicConsumer(componentId, receipt, exactPublication.version, exactPublication.commit),
+			} : undefined;
 		return {
-			identity, configuredRegistry, plannedRegistry, carriedVersion, coreVersion: compatibility?.coreVersion ?? null,
+			identity: publicEvidence ? { ...identity, publicEvidence } : identity,
+			configuredRegistry, plannedRegistry, carriedVersion, coreVersion: compatibility?.coreVersion ?? null,
 			verifiedPublishedVersion: exactPublication?.version ?? null,
-			installation: installationForRelease(identity, carriedVersion, definition.tagPrefix, componentState?.releasedCommit, exactPublication, inputs.archiveReceipts?.[id]),
+			installation,
 		};
 	});
 }
 
 export function resolvePackageIdentities(root = REPOSITORY_ROOT, inputs?: DistributionInputs): readonly PackageIdentity[] {
 	return resolvePackageDistributions(root, inputs).map(({ identity }) => identity);
+}
+
+export function resolveDownloadCatalog(root = REPOSITORY_ROOT) {
+	const inputs = readDistributionInputs(root);
+	const catalog = resolvePackageIdentities(root, inputs);
+	const support: DistributionSupportInventory = JSON.parse(readFileSync(join(root, NATIVE_DISTRIBUTION_SUPPORT_PATH), 'utf8'));
+	const released = inputs.state.components.core;
+	const version = released?.releasedVersion;
+	const commit = released?.releasedCommit;
+	const prefix = inputs.components.components.core.tagPrefix;
+	const core = version && commit && PROJECT_TAG.test(`v${version}`)
+		? { version, componentTag: `${prefix}${version}`, componentCommit: commit } : null;
+	const nativeChannels = nativeDistributionLanes(support, core, catalog.map(({ componentId }) => componentId));
+	return { catalog, nativeChannels };
 }
 
 export function npmRangeUrl(packageName: string, start: string, end: string): string {
