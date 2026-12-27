@@ -21,7 +21,7 @@ test('Maven dispatch uses its independently versioned certified tag and refuses 
 	const { dispatchMavenRelease } = await import('../../release.script.ts');
 	const main = 'a'.repeat(40), source = 'b'.repeat(40), tag = 'java/v0.99.0';
 	const manifest = 'product/yampdf/bindings/java/src/main/resources/io/yampdf/worker-assets.json';
-	for (const mode of ['ready', 'old', 'recorded', 'duplicate', 'failure', 'disabled']) {
+	for (const mode of ['ready', 'old', 'recorded', 'duplicate', 'failure', 'diagnosed', 'disabled']) {
 		const calls: string[][] = [];
 		const runner = (command: string, args: readonly string[]) => {
 			calls.push([command, ...args]);
@@ -34,14 +34,27 @@ test('Maven dispatch uses its independently versioned certified tag and refuses 
 			if (args[0] === 'ls-remote') return ok(`${'c'.repeat(40)}\trefs/tags/${tag}\n${source}\trefs/tags/${tag}^{}`);
 			if (args[0] === 'merge-base') return ok('');
 			if (args[0] === 'pr') return ok(JSON.stringify([{ number: 75, mergeCommit: { oid: source } }]));
-			if (args[0] === 'run') return ok(JSON.stringify(['duplicate', 'failure'].includes(mode) ? [{ displayTitle: `Maven Central ${tag} (publish)`, status: 'completed', conclusion: mode === 'duplicate' ? 'success' : 'failure' }] : []));
+			if (args[0] === 'run') {
+				const runMode = mode === 'diagnosed' ? 'diagnose' : 'publish';
+				const runs = ['duplicate', 'failure', 'diagnosed'].includes(mode) ? [{
+					displayTitle: `Maven Central ${tag} (${runMode})`, status: 'completed', conclusion: mode === 'failure' ? 'failure' : 'success',
+				}] : [];
+				return ok(JSON.stringify(runs));
+			}
 			if (args[0] === 'workflow') return ok('');
 			throw new Error('Unexpected mocked command');
 		};
-		const shouldDispatch = ['ready', 'failure'].includes(mode);
+		const shouldDispatch = ['ready', 'failure', 'diagnosed'].includes(mode);
 		expect(dispatchMavenRelease(runner, main)).toBe(shouldDispatch);
 		const writes = calls.filter(call => call[1] === 'workflow');
 		expect(writes.length).toBe(shouldDispatch ? 1 : 0);
 		if (shouldDispatch) expect(writes[0]).toContain(`tag=${tag}`);
 	}
+});
+
+test('Maven workflow titles identify diagnostic and publishing runs separately', async () => {
+	const workflow = await Bun.file(new URL('../../../../../.github/workflows/publish-maven.yml', import.meta.url)).text();
+	expect(Bun.YAML.parse(workflow)).toMatchObject({
+		'run-name': 'Maven Central ${{ inputs.tag }} (${{ inputs.mode }})',
+	});
 });
