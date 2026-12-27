@@ -78,6 +78,14 @@ bun tools/scripts/package/public-distribution-matrix.script.ts --tag=vPROJECT_VE
 
 Use the latest project tag recorded by the Release Engine. The read-only plan pins package names and component versions to the tagged manifests and checks their annotated component tags. It reports the exact install command and recorded publication receipt where available. Fresh public consumer certification is reported separately. An absent or unmatched receipt leaves the channel pending, including native C and C++ when no public archive has been verified.
 
+To re-run the isolated public consumers, supply an absolute new JSON path inside the checkout's ignored `.cache/yampdf/checkpoints/` directory. Create its parent directory before running the command.
+
+```sh
+bun tools/scripts/package/public-distribution-matrix.script.ts --tag=vPROJECT_VERSION --live --output=/absolute/checkout/.cache/yampdf/checkpoints/distribution.json
+```
+
+The live runner uses the existing toolbox and checks one registry at a time. Add `--component=ID` to run a single lane, or supply `--python-candidate=DIR` and `--java-candidate=DIR` when you have their exact retained candidate artifacts. These artifacts establish identity; the consumer still downloads from the public registry. A missing candidate, missing publication, unavailable producer, failed integrity check or skipped lane keeps the release incomplete and returns exit code 1. The JSON report is still saved with the eligible measurements and their hashes. The Rust fresh-consumer route currently lives inside the protected publisher workflow, and C/C++ still requires public native archive admission.
+
 ## Set up accounts and credentials
 
 Check the distribution catalog and [project policy](delendai/PROJECT-POLICY.md#2-releases-always-no-exceptions) for each registry’s authorized publication route. Hosted publishers use their own protected environments. Packagist indexes eligible Composer tags, and the Go proxy resolves the exact nested module tag. To manage an existing environment, open **GitHub repository → Settings → Environments**, then select its name. For a future authorized workflow that needs a secret, use **Environment secrets → Add environment secret**. Restrict its deployment refs under **Deployment branches and tags**. Shared setup information can include usernames, package IDs, namespace verification status, and workflow and environment names. Enter credential values directly in the authorized environment or supply local credentials from `{{shellEnvs}}`. [GitHub environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
