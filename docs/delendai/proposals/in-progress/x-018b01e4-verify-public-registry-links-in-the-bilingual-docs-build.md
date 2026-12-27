@@ -37,6 +37,7 @@ GitHub run 52121600087 reported that the configured-only assertion rejects the v
 - acceptance:
   - "Run `bun test apps/docs/tests/site-build.spec.ts` and verify exact registry links and install commands for published packages in both locales."
   - "Run `bun run validate`."
+- criterion-evidence: 1 pass apps/docs/tests/site-build.spec.ts @4fe0d65
 
 ## acceptance
 
