@@ -2,7 +2,7 @@
 id: x-a11c3fb7
 title: "Attach the certified C and C++ SDK only when its independent core version is released"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-27
@@ -30,7 +30,7 @@ The current GitHub Release attachment publisher is protected and qualified for L
 - global_gate: none
 
 ### S1 — Bind the native attachment dispatch to the exact new core release
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `.github/workflows/publish-native-sdk.yml`, `docs/distribution.md`, `docs/delendai/PROJECT-POLICY.md`, `tools/scripts/package/native-sdk-release.script.ts`, `tools/scripts/package/native-sdk-release.spec.ts`
 - **Gate**: type
 - **Decisions**: Reuse the existing authorized workflow and releaseAssets.nativeSdk configuration. Require a changed recorded core version, both project and core annotated tags peeled to the same exact current certified main merge, its exact promotion, matching expected_main from dispatch to workflow execution and idempotent run history.
@@ -38,6 +38,9 @@ Preserve exact manual recovery and a narrowly scoped release-only policy. Attach
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/release_gates.spec.ts tools/scripts/package/native-sdk-release.spec.ts` for newly changed core, unchanged core, stale main, wrong tag and duplicate dispatch."
   - "Run `bun run typecheck` and `bun run validate`; do not launch the public workflow from tests."
+- shipped-in: `890af7b490f6`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
@@ -47,4 +50,4 @@ Preserve exact manual recovery and a narrowly scoped release-only policy. Attach
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-27T22:57:22.758Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/x-a11c3fb7-all/native-sdk-version-event"}
+- ledger: {"activeMs":636242,"agent":"gpt-6.2-sol","at":"2026-12-27T22:57:22.758Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/x-a11c3fb7-all/native-sdk-version-event","wallMs":3735242}
