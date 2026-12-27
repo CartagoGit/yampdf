@@ -35,6 +35,7 @@ Independent MAI Code 2 Flash review found the public evidence copied the private
 - **Decisions**: Construct the signed archive evidence only from verified source and fixed member digests. Keep the existing shared name and digest collision logic; require completed state and matching length in native attachment before treating an expected asset as already uploaded. Treat unexpected release asset metadata as a conflict.
 - acceptance:
   - "Run `bun test tools/scripts/package/native-sdk-release.spec.ts` with extra private fields, incomplete/different-size existing assets, and identical completed retries. Run `bun run validate`."
+- criterion-evidence: 1 pass tools/scripts/package/native-sdk-release.spec.ts @0ca0e64
 
 ## acceptance
 
