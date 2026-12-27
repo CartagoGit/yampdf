@@ -704,15 +704,39 @@ test('tag writer refuses a supplied alpha version against the exact pre-alpha re
 	expect(calls).toEqual(['git fetch origin --tags', `git show ${revision}:releases/policy.json`]);
 });
 
+test('tag writer refuses alpha without evidence before hosted promotion or tag mutations', async () => {
+	const revision = 'a'.repeat(40);
+	const candidate = 'b'.repeat(40);
+	const calls: string[] = [];
+	const fake: CommandRunner = (command, args) => {
+		calls.push(`${command} ${args.join(' ')}`);
+		if (command === 'git' && args[0] === 'fetch') return { status: 0, stdout: '', stderr: '' };
+		if (command === 'git' && args[1] === `${revision}:releases/policy.json`) {
+			return { status: 0, stdout: JSON.stringify({ versioning: { lifecycleStage: 'alpha' } }), stderr: '' };
+		}
+		if (command === 'bun' && args[0] === 'tools/scripts/release/engine/alpha-distribution-check.script.ts') {
+			return { status: 1, stdout: '', stderr: 'Missing alpha distribution evidence' };
+		}
+		throw new Error('Tag writer passed the evidence boundary');
+	};
+	await expect(runTag([`--revision=${revision}`, `--candidate=${candidate}`, '--pr=42', '--version=0.33.0-alpha.1'], fake))
+		.rejects.toThrow('Missing alpha distribution evidence');
+	expect(calls).toEqual([
+		'git fetch origin --tags', `git show ${revision}:releases/policy.json`,
+		`bun tools/scripts/release/engine/alpha-distribution-check.script.ts ${revision}`,
+	]);
+});
+
 test.each([
-	[true, '0.33.0', 'pre-alpha', true],
-	[false, '0.33.0', 'pre-alpha', true],
-	[true, '0.33.0-alpha.1', 'alpha', true],
-	[true, '0.33.0-beta.1', 'beta', true],
-	[true, '1.0.0', 'production', true],
-	[true, '0.33.0-alpha.1', 'pre-alpha', false],
-	[true, '0.33.0-beta.1', 'alpha', false],
-] as const)('opens only the exact stage-matched candidate (%s, %s, %s)', (configured, packageVersion, stage, allowed) => {
+	[true, '0.33.0', 'pre-alpha', true, true],
+	[false, '0.33.0', 'pre-alpha', true, true],
+	[true, '0.33.0-alpha.1', 'alpha', true, true],
+	[true, '0.33.0-alpha.1', 'alpha', true, false],
+	[true, '0.33.0-beta.1', 'beta', true, true],
+	[true, '1.0.0', 'production', true, true],
+	[true, '0.33.0-alpha.1', 'pre-alpha', false, true],
+	[true, '0.33.0-beta.1', 'alpha', false, true],
+] as const)('opens only the stage-matched, eligible candidate (%s, %s, %s, %s, %s)', (configured, packageVersion, stage, allowed, evidenceReady) => {
 	const candidate = 'a'.repeat(40);
 	const calls: string[] = [];
 	let listCalls = 0;
@@ -726,6 +750,11 @@ test.each([
 		}
 		if (command === 'git' && args[0] === 'show' && args[1] === `${candidate}:package.json`) {
 			return { status: 0, stdout: JSON.stringify({ version: packageVersion }), stderr: '' };
+		}
+		if (command === 'bun' && args[0] === 'tools/scripts/release/engine/alpha-distribution-check.script.ts') {
+			expect(args[1]).toBe(candidate);
+			return evidenceReady ? { status: 0, stdout: '', stderr: '' }
+				: { status: 1, stdout: '', stderr: 'Missing public documentation and consumer proof' };
 		}
 		if (command === 'delendai' && args[0] === 'validate') return { status: 0, stdout: '', stderr: '' };
 		if (command === 'delendai' && args[0] === 'release' && !configured) {
@@ -770,7 +799,16 @@ test.each([
 		expect(calls.some((call) => call.startsWith('delendai release promote'))).toBe(false);
 		return;
 	}
+	const alphaCheck = `bun tools/scripts/release/engine/alpha-distribution-check.script.ts ${candidate}`;
+	if (!evidenceReady) {
+		expect(() => runRelease(['open', ...options], fake)).toThrow('Missing public documentation and consumer proof');
+		expect(calls).toContain(alphaCheck);
+		expect(calls.some((call) => call.startsWith('gh run '))).toBe(false);
+		expect(calls.some((call) => call.startsWith('delendai release promote'))).toBe(false);
+		return;
+	}
 	runRelease(['open', ...options], fake);
+	expect(calls.includes(alphaCheck)).toBe(stage === 'alpha');
 	expect(calls.some((call) => call === 'delendai release promote main')).toBe(true);
 	expect(calls.some((call) => call.startsWith('gh pr create'))).toBe(!configured);
 	expect(calls.some((call) => call.includes('yampdf-certification-v1-1'))).toBe(true);
