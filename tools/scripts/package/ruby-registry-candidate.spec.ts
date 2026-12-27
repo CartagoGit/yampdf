@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parseRubyCandidateArguments, projectRubyVersion, rubyCandidateSbom, rubyVersionFromLedger, stagedRubyPublisher } from './ruby-registry-candidate.script.ts';
+import { parseRubyCandidateArguments, projectRubyVersion, rubyCandidateSbom, rubyVersionFromLedger, stagedRubyPublisher, verifyRubyCandidatePin } from './ruby-registry-candidate.script.ts';
 
 test('Ruby rehearsal admits preparation and read-only planning without a registry write mode', () => {
 	expect(parseRubyCandidateArguments(['--plan'])).toEqual({ mode: 'plan' });
@@ -25,6 +25,15 @@ test('Gem versions derive from the component ledger and preserve its prerelease 
 	expect(projectRubyVersion(source, '0.2.0.alpha.1')).toContain("VERSION = '0.2.0.alpha.1'");
 	expect(() => projectRubyVersion(source.replace('0.0.0', '0.1.1'), '0.2.0')).toThrow('Invalid source version');
 	expect(() => projectRubyVersion(source, "0.2.0'")).toThrow();
+});
+
+test('a versioned Ruby candidate accepts only the byte-identical admitted worker manifest', () => {
+	const pinned = '{"releaseTag":"v0.45.0"}';
+	expect(() => verifyRubyCandidatePin('0.1.0', pinned, Buffer.from(pinned))).not.toThrow();
+	expect(() => verifyRubyCandidatePin('0.1.0', pinned, Buffer.from(pinned.replace('0.45.0', '0.44.0'))))
+		.toThrow('must match the admitted source pin');
+	expect(() => verifyRubyCandidatePin('0.1.0', null, Buffer.from(pinned))).toThrow('admitted source pin');
+	expect(() => verifyRubyCandidatePin('0.0.0', pinned, Buffer.from(pinned))).toThrow('Prepare the first Ruby version');
 });
 
 test('the RubyGems workflow prepares an unpublished artifact with read-only repository access', () => {
