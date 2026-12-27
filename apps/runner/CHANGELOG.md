@@ -6,8 +6,9 @@ nothing here is typed by hand.
 
 ## 0.1.24 - 2026-12-27
 
-### Changed
-- adopts ts 0.18.0 (contract-changed); own public API unchanged
+### Added
+
+- Report the application installed by each distribution
 
 ## 0.1.23 - 2026-12-27
 
