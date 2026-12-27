@@ -200,6 +200,21 @@
 			},
 			"oneOf": [{ "required": ["html"] }, { "required": ["htmlFile"] }]
 		},
+		"renderBatchDocument": {
+			"allOf": [{ "$ref": "#/definitions/renderSource" }],
+			"properties": {
+				"baseDir": { "anyOf": [{ "$ref": "#/properties/baseDir" }, { "type": "null" }] },
+				"styles": { "$ref": "#/properties/styles" },
+				"size": { "$ref": "#/properties/size" },
+				"margin": { "$ref": "#/properties/margin" },
+				"js": { "$ref": "#/properties/js" },
+				"network": { "$ref": "#/properties/network" },
+				"waitForNetwork": { "anyOf": [{ "$ref": "#/properties/waitForNetwork" }, { "type": "null" }] },
+				"imageOptimization": { "$ref": "#/properties/imageOptimization" },
+				"enginePolicy": { "$ref": "#/properties/enginePolicy" },
+				"recycleEvery": { "$ref": "#/properties/recycleEvery" }
+			}
+		},
 		"defaultRepeatCount": { "maximum": 100000 },
 		"inlinePdf": { "type": "string", "minLength": 4, "contentEncoding": "base64" }
 	},
@@ -244,7 +259,7 @@
 			"if": { "properties": { "operation": { "const": "renderBatch" } } },
 			"then": {
 				"required": ["documents"],
-				"properties": { "documents": { "minItems": 1, "items": { "$ref": "#/definitions/renderSource" } } }
+				"properties": { "documents": { "minItems": 1, "items": { "$ref": "#/definitions/renderBatchDocument" } } }
 			}
 		},
 		{

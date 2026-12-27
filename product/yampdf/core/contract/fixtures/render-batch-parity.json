@@ -1,0 +1,131 @@
+[
+  {
+    "name": "minimal inline child",
+    "valid": true,
+    "enginePolicies": ["omitted"],
+    "job": {"contractVersion": 0, "operation": "renderBatch", "documents": [{"html": "<p>Example</p>"}]}
+  },
+  {
+    "name": "valid options, inherited policy and replaced child envelope",
+    "valid": true,
+    "enginePolicies": ["pinned", "offline"],
+    "job": {
+      "contractVersion": 0,
+      "operation": "renderBatch",
+      "enginePolicy": "pinned",
+      "recycleEvery": 5,
+      "documents": [
+        {
+          "htmlFile": "example.html",
+          "contractVersion": 99,
+          "operation": "ignored",
+          "baseDir": ".",
+          "styles": [{"type": "css", "content": "p { color: black; }"}],
+          "size": ["100mm", "50mm"],
+          "margin": "0.5cm",
+          "js": false,
+          "network": false,
+          "waitForNetwork": true,
+          "imageOptimization": {"mode": "lossy", "qualityPercent": 75},
+          "recycleEvery": 2
+        },
+        {"html": "", "size": "A5", "enginePolicy": "offline"}
+      ]
+    }
+  },
+  {
+    "name": "nullable child defaults",
+    "valid": true,
+    "enginePolicies": ["managed"],
+    "job": {
+      "contractVersion": 0,
+      "operation": "renderBatch",
+      "documents": [{"html": "", "baseDir": null, "waitForNetwork": null, "enginePolicy": "managed"}]
+    }
+  },
+  {
+    "name": "unknown engine policy",
+    "valid": false,
+    "job": {"contractVersion": 0, "operation": "renderBatch", "documents": [{"html": "", "enginePolicy": "bad"}]}
+  },
+  {
+    "name": "zero recycle interval",
+    "valid": false,
+    "job": {"contractVersion": 0, "operation": "renderBatch", "documents": [{"html": "", "recycleEvery": 0}]}
+  },
+  {
+    "name": "noninteger recycle interval",
+    "valid": false,
+    "job": {"contractVersion": 0, "operation": "renderBatch", "documents": [{"html": "", "recycleEvery": 1.5}]}
+  },
+  {
+    "name": "numeric page size",
+    "valid": false,
+    "job": {"contractVersion": 0, "operation": "renderBatch", "documents": [{"html": "", "size": 17}]}
+  },
+  {
+    "name": "page size with too few dimensions",
+    "valid": false,
+    "job": {"contractVersion": 0, "operation": "renderBatch", "documents": [{"html": "", "size": ["10mm"]}]}
+  },
+  {
+    "name": "margin with invalid units",
+    "valid": false,
+    "job": {"contractVersion": 0, "operation": "renderBatch", "documents": [{"html": "", "margin": "12px"}]}
+  },
+  {
+    "name": "network option must be a boolean",
+    "valid": false,
+    "job": {"contractVersion": 0, "operation": "renderBatch", "documents": [{"html": "", "network": "true"}]}
+  },
+  {
+    "name": "js option must be a boolean",
+    "valid": false,
+    "job": {"contractVersion": 0, "operation": "renderBatch", "documents": [{"html": "", "js": 1}]}
+  },
+  {
+    "name": "explicit null network is refused",
+    "valid": false,
+    "job": {"contractVersion": 0, "operation": "renderBatch", "documents": [{"html": "", "network": null}]}
+  },
+  {
+    "name": "explicit null js is refused",
+    "valid": false,
+    "job": {"contractVersion": 0, "operation": "renderBatch", "documents": [{"html": "", "js": null}]}
+  },
+  {
+    "name": "wait option must be a boolean",
+    "valid": false,
+    "job": {"contractVersion": 0, "operation": "renderBatch", "documents": [{"html": "", "waitForNetwork": "false"}]}
+  },
+  {
+    "name": "base directory must be a string",
+    "valid": false,
+    "job": {"contractVersion": 0, "operation": "renderBatch", "documents": [{"html": "", "baseDir": 5}]}
+  },
+  {
+    "name": "stylesheet source must be exclusive",
+    "valid": false,
+    "job": {"contractVersion": 0, "operation": "renderBatch", "documents": [{"html": "", "styles": [{"type": "css", "content": "", "file": "style.css"}]}]}
+  },
+  {
+    "name": "lossy optimization requires valid quality",
+    "valid": false,
+    "job": {"contractVersion": 0, "operation": "renderBatch", "documents": [{"html": "", "imageOptimization": {"mode": "lossy", "qualityPercent": 101}}]}
+  },
+  {
+    "name": "second child cannot declare both HTML sources",
+    "valid": false,
+    "job": {"contractVersion": 0, "operation": "renderBatch", "documents": [{"html": ""}, {"html": "", "htmlFile": "example.html"}]}
+  },
+  {
+    "name": "child requires one HTML source",
+    "valid": false,
+    "job": {"contractVersion": 0, "operation": "renderBatch", "documents": [{"size": "A4"}]}
+  },
+  {
+    "name": "child must be an object",
+    "valid": false,
+    "job": {"contractVersion": 0, "operation": "renderBatch", "documents": [123]}
+  }
+]
