@@ -24,6 +24,7 @@ Lifecycle stage: pre-alpha.
 ### Changed
 
 - Add bilingual synthetic resume examples to Preview
+- Bind registry dispatch to the certified component release event
 
 ### Fixed
 
