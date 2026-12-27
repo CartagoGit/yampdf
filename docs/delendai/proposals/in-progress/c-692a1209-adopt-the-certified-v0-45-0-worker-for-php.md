@@ -38,6 +38,7 @@ The provisional c-f381cb26 rehearsal proved an ordinary Composer install and rea
   - "Run `bun run release:adopt-php-worker --tag=v0.45.0 --apply` and verify the applied manifest matches c-f381cb26 and the published asset digest."
   - "Regenerate and check the PHP core requirement, root Composer projection and compatibility facts with the exact admitted core. Keep the existing PHP and project versions."
   - "Run the PHP worker, Composer alias and metadata suites with `bun test tools/scripts/release/engine/tests/adopt-php-worker.spec.ts tools/scripts/release/engine/tests/composer-alias-qualification.spec.ts tools/scripts/release/engine/tests/composer-metadata.spec.ts` and run `bun run validate`."
+- criterion-evidence: 3 pass tools/scripts/release/engine/tests/adopt-php-worker.spec.ts,tools/scripts/release/engine/tests/composer-alias-qualification.spec.ts,tools/scripts/release/engine/tests/composer-metadata.spec.ts @39f777f
 
 ## acceptance
 
