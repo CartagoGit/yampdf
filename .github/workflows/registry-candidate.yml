@@ -12,6 +12,9 @@ on:
       promotion:
         required: true
         type: string
+      expected_main:
+        required: false
+        type: string
       release_orchestrated:
         description: Permit the certified main-branch call from the release flow
         required: true
@@ -52,6 +55,15 @@ jobs:
       commit: ${{ steps.provenance.outputs.commit }}
       artifact_name: ${{ steps.artifact-name.outputs.value }}
     steps:
+      - name: Require the expected main revision
+        id: release-event
+        env:
+          EXPECTED_MAIN: ${{ inputs.expected_main }}
+        run: |
+          if [[ -n "$EXPECTED_MAIN" && "$EXPECTED_MAIN" != "$GITHUB_SHA" ]]; then
+            echo 'The workflow revision differs from the certified release event.' >&2
+            exit 1
+          fi
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
@@ -66,12 +78,18 @@ jobs:
           CANDIDATE_COMPONENT: ${{ inputs.component }}
           CANDIDATE_TAG: ${{ inputs.tag }}
           CANDIDATE_PR: ${{ inputs.promotion }}
+          EXPECTED_MAIN: ${{ inputs.expected_main }}
         run: |
           mkdir -p "$RUNNER_TEMP/yampdf-registry-artifact"
           bun tools/scripts/package/registry-candidate-provenance.script.ts \
             "$CANDIDATE_COMPONENT" "$CANDIDATE_TAG" "$CANDIDATE_PR" \
             > "$RUNNER_TEMP/yampdf-registry-artifact/provenance.json"
-          echo "commit=$(jq -er '.commit' "$RUNNER_TEMP/yampdf-registry-artifact/provenance.json")" >> "$GITHUB_OUTPUT"
+          commit=$(jq -er '.commit' "$RUNNER_TEMP/yampdf-registry-artifact/provenance.json")
+          if [[ -n "$EXPECTED_MAIN" && "$EXPECTED_MAIN" != "$commit" ]]; then
+            echo 'The component tag differs from the certified release event.' >&2
+            exit 1
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
       - name: Require build entry points at the certified commit
         id: tooling
         run: |
