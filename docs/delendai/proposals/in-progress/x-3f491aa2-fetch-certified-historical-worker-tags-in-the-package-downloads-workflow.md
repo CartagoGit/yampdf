@@ -2,7 +2,7 @@
 id: x-3f491aa2
 title: "Fetch certified historical worker tags in the package downloads workflow"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-27
