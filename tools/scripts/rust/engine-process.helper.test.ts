@@ -147,3 +147,46 @@ else:
 		await observeScopedEngineExit(scope);
 	}
 }, 10_000);
+
+test.skipIf(process.platform !== 'linux' || !existsSync(python))('engine exit observation waits for an unreadable candidate and fails closed if it persists', async () => {
+	const fixture = createSyntheticEngineFixture(python);
+	tempDir = fixture.directory;
+	const scope = `protected-standalone-${process.pid}-${performance.now().toFixed(0)}`;
+	const engine = Bun.spawn([fixture.executablePath, '-c', `
+import ctypes, sys
+
+if ctypes.CDLL(None).prctl(4, 0, 0, 0, 0) != 0:
+    sys.exit(77)
+print("ready", flush=True)
+sys.stdin.read(1)
+`], { stdin: 'pipe', stdout: 'pipe', env: { YAMPDF_TEST_ENGINE_SCOPE: scope } });
+	try {
+		const reader = engine.stdout.getReader();
+		const ready = await reader.read();
+		reader.releaseLock();
+		expect(new TextDecoder().decode(ready.value).trim()).toBe('ready');
+		expect(() => readFileSync(`/proc/${engine.pid}/environ`)).toThrow('EACCES');
+		expect(orphanEnginePids()).toContain(engine.pid);
+		expect(() => orphanEnginePidsForScope(scope)).toThrow(`same-user engine candidate ${engine.pid}`);
+
+		const started = performance.now();
+		const refusal = await observeScopedEngineExit(scope).then(() => '', (error: unknown) => String(error));
+		expect(performance.now() - started).toBeGreaterThanOrEqual(1_900);
+		expect(refusal).toContain('Owned engine exit was not confirmed by the deadline');
+		expect(refusal).toContain(`same-user engine candidate ${engine.pid}`);
+		expect(engine.exitCode).toBeNull();
+
+		const release = setTimeout(() => engine.stdin.end(), 150);
+		try {
+			const observation = await observeScopedEngineExit(scope);
+			expect(observation.finalPids).toEqual([]);
+			expect(observation.sampleCount).toBeGreaterThan(0);
+			expect(observation.elapsedMs).toBeGreaterThanOrEqual(100);
+		} finally {
+			clearTimeout(release);
+		}
+	} finally {
+		if (engine.exitCode === null) engine.kill();
+		await engine.exited;
+	}
+}, 10_000);
