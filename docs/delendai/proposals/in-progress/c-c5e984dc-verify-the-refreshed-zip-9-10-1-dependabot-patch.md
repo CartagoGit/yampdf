@@ -2,7 +2,7 @@
 id: c-c5e984dc
 title: "Verify the refreshed zip 9.10.1 Dependabot patch"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: security
 date: 2026-12-27
