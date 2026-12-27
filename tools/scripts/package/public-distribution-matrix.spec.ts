@@ -7,16 +7,16 @@ import { dirname, join } from 'node:path';
 import { git } from '../release/engine/git.helper.ts';
 import { matchesPublicConsumer, planPublicDistribution, provePublicDistribution, provePublicNativeSdk } from './public-distribution-matrix.script.ts';
 
+import distributionCatalog from '../../../releases/distribution.json';
+import { nativeCoreSbom } from './native-sbom.service.ts';
+import { nativeSdkEvidence } from './native-sdk-release.script.ts';
+import { releaseAssetChecksum } from './release-asset-plan.service.ts';
+
 const roots = new Set<string>();
 afterEach(() => {
 	for (const root of roots) rmSync(root, { recursive: true, force: true });
 	roots.clear();
 });
-
-import distributionCatalog from '../../../releases/distribution.json';
-import { nativeCoreSbom } from './native-sbom.service.ts';
-import { nativeSdkEvidence } from './native-sdk-release.script.ts';
-import { releaseAssetChecksum } from './release-asset-plan.service.ts';
 
 function fixture(annotated = true, nativeEnabled = false) {
 	const root = mkdtempSync(join(tmpdir(), 'yampdf-distribution-plan-'));
@@ -360,6 +360,9 @@ test('live native proof uses the carried annotated core release once and project
 	expect(calls).toBe(1);
 	const c = result.lanes.find(lane => lane.id === 'c')!;
 	const cpp = result.lanes.find(lane => lane.id === 'cpp')!;
+	if (c.consumerCertification !== 'passed' || cpp.consumerCertification !== 'passed') {
+		throw new Error('Both native consumer fixtures must pass');
+	}
 	expect(c.recordedReceiptSha256).toBe(cpp.recordedReceiptSha256);
 	expect(c.proofSha256).not.toBe(cpp.proofSha256);
 	expect(c).toMatchObject({ availability: 'verified-publication', consumerCertification: 'passed', proof: { standard: 'c99' } });
