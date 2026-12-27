@@ -52,7 +52,7 @@ own policy; this does not change an already published wheel. Source checkouts
 keep their pinned default. Explicit `pinned`/`offline` render policies and
 `YAMPDF_OFFLINE=1` prevent browser downloads. An approved `YAMPDF_ENGINE` is
 optional operator configuration and the fallback for targets without a managed
-browser pin. See [engine management](../../../../docs/engine-management.md).
+browser pin. See [engine management](https://github.com/CartagoGit/yampdf/blob/main/docs/engine-management.md).
 
 ```python
 from yampdf import merge_bytes, render_job, save

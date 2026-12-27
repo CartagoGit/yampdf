@@ -25,6 +25,17 @@ fn main() -> Result<(), yampdf::YamPdfError> {
 
 Run it with `cargo run`. The rendering engine follows the installed crate's verified browser policy. PDF-only operations do not start a browser.
 
+## Run the native CLI from source
+
+In this crate directory, use Cargo to run the worker's human-facing commands.
+
+```sh
+cargo run --locked --release --bin yampdf-worker -- --cli --help
+cargo run --locked --release --bin yampdf-worker -- --cli inspect --input invoice.pdf
+```
+
+The same command surface can render a neutral job and merge PDF files. The help output lists the supported options.
+
 ## Layout
 
 Architectural domains — each folder owns one responsibility, with a `mod.rs`
@@ -114,7 +125,7 @@ explicit certificate trust and the expected signer fingerprint.
 Run `yampdf-worker` and write a newline-terminated `mergeFiles` request on stdin.
 The worker reads ordered regular PDFs in the local filesystem, merges through the
 file-backed native path, and returns a framed JSON object with the published
-path. See the [neutral API contract](../../../docs/planning/03-api-contract.md#file-backed-pdf-merge)
+path. See the [neutral API contract](https://github.com/CartagoGit/yampdf/blob/main/docs/planning/03-api-contract.md#file-backed-pdf-merge)
 for the request fields, overwrite policy and resource limits.
 
 ### In-memory PDF merges
@@ -123,7 +134,7 @@ Call `merge_bytes` with ordered byte slices to produce one PDF without
 filesystem staging. The worker's binary `merge` form accepts ordered
 `inputsBase64` within the neutral schema limits. Opt into the inspection frame
 for final page geometry and into merge metrics for bounded work counters.
-See the [neutral API contract](../../../docs/planning/03-api-contract.md#in-memory-pdf-merge)
+See the [neutral API contract](https://github.com/CartagoGit/yampdf/blob/main/docs/planning/03-api-contract.md#in-memory-pdf-merge)
 for supported inputs and the graph accounting model.
 
 ## Project and distribution
