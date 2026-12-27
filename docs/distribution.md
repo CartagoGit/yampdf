@@ -403,3 +403,21 @@ The owner-authorized workflow `publish-crates.yml` uses `publish-crates` on main
 The certified main workflow supports a status-only `diagnose` mode for a previously failed exact publication. It validates the original workflow run, attempt, main commit, component tag, promotion, candidate/proof artifacts and failed deployment journal before accessing Central credentials. It calls only the Central Publisher status endpoint and records bounded validation diagnostics as a short-lived `maven-diagnostic-<run>-<attempt>` artifact. The original journal remains intact; diagnosis does not permit a retry, upload or deletion.
 
 Use the failed publisher run's exact values with `gh workflow run publish-maven.yml --ref main -f mode=diagnose -f tag=java/v<version> -f promotion=<PR> -f diagnostic_run=<run> -f diagnostic_attempt=<attempt> -f diagnostic_head=<commit> -f diagnostic_deployment=<deployment-id>`. Resolve the actual validation rejection and retain the original candidate before considering a separately certified recovery.
+
+## RubyGems candidate rehearsal
+
+The Ruby gem is staged for its first release. Its compatibility floor is MRI 3.1 on Linux x64 glibc. The qualification also exercises current MRI 4.1 on the same platform. The candidate uses one gem for Ruby and Rails applications and resolves the matching native worker on demand.
+
+From a clean checkout, build the opt-in target of the existing toolbox and provision the project-pinned browser. Put the certified worker manifest and its Linux x64 glibc executable together in a local directory.
+
+```sh
+docker build --target ruby-qualification --tag yampdf-toolbox:ruby-qualification docker/toolbox
+bun run fetch-engine
+bun tools/scripts/package/ruby-registry-candidate.script.ts --plan
+bun tools/scripts/package/ruby-registry-candidate.script.ts \
+  --prepare --workers=/path/to/verified-worker-assets --browser=/path/to/chrome-headless-shell
+```
+
+The command returns the local gem, its SHA-256 and a CycloneDX inventory that binds it to the external worker used for the rehearsal. GitHub Actions also offers **RubyGems candidate rehearsal** to build the unpublished artifact with read-only repository permissions. The rehearsal runs the same gem through RubyGems and Bundler in disconnected containers. It keeps Ruby outside the default toolbox and active registry release matrix.
+
+When the public Ruby lane is authorized, configure **GitHub Actions** in RubyGems Trusted Publishing for the package `yampdf`, repository `CartagoGit/yampdf`, workflow `publish-rubygems.yml` and environment `publish-rubygems`. The current workflow only builds and verifies the candidate. Before enabling a registry write, recheck the pending publisher and use the exact immutable RubyGems account owner ID for the first upload. The current pending publisher must still be valid when the first push takes place. See the [RubyGems first upload guide](https://guides.rubygems.org/trusted-publishing/pushing-a-new-gem/).
