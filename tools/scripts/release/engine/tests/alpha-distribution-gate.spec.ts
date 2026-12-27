@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto';
 import { expect, test } from 'bun:test';
-import { alphaDistributionBlockers, type AlphaDistributionEvidence } from '../alpha-distribution-gate.service.ts';
+import { alphaDistributionBlockers, projectAlphaDistributionEvidence, type AlphaDistributionEvidence } from '../alpha-distribution-gate.service.ts';
 
 const digest = 'a'.repeat(64);
 const commit = 'b'.repeat(40);
@@ -87,4 +88,47 @@ test('fails closed for the wrong release and duplicated or extra proof lanes', (
 		'Unexpected or duplicate public distribution evidence lane',
 		'Unexpected or duplicate public distribution evidence lane',
 	]);
+});
+
+const documentation = Object.fromEntries(laneIds.map(id => [id, {
+	sourceSha256: digest,
+	registryProofSha256: digest,
+}]));
+const consumerRun = {
+	...plan,
+	kind: 'public-distribution-consumer-run',
+	startedAt: '2026-12-27T18:00:00Z',
+	finishedAt: '2026-12-27T18:10:00Z',
+	complete: true,
+	lanes: plan.lanes.map(lane => {
+		const proof = { consumer: lane.id, source: commit, result: 'passed' };
+		return {
+			...lane, recordedReceiptSha256: digest, availability: 'verified-publication' as const,
+			consumerCertification: 'passed' as const, proof,
+			proofSha256: createHash('sha256').update(JSON.stringify(proof)).digest('hex'),
+		};
+	}),
+};
+
+test('projects exact verified installation and documentation evidence without changing the report', () => {
+	const receipt = projectAlphaDistributionEvidence(plan, consumerRun, docs, documentation);
+	expect(receipt.matrixSha256).toBe(createHash('sha256').update(JSON.stringify(consumerRun)).digest('hex'));
+	expect(receipt.lanes).toHaveLength(laneIds.length);
+	expect(alphaDistributionBlockers(plan, docs, receipt)).toEqual([]);
+});
+
+test('rejects partial, stale or edited matrix runs and missing public documentation observations', () => {
+	expect(() => projectAlphaDistributionEvidence(plan, { ...consumerRun, complete: false }, docs, documentation))
+		.toThrow('complete consumer run');
+	const editedRun = {
+		...consumerRun,
+		lanes: consumerRun.lanes.map(lane => lane.id === 'java' ? { ...lane, proof: { ...lane.proof, result: 'failed' } } : lane),
+	};
+	expect(() => projectAlphaDistributionEvidence(plan, editedRun, docs, documentation))
+		.toThrow('mismatched public consumer proof for java');
+	expect(() => projectAlphaDistributionEvidence(plan, consumerRun, { ...docs, ruby: 'd'.repeat(64) }, documentation))
+		.toThrow('Missing current public documentation evidence for ruby');
+	const { java: _omitted, ...incompleteDocumentation } = documentation;
+	expect(() => projectAlphaDistributionEvidence(plan, consumerRun, docs, incompleteDocumentation))
+		.toThrow('Missing public documentation observation for java');
 });
