@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { assertMergedPromotion, assertSameTree, verifyPrChecks, verifyTaggedCandidateCertification, type CommandRunner, type Promotion } from '../release.script.ts';
 import { ROOT, git, treeRevision } from './git.helper.ts';
-import { observePypiVersion, readPypiArchive } from './pypi-metadata.service.ts';
+import { observePypiVersion, pythonRegistryVersion, readPypiArchive, verifyPypiArchiveProvenance } from './pypi-metadata.service.ts';
 import { admitPythonCandidate, pythonProducerInputsSha256 } from '../../package/python-consumer-proof.service.ts';
 import { pythonDefaultProofDependencies } from '../../package/python-default-proof.script.ts';
 import { readPublicConsumerReceipt, validatePythonConsumerReceipt } from '../../package/public-consumer-receipt.service.ts';
@@ -26,13 +26,33 @@ export function updatePythonLedger(raw: string, receipt: Record<string, unknown>
  if (existing?.version) ensure(compareVersions(version,existing.version) >= 0,'Cannot regress Python publication');
  if (existing?.version === version) {
   ensure(existing.commit === commit && JSON.stringify(existing.files) === JSON.stringify(receipt.files),'Immutable Python receipt conflict');
+  if (existing.provenance !== undefined) ensure(JSON.stringify(existing.provenance) === JSON.stringify(receipt.provenance), 'Immutable PyPI provenance conflict');
   return raw;
  }
+ assertNewPythonProvenance(receipt);
  ledger.published ??= {}; ledger.published.python = version;
  ledger.components.python.publishedVersion = version;
  ledger.publicationReceipts ??= {}; ledger.publicationReceipts.python = receipt;
  ledger.publicationHistory ??= {}; ledger.publicationHistory.python ??= {}; ledger.publicationHistory.python[version] = receipt;
  return JSON.stringify(ledger,null,2)+'\n';
+}
+function assertNewPythonProvenance(receipt: Record<string, unknown>): void {
+ const archives = receipt.files as {file: string; sha256: string}[] | undefined;
+ const evidence = receipt.provenance as Awaited<ReturnType<typeof verifyPypiArchiveProvenance>>[] | undefined;
+ const metadataSha = /^[a-f0-9]{64}$/u;
+ const signer = `https://github.com/${repository}/.github/workflows/publish-pypi.yml@refs/heads/main`;
+ const pep = pythonRegistryVersion(String(receipt.version));
+ ensure(receipt.pep440Version === pep && Array.isArray(archives) && archives.length === 2
+  && archives.some(archive => archive?.file === `yampdf-${pep}-py3-none-any.whl`)
+  && archives.some(archive => archive?.file === `yampdf-${pep}.tar.gz`)
+  && Array.isArray(evidence) && evidence.length === archives.length
+  && new Set(evidence.map(file => file?.file)).size === archives.length
+  && archives.every(archive => archive && metadataSha.test(archive.sha256) && evidence.some(proof => proof && proof.file === archive.file
+   && proof.archiveSha256 === archive.sha256 && metadataSha.test(proof.provenanceSha256)
+   && proof.url === `https://pypi.org/integrity/yampdf/${receipt.pep440Version}/${archive.file}/provenance`
+   && proof.signer === signer && /^[a-f0-9]{40}$/u.test(proof.workflowCommit) && proof.workflowCommit === receipt.workflowCommit
+   && proof.predicate === 'https://docs.pypi.org/attestations/publish/v1')),
+ 'New Python receipt requires verified publish attestations for the exact wheel and sdist');
 }
 interface PublisherJob {
  name: string;
@@ -116,16 +136,26 @@ async function main() {
  assertProofCandidateIdentity(publicProof, candidate.promotion, candidate.certifiedCandidate);
  const observation = await observePypiVersion(candidate.version, candidate.archives);
  ensure(observation.status === 'verified', 'Exact Python public artifacts missing');
- for (const archive of observation.files) await readPypiArchive(archive);
+ const path = join(ROOT, 'releases/state.json');
+ const raw = readFileSync(path, 'utf8');
+ const recorded = JSON.parse(raw).publicationReceipts?.python;
+ const historical = recorded?.version === candidate.version && recorded.commit === candidate.commit && recorded.provenance === undefined;
+ const provenance: Awaited<ReturnType<typeof verifyPypiArchiveProvenance>>[] = [];
+ for (const archive of observation.files) {
+  if (historical) await readPypiArchive(archive);
+  else provenance.push(await verifyPypiArchiveProvenance(candidate.version, archive, {
+   repository, workflow: catalog.publishers.python.workflow, environment: catalog.publishers.python.environment,
+   ref: 'refs/heads/main', commit: workflow.head_sha,
+  }, ROOT));
+ }
  const receipt = { schemaVersion: 1, kind: 'verified-pypi-publication', registry: 'pypi', package: 'yampdf', version: candidate.version,
   pep440Version: observation.pep440Version, commit: candidate.commit, componentTag: candidate.tag, packagePromotion: candidate.promotion,
   workflowCommit: workflow.head_sha, run, attempt, files: observation.files, publicConsumer: proof, observedAt: new Date().toISOString(),
+  ...(!historical ? { provenance } : {}),
   ...(recovery ? { recovery: { originalWorkflowConclusion: 'failure', originalQualification: 'success', workflowPromotion,
    workflowCertifiedCandidate: authority.headRefOid, packageCertifiedCandidate: candidate.certifiedCandidate, candidateReceiptSha256: candidate.receiptSha256,
    privateProofSha256: privateValidation.sha256, privateProofFileSha256: sha(privateBytes), publicProofFileSha256: sha(publicBytes),
    qualification: 'fresh-exact-candidate-and-public-consumer' } } : {}) };
- const path = join(ROOT, 'releases/state.json');
- const raw = readFileSync(path, 'utf8');
  const after = updatePythonLedger(raw, receipt);
  if (values.record && after !== raw) {
   const pending = `${path}.${randomUUID()}.pending`;
@@ -134,4 +164,4 @@ async function main() {
  }
  console.log(JSON.stringify({ receipt, recorded: Boolean(values.record) }, null, 2));
 }
-if(import.meta.main) try{await main();}catch{console.error('Python publication recording requires exact workflow authority, candidate and ordinary public consumer proof.');process.exitCode=1;}
+if(import.meta.main) try{await main();}catch{console.error('Python publication recording requires exact workflow authority, candidate, ordinary public consumer proof and publish attestations for new versions.');process.exitCode=1;}

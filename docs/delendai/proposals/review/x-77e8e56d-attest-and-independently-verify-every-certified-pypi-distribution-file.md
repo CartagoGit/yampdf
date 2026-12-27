@@ -2,7 +2,7 @@
 id: x-77e8e56d
 title: "Attest and independently verify every certified PyPI distribution file"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-27
@@ -31,19 +31,21 @@ Anonymous Integrity API observations for both yampdf 0.15.0 files returned HTTP 
 - global_gate: none
 
 ### S1 — Attach attestation to qualified archive upload
-- **Status**: pending
+- **Status**: review
 - **Files**: `docker/toolbox/publisher-requirements.txt`, `.github/workflows/publish-pypi.yml`, `tools/scripts/package/pypi-publication.script.ts`, `tools/scripts/package/pypi-publication.spec.ts`, `tools/scripts/package/registry-publication-workflows.spec.ts`
 - **Gate**: none
 - **Decisions**: Keep the existing isolated OIDC kernel, candidate and promotion admission, and exactly missing file selection. Hash-lock the maintained PyPI attestation tool. Use its ambient-identity signer only inside the protected main workflow after verifying exact archive digests and all existing proof gates. Stage sidecars only for that allowlisted upload subset and supply them with Twine attestations. Stop before any upload if any sidecar is missing or signing fails. Preserve cleanup and offline/no-credentials plan behavior. Do not retry uploads of already present files.
 - acceptance:
   - "Run `bun test tools/scripts/package/pypi-publication.spec.ts tools/scripts/package/registry-publication-workflows.spec.ts` with missing/partial/existing files, stale proof, invalid workflow and signer failure, and verify no upload on guard failure."
   - "Run `bun run toolbox build` and inspect the pinned tools with no OIDC available; run `bun run validate`."
-- criterion-evidence: 1 pass tools/scripts/package/pypi-publication.spec.ts,tools/scripts/package/registry-publication-workflows.spec.ts @8b332bd
 - shipped-in: `dcbdf3fa93e1`
 - ledger: {"activeMs":60319,"agent":"gpt-6.2-sol","at":"2026-12-27T14:46:20.319Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-77e8e56d-S1/attest-qualified-python-archives","wallMs":60319}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass tools/scripts/package/pypi-publication.spec.ts,tools/scripts/package/registry-publication-workflows.spec.ts @8b332bd
 
 ### S2 — Verify and record anonymous per-file PyPI provenance
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `tools/scripts/release/engine/pypi-metadata.service.ts`, `tools/scripts/release/engine/record-pypi.script.ts`, `tools/scripts/release/engine/tests/pypi-metadata.spec.ts`, `tools/scripts/release/engine/tests/record-pypi.spec.ts`
 - **Gate**: none
@@ -51,6 +53,11 @@ Anonymous Integrity API observations for both yampdf 0.15.0 files returned HTTP 
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/pypi-metadata.spec.ts tools/scripts/release/engine/tests/record-pypi.spec.ts` with missing, malformed, oversized, mismatched digest/subject, wrong publisher/ref, invalid signing-time or transparency-log evidence, complete and historical receipt cases. Use a known public attested fixture to verify the real tool without registry writes."
   - "Run `bun run validate` and verify new recording remains fail-closed and idempotent."
+- shipped-in: `b66d7322687f`
+- ledger: {"activeMs":32056,"agent":"gpt-6.2-sol","at":"2026-12-27T14:52:03.056Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-77e8e56d-S2/verify-public-pypi-provenance","wallMs":32056}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/pypi-metadata.spec.ts,tools/scripts/release/engine/tests/record-pypi.spec.ts @b66d732
 
 ## acceptance
 

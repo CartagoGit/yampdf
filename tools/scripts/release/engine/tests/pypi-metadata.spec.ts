@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { normalizedPythonRegistryVersion, observePypiVersion, parsePypiVersion, pythonRegistryVersion, readPypiArchive,
-	type PythonArchive } from '../pypi-metadata.service.ts';
+	readPypiProvenance, type PythonArchive, type PypiPublisherIdentity } from '../pypi-metadata.service.ts';
 
 const data = Buffer.from('synthetic archive bytes');
 const archives: PythonArchive[] = ['yampdf-0.1.0-py3-none-any.whl', 'yampdf-0.1.0.tar.gz'].map(file => ({
@@ -63,4 +63,37 @@ test('public archive bytes are independently measured with no credentials and bo
 	await expect(readPypiArchive(archive, async () => new Response(Buffer.concat([data, data])))).rejects.toThrow('inconsistent');
 	await expect(readPypiArchive(archive, async () => new Response('wrong'))).rejects.toThrow('inconsistent');
 	await expect(readPypiArchive({ ...archive, url: archive.url + '?token=not-allowed' })).rejects.toThrow('Unapproved');
+});
+
+
+const publisher: PypiPublisherIdentity = {repository:'CartagoGit/yampdf',workflow:'publish-pypi.yml',environment:'publish-pypi',ref:'refs/heads/main',commit:'a'.repeat(40)};
+const provenanceUrl = 'https://pypi.org/integrity/yampdf/0.1.0/yampdf-0.1.0.tar.gz/provenance';
+function provenanceDocument() {
+ return {version:1,attestation_bundles:[{publisher:{kind:'GitHub',repository:publisher.repository,workflow:publisher.workflow,environment:publisher.environment},attestations:[{version:1}]}]};
+}
+
+test('anonymous provenance read admits the bounded declared publisher before cryptographic verification', async () => {
+ const value = provenanceDocument();
+ const observed = await readPypiProvenance(provenanceUrl, publisher, async (url, options) => {
+  expect(url).toBe(provenanceUrl);
+  expect(options.credentials).toBe('omit');
+  expect(options.redirect).toBe('error');
+  return Response.json(value);
+ });
+ expect(observed.document).toEqual(value);
+ expect(observed.bodySha256).toBe(createHash('sha256').update(JSON.stringify(value)).digest('hex'));
+});
+
+test('rejects absent, unbounded, malformed and wrong-publisher provenance', async () => {
+ for (const invalid of [{...provenanceDocument(),version:2}, {...provenanceDocument(),attestation_bundles:[]}, {...provenanceDocument(),attestation_bundles:Array(9).fill(provenanceDocument().attestation_bundles[0])}]) {
+  await expect(readPypiProvenance(provenanceUrl, publisher, async () => Response.json(invalid))).rejects.toThrow('provenance envelope');
+ }
+ for (const change of [{kind:'GitLab'}, {workflow:'release.yml'}, {environment:'test'}, {repository:'other/yampdf'}]) {
+  const value = provenanceDocument();
+  Object.assign(value.attestation_bundles[0]!.publisher, change);
+  await expect(readPypiProvenance(provenanceUrl, publisher, async () => Response.json(value))).rejects.toThrow('trusted publisher');
+ }
+ for (const response of [new Response('', {status:404}), new Response('{'), new Response(' '.repeat(4 * 1024 * 1024 + 1))]) {
+  await expect(readPypiProvenance(provenanceUrl, publisher, async () => response)).rejects.toThrow();
+ }
 });
