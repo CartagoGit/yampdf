@@ -1245,7 +1245,7 @@ const INITIAL_SCENARIO = `
     || (secondaryFirst.top - primaryLast.top >= 20 && secondaryFirst.top >= primaryLast.bottom - 1);
   window.__s11Step = 'studio-templates';
   click('editorTabTemplates');
-  await wait(() => !byId('editorTemplatesPanel').hidden && document.querySelectorAll('#templateQuickList [data-example-id]').length >= 18, 5000);
+  await wait(() => !byId('editorTemplatesPanel').hidden && document.querySelectorAll('#templateQuickList [data-example-id]').length >= 19, 5000);
   const templateLibraryCards = [...document.querySelectorAll('#templateQuickList [data-example-id]')];
   const templateLibraryCount = templateLibraryCards.length;
   const templateVariantsVisible = templateLibraryCards.every((card) => {
@@ -2846,7 +2846,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 			expect(result).toMatchObject({
 				studioTabOrder: true,
 				studioTabsSeparated: true,
-				templateLibraryCount: 18,
+				templateLibraryCount: 19,
 				templateVariantsVisible: true,
 				htmlCopyExact: true,
 				stylesCopyExact: true,
@@ -4334,7 +4334,7 @@ test('template gallery search localizes, ignores accents, and keeps selection an
 			document.getElementById('editorTabTemplates').click();
 			return true;
 		})()`);
-		await evaluateEventually(browser.client, `document.querySelectorAll('#templateQuickList [data-example-id]').length === 18
+		await evaluateEventually(browser.client, `document.querySelectorAll('#templateQuickList [data-example-id]').length === 19
 			&& document.querySelector('#templateLibraryHeading')?.textContent === 'Plantillas'`);
 		const matches = await browser.client.evaluate(`(() => {
 			const search = document.getElementById('templateQuickSearch');
@@ -4392,6 +4392,42 @@ test('template gallery search localizes, ignores accents, and keeps selection an
 		await browser.client.evaluate(`document.querySelector('#templateQuickList [data-example-id="shipping-label"]').click()`);
 		await evaluateEventually(browser.client, `document.getElementById('examples').value === 'shipping-label'
 			&& document.getElementById('html').value.toLowerCase().includes('shipping')`);
+		for (const [locale, query, name] of [
+			['en', 'resume', 'One-column resume'],
+			['es', 'curriculum', 'Currículum de una columna'],
+		]) {
+			await browser.client.evaluate(`(() => {
+				const language = document.getElementById('lang');
+				language.value = ${JSON.stringify(locale)};
+				language.dispatchEvent(new Event('change', { bubbles: true }));
+				const search = document.getElementById('templateQuickSearch');
+				search.value = ${JSON.stringify(query)};
+				search.dispatchEvent(new Event('input', { bubbles: true }));
+			})()`);
+			await evaluateEventually(browser.client, `(() => {
+				const cards = [...document.querySelectorAll('#templateQuickList [data-example-id]:not([hidden])')];
+				return cards.length === 1 && cards[0].dataset.exampleId === 'resume'
+					&& cards[0].textContent.includes(${JSON.stringify(name)});
+			})()`);
+		}
+		await browser.client.evaluate(`document.querySelector('#templateQuickList [data-example-id="resume"]').click()`);
+		const resumeDownload = await evaluateEventually(browser.client, `(async () => {
+			const session = await fetch('/api/session').then(response => response.json());
+			const generation = session.generation;
+			if (generation?.templateId !== 'resume') return null;
+			const response = await fetch('/api/pdf?download=1');
+			const bytes = await response.arrayBuffer();
+			return {
+				selection: document.getElementById('examples').value,
+				editableName: document.getElementById('html').value.includes('Mara Example'),
+				pages: generation.finalPageCount,
+				sha256: response.headers.get('x-yampdf-pdf-sha256'),
+				expectedSha256: generation.pdfSha256,
+				magic: new TextDecoder().decode(bytes.slice(0, 5)),
+			};
+		})()`) as { selection: string; editableName: boolean; pages: number; sha256: string; expectedSha256: string; magic: string };
+		expect(resumeDownload).toMatchObject({ selection: 'resume', editableName: true, pages: 1, magic: '%PDF-' });
+		expect(resumeDownload.sha256).toBe(resumeDownload.expectedSha256);
 	} finally {
 		await browser?.close();
 		server.stop();
