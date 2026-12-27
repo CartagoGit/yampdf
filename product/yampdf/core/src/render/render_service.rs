@@ -875,7 +875,11 @@ impl RenderSession {
             } else {
                 None
             };
-            let mut params = json!({"printBackground": true, "transferMode": "ReturnAsBase64"});
+            let mut params = json!({
+                "printBackground": true,
+                "generateTaggedPDF": true,
+                "transferMode": "ReturnAsBase64",
+            });
             // With an API size, keep zero as the browser's fallback margin.
             // A margin declared by @page takes precedence over that fallback.
             if opts.size_mm.is_some() {
