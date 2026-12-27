@@ -2,7 +2,7 @@
 id: f-433a0387
 title: "Qualify the standalone CLI from the exact published Cargo archive"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-27
