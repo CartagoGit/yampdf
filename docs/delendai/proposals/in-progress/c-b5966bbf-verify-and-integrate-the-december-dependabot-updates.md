@@ -38,6 +38,8 @@ Four distinct dependency changes remain open and OpenSSL requires a paired lock 
   - "`cargo check --locked --all-targets --features pdf-signatures --manifest-path product/yampdf/core/Cargo.toml` passes."
   - "`cargo test --locked --features pdf-signatures --manifest-path product/yampdf/core/Cargo.toml --test worker_signing_spec --test engine_download_budget_spec` passes."
   - "`bun run test:worker` passes."
+- shipped-in: `234ae6a11ea8`
+- ledger: {"activeMs":461793,"agent":"gpt-6.2-sol","at":"2026-12-27T17:37:48.793Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-b5966bbf-S1/rust-dependabot-refresh","wallMs":461793}
 
 ### S2 — Refresh the toolbox Debian digest
 - **Status**: pending
