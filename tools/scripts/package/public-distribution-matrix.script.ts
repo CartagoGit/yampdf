@@ -12,9 +12,9 @@ import { hasStandaloneCrateCli, matchesStandaloneCrateCli } from './crates-publi
 import distributionCatalog from '../../../releases/distribution.json';
 import { nativeSdkEvidence } from './native-sdk-release.script.ts';
 import { releaseAssetChecksum } from './release-asset-plan.service.ts';
-import { validateMavenConsumerReceipt } from './public-consumer-receipt.service.ts';
+import { readPublicConsumerReceipt, validateMavenConsumerReceipt } from './public-consumer-receipt.service.ts';
 
-const usage = 'Usage: bun tools/scripts/package/public-distribution-matrix.script.ts --tag=vPROJECT_VERSION [--live --output=ABS_NEW_CHECKPOINT_JSON [--component=ID] [--python-candidate=DIR] [--java-candidate=DIR]]';
+const usage = 'Usage: bun tools/scripts/package/public-distribution-matrix.script.ts --tag=vPROJECT_VERSION [--live --output=ABS_NEW_CHECKPOINT_JSON [--component=ID] [--python-candidate=DIR] [--java-candidate=DIR]] | --verify-run=CHECKPOINT_JSON';
 const commitPattern = /^[a-f0-9]{40}$/u;
 const componentIdPattern = /^[a-z][a-z0-9-]*$/u;
 
@@ -543,9 +543,11 @@ export async function provePublicDistribution(
 						attestation: { repository: nativeChannel.repository, workflow: nativeChannel.workflow,
 							sourceCommit: source.commit, bundleSha256: native.attestationBundleSha256 },
 						compilerVersion: language.compilerVersion, observed, scratchRemoved: true, network: { build: 'none', warm: 'none' } };
-					lanes.push({ ...lane, availability: 'verified-publication' as const, registryUrl: asset.releaseUrl,
+					const observedLane = { ...lane, availability: 'verified-publication' as const, registryUrl: asset.releaseUrl,
 						installation: nativeSdkInstallation(asset, lane.id, native.evidence.archive.sha256), consumerCertification: 'passed' as const, proof,
-						recordedReceiptSha256: native.publicEvidenceSha256, proofSha256: publicDigest(JSON.stringify(proof)) });
+						recordedReceiptSha256: native.publicEvidenceSha256, proofSha256: publicDigest(JSON.stringify(proof)) };
+					verifyNativeReportLane(lane, observedLane, proof, plan.release, root);
+					lanes.push(observedLane);
 				} catch (error) {
 					lanes.push({ ...lane, consumerCertification: 'failed' as const,
 						reason: error instanceof Error ? error.message.split('\n')[0] : 'Public native consumer could not safely complete' });
@@ -578,14 +580,99 @@ export async function provePublicDistribution(
 	return result;
 }
 
+function verifyNativeReportLane(lane: MatrixLane, report: Receipt, proof: Receipt,
+	release: ReturnType<typeof planPublicDistribution>['release'], root: string) {
+	const source = resolveNativeSource(lane, release, root);
+	const asset = nativeSdkReleaseAsset(lane, nativeChannel.repository, nativeChannel.target);
+	const standard = lane.id === 'c' ? 'c99' : 'c++11';
+	const archive = object(proof.archive);
+	const attestation = object(proof.attestation);
+	const bundles = object(attestation.bundleSha256);
+	const expectedSubjects = [asset.filename, `${asset.filename}.evidence.json`, `${asset.filename}.sha256`];
+	if (!source || proof.schemaVersion !== 1 || proof.kind !== 'native-sdk-public-cmake-consumer'
+		|| proof.id !== lane.id || proof.standard !== standard || !isDeepStrictEqual(proof.source, source)
+		|| proof.archiveUrl !== asset.downloadUrl || report.registryUrl !== asset.releaseUrl
+		|| archive.name !== asset.filename || !sha256(archive.sha256)
+		|| !Number.isSafeInteger(archive.bytes) || Number(archive.bytes) < 1 || Number(archive.bytes) > nativeChannel.maximumArchiveBytes
+		|| !isDeepStrictEqual(report.installation, nativeSdkInstallation(asset, lane.id, archive.sha256))
+		|| !sha256(proof.archiveInventorySha256) || !sha256(proof.sbomSha256) || !sha256(report.recordedReceiptSha256)
+		|| attestation.repository !== nativeChannel.repository || attestation.workflow !== nativeChannel.workflow
+		|| attestation.sourceCommit !== source.commit || Object.keys(bundles).length !== expectedSubjects.length
+		|| !expectedSubjects.every(subject => sha256(bundles[subject]))
+		|| proof.scratchRemoved !== true || !isDeepStrictEqual(proof.network, { build: 'none', warm: 'none' })) {
+		throw new Error(`Public native report does not match the exact archive for ${lane.id}`);
+	}
+	const observed = proof.observed;
+	if (!Array.isArray(observed) || observed.length !== 2) throw new Error(`Missing portable PDF proof for ${lane.id}`);
+	for (const [index, [phase, engineSource]] of [['cold', 'explicit'], ['warm', 'verified-user-cache']].entries()) {
+		const invocation = object(observed[index]);
+		const documents = invocation.documents;
+		if (invocation.phase !== phase || invocation.engineSource !== engineSource || !Array.isArray(documents)
+			|| documents.length !== 2 || documents.map(object).some((pdf, page) =>
+				pdf.pages !== page + 1 || pdf.geometry !== 'A5' || !sha256(pdf.sha256))) {
+			throw new Error(`Incomplete portable ${phase} PDF proof for ${lane.id}`);
+		}
+	}
+	return { archive, attestation, inventory: proof.archiveInventorySha256,
+		sbom: proof.sbomSha256, evidence: report.recordedReceiptSha256 };
+}
+
+/** Recheck an owner-held live observation against immutable source and current committed receipts. */
+export function verifyCompletedPublicDistribution(value: unknown, root = ROOT) {
+	const report = object(value);
+	const release = object(report.release);
+	if (report.kind !== 'public-distribution-consumer-run' || report.schemaVersion !== 1 || report.complete !== true
+		|| typeof release.tag !== 'string' || !Array.isArray(report.lanes)) {
+		throw new Error('Expected a complete public distribution consumer report');
+	}
+	const plan = planPublicDistribution(release.tag, root);
+	if (report.ledgerCommit !== plan.ledgerCommit || !isDeepStrictEqual(release, plan.release)) {
+		throw new Error('Public distribution report belongs to a different project release or ledger commit');
+	}
+	const receipts = object(readTaggedJson<{ publicationReceipts?: unknown }>(
+		plan.ledgerCommit, 'releases/state.json', root,
+	).publicationReceipts);
+	const reports = report.lanes.map(object);
+	const byId = new Map(reports.map(lane => [lane.id, lane]));
+	if (reports.length !== plan.lanes.length || byId.size !== reports.length) {
+		throw new Error('Public distribution report coverage differs from the release plan');
+	}
+	let nativeArchive: ReturnType<typeof verifyNativeReportLane> | undefined;
+	for (const lane of plan.lanes) {
+		const observed = byId.get(lane.id);
+		const proof = object(observed?.proof);
+		if (!observed || observed.consumerCertification !== 'passed' || observed.availability !== 'verified-publication'
+			|| observed.version !== lane.version || observed.registry !== lane.registry || observed.packageName !== lane.packageName
+			|| observed.componentTag !== lane.componentTag || observed.componentCommit !== lane.componentCommit
+			|| observed.proofSha256 !== publicDigest(JSON.stringify(proof))) {
+			throw new Error(`Public distribution report identity or proof digest differs for ${lane.id}`);
+		}
+		if (lane.registry === 'native-archive') {
+			const sharedArchive = verifyNativeReportLane(lane, observed, proof, plan.release, root);
+			if (nativeArchive && !isDeepStrictEqual(nativeArchive, sharedArchive)) {
+				throw new Error('Native consumer reports do not identify the same certified archive');
+			}
+			nativeArchive = sharedArchive;
+		} else if (lane.availability !== 'verified-publication' || observed.recordedReceiptSha256 !== lane.recordedReceiptSha256
+			|| observed.registryUrl !== lane.registryUrl || !isDeepStrictEqual(observed.installation, lane.installation)
+			|| !matchesPublicConsumer(lane, object(receipts[lane.id]), proof)) {
+			throw new Error(`Public consumer report differs from the committed registry receipt for ${lane.id}`);
+		}
+	}
+	return plan;
+}
+
 if (import.meta.main) {
 	try {
 		const { values, positionals } = parseArgs({ options: { tag: { type: 'string' }, help: { type: 'boolean' }, live: { type: 'boolean' },
-			output: { type: 'string' }, component: { type: 'string' }, 'python-candidate': { type: 'string' }, 'java-candidate': { type: 'string' } } });
+			output: { type: 'string' }, 'verify-run': { type: 'string' }, component: { type: 'string' }, 'python-candidate': { type: 'string' }, 'java-candidate': { type: 'string' } } });
 		const liveArguments = values.output !== undefined || values.component !== undefined
 			|| values['python-candidate'] !== undefined || values['java-candidate'] !== undefined;
-		if (values.help && !values.tag && !positionals.length && !values.live && !liveArguments) console.log(usage);
-		else if (!values.help && values.tag && !positionals.length) {
+		if (values.help && !values.tag && !positionals.length && !values.live && !liveArguments && !values['verify-run']) console.log(usage);
+		else if (!values.help && values['verify-run'] && !values.tag && !values.live && !liveArguments && !positionals.length) {
+			const plan = verifyCompletedPublicDistribution(readPublicConsumerReceipt(values['verify-run']));
+			console.log(JSON.stringify({ release: plan.release, ledgerCommit: plan.ledgerCommit, verifiedLanes: plan.lanes.map(({ id }) => id) }, null, 2));
+		} else if (!values.help && values.tag && !values['verify-run'] && !positionals.length) {
 			if (values.live && values.output) {
 				const result = await provePublicDistribution(values.tag, { output: values.output, component: values.component,
 					pythonCandidate: values['python-candidate'], javaCandidate: values['java-candidate'] });
