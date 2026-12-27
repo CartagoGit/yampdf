@@ -21,6 +21,10 @@ export interface CdpClientOptions {
 /** Minimal CDP Runtime.evaluate transport shared by browser-backed preview suites. */
 class CdpCommandTimeout extends Error {}
 
+export function isPreviewContextReset(error: unknown): boolean {
+	return error instanceof Error && error.message.includes('Execution context was destroyed');
+}
+
 export class PreviewCdpClient {
 	private nextId = 1;
 	private readonly pending = new Map<number, {
@@ -125,9 +129,9 @@ export class PreviewCdpClient {
 			try {
 				probe = await this.evaluate(probeExpression, boundedProbeTimeout) as { ready?: boolean; url?: string } | undefined;
 			} catch (error) {
-				// An overloaded renderer may miss one short probe. Keep the loader
-				// checks intact and let the shared readiness budget retry it below.
-				if (!(error instanceof CdpCommandTimeout)) throw error;
+				// A slow renderer or navigation may invalidate a short probe. Keep
+				// checking the loader and let the readiness budget cover the retry.
+				if (!(error instanceof CdpCommandTimeout) && !isPreviewContextReset(error)) throw error;
 			}
 			const tree = await this.send('Page.getFrameTree', {}, remaining()) as { frameTree?: { frame?: { id?: string; loaderId?: string; url?: string; parentId?: string } } } | undefined;
 			const frame = tree?.frameTree?.frame;

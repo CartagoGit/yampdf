@@ -21,7 +21,7 @@ import type { SessionGeneration } from '../src/domain/document-publication.model
 import { readPreviewViewSource } from './view-source.helper.ts';
 
 import { openRepositoryFixture } from '../../../libs/repository-cache/repository-cache.service.ts';
-import { openOwnedPreviewBrowser } from './devtools-browser.helper.ts';
+import { isPreviewContextReset, openOwnedPreviewBrowser } from './devtools-browser.helper.ts';
 
 const root = join(import.meta.dir, '../../..');
 const ENGINE = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
@@ -97,11 +97,19 @@ async function evaluatePreviewInBrowser(expression: string, route = '/'): Promis
 	const browser = await openOwnedPreviewBrowser({
 		root, enginePath: ENGINE, url: new URL(route, server.url).href, profilePrefix: 'preview-export-browser',
 		width: 1280, height: 900, defaultEvaluateTimeoutMs: 60_000, startupStderr: 'capture',
+		readyExpression: "Boolean(document.getElementById('render'))",
 		evaluateTimeoutMessage: () => 'Preview browser evaluation timed out',
 		startupError: (error, _width, _height, diagnostic) => `Preview browser startup failed: ${error}\n${diagnostic}`,
 	});
 	try {
-		return await browser.client.evaluateAtCurrentReadyDocument(expression);
+		for (let attempt = 1; ; attempt++) {
+			try {
+				return await browser.client.evaluate(expression);
+			} catch (error) {
+				if (attempt === 5 || !isPreviewContextReset(error)) throw error;
+				await Bun.sleep(100);
+			}
+		}
 	} finally {
 		await browser.close();
 	}
