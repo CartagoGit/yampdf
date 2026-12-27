@@ -51,6 +51,7 @@ Require every admitted public lane to show a verified ordinary installation, rea
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/release_gates.spec.ts tools/scripts/release/engine/tests/alpha-distribution-gate.spec.ts` proving fail-before-mutation, exact admitted alpha input, pre-alpha behavior and existing idempotent recovery."
   - "Run `bun run typecheck` and `bun run validate`."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/release_gates.spec.ts,tools/scripts/release/engine/tests/alpha-distribution-gate.spec.ts @92b9a85
 
 ## acceptance
 
