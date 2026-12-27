@@ -2,7 +2,7 @@
 id: f-6375732e
 title: "Overhaul the preview into a truthful virtualized document studio"
 kind: feat
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-08
