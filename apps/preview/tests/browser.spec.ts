@@ -3460,13 +3460,17 @@ test('1440px S4 measurement rail reraster preserves the focused page-three viewe
 				await wait(() => resultBody.dataset.measurementRail === 'collapsed', 5000);
 			}
 			const pageThreeCanvas = () => document.querySelector('.pdf-sheet[data-page="3"] canvas');
-			const waitForRasterAfter = async (previousCanvas) => {
-				const current = await wait(() => {
+			let rasterSequence = 0;
+			let lastRaster = null;
+			const waitForRasterAfter = async (previousSequence) => {
+				await wait(() => {
 					const canvas = pageThreeCanvas();
-					return canvas && canvas !== previousCanvas && canvasHasInk(canvas) ? canvas : null;
+					const rect = canvas?.getBoundingClientRect();
+					return rasterSequence > previousSequence && lastRaster && canvas
+						&& canvas.width === lastRaster.width && canvas.height === lastRaster.height
+						&& rect.width > 0 && rect.height > 0 && canvasHasInk(canvas);
 				}, 10000);
 				await animationFrames();
-				return current;
 			};
 			const toggleRail = async (expanded, state) => {
 				const transition = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -3493,7 +3497,7 @@ test('1440px S4 measurement rail reraster preserves the focused page-three viewe
 			byId('pageJump').value = '3';
 			byId('pageJump').dispatchEvent(new Event('input', { bubbles: true }));
 			byId('pageJump').dispatchEvent(new Event('change', { bubbles: true }));
-			const focusedCanvas = await wait(() => {
+			await wait(() => {
 				const sheet = document.querySelector('.pdf-sheet[data-page="3"]');
 				const canvas = sheet?.querySelector('canvas');
 				if (!sheet || !canvasHasInk(canvas) || byId('pageJump').value !== '3') return null;
@@ -3513,16 +3517,33 @@ test('1440px S4 measurement rail reraster preserves the focused page-three viewe
 				sha256: published.generation.pdfSha256,
 				byteLength: published.generation.byteLength,
 			};
-			window.__s11Step = 'expand-rail';
-			command.focus({ preventScroll: true });
-			await toggleRail(true, 'expanded');
-			const expandedCanvas = await waitForRasterAfter(focusedCanvas);
-			rail.scrollIntoView({ block: 'nearest' });
-			await animationFrames();
-			window.__s11Step = 'collapse-rail';
-			const beforeCollapseCanvas = pageThreeCanvas();
-			await toggleRail(false, 'collapsed');
-			await waitForRasterAfter(beforeCollapseCanvas ?? expandedCanvas);
+			const originalDrawImage = CanvasRenderingContext2D.prototype.drawImage;
+			CanvasRenderingContext2D.prototype.drawImage = function (source, ...args) {
+				originalDrawImage.call(this, source, ...args);
+				if (source instanceof HTMLCanvasElement && this.canvas === pageThreeCanvas()) {
+					rasterSequence++;
+					lastRaster = { width: source.width, height: source.height };
+				}
+			};
+			let expandedWidth;
+			let expandedPage;
+			try {
+				window.__s11Step = 'expand-rail';
+				command.focus({ preventScroll: true });
+				const beforeExpand = rasterSequence;
+				await toggleRail(true, 'expanded');
+				await waitForRasterAfter(beforeExpand);
+				expandedWidth = viewer.getBoundingClientRect().width;
+				expandedPage = byId('pageJump').value;
+				rail.scrollIntoView({ block: 'nearest' });
+				await animationFrames();
+				window.__s11Step = 'collapse-rail';
+				const beforeCollapse = rasterSequence;
+				await toggleRail(false, 'collapsed');
+				await waitForRasterAfter(beforeCollapse);
+			} finally {
+				CanvasRenderingContext2D.prototype.drawImage = originalDrawImage;
+			}
 			const restored = await semanticPublication('report');
 			if (!restored) throw new Error('Exact publication identity was not retained');
 			const restoredSheet = document.querySelector('.pdf-sheet[data-page="3"]');
@@ -3531,6 +3552,8 @@ test('1440px S4 measurement rail reraster preserves the focused page-three viewe
 			const restoredScrollTop = viewer.scrollTop;
 			return {
 				page: byId('pageJump').value,
+				expandedPage,
+				expandedWidthDelta: expandedWidth - baselineWidth,
 				widthDelta: restoredWidth - baselineWidth,
 				scrollDelta: restoredScrollTop - baselineScrollTop,
 				offsetDelta: (restoredSheet.getBoundingClientRect().top - viewer.getBoundingClientRect().top) - baselineOffset,
@@ -3542,12 +3565,16 @@ test('1440px S4 measurement rail reraster preserves the focused page-three viewe
 			};
 		})()`, 90_000) as {
 			page: string;
+			expandedPage: string;
+			expandedWidthDelta: number;
 			widthDelta: number;
 			scrollDelta: number;
 			offsetDelta: number;
 			publicationStable: boolean;
 			viewerPublicationStable: boolean;
 		};
+		expect(result.expandedPage).toBe('3');
+		expect(result.expandedWidthDelta).toBeLessThan(0);
 		expect(result.page).toBe('3');
 		expect(result.publicationStable).toBe(true);
 		expect(result.viewerPublicationStable).toBe(true);
