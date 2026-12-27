@@ -36,6 +36,7 @@ GitHub promotion #86 restored the exact raster but timed out waiting for final e
 - acceptance:
   - "Run `bun test apps/preview/tests/preview.spec.ts --test-name-pattern=private` to verify the committed publication, export links on return and zero network writes."
   - "Run `bun run typecheck` and `bun run validate`."
+- criterion-evidence: 1 fail apps/preview/tests/preview.spec.ts @9252f84
 
 ## acceptance
 
