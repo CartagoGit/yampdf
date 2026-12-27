@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
-import type { planPublicDistribution, provePublicDistribution } from '../../package/public-distribution-matrix.script.ts';
+import { planPublicDistribution, type provePublicDistribution } from '../../package/public-distribution-matrix.script.ts';
+import { ROOT, readFile } from './git.helper.ts';
+import { versionStage, type LifecycleStage } from './lifecycle.helper.ts';
+import { loadTargetRegistry } from './registry.helper.ts';
 
 type DistributionPlan = ReturnType<typeof planPublicDistribution>;
 type DistributionLane = DistributionPlan['lanes'][number];
@@ -129,4 +132,32 @@ export function projectAlphaDistributionEvidence(
 	const failures = alphaDistributionBlockers(plan, sourceDocumentation, receipt);
 	if (failures.length > 0) throw new Error(failures.join('\n'));
 	return receipt;
+}
+
+export function assertAlphaPublicDistributionAt(revision: string, stage: LifecycleStage, root = ROOT): void {
+	if (stage !== 'alpha') return;
+	const stateText = readFile(revision, 'releases/state.json', root);
+	const state = stateText === null ? null : JSON.parse(stateText) as {
+		lastRelease?: { tag?: string };
+		alphaDistributionEvidence?: AlphaDistributionEvidence;
+	};
+	const tag = state?.lastRelease?.tag;
+	if (typeof tag !== 'string' || !tag.startsWith('v')) throw new Error('Alpha admission requires a recorded preceding release');
+	if (versionStage(tag.slice(1)) === 'alpha') return;
+
+	const plan = planPublicDistribution(tag, root, revision);
+	const registry = loadTargetRegistry(revision, root).components;
+	const priorIds = new Set(plan.lanes.map(({ id }) => id));
+	const introduced = Object.entries(registry).filter(([id, definition]) =>
+		definition.publishable && definition.registry !== null && !priorIds.has(id));
+	const documentation: Record<string, string> = {};
+	for (const { id } of plan.lanes) {
+		const definition = registry[id];
+		const path = definition?.packageReadme ?? (definition ? `${definition.path}/README.md` : 'docs/packaging.md');
+		const content = readFile(revision, path, root);
+		if (content !== null) documentation[id] = createHash('sha256').update(content).digest('hex');
+	}
+	const blockers = alphaDistributionBlockers(plan, documentation, state?.alphaDistributionEvidence);
+	for (const [id] of introduced) blockers.push(`No public consumer evidence for new distribution lane ${id}`);
+	if (blockers.length > 0) throw new Error(`Alpha distribution is not ready:\n- ${blockers.join('\n- ')}`);
 }
