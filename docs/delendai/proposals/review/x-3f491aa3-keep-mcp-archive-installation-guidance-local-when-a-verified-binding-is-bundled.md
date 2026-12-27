@@ -40,7 +40,7 @@ Nightly run 52051433943 fails the extracted MCP archive smoke for .NET. The pack
 - ledger: {"activeMs":267956,"agent":"gpt-6.2-sol","at":"2026-12-27T13:24:10.956Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-3f491aa3-S1/offline-mcp-sdk-guidance","wallMs":267956}
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
-- criterion-evidence: 1 pass apps/external-mcp/tests/mcp.spec.ts @39f9325
+- criterion-evidence: 1 pass apps/external-mcp/tests/mcp.spec.ts @77e62a5
 
 ## acceptance
 
