@@ -2,7 +2,7 @@
 id: x-12821189
 title: "Repair independent release fixtures and verify the Preview gallery against its catalog"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-27
