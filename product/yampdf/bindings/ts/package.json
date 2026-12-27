@@ -1,6 +1,6 @@
 {
 	"name": "yampdf",
-	"version": "0.17.1",
+	"version": "0.18.0",
 	"description": "TypeScript and JavaScript SDK for HTML/CSS PDF generation, manipulation and inspection using the native YamPdf worker.",
 	"homepage": "https://cartagogit.github.io/yampdf/downloads/ts/",
 	"bugs": {
@@ -22,7 +22,7 @@
 		"url": "git+https://github.com/CartagoGit/yampdf.git",
 		"directory": "product/yampdf/bindings/ts"
 	},
-	"yampdfCore": ">=0.16.0 <0.17.0",
+	"yampdfCore": ">=0.17.0 <0.18.0",
 	"type": "module",
 	"main": "./dist/index.cjs",
 	"module": "./dist/index.js",
