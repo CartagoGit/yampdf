@@ -35,6 +35,8 @@ Live registry reads show missing project links on PyPI and crates.io, no SDK pag
 - **Decisions**: none
 - acceptance:
   - "Run `bun run validate` and check each changed manifest with its own parser and public documentation and repository link targets."
+- shipped-in: `578bd08d61a5`
+- ledger: {"activeMs":81725,"agent":"gpt-6.2-sol","at":"2026-12-27T13:56:54.725Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-3f491aa9-S1/canonical-public-package-links","wallMs":81725}
 
 ### S2 — Fingerprint the shipped package README only for artifact versioning
 - **Status**: pending
