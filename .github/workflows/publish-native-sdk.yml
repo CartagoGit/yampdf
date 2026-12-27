@@ -1,0 +1,143 @@
+name: Attach certified C and C++ SDK
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_tag:
+        description: Annotated project tag at the certified main promotion
+        required: true
+        type: string
+      core_tag:
+        description: Annotated core component tag at the same promotion
+        required: true
+        type: string
+      promotion:
+        description: Merged develop-to-main promotion pull request number
+        required: true
+        type: string
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: native-sdk-release
+  cancel-in-progress: false
+
+env:
+  PROJECT_TAG: ${{ inputs.project_tag }}
+  CORE_TAG: ${{ inputs.core_tag }}
+  PROMOTION: ${{ inputs.promotion }}
+
+jobs:
+  qualify:
+    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      pull-requests: read
+    outputs:
+      artifact_name: ${{ steps.stage.outputs.artifact_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: dtolnay/rust-toolchain@1.99.0
+      - name: Confirm the exact certified promotion and both annotated tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bun tools/scripts/package/native-sdk-release.script.ts certify "$PROJECT_TAG" "$CORE_TAG" "$PROMOTION" \
+            > "$RUNNER_TEMP/native-provenance.json"
+      - name: Build and qualify one native archive
+        run: |
+          bun install --frozen-lockfile
+          bun run toolbox build
+          bun run fetch-engine
+          bun run package -- --native-sdk
+          version=$(jq -er '.version' "$RUNNER_TEMP/native-provenance.json")
+          stem="yampdf-native-sdk-linux-x64-glibc-$version"
+          mkdir "$RUNNER_TEMP/native-extracted"
+          tar -xzf "dist/$stem.tar.gz" -C "$RUNNER_TEMP/native-extracted"
+          extracted="$RUNNER_TEMP/native-extracted/$stem"
+          (cd "$extracted" && sha256sum --strict --check SHA256SUMS)
+          browser=$(bun run fetch-engine verify | jq -er '.path')
+          bun tools/scripts/package/native-sdk-consumer.script.ts --package="$extracted" --engine="$browser" \
+            --output="$RUNNER_TEMP/native-consumer.json"
+      - name: Stage the archive and its exact inventory
+        id: stage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -er '.version' "$RUNNER_TEMP/native-provenance.json")
+          bun tools/scripts/package/native-sdk-release.script.ts stage "$PROJECT_TAG" "$CORE_TAG" "$PROMOTION" \
+            "dist/yampdf-native-sdk-linux-x64-glibc-$version.tar.gz" "$RUNNER_TEMP/native-consumer.json" "$RUNNER_TEMP/native-assets"
+          echo "artifact_name=native-sdk-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.stage.outputs.artifact_name }}
+          path: ${{ runner.temp }}/native-assets/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-sdk-private-consumer-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/native-consumer.json
+          if-no-files-found: error
+          retention-days: 7
+
+  attest:
+    needs: qualify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      attestations: write
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.qualify.outputs.artifact_name }}
+          path: ${{ runner.temp }}/native-assets
+      - name: Attest the archive, checksum and release evidence
+        uses: actions/attest@v4
+        with:
+          subject-path: ${{ runner.temp }}/native-assets/*
+
+  attach:
+    needs: [qualify, attest]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+      checks: read
+      pull-requests: read
+      attestations: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.qualify.outputs.artifact_name }}
+          path: ${{ runner.temp }}/native-assets
+      - name: Verify the exact promotion, subjects and releases before uploading to the core release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bun tools/scripts/package/native-sdk-release.script.ts attach "$PROJECT_TAG" "$CORE_TAG" "$PROMOTION" "$RUNNER_TEMP/native-assets"
