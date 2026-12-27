@@ -7,6 +7,7 @@ import { NATIVE_DISTRIBUTION_SUPPORT_PATH, nativeDistributionLanes, type Distrib
 import { loadPackageManifests, resolvePackageDistributions, type DistributionInputs } from '../../../libs/package-downloads/downloads.registry.ts';
 import { git, readFile, resolveRevision, ROOT, tagRevision } from '../release/engine/git.helper.ts';
 import { tryParseVersion } from '../release/engine/version.helper.ts';
+import { hasStandaloneCrateCli, matchesStandaloneCrateCli } from './crates-public-consumer-proof.script.ts';
 import { validateMavenConsumerReceipt } from './public-consumer-receipt.service.ts';
 
 const usage = 'Usage: bun tools/scripts/package/public-distribution-matrix.script.ts --tag=vPROJECT_VERSION [--live --output=ABS_NEW_CHECKPOINT_JSON [--component=ID] [--python-candidate=DIR] [--java-candidate=DIR]]';
@@ -28,6 +29,7 @@ interface MatrixLane {
 	installation: { url: string; command: string } | null;
 	recordedReceiptSha256: string | null;
 	consumerCertification: 'pending';
+	requiresNativeCli?: boolean;
 }
 
 function versionFromProjectTag(tag: string): string {
@@ -91,11 +93,17 @@ export function planPublicDistribution(tag: string, root = ROOT) {
 			&& row.verifiedPublishedVersion === carried && receipt?.version === carried && receipt.commit === componentCommit
 			? { url: row.installation.url, command: row.installation.command }
 			: null;
+		let nativeCliRequirement;
+		if (id === 'core') {
+			const cargoManifest = definition.manifest && readFile(componentCommit, definition.manifest, root);
+			if (!cargoManifest) throw new Error('Tagged Rust component is missing its exact Cargo manifest');
+			nativeCliRequirement = { requiresNativeCli: hasStandaloneCrateCli(cargoManifest) };
+		}
 		lanes.push({ id, version: carried, registry: row.configuredRegistry, packageName: row.identity.packageName,
 			registryUrl: row.identity.registryUrl, componentTag, componentCommit,
 			availability: publicInstall ? 'verified-publication' : 'pending-publication', installation: publicInstall,
 			recordedReceiptSha256: publicInstall ? createHash('sha256').update(JSON.stringify(receipt)).digest('hex') : null,
-			consumerCertification: 'pending' });
+			consumerCertification: 'pending', ...nativeCliRequirement });
 	}
 	const support = readTaggedJson<DistributionSupportInventory>(release.commit, NATIVE_DISTRIBUTION_SUPPORT_PATH, root);
 	const core = lanes.find(lane => lane.id === 'core') ?? null;
@@ -149,6 +157,8 @@ export function matchesPublicConsumer(lane: MatrixLane, receipt: Receipt, proof:
 	if (lane.id === 'core') {
 		return proof.kind === 'crates-public-default-consumer' && proof.registry === 'crates.io' && proof.package === lane.packageName
 			&& proof.version === lane.version && proof.commit === lane.componentCommit && sha256(receipt.archiveSha256)
+			&& matchesStandaloneCrateCli(proof.nativeCli, lane.version, lane.requiresNativeCli === true)
+			&& matchesStandaloneCrateCli(recordedConsumer.nativeCli, lane.version, lane.requiresNativeCli === true)
 			&& proof.archiveSha256 === receipt.archiveSha256 && proof.defaultRender === true && proof.inspectPages === 1
 			&& proof.mergedPages === 2 && proof.save === true && proof.geometry === 'A5' && proof.oracle === 'qpdf+pdftotext'
 			&& proof.cleanup === true && cold.network === 'bridge' && warm.network === 'none' && proof.warmNetwork === 'none'

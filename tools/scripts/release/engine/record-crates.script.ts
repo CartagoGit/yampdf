@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util';
 import { assertMergedPromotion, assertSameTree, verifyPrChecks, verifyTaggedCandidateCertification, type CommandRunner, type Promotion } from '../release.script.ts';
 import { ROOT, git, treeRevision } from './git.helper.ts';
 import { compareVersions, tryParseVersion } from './version.helper.ts';
+import { matchesStandaloneCrateCli, requiresStandaloneCrateCli } from '../../package/crates-public-consumer-proof.script.ts';
 import { inspectPublicCrate } from '../../package/crates-publication.service.ts';
 import { planRegistryPublication } from '../../package/registry-publication-plan.script.ts';
 import { readRegistryGithub, readRegistryWorkflowArtifact, registryEvidenceSha256 } from './registry-workflow-artifact.service.ts';
@@ -16,7 +17,7 @@ function ensure(value: unknown, detail: string): asserts value { if (!value) thr
 export interface CrateProofIdentity {
 	version: string; commit: string; promotion: number; certifiedCandidate: string; workflowCommit: string; run: number; attempt: number; archiveSha256: string;
 }
-export function validateCratesConsumerProof(proof: unknown, expected: CrateProofIdentity): Record<string, unknown> {
+export function validateCratesConsumerProof(proof: unknown, expected: CrateProofIdentity, requireNativeCli = false): Record<string, unknown> {
 	ensure(proof && typeof proof === 'object' && !Array.isArray(proof), 'Expected public crate proof');
 	const row = proof as Record<string, unknown>;
 	ensure(row.schemaVersion === 1 && row.kind === 'crates-public-default-consumer' && row.registry === 'crates.io' && row.package === 'yampdf'
@@ -24,6 +25,7 @@ export function validateCratesConsumerProof(proof: unknown, expected: CrateProof
 		&& row.defaultRender === true && row.inspectPages === 1 && row.mergedPages === 2 && row.save === true && row.warmNetwork === 'none' && row.oracle === 'qpdf+pdftotext' && row.geometry === 'A5' && row.cleanup === true
 		&& ['coldPdfSha256', 'warmPdfSha256', 'cargoLockSha256', 'engineRecordSha256', 'mergedPdfSha256'].every(key => typeof row[key] === 'string' && shaPattern.test(row[key] as string))
 		&& typeof row.toolboxImage === 'string' && /^sha256:[a-f0-9]{64}$/u.test(row.toolboxImage), 'Public crate consumer proof differs');
+	ensure(matchesStandaloneCrateCli(row.nativeCli, expected.version, requireNativeCli), 'Public crate standalone CLI proof differs');
 	return row;
 }
 export function updateCratesLedger(raw: string, receipt: Record<string, unknown>): string {
@@ -79,7 +81,7 @@ async function main() {
 		&& publication.run === run && publication.attempt === attempt, 'Publication evidence differs');
 	const publicBytes = readRegistryWorkflowArtifact(run, attempt, 'crates-public-consumer', 'crates-public-consumer.json', workflow.head_sha);
 	const proof = validateCratesConsumerProof(JSON.parse(publicBytes.toString()), { version: admitted.version, commit: admitted.commit,
-		promotion, certifiedCandidate: admitted.certifiedCandidate, workflowCommit: workflow.head_sha, run, attempt, archiveSha256: archive.sha256 });
+		promotion, certifiedCandidate: admitted.certifiedCandidate, workflowCommit: workflow.head_sha, run, attempt, archiveSha256: archive.sha256 }, requiresStandaloneCrateCli(admitted.commit));
 	ensure((await inspectPublicCrate(admitted.version, archive.sha256)).matching, 'Public crate not verified');
 	const receipt = { schemaVersion: 1, kind: 'verified-crates-publication', registry: 'crates.io', package: 'yampdf',
 		version: admitted.version, commit: admitted.commit, componentTag: admitted.tag, packagePromotion: promotion,
