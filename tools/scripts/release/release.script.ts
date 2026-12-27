@@ -329,6 +329,7 @@ function getMergedPromotion(runner: CommandRunner, version: string): Promotion {
 interface ReleaseLedgerAtMain {
 	readonly versions?: Readonly<Record<string, string>>;
 	readonly lastRelease?: { readonly revision?: string; readonly versions?: Readonly<Record<string, string>> };
+	readonly publicationReceipts?: Readonly<Record<string, { readonly version?: string; readonly kind?: string }>>;
 }
 
 interface NpmWorkflowRun {
@@ -601,7 +602,6 @@ export function verifyRegistryWorkflowSource(commit: string, component: string, 
 	return {commit, promotion: promotion.number, certifiedCandidate: promotion.headRefOid, authorized: publisher.registryWriteAuthorized === true};
 }
 
-/** Dispatch only an unrecorded independent Python version using its original package promotion. */
 interface RegistryDispatch {
 	component: 'python' | 'core' | 'dotnet' | 'java';
 	workflow: string;
@@ -612,7 +612,7 @@ interface RegistryDispatch {
 	mode: (priorVerified: boolean) => string;
 }
 
-/** Dispatch an unrecorded independent release from the current certified workflow main. */
+/** Dispatch the independent component release created by this exact certified main merge. */
 function dispatchRegistryRelease(runner: CommandRunner, mainSha: string, registry: RegistryDispatch): boolean {
 	const { component, workflow, environment, label, receiptKind } = registry;
 	const path = `.github/workflows/${workflow}`;
@@ -620,9 +620,9 @@ function dispatchRegistryRelease(runner: CommandRunner, mainSha: string, registr
 	const catalog = parseJson<{ publishers?: Record<string, { registryWriteAuthorized?: boolean; workflow?: string; environment?: string }> }>(invoke(runner, 'git', ['show', `${mainSha}:releases/distribution.json`]), 'Registry publisher catalog');
 	const publisher = catalog.publishers?.[component];
 	if (publisher?.registryWriteAuthorized !== true || publisher.workflow !== workflow || publisher.environment !== environment) return false;
-	const ledger = parseJson<{ versions?: Record<string, string>; publicationReceipts?: Record<string, { version?: string; kind?: string }> }>(invoke(runner, 'git', ['show', `${mainSha}:releases/state.json`]), 'Registry release ledger');
+	const ledger = parseJson<ReleaseLedgerAtMain>(invoke(runner, 'git', ['show', `${mainSha}:releases/state.json`]), 'Registry release ledger');
 	const version = ledger.versions?.[component];
-	if (!version) return false;
+	if (!version || version === ledger.lastRelease?.versions?.[component]) return false;
 	assertVersion(version);
 	const receipt = ledger.publicationReceipts?.[component];
 	const verified = receipt?.kind === receiptKind;
@@ -630,18 +630,19 @@ function dispatchRegistryRelease(runner: CommandRunner, mainSha: string, registr
 	if (invoke(runner, 'git', ['ls-remote', '--heads', 'origin', 'refs/heads/main']) !== `${mainSha}\trefs/heads/main`) throw new Error(`${label} dispatch requires exact live main`);
 	const tag = `${component}/v${version}`;
 	const commit = invoke(runner, 'git', ['rev-parse', `refs/tags/${tag}^{commit}`]);
-	exactRemoteTagTarget(runner, tag, commit);
-	invoke(runner, 'git', ['merge-base', '--is-ancestor', commit, mainSha]);
-	if (registry.requiredSourcePaths?.some(path => invoke(runner, 'git', ['ls-tree', '--name-only', commit, '--', path]) !== path)) return false;
-	const matches = allPromotions(runner).filter(pr => pr.mergeCommit?.oid === commit);
-	if (matches.length !== 1) throw new Error(`${label} component requires one original merged promotion`);
+	if (commit !== mainSha) return false;
+	exactRemoteTagTarget(runner, tag, mainSha);
+	if (registry.requiredSourcePaths?.some(path => invoke(runner, 'git', ['ls-tree', '--name-only', mainSha, '--', path]) !== path)) return false;
+	const matches = allPromotions(runner).filter(pr => pr.mergeCommit?.oid === mainSha);
+	if (matches.length !== 1) throw new Error(`${label} component requires one exact merged promotion`);
 	const mode = registry.mode(verified);
 	const runs = parseJson<{ displayTitle: string; status: string; conclusion: string | null }[]>(invoke(runner, 'gh', ['run', 'list', '--workflow', workflow, '--branch', 'main', '--event', 'workflow_dispatch', '--limit', '100', '--json', 'displayTitle,status,conclusion']), 'Registry workflow history');
 	// A terminal failure may have uploaded bytes before the observer failed. The guarded workflow re-observes
 	// exact public hashes before requesting credentials, so a retry never overwrites a matching release.
 	if (runs.some(run => run.displayTitle === `${label} ${tag} (${mode})`
 		&& (run.status !== 'completed' || !['failure', 'cancelled'].includes(run.conclusion ?? '')))) return false;
-	invoke(runner, 'gh', ['workflow', 'run', workflow, '--ref', 'main', '-f', `tag=${tag}`, '-f', `promotion=${matches[0]!.number}`, '-f', `mode=${mode}`]);
+	invoke(runner, 'gh', ['workflow', 'run', workflow, '--ref', 'main', '-f', `tag=${tag}`, '-f', `promotion=${matches[0]!.number}`,
+		'-f', `mode=${mode}`, '-f', `expected_main=${mainSha}`]);
 	return true;
 }
 
