@@ -894,6 +894,53 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const editorControlsRect = document.querySelector('.editor-header-actions').getBoundingClientRect();
 		const viewerBarDelta = Math.abs(editorControlsRect.top - viewerBarRect.top);
 		const alignedWorkbenchHeaders = headerTitleAligned && (workbenchIsStacked || viewerBarDelta <= 1);
+		const toolbarFontGeometry = [];
+		if (innerWidth > 960) {
+			for (const fontStack of ['Arial, sans-serif', 'DejaVu Sans, sans-serif']) {
+				const fontStyle = document.createElement('style');
+				fontStyle.textContent = ':root { --font-ui: ' + fontStack + '; --font-display: ' + fontStack + '; --font-code: "DejaVu Sans Mono", monospace; }';
+				document.head.append(fontStyle);
+				await document.fonts.ready;
+				await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+				const fallbackEditorControls = document.querySelector('.editor-header-actions').getBoundingClientRect();
+				const fallbackViewerBar = document.querySelector('.viewer-bar').getBoundingClientRect();
+				const fallbackTools = document.querySelector('.viewer-tools');
+				const fallbackToolsRect = fallbackTools.getBoundingClientRect();
+				const toolbarItems = [...fallbackTools.children]
+					.filter((item) => getComputedStyle(item).display !== 'none');
+				const itemCenters = toolbarItems.map((item) => {
+					const rect = item.getBoundingClientRect();
+					return rect.top + rect.height / 2;
+				});
+				const previousScrollLeft = fallbackTools.scrollLeft;
+				fallbackTools.scrollLeft = fallbackTools.scrollWidth;
+				const lastToolbarItem = toolbarItems.at(-1)?.getBoundingClientRect();
+				const scrolledToolsRect = fallbackTools.getBoundingClientRect();
+				const allControlsReachable = Boolean(lastToolbarItem)
+					&& lastToolbarItem.left >= scrolledToolsRect.left - 1
+					&& lastToolbarItem.right <= scrolledToolsRect.right + 1;
+				fallbackTools.scrollLeft = previousScrollLeft;
+				toolbarFontGeometry.push({
+					fontStack,
+					alignmentDelta: Math.abs(fallbackEditorControls.top - fallbackViewerBar.top),
+					viewerBarHeight: fallbackViewerBar.height,
+					toolsHeight: fallbackToolsRect.height,
+					toolsOverflowMode: getComputedStyle(fallbackTools).overflowX,
+					controlsShareOneRow: itemCenters.length > 0 && Math.max(...itemCenters) - Math.min(...itemCenters) <= 1,
+					allControlsReachable,
+				});
+				fontStyle.remove();
+				await new Promise((resolve) => requestAnimationFrame(resolve));
+			}
+		}
+		const viewerToolbarStable = workbenchIsStacked || innerWidth <= 960 || (viewerBarRect.height <= 50.5
+			&& toolbarFontGeometry.length === 2
+			&& toolbarFontGeometry.every((geometry) => geometry.alignmentDelta <= 1
+				&& geometry.viewerBarHeight <= 50.5
+				&& geometry.toolsHeight <= 32.5
+				&& geometry.toolsOverflowMode === 'auto'
+				&& geometry.controlsShareOneRow
+				&& geometry.allControlsReachable));
 		const workbenchHeaderGeometry = {
 			headerTitleDelta,
 			viewerBarDelta,
@@ -901,6 +948,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			viewerBarTop: viewerBarRect.top,
 			editorHeaderHeight,
 			resultHeaderHeight,
+			viewerBarHeight: viewerBarRect.height,
 		};
 		const measurementResultBody = document.querySelector('.result-body');
 		const measurementRail = byId('measurementRail');
@@ -1860,7 +1908,9 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			footerStatusBesideHealth,
 			progressIsOverlay,
 			alignedWorkbenchHeaders,
+			viewerToolbarStable,
 			workbenchHeaderGeometry,
+			toolbarFontGeometry,
 			editorHeaderHeight,
 			resultHeaderHeight,
 			headerTitleDelta,
@@ -2549,6 +2599,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 				footerStatusBesideHealth: true,
 				progressIsOverlay: true,
 				alignedWorkbenchHeaders: true,
+				viewerToolbarStable: true,
 				measurementRailCollapsed: true,
 				measurementControlAccessible: true,
 				measurementRailTransition: true,
@@ -2634,6 +2685,8 @@ describe('browser acceptance at 1440px and 390px', () => {
 					? `${key}: ${JSON.stringify((result as { measurementRailGeometry: unknown }).measurementRailGeometry)}`
 					: key === 'alignedWorkbenchHeaders'
 						? `${key}: ${JSON.stringify((result as { workbenchHeaderGeometry: unknown }).workbenchHeaderGeometry)}`
+						: key === 'viewerToolbarStable'
+							? `${key}: ${JSON.stringify((result as { workbenchHeaderGeometry: unknown; toolbarFontGeometry: unknown }).toolbarFontGeometry)}`
 						: key === 'templateLibraryVisible'
 							? `${key}: ${JSON.stringify((result as { templateLibraryGeometry: unknown }).templateLibraryGeometry)}`
 							: key === 'templateToolbarUnderPressure'
