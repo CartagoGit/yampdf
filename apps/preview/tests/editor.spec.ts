@@ -375,7 +375,7 @@ describe('examples gallery', () => {
 		expect(mediaArchivePreviewUrl('{"format":"yampdf-media","version":1,"assets":[{"mimeType":"text/html","dataUrl":"data:text/html;base64,AA=="}]}')).toBeNull();
 	});
 
-	test('>=18 built-in examples, bilingual names, advanced source and local visual assets', () => {
+	test('>=19 built-in examples, bilingual names, advanced source and local visual assets', () => {
 		expect(BUILTIN_EXAMPLES.length).toBeGreaterThanOrEqual(19);
 		expect(new Set(BUILTIN_EXAMPLES.map((example) => example.id)).size).toBe(BUILTIN_EXAMPLES.length);
 		const withImages = BUILTIN_EXAMPLES.filter((example) => /asset:[a-zA-Z0-9_-]+/.test(`${example.html}\n${example.css}`));

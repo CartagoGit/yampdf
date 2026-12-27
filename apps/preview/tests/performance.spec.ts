@@ -966,7 +966,7 @@ async function exerciseStudioProgress(
 		byId('editorTabTemplates').click();
 		await browserWait(() => {
 			const count = document.querySelectorAll('#templateQuickList [data-example-id]').length;
-			return !byId('editorTemplatesPanel').hidden && count === 18 ? count : null;
+			return !byId('editorTemplatesPanel').hidden && count === ${BUILTIN_TEMPLATE_IDS.length} ? count : null;
 		}, 'template studio progress', 10000);
 		const templateLibraryCount = document.querySelectorAll('#templateQuickList [data-example-id]').length;
 		const templatesPanelSelected = byId('editorTabTemplates').getAttribute('aria-selected') === 'true';
