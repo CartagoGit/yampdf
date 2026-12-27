@@ -1,3 +1,4 @@
+import { openRepositoryFixture } from '../../../libs/repository-cache/repository-cache.service.ts';
 import { expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import {
@@ -17,6 +18,20 @@ import { createPreviewServer } from '../src/server/preview.script.ts';
 import { encryptedOnePagePdf, onePagePdf } from './synthetic-pdf.helper.ts';
 import type { MergeWork } from '../../../product/yampdf/bindings/ts/src/client.service.ts';
 
+const ROOT = join(import.meta.dir, '../../..');
+
+function openMergeTestWorkspace() {
+	const workspace = openRepositoryFixture(ROOT);
+	const directory = join(workspace.path, 'merge');
+	try {
+		mkdirSync(directory);
+		return { directory, dispose: workspace.dispose };
+	} catch (error) {
+		workspace.dispose();
+		throw error;
+	}
+}
+
 function pdfFilesUnder(root: string, checkpointArchive = join(root, 'checkpoints')): string[] {
 	let entries;
 	try {
@@ -35,14 +50,14 @@ function pdfFilesUnder(root: string, checkpointArchive = join(root, 'checkpoints
 }
 
 test('PDF observation tolerates only a vanished subtree', () => {
-	const root = mkdtempSync(join(tmpdir(), 'yampdf-merge-observer-'));
+	const { directory: root, dispose } = openMergeTestWorkspace();
 	try {
 		expect(pdfFilesUnder(join(root, 'removed-by-cleanup'))).toEqual([]);
 		const regular = join(root, 'regular-file');
 		writeFileSync(regular, 'not a directory');
 		expect(() => pdfFilesUnder(regular)).toThrow(/ENOTDIR/u);
 	} finally {
-		rmSync(root, { recursive: true, force: true });
+		dispose();
 	}
 });
 
@@ -122,7 +137,7 @@ test('merge upload deadline cancels a body that stops delivering data', async ()
 });
 
 test('merge cache snapshots exclude only the archived evidence root', () => {
-	const cache = mkdtempSync(join(tmpdir(), 'yampdf-preview-merge-cache-'));
+	const { directory: cache, dispose } = openMergeTestWorkspace();
 	const archived = join(cache, 'checkpoints', 'composer', '.locks');
 	try {
 		mkdirSync(archived, { recursive: true });
@@ -135,7 +150,7 @@ test('merge cache snapshots exclude only the archived evidence root', () => {
 		expect(pdfFilesUnder(cache)).toEqual([livePdf]);
 	} finally {
 		if (existsSync(archived)) chmodSync(archived, 0o700);
-		rmSync(cache, { recursive: true, force: true });
+		dispose();
 	}
 });
 
@@ -204,15 +219,15 @@ test('merge publishes one viewer-only generation and refusals preserve it', asyn
 	} finally {
 		if (originalTemp === undefined) delete process.env.TMPDIR;
 		else process.env.TMPDIR = originalTemp;
-		preview.stop();
+		await preview.stopAndWaitForClientBuild();
 		if (privateTemp) rmSync(privateTemp, { recursive: true, force: true });
 	}
 }, 60_000);
 
 for (const mode of ['inline', 'file', 'session'] as const) test(`cancelling an active merge worker preserves the previously published PDF (${mode})`, async () => {
-	const preview = await createPreviewServer({ port: 0 });
+	const { directory, dispose } = openMergeTestWorkspace();
+	const preview = await createPreviewServer({ port: 0 }).catch((error) => { dispose(); throw error; });
 	const previousWorker = process.env.YAMPDF_WORKER;
-	const directory = mkdtempSync(join(tmpdir(), 'yampdf-preview-merge-cancel-'));
 	const worker = join(directory, 'waiting-worker.cjs');
 	const pidPath = join(directory, 'worker.started.pid');
 	const stdinEndedPath = join(directory, 'worker.stdin-ended');
@@ -314,8 +329,8 @@ process.stdin.resume();
 		}
 		if (previousWorker === undefined) delete process.env.YAMPDF_WORKER;
 		else process.env.YAMPDF_WORKER = previousWorker;
-		rmSync(directory, { recursive: true, force: true });
-		preview.stop();
+		await preview.stopAndWaitForClientBuild();
+		dispose();
 	}
 }, 60_000);
 
@@ -366,13 +381,13 @@ test('file merge streams a large ordered batch and preserves the previous public
 		}
 		expect(await fetch(`${preview.url}/api/session`).then((res) => res.json())).toEqual(session);
 		expect(pdfFilesUnder(root)).toHaveLength(previousFiles.length + 1);
-	} finally { preview.stop(); }
+	} finally { await preview.stopAndWaitForClientBuild(); }
 	for (let attempt = 0; attempt < 100 && pdfFilesUnder(root).length !== previousFiles.length; attempt++) await Bun.sleep(20);
 	expect(pdfFilesUnder(root)).toEqual(previousFiles);
 }, 60_000);
 
 test('interrupted local file staging releases private files on every attempt', async () => {
-	const root = mkdtempSync(join(tmpdir(), 'yampdf-file-merge-abort-'));
+	const { directory: root, dispose } = openMergeTestWorkspace();
 	try {
 		for (let attempt = 0; attempt < 3; attempt++) {
 			const controller = new AbortController();
@@ -389,11 +404,11 @@ test('interrupted local file staging releases private files on every attempt', a
 			await expect(pending).rejects.toThrow('cancel upload');
 			expect(readdirSync(root)).toEqual([]);
 		}
-	} finally { rmSync(root, { recursive: true, force: true }); }
+	} finally { dispose(); }
 }, 30_000);
 
 test('mixed-size local staging drains bounded writes in order before worker admission', async () => {
-	const root = mkdtempSync(join(tmpdir(), 'yampdf-file-merge-mixed-'));
+	const { directory: root, dispose } = openMergeTestWorkspace();
 	try {
 		const inputs = Array.from({ length: 70 }, (_, index) => Buffer.alloc(index === 34 ? 256 * 1024 : 173, index));
 		const manifest = fileMergeManifest(inputs.map((data) => ({ size: data.length })));
@@ -416,11 +431,11 @@ test('mixed-size local staging drains bounded writes in order before worker admi
 				throw staged;
 			})).rejects.toBe(staged);
 		expect(readdirSync(root)).toEqual([]);
-	} finally { rmSync(root, { recursive: true, force: true }); }
+	} finally { dispose(); }
 });
 
 test('exclusive small-file staging failure cancels a stalled upload and drains writes before cleanup', async () => {
-	const root = mkdtempSync(join(tmpdir(), 'yampdf-file-merge-write-failure-'));
+	const { directory: root, dispose } = openMergeTestWorkspace();
 	try {
 		for (let attempt = 0; attempt < 3; attempt++) {
 			const inputs = Array.from({ length: 48 }, (_, index) => Buffer.alloc(173, index));
@@ -444,11 +459,11 @@ test('exclusive small-file staging failure cancels a stalled upload and drains w
 			expect(cancelled).toBe(true);
 			expect(readdirSync(root)).toEqual([]);
 		}
-	} finally { rmSync(root, { recursive: true, force: true }); }
+	} finally { dispose(); }
 }, 15_000);
 
 test('cancellation while small-file writes are pending releases the entire staging lease', async () => {
-	const root = mkdtempSync(join(tmpdir(), 'yampdf-file-merge-pending-abort-'));
+	const { directory: root, dispose } = openMergeTestWorkspace();
 	try {
 		for (let attempt = 0; attempt < 3; attempt++) {
 			const controller = new AbortController();
@@ -470,11 +485,11 @@ test('cancellation while small-file writes are pending releases the entire stagi
 				.rejects.toThrow('cancel during small-file staging');
 			expect(readdirSync(root)).toEqual([]);
 		}
-	} finally { rmSync(root, { recursive: true, force: true }); }
+	} finally { dispose(); }
 }, 15_000);
 
 test('stale revision immediately after staging never invokes the native worker and deletes inputs', async () => {
-	const root = mkdtempSync(join(tmpdir(), 'yampdf-file-merge-stale-'));
+	const { directory: root, dispose } = openMergeTestWorkspace();
 	try {
 		const file = new Blob([Buffer.from(onePagePdf(400), 'base64')]);
 		const body = new Blob([fileMergeManifest([file]), file]);
@@ -484,7 +499,7 @@ test('stale revision immediately after staging never invokes the native worker a
 			() => { checked = true; throw stale; })).rejects.toBe(stale);
 		expect(checked).toBe(true);
 		expect(readdirSync(root)).toEqual([]);
-	} finally { rmSync(root, { recursive: true, force: true }); }
+	} finally { dispose(); }
 });
 
 test('stopping Preview cancels an uncompleted file upload and removes its staging directory', async () => {
@@ -507,13 +522,13 @@ test('stopping Preview cancels an uncompleted file upload and removes its stagin
 		const deadline = performance.now() + 5000;
 		while (staged().length === baseline.length && performance.now() < deadline) await Bun.sleep(10);
 		expect(staged().length).toBe(baseline.length + 1);
-		preview.stop();
+		await preview.stopAndWaitForClientBuild();
 		const cleanupDeadline = performance.now() + 3000;
 		while (staged().length !== baseline.length && performance.now() < cleanupDeadline) await Bun.sleep(10);
 		expect(staged()).toEqual(baseline);
 	} finally {
 		controller.abort();
-		preview.stop();
+		await preview.stopAndWaitForClientBuild();
 		await pending;
 	}
 }, 15_000);
@@ -666,7 +681,7 @@ test('bad session chunks, stale owners and incomplete commits preserve the previ
 }, 60_000);
 
 test('multi-request owner cancellation, timeout, idle expiry, stale revision and stop drain the same private staging stream', async () => {
-	const root = mkdtempSync(join(tmpdir(), 'yampdf-multi-merge-lifetime-'));
+	const { directory: root, dispose } = openMergeTestWorkspace();
 	const header = new Blob([fileMergeManifest([{ size: 100_000 }], true)]);
 	let revision = 0;
 	const service = new LocalFileMergeSessions(root, () => revision, { requestBytes: 100_000, requestTimeoutMs: 100, idleMs: 200 });
@@ -704,12 +719,12 @@ test('multi-request owner cancellation, timeout, idle expiry, stale revision and
 		expect(service.active).toBe(false);
 	} finally {
 		await service.stop();
-		rmSync(root, { recursive: true, force: true });
+		dispose();
 	}
 }, 15_000);
 
 test('multi-request manifest preflight refuses actual aggregate native path budget before staging files', async () => {
-	const parent = mkdtempSync(join(tmpdir(), 'yampdf-multi-path-limit-'));
+	const { directory: parent, dispose } = openMergeTestWorkspace();
 	const root = join(parent, 'a'.repeat(150), 'b'.repeat(150), 'c'.repeat(150));
 	mkdirSync(root, { recursive: true });
 	const service = new LocalFileMergeSessions(root, () => 0);
@@ -718,7 +733,7 @@ test('multi-request manifest preflight refuses actual aggregate native path budg
 		await expect(service.begin(localUploadRequest('POST', 0, header))).rejects.toThrow('native path limits');
 		expect(service.active).toBe(false);
 		expect(readdirSync(root)).toEqual([]);
-	} finally { await service.stop(); rmSync(parent, { recursive: true, force: true }); }
+	} finally { await service.stop(); dispose(); }
 }, 15_000);
 
 function limitedScratchCapacity(): number | null {

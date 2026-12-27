@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { CACHE_OWNER_FILE, CACHE_POLICY, cacheLockPath, cacheRoot, createRepositoryFixture, inventoryRepositoryCaches, markRepositoryCache, pruneRepositoryCaches } from './repository-cache.service.ts';
+import { basename, join } from 'node:path';
+import { CACHE_OWNER_FILE, CACHE_POLICY, cacheLockPath, cacheRoot, createRepositoryFixture, inventoryRepositoryCaches, markRepositoryCache, openRepositoryFixture, pruneRepositoryCaches } from './repository-cache.service.ts';
 const script = join(import.meta.dir, 'repository-cache.script.ts');
 const linuxTest = test.skipIf(process.platform !== 'linux');
 const key = (n: number) => n.toString(16).padStart(64, '0');
@@ -10,6 +10,33 @@ function fixture(run: (root: string) => void): void {
  const root = mkdtempSync(join(tmpdir(), 'yampdf-cache-policy-'));
  try { run(root); } finally { rmSync(root, { recursive: true, force: true }); }
 }
+
+test('owned test workspaces are removed only by their handles after teardown', () => fixture(root => {
+ const workspace = openRepositoryFixture(root);
+ const sibling = openRepositoryFixture(root);
+ const key = basename(workspace.path);
+ markRepositoryCache(root, 'generated-test-tmp', key, false, 1);
+ writeFileSync(join(workspace.path, 'input'), 'test');
+ writeFileSync(join(sibling.path, 'evidence'), 'retain');
+ expect(inventoryRepositoryCaches(root).find(entry => entry.path === workspace.path)?.state).toBe('retained');
+ workspace.dispose();
+ workspace.dispose();
+ expect(existsSync(workspace.path)).toBe(false);
+ expect(readFileSync(join(sibling.path, 'evidence'), 'utf8')).toBe('retain');
+ sibling.dispose();
+}));
+
+test('owned workspaces refuse to remove a replacement with a copied ownership marker', () => fixture(root => {
+ const workspace = openRepositoryFixture(root);
+ const replacement = `${workspace.path}.replacement`;
+ mkdirSync(replacement);
+ writeFileSync(join(replacement, CACHE_OWNER_FILE), readFileSync(join(workspace.path, CACHE_OWNER_FILE)));
+ writeFileSync(join(replacement, 'unrelated'), 'retain');
+ renameSync(workspace.path, `${workspace.path}.previous`);
+ renameSync(replacement, workspace.path);
+ expect(() => workspace.dispose()).toThrow('replaced or unowned test workspace');
+ expect(readFileSync(join(workspace.path, 'unrelated'), 'utf8')).toBe('retain');
+}));
 
 linuxTest('deterministic retention protects current, recent and active while pruning owned old caches only', () => fixture(root => {
  const now = Date.now();
