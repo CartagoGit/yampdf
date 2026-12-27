@@ -66,7 +66,12 @@ async function install(tarball, consumer) {
 	const cli = join(dirname(installed), '.bin/yampdf');
 	assert.equal(await realpath(cli), await realpath(join(installed, manifest.bin.yampdf)),
 		'npm must link the SDK executable');
-	assert.equal(run(process.execPath, [cli, '--help'], consumer).trim(), 'Usage: yampdf setup');
+	const help = run(process.execPath, [cli, '--help'], consumer);
+	for (const command of ['setup', 'version', 'downloads']) {
+		assert.match(help, new RegExp(`\\b${command}\\b`), `CLI help must list ${command}`);
+	}
+	const version = JSON.parse(run(process.execPath, [cli, 'version'], consumer));
+	assert.equal(version.applications['npm-cli'], manifest.version, 'the CLI must report the installed package version');
 	assert.equal(existsSync(join(installed, 'node_modules')), false);
 	return installed;
 }
