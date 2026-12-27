@@ -2,7 +2,7 @@
 id: x-018b01e4
 title: "Verify public registry links in the bilingual Docs build"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-27
