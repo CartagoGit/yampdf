@@ -93,12 +93,20 @@ fn malformed_commands_jobs_and_paths_fail_without_browser_or_output() {
 fn render_and_opted_in_file_repeat_with_verified_browser_when_configured() {
     let Some(engine) = std::env::var_os("YAMPDF_TEST_ENGINE") else { eprintln!("render proof requires YAMPDF_TEST_ENGINE"); return; };
     let dir = fixture();
-    fs::write(dir.path().join("render.json"), json!({"contractVersion":0,"operation":"render","html":"<main>Native CLI proof</main>","size":"A5","network":false,"js":false}).to_string()).unwrap();
+    let resume = r#"<!doctype html><html lang="es"><meta charset="utf-8"><title>Currículum</title>
+        <main><h1>Alex Marín</h1><p>alex.marin@example.com</p>
+        <h2>Experiencia profesional</h2><p>Análisis de datos · 2022–2025</p>
+        <h2>Formación</h2><p>Estadística</p></main></html>"#;
+    fs::write(dir.path().join("render.json"), json!({"contractVersion":0,"operation":"render","html":resume,"size":"A5","network":false,"js":false}).to_string()).unwrap();
     let output = command(dir.path()).env("YAMPDF_ENGINE", &engine).args(["--cli","render","--job","render.json","--output","out.pdf"]).output().unwrap();
     let receipt = success_json(output);
     assert!(receipt["byteLength"].as_u64().unwrap() > 0);
     let info = success_json(cli(dir.path(), &["inspect","--input","out.pdf"]));
     assert_eq!(info["pages"], 1);
+    let document = Document::load(dir.path().join("out.pdf")).unwrap();
+    let catalog = document.catalog().unwrap();
+    assert!(catalog.get(b"StructTreeRoot").is_ok(), "render must emit PDF structure");
+    assert_eq!(catalog.get(b"Lang").unwrap().as_str().unwrap(), b"es");
     fs::write(dir.path().join("repeat.json"), json!({"contractVersion":0,"operation":"repeat","html":"<p>Native repeat</p>","size":"A5","repeat":{"count":3,"allowLargeOutput":true}}).to_string()).unwrap();
     let output = command(dir.path()).env("YAMPDF_ENGINE", &engine).args(["--cli","render","--job","repeat.json","--output","repeat.pdf"]).output().unwrap();
     let receipt = success_json(output);
@@ -111,7 +119,10 @@ fn render_and_opted_in_file_repeat_with_verified_browser_when_configured() {
     }
     if let Ok(text) = Command::new("pdftotext").current_dir(dir.path()).args(["out.pdf", "-"]).output() {
         assert!(text.status.success());
-        assert!(String::from_utf8_lossy(&text.stdout).contains("Native CLI proof"));
+        let extracted = String::from_utf8(text.stdout).unwrap();
+        let fields = ["Alex Marín", "alex.marin@example.com", "Experiencia profesional", "Análisis de datos", "Formación", "Estadística"];
+        let positions = fields.map(|field| extracted.find(field).unwrap_or_else(|| panic!("missing {field} in {extracted}")));
+        assert!(positions.windows(2).all(|pair| pair[0] < pair[1]), "unexpected reading order: {extracted}");
     }
 }
 
