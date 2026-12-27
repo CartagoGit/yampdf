@@ -38,6 +38,7 @@ Require every admitted public lane to show a verified ordinary installation, rea
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/alpha-distribution-gate.spec.ts tools/scripts/package/public-distribution-matrix.spec.ts` with every required ecosystem, missing Java/Ruby, wrong package version/digest, skipped consumer, wrong documentation links and altered release or catalog identities."
   - "Run `bun run validate` and inspect the real pre-alpha baseline; it must report the actual missing lanes without changing lifecycle policy or publishing."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/alpha-distribution-gate.spec.ts,tools/scripts/package/public-distribution-matrix.spec.ts @46bbaf6
 
 ### S2 — Enforce the same evidence at promotion and tagging
 - **Status**: pending
