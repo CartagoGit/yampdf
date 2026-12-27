@@ -2,7 +2,7 @@
 id: x-3f491aac
 title: "Distinguish Maven read-only diagnosis from publication in GitHub run history"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-27
