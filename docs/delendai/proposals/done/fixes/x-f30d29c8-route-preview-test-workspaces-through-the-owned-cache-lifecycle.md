@@ -2,12 +2,14 @@
 id: x-f30d29c8
 title: "Route Preview test workspaces through the owned cache lifecycle"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-20
 delendai-version: 0.4.35
 createdAt: 2026-12-20T13:29:06.020Z
+shipped-in:
+  - "afd67e2a00e861c463c1e4b05720196caea84c34"
 ---
 
 # x-f30d29c8 — Route Preview test workspaces through the owned cache lifecycle
@@ -31,7 +33,7 @@ Current Preview suites create browser profiles and generated workspaces directly
 - global_gate: none
 
 ### S1 — Share owned Preview workspace and browser lifecycle primitives
-- **Status**: review
+- **Status**: done
 - **Files**: `apps/preview/tests/devtools-browser.helper.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/capabilities.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/hot-reload.spec.ts`, `apps/preview/tests/projection.spec.ts`, `apps/preview/tests/sdk-execution.spec.ts`, `apps/preview/tests/merge-performance.spec.ts`, `apps/preview/tests/merge-session.spec.ts`, `tools/scripts/cache/repository-cache.service.ts`, `tools/scripts/cache/repository-cache.spec.ts`, `new:libs/repository-cache/repository-cache.service.ts`
 - **Gate**: none
 - **Decisions**: none
@@ -41,8 +43,10 @@ Current Preview suites create browser profiles and generated workspaces directly
   - "Run `bun run typecheck` and `bun run validate`; prove the implementation reuses `tools/scripts/cache/repository-cache.service.ts` and does not add a second cleanup policy."
 - shipped-in: `c0c6276f4ab4`
 - ledger: {"activeMs":1758322,"agent":"gpt-6.2-sol","at":"2026-12-27T21:52:38.322Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-f30d29c8-S1-G2/preview-owned-workspaces","wallMs":2557322}
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at afd67e2a00e8, validate exit 0 and tests 122/122 claimed, no recorded run cited; acceptance 3/3: (1) Reviewed exact lifecycle code and execution logs: 97 passed, 2 SDK fixture skips, 852 assertions, owned process teardown before disposal and actual scroll rast… (2) 12 passed and 5 opt-in skips per run; preserved all original receipt digests and 1000-page PDF verified by independent tools; zero disposable workspaces remain… (3) Typecheck and the exact refreshed DelendAI gate passed; 13 cache cases passed. Shared library owns policy and original tool entry point re-exports it. — MAI Code 2 Flash independently approved the exact delivered diff after examining ownership, browser teardown and real drawImage capture. Tests are documented implementation evidence; 7 fixture/opt-in cases were skipped.
 
 ## acceptance
 
