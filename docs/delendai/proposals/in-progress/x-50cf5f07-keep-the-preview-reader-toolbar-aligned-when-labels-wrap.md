@@ -2,7 +2,7 @@
 id: x-50cf5f07
 title: "Keep the Preview reader toolbar aligned when labels wrap"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-27
