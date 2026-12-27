@@ -72,12 +72,15 @@ function packageManifestPath(id: string, releaseManifest: string | null, catalog
 	return releaseManifest ?? (publisher && 'packageManifest' in publisher ? publisher.packageManifest : null);
 }
 
-export function loadPackageManifests(root: string, registry = components, catalog = distribution): Readonly<Record<string, unknown>> {
+export function loadPackageManifests(
+	root: string, registry = components, catalog = distribution,
+	readManifest: (path: string) => string = (path) => readFileSync(join(root, path), 'utf8'),
+): Readonly<Record<string, unknown>> {
 	const manifests: Record<string, unknown> = {};
 	for (const [id, definition] of Object.entries(registry.components)) {
 		const path = packageManifestPath(id, definition.manifest, catalog);
 		if (!path) continue;
-		manifests[path] = parseManifestText(path, readFileSync(join(root, path), 'utf8'));
+		manifests[path] = parseManifestText(path, readManifest(path));
 	}
 	return manifests;
 }
