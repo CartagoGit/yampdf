@@ -2,7 +2,7 @@
 id: c-b5966bbf
 title: "Verify and integrate the December Dependabot updates"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: security
 date: 2026-12-27
