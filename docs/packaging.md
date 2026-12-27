@@ -46,6 +46,22 @@ both Node 18 entrypoints against the extracted worker and Sass runtime, with
 an empty consumer `PATH`. Use the Node version from `.github/.node-version` or
 set `YAMPDF_NODE_RUNTIME` to its absolute executable path.
 
+## Build the C and C++ SDK
+
+Run `bun run package -- --native-sdk` from a committed Linux x64 glibc
+checkout. It builds `dist/yampdf-native-sdk-linux-x64-glibc-<core-version>.tar.gz`
+for both languages. The core component version is recorded in
+`core/contract/compatibility.json`; `native-sdk.json` records the core version,
+ABI, target, source commit and tree. The archive contains the library, C
+header, CMake files, engine helper, contract and runtime pins, licenses, locked
+native dependency notices and SBOM. The browser and Sass runtime are obtained
+through the managed cache when needed. The default `bun run package` builds the
+aggregate SDK for its existing consumers.
+
+After extracting the TAR, run `sha256sum --check SHA256SUMS` from the extracted
+directory. Use the private consumer command below to check both language
+builds, the shipped engine helper and the exact runtime pins.
+
 ## C and C++ installation
 
 Extract the Linux x64 glibc SDK, then point CMake at that directory with
