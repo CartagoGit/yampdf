@@ -96,6 +96,27 @@
 		margin-left: auto;
 	}
 
+	@media (min-width: 961px) {
+		&__bar {
+			flex-wrap: nowrap;
+			min-width: 0;
+		}
+
+		&__caption { flex: 0 1 auto; }
+
+		&__tools {
+			flex: 1 1 auto;
+			min-width: 0;
+			max-width: 100%;
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			scrollbar-width: thin;
+			margin-left: 0;
+		}
+
+		&__tools > * { flex: 0 0 auto; }
+	}
+
 	&__page-jump {
 		display: inline-flex;
 		align-items: center;
