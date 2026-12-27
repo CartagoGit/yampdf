@@ -38,6 +38,7 @@ The exact 0.45.0 candidate emitted selectable text and semantic tags for single 
 - acceptance:
   - "Run `cargo test --release --test cli_spec render_and_opted_in_file_repeat_with_verified_browser_when_configured` with the verified browser and assert tagged headings and ordered resume text including Unicode."
   - "Run `bun run validate` and independently inspect the generated sample with Poppler and qpdf."
+- shipped-in: `b27a42cb8ac1`
 
 ### S2 — Add a single-column resume template to the bilingual Preview gallery
 - **Status**: pending
