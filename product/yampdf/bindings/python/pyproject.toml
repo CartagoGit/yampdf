@@ -11,6 +11,12 @@ license = { text = "BSD-3-Clause" }
 requires-python = ">=3.8"
 dependencies = []
 
+[project.urls]
+Homepage = "https://cartagogit.github.io/yampdf/downloads/python/"
+Documentation = "https://cartagogit.github.io/yampdf/distribution/"
+Repository = "https://github.com/CartagoGit/yampdf"
+"SDK source" = "https://github.com/CartagoGit/yampdf/tree/main/product/yampdf/bindings/python"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

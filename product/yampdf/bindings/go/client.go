@@ -1,4 +1,8 @@
-// Package yampdf executes neutral jobs with the native YamPdf worker.
+// Package yampdf renders HTML and CSS and merges and inspects PDF files with
+// the native YamPdf worker.
+//
+// See https://cartagogit.github.io/yampdf/downloads/go/ for releases and
+// https://github.com/CartagoGit/yampdf#readme for the project documentation.
 package yampdf
 
 import (
