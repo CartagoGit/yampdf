@@ -61,6 +61,28 @@ For a numeric core version, pass that version and `EXACT` to `find_package`.
 Version constraints refer to the core component version in the archive's
 compatibility manifest. Select prerelease SDKs by their extracted directory.
 
+### Run the CMake example
+
+Put the extracted SDK in `sdk/` and copy
+[the example CMakeLists.txt](../product/yampdf/core/tests/fixtures/native-sdk/CMakeLists.txt)
+and [render.c](../product/yampdf/core/tests/fixtures/native-sdk/render.c) into
+`example/` alongside it. Use the core component version from
+`sdk/core/contract/compatibility.json` for `CORE_VERSION`.
+
+```bash
+./sdk/yampdf-engine ensure managed
+cmake -S example -B build-c -DCMAKE_PREFIX_PATH="$PWD/sdk" \
+  -DYAMPDF_CONSUMER_LANGUAGE=C -DYAMPDF_EXPECTED_CORE_VERSION="$CORE_VERSION"
+cmake --build build-c
+./build-c/render "$CORE_VERSION"
+```
+
+For C++11, use `build-cpp` and set `YAMPDF_CONSUMER_LANGUAGE=CXX`. Run each
+example from the directory where you want `render.pdf` and `repeat.pdf`.
+The engine manager prepares the pinned browser in the per-user cache. After
+that succeeds, add `YAMPDF_OFFLINE=1` when running the example to exercise the
+verified cache without network access.
+
 ### Maintainer qualification
 
 `bun run smoke` tests the archived CMake SDK with the project toolbox and
