@@ -704,15 +704,39 @@ test('tag writer refuses a supplied alpha version against the exact pre-alpha re
 	expect(calls).toEqual(['git fetch origin --tags', `git show ${revision}:releases/policy.json`]);
 });
 
+test('tag writer refuses alpha without evidence before hosted promotion or tag mutations', async () => {
+	const revision = 'a'.repeat(40);
+	const candidate = 'b'.repeat(40);
+	const calls: string[] = [];
+	const fake: CommandRunner = (command, args) => {
+		calls.push(`${command} ${args.join(' ')}`);
+		if (command === 'git' && args[0] === 'fetch') return { status: 0, stdout: '', stderr: '' };
+		if (command === 'git' && args[1] === `${revision}:releases/policy.json`) {
+			return { status: 0, stdout: JSON.stringify({ versioning: { lifecycleStage: 'alpha' } }), stderr: '' };
+		}
+		if (command === 'bun' && args[0] === 'tools/scripts/release/engine/alpha-distribution-check.script.ts') {
+			return { status: 1, stdout: '', stderr: 'Missing alpha distribution evidence' };
+		}
+		throw new Error('Tag writer passed the evidence boundary');
+	};
+	await expect(runTag([`--revision=${revision}`, `--candidate=${candidate}`, '--pr=42', '--version=0.33.0-alpha.1'], fake))
+		.rejects.toThrow('Missing alpha distribution evidence');
+	expect(calls).toEqual([
+		'git fetch origin --tags', `git show ${revision}:releases/policy.json`,
+		`bun tools/scripts/release/engine/alpha-distribution-check.script.ts ${revision}`,
+	]);
+});
+
 test.each([
-	[true, '0.33.0', 'pre-alpha', true],
-	[false, '0.33.0', 'pre-alpha', true],
-	[true, '0.33.0-alpha.1', 'alpha', true],
-	[true, '0.33.0-beta.1', 'beta', true],
-	[true, '1.0.0', 'production', true],
-	[true, '0.33.0-alpha.1', 'pre-alpha', false],
-	[true, '0.33.0-beta.1', 'alpha', false],
-] as const)('opens only the exact stage-matched candidate (%s, %s, %s)', (configured, packageVersion, stage, allowed) => {
+	[true, '0.33.0', 'pre-alpha', true, true],
+	[false, '0.33.0', 'pre-alpha', true, true],
+	[true, '0.33.0-alpha.1', 'alpha', true, true],
+	[true, '0.33.0-alpha.1', 'alpha', true, false],
+	[true, '0.33.0-beta.1', 'beta', true, true],
+	[true, '1.0.0', 'production', true, true],
+	[true, '0.33.0-alpha.1', 'pre-alpha', false, true],
+	[true, '0.33.0-beta.1', 'alpha', false, true],
+] as const)('opens only the stage-matched, eligible candidate (%s, %s, %s, %s, %s)', (configured, packageVersion, stage, allowed, evidenceReady) => {
 	const candidate = 'a'.repeat(40);
 	const calls: string[] = [];
 	let listCalls = 0;
@@ -726,6 +750,11 @@ test.each([
 		}
 		if (command === 'git' && args[0] === 'show' && args[1] === `${candidate}:package.json`) {
 			return { status: 0, stdout: JSON.stringify({ version: packageVersion }), stderr: '' };
+		}
+		if (command === 'bun' && args[0] === 'tools/scripts/release/engine/alpha-distribution-check.script.ts') {
+			expect(args[1]).toBe(candidate);
+			return evidenceReady ? { status: 0, stdout: '', stderr: '' }
+				: { status: 1, stdout: '', stderr: 'Missing public documentation and consumer proof' };
 		}
 		if (command === 'delendai' && args[0] === 'validate') return { status: 0, stdout: '', stderr: '' };
 		if (command === 'delendai' && args[0] === 'release' && !configured) {
@@ -770,7 +799,16 @@ test.each([
 		expect(calls.some((call) => call.startsWith('delendai release promote'))).toBe(false);
 		return;
 	}
+	const alphaCheck = `bun tools/scripts/release/engine/alpha-distribution-check.script.ts ${candidate}`;
+	if (!evidenceReady) {
+		expect(() => runRelease(['open', ...options], fake)).toThrow('Missing public documentation and consumer proof');
+		expect(calls).toContain(alphaCheck);
+		expect(calls.some((call) => call.startsWith('gh run '))).toBe(false);
+		expect(calls.some((call) => call.startsWith('delendai release promote'))).toBe(false);
+		return;
+	}
 	runRelease(['open', ...options], fake);
+	expect(calls.includes(alphaCheck)).toBe(stage === 'alpha');
 	expect(calls.some((call) => call === 'delendai release promote main')).toBe(true);
 	expect(calls.some((call) => call.startsWith('gh pr create'))).toBe(!configured);
 	expect(calls.some((call) => call.includes('yampdf-certification-v1-1'))).toBe(true);
@@ -823,19 +861,19 @@ test('Composer alias validates root generation and blocks manifest-bearing norma
 
 test('Python bootstrap dispatch is independently versioned and refuses duplicate, unauthorized and changed main', () => {
 	const main = 'a'.repeat(40), source = 'b'.repeat(40), tag = 'python/v0.15.0';
-	for (const mode of ['ready', 'recorded', 'duplicate', 'active', 'failure', 'cancelled', 'disabled', 'wrong-main'] as const) {
+	for (const mode of ['ready', 'recorded', 'duplicate', 'active', 'failure', 'cancelled', 'disabled', 'carried', 'historical', 'wrong-main'] as const) {
 		const calls: string[][] = [];
 		const runner: CommandRunner = (command, args) => {
 			calls.push([command, ...args]);
 			const ok = (value: string): CommandResult => ({ status: 0, stdout: value, stderr: '' });
 			if (args[0] === 'ls-tree') return ok('.github/workflows/publish-pypi.yml');
 			if (args[0] === 'show' && args[1]?.endsWith('distribution.json')) return ok(JSON.stringify({publishers:{python:{workflow:'publish-pypi.yml',environment:'publish-pypi',registryWriteAuthorized:mode!=='disabled'}}}));
-			if (args[0] === 'show') return ok(JSON.stringify({versions:{python:'0.15.0'},publicationReceipts:mode==='recorded'?{python:{version:'0.15.0',kind:'verified-pypi-publication'}}:{}}));
+			if (args[0] === 'show') return ok(JSON.stringify({lastRelease:{versions:{python:mode==='carried'?tag.split('/v')[1]:'0.0.1'}},versions:{python:'0.15.0'},publicationReceipts:mode==='recorded'?{python:{version:'0.15.0',kind:'verified-pypi-publication'}}:{}}));
 			if (args[0] === 'ls-remote' && args.includes('--heads')) return ok(`${mode==='wrong-main'?source:main}\trefs/heads/main`);
-			if (args[0] === 'rev-parse') return ok(source);
-			if (args[0] === 'ls-remote') return ok(`${'c'.repeat(40)}\trefs/tags/${tag}\n${source}\trefs/tags/${tag}^{}`);
+			if (args[0] === 'rev-parse') return ok(mode === 'historical' ? source : main);
+			if (args[0] === 'ls-remote') return ok(`${'c'.repeat(40)}\trefs/tags/${tag}\n${mode === 'historical' ? source : main}\trefs/tags/${tag}^{}`);
 			if (args[0] === 'merge-base') return ok('');
-			if (args[0] === 'pr') return ok(JSON.stringify([{number:75,mergeCommit:{oid:source}}]));
+			if (args[0] === 'pr') return ok(JSON.stringify([{number:75,mergeCommit:{oid:mode==='historical'?source:main}}]));
 			if (args[0] === 'run') return ok(JSON.stringify(['duplicate','active','failure','cancelled'].includes(mode)?[{displayTitle:`PyPI ${tag} (publish)`,status:mode==='active'?'in_progress':'completed',conclusion:mode==='duplicate'?'success':mode==='active'?null:mode}]:[]));
 			if (args[0] === 'workflow') return ok('');
 			throw new Error('Unexpected mocked command');
@@ -845,25 +883,29 @@ test('Python bootstrap dispatch is independently versioned and refuses duplicate
 		else expect(dispatchPythonRelease(runner,main)).toBe(shouldDispatch);
 		const writes=calls.filter(call=>call[1]==='workflow');
 		expect(writes.length).toBe(shouldDispatch?1:0);
-		if(shouldDispatch) expect(writes[0]).toContain('promotion=75');
+		if (mode === 'carried' || mode === 'historical') expect(calls.some(call => call[1] === 'run')).toBe(false);
+		if (shouldDispatch) {
+			expect(writes[0]).toContain('promotion=75');
+			expect(writes[0]).toContain(`expected_main=${main}`);
+		}
 	}
 });
 
 test('Crates bootstrap and OIDC dispatch is independently versioned and refuses duplicate, unauthorized and changed main', () => {
 	const main = 'a'.repeat(40), source = 'b'.repeat(40), tag = 'core/v0.15.0';
-	for (const mode of ['ready', 'oidc', 'recorded', 'duplicate', 'active', 'failure', 'cancelled', 'disabled', 'wrong-main'] as const) {
+	for (const mode of ['ready', 'oidc', 'recorded', 'duplicate', 'active', 'failure', 'cancelled', 'disabled', 'carried', 'historical', 'wrong-main'] as const) {
 		const calls: string[][] = [];
 		const runner: CommandRunner = (command, args) => {
 			calls.push([command, ...args]);
 			const ok = (value: string): CommandResult => ({ status: 0, stdout: value, stderr: '' });
 			if (args[0] === 'ls-tree') return ok('.github/workflows/publish-crates.yml');
 			if (args[0] === 'show' && args[1]?.endsWith('distribution.json')) return ok(JSON.stringify({publishers:{core:{workflow:'publish-crates.yml',environment:'publish-crates',registryWriteAuthorized:mode!=='disabled'}}}));
-			if (args[0] === 'show') return ok(JSON.stringify({versions:{core:'0.15.0'},publicationReceipts:['recorded','oidc'].includes(mode)?{core:{version:mode==='oidc'?'0.14.0':'0.15.0',kind:'verified-crates-publication'}}:{}}));
+			if (args[0] === 'show') return ok(JSON.stringify({lastRelease:{versions:{core:mode==='carried'?tag.split('/v')[1]:'0.0.1'}},versions:{core:'0.15.0'},publicationReceipts:['recorded','oidc'].includes(mode)?{core:{version:mode==='oidc'?'0.14.0':'0.15.0',kind:'verified-crates-publication'}}:{}}));
 			if (args[0] === 'ls-remote' && args.includes('--heads')) return ok(`${mode==='wrong-main'?source:main}\trefs/heads/main`);
-			if (args[0] === 'rev-parse') return ok(source);
-			if (args[0] === 'ls-remote') return ok(`${'c'.repeat(40)}\trefs/tags/${tag}\n${source}\trefs/tags/${tag}^{}`);
+			if (args[0] === 'rev-parse') return ok(mode === 'historical' ? source : main);
+			if (args[0] === 'ls-remote') return ok(`${'c'.repeat(40)}\trefs/tags/${tag}\n${mode === 'historical' ? source : main}\trefs/tags/${tag}^{}`);
 			if (args[0] === 'merge-base') return ok('');
-			if (args[0] === 'pr') return ok(JSON.stringify([{number:75,mergeCommit:{oid:source}}]));
+			if (args[0] === 'pr') return ok(JSON.stringify([{number:75,mergeCommit:{oid:mode==='historical'?source:main}}]));
 			if (args[0] === 'run') return ok(JSON.stringify(['duplicate','active','failure','cancelled'].includes(mode)?[{displayTitle:`crates.io ${tag} (bootstrap)`,status:mode==='active'?'in_progress':'completed',conclusion:mode==='duplicate'?'success':mode==='active'?null:mode}]:[]));
 			if (args[0] === 'workflow') return ok('');
 			throw new Error('Unexpected mocked command');
@@ -873,26 +915,31 @@ test('Crates bootstrap and OIDC dispatch is independently versioned and refuses 
 		else expect(dispatchCratesRelease(runner,main)).toBe(shouldDispatch);
 		const writes=calls.filter(call=>call[1]==='workflow');
 		expect(writes.length).toBe(shouldDispatch?1:0);
-		if(shouldDispatch) { expect(writes[0]).toContain('promotion=75'); expect(writes[0]).toContain(mode==='oidc'?'mode=oidc':'mode=bootstrap'); }
+		if (mode === 'carried' || mode === 'historical') expect(calls.some(call => call[1] === 'run')).toBe(false);
+		if (shouldDispatch) {
+			expect(writes[0]).toContain('promotion=75');
+			expect(writes[0]).toContain(`expected_main=${main}`);
+			expect(writes[0]).toContain(mode === 'oidc' ? 'mode=oidc' : 'mode=bootstrap');
+		}
 	}
 });
 
 
 test('NuGet dispatch carries independently versioned managed .NET source and refuses legacy or duplicate publication', () => {
 	const main = 'a'.repeat(40), source = 'b'.repeat(40), tag = 'dotnet/v0.2.9';
-	for (const mode of ['ready', 'recorded', 'duplicate', 'active', 'failure', 'cancelled', 'disabled', 'legacy', 'wrong-main'] as const) {
+	for (const mode of ['ready', 'recorded', 'duplicate', 'active', 'failure', 'cancelled', 'disabled', 'legacy', 'carried', 'historical', 'wrong-main'] as const) {
 		const calls: string[][] = [];
 		const runner: CommandRunner = (command, args) => {
 			calls.push([command, ...args]);
 			const ok = (value: string): CommandResult => ({ status: 0, stdout: value, stderr: '' });
-			if (args[0] === 'ls-tree') return ok(args[2] === source && mode === 'legacy' ? '' : args.at(-1)!);
+			if (args[0] === 'ls-tree') return ok(args.includes('product/yampdf/bindings/dotnet/src/worker-assets.json') && mode === 'legacy' ? '' : args.at(-1)!);
 			if (args[0] === 'show' && args[1]?.endsWith('distribution.json')) return ok(JSON.stringify({publishers:{dotnet:{workflow:'publish-nuget.yml',environment:'publish-nuget',registryWriteAuthorized:mode!=='disabled'}}}));
-			if (args[0] === 'show') return ok(JSON.stringify({versions:{dotnet:'0.2.9'},publicationReceipts:mode==='recorded'?{dotnet:{version:'0.2.9',kind:'verified-nuget-publication'}}:{}}));
+			if (args[0] === 'show') return ok(JSON.stringify({lastRelease:{versions:{dotnet:mode==='carried'?tag.split('/v')[1]:'0.0.1'}},versions:{dotnet:'0.2.9'},publicationReceipts:mode==='recorded'?{dotnet:{version:'0.2.9',kind:'verified-nuget-publication'}}:{}}));
 			if (args[0] === 'ls-remote' && args.includes('--heads')) return ok(`${mode==='wrong-main'?source:main}\trefs/heads/main`);
-			if (args[0] === 'rev-parse') return ok(source);
-			if (args[0] === 'ls-remote') return ok(`${'c'.repeat(40)}\trefs/tags/${tag}\n${source}\trefs/tags/${tag}^{}`);
+			if (args[0] === 'rev-parse') return ok(mode === 'historical' ? source : main);
+			if (args[0] === 'ls-remote') return ok(`${'c'.repeat(40)}\trefs/tags/${tag}\n${mode === 'historical' ? source : main}\trefs/tags/${tag}^{}`);
 			if (args[0] === 'merge-base') return ok('');
-			if (args[0] === 'pr') return ok(JSON.stringify([{number:79,mergeCommit:{oid:source}}]));
+			if (args[0] === 'pr') return ok(JSON.stringify([{number:79,mergeCommit:{oid:mode==='historical'?source:main}}]));
 			if (args[0] === 'run') return ok(JSON.stringify(['duplicate','active','failure','cancelled'].includes(mode)?[{displayTitle:`NuGet ${tag} (publish)`,status:mode==='active'?'in_progress':'completed',conclusion:mode==='duplicate'?'success':mode==='active'?null:mode}]:[]));
 			if (args[0] === 'workflow') return ok('');
 			throw new Error('Unexpected mocked command');
@@ -902,6 +949,10 @@ test('NuGet dispatch carries independently versioned managed .NET source and ref
 		else expect(dispatchNugetRelease(runner,main)).toBe(shouldDispatch);
 		const writes=calls.filter(call=>call[1]==='workflow');
 		expect(writes.length).toBe(shouldDispatch?1:0);
-		if(shouldDispatch) expect(writes[0]).toContain('promotion=79');
+		if (mode === 'carried' || mode === 'historical') expect(calls.some(call => call[1] === 'run')).toBe(false);
+		if (shouldDispatch) {
+			expect(writes[0]).toContain('promotion=79');
+			expect(writes[0]).toContain(`expected_main=${main}`);
+		}
 	}
 });

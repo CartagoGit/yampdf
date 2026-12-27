@@ -1,4 +1,4 @@
-import { describe, expect, test, beforeAll, afterAll } from 'bun:test';
+import { describe, expect, test, beforeAll, afterAll, afterEach } from 'bun:test';
 import { cpSync, existsSync, readFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,6 +19,9 @@ import { createPublicationIdentity } from '../src/client/publication-identity.mo
 import { DOTNET_SDK_LAUNCHER } from '../src/server/projection-resource.service.ts';
 import type { SessionGeneration } from '../src/domain/document-publication.model.ts';
 import { readPreviewViewSource } from './view-source.helper.ts';
+
+import { openRepositoryFixture } from '../../../libs/repository-cache/repository-cache.service.ts';
+import { isPreviewContextReset, openOwnedPreviewBrowser } from './devtools-browser.helper.ts';
 
 const root = join(import.meta.dir, '../../..');
 const ENGINE = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
@@ -64,7 +67,7 @@ const PREVIEW_SEMANTIC_PUBLICATION_HELPERS = `
 	};
 `;
 let server: PreviewServer;
-let dir: string;
+let workspace: ReturnType<typeof openRepositoryFixture> | undefined;
 
 interface AssetResponse {
 	status: number | undefined;
@@ -90,70 +93,25 @@ function requestAsset(path: string, method = 'GET', headers: Record<string, stri
 	});
 }
 
-interface CdpEvaluation { result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } } }
-
 async function evaluatePreviewInBrowser(expression: string, route = '/'): Promise<unknown> {
-	const profile = mkdtempSync(join(root, '.cache/yampdf/preview-export-browser-'));
-	const debugPort = 41000 + Math.floor(Math.random() * 1000);
-	const browser = Bun.spawn([
-		ENGINE,
-		'--headless',
-		'--no-sandbox',
-		'--disable-dev-shm-usage',
-		`--remote-debugging-port=${debugPort}`,
-		`--user-data-dir=${profile}`,
-		new URL(route, server.url).href,
-	], { stdout: 'ignore', stderr: 'ignore' });
-	let socket: WebSocket | null = null;
+	const browser = await openOwnedPreviewBrowser({
+		root, enginePath: ENGINE, url: new URL(route, server.url).href, profilePrefix: 'preview-export-browser',
+		width: 1280, height: 900, defaultEvaluateTimeoutMs: 60_000, startupStderr: 'capture',
+		readyExpression: "Boolean(document.getElementById('render'))",
+		evaluateTimeoutMessage: () => 'Preview browser evaluation timed out',
+		startupError: (error, _width, _height, diagnostic) => `Preview browser startup failed: ${error}\n${diagnostic}`,
+	});
 	try {
-		const deadline = Date.now() + 20000;
-		let target = '';
-		while (Date.now() < deadline) {
+		for (let attempt = 1; ; attempt++) {
 			try {
-				const response = await fetch(`http://127.0.0.1:${debugPort}/json/list`);
-				const pages = await response.json() as { type: string; url: string; webSocketDebuggerUrl: string }[];
-				target = pages.find((page) => page.type === 'page' && page.url.startsWith(server.url))?.webSocketDebuggerUrl ?? '';
-				if (target) break;
-			} catch { /* browser is still starting */ }
-			await new Promise((resolve) => setTimeout(resolve, 25));
-		}
-		if (!target) throw new Error('Preview browser did not expose a CDP page');
-		socket = new WebSocket(target);
-		await new Promise<void>((resolve, reject) => {
-			socket!.addEventListener('open', () => resolve(), { once: true });
-			socket!.addEventListener('error', () => reject(new Error('Preview CDP socket failed')), { once: true });
-		});
-		let reply: CdpEvaluation['result'] | undefined;
-		for (let attempt = 0; attempt < 5; attempt++) {
-			const id = attempt + 1;
-			const evaluated = await new Promise<{ result?: CdpEvaluation['result']; error?: { message?: string } }>((resolve, reject) => {
-				const timer = setTimeout(() => reject(new Error('Preview browser evaluation timed out')), 60000);
-				const onMessage = (event: MessageEvent) => {
-					const value = JSON.parse(String(event.data)) as { id?: number; result?: CdpEvaluation['result']; error?: { message?: string } };
-					if (value.id !== id) return;
-					clearTimeout(timer);
-					socket!.removeEventListener('message', onMessage);
-					resolve(value);
-				};
-				socket!.addEventListener('message', onMessage);
-				socket!.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }));
-			});
-			if (evaluated.error?.message?.includes('Execution context was destroyed')) {
-				await new Promise((resolve) => setTimeout(resolve, 100));
-				continue;
+				return await browser.client.evaluate(expression);
+			} catch (error) {
+				if (attempt === 5 || !isPreviewContextReset(error)) throw error;
+				await Bun.sleep(100);
 			}
-			if (evaluated.error) throw new Error(evaluated.error.message ?? 'Preview browser evaluation failed');
-			reply = evaluated.result;
-			break;
 		}
-		const exception = reply?.exceptionDetails;
-		if (exception) throw new Error(exception.exception?.description ?? exception.text ?? 'Preview browser evaluation failed');
-		return reply?.result?.value;
 	} finally {
-		socket?.close();
-		browser.kill();
-		await browser.exited.catch(() => undefined);
-		rmSync(profile, { recursive: true, force: true });
+		await browser.close();
 	}
 }
 
@@ -165,18 +123,25 @@ beforeAll(async () => {
 		if (r.status !== 0) throw new Error('engine fetch failed');
 	}
 	server = await createPreviewServer({ port: 0 });
-	dir = mkdtempSync(join(root, '.cache/yampdf/preview-test-'));
 }, 200000);
 
 afterAll(async () => {
 	try {
-		server?.stop();
-		if (dir) rmSync(dir, { recursive: true, force: true });
+		await server?.stopAndWaitForClientBuild();
 		await observeScopedEngineExit(ENGINE_SCOPE);
 	} finally {
 		if (previousEngineScope === undefined) delete process.env.YAMPDF_TEST_ENGINE_SCOPE;
 		else process.env.YAMPDF_TEST_ENGINE_SCOPE = previousEngineScope;
 	}
+});
+
+function openPreviewTestWorkspace(): string {
+	return (workspace ??= openRepositoryFixture(root)).path;
+}
+
+afterEach(() => {
+	workspace?.dispose();
+	workspace = undefined;
 });
 
 describe('preview server (localhost only, real core)', () => {
@@ -211,7 +176,7 @@ describe('preview server (localhost only, real core)', () => {
 			engine: { version: string; sha256: string };
 			observedRuntimes: Record<string, { runtimeVersion: string; architecture: string; system: string }>;
 		};
-		const testConfig = mkdtempSync(join(dir, 'selected-sdk-'));
+		const testConfig = openPreviewTestWorkspace();
 		const php = join(testConfig, 'php');
 		cpSync(sdkArtifacts.installations.php!.directory, php, { recursive: true });
 		sdkArtifacts.installations.php!.directory = php;
@@ -349,7 +314,7 @@ describe('preview server (localhost only, real core)', () => {
 			expect(health).toMatchObject({ host: { system: process.platform, architecture: process.arch }, sdkExecution: { final: generation.execution } });
 			expect(JSON.stringify(health)).not.toContain(testConfig);
 		} finally {
-			configured.stop();
+			await configured.stopAndWaitForClientBuild();
 		}
 	}, 120_000);
 
@@ -426,15 +391,16 @@ describe('preview server (localhost only, real core)', () => {
 		} finally {
 			request.abort();
 			await first;
-			await configured.stop();
+			await configured.stopAndWaitForClientBuild();
 		}
 	}, 45_000);
 
 	test('file-backed repeat cannot write through raw Preview HTTP', async () => {
-		const destination = join(dir, 'retained-repeat.pdf');
+		const directory = openPreviewTestWorkspace();
+		const destination = join(directory, 'retained-repeat.pdf');
 		const previous = Buffer.from('retained destination');
 		writeFileSync(destination, previous);
-		const missing = join(dir, 'forbidden-new-repeat.pdf');
+		const missing = join(directory, 'forbidden-new-repeat.pdf');
 		const job = {
 			operation: 'repeat',
 			html: '<main>A local file must never be published through Preview</main>',
@@ -935,7 +901,7 @@ describe('preview server (localhost only, real core)', () => {
 		expect(j.boxesMm[0]!.w).toBeCloseTo(100, 0);
 	}, 30000);
 	test('POST /api/save writes explicitly; refuses overwrite by default', async () => {
-		const p = join(dir, 'out.pdf');
+		const p = join(openPreviewTestWorkspace(), 'out.pdf');
 		const r1 = await fetch(`${server.url}/api/save`, { method: 'POST', headers: { 'content-type': 'application/json', origin: server.url }, body: JSON.stringify({ path: p }) });
 		const j1 = await r1.json() as { ok: boolean; path: string };
 		expect(j1.ok).toBe(true);
@@ -1229,8 +1195,8 @@ describe('preview server (localhost only, real core)', () => {
 		expect((await fetch(`${server.url}/template-assets/missing.webp`)).status).toBe(404);
 		expect((await fetch(`${server.url}/template-assets/%2e%2e%2fsecret.webp`)).status).toBe(400);
 	});
-	test('renders all 18 canonical templates through the real core with self-contained media', async () => {
-		expect(BUILTIN_EXAMPLES).toHaveLength(18);
+	test('renders all 19 canonical templates through the real core with self-contained media', async () => {
+		expect(BUILTIN_EXAMPLES).toHaveLength(19);
 		for (const template of BUILTIN_EXAMPLES) {
 			const assets = await parseMediaArchive(template.mediaArchive ?? '{"format":"yampdf-media","version":1,"assets":[]}');
 			const html = resolveMediaSourceReferences(template.html, assets);

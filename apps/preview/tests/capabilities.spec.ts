@@ -1,5 +1,6 @@
+import { openRepositoryFixture } from '../../../libs/repository-cache/repository-cache.service.ts';
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import { resolvePackageDistributions } from '../../../libs/package-downloads/downloads.registry.ts';
@@ -8,6 +9,7 @@ import { PREVIEW_LINK_THEMES } from '../../../libs/capabilities/preview-link.mod
 import { selectSdkExecution } from '../../../libs/capabilities/sdk-execution.model.ts';
 import bindingSchema from '../../../product/yampdf/bindings/capability.schema.json';
 import { operationJob, operationOptionRecords, parseCapabilityCatalog, projectionLanguageRecords } from '../src/client/capability-catalog.model.ts';
+import { BUILTIN_TEMPLATE_IDS } from '../src/client/template-gallery.registry.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { openOwnedPreviewBrowser } from './devtools-browser.helper.ts';
 import { ensureTestChrome } from '../../../libs/native/chrome-toolchain.helper.ts';
@@ -246,7 +248,9 @@ async function evaluateCapabilityUi(
 			const transport = byId('templateTransportWorkspace');
 			const launch = byId('templateOpenMergeDialog');
 			const dialog = document.querySelector('#pdfMergeMount dialog.pdf-merge');
-			const initialTemplates = byId('templateQuickList').querySelectorAll('button:not([hidden])').length;
+			const visibleTemplateIds = () => [...byId('templateQuickList').querySelectorAll('button:not([hidden])')]
+				.map((item) => item.dataset.exampleId).sort();
+			const initialTemplateIds = visibleTemplateIds();
 			groups.querySelector('[data-operation-id="merge"]').click();
 			const mergeMode = sources.hidden && !transport.hidden && !launch.hidden && !dialog.open
 				&& byId('templateOperationInputs').textContent.includes('inputs');
@@ -293,9 +297,8 @@ async function evaluateCapabilityUi(
 			exampleLanguage.value = 'java';
 			exampleLanguage.dispatchEvent(new Event('change', { bubbles: true }));
 			const javaRenderExample = byId('operationSdkExampleSource').dataset.copySource;
-			const templateRoundTrip = !example.hidden && javaRenderExample?.includes('client.render(') && !sources.hidden && transport.hidden
-				&& byId('templateQuickList').querySelectorAll('button:not([hidden])').length === initialTemplates
-				&& initialTemplates === 18;
+			const templateRoundTrip = !example.hidden && javaRenderExample?.includes('client.render(') && !sources.hidden && transport.hidden;
+			const visibleTemplateIdsAfterRoundTrip = visibleTemplateIds();
 			const sourcePreserved = html.value === initialHtml
 				&& document.documentElement.dataset.committedPublicationId === initialPublication;
 			byId('editorTabData').click();
@@ -350,6 +353,7 @@ async function evaluateCapabilityUi(
 				selectedOperation: initialOperation,
 				mergeActionClipping, clippedControl, clippedSyntheticResult,
 				noOverlap, themeGeometry, mergeMode, mergeOpened, mergeFocusRestored, saveMode, templateRoundTrip, sourcePreserved,
+				initialTemplateIds, restoredTemplateIds: visibleTemplateIdsAfterRoundTrip,
 				renderAllowsRepeatAuthoring, otherOperationHasNoPresets, presetRestored, customRemainsCustom,
 				copiedJavaExample, saveUsesSupportedExamples, copiedArrangementExample,
 			};
@@ -555,9 +559,8 @@ test('operation and language records are catalog-derived and a synthetic operati
 });
 
 test('installed SDK execution declares its own valid operations independently of examples', async () => {
-	const cache = join(ROOT, '.cache/yampdf');
-	await mkdir(cache, { recursive: true });
-	const bindingsDirectory = await mkdtemp(join(cache, 'execution-capabilities-'));
+	const workspace = openRepositoryFixture(ROOT);
+	const bindingsDirectory = workspace.path;
 	try {
 		const binding = join(bindingsDirectory, 'fixture');
 		await mkdir(binding);
@@ -591,7 +594,7 @@ test('installed SDK execution declares its own valid operations independently of
 		}
 		expect(bindingSchema.properties.languages.items.properties.sdkExecution.properties.operations.items.enum).toEqual([...SDK_RENDER_OPERATIONS]);
 	} finally {
-		await rm(bindingsDirectory, { recursive: true, force: true });
+		workspace.dispose();
 	}
 });
 
@@ -667,6 +670,9 @@ for (const viewport of viewportCases) {
 		}).toEqual({
 			mergeMode: true, mergeOpened: true, mergeFocusRestored: true, saveMode: true, templateRoundTrip: true, sourcePreserved: true,
 		});
+		const expectedTemplateIds = [...BUILTIN_TEMPLATE_IDS].sort();
+		expect(result.initialTemplateIds).toEqual(expectedTemplateIds);
+		expect(result.restoredTemplateIds).toEqual(expectedTemplateIds);
 		expect(result.renderAllowsRepeatAuthoring).toBe(true);
 		expect(result.otherOperationHasNoPresets).toBe(true);
 		expect(result.presetRestored).toBe(true);

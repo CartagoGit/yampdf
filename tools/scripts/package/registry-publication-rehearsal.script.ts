@@ -90,7 +90,7 @@ export const rehearsalWorkflowComponents = {
 	'publish-pypi.yml': 'python', 'publish-crates.yml': 'core',
 	'publish-nuget.yml': 'dotnet', 'publish-maven.yml': 'java',
 } as const;
-export const rehearsalWorkflowNames = [...Object.keys(rehearsalWorkflowComponents), 'registry-publication-common.yml'];
+export const rehearsalWorkflowNames = [...Object.keys(rehearsalWorkflowComponents), 'registry-publication-common.yml', 'registry-candidate.yml'];
 
 interface WorkflowStep {
 	name?: string;
@@ -114,9 +114,12 @@ interface WorkflowJob {
 	environment?: unknown;
 	steps?: WorkflowStep[];
 }
+interface WorkflowTrigger {
+	inputs?: Record<string, { required?: boolean; type?: string }>;
+}
 interface RehearsalWorkflow {
 	env?: Record<string, unknown>;
-	on?: Record<string, unknown>;
+	on?: Record<string, WorkflowTrigger>;
 	permissions?: Record<string, string>;
 	jobs?: Record<string, WorkflowJob>;
 }
@@ -130,9 +133,33 @@ export function auditRegistryRehearsalWorkflows(sources: Record<string, string>)
 			if (!source) throw new Error('missing workflow');
 			const workflow = Bun.YAML.parse(source) as RehearsalWorkflow;
 			const common = name === 'registry-publication-common.yml';
-			if (Object.keys(workflow.on ?? {}).join(',') !== (common ? 'workflow_call' : 'workflow_dispatch')) throw new Error('unexpected trigger');
+			const candidateWorkflow = name === 'registry-candidate.yml';
+			const triggers = candidateWorkflow ? 'workflow_call,workflow_dispatch' : common ? 'workflow_call' : 'workflow_dispatch';
+			if (Object.keys(workflow.on ?? {}).join(',') !== triggers) throw new Error('unexpected trigger');
 			const permissions = workflow.permissions;
 			if (!permissions || Object.values(permissions).some(grant => grant !== 'read')) throw new Error('write permission');
+			const expectedMain = '${{ inputs.expected_main }}';
+			if (candidateWorkflow) {
+				const input = workflow.on?.workflow_call?.inputs?.expected_main;
+				const steps = workflow.jobs?.['stage-candidate']?.steps;
+				const guard = steps?.[0];
+				const provenance = steps?.find(step => step.id === 'provenance');
+				if (input?.required !== false || input.type !== 'string'
+					|| guard?.id !== 'release-event' || guard.env?.EXPECTED_MAIN !== expectedMain
+					|| guard.if || guard['continue-on-error']
+					|| !guard.run?.includes('[[ -n "$EXPECTED_MAIN" && "$EXPECTED_MAIN" != "$GITHUB_SHA" ]]')
+					|| !guard.run.includes('exit 1')) throw new Error('missing early release event revision guard');
+				if (provenance?.env?.EXPECTED_MAIN !== expectedMain || provenance.if || provenance['continue-on-error']
+					|| !provenance.run?.includes('[[ -n "$EXPECTED_MAIN" && "$EXPECTED_MAIN" != "$commit" ]]')
+					|| !provenance.run.includes('exit 1')
+					|| !provenance.run.includes('echo "commit=$commit" >> "$GITHUB_OUTPUT"')) throw new Error('missing certified component revision guard');
+				continue;
+			}
+			if (!common) {
+				const input = workflow.on?.workflow_dispatch?.inputs?.expected_main;
+				if (input?.required !== false || input.type !== 'string'
+					|| workflow.jobs?.candidate?.with?.expected_main !== expectedMain) throw new Error('missing optional release event revision handoff');
+			}
 			if (name === 'publish-crates.yml') {
 				const jobs = workflow.jobs;
 				if (!jobs || Object.keys(jobs).sort().join(',') !== 'candidate,public-consumer,publish') throw new Error('unexpected crates jobs');

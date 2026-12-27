@@ -1,0 +1,163 @@
+import { createHash } from 'node:crypto';
+import { planPublicDistribution, type provePublicDistribution } from '../../package/public-distribution-matrix.script.ts';
+import { ROOT, readFile } from './git.helper.ts';
+import { versionStage, type LifecycleStage } from './lifecycle.helper.ts';
+import { loadTargetRegistry } from './registry.helper.ts';
+
+type DistributionPlan = ReturnType<typeof planPublicDistribution>;
+type DistributionLane = DistributionPlan['lanes'][number];
+type DistributionRun = Awaited<ReturnType<typeof provePublicDistribution>>;
+
+const sha256Pattern = /^[a-f0-9]{64}$/u;
+
+// Ruby is part of the alpha entry criteria while its initial registry channel is being added.
+const requiredBootstrapLanes = ['ruby'] as const;
+
+export interface AlphaLaneEvidence {
+	readonly id: string;
+	readonly version: string;
+	readonly registry: string;
+	readonly componentTag: string;
+	readonly componentCommit: string;
+	readonly recordedReceiptSha256: string | null;
+	readonly publicConsumerProofSha256: string;
+	readonly registryDocumentationProofSha256: string;
+	readonly sourceDocumentationSha256: string;
+}
+
+export interface AlphaDistributionEvidence {
+	readonly schemaVersion: 1;
+	readonly releaseTag: string;
+	readonly releaseCommit: string;
+	readonly matrixSha256: string;
+	readonly lanes: readonly AlphaLaneEvidence[];
+}
+
+function digest(value: unknown): boolean {
+	return typeof value === 'string' && sha256Pattern.test(value);
+}
+
+function matchesLane(evidence: AlphaLaneEvidence, lane: DistributionLane): boolean {
+	return evidence.version === lane.version
+		&& evidence.registry === lane.registry
+		&& evidence.componentTag === lane.componentTag
+		&& evidence.componentCommit === lane.componentCommit
+		&& digest(evidence.recordedReceiptSha256)
+		&& (lane.registry === 'native-archive' || evidence.recordedReceiptSha256 === lane.recordedReceiptSha256);
+}
+
+/** Validate a reviewed public-evidence projection against the exact release and candidate documentation. */
+export function alphaDistributionBlockers(
+	plan: DistributionPlan,
+	sourceDocumentation: Readonly<Record<string, string>>,
+	evidence: AlphaDistributionEvidence | undefined,
+): string[] {
+	const blockers: string[] = [];
+	const required = new Set(plan.lanes.map(({ id }) => id));
+	for (const id of requiredBootstrapLanes) {
+		if (!required.has(id)) blockers.push(`Missing public distribution lane for ${id}`);
+	}
+	for (const lane of plan.lanes) {
+		if (lane.availability === 'pending-publication') blockers.push(`No verified publication for ${lane.id} ${lane.version}`);
+		if (!digest(sourceDocumentation[lane.id])) blockers.push(`Missing candidate documentation identity for ${lane.id}`);
+	}
+	if (!evidence || evidence.schemaVersion !== 1 || evidence.releaseTag !== plan.release.tag
+		|| evidence.releaseCommit !== plan.release.commit || !digest(evidence.matrixSha256)
+		|| !Array.isArray(evidence.lanes)) {
+		return [...blockers, 'Missing verified distribution evidence for the exact pre-alpha release'];
+	}
+
+	const byId = new Map<string, AlphaLaneEvidence>();
+	for (const lane of evidence.lanes) {
+		if (!lane || typeof lane.id !== 'string' || !required.has(lane.id) || byId.has(lane.id)) {
+			blockers.push('Unexpected or duplicate public distribution evidence lane');
+			continue;
+		}
+		byId.set(lane.id, lane);
+	}
+	for (const lane of plan.lanes) {
+		const proof = byId.get(lane.id);
+		if (!proof || !matchesLane(proof, lane) || !digest(proof.publicConsumerProofSha256)) {
+			blockers.push(`Missing exact ordinary public consumer evidence for ${lane.id}`);
+		}
+		if (!proof || !digest(proof.registryDocumentationProofSha256)
+			|| proof.sourceDocumentationSha256 !== sourceDocumentation[lane.id]) {
+			blockers.push(`Missing current public documentation evidence for ${lane.id}`);
+		}
+	}
+	return blockers;
+}
+
+export interface AlphaDocumentationObservation {
+	readonly sourceSha256: string;
+	readonly registryProofSha256: string;
+}
+
+function sha256Json(value: unknown): string {
+	return createHash('sha256').update(JSON.stringify(value)).digest('hex');
+}
+
+/** Project a complete, verified consumer run into the compact receipt used for promotion. */
+export function projectAlphaDistributionEvidence(
+	plan: DistributionPlan,
+	run: DistributionRun,
+	sourceDocumentation: Readonly<Record<string, string>>,
+	documentation: Readonly<Record<string, AlphaDocumentationObservation>>,
+): AlphaDistributionEvidence {
+	if (run.kind !== 'public-distribution-consumer-run' || run.schemaVersion !== 1 || !run.complete
+		|| run.release.tag !== plan.release.tag || run.release.commit !== plan.release.commit) {
+		throw new Error('Alpha admission requires a complete consumer run for the exact pre-alpha release');
+	}
+	const lanes = run.lanes.map((lane): AlphaLaneEvidence => {
+		const docs = documentation[lane.id];
+		if (lane.consumerCertification !== 'passed' || lane.availability !== 'verified-publication'
+			|| !('proof' in lane) || !lane.proof || sha256Json(lane.proof) !== lane.proofSha256) {
+			throw new Error(`Incomplete or mismatched public consumer proof for ${lane.id}`);
+		}
+		if (!docs || !digest(docs.sourceSha256) || !digest(docs.registryProofSha256)) {
+			throw new Error(`Missing public documentation observation for ${lane.id}`);
+		}
+		return {
+			id: lane.id, version: lane.version, registry: lane.registry, componentTag: lane.componentTag,
+			componentCommit: lane.componentCommit, recordedReceiptSha256: lane.recordedReceiptSha256,
+			publicConsumerProofSha256: lane.proofSha256,
+			registryDocumentationProofSha256: docs.registryProofSha256,
+			sourceDocumentationSha256: docs.sourceSha256,
+		};
+	});
+	const receipt: AlphaDistributionEvidence = {
+		schemaVersion: 1, releaseTag: run.release.tag, releaseCommit: run.release.commit,
+		matrixSha256: sha256Json(run), lanes,
+	};
+	const failures = alphaDistributionBlockers(plan, sourceDocumentation, receipt);
+	if (failures.length > 0) throw new Error(failures.join('\n'));
+	return receipt;
+}
+
+export function assertAlphaPublicDistributionAt(revision: string, stage: LifecycleStage, root = ROOT): void {
+	if (stage !== 'alpha') return;
+	const stateText = readFile(revision, 'releases/state.json', root);
+	const state = stateText === null ? null : JSON.parse(stateText) as {
+		lastRelease?: { tag?: string };
+		alphaDistributionEvidence?: AlphaDistributionEvidence;
+	};
+	const tag = state?.lastRelease?.tag;
+	if (typeof tag !== 'string' || !tag.startsWith('v')) throw new Error('Alpha admission requires a recorded preceding release');
+	const plan = planPublicDistribution(tag, root, revision);
+	if (versionStage(tag.slice(1)) === 'alpha') return;
+
+	const registry = loadTargetRegistry(revision, root).components;
+	const priorRegistries = new Map(plan.lanes.map(lane => [lane.id, lane.registry]));
+	const introduced = Object.entries(registry).filter(([id, definition]) =>
+		definition.publishable && definition.registry !== null && priorRegistries.get(id) !== definition.registry);
+	const documentation: Record<string, string> = {};
+	for (const { id } of plan.lanes) {
+		const definition = registry[id];
+		const path = definition?.packageReadme ?? (definition ? `${definition.path}/README.md` : 'docs/packaging.md');
+		const content = readFile(revision, path, root);
+		if (content !== null) documentation[id] = createHash('sha256').update(content).digest('hex');
+	}
+	const blockers = alphaDistributionBlockers(plan, documentation, state?.alphaDistributionEvidence);
+	for (const [id] of introduced) blockers.push(`No public consumer evidence for new distribution lane ${id}`);
+	if (blockers.length > 0) throw new Error(`Alpha distribution is not ready:\n- ${blockers.join('\n- ')}`);
+}

@@ -5,7 +5,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { h } from 'preact';
@@ -15,7 +15,7 @@ import { PROFILE_LINKS, OWNER_NAME, copyrightLine, footerHtml } from '../src/cli
 import { profileIcon } from '../src/client/icons.ui.ts';
 import { readPreviewStyleSource, readPreviewViewSource } from './view-source.helper.ts';
 import { findDevToolsPage } from './devtools-target.helper.ts';
-import { openOwnedPreviewBrowser, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
+import { openOwnedPreviewBrowser, spawnOwnedPreviewBrowserProcess, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
 import type { OwnedNavigation } from './navigation-ownership.helper.ts';
 import { capturePreviewStylesheet, previewStylesheetRevision } from './preview-stylesheet.fixture.ts';
 import { BRAND_ASSET_DIRECTORY, BRAND_ASSETS, brandAssetHref } from '../../../libs/app-shell/brand-assets.constant.ts';
@@ -98,18 +98,9 @@ class CdpClient {
 }
 
 let browserServer: PreviewServer | null = null;
-let browserProfile = '';
-let browserProcess: ReturnType<typeof Bun.spawn> | null = null;
+let browserProcess: ReturnType<typeof spawnOwnedPreviewBrowserProcess> | null = null;
 let browser: CdpClient | null = null;
 let browserDebuggerUrl = '';
-const SETSID = '/usr/bin/setsid';
-
-function killBrowserProcessGroup(child: ReturnType<typeof Bun.spawn> | null): void {
-	if (!child?.pid) return;
-	try { process.kill(-child.pid, 'SIGKILL'); }
-	catch { child.kill('SIGKILL'); }
-}
-
 async function freshBrowserEvaluate(expression: string): Promise<unknown> {
 	const probe = new CdpClient(browserDebuggerUrl);
 	try {
@@ -172,19 +163,14 @@ async function getDesignServer(): Promise<PreviewServer> {
 }
 
 async function closeDesignBrowser(): Promise<void> {
-	const child = browserProcess;
-	const profile = browserProfile;
+	const owned = browserProcess;
 	browser?.close();
 	browser = null;
 	browserProcess = null;
-	browserProfile = '';
 	browserDebuggerUrl = '';
-	killBrowserProcessGroup(child);
-	if (child) await child.exited.catch(() => undefined);
-	if (profile) rmSync(profile, { recursive: true, force: true });
-	if (child?.pid) {
-		const pid = child.pid;
-		expect(() => process.kill(pid, 0)).toThrow();
+	if (owned) {
+		await owned.close();
+		expect(() => process.kill(owned.process.pid, 0)).toThrow();
 	}
 }
 
@@ -194,7 +180,7 @@ async function closeDesignFixture(): Promise<void> {
 	try {
 		await closeDesignBrowser();
 	} finally {
-		server?.stop();
+		await server?.stopAndWaitForClientBuild();
 	}
 }
 
@@ -568,23 +554,13 @@ describe('real app logo + owner footer', () => {
 async function navigateBrowser(width: number, height: number): Promise<void> {
 	await closeDesignBrowser();
 	const { url } = await getDesignServer();
-	const profileDirectory = join(ROOT, '.cache/yampdf');
-	mkdirSync(profileDirectory, { recursive: true });
-	browserProfile = mkdtempSync(join(profileDirectory, 'design-browser-'));
-	browserProcess = Bun.spawn([
-		SETSID,
-		enginePath,
-		'--headless',
-		'--no-sandbox',
-		'--disable-dev-shm-usage',
-		'--remote-debugging-port=0',
-		`--window-size=${width},${height}`,
-		`--user-data-dir=${browserProfile}`,
-		url,
-	], { stdout: 'ignore', stderr: 'ignore' });
-	const profile = browserProfile;
+	browserProcess = spawnOwnedPreviewBrowserProcess({
+		root: ROOT, profilePrefix: 'design-browser', enginePath,
+		args: ['--no-sandbox', '--disable-dev-shm-usage', '--remote-debugging-port=0', `--window-size=${width},${height}`, url],
+	});
+	const { process: child, profile } = browserProcess;
 	const loadedTarget = await waitFor(async () => {
-		if (browserProcess?.exitCode !== null) throw new Error(`headless shell exited with code ${browserProcess?.exitCode}`);
+		if (child.exitCode !== null) throw new Error(`headless shell exited with code ${child.exitCode}`);
 		return findDevToolsPage(profile, (page) => page.url.startsWith(url) && page.title.includes('YamPdf'));
 	}, 30_000);
 	browserDebuggerUrl = loadedTarget;
@@ -1182,7 +1158,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		});
 		await waitFor(() => {
 			const { items, images } = readTemplateGallery();
-			return items.length === 18 && images.length >= 12
+			return items.length === 19 && images.length >= 12
 				&& images.every((image) => image.complete && image.naturalWidth > 0);
 		}, 5000, 'template-gallery-ready');
 		await waitFor(() => !templateControl.hidden && templateToolbar && document.fonts.status === 'loaded'
@@ -1193,7 +1169,10 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const templateControlRect = templateControl.closest('.dd').getBoundingClientRect();
 		const renderRect = byId('render').getBoundingClientRect();
 		const templateGalleryImageFloor = templateGalleryImages.length >= 12;
-		const templateGalleryUniqueVisuals = new Set(templateGalleryImages.map((image) => image.src)).size === templateGalleryItems.length;
+		const templateGalleryUniqueVisuals = templateGalleryItems.every((button) => {
+			const imageCount = button.querySelectorAll('img').length;
+			return imageCount === (button.dataset.exampleId === 'resume' ? 0 : 1);
+		}) && new Set(templateGalleryImages.map((image) => image.src)).size === templateGalleryImages.length;
 		const templateGalleryPreservesAspectRatio = templateGalleryImages.every((image) => {
 			const { width, height } = image.getBoundingClientRect();
 			const { objectFit } = getComputedStyle(image);
@@ -2636,7 +2615,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 				noPageOverflow: true,
 				templateActualFirst: 'Actual',
 				templateFits: true,
-				templateGalleryCount: 18,
+				templateGalleryCount: 19,
 				templateGalleryImageFloor: true,
 				templateGalleryUniqueVisuals: true,
 				templateGalleryPreservesAspectRatio: true,

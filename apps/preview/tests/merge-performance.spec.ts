@@ -1,8 +1,9 @@
+import { openRepositoryFixture } from '../../../libs/repository-cache/repository-cache.service.ts';
 import { expect, test } from 'bun:test';
 import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { createWriteStream, existsSync, readFileSync, readdirSync, statfsSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { arch, platform, release, totalmem } from 'node:os';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -626,6 +627,7 @@ async function runLocalMergeBenchmark(workloadId: string, multiRequest = false) 
 	let browser: MergeBrowser | undefined;
 	let server: Awaited<ReturnType<typeof createPreviewServer>> | undefined;
 	let stopSampling: ReturnType<typeof sampleLocalResources> | undefined;
+	let workspace: ReturnType<typeof openRepositoryFixture> | undefined;
 	let stage = 'admission';
 	try {
 		const binarySha256 = await hashLocalFile(ENGINE, AbortSignal.timeout(45_000));
@@ -633,7 +635,8 @@ async function runLocalMergeBenchmark(workloadId: string, multiRequest = false) 
 		const worker = await provisionPackagedWorker(45_000);
 		const workerSha256 = await hashLocalFile(worker.cmd, AbortSignal.timeout(45_000));
 		receipt.worker = { sha256: workerSha256, checkoutCoreVersion: /^version = "([^"]+)"/mu.exec(readFileSync(join(ROOT, 'product/yampdf/core/Cargo.toml'), 'utf8'))?.[1] };
-		const disk = statfsSync(directory);
+		workspace = openRepositoryFixture(ROOT);
+		const disk = statfsSync(workspace.path);
 		const count = workload.corpus.sourceCount;
 		const requiredBytes = count * Math.max(disk.bsize, 4096) * 3 + 128 * 1024 ** 2;
 		expect(disk.bavail * disk.bsize).toBeGreaterThan(requiredBytes);
@@ -643,7 +646,9 @@ async function runLocalMergeBenchmark(workloadId: string, multiRequest = false) 
 		receipt.framed = framed;
 		const corpusStarted = performance.now();
 		stage = 'corpus';
-		const corpus = await materializeFileStressCorpus(directory, workload);
+		const corpus = await materializeFileStressCorpus(workspace.path, workload);
+		const expectationPath = join(directory, 'expectations.jsonl');
+		await copyFile(corpus.expectationPath, expectationPath);
 		receipt.corpus = corpus.manifest;
 		receipt.corpusSetupMs = performance.now() - corpusStarted;
 		const paths = corpus.filePaths.map((path) => join(corpus.input, path.slice('/input/'.length)));
@@ -652,7 +657,7 @@ async function runLocalMergeBenchmark(workloadId: string, multiRequest = false) 
 		browser = await openMergeBrowser(server.url);
 		await evaluateEventually(browser.client, 'Boolean(document.querySelector("#pdfMergeMount .pdf-merge__trigger"))');
 		stage = 'intake';
-		stopSampling = sampleLocalResources(browser.process.pid, directory, () => stage);
+		stopSampling = sampleLocalResources(browser.process.pid, workspace.path, () => stage);
 		const intake = await selectLocalFiles(browser.client, paths);
 		receipt.intakeMs = intake.totalMs;
 		receipt.intakeTiming = intake;
@@ -762,18 +767,28 @@ async function runLocalMergeBenchmark(workloadId: string, multiRequest = false) 
 		await browser.close(); browser = undefined;
 		await server.stopAndWaitForClientBuild(); server = undefined;
 		stage = 'oracle';
-		receipt.independentOracle = verifyLocalPublication(workload, directory, output, corpus.expectationPath);
+		receipt.independentOracle = verifyLocalPublication(workload, directory, output, expectationPath);
 		receipt.status = 'validated';
 	} catch (error) {
 		receipt.status = 'failed'; receipt.failure = { stage, reason: String(error) };
 		throw error;
 	} finally {
 		if (stopSampling) receipt.resources = stopSampling();
-		await browser?.close();
-		await server?.stopAndWaitForClientBuild();
-		await rm(join(directory, 'input'), { recursive: true, force: true });
-		await writeFile(join(directory, 'summary.json'), `${JSON.stringify(receipt, null, 2)}\n`);
-		console.info(`merge-performance-local ${JSON.stringify({ directory, ...receipt })}`);
+		try {
+			try {
+				await browser?.close();
+			} finally {
+				await server?.stopAndWaitForClientBuild();
+			}
+			workspace?.dispose();
+		} catch (error) {
+			receipt.status = 'failed';
+			receipt.cleanupFailure = String(error);
+			throw error;
+		} finally {
+			await writeFile(join(directory, 'summary.json'), `${JSON.stringify(receipt, null, 2)}\n`);
+			console.info(`merge-performance-local ${JSON.stringify({ directory, ...receipt })}`);
+		}
 	}
 }
 

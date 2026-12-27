@@ -176,6 +176,24 @@ offline check so it can resolve the worker manifest's release identity.
 The plan stays pending until an authorized
 publisher verifies the exact bytes distributed by its registry.
 
+### Enter alpha
+
+Before changing the lifecycle from pre-alpha to alpha, qualify each required
+SDK through its public distribution channel. Verify the exact installed
+package, one real PDF operation in isolation, the published documentation and
+the links back to the SDK source. A private candidate cannot satisfy a public
+consumer requirement.
+
+Use the [public distribution matrix](distribution.md) for the preceding
+certified release. Record its reviewed complete result and the exact
+documentation evidence in `alphaDistributionEvidence` in the release ledger.
+Both promotion and tag creation check the evidence against the exact Git
+commit. The check is also available on its own.
+
+```bash
+bun tools/scripts/release/engine/alpha-distribution-check.script.ts EXACT_COMMIT
+```
+
 ## 6. Protection against hand-edited versions
 
 `bun run validate` fails when a manifest version differs from the ledger,
