@@ -298,15 +298,21 @@ if (pr) {
 	const refreshPreflight = refreshSteps.findIndex(({ run }) => run === "grep -q '^  revision:' .github/actions/build-docs/action.yml");
 	const triggeringRevision = "${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}";
 	const refreshRevision = '${{ env.DOCS_REVISION }}';
-	// The shared action validates independently adopted worker release tags, including older annotated tags.
+	const downloadsWorkflow = read('package-downloads.yml');
+	const downloads = (downloadsWorkflow ? Bun.YAML.parse(downloadsWorkflow) : null) as {
+		jobs?: { collect?: { steps?: DocsStep[] } };
+	} | null;
+	const downloadsCheckout = downloads?.jobs?.collect?.steps?.find(({ uses }) => uses?.startsWith('actions/checkout@'));
+	// These jobs validate independently adopted worker releases through historical annotated tags.
 	for (const [caller, checkout] of [
+		['package-downloads.yml collect', downloadsCheckout],
 		['pr.yml docs-suite', docsJob?.steps?.[docsCheckout]],
 		['docs.yml build', refreshSteps[refreshCheckout]],
 	] as const) {
 		if (!checkout || checkout.if || checkout['continue-on-error']
 			|| String(checkout.with?.['fetch-depth']) !== '0' || checkout.with?.['persist-credentials'] !== false) {
-			fail(`${caller}: Docs checkout must fetch complete history and tags without persisting credentials`);
-		} else ok(`${caller} provides historical worker tags to Docs validation`);
+			fail(`${caller}: checkout must fetch complete history and tags without persisting credentials`);
+		} else ok(`${caller} provides historical worker tags to release validation`);
 	}
 	const proofRevision = '${{ inputs.revision }}';
 	if (refreshJob?.env?.DOCS_REVISION !== triggeringRevision || refreshCheckout < 0
