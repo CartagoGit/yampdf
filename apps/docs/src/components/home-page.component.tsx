@@ -1,8 +1,9 @@
 /** @jsx h */
 import { h } from "preact";
+import { AppActionLink } from "../../../../libs/app-shell/app-action.component.tsx";
 import { AppBrandBanner } from "../../../../libs/app-shell/app-header.component.tsx";
 import { AppPanel } from "../../../../libs/app-shell/app-panel.component.tsx";
-import { DOCS_PAGES, docsHref } from "../../../../libs/app-shell/navigation.service.ts";
+import { DOCS_PAGES, docsHref, localPreviewHref } from "../../../../libs/app-shell/navigation.service.ts";
 import { SiteLayout } from "./site-layout.component";
 import { copy, type Locale } from "../i18n/site.constant";
 
@@ -29,6 +30,12 @@ export function HomePage({
           <div>
             <h1 id="dashboard-title">{t.title}</h1>
             <p class="lede">{t.intro}</p>
+            <div class="dashboard__preview">
+              <AppActionLink data-local-preview href={localPreviewHref(new URLSearchParams({ locale }))} aria-describedby="dashboard-local-preview">
+                {t.openLocalPreview}
+              </AppActionLink>
+              <p id="dashboard-local-preview">{t.localPreviewNote}</p>
+            </div>
           </div>
           <AppBrandBanner assetBase={base} />
         </div>

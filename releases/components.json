@@ -5,6 +5,7 @@
     "core": {
       "title": "YamPdf Rust core",
       "path": "product/yampdf/core",
+      "packageReadme": "product/yampdf/core/README.md",
       "kind": "rust",
       "registry": "crates.io",
       "manifest": "product/yampdf/core/Cargo.toml",
@@ -32,6 +33,7 @@
     "ts": {
       "title": "YamPdf TypeScript/JavaScript binding",
       "path": "product/yampdf/bindings/ts",
+      "packageReadme": "product/yampdf/bindings/ts/README.md",
       "kind": "typescript",
       "registry": "npm",
       "manifest": "product/yampdf/bindings/ts/package.json",
@@ -64,6 +66,7 @@
     "python": {
       "title": "YamPdf Python binding",
       "path": "product/yampdf/bindings/python",
+      "packageReadme": "product/yampdf/bindings/python/README.md",
       "kind": "python",
       "registry": "pypi",
       "manifest": "product/yampdf/bindings/python/pyproject.toml",
@@ -87,6 +90,7 @@
     "php": {
       "title": "YamPdf PHP binding",
       "path": "product/yampdf/bindings/php",
+      "packageReadme": "product/yampdf/bindings/php/README.md",
       "kind": "php",
       "registry": "packagist",
       "manifest": "product/yampdf/bindings/php/composer.json",
@@ -117,6 +121,7 @@
     "go": {
       "title": "YamPdf Go SDK",
       "path": "product/yampdf/bindings/go",
+      "packageReadme": "product/yampdf/bindings/go/README.md",
       "kind": "go",
       "versionSource": "ledger",
       "workerManifest": "product/yampdf/bindings/go/worker-assets.json",
@@ -139,6 +144,7 @@
     "dotnet": {
       "title": "YamPdf .NET SDK",
       "path": "product/yampdf/bindings/dotnet",
+      "packageReadme": "product/yampdf/bindings/dotnet/src/README.md",
       "kind": "dotnet",
       "versionSource": "ledger",
       "workerManifest": "product/yampdf/bindings/dotnet/src/worker-assets.json",

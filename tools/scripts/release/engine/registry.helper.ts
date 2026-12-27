@@ -37,6 +37,8 @@ export interface ComponentDef {
 	publicApi: string[];
 	/** Additional repository files or directories read by the shipped production code. */
 	productionInputs?: string[];
+	/** README shipped in the public package. Contributes only to its artifact fingerprint. */
+	packageReadme?: string;
 	/** One path or a list, files or directories; may lie outside `path`. */
 	contract?: string | string[];
 	validations: string[];
@@ -169,6 +171,7 @@ export function legacyComponentLayout(component: ComponentDef): ComponentDef {
 		manifest: component.manifest === null ? null : canonicalRepositoryPath(component.manifest),
 		publicApi: component.publicApi.map(canonicalRepositoryPath),
 		productionInputs: component.productionInputs?.map(canonicalRepositoryPath),
+		packageReadme: component.packageReadme && canonicalRepositoryPath(component.packageReadme),
 		contract: typeof component.contract === 'string'
 			? canonicalRepositoryPath(component.contract)
 			: component.contract?.map(canonicalRepositoryPath),
@@ -209,6 +212,10 @@ function parseRegistry(raw: string): Registry {
 			typeof path !== 'string' || path !== path.trim() || path.includes(':') || path.includes('\\')
 			|| path.includes('\0') || path.split('/').some((part) => !part || part === '.' || part === '..')))) {
 			throw new Error(`component ${id}: productionInputs must contain repository-relative files or directories`);
+		}
+		if (c.packageReadme !== undefined && (!c.publishable || typeof c.packageReadme !== 'string'
+			|| !c.packageReadme.startsWith(`${c.path}/`) || !/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*\/README\.md$/u.test(c.packageReadme))) {
+			throw new Error(`component ${id}: packageReadme must be a shipped README.md below the publishable component path`);
 		}
 		for (const dep of c.dependsOn) {
 			if (!parsed.components[dep]) throw new Error(`component ${id}: unknown dependency ${dep}`);
