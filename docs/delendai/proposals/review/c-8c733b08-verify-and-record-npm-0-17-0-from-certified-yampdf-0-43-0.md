@@ -2,7 +2,7 @@
 id: c-8c733b08
 title: "Verify and record npm 0.17.0 from certified YamPdf 0.43.0"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-27
@@ -30,7 +30,7 @@ The Git tags and eight worker assets are already bound to the exact v0.43.0 main
 - global_gate: none
 
 ### S1 — Verify the npm artifact and ordinary consumer before recording it
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [c-2db4aea4, c-d70eadb7]
 - **Files**: `releases/state.json`, `new:docs/delendai/evidence/npm-0.17.0-publication.md`
 - **Gate**: type
@@ -39,6 +39,10 @@ The Git tags and eight worker assets are already bound to the exact v0.43.0 main
   - "Run `bun run release npm-status 0.43.0` and `bun tools/scripts/package/public-consumer-proof.script.ts npm 0.17.0 7249c22bc038ce36944724402e58e4f895307068 --output=ABS_NEW_CHECKPOINT_JSON --live` to verify the exact public tarball, ordinary installation and the disconnected warm PDF."
   - "Run `bun tools/scripts/release/engine/record-npm.script.ts v0.43.0 ts/v0.17.0 52140191023 1` once the publication evidence is verified. Record the independent consumer evidence and preserve existing receipts."
   - "Run `bun test tools/scripts/release/engine/tests/record-npm.spec.ts` and `bun run validate`. "
+- shipped-in: `9d1b5d0fa44d`
+- ledger: {"activeMs":59301,"agent":"gpt-6.2-sol","at":"2026-12-27T17:23:08.301Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-8c733b08-S1/verify-npm-0-17-0","wallMs":59301}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 3 pass tools/scripts/release/engine/tests/record-npm.spec.ts @518e784
 
 ## acceptance
