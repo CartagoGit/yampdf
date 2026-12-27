@@ -30,7 +30,7 @@ The viewer replaces the raster with a placeholder whenever a completed scroll re
 
 ### S1 — Retain a bounded set of current-publication canvases across scroll updates
 - **Status**: pending
-- **Files**: `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/src/client/styles/components/_viewer.scss`, `apps/preview/tests/performance.spec.ts`
+- **Files**: `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/src/client/styles/components/_viewer.scss`, `apps/preview/tests/performance.spec.ts`, `apps/preview/tests/synthetic-pdf.helper.ts`
 - **Gate**: none
 - **Decisions**: Keep mounted same-document raster surfaces stable during scrolling; when new resolution arrives copy it synchronously into the existing canvas. Reclaim old rasters outside the viewport first under the existing idle pixel budget and nine-canvas bound. Raster surfaces appear at full opacity immediately; panel and empty-state motion remain independent.
 - acceptance:
