@@ -35,6 +35,7 @@ The current npm package prints setup, version and downloads. The offline release
 - **Decisions**: none
 - acceptance:
   - "Run `node tools/scripts/package/node18-smoke.script.mjs` with Node 18 and pinned Chromium. The installed package metadata must match its CLI version receipt."
+- shipped-in: `bad49480f9be`
 
 ## acceptance
 
