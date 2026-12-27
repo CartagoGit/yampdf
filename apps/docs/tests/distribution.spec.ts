@@ -125,6 +125,19 @@ test('NuGet distribution requires a verified signed public archive and ordinary 
 		expect(evidence(value).verifiedPublishedVersion).toBeNull();
 });
 
+test.each(['en', 'es'] as const)('renders Rust and Python installation without other ecosystems in %s distribution', (locale) => {
+	const html = render(h(DistributionPage, { locale, base: '/yampdf/', routePath: 'distribution', distribution }));
+	for (const [id, prefix] of [['python', 'python -m pip install '], ['core', 'cargo add ']] as const) {
+		const sdk = distribution.rows.find((row) => row.id === id)!;
+		if (sdk.installation.kind !== 'published') continue;
+		const row = html.split('<tr>').find(value => value.includes(`>${sdk.title}</th>`));
+		expect(row).toContain(`href="${sdk.installation.url}"`);
+		expect(row).toContain(`<code>${sdk.installation.command}</code>`);
+		expect(sdk.installation.command).toStartWith(prefix);
+		expect(row).not.toContain('npm install');
+	}
+});
+
 test.each(['en', 'es'] as const)('renders the exact public Go installation in %s distribution', (locale) => {
 	const go = distribution.rows.find(({ id }) => id === 'go')!;
 	const html = render(h(DistributionPage, { locale, base: '/yampdf/', routePath: locale === 'es' ? 'es/distribution' : 'distribution', distribution }));
@@ -135,6 +148,8 @@ test.each(['en', 'es'] as const)('renders the exact public Go installation in %s
 		const row = html.split('<tr>').find(value => value.includes(`>${go.title}</th>`));
 		expect(row).toContain(`<span class="badge published">${copy[locale].published}</span>`);
 		expect(row).toContain(`<small>${go.installation.version}</small>`);
+		expect(row).toContain(`href="${go.installation.url}"`);
+		expect(row).toContain(`<code>${go.installation.command}</code>`);
 	} else {
 		expect(html).not.toContain(`go get ${registry.components.go.goModuleRepository}/${registry.components.go.path}@v`);
 	}
