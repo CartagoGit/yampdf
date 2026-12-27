@@ -2,7 +2,7 @@
 id: x-568fbff5
 title: "Repair Preview local PDF regressions across the full suite"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-27
