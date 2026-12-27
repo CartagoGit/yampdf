@@ -1,8 +1,8 @@
-import type { DownloadObservation, DownloadSnapshot, PackageIdentity } from './downloads.model.ts';
+import { CANONICAL_RELEASE_REPOSITORY, PACKAGE_REGISTRY_ORIGINS, type DownloadObservation, type DownloadSnapshot, type PackageIdentity, type PackageRegistry } from './downloads.model.ts';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/u;
 const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u;
-const PACKAGE_REGISTRIES = ['npm', 'pypi', 'packagist', 'crates.io', 'nuget.org', 'maven-central', 'go-modules'] as const;
+const GITHUB_REPOSITORY_URL = `https://github.com/${CANONICAL_RELEASE_REPOSITORY}`;
 export const STATISTICS_SOURCES = ['npm', 'github'] as const;
 const LEVELS = ['package', 'version', 'native-asset'] as const;
 const STATUSES = ['measured', 'reportable-zero', 'not-yet-published', 'unreported', 'stale', 'unavailable', 'partial', 'limited-history', 'counter-reset'] as const;
@@ -68,31 +68,34 @@ function validTimestamp(value: unknown): value is string {
 	return typeof value === 'string' && ISO_TIMESTAMP.test(value) && Number.isFinite(Date.parse(value));
 }
 
-function validHttpsLink(value: unknown): boolean {
+function trustedLink(value: unknown, origin: string, pathPrefix = '/'): boolean {
 	if (typeof value !== 'string' || value.length > 1024) return false;
 	try {
 		const url = new URL(value);
-		return url.protocol === 'https:' && !url.username && !url.password;
+		return url.origin === origin && url.pathname.startsWith(pathPrefix) && !url.username && !url.password;
 	} catch { return false; }
 }
 
 function validPublicEvidence(packageItem: Record<string, unknown>): boolean {
 	if (packageItem.publicEvidence === undefined) return true;
 	const evidence = object(packageItem.publicEvidence);
-	if (!evidence || packageItem.published !== true || typeof evidence.version !== 'string'
-		|| evidence.version !== packageItem.currentVersion || !validHttpsLink(evidence.installUrl)
-		|| !validHttpsLink(evidence.componentReleaseUrl)) return false;
+	const origin = PACKAGE_REGISTRY_ORIGINS[packageItem.registry as PackageRegistry];
+	if (!evidence || !origin || packageItem.published !== true || typeof evidence.version !== 'string'
+		|| evidence.version !== packageItem.currentVersion || !trustedLink(evidence.installUrl, origin)
+		|| !trustedLink(evidence.componentReleaseUrl, 'https://github.com', `/${CANONICAL_RELEASE_REPOSITORY}/releases/tag/`)) return false;
 	if (evidence.consumer === null) return true;
 	const proof = object(evidence.consumer);
 	return proof !== null && typeof proof.sha256 === 'string' && /^[a-f0-9]{64}$/u.test(proof.sha256)
-		&& (proof.workflowUrl === null || validHttpsLink(proof.workflowUrl));
+		&& (proof.workflowUrl === null || (typeof proof.workflowUrl === 'string'
+			&& proof.workflowUrl.startsWith(`${GITHUB_REPOSITORY_URL}/actions/runs/`)
+			&& /^[1-9]\d{0,15}$/u.test(proof.workflowUrl.slice(`${GITHUB_REPOSITORY_URL}/actions/runs/`.length))));
 }
 
 function validPackage(value: unknown): value is PackageIdentity {
 	const item = object(value);
 	return item !== null
 		&& typeof item.componentId === 'string' && typeof item.title === 'string'
-		&& (item.registry === null || (typeof item.registry === 'string' && PACKAGE_REGISTRIES.includes(item.registry as typeof PACKAGE_REGISTRIES[number])))
+		&& (item.registry === null || (typeof item.registry === 'string' && Object.hasOwn(PACKAGE_REGISTRY_ORIGINS, item.registry)))
 		&& isStringOrNull(item.packageName) && isStringOrNull(item.currentVersion) && isStringOrNull(item.releasedVersion)
 		&& Array.isArray(item.knownVersions) && item.knownVersions.every((version) => typeof version === 'string')
 		&& typeof item.published === 'boolean' && isStringOrNull(item.registryUrl)

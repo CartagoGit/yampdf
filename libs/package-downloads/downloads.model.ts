@@ -1,5 +1,15 @@
 export type DownloadRegistry = 'npm' | 'github';
-export type PackageRegistry = 'npm' | 'pypi' | 'packagist' | 'crates.io' | 'nuget.org' | 'maven-central' | 'go-modules';
+export const PACKAGE_REGISTRY_ORIGINS = {
+	npm: 'https://www.npmjs.com',
+	pypi: 'https://pypi.org',
+	packagist: 'https://packagist.org',
+	'crates.io': 'https://crates.io',
+	'nuget.org': 'https://www.nuget.org',
+	'maven-central': 'https://central.sonatype.com',
+	'go-modules': 'https://pkg.go.dev',
+} as const;
+export type PackageRegistry = keyof typeof PACKAGE_REGISTRY_ORIGINS;
+export const CANONICAL_RELEASE_REPOSITORY = 'CartagoGit/yampdf';
 export type DownloadStatus =
 	| 'measured'
 	| 'reportable-zero'

@@ -4,11 +4,11 @@ import { fileURLToPath } from 'node:url';
 import components from '../../releases/components.json';
 import distribution from '../../releases/distribution.json';
 import state from '../../releases/state.json';
-import type { InstallArchiveReceipt, PackageDistribution, PackageIdentity, PackageInstallation, PackageRegistry } from './downloads.model.ts';
+import { CANONICAL_RELEASE_REPOSITORY, PACKAGE_REGISTRY_ORIGINS, type InstallArchiveReceipt, type PackageDistribution, type PackageIdentity, type PackageInstallation, type PackageRegistry } from './downloads.model.ts';
 
 type ComponentId = keyof typeof components.components;
 type Manifest = Record<string, unknown>;
-export const CANONICAL_RELEASE_REPOSITORY = 'CartagoGit/yampdf';
+export { CANONICAL_RELEASE_REPOSITORY } from './downloads.model.ts';
 const PROJECT_TAG = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:alpha|beta)\.(?:0|[1-9]\d*))?$/u;
 const COMMIT = /^[a-f0-9]{40}$/u;
 const SHA256 = /^[a-f0-9]{64}$/u;
@@ -28,7 +28,7 @@ function manifestName(value: unknown): string | null {
 }
 
 function packageRegistry(value: string | null | undefined): PackageRegistry | null {
-	if (value && ['npm', 'pypi', 'packagist', 'crates.io', 'nuget.org', 'maven-central', 'go-modules'].includes(value)) return value as PackageRegistry;
+	if (value && Object.hasOwn(PACKAGE_REGISTRY_ORIGINS, value)) return value as PackageRegistry;
 	return null;
 }
 
@@ -87,17 +87,18 @@ export function loadPackageManifests(
 
 function registryUrl(registry: PackageRegistry | null, packageName: string | null): string | null {
 	if (!registry || !packageName) return null;
+	const origin = PACKAGE_REGISTRY_ORIGINS[registry];
 	const name = encodeURIComponent(packageName);
-	if (registry === 'npm') return `https://www.npmjs.com/package/${packageName}`;
-	if (registry === 'pypi') return `https://pypi.org/project/${packageName}/`;
-	if (registry === 'packagist') return `https://packagist.org/packages/${packageName}`;
-	if (registry === 'crates.io') return `https://crates.io/crates/${name}`;
-	if (registry === 'nuget.org') return `https://www.nuget.org/packages/${name}`;
+	if (registry === 'npm') return `${origin}/package/${packageName}`;
+	if (registry === 'pypi') return `${origin}/project/${packageName}/`;
+	if (registry === 'packagist') return `${origin}/packages/${packageName}`;
+	if (registry === 'crates.io') return `${origin}/crates/${name}`;
+	if (registry === 'nuget.org') return `${origin}/packages/${name}`;
 	if (registry === 'maven-central') {
 		const [group, artifact] = packageName.split(':');
-		return group && artifact ? `https://central.sonatype.com/artifact/${encodeURIComponent(group)}/${encodeURIComponent(artifact)}` : null;
+		return group && artifact ? `${origin}/artifact/${encodeURIComponent(group)}/${encodeURIComponent(artifact)}` : null;
 	}
-	return `https://pkg.go.dev/${packageName}`;
+	return `${origin}/${packageName}`;
 }
 
 export interface ProjectReleaseIdentity {
@@ -331,11 +332,22 @@ function recordedPublicConsumer(
 ): NonNullable<PackageIdentity['publicEvidence']>['consumer'] {
 	const consumer = (componentId === 'php' ? receipt.publicDefaultConsumer : receipt.publicConsumer) as Record<string, unknown> | undefined;
 	if (!consumer) return null;
-	const digest = componentId === 'php' || componentId === 'python' ? consumer.sha256 : receipt.publicProofSha256;
-	if (typeof digest !== 'string' || !SHA256.test(digest)) return null;
-	if (componentId === 'php' && (consumer.version !== version || consumer.commit !== commit
-		|| consumer.protocol !== 'public-installed-default-render-v1')) return null;
-	if (componentId === 'core' && consumer.cleanup !== true) return null;
+	const compact = componentId === 'php' || componentId === 'python';
+	const digest = compact ? consumer.sha256 : receipt.publicProofSha256;
+	const validDigest = (value: unknown): value is string => typeof value === 'string' && SHA256.test(value);
+	if (!validDigest(digest)) return null;
+	if (compact) {
+		// Recorders emit this summary only after validating the full successful public proof.
+		const protocol = componentId === 'php' ? 'public-installed-default-render-v1' : 'python-public-installed-default-render-v1';
+		if (Object.keys(consumer).length !== 4 || consumer.protocol !== protocol || consumer.version !== version || consumer.commit !== commit) return null;
+	} else if (componentId === 'core') {
+		if (consumer.cleanup !== true || consumer.oracle !== 'qpdf+pdftotext' || consumer.inspectPages !== 1
+			|| consumer.mergedPages !== 2 || consumer.save !== true || consumer.geometry !== 'A5'
+			|| ![consumer.coldPdfSha256, consumer.warmPdfSha256, consumer.mergedPdfSha256].every(validDigest)
+			|| ('result' in consumer && consumer.result !== 'passed') || ('status' in consumer && consumer.status !== 'passed')) return null;
+	} else if (componentId !== 'go' && componentId !== 'dotnet' && componentId !== 'java') {
+		return null;
+	}
 	const run = typeof receipt.run === 'number' && Number.isSafeInteger(receipt.run) && receipt.run > 0 ? receipt.run : null;
 	return { sha256: digest, workflowUrl: run === null ? null : `https://github.com/${CANONICAL_RELEASE_REPOSITORY}/actions/runs/${run}` };
 }
