@@ -32,7 +32,7 @@ CI for 417eb72ee reports three Preview failures: the thin app entrypoint asserti
 
 ### S1 — Keep local PDF wiring thin, compact, and covered by Preview fixtures
 - **Status**: pending
-- **Files**: `apps/preview/src/client/app.ui.tsx`, `new:apps/preview/src/client/local-pdf-open.ui.ts`, `apps/preview/src/client/components/pdf-viewer.component.tsx`, `apps/preview/src/client/styles/components/_viewer.scss`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/viewer-window.spec.ts`
+- **Files**: `apps/preview/src/client/app.ui.tsx`, `new:apps/preview/src/client/local-pdf-open.ui.ts`, `apps/preview/src/client/components/pdf-viewer.component.tsx`, `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/src/client/styles/components/_viewer.scss`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/viewer-window.spec.ts`
 - **Gate**: e2e
 - **Decisions**: 
 - acceptance:
