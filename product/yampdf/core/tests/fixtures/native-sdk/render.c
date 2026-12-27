@@ -21,7 +21,7 @@ static int render(const char *job, const char *engine, const char *output) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 3 || strcmp(yampdf_version(), argv[1]) != 0) {
+    if ((argc != 2 && argc != 3) || strcmp(yampdf_version(), argv[1]) != 0) {
         fprintf(stderr, "unexpected YamPdf ABI version: %s\n", yampdf_version());
         return 1;
     }
@@ -29,7 +29,8 @@ int main(int argc, char **argv) {
     uint8_t *pdf = NULL;
     size_t length = 0;
     char *diagnostic = NULL;
-    const int32_t invalid = yampdf_render_json("{}", argv[2], &pdf, &length, &diagnostic);
+    const char *engine = argc == 3 ? argv[2] : NULL;
+    const int32_t invalid = yampdf_render_json("{}", engine, &pdf, &length, &diagnostic);
     const int rejected = invalid == YAMPDF_ERR && !pdf && length == 0 && diagnostic
         && strstr(diagnostic, "\"code\":\"INVALID_INPUT\"") != NULL;
     yampdf_free((uint8_t *)diagnostic, 0);
@@ -43,5 +44,5 @@ int main(int argc, char **argv) {
         "\"html\":\"<p>YamPdf native SDK consumer</p>\",\"size\":\"A5\"}";
     const char *repeat = "{\"contractVersion\":0,\"operation\":\"repeat\","
         "\"html\":\"<p>YamPdf native SDK consumer</p>\",\"size\":\"A5\",\"repeat\":{\"count\":2}}";
-    return render(document, argv[2], "render.pdf") && render(repeat, argv[2], "repeat.pdf") ? 0 : 1;
+    return render(document, engine, "render.pdf") && render(repeat, engine, "repeat.pdf") ? 0 : 1;
 }

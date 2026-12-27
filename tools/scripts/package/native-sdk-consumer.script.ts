@@ -15,7 +15,8 @@ import { requireArchiveReleaseVersion } from './release-metadata.service.ts';
 const { values } = parseArgs({
 	options: { package: { type: 'string' }, engine: { type: 'string' }, output: { type: 'string' } },
 });
-if (!values.package || !values.engine || !values.output || nativeTargetForCurrentRuntime()?.id !== 'linux-x64-glibc') {
+const target = nativeTargetForCurrentRuntime()?.id;
+if (!values.package || !values.engine || !values.output || target !== 'linux-x64-glibc') {
 	throw new Error('Usage on Linux x64 glibc: native-sdk-consumer.script.ts --package=DIR --engine=FILE --output=JSON');
 }
 const repository = resolve(import.meta.dir, '../../..');
@@ -37,11 +38,15 @@ const toolboxImage = execFileSync(docker, ['image', 'inspect', '--format', '{{.I
 const verification = JSON.parse(execFileSync(process.execPath, ['run', 'fetch-engine', 'verify'], {
 	cwd: repository, encoding: 'utf8', timeout: 45_000,
 })) as { ok: boolean; path: string; sha256: string; version: string };
-const browser = managedChromeTarget();
-if (!browser || !verification.ok || verification.sha256 !== browser.sha256 || realpathSync(verification.path) !== engine) {
+const browser = managedChromeTarget(target);
+const engineRoot = dirname(dirname(engine));
+if (!browser || !verification.ok || verification.sha256 !== browser.sha256 || realpathSync(verification.path) !== engine
+	|| join(engineRoot, browser.archiveRoot, browser.executable) !== engine) {
 	throw new Error('The explicit browser must match the verified canonical browser activation');
 }
 const engineSha256 = await sha256(engine);
+const engineActivationSha256 = await sha256(join(engineRoot, 'engine.lock.json'));
+const engineCachePath = `cache/yampdf/engine/${verification.version}/${target}`;
 const root = mkdtempSync(join(tmpdir(), 'yampdf native-sdk '));
 const sdk = join(root, 'sdk');
 const library = join(sdk, 'libyampdf.so');
@@ -55,11 +60,12 @@ let identity: {
 	nativeCoreSbomSha256: string; nativeCoreDependencyCount: number;
 };
 
-const toolbox = (args: string[], workdir = '/proof', scope?: string) => ['run', '--rm', '--init', '--pull=never', '--network=none',
+const toolbox = (args: string[], workdir = '/proof', scope?: string, browserMount?: string) => ['run', '--rm', '--init', '--pull=never', '--network=none',
 	'--user', `${process.getuid!()}:${process.getgid!()}`,
 	'--mount', `type=bind,src=${root},dst=/proof`, '--workdir', workdir,
-	...(scope ? ['--mount', `type=bind,src=${dirname(engine)},dst=/engine,readonly`,
-		'-e', `HOME=${workdir}`, '-e', `TMPDIR=${workdir}`, '-e', 'YAMPDF_OFFLINE=1', '-e', `YAMPDF_TEST_ENGINE_SCOPE=${scope}`] : []),
+	...(scope ? ['-e', `HOME=${workdir}`, '-e', `TMPDIR=${workdir}`, '-e', 'XDG_CACHE_HOME=/proof/cache',
+		'-e', 'YAMPDF_OFFLINE=1', '-e', `YAMPDF_TEST_ENGINE_SCOPE=${scope}`] : []),
+	...(browserMount ? ['--mount', `type=bind,src=${engineRoot},dst=${browserMount},readonly`] : []),
 	toolboxImage, 'timeout', '--kill-after=5s', '45s', ...args];
 const inToolbox = (args: string[]) => execFileSync(docker, toolbox(args), { encoding: 'utf8', timeout: 60_000 });
 const configure = (language: string, buildDir: string, expectedVersion: string) => ['cmake',
@@ -71,6 +77,7 @@ try {
 	mkdirSync(join(sdk, 'include'), { recursive: true });
 	mkdirSync(join(sdk, cmakePackage), { recursive: true });
 	mkdirSync(join(root, 'source'));
+	mkdirSync(join(root, engineCachePath), { recursive: true, mode: 0o700 });
 	copyFileSync(join(packageRoot, 'libyampdf.so'), library);
 	copyFileSync(join(packageRoot, 'include/yampdf.h'), header);
 	const sbomPath = join(sdk, NATIVE_CORE_SBOM_FILE);
@@ -100,11 +107,22 @@ try {
 		const compilerVersion = inToolbox([compiler, '--version']).split('\n')[0];
 		inToolbox(configure(language, directory, version));
 		inToolbox(['cmake', '--build', directory]);
+		const workdir = `/proof/${directory}`;
+		const command = ['./render', version];
+		const emptyCacheScope = `native-sdk-${randomUUID()}`;
+		const missingEngine = spawnSync(docker, toolbox(command, workdir, emptyCacheScope), { encoding: 'utf8', timeout: 60_000 });
+		if (missingEngine.status !== 1 || !missingEngine.stderr?.includes('"code":"ENGINE_UNAVAILABLE"')) {
+			throw new Error(`${language}: disconnected empty cache did not return ENGINE_UNAVAILABLE`);
+		}
+		await observeScopedEngineExit(emptyCacheScope);
 		const invocations = [];
-		for (const phase of ['cold', 'warm']) {
+		for (const { phase, engineSource, args, mount } of [
+			{ phase: 'cold', engineSource: 'explicit', args: [...command, `/engine/${browser.archiveRoot}/${basename(engine)}`], mount: '/engine' },
+			{ phase: 'warm', engineSource: 'verified-user-cache', args: command, mount: `/proof/${engineCachePath}` },
+		]) {
 			const scope = `native-sdk-${randomUUID()}`;
 			const start = performance.now();
-			execFileSync(docker, toolbox(['./render', version, `/engine/${basename(engine)}`], `/proof/${directory}`, scope),
+			execFileSync(docker, toolbox(args, workdir, scope, mount),
 				{ encoding: 'utf8', timeout: 60_000 });
 			const launchToExitMs = Math.round(performance.now() - start);
 			const postContainerEngineExit = await observeScopedEngineExit(scope);
@@ -121,18 +139,18 @@ try {
 				}
 				documents.push({ file, sha256: await sha256(path), pages, geometry: 'A5', text: marker });
 			}
-			invocations.push({ phase, launchToExitMs, postContainerEngineExit, documents });
+			invocations.push({ phase, engineSource, launchToExitMs, postContainerEngineExit, documents });
 		}
-		consumers.push({ language, standard, compilerVersion, invalidJobRejected: true, invocations });
+		consumers.push({ language, standard, compilerVersion, invalidJobRejected: true, emptyOfflineCacheError: 'ENGINE_UNAVAILABLE', invocations });
 	}
 } finally {
 	rmSync(root, { recursive: true, force: true });
 }
 
 writeFileSync(output, JSON.stringify({
-	schemaVersion: 2, kind: 'native-sdk-private-consumer', target: 'linux-x64-glibc', version,
+	schemaVersion: 2, kind: 'native-sdk-private-consumer', target, version,
 	...identity, cmakeVersion, toolboxImage, cmakeLink: 'YamPdf::YamPdf', buildNetwork: 'none', incompatibleVersionRejected: true,
-	engineVersion: verification.version, engineArchiveSha256: verification.sha256, engineSha256,
+	engineVersion: verification.version, engineArchiveSha256: verification.sha256, engineSha256, engineActivationSha256,
 	enginePolicy: 'offline', consumerNetwork: 'none', consumerIsolation: 'docker',
 	oracle: 'qpdf+pdftotext', consumers, scratchRemoved: !existsSync(root),
 }, null, 2) + '\n');

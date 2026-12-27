@@ -68,8 +68,10 @@ the verified pinned browser from the engine fetch script. The checker copies the
 CMake configuration, shared library and header into an independent temporary
 prefix. It rejects a mismatched version, then builds separate C99 and C++11
 consumers with networking disabled during configuration, compilation and
-execution. Each consumer runs in a fresh container twice from the same
-installation. Both runs verify the ABI version, error diagnostics, A5 render
+execution. Each consumer first checks the empty-cache diagnostic, then runs
+from the same installation with an explicit browser and with automatic
+discovery of the verified read-only user cache. Each invocation uses a fresh
+container. Both renders verify the ABI version, error diagnostics, A5 render
 and repeat output using qpdf and Poppler. The receipt records the absence of
 scoped browser processes after container exit. The runtime proof uses Docker
 isolation and covers the project toolbox environment.
