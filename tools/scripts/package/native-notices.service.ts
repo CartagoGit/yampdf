@@ -65,6 +65,10 @@ export function readLockedCargoGraph(manifest: string, target: string, features:
 	], { cwd: dirname(manifest), encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 })) as LockedCargoGraph;
 }
 
+export function nativeBuildDependencyIds(dependencies: readonly CargoDependency[]): string[] {
+	return dependencies.filter(({ dep_kinds }) => dep_kinds.some(({ kind }) => kind !== 'dev')).map(({ pkg }) => pkg);
+}
+
 function resolvedBuildPackages(graph: LockedCargoGraph): CargoPackage[] {
 	const { root, nodes } = graph.resolve;
 	if (!root) throw new Error('Cargo metadata did not resolve the native package root');
@@ -73,20 +77,36 @@ function resolvedBuildPackages(graph: LockedCargoGraph): CargoPackage[] {
 	for (const id of resolved) {
 		const dependencies = edges.get(id);
 		if (!dependencies) throw new Error(`Missing resolved Cargo node for ${id}`);
-		for (const dependency of dependencies) {
-			if (dependency.dep_kinds.some(({ kind }) => kind !== 'dev')) resolved.add(dependency.pkg);
-		}
+		for (const dependency of nativeBuildDependencyIds(dependencies)) resolved.add(dependency);
 	}
 	return graph.packages.filter(({ id }) => id !== root && resolved.has(id));
 }
 
-function readLockedSource(pkg: CargoPackage, locks: readonly LockedPackage[]) {
+function readCargoLock(manifest: string): LockedPackage[] {
+	const locked = Bun.TOML.parse(readFileSync(join(dirname(manifest), 'Cargo.lock'), 'utf8')) as { package: LockedPackage[] };
+	return locked.package;
+}
+
+function sourceChecksum(pkg: CargoPackage, locks: readonly LockedPackage[]): string {
 	const { name, version, source } = pkg;
 	const locked = locks.find((entry) => entry.name === name && entry.version === version && entry.source === source);
 	if (!CRATE_NAME.test(name) || !CRATE_VERSION.test(version) || source !== CRATES_IO
 		|| !locked?.checksum || !SHA256.test(locked.checksum)) {
 		throw new Error(`No verified locked registry source for ${name} ${version}`);
 	}
+	return locked.checksum;
+}
+
+export function lockedNativeBuildInventory(manifest: string, graph: LockedCargoGraph) {
+	const locks = readCargoLock(manifest);
+	return resolvedBuildPackages(graph).map((pkg) => ({
+		id: pkg.id, name: pkg.name, version: pkg.version, license: pkg.license, sha256: sourceChecksum(pkg, locks),
+	}));
+}
+
+function readLockedSource(pkg: CargoPackage, locks: readonly LockedPackage[]) {
+	const checksum = sourceChecksum(pkg, locks);
+	const { name, version } = pkg;
 	const stem = `${name}-${version}`;
 	const sourceCache = dirname(dirname(pkg.manifest_path));
 	const sourceRoot = dirname(sourceCache);
@@ -95,7 +115,7 @@ function readLockedSource(pkg: CargoPackage, locks: readonly LockedPackage[]) {
 	}
 	const archive = readFileSync(join(dirname(sourceRoot), 'cache', basename(sourceCache), `${stem}.crate`));
 	const sourceSha256 = digest(archive);
-	if (sourceSha256 !== locked.checksum) throw new Error(`Locked source checksum mismatch for ${stem}`);
+	if (sourceSha256 !== checksum) throw new Error(`Locked source checksum mismatch for ${stem}`);
 	const license = execFileSync('tar', ['-xzOf', '-', `${stem}/LICENSE`], { input: archive });
 	if (license.length === 0) throw new Error(`Empty license notice for ${stem}`);
 	return { stem, archive, license, sourceSha256 };
@@ -103,13 +123,13 @@ function readLockedSource(pkg: CargoPackage, locks: readonly LockedPackage[]) {
 
 /** Generate identical relative archive members for each binary distribution route. */
 export function nativeNoticeMembers(manifest: string, graph: LockedCargoGraph): ReadonlyMap<string, Buffer> {
-	const locked = Bun.TOML.parse(readFileSync(join(dirname(manifest), 'Cargo.lock'), 'utf8')) as { package: LockedPackage[] };
+	const locked = readCargoLock(manifest);
 	const members = new Map<string, Buffer>();
 	const notices: NativeNotice[] = [];
 	const packages = resolvedBuildPackages(graph).filter((pkg) => pkg.license && SOURCE_NOTICE_LICENSE.test(pkg.license))
 		.sort((left, right) => left.name.localeCompare(right.name, 'en') || left.version.localeCompare(right.version, 'en'));
 	for (const pkg of packages) {
-		const { stem, archive, license, sourceSha256 } = readLockedSource(pkg, locked.package);
+		const { stem, archive, license, sourceSha256 } = readLockedSource(pkg, locked);
 		const base = `${NATIVE_NOTICE_PATHS.directory}/${stem}`;
 		const licensePath = `${base}/LICENSE`;
 		const sourcePath = `${base}/${stem}.crate`;

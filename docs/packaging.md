@@ -31,6 +31,9 @@ The one project toolbox is a build dependency.
   are projected from the Rust-owned `core/toolchain/dart-sass.json` and the
   complete manifest is included in the inventory. Only the Linux x64 glibc
   runtime is bundled in this slim archive today.
+- `native-core.cdx.json` — CycloneDX inventory of the C ABI library's locked
+  Cargo build graph. Its subject is the SHA-256 of `libyampdf.so`.
+  It covers Cargo normal and build dependencies for the binary's target.
 - `LICENSE` (BSD-3-Clause), `THIRD-PARTY.md`, `SHA256SUMS`, `README.md`.
   The archive also carries the JPEG encoder's MIT, Apache and IJG notices and
   the JPEG decoder's MIT and Apache notices. Their inventory uses locked
@@ -75,7 +78,8 @@ bun tools/scripts/package/native-sdk-consumer.script.ts \
   --output=/path/to/native-sdk-proof.json
 ```
 
-This private proof records the tested library and header digests. Public
+This private proof records the library, header and SBOM digests and verifies
+that the SBOM identifies the library that the consumers load. Public
 distribution also requires installation from the actual public channel and
 independent qualification on each advertised target. Developers using the
 archive link the C ABI with their own compiler.

@@ -9,6 +9,7 @@ import { qpdfInspect } from '../../../libs/native/qpdf.helper.ts';
 import { observeScopedEngineExit } from '../../../libs/native/engine-process.helper.ts';
 import { managedChromeTarget } from '../../../libs/native/chrome-toolchain.helper.ts';
 import { nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
+import { NATIVE_CORE_SBOM_FILE, verifyNativeCoreSbom } from './native-sbom.service.ts';
 import { requireArchiveReleaseVersion } from './release-metadata.service.ts';
 
 const { values } = parseArgs({
@@ -49,7 +50,10 @@ const cmakePackage = 'lib/cmake/YamPdf';
 const cmakeFiles = ['YamPdfConfig.cmake', 'YamPdfConfigVersion.cmake'];
 const marker = 'YamPdf native SDK consumer';
 const consumers = [];
-let identity: { librarySha256: string; headerSha256: string; cmakeConfigSha256: string; cmakeVersionConfigSha256: string };
+let identity: {
+	librarySha256: string; headerSha256: string; cmakeConfigSha256: string; cmakeVersionConfigSha256: string;
+	nativeCoreSbomSha256: string; nativeCoreDependencyCount: number;
+};
 
 const toolbox = (args: string[]) => ['run', '--rm', '--init', '--pull=never', '--network=none',
 	'--user', `${process.getuid!()}:${process.getgid!()}`,
@@ -66,14 +70,19 @@ try {
 	mkdirSync(join(root, 'source'));
 	copyFileSync(join(packageRoot, 'libyampdf.so'), library);
 	copyFileSync(join(packageRoot, 'include/yampdf.h'), header);
+	const sbomPath = join(sdk, NATIVE_CORE_SBOM_FILE);
+	copyFileSync(join(packageRoot, NATIVE_CORE_SBOM_FILE), sbomPath);
 	for (const file of cmakeFiles) copyFileSync(join(packageRoot, cmakePackage, file), join(sdk, cmakePackage, file));
 	for (const file of ['CMakeLists.txt', 'render.c']) copyFileSync(join(source, file), join(root, 'source', file));
-	const [librarySha256, headerSha256, cmakeConfigSha256, cmakeVersionConfigSha256] = await Promise.all([
+	const [librarySha256, headerSha256, cmakeConfigSha256, cmakeVersionConfigSha256, nativeCoreSbomSha256] = await Promise.all([
 		sha256(library), sha256(header),
 		sha256(join(sdk, cmakePackage, 'YamPdfConfig.cmake')),
-		sha256(join(sdk, cmakePackage, 'YamPdfConfigVersion.cmake')),
+		sha256(join(sdk, cmakePackage, 'YamPdfConfigVersion.cmake')), sha256(sbomPath),
 	]);
-	identity = { librarySha256, headerSha256, cmakeConfigSha256, cmakeVersionConfigSha256 };
+	const nativeCoreDependencyCount = verifyNativeCoreSbom(readFileSync(sbomPath, 'utf8'), {
+		version, target: 'x86_64-unknown-linux-gnu', librarySha256,
+	});
+	identity = { librarySha256, headerSha256, cmakeConfigSha256, cmakeVersionConfigSha256, nativeCoreSbomSha256, nativeCoreDependencyCount };
 	cmakeVersion = inToolbox(['cmake', '--version']).split('\n')[0]!;
 	const rejectedVersion = spawnSync(docker, toolbox(configure('C', 'wrong-version', '9999.0.0')),
 		{ encoding: 'utf8', timeout: 60_000 });
