@@ -18,7 +18,7 @@ import {
 import type { PdfRangeSource } from '../pdf-range-source.ui.ts';
 import type { RepeatedPageGeometry } from '../../domain/document-publication.model.ts';
 
-import { PdfViewerLayout, PdfViewerScrollTrack, type PdfViewerReadingAnchor } from './pdf-viewer-layout.helper.ts';
+import { PdfViewerLayout, PdfViewerScrollTrack, type PdfViewerPageRange, type PdfViewerReadingAnchor } from './pdf-viewer-layout.helper.ts';
 
 interface ViewerGeometry {
 	readonly fallback: PdfPageBounds;
@@ -28,6 +28,7 @@ interface ViewerGeometry {
 const DEFAULT_PAGE_BOUNDS = { width: 612, height: 792 };
 const MOUNT_OVERSCAN = 2;
 const MAX_MOUNTED_SHEETS = 128;
+const MAX_RETAINED_RASTER_PAGES = 9;
 const SCROLL_RECENTER_DELTA = 2_000;
 
 function boundsFromInfo(info?: ViewerPdfInfo | null): ViewerGeometry {
@@ -658,14 +659,22 @@ export class PdfViewerController {
 			const current = sheet.querySelector<HTMLElement>('.pdf-page')!;
 			const next = rendered?.get(page);
 			let surface = current;
-			if (next) {
+			if (next && current instanceof HTMLCanvasElement) {
+				// The publication is immutable. Keep the same painted DOM surface
+				// through scroll replans and redraw it synchronously at a new size.
+				if (current.width !== next.width || current.height !== next.height) {
+					const context = current.getContext('2d');
+					if (context) {
+						current.width = next.width;
+						current.height = next.height;
+						context.drawImage(next, 0, 0);
+					}
+				}
+			} else if (next) {
 				next.setAttribute('role', 'img');
 				next.setAttribute('aria-label', label);
 				current.replaceWith(next);
 				surface = next;
-			} else if (rendered && current instanceof HTMLCanvasElement) {
-				surface = this.placeholderSurface();
-				current.replaceWith(surface);
 			}
 			const bounds = layout.surfaceSize(page);
 			surface.style.width = `${bounds.width}px`;
@@ -674,6 +683,27 @@ export class PdfViewerController {
 			width = Math.max(width, bounds.width);
 		}
 		this.pages.style.width = `${width}px`;
+		if (rendered) this.trimRetainedRasters(layout.visibleRange(logical, viewport.height));
+	}
+
+	private trimRetainedRasters(visible: PdfViewerPageRange | null): void {
+		const candidates = [...this.sheets].flatMap(([page, sheet]) => {
+			const canvas = sheet.querySelector('canvas');
+			return canvas ? [{ page, canvas, pixels: canvas.width * canvas.height }] : [];
+		});
+		const limit = this.currentRasterBudget('idle').totalPixels;
+		let pixels = candidates.reduce((total, entry) => total + entry.pixels, 0);
+		let pages = candidates.length;
+		if (pages <= MAX_RETAINED_RASTER_PAGES && pixels <= limit) return;
+		const isVisible = (page: number) => Number(visible !== null && page >= visible.first && page <= visible.last);
+		candidates.sort((left, right) => isVisible(left.page) - isVisible(right.page)
+			|| Math.abs(right.page - this.activePage) - Math.abs(left.page - this.activePage));
+		for (const { canvas, pixels: removed } of candidates) {
+			if (pages <= MAX_RETAINED_RASTER_PAGES && pixels <= limit) break;
+			canvas.replaceWith(this.placeholderSurface());
+			pixels -= removed;
+			pages--;
+		}
 	}
 
 	private createSheet(page: number): HTMLElement {
@@ -710,12 +740,12 @@ export class PdfViewerController {
 		this.windowTimer = null;
 	}
 
-	private currentRasterBudget(): PdfRasterBudget {
+	private currentRasterBudget(mode?: 'active' | 'idle'): PdfRasterBudget {
 		const deviceMemoryGiB = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
-		const interaction = this.lastInteractionAt !== null
+		const interaction = mode ?? (this.lastInteractionAt !== null
 			&& performance.now() - this.lastInteractionAt < VIEWER_CRISP_DELAY_MS
 			? 'active'
-			: 'idle';
+			: 'idle');
 		return adaptivePdfRasterBudget({
 			viewportWidthCssPx: this.viewer.clientWidth,
 			viewportHeightCssPx: this.viewer.clientHeight,
