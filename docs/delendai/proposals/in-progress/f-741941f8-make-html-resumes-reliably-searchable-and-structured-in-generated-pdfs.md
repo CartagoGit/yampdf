@@ -2,7 +2,7 @@
 id: f-741941f8
 title: "Make HTML resumes reliably searchable and structured in generated PDFs"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-27
