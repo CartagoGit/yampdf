@@ -33,6 +33,7 @@ const evidence: AlphaDistributionEvidence = {
 	matrixSha256: digest,
 	lanes: plan.lanes.map(lane => ({
 		...lane,
+		recordedReceiptSha256: digest,
 		publicConsumerProofSha256: digest,
 		registryDocumentationProofSha256: digest,
 		sourceDocumentationSha256: digest,
@@ -63,6 +64,7 @@ test('rejects stale exact source, missing installation evidence, and stale candi
 		if (lane.id === 'python') return { ...lane, componentCommit: 'c'.repeat(40) };
 		if (lane.id === 'core') return { ...lane, publicConsumerProofSha256: '' };
 		if (lane.id === 'go') return { ...lane, recordedReceiptSha256: 'c'.repeat(64) };
+		if (lane.id === 'cpp') return { ...lane, recordedReceiptSha256: null };
 		return lane;
 	});
 	expect(alphaDistributionBlockers(plan, { ...docs, ts: 'd'.repeat(64) }, { ...evidence, lanes: changed })).toEqual([
@@ -70,6 +72,7 @@ test('rejects stale exact source, missing installation evidence, and stale candi
 		'Missing exact ordinary public consumer evidence for python',
 		'Missing exact ordinary public consumer evidence for core',
 		'Missing exact ordinary public consumer evidence for go',
+		'Missing exact ordinary public consumer evidence for cpp',
 	]);
 });
 

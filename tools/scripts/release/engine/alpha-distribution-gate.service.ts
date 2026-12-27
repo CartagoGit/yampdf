@@ -37,7 +37,8 @@ function matchesLane(evidence: AlphaLaneEvidence, lane: DistributionLane): boole
 		&& evidence.registry === lane.registry
 		&& evidence.componentTag === lane.componentTag
 		&& evidence.componentCommit === lane.componentCommit
-		&& evidence.recordedReceiptSha256 === lane.recordedReceiptSha256;
+		&& digest(evidence.recordedReceiptSha256)
+		&& (lane.registry === 'native-archive' || evidence.recordedReceiptSha256 === lane.recordedReceiptSha256);
 }
 
 /** Validate a reviewed public-evidence projection against the exact release and candidate documentation. */
