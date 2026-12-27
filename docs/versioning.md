@@ -187,8 +187,9 @@ consumer requirement.
 Use the [public distribution matrix](distribution.md) for the preceding
 certified release. Check a fresh, complete report against the exact release and
 its committed registry receipts with `bun tools/scripts/package/public-distribution-matrix.script.ts --verify-run=CHECKPOINT_JSON`.
-The command reuses the recorded consumer results. Rerun the matrix with
-`--live` to obtain fresh measurements. Record the reviewed result and the exact
+The command checks an owner-held report against its reported timestamps and
+committed receipts. Use `--live` for current public installs and native
+attestation verification. Record the reviewed result and the exact
 documentation evidence in `alphaDistributionEvidence` in the release ledger.
 Both promotion and tag creation check the evidence against the exact Git
 commit. The check is also available on its own.

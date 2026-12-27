@@ -625,6 +625,15 @@ export function verifyCompletedPublicDistribution(value: unknown, root = ROOT) {
 		|| typeof release.tag !== 'string' || !Array.isArray(report.lanes)) {
 		throw new Error('Expected a complete public distribution consumer report');
 	}
+	const start = typeof report.startedAt === 'string' ? Date.parse(report.startedAt) : NaN;
+	const finish = typeof report.finishedAt === 'string' ? Date.parse(report.finishedAt) : NaN;
+	const now = Date.now();
+	const maximumAge = 24 * 60 * 60 * 1000;
+	if (!Number.isFinite(start) || !Number.isFinite(finish) || start > finish || now - start > maximumAge
+		|| finish > now + 60_000 || new Date(start).toISOString() !== report.startedAt
+		|| new Date(finish).toISOString() !== report.finishedAt) {
+		throw new Error('Public distribution report has stale or invalid observation timestamps');
+	}
 	const plan = planPublicDistribution(release.tag, root);
 	if (report.ledgerCommit !== plan.ledgerCommit || !isDeepStrictEqual(release, plan.release)) {
 		throw new Error('Public distribution report belongs to a different project release or ledger commit');
@@ -671,7 +680,8 @@ if (import.meta.main) {
 		if (values.help && !values.tag && !positionals.length && !values.live && !liveArguments && !values['verify-run']) console.log(usage);
 		else if (!values.help && values['verify-run'] && !values.tag && !values.live && !liveArguments && !positionals.length) {
 			const plan = verifyCompletedPublicDistribution(readPublicConsumerReceipt(values['verify-run']));
-			console.log(JSON.stringify({ release: plan.release, ledgerCommit: plan.ledgerCommit, verifiedLanes: plan.lanes.map(({ id }) => id) }, null, 2));
+			console.log(JSON.stringify({ kind: 'recorded-public-distribution-report-check', release: plan.release,
+				ledgerCommit: plan.ledgerCommit, checkedLanes: plan.lanes.map(({ id }) => id) }, null, 2));
 		} else if (!values.help && values.tag && !values['verify-run'] && !positionals.length) {
 			if (values.live && values.output) {
 				const result = await provePublicDistribution(values.tag, { output: values.output, component: values.component,

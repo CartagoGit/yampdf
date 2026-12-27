@@ -143,6 +143,11 @@ test('replays complete public consumer report checks against the exact release a
 	const [lane] = report.lanes;
 	if (lane?.consumerCertification !== 'passed') throw new Error('Public consumer fixture must pass');
 	expect(verifyCompletedPublicDistribution(report, f.root).release.commit).toBe(f.projectCommit);
+	const stale = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
+	const future = new Date(Date.now() + 120_000).toISOString();
+	for (const times of [{ startedAt: stale, finishedAt: stale }, { finishedAt: future }, { startedAt: undefined }, { finishedAt: stale }]) {
+		expect(() => verifyCompletedPublicDistribution({ ...report, ...times }, f.root)).toThrow('observation timestamps');
+	}
 	expect(() => verifyCompletedPublicDistribution({ ...report, complete: false }, f.root)).toThrow('complete public distribution');
 	expect(() => verifyCompletedPublicDistribution({ ...report, lanes: [] }, f.root)).toThrow('coverage differs');
 	expect(() => verifyCompletedPublicDistribution({ ...report, lanes: [lane, lane] }, f.root)).toThrow('coverage differs');
