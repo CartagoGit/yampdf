@@ -33,6 +33,33 @@ It records 3,005 ms for the package install, 8,932 ms for the cold render
 including provisioning, and 1,598 ms for the disconnected warm render.
 These are measurements from this run.
 
+## Hosted Preview proof
+
+The packaged Preview job for promotion 86 used the same 56,841-byte npm
+tarball as the public registry. The TypeScript rehearsal receipt and the
+public download matched the release ledger's SHA-256, and the download also
+matched the registry's SHA-512 integrity. The hosted receipt identifies main
+commit `7249c22bc038ce36944724402e58e4f895307068` and the Linux x64 glibc
+worker SHA-256
+`58642d09ad9a86b7ce6c7f9e9613a308a5b6c7b806e630c2aa5e32b8124b56f7`.
+The worker checksum also matches the project release asset and the ordinary
+public consumer receipt above.
+
+The hosted JUnit report records 91 passing tests and 1,291 assertions,
+with zero failures or skips. The suite exercised installed SDK execution,
+selected-SDK PDF publication, and final export behavior. Its Python, PHP
+and .NET inputs were staged candidate archives. Public installation of
+their current versions has separate acceptance criteria.
+
+The proof ZIP has SHA-256
+`c78048428b83076e6eb2c5b2c22b9af1a11be8e45e7d2ff605bfc6db1f29d6a3`.
+It contains the proof receipt, the certified promotion identity and the
+JUnit report. The receipt records the input SHA-256
+`9027682fcc3793903ae503490f88bac153718afb49e585f07e1fe4b2bef52dde`.
+
+- [Hosted packaged Preview job](https://github.com/CartagoGit/yampdf/actions/runs/52140191023/job/161233286777)
+- [Proof artifact 17988778782](https://github.com/CartagoGit/yampdf/actions/runs/52140191023/artifacts/17988778782)
+
 ## Provenance and compatibility
 
 `npm audit signatures --json --include-attestations` with npm `11.17.0`
