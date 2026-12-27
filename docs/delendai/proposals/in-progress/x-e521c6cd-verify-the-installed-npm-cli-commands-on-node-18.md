@@ -2,7 +2,7 @@
 id: x-e521c6cd
 title: "Verify the installed npm CLI commands on Node 18"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-27
