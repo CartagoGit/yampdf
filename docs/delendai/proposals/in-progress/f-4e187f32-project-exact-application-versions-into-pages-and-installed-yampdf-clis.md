@@ -44,11 +44,11 @@ A component tag records a released source version. GitHub Pages serves a separat
 
 ### S2 — Expose the installed application manifest through each actual CLI entry point
 - **Status**: pending
-- **Files**: `apps/runner/src/yampdf.script.ts`, `apps/runner/tests/host.spec.ts`, `product/yampdf/bindings/ts/src/worker-provision.script.ts`, `tools/scripts/package/ts-package.spec.ts`, `product/yampdf/core/src/transport/cli_service.rs`, `product/yampdf/core/tests/native_cli_spec.rs`
+- **Files**: `apps/runner/src/yampdf.script.ts`, `apps/runner/tests/host.spec.ts`, `product/yampdf/bindings/ts/src/worker-provision.script.ts`, `product/yampdf/bindings/ts/test/distribution.test.ts`, `product/yampdf/core/src/transport/cli_service.rs`, `product/yampdf/core/tests/native_cli_spec.rs`
 - **Gate**: none
 - **Decisions**: Each entry point reports its own compiled or ledger-managed version, plus the required native core where applicable, without any download. Preserve the existing native version fields. List the command-line application present in the distribution; Preview and the web apps remain visible through their own sources.
 - acceptance:
-  - "Run `bun test apps/runner/tests/host.spec.ts` and `bun test tools/scripts/package/ts-package.spec.ts` to verify local runner and freshly packed npm version output, preserving usage and provisioning."
+  - "Run `bun test apps/runner/tests/host.spec.ts` and `bun test product/yampdf/bindings/ts/test/distribution.test.ts` to verify local runner and freshly packed npm version output, preserving usage and provisioning."
   - "Run `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test native_cli_spec` to verify the installed native shape, and `bun run validate`."
 
 ## acceptance
@@ -56,7 +56,7 @@ A component tag records a released source version. GitHub Pages serves a separat
 - Run `bun test apps/docs/tests/app-versions.spec.ts` for exact and stale revisions, independent app versions, local-only Preview, and missing routes.
 - Run `bun run docs:build` and confirm the emitted manifest only describes built routes and records their exact versions and build revision.
 - Run `bun test apps/docs/tests/` to confirm EN and ES render project/app versions using the app shell and keep theme/locale handoff. Run `bun run validate`.
-- Run `bun test apps/runner/tests/host.spec.ts` and `bun test tools/scripts/package/ts-package.spec.ts` to verify local runner and freshly packed npm version output, preserving usage and provisioning.
+- Run `bun test apps/runner/tests/host.spec.ts` and `bun test product/yampdf/bindings/ts/test/distribution.test.ts` to verify local runner and freshly packed npm version output, preserving usage and provisioning.
 - Run `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test native_cli_spec` to verify the installed native shape, and `bun run validate`.
 
 ## Ledger
