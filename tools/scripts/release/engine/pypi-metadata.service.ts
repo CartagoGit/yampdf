@@ -1,5 +1,9 @@
 /** Anonymous PyPI identity/bytes admission. No registry authentication or mutation. */
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { createRepositoryFixture } from '../../cache/repository-cache.service.ts';
 import { ComposerMetadataError, readPublicMetadata, type RegistryRead } from './composer-metadata.service.ts';
 import { formatManifestVersion, parseVersion } from './version.helper.ts';
 
@@ -7,6 +11,14 @@ export const PYPI_PACKAGE = 'yampdf';
 export const PYPI_METADATA = 'https://pypi.org/pypi/yampdf';
 const SHA = /^[a-f0-9]{64}$/u;
 const MAX_ARCHIVE_BYTES = 64 * 1024 * 1024;
+const PYPI_PUBLISH_PREDICATE = 'https://docs.pypi.org/attestations/publish/v1';
+export interface PypiPublisherIdentity {
+	repository: string;
+	workflow: string;
+	environment: string;
+	ref: string;
+	commit: string;
+}
 export interface PythonArchive { file: string; bytes: number; sha256: string }
 export interface PublicPythonArchive extends PythonArchive { url: string; format: 'wheel' | 'sdist' }
 export interface PypiVersionObservation {
@@ -122,4 +134,109 @@ export async function readPypiArchive(archive: PublicPythonArchive, read: Regist
 		return bytes;
 	} catch { throw new Error('Public Python archive unavailable or inconsistent'); }
 	finally { await reader?.cancel().catch(() => undefined); clearTimeout(timer); }
+}
+
+// Necessity: delegate signed subject, certificate and transparency verification to the pinned Python tool.
+const verifyPublishAttestation = String.raw`
+import json
+import sys
+from pathlib import Path
+
+from pypi_attestations import AttestationError, AttestationType, Distribution, Provenance
+from sigstore.verify import policy
+
+file, = sys.argv[1:]
+expected = json.load(sys.stdin)
+dist = Distribution.from_file(Path(file))
+if dist.digest != expected["sha256"]:
+    raise SystemExit("Distribution digest differs before verification")
+provenance = Provenance.model_validate_json(Path("/proof/provenance.json").read_bytes())
+identity = policy.AllOf([
+    policy.Identity(identity=expected["signer"], issuer="https://token.actions.githubusercontent.com"),
+    policy.OIDCBuildConfigURI(expected["signer"]),
+    policy.OIDCSourceRepositoryDigest(expected["commit"]),
+    policy.OIDCSourceRepositoryRef(expected["ref"]),
+])
+for bundle in provenance.attestation_bundles:
+    publisher = bundle.publisher.model_dump()
+    if any(publisher.get(key) != value for key, value in expected["publisher"].items()):
+        continue
+    for attestation in bundle.attestations:
+        try:
+            predicate, _ = attestation.verify(identity, dist)
+        except AttestationError:
+            continue
+        if predicate == AttestationType.PYPI_PUBLISH_V1.value:
+            print(predicate)
+            sys.exit(0)
+raise SystemExit("No valid publish attestation for the admitted distribution and workflow revision")
+`;
+
+function assertPublisherIdentity(identity: PypiPublisherIdentity): void {
+	if (!/^[\w.-]+\/[\w.-]+$/u.test(identity.repository) || !/^[\w.-]+\.ya?ml$/u.test(identity.workflow)
+		|| !/^[\w.-]+$/u.test(identity.environment) || !/^refs\/(?:heads|tags)\/[\w./-]+$/u.test(identity.ref)
+		|| !/^[a-f0-9]{40}$/u.test(identity.commit)) {
+		throw new Error('Invalid expected PyPI publisher identity');
+	}
+}
+
+export async function readPypiProvenance(url: string, identity: PypiPublisherIdentity, read: RegistryRead) {
+	const target = new URL(url);
+	if (target.origin !== 'https://pypi.org' || target.username || target.password || target.search || target.hash
+		|| !/^\/integrity\/yampdf\/[\da-b.]+\/yampdf-[\w.-]+\/provenance$/u.test(target.pathname)) {
+		throw new Error('Unapproved PyPI provenance URL');
+	}
+	const metadata = await readPublicMetadata(url, read);
+	const bundles = metadata.document.attestation_bundles;
+	if (metadata.document.version !== 1 || !Array.isArray(bundles) || bundles.length < 1 || bundles.length > 8) {
+		throw new Error('Invalid PyPI provenance envelope');
+	}
+	let matched = false;
+	for (const item of bundles) {
+		const bundle = record(item);
+		const publisher = record(bundle.publisher);
+		if (!Array.isArray(bundle.attestations) || bundle.attestations.length < 1 || bundle.attestations.length > 8) {
+			throw new Error('Invalid PyPI attestation inventory');
+		}
+		matched ||= publisher.kind === 'GitHub' && publisher.repository === identity.repository
+			&& publisher.workflow === identity.workflow && publisher.environment === identity.environment;
+	}
+	if (!matched) throw new Error('Expected GitHub trusted publisher is absent from PyPI provenance');
+	return metadata;
+}
+
+export async function verifyPypiArchiveProvenance(
+	version: string, archive: PublicPythonArchive, identity: PypiPublisherIdentity, root: string, read: RegistryRead = fetch,
+) {
+	assertPublisherIdentity(identity);
+	const pep = pythonRegistryVersion(version);
+	if (archive.file !== `${PYPI_PACKAGE}-${pep}-py3-none-any.whl` && archive.file !== `${PYPI_PACKAGE}-${pep}.tar.gz`) {
+		throw new Error('PyPI provenance archive filename differs from exact candidate');
+	}
+	const url = `https://pypi.org/integrity/${PYPI_PACKAGE}/${pep}/${archive.file}/provenance`;
+	const provenance = await readPypiProvenance(url, identity, read);
+	const archiveBytes = await readPypiArchive(archive, read);
+	const repositoryUrl = `https://github.com/${identity.repository}`;
+	const signer = `${repositoryUrl}/.github/workflows/${identity.workflow}@${identity.ref}`;
+	const scratch = createRepositoryFixture(root);
+	const container = `yampdf-pypi-provenance-${randomUUID()}`;
+	try {
+		writeFileSync(join(scratch, archive.file), archiveBytes, { flag: 'wx', mode: 0o600 });
+		writeFileSync(join(scratch, 'provenance.json'), JSON.stringify(provenance.document), { flag: 'wx', mode: 0o600 });
+		const predicate = execFileSync('/usr/bin/docker', ['run', '--pull=never', '--rm', '--init', '--name', container, '-i', '--network', 'bridge',
+			'--user', `${process.getuid!()}:${process.getgid!()}`, '--tmpfs', '/tmp:rw,nosuid,nodev,mode=1777',
+			'--mount', `type=bind,src=${scratch},dst=/proof,readonly`, 'yampdf-toolbox', 'env', '-i',
+			'PATH=/usr/local/bin:/usr/bin:/bin', 'HOME=/tmp', '/opt/yampdf-publisher/bin/python', '-c', verifyPublishAttestation,
+			`/proof/${archive.file}`], {
+			input: JSON.stringify({ sha256: archive.sha256, signer, commit: identity.commit, ref: identity.ref,
+				publisher: { kind: 'GitHub', repository: identity.repository, workflow: identity.workflow, environment: identity.environment } }),
+			encoding: 'utf8', timeout: 90_000, maxBuffer: 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'],
+		}).trim();
+		if (predicate !== PYPI_PUBLISH_PREDICATE) throw new Error('Unexpected PyPI attestation predicate');
+		return { file: archive.file, archiveSha256: archive.sha256, url, provenanceSha256: provenance.bodySha256, predicate, signer, workflowCommit: identity.commit };
+	} catch { throw new Error('Cryptographic PyPI publish-attestation verification failed'); }
+	finally {
+		try { execFileSync('/usr/bin/docker', ['rm', '--force', container], { timeout: 15_000, stdio: 'ignore' }); } catch { /* --rm removed the verifier. */ }
+		rmSync(scratch, { recursive: true, force: true });
+	}
 }
