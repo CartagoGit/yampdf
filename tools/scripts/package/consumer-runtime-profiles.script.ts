@@ -67,8 +67,9 @@ function toolsFor(directory: string, cache: string, offline: boolean) {
 		const modules = join(directory, 'compiler', pin.version, 'node_modules');
 		const packageRoot = join(modules, 'typescript');
 		unpack(pin, packageRoot, cache, offline);
-		if (pin.version === pins.typescriptNative.version) {
-			unpack(pins.typescriptNative, join(modules, '@typescript/typescript-linux-x64'), cache, offline);
+		const nativePin = pins.typescriptNative.find(({ version }) => version === pin.version);
+		if (nativePin) {
+			unpack(nativePin, join(modules, '@typescript/typescript-linux-x64'), cache, offline);
 		}
 		return {
 			node: compilerNode.executable, tsc: join(packageRoot, 'bin/tsc'),
