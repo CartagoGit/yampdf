@@ -46,6 +46,7 @@ Rust and Python package README files still contain repository-relative text link
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/project-changelog.spec.ts` to verify explicit supersession refuses published or mismatched drafts and preserves published notes."
   - "Run `bun tools/scripts/release/engine/prepare.script.ts --dry-run --supersede-untagged=0.42.1 --json` on the integrated candidate and verify the planned replacement, unchanged checkout and no registry write."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/project-changelog.spec.ts @bc6d39b
 
 ## acceptance
 
