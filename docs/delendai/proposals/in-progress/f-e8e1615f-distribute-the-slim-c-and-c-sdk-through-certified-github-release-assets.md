@@ -55,17 +55,17 @@ The shared C ABI, CMake files and disconnected C99/C++11 consumers already passe
 ### S3 — Qualify anonymous C and C++ installs and project their evidence
 - **Status**: pending
 - **DependsOn**: [S2]
-- **Files**: `libs/package-downloads/native-distribution.service.ts`, `tools/scripts/package/public-distribution-matrix.script.ts`, `tools/scripts/package/public-distribution-matrix.spec.ts`, `docs/delendai/evidence/public-distribution-matrix.md`
+- **Files**: `libs/package-downloads/native-distribution.service.ts`, `tools/scripts/package/public-distribution-matrix.script.ts`, `tools/scripts/package/public-distribution-matrix.spec.ts`, `docs/delendai/evidence/public-distribution-matrix.md`, `tools/scripts/package/native-sdk-release.script.ts`, `tools/scripts/package/native-sdk-release.spec.ts`
 - **Gate**: none
-- **Decisions**: Resolve one canonical GitHub core release and verify provenance, checksums and archive inventory. Download anonymously and exercise separate isolated C99 and C++11 CMake consumers with the existing engine verification and disconnected warm checks. Project the same exact asset and distinct consumer outcomes to both lanes. Keep pending status when proof is absent.
+- **Decisions**: Resolve one canonical GitHub core release and verify provenance, checksums and the complete archive inventory. Reuse shared native archive validation and bound the manifest, entry count and total unpacked size ahead of extraction. Require both signed C99 and C++11 proofs before admitting the shared archive. Download anonymously and exercise separate isolated C99 and C++11 consumers with existing engine verification and disconnected warm checks. Project the same exact asset and distinct consumer outcomes to both lanes. Keep pending status when proof is absent.
 - acceptance:
-  - "Run `bun test tools/scripts/package/public-distribution-matrix.spec.ts` for exact and missing native evidence. Run `bun tools/scripts/package/public-distribution-matrix.script.ts --tag=TAG --live --output=JSON` for the public archive after publication."
+  - "Run `bun test tools/scripts/package/public-distribution-matrix.spec.ts tools/scripts/package/native-sdk-release.spec.ts` for exact and missing native evidence, unpack limits and incomplete shared C/C++ proofs. Run `bun tools/scripts/package/public-distribution-matrix.script.ts --tag=TAG --live --output=JSON` after the public archive is available."
 
 ## acceptance
 
 - Run `bun run package -- --native-sdk` and inspect the archive allowlist, measured bytes and component/source digest. Run `bun tools/scripts/package/native-sdk-consumer.script.ts --package=DIR --engine=FILE --output=JSON` for the C99 and C++11 render/inspection from the extracted archive.
 - Run `bun test tools/scripts/package/native-sdk-release.spec.ts` with invalid tag, digest, candidate, unqualified platform, retry and conflicting existing asset cases. Run `bun run validate` and verify no registry or Git binary writes are possible through the workflow.
-- Run `bun test tools/scripts/package/public-distribution-matrix.spec.ts` for exact and missing native evidence. Run `bun tools/scripts/package/public-distribution-matrix.script.ts --tag=TAG --live --output=JSON` for the public archive after publication.
+- Run `bun test tools/scripts/package/public-distribution-matrix.spec.ts tools/scripts/package/native-sdk-release.spec.ts` for exact and missing native evidence, unpack limits and incomplete shared C/C++ proofs. Run `bun tools/scripts/package/public-distribution-matrix.script.ts --tag=TAG --live --output=JSON` after the public archive is available.
 
 ## Ledger
 
