@@ -2,7 +2,7 @@
 id: c-8c733b08
 title: "Verify and record npm 0.17.0 from certified YamPdf 0.43.0"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-27
