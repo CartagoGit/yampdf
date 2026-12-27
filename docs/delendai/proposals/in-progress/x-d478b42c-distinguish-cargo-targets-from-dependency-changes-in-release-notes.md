@@ -2,7 +2,7 @@
 id: x-d478b42c
 title: "Distinguish Cargo targets from dependency changes in release notes"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-27
