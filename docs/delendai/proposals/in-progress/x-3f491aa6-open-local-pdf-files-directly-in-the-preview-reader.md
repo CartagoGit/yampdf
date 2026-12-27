@@ -36,6 +36,8 @@ Preview has a virtualized PDF.js reader and a PDF merge picker, but a user canno
 - acceptance:
   - "Run `bun test apps/preview/tests/reader.spec.ts` and verify valid local bytes use the existing virtualized view; invalid or superseded input preserves the last usable document."
   - "Run the focused browser test in `bun test apps/preview/tests/preview.spec.ts` and verify a local picker opens a real PDF without issuing a render or upload call, marks the active source, and preserves the generated final document for explicit return."
+- criterion-evidence: 1 pass apps/preview/tests/reader.spec.ts @ae2f1df
+- criterion-evidence: 2 pass apps/preview/tests/preview.spec.ts @ae2f1df
 
 ## acceptance
 
