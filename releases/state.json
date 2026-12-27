@@ -1449,6 +1449,65 @@
             "executableRelativePath": "runtime-cache/yampdf/engine/158.0.8127.107/linux-x64-glibc/chrome-headless-shell-linux64/chrome-headless-shell"
           },
           "measuredAt": "2026-12-27T14:24:26.629Z"
+        },
+        "0.16.1": {
+          "schemaVersion": 1,
+          "kind": "php-installed-default-render",
+          "component": "php",
+          "version": "0.16.1",
+          "sourceCommit": "4c7bc440974db3fa214ffae72ca732888f3b2b2f",
+          "packageFingerprint": "046b4bc2cda77188b54428bae2fd478328ba1c2c98b8c2a403baec5b30408118",
+          "workerManifestSha256": "4de8180e71258b69b1a868a04f37f054816b7c9c7223b05016c192382c22d33a",
+          "workerSha256": "2c0f832dba9c30f2bdf284a1edc947a9b5a7eed94addd41ac93fa49e89522a13",
+          "workerBytes": 6465944,
+          "platform": "linux-x64-glibc",
+          "candidateReceipt": {
+            "schemaVersion": 1,
+            "component": "php",
+            "commit": "4c7bc440974db3fa214ffae72ca732888f3b2b2f",
+            "version": "0.16.1",
+            "artifacts": [
+              {
+                "file": "yampdf-composer.zip",
+                "bytes": 8541327,
+                "sha256": "425ade7c5b38478d2dc3b14dd80e7d18ed5280c3d97c54e2cc500a4d1faa1136"
+              }
+            ],
+            "consumers": [
+              {
+                "platform": "linux-x64-glibc",
+                "archives": [
+                  "425ade7c5b38478d2dc3b14dd80e7d18ed5280c3d97c54e2cc500a4d1faa1136"
+                ]
+              }
+            ]
+          },
+          "consumer": {
+            "runtime": "8.2.37",
+            "installedReference": "4c7bc440974db3fa214ffae72ca732888f3b2b2f",
+            "installedRootComposerSha256": "f39387495ea41de1e722cb0d73c62f882563aaff2423bcbbacac32b9568f4350",
+            "archiveFormat": "zip",
+            "defaultHtml": "passed",
+            "coldCache": true,
+            "engineOverride": false,
+            "workerOverride": false,
+            "pages": 1,
+            "pdfSha256": "6acd2e2b6e9170f9f83e66bc20a9e08ed5902661af3f1758807800851cfc0763",
+            "qpdf": "passed",
+            "textOracle": "passed",
+            "cleanup": "passed"
+          },
+          "engineActivation": {
+            "version": "158.0.8127.107",
+            "platform": "linux-x64-glibc",
+            "archiveSha256": "a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af",
+            "binarySha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+            "recordJson": "{\n  \"activatedAt\": \"2026-12-27T22:38:00Z\",\n  \"binarySha256\": \"b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614\",\n  \"sha256\": \"a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af\",\n  \"version\": \"158.0.8127.107\"\n}",
+            "recordSha256": "51ef42cafad639dddd13213559be4c2c258731b9bba8c365dc69ab46eb5d861c",
+            "cacheRelativePath": "runtime-cache/yampdf/engine/158.0.8127.107/linux-x64-glibc/engine.lock.json",
+            "executableRelativePath": "runtime-cache/yampdf/engine/158.0.8127.107/linux-x64-glibc/chrome-headless-shell-linux64/chrome-headless-shell"
+          },
+          "measuredAt": "2026-12-27T22:38:05.499Z"
         }
       }
     }
