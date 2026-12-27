@@ -2,7 +2,7 @@
 id: x-3f491aa9
 title: "Carry SDK links and shipped README changes through registry releases"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-27
