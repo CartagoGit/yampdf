@@ -39,6 +39,7 @@ The Git tags and eight worker assets are already bound to the exact v0.43.0 main
   - "Run `bun run release npm-status 0.43.0` and `bun tools/scripts/package/public-consumer-proof.script.ts npm 0.17.0 7249c22bc038ce36944724402e58e4f895307068 --output=ABS_NEW_CHECKPOINT_JSON --live` to verify the exact public tarball, ordinary installation and the disconnected warm PDF."
   - "Run `bun tools/scripts/release/engine/record-npm.script.ts v0.43.0 ts/v0.17.0 52140191023 1` once the publication evidence is verified. Record the independent consumer evidence and preserve existing receipts."
   - "Run `bun test tools/scripts/release/engine/tests/record-npm.spec.ts` and `bun run validate`. "
+- criterion-evidence: 3 pass tools/scripts/release/engine/tests/record-npm.spec.ts @518e784
 
 ## acceptance
 
