@@ -82,17 +82,42 @@ const fixedMembers = [
 ];
 const noticeMember = /^licenses\/native\/[a-zA-Z0-9._+-]+\/(?:LICENSE|[a-zA-Z0-9._+-]+\.crate)$/u;
 
+const maximumArchiveEntries = 256;
+const maximumMemberBytes = 16 * 1024 * 1024;
+const maximumUnpackedBytes = 32 * 1024 * 1024;
+const maximumManifestBytes = 256 * 1024;
+const manifests = new Set(['native-sdk.json', 'SHA256SUMS', NATIVE_NOTICE_PATHS.inventory, NATIVE_CORE_SBOM_FILE]);
+
 function verifyArchive(path: string, release: CertifiedRelease) {
 	const prefix = `${coreAsset(release.version).slice(0, -7)}/`;
-	const tar = (args: string[]) => execFileSync('tar', args, { maxBuffer: 16 * 1024 * 1024, timeout: 15_000 });
+	const tar = (args: string[]) => execFileSync('tar', args, {
+		env: { ...process.env, LC_ALL: 'C', TAR_OPTIONS: '' }, maxBuffer: maximumMemberBytes, timeout: 15_000,
+	});
 	const entries = tar(['-tzf', path]).toString().trimEnd().split('\n');
-	const entryTypes = tar(['-tvzf', path]).toString().trimEnd().split('\n').map((line) => line[0]);
-	if (entries.length !== entryTypes.length || new Set(entries).size !== entries.length
-		|| entries.some((name, index) => !name.startsWith(prefix)
-			|| (name.endsWith('/') ? entryTypes[index] !== 'd' : entryTypes[index] !== '-'))) {
-		throw new Error('Native archive contains duplicate, indirect or unqualified entries');
+	if (entries.length > maximumArchiveEntries) throw new Error('Native archive exceeds the entry-count limit');
+	const metadata = tar(['--numeric-owner', '--full-time', '-tvzf', path]).toString().trimEnd().split('\n');
+	if (entries.length !== metadata.length || new Set(entries).size !== entries.length) {
+		throw new Error('Native archive contains duplicate or inconsistent entries');
 	}
-	const files = entries.filter((entry) => !entry.endsWith('/')).map((entry) => entry.slice(prefix.length));
+	const sizes = new Map<string, number>();
+	let unpackedBytes = 0;
+	for (const [index, name] of entries.entries()) {
+		const match = /^([d-])\S*\s+\d+\/\d+\s+(\d+)\s/u.exec(metadata[index]!);
+		const member = name.slice(prefix.length);
+		const size = Number(match?.[2]);
+		const directory = name.endsWith('/');
+		if (!name.startsWith(prefix) || /(?:^|\/)\.{1,2}(?:\/|$)/u.test(member)
+			|| match?.[1] !== (directory ? 'd' : '-') || !Number.isSafeInteger(size) || (directory && size !== 0)) {
+			throw new Error('Native archive contains an indirect or unqualified entry');
+		}
+		if (size > (manifests.has(member) ? maximumManifestBytes : maximumMemberBytes)) {
+			throw new Error(`Native archive member exceeds its byte limit: ${member}`);
+		}
+		unpackedBytes += size;
+		if (unpackedBytes > maximumUnpackedBytes) throw new Error('Native archive exceeds the unpacked-byte limit');
+		if (!directory) sizes.set(member, size);
+	}
+	const files = [...sizes.keys()];
 	const directories = new Set(files.flatMap((file) => file.split('/').slice(0, -1)
 		.map((_, index, parts) => parts.slice(0, index + 1).join('/') + '/')));
 	if (entries.some((entry) => entry.endsWith('/') && entry !== prefix && !directories.has(entry.slice(prefix.length)))) {
@@ -103,7 +128,11 @@ function verifyArchive(path: string, release: CertifiedRelease) {
 		|| files.some((file) => !permitted.has(file) && !noticeMember.test(file))) {
 		throw new Error('Native archive inventory contains an unexpected or missing file');
 	}
-	const read = (file: string): Buffer => tar(['-xOzf', path, `${prefix}${file}`]);
+	const read = (file: string): Buffer => {
+		const bytes = tar(['-xOzf', path, `${prefix}${file}`]);
+		if (bytes.length !== sizes.get(file)) throw new Error(`Native archive member has inconsistent length: ${file}`);
+		return bytes;
+	};
 	const inventory = read('SHA256SUMS');
 	const hashes = new Map<string, string>();
 	for (const line of inventory.toString().trimEnd().split('\n')) {

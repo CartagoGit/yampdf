@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { attachNativeSdk, certifyNativeSdkRelease, nativeSdkEvidence, stageNativeSdk } from './native-sdk-release.script.ts';
@@ -136,6 +136,35 @@ test('refuses other platforms, unrelated runtime bytes and changed members', asy
 	await fixture(({ archive, rawProof }) => {
 		expect(() => nativeSdkEvidence(archive, rawProof, release)).toThrow('member digest mismatch');
 	}, { corrupt: true });
+});
+
+test('bounds native unpacking by manifest size, total bytes and entry count before checking member content', async () => {
+	await fixture(({ archive, rawProof, temporary }) => {
+		const sdk = join(temporary, prefix);
+		const repack = () => execFileSync('tar', ['-czf', archive, '-C', temporary, prefix]);
+		const manifest = join(sdk, 'native-sdk.json');
+		const originalManifest = readFileSync(manifest);
+		truncateSync(manifest, 256 * 1024 + 1);
+		repack();
+		expect(() => nativeSdkEvidence(archive, rawProof, release)).toThrow('member exceeds its byte limit: native-sdk.json');
+		writeFileSync(manifest, originalManifest);
+
+		const padded = ['libyampdf.so', 'yampdf-engine', 'README.md'].map(name => {
+			const path = join(sdk, name);
+			const original = readFileSync(path);
+			truncateSync(path, 11 * 1024 * 1024);
+			return { path, original };
+		});
+		repack();
+		expect(() => nativeSdkEvidence(archive, rawProof, release)).toThrow('unpacked-byte limit');
+		for (const { path, original } of padded) writeFileSync(path, original);
+
+		const extras = join(sdk, 'extra');
+		mkdirSync(extras);
+		for (let index = 0; index <= 256; index++) writeFileSync(join(extras, String(index)), '');
+		repack();
+		expect(() => nativeSdkEvidence(archive, rawProof, release)).toThrow('entry-count limit');
+	});
 });
 
 test('requires a matching two-language consumer proof and keeps public evidence stable across repeated renders', async () => {

@@ -399,3 +399,33 @@ test('public native proof fails closed for missing subjects, changed bytes or ta
 	}
 	expect(readdirSync(checkout).sort()).toEqual(['case-0.json', 'case-1.json', 'case-2.json', 'case-3.json', 'case-4.json', 'case-5.json']);
 });
+
+test('one selected lane still requires both language receipts in the same signed evidence', async () => {
+	const f = fixture(true, true);
+	const checkpoint = join(f.root, '.cache/yampdf/checkpoints');
+	mkdirSync(checkpoint, { recursive: true });
+	const fixtureRoot = mkdtempSync(join(f.root, 'joint-proof-'));
+	const source = { projectTag: 'v0.11.0', coreTag: 'core/v0.2.0', commit: f.componentCommit,
+		version: '0.2.0', abiVersion: 0, tree: f.run('rev-parse', `${f.componentCommit}^{tree}`) };
+	const assets = nativeFixture(fixtureRoot, source);
+	const evidenceName = [...assets.files.keys()].find(name => name.endsWith('.evidence.json'))!;
+	const published = JSON.parse(assets.files.get(evidenceName)!.toString());
+	for (const [component, index] of [['c', 0], ['cpp', 1]] as const) {
+		const files = new Map(assets.files);
+		files.set(evidenceName, Buffer.from(JSON.stringify({
+			...published, consumer: { ...published.consumer, consumers: [published.consumer.consumers[index]] },
+		})));
+		const github = nativeGitHub(source, files);
+		let verifiedSubjects = 0;
+		const result = await provePublicDistribution('v0.12.0', { output: join(checkpoint, `${component}.json`), component }, f.root,
+			async () => { throw new Error('Unselected registry'); },
+			(source, scratch, root) => provePublicNativeSdk(source, scratch, root, github.request,
+				(_workdir, _identity, subjects) => { verifiedSubjects = subjects.size; },
+				() => { throw new Error('CMake must not run with an incomplete published proof'); }));
+		expect(verifiedSubjects).toBe(3);
+		expect(result.lanes.find(lane => lane.id === component)).toMatchObject({
+			availability: 'pending-native-distribution', installation: null, consumerCertification: 'failed',
+			reason: 'Expected both C99 and C++11 consumer proofs',
+		});
+	}
+});

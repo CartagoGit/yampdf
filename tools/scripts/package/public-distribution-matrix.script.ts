@@ -472,7 +472,8 @@ export async function provePublicNativeSdk(source: NativeSource, scratch: string
 			|| readFileSync(join(workdir, checksum.name), 'utf8') !== checksum.text) {
 			throw new Error('Public native SDK evidence or checksum differs from the downloaded archive');
 		}
-		execFileSync('tar', ['--no-same-owner', '--no-same-permissions', '-xzf', archive, '-C', workdir], { timeout: 20_000 });
+		execFileSync('tar', ['--no-same-owner', '--no-same-permissions', '--keep-old-files',
+			'-xzf', archive, '-C', workdir], { env: { ...process.env, TAR_OPTIONS: '' }, timeout: 20_000 });
 		const consumer = qualify(join(workdir, asset.filename.slice(0, -7)), workdir, root);
 		const fresh = nativeSdkEvidence(archive, consumer, identity);
 		if (!isDeepStrictEqual(fresh.consumer, evidence.consumer)) {
