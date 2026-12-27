@@ -8,8 +8,20 @@ export function PdfViewerComponent() {
 				<div className="panel-heading"><span className="panel-icon" data-ui-icon="eye" aria-hidden="true" /><h2 id="resultTitle" data-i18n="resultPanel">Result</h2></div>
 				<div id="pdfMergeMount" />
 				<div className="viewer-bar result-viewer__bar">
-					<div className="viewer-caption result-viewer__caption"><span className="viewer-title" data-i18n="previewFrame">PDF preview</span><span id="pageCount" className="page-count" hidden /></div>
+					<div className="viewer-caption result-viewer__caption">
+						<span className="viewer-title" data-i18n="previewFrame">PDF preview</span>
+						<span id="viewerSource" className="viewer-source-label" data-i18n="localPdfSource" hidden>Local PDF</span>
+						<span id="pageCount" className="page-count" hidden />
+						<AppActionButton id="returnToPreview" className="viewer-return-preview" type="button" data-i18n="returnToPreview" hidden>Return to preview</AppActionButton>
+						<span id="localPdfStatus" className="viewer-local-status" role="status" aria-live="polite" hidden />
+					</div>
 					<div className="viewer-tools result-viewer__tools" role="toolbar" data-i18n-aria-label="viewerToolsLabel" aria-label="PDF viewer controls">
+						<AppActionButton id="openLocalPdf" className="icon-btn viewer-open-local" style={{ width: 'auto', minWidth: 'fit-content', padding: '0 8px', gap: '6px' }} type="button" data-i18n-title="openLocalPdfTitle" data-i18n-aria-label="openLocalPdfTitle" title="Open a local PDF" aria-label="Open a local PDF">
+							<span className="button-icon" data-ui-icon="upload" />
+							<span className="viewer-open-local__label" data-i18n="openLocalPdf">Open PDF</span>
+						</AppActionButton>
+						<input id="localPdfFile" type="file" accept="application/pdf,.pdf" hidden />
+						<span className="vsep" aria-hidden="true" />
 						<div className="viewer-page-jump result-viewer__page-jump" role="group" aria-label="Page navigation">
 							<label htmlFor="pageJump" className="page-jump-label" data-i18n="pageSingular">Page</label>
 							<input id="pageJump" className="page-jump-input" type="number" min="1" max="1" value="1" inputMode="numeric" data-command="page-jump" aria-describedby="pageJumpTotal" disabled />
