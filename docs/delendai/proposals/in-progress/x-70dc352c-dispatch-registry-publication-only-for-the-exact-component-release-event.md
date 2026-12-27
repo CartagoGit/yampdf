@@ -2,7 +2,7 @@
 id: x-70dc352c
 title: "Dispatch registry publication only for the exact component release event"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-27
