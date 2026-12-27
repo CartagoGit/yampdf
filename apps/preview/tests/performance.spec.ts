@@ -24,6 +24,7 @@ import {
 } from '../src/client/pdfview.ui.ts';
 import { openOwnedPreviewBrowser, PreviewCdpClient, type CdpReply, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
 import { findDevToolsBrowser } from './devtools-target.helper.ts';
+import { markedPagesPdf } from './synthetic-pdf.helper.ts';
 import { draftCancellationMode, DraftRenderService, DraftRenderUnavailable } from '../src/server/draft-render.service.ts';
 import { inspectPreviewPdf } from '../src/server/preview-pdf.service.ts';
 import { BRAND_ASSET_DIRECTORY, BRAND_ASSETS, BRAND_LOGO_MAX_BYTES, BRAND_LOGO_VARIANTS, BRAND_LOGO_WIDTH } from '../../../libs/app-shell/brand-assets.constant.ts';
@@ -2326,6 +2327,69 @@ describe('2000-page preview performance truth', () => {
 			expect(manualZoom).toBeCloseTo(fitted.fitZoom * 1.25, 10);
 		} finally {
 			if (browser) await closePerformanceBrowser(browser);
+		}
+	}, 90_000);
+
+	test('reverse scroll keeps a painted PDF page visible before the next raster', async () => {
+		server = await createPreviewServer({ port: 0 });
+		const browser = await openPerformanceBrowser(server.url);
+		try {
+			const encodedPdf = markedPagesPdf(612, 3);
+			const result = await browser.client.evaluate(`(async () => {
+				${SEMANTIC_BROWSER_HELPERS}
+				const live = byId('livePreview');
+				live.checked = false;
+				live.dispatchEvent(new Event('change', { bubbles: true }));
+				const input = byId('localPdfFile');
+				const transfer = new DataTransfer();
+				const bytes = Uint8Array.from(atob(${JSON.stringify(encodedPdf)}), (value) => value.charCodeAt(0));
+				transfer.items.add(new File([bytes], 'scroll.pdf', { type: 'application/pdf' }));
+				const status = byId('localPdfStatus');
+				await browserWait(() => {
+					if (!status.hidden) return true;
+					input.files = transfer.files;
+					input.dispatchEvent(new Event('change', { bubbles: true }));
+					return status.hidden ? null : true;
+				}, 'local PDF reader startup', 15000);
+				const viewer = byId('viewer');
+				const pages = byId('pages');
+				const sheet = (page) => pages.querySelector('.pdf-sheet[data-page="' + page + '"]');
+				const first = await browserWait(() => pages.dataset.renderedPublicationId?.startsWith('local:')
+					? sheet(1)?.querySelector('canvas')
+					: null, 'first local PDF canvas', 15000);
+				const top = () => viewer.getBoundingClientRect().top + viewer.clientTop;
+				const sample = () => {
+					const box = sheet(1)?.getBoundingClientRect();
+					if (!box || box.bottom <= top() || box.top >= top() + viewer.clientHeight) return null;
+					const canvas = sheet(1).querySelector('canvas');
+					return {
+						painted: canvasEvidence().some(({ page, nonBlank }) => page === 1 && nonBlank),
+						sameCanvas: canvas === first,
+						opaque: !!canvas && Number(getComputedStyle(canvas).opacity) === 1,
+					};
+				};
+				const frames = [];
+				for (let pass = 0; pass < 3; pass++) {
+					viewer.scrollTop += sheet(1).getBoundingClientRect().bottom - top() + 30;
+					await browserWait(() => sheet(2)?.querySelector('canvas'), 'second PDF canvas', 10000);
+					await new Promise(resolve => setTimeout(resolve, 320));
+					if (!sheet(1)) throw new Error('The previous page left the mounted overscan');
+					viewer.scrollTop += sheet(1).getBoundingClientRect().bottom - top() - 34;
+					for (let frame = 0; frame < 8; frame++) {
+						await new Promise(requestAnimationFrame);
+						const state = sample();
+						if (state) frames.push(state);
+					}
+				}
+				return { frames, publicationId: pages.dataset.renderedPublicationId };
+			})()`, 25_000) as { frames: Array<{ painted: boolean; sameCanvas: boolean; opaque: boolean }>; publicationId: string };
+			expect(result.publicationId).toStartWith('local:');
+			expect(result.frames.length).toBeGreaterThanOrEqual(12);
+			expect(result.frames.every(({ painted }) => painted)).toBe(true);
+			expect(result.frames.every(({ sameCanvas }) => sameCanvas)).toBe(true);
+			expect(result.frames.every(({ opaque }) => opaque)).toBe(true);
+		} finally {
+			await closePerformanceBrowser(browser);
 		}
 	}, 90_000);
 
