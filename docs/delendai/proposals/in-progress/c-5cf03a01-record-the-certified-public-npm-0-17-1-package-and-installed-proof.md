@@ -2,7 +2,7 @@
 id: c-5cf03a01
 title: "Record the certified public npm 0.17.1 package and installed proof"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-27
