@@ -31,19 +31,21 @@ The tagged HTML rendering contract and Preview work deliver searchable PDF resum
 
 ### S1 — Prepare and certify the exact 0.46.0 pre-alpha source
 - **Status**: pending
-- **Files**: `CHANGELOG.md`, `apps/downloads/CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `apps/preview/src/server/version.constant.ts`, `apps/runner/CHANGELOG.md`, `composer.json`, `package.json`, `product/yampdf/bindings/php/CHANGELOG.md`, `product/yampdf/bindings/php/composer.json`, `product/yampdf/bindings/php/src/VersionConstant.php`, `product/yampdf/bindings/python/CHANGELOG.md`, `product/yampdf/bindings/python/pyproject.toml`, `product/yampdf/bindings/python/src/yampdf/version_constant.py`, `product/yampdf/bindings/ts/CHANGELOG.md`, `product/yampdf/bindings/ts/package.json`, `product/yampdf/bindings/ts/src/version.constant.ts`, `product/yampdf/core/CHANGELOG.md`, `product/yampdf/core/Cargo.lock`, `product/yampdf/core/Cargo.toml`, `releases/compatibility.json`, `releases/state.json`
+- **Files**: `CHANGELOG.md`, `apps/downloads/CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `apps/preview/src/server/version.constant.ts`, `apps/runner/CHANGELOG.md`, `composer.json`, `package.json`, `product/yampdf/bindings/java/CHANGELOG.md`, `product/yampdf/bindings/php/CHANGELOG.md`, `product/yampdf/bindings/php/composer.json`, `product/yampdf/bindings/php/src/VersionConstant.php`, `product/yampdf/bindings/python/CHANGELOG.md`, `product/yampdf/bindings/python/pyproject.toml`, `product/yampdf/bindings/python/src/yampdf/version_constant.py`, `product/yampdf/bindings/ts/CHANGELOG.md`, `product/yampdf/bindings/ts/package.json`, `product/yampdf/bindings/ts/src/version.constant.ts`, `product/yampdf/core/CHANGELOG.md`, `product/yampdf/core/Cargo.lock`, `product/yampdf/core/Cargo.toml`, `releases/compatibility.json`, `releases/state.json`
 - **Gate**: type
-- **Decisions**: Generate versions and changelogs mechanically; preserve old receipt identity. Certify the exact candidate before promotion. Qualify an eligible PHP alias and include it only after the actual default-render package proof. Publishing is handled by the protected release of each newly certified component, independently of scheduled preparation.
+- **Decisions**: Generate versions and changelogs mechanically; preserve old receipt identity. Certify the exact candidate before promotion. Qualify the PHP alias with a default-runtime consumer proof and verify Java's staged POM points to its independently bumped component tag and immutable source. Protected publication follows the exact certified version event.
 - acceptance:
   - "Run `bun tools/scripts/release/engine/prepare.script.ts --json` twice, compare the generated source for idempotence, and verify historical public receipts are unchanged."
   - "Run `bun run validate` and `bun run typecheck`. Qualify exact tagged PDF text and structure, native CLI and Preview resume download, then require hosted certification at the exact proposed SHA."
   - "When PHP adopts the certified worker, run `bun tools/scripts/package/php-default-render-proof.script.ts --allow-downloads --record` at the exact committed package source. Validate the numeric alias qualification and retain the prior public Composer receipt."
+  - "For the next Java version, verify the isolated candidate POM uses the exact concrete component tag and the immutable promoted source coordinate. Preserve the prior staged 0.3.4 artifact."
 
 ## acceptance
 
 - Run `bun tools/scripts/release/engine/prepare.script.ts --json` twice, compare the generated source for idempotence, and verify historical public receipts are unchanged.
 - Run `bun run validate` and `bun run typecheck`. Qualify exact tagged PDF text and structure, native CLI and Preview resume download, then require hosted certification at the exact proposed SHA.
 - When PHP adopts the certified worker, run `bun tools/scripts/package/php-default-render-proof.script.ts --allow-downloads --record` at the exact committed package source. Validate the numeric alias qualification and retain the prior public Composer receipt.
+- For the next Java version, verify the isolated candidate POM uses the exact concrete component tag and the immutable promoted source coordinate. Preserve the prior staged 0.3.4 artifact.
 
 ## Ledger
 
