@@ -54,6 +54,7 @@ The owner requires a coherent project release in which all existing language com
   - "Run `bun tools/scripts/package/public-distribution-matrix.script.ts --tag=vPROJECT_VERSION --live --output=ABSOLUTE_CHECKPOINT_JSON`. Prove every currently admitted public version through its ordinary install and both cold and offline PDF renders. Keep complete false when a required lane is unavailable and preserve the full public acceptance in S3."
   - "Run `bun run package` and `bun tools/scripts/package/native-sdk-consumer.script.ts --package=EXTRACTED_SDK --engine=VERIFIED_BROWSER --output=PROOF_JSON`. Qualify the exact privately built SDK with C99 and C++11 through CMake, checking SBOM, checksums, disconnected rendering and cleanup. Keep C and C++ public availability pending until S3."
   - "Run `bun run typecheck` and `bun run validate`."
+- criterion-evidence: 1 pass libs/package-downloads/tests/downloads-cli.spec.ts,apps/docs/tests/downloads.spec.ts,tools/scripts/release/engine/tests/record-npm.spec.ts @89cf1df
 
 ### S3 — Certify all current SDKs from their ordinary public distributors
 - **Status**: pending
