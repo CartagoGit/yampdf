@@ -36,6 +36,7 @@ Nightly run 52051433943 fails the extracted MCP archive smoke for .NET. The pack
 - acceptance:
   - "Run `bun test apps/external-mcp/tests/mcp.spec.ts` with the native worker and show that verified bundled SDKs are local while missing or invalid archive files retain their ordinary installation metadata."
   - "Run `bun run smoke:mcp` to validate the extracted archive and disconnected examples."
+- criterion-evidence: 1 pass apps/external-mcp/tests/mcp.spec.ts @39f9325
 
 ## acceptance
 
