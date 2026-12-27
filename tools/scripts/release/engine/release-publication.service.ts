@@ -9,6 +9,7 @@ const SHA = /^[a-f0-9]{40}$/u;
 export interface ReleaseNotice {
 	readonly tag: string;
 	readonly revision: string;
+	readonly tagObject?: string;
 	readonly title: string;
 	readonly body: string;
 	readonly prerelease: boolean;
@@ -51,20 +52,29 @@ export function readRemoteMainRevision(runner: CommandRunner, root: string): str
 	return revision;
 }
 
-/** Resolve actual remote tag objects to commits through the advertised peeled refs. */
-export function readRemoteReleaseTags(runner: CommandRunner, root: string): Map<string, string> {
-	const tags = new Map<string, string>();
+interface RemoteReleaseTag {
+	readonly objectId: string;
+	readonly commit: string;
+}
+
+/** Preserve the advertised object identity as well as the peeled commit. */
+export function readRemoteReleaseTagObjects(runner: CommandRunner, root: string, selectedTag?: string): Map<string, RemoteReleaseTag> {
+	const objects = new Map<string, string>();
 	const peeled = new Map<string, string>();
-	for (const line of run(runner, 'git', ['ls-remote', '--tags', 'origin'], root).split('\n')) {
+	const refs = selectedTag ? [`refs/tags/${selectedTag}`, `refs/tags/${selectedTag}^{}`] : [];
+	for (const line of run(runner, 'git', ['ls-remote', '--tags', 'origin', ...refs], root).split('\n')) {
 		if (!line) continue;
 		const [sha, ref] = line.split('\t');
 		if (!sha || !SHA.test(sha) || !ref?.startsWith('refs/tags/')) throw new Error('Invalid origin tag advertisement');
-		const tag = ref.slice('refs/tags/'.length);
-		if (tag.endsWith('^{}')) peeled.set(tag.slice(0, -3), sha);
-		else tags.set(tag, sha);
+		const name = ref.slice('refs/tags/'.length);
+		const isPeeled = name.endsWith('^{}');
+		const tag = isPeeled ? name.slice(0, -3) : name;
+		const entries = isPeeled ? peeled : objects;
+		if (entries.has(tag)) throw new Error(`Duplicate origin tag advertisement for ${name}`);
+		entries.set(tag, sha);
 	}
-	for (const [tag, sha] of peeled) if (tags.has(tag)) tags.set(tag, sha);
-	return tags;
+	for (const tag of peeled.keys()) if (!objects.has(tag)) throw new Error(`Missing origin tag object for ${tag}`);
+	return new Map([...objects].map(([tag, objectId]) => [tag, { objectId, commit: peeled.get(tag) ?? objectId }]));
 }
 
 function existingReleases(runner: CommandRunner, root: string, repository: string): Map<string, ExistingRelease> {
@@ -100,7 +110,7 @@ export async function publishReleaseNotices(
 	pace: () => Promise<void> = async () => {},
 ): Promise<PublicationResult[]> {
 	if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u.test(repository)) throw new Error('Invalid GitHub repository');
-	const tags = readRemoteReleaseTags(runner, root);
+	const tags = readRemoteReleaseTagObjects(runner, root);
 	const existing = existingReleases(runner, root, repository);
 	const seen = new Set<string>();
 	for (const notice of notices) {
@@ -109,7 +119,9 @@ export async function publishReleaseNotices(
 		}
 		if (seen.has(notice.tag)) throw new Error(`Duplicate planned release notice for ${notice.tag}`);
 		seen.add(notice.tag);
-		if (tags.get(notice.tag) !== notice.revision) throw new Error(`Origin tag ${notice.tag} does not resolve to ${notice.revision}`);
+		const ref = tags.get(notice.tag);
+		if (ref?.commit !== notice.revision) throw new Error(`Origin tag ${notice.tag} does not resolve to ${notice.revision}`);
+		if (notice.tagObject && ref.objectId !== notice.tagObject) throw new Error(`Origin tag object for ${notice.tag} changed since planning`);
 		if (existing.get(notice.tag)?.draft) throw new Error(`GitHub release ${notice.tag} is an existing draft`);
 	}
 	const written: Array<{ notice: ReleaseNotice; previous?: ExistingRelease }> = [];
@@ -140,11 +152,12 @@ export async function publishReleaseNotices(
 		}
 	}
 	if (written.length > 0) {
-		const updatedTags = readRemoteReleaseTags(runner, root);
+		const updatedTags = readRemoteReleaseTagObjects(runner, root);
 		const published = existingReleases(runner, root, repository);
 		for (const { notice, previous } of written) {
 			const release = published.get(notice.tag);
-			if (updatedTags.get(notice.tag) !== notice.revision || !release || release.draft
+			const ref = updatedTags.get(notice.tag);
+			if (ref?.commit !== notice.revision || (notice.tagObject && ref.objectId !== notice.tagObject) || !release || release.draft
 				|| release.title !== (previous ? previous.title : notice.title) || release.body.trimEnd() !== notice.body.trimEnd()
 				|| release.prerelease !== (previous?.prerelease ?? notice.prerelease) || release.assets !== (previous?.assets ?? 0)) {
 				throw new Error(`Could not verify published release ${notice.tag} at ${notice.revision}`);

@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { qualifiedComposerTagAt } from './composer-alias-qualification.service.ts';
 import { goModuleTagAt, loadTargetRegistry, ROOT, topoOrder } from './registry.helper.ts';
-import { githubRepository, readRemoteMainRevision } from './release-publication.service.ts';
+import { githubRepository, readRemoteMainRevision, readRemoteReleaseTagObjects } from './release-publication.service.ts';
 import { componentVersionAt } from './planner.service.ts';
 import { assertNpmOnlyProjectTag, NPM_ONLY_TAG_MARKER, projectTagDefersRegistryAliases } from './release-registry-scope.service.ts';
 import { buildReleaseNotes } from './release-notes.service.ts';
@@ -197,8 +197,12 @@ export async function runTag(args: readonly string[], runCommand = runner): Prom
 	if (!projectManifest.version) throw new Error('Project manifest at main merge has no version');
 	if (projectManifest.version !== expectedVersion) throw new Error(`Main merge carries v${projectManifest.version}, expected validated v${expectedVersion}`);
 	const projectTag = `v${expectedVersion}`;
-	if (npmOnly && localTag(projectTag, runCommand) === revision && !projectTagDefersRegistryAliases(projectTag, revision, ROOT)) {
-		throw new Error('The existing project tag has a different registry publication scope');
+	if (localTag(projectTag, runCommand) === revision) {
+		const remote = readRemoteReleaseTagObjects(runCommand, ROOT, projectTag).get(projectTag);
+		const taggedNpmOnly = projectTagDefersRegistryAliases(projectTag, revision, ROOT, remote?.objectId);
+		if ((npmOnly || !remote) && taggedNpmOnly !== npmOnly) {
+			throw new Error('The existing project tag has a different registry publication scope');
+		}
 	}
 	if (npmOnly) assertNpmOnlyProjectTag(expectedVersion, revision, ROOT);
 	const notes = buildReleaseNotes({

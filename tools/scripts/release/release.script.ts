@@ -713,6 +713,7 @@ export function runRelease(args: readonly string[], runner: CommandRunner = syst
 	}
 	if (command === 'npm-retry' && version && args.length === 2) return retryNpmPublication(runner, version, read);
 	if (command === 'reconcile' && args.slice(1).every((arg) => arg === '--apply' || arg === '--json')) {
+		fetchOriginTags(runner);
 		console.log(invoke(runner, 'bun', ['tools/scripts/release/engine/publish.script.ts', '--all', ...args.slice(1)]));
 		return;
 	}

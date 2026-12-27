@@ -11,7 +11,7 @@ import { implementationHash, packageHash } from './fingerprint.service.ts';
 import { adoptedCoreVersionAtRelease, phpWorkerAdoptionAt } from './php-worker-adoption.service.ts';
 import { parseCoreRange, satisfiesRange } from './compatibility.service.ts';
 import { tryParseVersion } from './version.helper.ts';
-import { projectTagDefersRegistryAliases } from './release-registry-scope.service.ts';
+import { originProjectTagDefersRegistryAliases, projectTagDefersRegistryAliases } from './release-registry-scope.service.ts';
 
 export const PACKAGIST_ENDPOINT = 'https://packagist.org/packages/yampdf/yampdf.json';
 import { COMPOSER_METADATA, ComposerMetadataError, MAX_METADATA_BYTES, normalizedPhpVersion, readComposerMetadata } from './composer-metadata.service.ts';
@@ -76,7 +76,8 @@ export function packagistExpectation(projectTag: string, root = ROOT): Packagist
 	if (!aliasExists) {
 		const componentVersion = jsonAt(phpCommit, 'package.json', root).version;
 		if (typeof componentVersion === 'string' && tryParseVersion(componentVersion)
-			&& projectTagDefersRegistryAliases(`v${componentVersion}`, phpCommit, root)) {
+			&& projectTagDefersRegistryAliases(`v${componentVersion}`, phpCommit, root)
+			&& originProjectTagDefersRegistryAliases(`v${componentVersion}`, phpCommit, root)) {
 			throw new DeferredComposerAliasError('Numeric PHP alias is deferred by the component release npm-only scope');
 		}
 		if (qualification.status === 'deferred' && !recordedQualified) {
