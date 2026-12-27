@@ -16,7 +16,7 @@ export function PdfViewerComponent() {
 						<span id="localPdfStatus" className="viewer-local-status" role="status" aria-live="polite" hidden />
 					</div>
 					<div className="viewer-tools result-viewer__tools" role="toolbar" data-i18n-aria-label="viewerToolsLabel" aria-label="PDF viewer controls">
-						<AppActionButton id="openLocalPdf" className="icon-btn viewer-open-local" style={{ width: 'auto', minWidth: 'fit-content', padding: '0 8px', gap: '6px' }} type="button" data-i18n-title="openLocalPdfTitle" data-i18n-aria-label="openLocalPdfTitle" title="Open a local PDF" aria-label="Open a local PDF">
+						<AppActionButton id="openLocalPdf" className="icon-btn viewer-open-local" type="button" data-i18n-title="openLocalPdfTitle" data-i18n-aria-label="openLocalPdfTitle" title="Open a local PDF" aria-label="Open a local PDF">
 							<span className="button-icon" data-ui-icon="upload" />
 							<span className="viewer-open-local__label" data-i18n="openLocalPdf">Open PDF</span>
 						</AppActionButton>

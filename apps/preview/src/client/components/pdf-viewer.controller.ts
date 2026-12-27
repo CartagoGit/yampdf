@@ -226,7 +226,7 @@ export class PdfViewerController {
 		this.documentRevision++;
 		this.renderRevision++;
 		this.currentInfo = resolvedInfo;
-		this.updatePageCount(resolvedInfo.pages || this.pageCount);
+		this.updatePageCount(resolvedInfo.pages);
 		this.geometry = boundsFromInfo(info);
 		this.clearSheets();
 		if (!this.pageCount) {
