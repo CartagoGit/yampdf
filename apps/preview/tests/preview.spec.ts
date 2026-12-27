@@ -1111,6 +1111,10 @@ describe('preview server (localhost only, real core)', () => {
 			const committedPublication = root.dataset.committedPublicationId;
 			const committedDigest = root.dataset.committedPdfSha256;
 			const beforePublication = pages.dataset.renderedPublicationId;
+			// Pause the studio's automatic draft before observing reader network activity.
+			const livePreview = document.getElementById('livePreview');
+			livePreview.checked = false;
+			livePreview.dispatchEvent(new Event('change', { bubbles: true }));
 			const writes = [];
 			const fetchBefore = window.fetch.bind(window);
 			window.fetch = (input, init = {}) => {
