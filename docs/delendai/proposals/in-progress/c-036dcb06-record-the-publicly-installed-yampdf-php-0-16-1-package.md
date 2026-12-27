@@ -2,7 +2,7 @@
 id: c-036dcb06
 title: "Record the publicly installed YamPdf PHP 0.16.1 package"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-27
