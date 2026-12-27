@@ -10,6 +10,11 @@ if (args[0] === '--') args.shift();
 const [command, scriptPath, outputPath, ...extra] = args;
 
 async function main(): Promise<void> {
+	if ((command === 'version' || command === '--version') && args.length === 1) {
+		const { versions } = await Bun.file(new URL('../../../releases/state.json', import.meta.url)).json();
+		console.log(JSON.stringify({ applications: { runner: versions.runner } }));
+		return;
+	}
 	if (command === 'downloads') {
 		process.exitCode = await runDownloadsCommand(args.slice(1));
 		return;

@@ -5,7 +5,7 @@ use std::{
     process::{Command, Output},
 };
 
-use serde_json::Value;
+use serde_json::{json, Value};
 use yampdf::io::process_guard::TempDir;
 
 fn command(directory: &Path) -> Command {
@@ -38,6 +38,7 @@ fn normal_entry_point_has_standalone_help_version_and_diagnostics() {
     assert!(help.contains("render --input HTML"));
     let version = success_json(command(dir.path()).arg("--version").output().unwrap());
     assert_eq!(version["coreVersion"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(version["applications"], json!({ "native-cli": env!("CARGO_PKG_VERSION") }));
     assert_eq!(
         version["contractVersion"],
         yampdf::job_contract::CONTRACT_VERSION
