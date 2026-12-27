@@ -106,6 +106,12 @@ bun run release:publisher-plan --component=python --tag=python/vVERSION --promot
 
 This command performs read-only provenance and artifact verification. It never authenticates to or uploads to a package registry.
 
+## Publication after the component release
+
+A registry workflow may be dispatched by the ordinary release finish when the newly changed component version has its own annotated tag pointing to the same certified main merge. Each dispatched provider receives the exact main commit as `expected_main`. The candidate stage checks that the workflow revision and the verified component tag both match the dispatched commit before it stages an archive. A project release carrying an unchanged or older unpublished component leaves that registry untouched. The separately authorized first-package and recovery paths use the protected workflow and the exact component tag and original promotion. Package publishing does not run on an hourly schedule.
+
+GitHub release metadata and private candidate archives identify what was built. A public registry receipt and an ordinary isolated consumer establish what can be installed from the public registry. Before alpha, record the first public package, current package and installation documentation, and real public-consumer evidence for every supported ecosystem in the [public distribution matrix](delendai/evidence/public-distribution-matrix.md).
+
 ## Configure the authorized npm publisher
 
 The registry-candidate workflow stages expiring GitHub Actions artifacts and has no registry write credentials. The owner has authorized one direct npm publication path: the guarded Git release flow dispatches `publish-npm.yml` on `main` for an exact new TypeScript component tag. That workflow verifies the promotion and package receipt, then publishes only `yampdf` with GitHub Actions OIDC through the `publish-npm` environment. No npm token or other OIDC token secret is stored in GitHub, and future certified releases require no per-release approval.

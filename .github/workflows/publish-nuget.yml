@@ -12,6 +12,10 @@ on:
         description: Original merged develop-to-main package promotion PR
         required: true
         type: string
+      expected_main:
+        description: Exact main commit of the automatic independent release event
+        required: false
+        type: string
       mode:
         description: Read-only qualification or owner-authorized publication
         required: true
@@ -37,6 +41,7 @@ jobs:
       component: dotnet
       tag: ${{ inputs.tag }}
       promotion: ${{ inputs.promotion }}
+      expected_main: ${{ inputs.expected_main }}
       release_orchestrated: true
 
   qualify:

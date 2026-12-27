@@ -1,0 +1,134 @@
+import { createHash } from 'node:crypto';
+import { expect, test } from 'bun:test';
+import { alphaDistributionBlockers, projectAlphaDistributionEvidence, type AlphaDistributionEvidence } from '../alpha-distribution-gate.service.ts';
+
+const digest = 'a'.repeat(64);
+const commit = 'b'.repeat(40);
+const laneIds = ['ts', 'php', 'python', 'core', 'go', 'dotnet', 'java', 'ruby', 'c', 'cpp'];
+const docs = Object.fromEntries(laneIds.map(id => [id, digest]));
+const plan = {
+	schemaVersion: 1,
+	kind: 'public-distribution-plan',
+	release: { tag: 'v0.46.0', commit, version: '0.46.0', abiVersion: 0 },
+	ledgerCommit: commit,
+	complete: false,
+	lanes: laneIds.map(id => ({
+		id,
+		version: '0.3.0',
+		componentTag: `${id}/v0.3.0`,
+		componentCommit: commit,
+		registry: id === 'c' || id === 'cpp' ? 'native-archive' : id,
+		packageName: id,
+		registryUrl: 'https://example.test/registry',
+		installation: null,
+		recordedReceiptSha256: id === 'c' || id === 'cpp' ? null : digest,
+		availability: id === 'c' || id === 'cpp' ? 'pending-native-distribution' : 'verified-publication',
+		consumerCertification: 'pending',
+	} as const)),
+} as const;
+
+const evidence: AlphaDistributionEvidence = {
+	schemaVersion: 1,
+	releaseTag: plan.release.tag,
+	releaseCommit: commit,
+	matrixSha256: digest,
+	lanes: plan.lanes.map(lane => ({
+		...lane,
+		recordedReceiptSha256: digest,
+		publicConsumerProofSha256: digest,
+		registryDocumentationProofSha256: digest,
+		sourceDocumentationSha256: digest,
+	})),
+};
+
+test('accepts a reviewed exact receipt across the complete public distribution and documentation matrix', () => {
+	expect(alphaDistributionBlockers(plan, docs, evidence)).toEqual([]);
+});
+
+test('rejects missing Ruby registration, unpublished Java, and missing first consumer proof', () => {
+	const missing = {
+		...plan,
+		lanes: plan.lanes.filter(lane => lane.id !== 'ruby').map(lane =>
+			lane.id === 'java' ? { ...lane, availability: 'pending-publication' as const } : lane),
+	};
+	const resultingEvidence = { ...evidence, lanes: evidence.lanes.filter(lane => lane.id !== 'java' && lane.id !== 'ruby') };
+	expect(alphaDistributionBlockers(missing, docs, resultingEvidence)).toEqual([
+		'Missing public distribution lane for ruby',
+		'No verified publication for java 0.3.0',
+		'Missing exact ordinary public consumer evidence for java',
+		'Missing current public documentation evidence for java',
+	]);
+});
+
+test('rejects stale exact source, missing installation evidence, and stale candidate documentation', () => {
+	const changed = evidence.lanes.map(lane => {
+		if (lane.id === 'python') return { ...lane, componentCommit: 'c'.repeat(40) };
+		if (lane.id === 'core') return { ...lane, publicConsumerProofSha256: '' };
+		if (lane.id === 'go') return { ...lane, recordedReceiptSha256: 'c'.repeat(64) };
+		if (lane.id === 'cpp') return { ...lane, recordedReceiptSha256: null };
+		return lane;
+	});
+	expect(alphaDistributionBlockers(plan, { ...docs, ts: 'd'.repeat(64) }, { ...evidence, lanes: changed })).toEqual([
+		'Missing current public documentation evidence for ts',
+		'Missing exact ordinary public consumer evidence for python',
+		'Missing exact ordinary public consumer evidence for core',
+		'Missing exact ordinary public consumer evidence for go',
+		'Missing exact ordinary public consumer evidence for cpp',
+	]);
+});
+
+test('fails closed for the wrong release and duplicated or extra proof lanes', () => {
+	expect(alphaDistributionBlockers(plan, docs, { ...evidence, releaseTag: 'v0.45.0' })).toEqual([
+		'Missing verified distribution evidence for the exact pre-alpha release',
+	]);
+	expect(alphaDistributionBlockers(plan, docs, {
+		...evidence,
+		lanes: [...evidence.lanes, evidence.lanes[0]!, { ...evidence.lanes[0]!, id: 'foreign' }],
+	})).toEqual([
+		'Unexpected or duplicate public distribution evidence lane',
+		'Unexpected or duplicate public distribution evidence lane',
+	]);
+});
+
+const documentation = Object.fromEntries(laneIds.map(id => [id, {
+	sourceSha256: digest,
+	registryProofSha256: digest,
+}]));
+const consumerRun = {
+	...plan,
+	kind: 'public-distribution-consumer-run',
+	startedAt: '2026-12-27T18:00:00Z',
+	finishedAt: '2026-12-27T18:10:00Z',
+	complete: true,
+	lanes: plan.lanes.map(lane => {
+		const proof = { consumer: lane.id, source: commit, result: 'passed' };
+		return {
+			...lane, recordedReceiptSha256: digest, availability: 'verified-publication' as const,
+			consumerCertification: 'passed' as const, proof,
+			proofSha256: createHash('sha256').update(JSON.stringify(proof)).digest('hex'),
+		};
+	}),
+};
+
+test('projects exact verified installation and documentation evidence without changing the report', () => {
+	const receipt = projectAlphaDistributionEvidence(plan, consumerRun, docs, documentation);
+	expect(receipt.matrixSha256).toBe(createHash('sha256').update(JSON.stringify(consumerRun)).digest('hex'));
+	expect(receipt.lanes).toHaveLength(laneIds.length);
+	expect(alphaDistributionBlockers(plan, docs, receipt)).toEqual([]);
+});
+
+test('rejects partial, stale or edited matrix runs and missing public documentation observations', () => {
+	expect(() => projectAlphaDistributionEvidence(plan, { ...consumerRun, complete: false }, docs, documentation))
+		.toThrow('complete consumer run');
+	const editedRun = {
+		...consumerRun,
+		lanes: consumerRun.lanes.map(lane => lane.id === 'java' ? { ...lane, proof: { ...lane.proof, result: 'failed' } } : lane),
+	};
+	expect(() => projectAlphaDistributionEvidence(plan, editedRun, docs, documentation))
+		.toThrow('mismatched public consumer proof for java');
+	expect(() => projectAlphaDistributionEvidence(plan, consumerRun, { ...docs, ruby: 'd'.repeat(64) }, documentation))
+		.toThrow('Missing current public documentation evidence for ruby');
+	const { java: _omitted, ...incompleteDocumentation } = documentation;
+	expect(() => projectAlphaDistributionEvidence(plan, consumerRun, docs, incompleteDocumentation))
+		.toThrow('Missing public documentation observation for java');
+});

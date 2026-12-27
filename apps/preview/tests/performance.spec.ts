@@ -1,8 +1,7 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { unzipSync } from 'fflate';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
@@ -28,7 +27,7 @@ import { markedPagesPdf } from './synthetic-pdf.helper.ts';
 import { draftCancellationMode, DraftRenderService, DraftRenderUnavailable } from '../src/server/draft-render.service.ts';
 import { inspectPreviewPdf } from '../src/server/preview-pdf.service.ts';
 import { BRAND_ASSET_DIRECTORY, BRAND_ASSETS, BRAND_LOGO_MAX_BYTES, BRAND_LOGO_VARIANTS, BRAND_LOGO_WIDTH } from '../../../libs/app-shell/brand-assets.constant.ts';
-import { NativeError, type NativeEngineStatus } from '../../../libs/native/native.helper.ts';
+import { nativeEngineStatus, NativeError, prepareNativeWorker, preparePreviewTestBrowser, type NativeEngineStatus } from '../../../libs/native/native.helper.ts';
 
 let server: PreviewServer | null = null;
 afterEach(() => {
@@ -462,7 +461,13 @@ test('400000-page file-backed preview', async () => {
 }, 240_000);
 
 const root = join(import.meta.dir, '../../..');
-const engine = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+let enginePath: string;
+
+beforeAll(() => {
+	prepareNativeWorker();
+	enginePath = preparePreviewTestBrowser();
+	nativeEngineStatus();
+}, 660_000);
 const REPORT_BASELINE_BYTE_LENGTH = 2_500_000;
 const REPORT_MAX_BYTE_LENGTH = REPORT_BASELINE_BYTE_LENGTH * 0.25;
 const MIN_VIEWER_IMAGE_PSNR = 32;
@@ -517,13 +522,9 @@ async function openPerformanceBrowser(
 	width = 1440,
 	height = 900,
 ): Promise<PerformanceBrowser> {
-	if (!existsSync(engine)) {
-		const provision = spawnSync('bun', [join(root, 'tools/scripts/engine/fetch-engine.script.ts')], { cwd: root, stdio: 'inherit', timeout: 180_000 });
-		if (provision.status !== 0) throw new Error('engine fetch failed');
-	}
 	return await openOwnedPreviewBrowser({
 		root,
-		enginePath: engine,
+		enginePath,
 		url,
 		profilePrefix: 'performance-browser-',
 		width,
@@ -847,9 +848,12 @@ const SEMANTIC_BROWSER_HELPERS = `
     };
   };
   const publishBuiltin = async (templateId, timeout = 60000) => {
-    await browserWait(() => document.readyState === 'complete' && byId('examples') && byId('pages'), 'preview readiness', 30000);
+    const select = await browserWait(() => {
+      const selector = byId('examples');
+      if (document.readyState !== 'complete' || !byId('pages') || !selector) return null;
+      return Array.from(selector.options).some(option => option.value === templateId) ? selector : null;
+    }, 'template option ' + templateId, 30000);
     const previousPublicationId = document.documentElement.dataset.committedPublicationId || '';
-    const select = byId('examples');
     select.value = templateId;
     select.dispatchEvent(new Event('change', { bubbles: true }));
     return browserWait(() => readExactPublication(templateId, previousPublicationId), 'publication ' + templateId, timeout);
@@ -896,7 +900,7 @@ async function publishBuiltinTemplate(
 	return await browser.client.evaluate(`(async () => {
 		${SEMANTIC_BROWSER_HELPERS}
 		return await publishBuiltin(${JSON.stringify(templateId)}, ${timeout});
-	})()`, timeout + 5_000) as BrowserPublicationEvidence;
+	})()`, timeout + 35_000) as BrowserPublicationEvidence;
 }
 
 function expectExactPublication(
@@ -966,7 +970,7 @@ async function exerciseStudioProgress(
 		byId('editorTabTemplates').click();
 		await browserWait(() => {
 			const count = document.querySelectorAll('#templateQuickList [data-example-id]').length;
-			return !byId('editorTemplatesPanel').hidden && count === 18 ? count : null;
+			return !byId('editorTemplatesPanel').hidden && count === ${BUILTIN_TEMPLATE_IDS.length} ? count : null;
 		}, 'template studio progress', 10000);
 		const templateLibraryCount = document.querySelectorAll('#templateQuickList [data-example-id]').length;
 		const templatesPanelSelected = byId('editorTabTemplates').getAttribute('aria-selected') === 'true';
@@ -1285,7 +1289,7 @@ describe('integrated preview regression corpus', () => {
 			try {
 				if (regression.id === 'archive-alias-portability') {
 					const canonical = resolveBuiltinTemplateId('grid', 3);
-					expect(BUILTIN_TEMPLATE_IDS).toHaveLength(18);
+					expect(BUILTIN_TEMPLATE_IDS).toHaveLength(19);
 					expect(canonical).toBe('catalog');
 					expect(resolveBuiltinTemplateId('grid', 2)).toBeNull();
 					expect(resolveBuiltinTemplateId('architecture', 3)).toBeNull();
@@ -1315,7 +1319,7 @@ describe('integrated preview regression corpus', () => {
 					expectExactPublication(initial, 'report', [390, 844]);
 					const progress = await exerciseStudioProgress(browser, 'report');
 					expect(progress).toMatchObject({
-						templateLibraryCount: 18,
+						templateLibraryCount: 19,
 						templatesPanelSelected: true,
 						dataPanelSelected: true,
 						repeatEnabled: true,
@@ -1357,8 +1361,8 @@ describe('integrated preview regression corpus', () => {
 
 describe('integrated built-in viewport matrix', () => {
 	for (const [width, height] of [[1440, 900], [1280, 640], [390, 844]] as const) {
-		test(`all 18 built-ins publish at ${width}x${height} with exact identity and no overlap`, async () => {
-			expect(BUILTIN_TEMPLATE_IDS).toHaveLength(18);
+		test(`all 19 built-ins publish at ${width}x${height} with exact identity and no overlap`, async () => {
+			expect(BUILTIN_TEMPLATE_IDS).toHaveLength(19);
 			server = await createPreviewServer({ port: 0 });
 			let browser: PerformanceBrowser | null = null;
 			const publications: BrowserPublicationEvidence[] = [];
@@ -1370,8 +1374,8 @@ describe('integrated built-in viewport matrix', () => {
 					publications.push(evidence);
 				}
 				expect(new Set(publications.map((evidence) => evidence.templateId))).toEqual(new Set(BUILTIN_TEMPLATE_IDS));
-				expect(new Set(publications.map((evidence) => evidence.publicationId))).toHaveLength(18);
-				expect(new Set(publications.map((evidence) => evidence.applicationIntentId))).toHaveLength(18);
+				expect(new Set(publications.map((evidence) => evidence.publicationId))).toHaveLength(19);
+				expect(new Set(publications.map((evidence) => evidence.applicationIntentId))).toHaveLength(19);
 				expect(publications.every((evidence) => evidence.layoutNoOverlap && evidence.nonBlank)).toBe(true);
 			} finally {
 				if (browser) await closePerformanceBrowser(browser);

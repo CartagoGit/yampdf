@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: crates.io);
 nothing here is typed by hand.
 
+## 0.17.1 - 2026-12-27
+
+### Fixed
+
+- Preserve semantic tags and searchable resume text
+
 ## 0.17.0 - 2026-12-27
 
 ### Added

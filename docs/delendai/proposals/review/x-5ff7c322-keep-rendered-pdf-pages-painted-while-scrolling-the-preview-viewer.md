@@ -2,7 +2,7 @@
 id: x-5ff7c322
 title: "Keep rendered PDF pages painted while scrolling the Preview viewer"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: preview
 date: 2026-12-27
@@ -29,13 +29,18 @@ The viewer replaces the raster with a placeholder whenever a completed scroll re
 - global_gate: none
 
 ### S1 — Retain a bounded set of current-publication canvases across scroll updates
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/src/client/styles/components/_viewer.scss`, `apps/preview/tests/performance.spec.ts`, `apps/preview/tests/synthetic-pdf.helper.ts`
 - **Gate**: none
 - **Decisions**: Keep mounted same-document raster surfaces stable during scrolling; when new resolution arrives copy it synchronously into the existing canvas. Reclaim old rasters outside the viewport first under the existing idle pixel budget and nine-canvas bound. Raster surfaces appear at full opacity immediately; panel and empty-state motion remain independent.
 - acceptance:
   - "Run `bun test apps/preview/tests/performance.spec.ts --test-name-pattern=scroll` for repeated forward and reverse boundary scroll, nonblank raster continuity and bounded large document virtualization."
   - "Run `bun run typecheck` and `bun run validate`."
+- shipped-in: `15435b250ba8`
+- ledger: {"activeMs":1020700,"agent":"gpt-6.2-sol","at":"2026-12-27T22:29:05.700Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-5ff7c322-S1/preview-scroll-browser-fixture","wallMs":1020700}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass apps/preview/tests/performance.spec.ts @ec1045f
 
 ## acceptance
 

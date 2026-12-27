@@ -24,7 +24,29 @@ test('all dormant provider workflows match the catalog and retain read-only main
 	expect(auditRegistryRehearsalWorkflows(workflows)).toEqual([]);
 });
 
+test('release event checks reject a main race and preserve intentional historical work', () => {
+	const workflow = Bun.YAML.parse(workflows['registry-candidate.yml']!) as {
+		jobs: { 'stage-candidate': { steps: { run?: string }[] } };
+	};
+	const guard = workflow.jobs['stage-candidate'].steps[0]?.run;
+	expect(guard).toBeDefined();
+	const certified = 'a'.repeat(40);
+	const advanced = 'b'.repeat(40);
+	for (const [expected, actual, status] of [
+		[certified, certified, 0],
+		[certified, advanced, 1],
+		['invalid', certified, 1],
+		['', advanced, 0],
+	] as const) {
+		const result = spawnSync('bash', ['-ec', guard!], { env: { EXPECTED_MAIN: expected, GITHUB_SHA: actual } });
+		expect(result.status).toBe(status);
+	}
+});
+
 for (const [description, name, before, after] of [
+	['optional event binding', 'publish-pypi.yml', '      expected_main: ${{ inputs.expected_main }}', '      expected_main: ignored'],
+	['early main race rejection', 'registry-candidate.yml', '!= "$GITHUB_SHA"', '== "$GITHUB_SHA"'],
+	['certified component source binding', 'registry-candidate.yml', '!= "$commit"', '== "$commit"'],
 	['OIDC permission', 'publish-pypi.yml', 'contents: read', 'id-token: write'],
 	['alternate branch', 'publish-crates.yml', "refs/heads/main", 'refs/heads/develop'],
 	['missing crates exchange id', 'publish-crates.yml', '        id: crates-auth\n', ''],

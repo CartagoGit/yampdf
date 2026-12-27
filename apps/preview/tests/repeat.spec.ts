@@ -170,7 +170,7 @@ describe('portable data preset store', () => {
 
 	test('roundtrips named data and callback records, with Actual first and separate archives', () => {
 		const storage = memoryStorage();
-		expect(BUILTIN_DATA_PRESETS.length).toBeGreaterThanOrEqual(REPEAT_PRESETS.length + 54);
+		expect(BUILTIN_DATA_PRESETS.length).toBeGreaterThanOrEqual(REPEAT_PRESETS.length + 57);
 		expect(REPEAT_PRESETS.every((legacy) => BUILTIN_DATA_PRESETS.some((preset) => preset.id === legacy.id))).toBe(true);
 		const created = saveUserDataPreset(storage, {
 			name: { en: 'Campaign items', es: 'Elementos de campana' },
@@ -344,7 +344,7 @@ describe('repeat and template intent models', () => {
 		}
 	});
 
-	test('template manager excludes built-ins while the independent gallery retains all 18', () => {
+	test('template manager excludes built-ins while the independent gallery retains all 19', () => {
 		const storage = memoryStorage();
 		const saved = saveUserExample(storage, {
 			name: { en: 'Personal', es: 'Personal' },
@@ -353,7 +353,7 @@ describe('repeat and template intent models', () => {
 			size: 'A4',
 		});
 		const gallery = allExamples(storage);
-		expect(gallery.filter((example) => example.builtin)).toHaveLength(18);
+		expect(gallery.filter((example) => example.builtin)).toHaveLength(19);
 		const entries = templateManagerEntries({
 			html: '<main>actual</main>', css: '', size: 'A4',
 		}, gallery);

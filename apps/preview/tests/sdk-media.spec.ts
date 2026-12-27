@@ -38,7 +38,7 @@ const ASSET_ROOT = join(HERE, '../public/template-assets');
 const TEMPLATE_IDS = [
 	'badge', 'case-study', 'catalog', 'certificate', 'event-ticket', 'invoice',
 	'label', 'labels', 'lookbook', 'magazine', 'menu', 'mixed', 'portfolio',
-	'proposal', 'recipe', 'report', 'shipping-label', 'unicode',
+	'proposal', 'recipe', 'report', 'resume', 'shipping-label', 'unicode',
 ] as const;
 
 interface TemplateArchiveRecord {
@@ -293,7 +293,7 @@ describe('portable built-in data variants', () => {
 		expect(registry).toMatchObject({ format: 'yampdf-data-variants', version: 1 });
 		expect(registry.projection).toContain('base.html');
 		expect(registry.projection).not.toMatch(/https?:\/\//u);
-		expect(registry.variants.length).toBeGreaterThanOrEqual(54);
+		expect(registry.variants.length).toBeGreaterThanOrEqual(57);
 		expect(new Set(registry.variants.map((variant) => variant.id)).size).toBe(registry.variants.length);
 		const indexed = new Map(BUILTIN_DATA_PRESETS.map((preset) => [preset.id, preset]));
 		for (const templateId of TEMPLATE_IDS) {
@@ -367,13 +367,19 @@ describe('portable built-in data variants', () => {
 		expect(JSON.stringify(job)).not.toMatch(/https?:\/\//u);
 	});
 
-	test('every template and every meaningful section uses a distinct visual digest', async () => {
+	test('image-based templates use distinct visuals and the resume remains text only', async () => {
 		const primaryDigests = new Set<string>();
 		for (const templateId of TEMPLATE_IDS) {
 			const template = readTemplate(templateId);
 			const assets = await parseMediaArchive(template.mediaArchive);
 			const byAlias = new Map(assets.map((asset) => [asset.alias, asset]));
 			const references = [...`${template.html}\n${template.css}`.matchAll(/asset:([a-zA-Z0-9_-]+)/gu)].map((match) => match[1]!);
+			if (templateId === 'resume') {
+				expect(assets).toEqual([]);
+				expect(references).toEqual([]);
+				expect(template.html).not.toMatch(/<img\b/iu);
+				continue;
+			}
 			const sectionDigests = references.map((alias) => {
 				const asset = byAlias.get(alias);
 				expect(asset, `${templateId} references ${alias}`).toBeDefined();
@@ -383,7 +389,7 @@ describe('portable built-in data variants', () => {
 			expect(new Set(sectionDigests).size, `${templateId} repeats a visual within its document`).toBe(sectionDigests.length);
 			primaryDigests.add(sectionDigests[0]!);
 		}
-		expect(primaryDigests.size).toBe(TEMPLATE_IDS.length);
+		expect(primaryDigests.size).toBe(TEMPLATE_IDS.length - 1);
 	});
 
 	test('ships compact licensed sources and distinct archive-only derivatives with complete provenance', async () => {
