@@ -2,7 +2,7 @@
 id: x-53fc4f0a
 title: "Require verified public SDK distribution and documentation before entering alpha"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-27
