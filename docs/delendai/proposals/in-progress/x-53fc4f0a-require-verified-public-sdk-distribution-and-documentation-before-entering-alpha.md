@@ -39,6 +39,8 @@ Require every admitted public lane to show a verified ordinary installation, rea
   - "Run `bun test tools/scripts/release/engine/tests/alpha-distribution-gate.spec.ts tools/scripts/package/public-distribution-matrix.spec.ts` with every required ecosystem, missing Java/Ruby, wrong package version/digest, skipped consumer, wrong documentation links and altered release or catalog identities."
   - "Run `bun run validate` and inspect the real pre-alpha baseline; it must report the actual missing lanes without changing lifecycle policy or publishing."
 - criterion-evidence: 1 pass tools/scripts/release/engine/tests/alpha-distribution-gate.spec.ts,tools/scripts/package/public-distribution-matrix.spec.ts @46bbaf6
+- shipped-in: `5c48cd2fa847`
+- ledger: {"activeMs":1149471,"agent":"gpt-6.2-sol","at":"2026-12-27T22:39:08.471Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-53fc4f0a-S1/alpha-distribution-evidence","wallMs":1149471}
 
 ### S2 — Enforce the same evidence at promotion and tagging
 - **Status**: pending
