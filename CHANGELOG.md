@@ -13,6 +13,7 @@ Lifecycle stage: pre-alpha.
 - YamPdf Rust core 0.17.1. See [component changelog](product/yampdf/core/CHANGELOG.md).
 - YamPdf TypeScript/JavaScript binding 0.18.1. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
 - YamPdf Python binding 0.17.1. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.16.1. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
 - YamPdf Preview 0.10.1. See [component changelog](apps/preview/CHANGELOG.md).
 - YamPdf local script runner 0.1.25. See [component changelog](apps/runner/CHANGELOG.md).
 - YamPdf package downloads 0.1.14. See [component changelog](apps/downloads/CHANGELOG.md).
@@ -25,6 +26,8 @@ Lifecycle stage: pre-alpha.
 
 - Add bilingual synthetic resume examples to Preview
 - Bind registry dispatch to the certified component release event
+- Adopt the certified v0.45.0 worker manifest for PHP
+- Record the adopted core in the generated PHP runtime facts
 
 ### Fixed
 
