@@ -1,5 +1,7 @@
-import { closeSync, mkdirSync, mkdtempSync, openSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { closeSync, openSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { observeScopedEngineExit } from '../../../libs/native/engine-process.helper.ts';
+import { openRepositoryFixture } from '../../../tools/scripts/cache/repository-cache.service.ts';
 import { findDevToolsBrowser, findDevToolsPages } from './devtools-target.helper.ts';
 import { NavigationOwnership } from './navigation-ownership.helper.ts';
 
@@ -204,40 +206,83 @@ function exitedWithin(process: ReturnType<typeof Bun.spawn>, timeoutMs: number):
 	});
 }
 
-async function stopOwnedBrowser(process: ReturnType<typeof Bun.spawn> | undefined): Promise<void> {
-	if (!process || process.exitCode !== null) return;
-	process.kill('SIGTERM');
-	if (await exitedWithin(process, 3_000)) return;
-	process.kill('SIGKILL');
-	if (!await exitedWithin(process, 3_000)) throw new Error(`Owned browser PID ${process.pid} did not exit`);
+interface BrowserProcessOptions {
+	readonly root: string;
+	readonly profilePrefix: string;
+	readonly enginePath: string;
+	readonly args: readonly string[];
+	readonly startupStderr?: 'capture' | 'ignore';
+}
+
+export function spawnOwnedPreviewBrowserProcess(options: BrowserProcessOptions) {
+	const workspace = openRepositoryFixture(options.root);
+	const profile = join(workspace.path, options.profilePrefix);
+	const startupLog = join(workspace.path, 'headless-shell.stderr');
+	const scope = basename(workspace.path);
+	const detached = process.platform !== 'win32';
+	let child: ReturnType<typeof Bun.spawn>;
+	try {
+		const stderr = options.startupStderr === 'capture' ? openSync(startupLog, 'w') : 'ignore';
+		try {
+			child = Bun.spawn([
+				options.enginePath,
+				'--headless',
+				'--password-store=basic',
+				'--use-mock-keychain',
+				`--user-data-dir=${profile}`,
+				...options.args,
+			], { detached, env: { ...process.env, YAMPDF_TEST_ENGINE_SCOPE: scope }, stdout: 'ignore', stderr });
+		} finally {
+			if (typeof stderr === 'number') closeSync(stderr);
+		}
+	} catch (error) {
+		workspace.dispose();
+		throw error;
+	}
+	const signal = (name: NodeJS.Signals) => {
+		try {
+			if (detached) process.kill(-child.pid, name);
+			else child.kill(name);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+		}
+	};
+	let closing: Promise<void> | undefined;
+	return {
+		process: child,
+		profile,
+		startupDiagnostic: () => options.startupStderr === 'capture'
+			? Bun.file(startupLog).slice(0, 4_096).text().catch(() => '')
+			: Promise.resolve(''),
+		close() {
+			return closing ??= (async () => {
+				if (child.exitCode === null) {
+					signal('SIGTERM');
+					if (!await exitedWithin(child, 3_000)) signal('SIGKILL');
+					if (!await exitedWithin(child, 3_000)) throw new Error(`Owned browser PID ${child.pid} did not exit`);
+				}
+				if (detached) await observeScopedEngineExit(scope);
+				workspace.dispose();
+			})();
+		},
+	};
 }
 
 /** Owns one headless profile/process and cleans both on setup failure or close. */
 export async function openOwnedPreviewBrowser(options: OpenOwnedBrowserOptions): Promise<OwnedPreviewBrowser> {
-	const profileRoot = join(options.root, '.cache/yampdf');
-	mkdirSync(profileRoot, { recursive: true });
-	const profile = mkdtempSync(join(profileRoot, options.profilePrefix));
-	const startupLog = join(profile, 'headless-shell.stderr');
-	let browserProcess: ReturnType<typeof Bun.spawn> | undefined;
+	let owned: ReturnType<typeof spawnOwnedPreviewBrowserProcess> | undefined;
 	let client: PreviewCdpClient | undefined;
 	try {
-		let stderr: number | 'ignore' = 'ignore';
-		if (options.startupStderr === 'capture') stderr = openSync(startupLog, 'w');
-		try {
-			browserProcess = Bun.spawn([
-				options.enginePath,
-				'--headless',
+		owned = spawnOwnedPreviewBrowserProcess({
+			...options,
+			args: [
 				...(options.noSandbox === false ? [] : ['--no-sandbox', '--disable-dev-shm-usage']),
-				'--password-store=basic',
-				'--use-mock-keychain',
 				'--remote-debugging-port=0',
 				`--window-size=${options.width},${options.height}`,
-				`--user-data-dir=${profile}`,
 				options.url,
-			], { stdout: 'ignore', stderr });
-		} finally {
-			if (typeof stderr === 'number') closeSync(stderr);
-		}
+			],
+		});
+		const { process: browserProcess, profile } = owned;
 		const stillRunning = () => {
 			if (browserProcess?.exitCode !== null) throw new Error(`headless shell exited with code ${browserProcess?.exitCode}`);
 		};
@@ -292,18 +337,14 @@ export async function openOwnedPreviewBrowser(options: OpenOwnedBrowserOptions):
 						if (status !== 0) throw new Error(`Owned browser PID ${browserProcess!.pid} exited with code ${status} during CDP close`);
 					}
 				} finally {
-					await stopOwnedBrowser(browserProcess);
-					rmSync(profile, { recursive: true, force: true });
+					await owned!.close();
 				}
 			},
 		};
 	} catch (error) {
 		client?.close();
-		await stopOwnedBrowser(browserProcess);
-		const diagnostic = options.startupStderr === 'capture'
-			? await Bun.file(startupLog).slice(0, 4_096).text().catch(() => '')
-			: '';
-		rmSync(profile, { recursive: true, force: true });
+		const diagnostic = await owned?.startupDiagnostic() ?? '';
+		await owned?.close();
 		throw new Error(options.startupError(error, options.width, options.height, diagnostic));
 	}
 }

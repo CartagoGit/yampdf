@@ -16,6 +16,7 @@ interface Owner {
 	pid: number;
 	processIdentity: string;
 	active: boolean;
+	requiresTeardown?: true;
 }
 export interface CacheEntry {
 	kind: CacheKind;
@@ -77,7 +78,8 @@ function marker(root: string, kind: CacheKind, key: string): Owner | null {
 		return value.schema === 1 && value.owner === 'yampdf-repository-cache' && value.root === realpathSync(root)
 			&& value.kind === kind && value.key === key && value.uid === uid() && Number.isSafeInteger(value.lastUsedAt)
 			&& value.lastUsedAt >= 0 && Number.isSafeInteger(value.pid) && value.pid > 0 && typeof value.processIdentity === 'string'
-			&& typeof value.active === 'boolean' ? value : null;
+			&& typeof value.active === 'boolean'
+			&& (value.requiresTeardown === undefined || value.requiresTeardown === true) ? value : null;
 	} catch {
 		return null;
 	}
@@ -234,12 +236,13 @@ function treeBytes(path: string): number {
 	return bytes;
 }
 
-export function markRepositoryCache(root: string, kind: CacheKind, key: string, isActive: boolean, now = Date.now()): string {
+export function markRepositoryCache(root: string, kind: CacheKind, key: string, isActive: boolean, now = Date.now(), requiresTeardown = false): string {
 	if (!keyValid(kind, key)) throw new Error('Invalid owned cache identity');
 	const parent = cacheRoot(root, kind);
 	ownedDirectory(parent, true);
 	const path = join(parent, key);
-	if (existsSync(path) && !marker(root, kind, key)) throw new Error('Refusing to adopt an unmarked or foreign cache');
+	const previous = existsSync(path) ? marker(root, kind, key) : null;
+	if (existsSync(path) && !previous) throw new Error('Refusing to adopt an unmarked or foreign cache');
 	ownedDirectory(path, true);
 	const owner: Owner = {
 		schema: 1,
@@ -252,6 +255,7 @@ export function markRepositoryCache(root: string, kind: CacheKind, key: string, 
 		pid: process.pid,
 		processIdentity: repositoryProcessIdentity(process.pid),
 		active: isActive,
+		...(requiresTeardown || previous?.requiresTeardown ? { requiresTeardown: true } : {}),
 	};
 	writeFileSync(join(path, CACHE_OWNER_FILE), JSON.stringify(owner), { mode: 0o600 });
 	return path;
@@ -274,10 +278,35 @@ export function inactiveRegistryCandidate(root: string, key: string): boolean {
 	}
 }
 
-export function createRepositoryFixture(root: string): string {
+function repositoryFixtureRoot(root: string): string {
 	const common = Bun.spawnSync(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: root });
-	if (common.exitCode === 0) root = dirname(common.stdout.toString().trim());
-	return markRepositoryCache(root, 'generated-test-tmp', `fixture-${randomUUID()}`, true);
+	return common.exitCode === 0 ? dirname(common.stdout.toString().trim()) : root;
+}
+
+export function createRepositoryFixture(root: string): string {
+	return markRepositoryCache(repositoryFixtureRoot(root), 'generated-test-tmp', `fixture-${randomUUID()}`, true);
+}
+
+/** Call dispose only after all processes using the workspace have stopped. */
+export function openRepositoryFixture(root: string): { readonly path: string; dispose(): void } {
+	root = repositoryFixtureRoot(root);
+	const key = `fixture-${randomUUID()}`;
+	const path = markRepositoryCache(root, 'generated-test-tmp', key, true, Date.now(), true);
+	const identity = lstatSync(path);
+	let disposed = false;
+	return {
+		path,
+		dispose() {
+			if (disposed) return;
+			const owner = marker(root, 'generated-test-tmp', key);
+			const current = lstatSync(path);
+			if (!owner?.requiresTeardown || owner.pid !== process.pid || current.dev !== identity.dev || current.ino !== identity.ino) {
+				throw new Error('Refusing to remove a replaced or unowned test workspace');
+			}
+			rmSync(path, { recursive: true });
+			disposed = true;
+		},
+	};
 }
 
 export function inventoryRepositoryCaches(root: string, current?: string, now = Date.now()): CacheEntry[] {
@@ -314,7 +343,8 @@ export function inventoryRepositoryCaches(root: string, current?: string, now = 
 			// owned run; only the current and most recent reusable target survive.
 			// Generated fixtures retain their grace period because a crashed test
 			// may still be finishing child-process teardown.
-			entry.state = kind === 'all-targets' || now - owner.lastUsedAt >= CACHE_POLICY.graceMs ? 'eligible' : 'retained';
+			entry.state = !owner.requiresTeardown && (kind === 'all-targets' || now - owner.lastUsedAt >= CACHE_POLICY.graceMs)
+				? 'eligible' : 'retained';
 		}
 	}
 	const targets = entries.filter(entry => entry.kind === 'all-targets' && entry.lastUsedAt !== undefined && entry.state !== 'unsafe' && entry.state !== 'unknown')

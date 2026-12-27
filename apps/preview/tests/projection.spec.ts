@@ -1,3 +1,4 @@
+import { openRepositoryFixture } from '../../../tools/scripts/cache/repository-cache.service.ts';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -622,9 +623,9 @@ describe('projection adapter', () => {
 			baseDocument: { styles: [{ type: 'css', content: '*{box-sizing:border-box}' }] },
 			repeatOrder: 'interleaved',
 		}, { timeoutMs: 30_000 });
-		const dir = mkdtempSync(join(import.meta.dir, '../../../.cache/yampdf/interleaved-projection-'));
+		const workspace = openRepositoryFixture(join(import.meta.dir, '../../..'));
 		try {
-			const path = join(dir, 'projection.pdf');
+			const path = join(workspace.path, 'projection.pdf');
 			writeFileSync(path, Buffer.from(result.pdfBase64, 'base64'));
 			const info = nativeInspect(path);
 			expect(info.pages).toBe(4);
@@ -635,7 +636,7 @@ describe('projection adapter', () => {
 			expect(Math.round(widths[3]!)).toBe(150);
 			expect(result.job.repeatOrder).toBe('interleaved');
 		} finally {
-			rmSync(dir, { recursive: true, force: true });
+			workspace.dispose();
 		}
 	}, 45_000);
 
@@ -708,7 +709,7 @@ describe('projection adapter', () => {
 			}
 			expect(await fetch(`${server.url}/api/session`).then((result) => result.json())).toMatchObject({ hasPdf: false, revision: 0 });
 		} finally {
-			server.stop();
+			await server.stopAndWaitForClientBuild();
 		}
 	}, 10_000);
 
@@ -896,16 +897,16 @@ describe('projection adapter', () => {
 
 			const pdfResponse = await fetch(`${server.url}/api/pdf`, { cache: 'no-store' });
 			expect(pdfResponse.headers.get('cache-control')).toBe('no-store');
-			const runDirectory = mkdtempSync(join(tmpdir(), 'yampdf-projection-evidence-pdf-'));
+			const workspace = openRepositoryFixture(join(import.meta.dir, '../../..'));
 			try {
-				const pdfPath = join(runDirectory, 'final.pdf');
+				const pdfPath = join(workspace.path, 'final.pdf');
 				writeFileSync(pdfPath, Buffer.from(await pdfResponse.arrayBuffer()));
 				expect(nativeInspect(pdfPath).pages).toBe(1);
 			} finally {
-				rmSync(runDirectory, { recursive: true, force: true });
+				workspace.dispose();
 			}
 		} finally {
-			server.stop();
+			await server.stopAndWaitForClientBuild();
 		}
 	}, 90_000);
 

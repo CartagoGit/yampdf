@@ -1,5 +1,6 @@
+import { openRepositoryFixture } from '../../../tools/scripts/cache/repository-cache.service.ts';
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import { resolvePackageDistributions } from '../../../libs/package-downloads/downloads.registry.ts';
@@ -555,9 +556,8 @@ test('operation and language records are catalog-derived and a synthetic operati
 });
 
 test('installed SDK execution declares its own valid operations independently of examples', async () => {
-	const cache = join(ROOT, '.cache/yampdf');
-	await mkdir(cache, { recursive: true });
-	const bindingsDirectory = await mkdtemp(join(cache, 'execution-capabilities-'));
+	const workspace = openRepositoryFixture(ROOT);
+	const bindingsDirectory = workspace.path;
 	try {
 		const binding = join(bindingsDirectory, 'fixture');
 		await mkdir(binding);
@@ -591,7 +591,7 @@ test('installed SDK execution declares its own valid operations independently of
 		}
 		expect(bindingSchema.properties.languages.items.properties.sdkExecution.properties.operations.items.enum).toEqual([...SDK_RENDER_OPERATIONS]);
 	} finally {
-		await rm(bindingsDirectory, { recursive: true, force: true });
+		workspace.dispose();
 	}
 });
 

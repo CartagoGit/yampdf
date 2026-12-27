@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
@@ -10,6 +10,7 @@ import { createPreviewServer, type PreviewServer } from '../src/server/preview.s
 import { CONTAINER_PROJECTION_INPUT, CONTAINER_SDK_PACKAGE, DOTNET_SDK_LAUNCHER } from '../src/server/projection-resource.service.ts';
 import { dotnetSdkProofTests } from './sdk-proof.helper.ts';
 import { findDevToolsBrowser, findDevToolsPages } from './devtools-target.helper.ts';
+import { spawnOwnedPreviewBrowserProcess } from './devtools-browser.helper.ts';
 import { NavigationOwnership, type OwnedNavigation } from './navigation-ownership.helper.ts';
 import { onePagePdf } from './synthetic-pdf.helper.ts';
 import { callWorkerAsync } from '../../../product/yampdf/bindings/ts/src/client.service.ts';
@@ -960,35 +961,20 @@ async function openBrowser(
 	height: number,
 	{ expectedPageUrl = url, startupTimeoutMs = 20_000, pages = 1 } = {},
 ): Promise<BrowserHarness> {
-	const profile = mkdtempSync(join(ROOT, '.cache/yampdf/s11-browser-'));
+	const owned = spawnOwnedPreviewBrowserProcess({
+		root: ROOT, profilePrefix: 's11-browser', enginePath: ENGINE, startupStderr: 'capture',
+		args: ['--no-sandbox', '--disable-dev-shm-usage', '--remote-debugging-port=0', `--window-size=${width},${height}`, url],
+	});
+	const { process: chrome, profile } = owned;
 	OWN_BROWSER_PROFILES.add(profile);
-	const startupLog = join(profile, 'headless-shell.stderr');
-	let chrome: ReturnType<typeof Bun.spawn> | undefined;
 	const clients: CdpClient[] = [];
 	let browserClient: CdpClient | undefined;
 	async function close(): Promise<void> {
 		clients.forEach((client) => client.close());
 		browserClient?.close();
-		chrome?.kill();
-		await chrome?.exited.catch(() => undefined);
-		rmSync(profile, { recursive: true, force: true });
+		await owned.close();
 	}
 	try {
-		const stderr = openSync(startupLog, 'w');
-		try {
-			chrome = Bun.spawn([
-				ENGINE,
-				'--headless',
-				'--no-sandbox',
-				'--disable-dev-shm-usage',
-				'--remote-debugging-port=0',
-				`--window-size=${width},${height}`,
-				`--user-data-dir=${profile}`,
-			url,
-			], { stdout: 'ignore', stderr });
-		} finally {
-			closeSync(stderr);
-		}
 		const running = () => {
 			if (chrome?.exitCode !== null) throw new Error(`headless shell exited with code ${chrome?.exitCode}`);
 		};
@@ -1024,7 +1010,7 @@ async function openBrowser(
 		await Promise.all(clients.map((client) => evaluateEventually(client, `location.href.startsWith(${JSON.stringify(expectedPageUrl)})`, startupTimeoutMs)));
 		return { client: clients[0]!, pages: clients, close };
 	} catch (error) {
-		const diagnostic = await Bun.file(startupLog).slice(0, 4_096).text().catch(() => '');
+		const diagnostic = await owned.startupDiagnostic();
 		await close();
 		throw new Error(`Preview browser startup failed for ${width}×${height}: ${error}\n${diagnostic}`);
 	}
@@ -1624,6 +1610,29 @@ test('browser target timeout reaps Chrome and removes its profile', async () => 
 		expect(ownedBrowserProcesses(processes.stdout ?? '', new Set(spawned))).toEqual([]);
 	} finally {
 		await opened?.close();
+		await server.stop(true);
+	}
+});
+
+test('a failed browser assertion closes its process group before removing the profile', async () => {
+	const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response('browser assertion') });
+	const previous = new Set(OWN_BROWSER_PROFILES);
+	const failAfterLaunch = async () => {
+		const browser = await openBrowser(server.url.href, 1280, 900);
+		try {
+			expect(await browser.client.evaluate('document.body.textContent')).toBe('intentional assertion failure');
+		} finally {
+			await browser.close();
+		}
+	};
+	try {
+		await expect(failAfterLaunch()).rejects.toThrow('intentional assertion failure');
+		const owned = [...OWN_BROWSER_PROFILES].filter((profile) => !previous.has(profile));
+		expect(owned).toHaveLength(1);
+		expect(existsSync(owned[0]!)).toBe(false);
+		const processes = spawnSync('pgrep', ['-af', 'chrome-headless-shell'], { encoding: 'utf8' });
+		expect(ownedBrowserProcesses(processes.stdout ?? '', new Set(owned))).toEqual([]);
+	} finally {
 		await server.stop(true);
 	}
 });

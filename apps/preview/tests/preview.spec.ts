@@ -20,6 +20,9 @@ import { DOTNET_SDK_LAUNCHER } from '../src/server/projection-resource.service.t
 import type { SessionGeneration } from '../src/domain/document-publication.model.ts';
 import { readPreviewViewSource } from './view-source.helper.ts';
 
+import { openRepositoryFixture } from '../../../tools/scripts/cache/repository-cache.service.ts';
+import { openOwnedPreviewBrowser } from './devtools-browser.helper.ts';
+
 const root = join(import.meta.dir, '../../..');
 const ENGINE = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 const ENGINE_MANAGER = join(root, 'product/yampdf/core/target/release/yampdf-engine');
@@ -65,6 +68,7 @@ const PREVIEW_SEMANTIC_PUBLICATION_HELPERS = `
 `;
 let server: PreviewServer;
 let dir: string;
+let workspace: ReturnType<typeof openRepositoryFixture> | undefined;
 
 interface AssetResponse {
 	status: number | undefined;
@@ -90,70 +94,17 @@ function requestAsset(path: string, method = 'GET', headers: Record<string, stri
 	});
 }
 
-interface CdpEvaluation { result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } } }
-
 async function evaluatePreviewInBrowser(expression: string, route = '/'): Promise<unknown> {
-	const profile = mkdtempSync(join(root, '.cache/yampdf/preview-export-browser-'));
-	const debugPort = 41000 + Math.floor(Math.random() * 1000);
-	const browser = Bun.spawn([
-		ENGINE,
-		'--headless',
-		'--no-sandbox',
-		'--disable-dev-shm-usage',
-		`--remote-debugging-port=${debugPort}`,
-		`--user-data-dir=${profile}`,
-		new URL(route, server.url).href,
-	], { stdout: 'ignore', stderr: 'ignore' });
-	let socket: WebSocket | null = null;
+	const browser = await openOwnedPreviewBrowser({
+		root, enginePath: ENGINE, url: new URL(route, server.url).href, profilePrefix: 'preview-export-browser',
+		width: 1280, height: 900, defaultEvaluateTimeoutMs: 60_000, startupStderr: 'capture',
+		evaluateTimeoutMessage: () => 'Preview browser evaluation timed out',
+		startupError: (error) => `Preview browser did not expose a CDP page: ${error}`,
+	});
 	try {
-		const deadline = Date.now() + 20000;
-		let target = '';
-		while (Date.now() < deadline) {
-			try {
-				const response = await fetch(`http://127.0.0.1:${debugPort}/json/list`);
-				const pages = await response.json() as { type: string; url: string; webSocketDebuggerUrl: string }[];
-				target = pages.find((page) => page.type === 'page' && page.url.startsWith(server.url))?.webSocketDebuggerUrl ?? '';
-				if (target) break;
-			} catch { /* browser is still starting */ }
-			await new Promise((resolve) => setTimeout(resolve, 25));
-		}
-		if (!target) throw new Error('Preview browser did not expose a CDP page');
-		socket = new WebSocket(target);
-		await new Promise<void>((resolve, reject) => {
-			socket!.addEventListener('open', () => resolve(), { once: true });
-			socket!.addEventListener('error', () => reject(new Error('Preview CDP socket failed')), { once: true });
-		});
-		let reply: CdpEvaluation['result'] | undefined;
-		for (let attempt = 0; attempt < 5; attempt++) {
-			const id = attempt + 1;
-			const evaluated = await new Promise<{ result?: CdpEvaluation['result']; error?: { message?: string } }>((resolve, reject) => {
-				const timer = setTimeout(() => reject(new Error('Preview browser evaluation timed out')), 60000);
-				const onMessage = (event: MessageEvent) => {
-					const value = JSON.parse(String(event.data)) as { id?: number; result?: CdpEvaluation['result']; error?: { message?: string } };
-					if (value.id !== id) return;
-					clearTimeout(timer);
-					socket!.removeEventListener('message', onMessage);
-					resolve(value);
-				};
-				socket!.addEventListener('message', onMessage);
-				socket!.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }));
-			});
-			if (evaluated.error?.message?.includes('Execution context was destroyed')) {
-				await new Promise((resolve) => setTimeout(resolve, 100));
-				continue;
-			}
-			if (evaluated.error) throw new Error(evaluated.error.message ?? 'Preview browser evaluation failed');
-			reply = evaluated.result;
-			break;
-		}
-		const exception = reply?.exceptionDetails;
-		if (exception) throw new Error(exception.exception?.description ?? exception.text ?? 'Preview browser evaluation failed');
-		return reply?.result?.value;
+		return await browser.client.evaluateAtCurrentReadyDocument(expression);
 	} finally {
-		socket?.close();
-		browser.kill();
-		await browser.exited.catch(() => undefined);
-		rmSync(profile, { recursive: true, force: true });
+		await browser.close();
 	}
 }
 
@@ -165,14 +116,15 @@ beforeAll(async () => {
 		if (r.status !== 0) throw new Error('engine fetch failed');
 	}
 	server = await createPreviewServer({ port: 0 });
-	dir = mkdtempSync(join(root, '.cache/yampdf/preview-test-'));
+	workspace = openRepositoryFixture(root);
+	dir = workspace.path;
 }, 200000);
 
 afterAll(async () => {
 	try {
-		server?.stop();
-		if (dir) rmSync(dir, { recursive: true, force: true });
+		await server?.stopAndWaitForClientBuild();
 		await observeScopedEngineExit(ENGINE_SCOPE);
+		workspace?.dispose();
 	} finally {
 		if (previousEngineScope === undefined) delete process.env.YAMPDF_TEST_ENGINE_SCOPE;
 		else process.env.YAMPDF_TEST_ENGINE_SCOPE = previousEngineScope;
