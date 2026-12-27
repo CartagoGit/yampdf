@@ -2,7 +2,7 @@
 id: x-77e8e56d
 title: "Attest and independently verify every certified PyPI distribution file"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-27
