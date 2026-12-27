@@ -2,7 +2,7 @@
 id: c-5ad3897f
 title: "Prepare the YamPdf 0.45.0 pre-alpha candidate with the native Cargo CLI"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-27
