@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parseRubyCandidateArguments, projectRubyVersion, rubyVersionFromLedger, stagedRubyPublisher } from './ruby-registry-candidate.script.ts';
+import { parseRubyCandidateArguments, projectRubyVersion, rubyCandidateSbom, rubyVersionFromLedger, stagedRubyPublisher } from './ruby-registry-candidate.script.ts';
 
 test('Ruby rehearsal admits preparation and read-only planning without a registry write mode', () => {
 	expect(parseRubyCandidateArguments(['--plan'])).toEqual({ mode: 'plan' });
@@ -35,4 +35,22 @@ test('the RubyGems workflow prepares an unpublished artifact with read-only repo
 	expect(workflow).toContain('ruby-registry-candidate.script.ts');
 	expect(workflow).toContain('actions/upload-artifact@');
 	expect(workflow).not.toMatch(/id-token:|contents: write|secrets\.|gem push|api[_-]?key|configure-rubygems-credentials/iu);
+});
+
+test('the Ruby SBOM binds the gem digest to the selected external release worker', () => {
+	const worker = { target: 'linux-x64-glibc', filename: 'yampdf-worker-linux-x64-glibc', bytes: 42, sha256: 'c'.repeat(64) };
+	const manifest = { schemaVersion: 1 as const, releaseTag: 'v0.45.0', revision: 'd'.repeat(40), coreVersion: '0.17.0', assets: [worker] };
+	const digest = 'a'.repeat(64);
+	const sbom = rubyCandidateSbom('0.2.0', digest, manifest, worker);
+	expect(sbom.metadata.component).toMatchObject({
+		purl: 'pkg:gem/yampdf@0.2.0',
+		hashes: [{ alg: 'SHA-256', content: digest }],
+	});
+	expect(sbom.components).toMatchObject([{
+		name: 'yampdf-worker',
+		hashes: [{ content: worker.sha256 }],
+		externalReferences: [{ url: 'https://github.com/CartagoGit/yampdf/releases/download/v0.45.0/yampdf-worker-linux-x64-glibc' }],
+	}]);
+	expect(sbom.dependencies[0]?.dependsOn).toEqual([sbom.components[0]?.purl]);
+	expect(() => rubyCandidateSbom('0.2.0', digest, manifest, { ...worker, sha256: 'b'.repeat(64) })).toThrow();
 });

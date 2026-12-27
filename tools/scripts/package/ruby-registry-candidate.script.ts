@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util';
 import distribution from '../../../releases/distribution.json';
 import { openRepositoryFixture } from '../cache/repository-cache.service.ts';
 import { verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
-import { parseWorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
+import { parseWorkerAssetManifest, workerAssetUrl, type WorkerAsset, type WorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
 import { cleanupWasVerified } from '../../../libs/benchmark-contract/toolbox-evidence.service.ts';
 import { CANONICAL_RELEASE_REPOSITORY } from '../../../libs/package-downloads/downloads.model.ts';
 import { git } from '../release/engine/git.helper.ts';
@@ -65,6 +65,32 @@ export function projectRubyVersion(source: string, version: string): string {
 		throw new Error('Invalid source version or projected gem version');
 	}
 	return source.replace(declaration, `  VERSION = '${version}'`);
+}
+
+export function rubyCandidateSbom(version: string, archiveSha256: string, manifest: WorkerAssetManifest, worker: WorkerAsset) {
+	if (!hashPattern.test(archiveSha256) || !manifest.assets.some(({ target, sha256 }) => target === worker.target && sha256 === worker.sha256)) {
+		throw new Error('Ruby SBOM does not match the candidate archive or admitted worker');
+	}
+	const gemRef = `pkg:gem/yampdf@${version}`;
+	const workerRef = `pkg:generic/yampdf-worker@${manifest.coreVersion}?target=${worker.target}`;
+	return {
+		$schema: 'http://cyclonedx.org/schema/bom-1.6.schema.json',
+		bomFormat: 'CycloneDX',
+		specVersion: '1.6',
+		version: 1,
+		metadata: { component: {
+			type: 'library', 'bom-ref': gemRef, name: 'yampdf', version, purl: gemRef,
+			hashes: [{ alg: 'SHA-256', content: archiveSha256 }],
+			licenses: [{ expression: 'BSD-3-Clause' }],
+			properties: [{ name: 'yampdf:inventory-scope', value: 'Gem runtime dependencies and the external native worker exercised by the local rehearsal' }],
+		} },
+		components: [{
+			type: 'application', 'bom-ref': workerRef, name: 'yampdf-worker', version: manifest.coreVersion, purl: workerRef,
+			hashes: [{ alg: 'SHA-256', content: worker.sha256 }],
+			externalReferences: [{ type: 'distribution', url: workerAssetUrl(manifest.releaseTag, worker.target) }],
+		}],
+		dependencies: [{ ref: gemRef, dependsOn: [workerRef] }, { ref: workerRef, dependsOn: [] }],
+	};
 }
 
 function run(cmd: string, args: string[], input?: Buffer): Buffer {
@@ -175,11 +201,14 @@ async function prepare(options: Extract<ReturnType<typeof parseRubyCandidateArgu
 
 	const evidence = join(ROOT, '.cache/yampdf/checkpoints/ruby-registry-candidates', commit);
 	const artifact = `yampdf-${version}.gem`;
+	const sbomName = 'yampdf-ruby.cdx.json';
 	if (existsSync(evidence)) {
 		const receipt = await Bun.file(join(evidence, 'receipt.json')).json();
 		if (receipt.commit !== commit || receipt.version !== version || receipt.archive.sha256 !== sha256(await readFile(join(evidence, artifact)))
 			|| receipt.worker.sha256 !== worker.sha256 || receipt.worker.releaseTag !== workerManifest.releaseTag
-			|| receipt.worker.revision !== workerManifest.revision || receipt.browser.binarySha256 !== browserDigest || receipt.toolbox !== toolbox) {
+			|| receipt.worker.revision !== workerManifest.revision || receipt.worker.manifestSha256 !== sha256(manifestBytes)
+			|| receipt.sbom?.name !== sbomName || receipt.sbom.sha256 !== await hashFile(join(evidence, sbomName))
+			|| receipt.browser.binarySha256 !== browserDigest || receipt.toolbox !== toolbox) {
 			throw new Error('Existing Ruby candidate evidence differs from the requested inputs');
 		}
 		return { ...receipt, directory: evidence };
@@ -230,13 +259,18 @@ async function prepare(options: Extract<ReturnType<typeof parseRubyCandidateArgu
 		}
 		await writeFile(join(result, 'consumer.log'), proof);
 		const gem = await readFile(join(result, artifact));
+		const gemHash = sha256(gem);
+		const sbom = Buffer.from(`${JSON.stringify(rubyCandidateSbom(version, gemHash, workerManifest, worker), null, 2)}\n`);
+		await writeFile(join(result, sbomName), sbom);
 		const receipt = {
 			schemaVersion: 1,
 			kind: 'local-ruby-gem-rehearsal',
 			commit, version, toolbox,
 			publisher: stagedRubyPublisher,
-			archive: { name: artifact, bytes: gem.byteLength, sha256: sha256(gem) },
-			worker: { ...worker, releaseTag: workerManifest.releaseTag, revision: workerManifest.revision, coreVersion: workerManifest.coreVersion },
+			archive: { name: artifact, bytes: gem.byteLength, sha256: gemHash },
+			sbom: { name: sbomName, bytes: sbom.byteLength, sha256: sha256(sbom) },
+			worker: { ...worker, releaseTag: workerManifest.releaseTag, revision: workerManifest.revision,
+				coreVersion: workerManifest.coreVersion, manifestSha256: sha256(manifestBytes) },
 			browser: { ...browserIdentity, binarySha256: browserDigest },
 			runtimeDependencies: [],
 			consumers: ['rubygems-ruby-3.1', 'bundler-ruby-3.1', 'bundler-ruby-4.1'],
