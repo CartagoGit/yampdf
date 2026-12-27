@@ -1,9 +1,15 @@
-# YamPdf Java worker client (source prototype)
+# YamPdf Java SDK
+
+Generate, merge and inspect PDFs in Java or Kotlin with the YamPdf native worker.
+
+## Install
+
+Maven Central publication for `io.yampdf:yampdf-java` is pending. Use the Java 17-compatible SDK and the Jackson Core JAR included in a [certified Linux x64 slim archive](https://github.com/CartagoGit/yampdf/releases). Add both JARs from `bindings/java/lib/` to your JVM application's classpath.
+
+## Use
 
 This Java 17-compatible source client calls the native `yampdf-worker` process
 on demand. It has no JNI, daemon, or engine dependency for merge and inspection.
-The tested source target is Java 17; the repository toolbox runs a pinned JDK 21
-to compile with `javac --release 17`.
 
 ```java
 import io.yampdf.YamPdfClient;
@@ -84,8 +90,7 @@ client and rejecting invalid inputs do not download anything. Merge and
 inspection do not need a rendering engine.
 
 The adapter derives contract version, input byte limits and request size from the
-neutral worker schema (including the file merge path count, deadline and
-transport grace) with `bun tools/scripts/bindings/inline-pdf-limits.script.ts`.
+neutral worker schema, including the file merge path count, deadline and transport grace.
 It streams JSON directly to the worker's stdin under the operation deadline and
 counts encoded bytes against the schema request limit without building a second
 full request buffer.
@@ -96,15 +101,8 @@ one payload allocation. On timeout it requests forced termination and waits up
 to 100 ms in a separate cleanup reserve; the timeout diagnostic says whether
 the worker was reaped in that interval. Worker stderr is drained and discarded in 4 KiB chunks. It is not included in
 public exceptions.
-The archive includes `lib/yampdf-java.jar`, the versioned Jackson Core JAR named in `pom.xml`, and Jackson Core's Apache-2.0 LICENSE/NOTICE. Compile consumer code against those local JARs; the smoke does not contact Maven Central. The POM records the same dependency version for source consumers. This is a source-distribution prototype; no Maven Central publication or cross-platform support is claimed. The source POM remains `0.1.0-SNAPSHOT`; the archive-local JAR's manifest version is generated from Java's shared compatibility version and is not published to Maven Central.
+The archive includes `lib/yampdf-java.jar`, the versioned Jackson Core JAR named in `pom.xml`, and Jackson Core's Apache-2.0 LICENSE/NOTICE. Compile consumer code against those local JARs; the smoke does not contact Maven Central. The POM records the same dependency version for source consumers.
 
-From the repository, build the local worker and engine manager with
-`cargo build --locked --release --manifest-path product/yampdf/core/Cargo.toml --bin yampdf-worker --bin yampdf-engine`
-or supply the matching existing worker via `YAMPDF_WORKER`. Run
-`bun tools/scripts/package/java-sdk-smoke.script.ts --source` to compile the
-external consumer against its source-built JAR, verify merge/inspection, and
-render ordered HTML, batch and repeated pages using the verified pinned browser
-in the network-isolated toolbox. Independent text extraction verifies page markers.
-To prove the packaged artifact, run
-`bun tools/scripts/package/java-archive-smoke.script.ts`. It extracts the real
-TAR and compiles an external consumer with the network disabled.
+## Project and distribution
+
+[YamPdf project](https://github.com/CartagoGit/yampdf#readme) · [SDK distribution and compatibility](https://cartagogit.github.io/yampdf/downloads/java/) · [GitHub Releases](https://github.com/CartagoGit/yampdf/releases)
