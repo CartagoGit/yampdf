@@ -2,7 +2,7 @@
 id: c-063a77c6
 title: "Qualify the same npm archive with TypeScript 7.0 and 7.1"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-27
