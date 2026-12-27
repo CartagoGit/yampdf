@@ -49,6 +49,8 @@ The shared C ABI, CMake files and disconnected C99/C++11 consumers already passe
 - acceptance:
   - "Run `bun test tools/scripts/package/native-sdk-release.spec.ts` with invalid tag, digest, candidate, unqualified platform, retry and conflicting existing asset cases. Run `bun run validate` and verify no registry or Git binary writes are possible through the workflow."
 - criterion-evidence: 1 pass tools/scripts/package/native-sdk-release.spec.ts @b4aff7f
+- shipped-in: `43a1eaa9132c`
+- ledger: {"activeMs":93377,"agent":"gpt-6.2-sol","at":"2026-12-27T20:18:18.377Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e8e1615f-S2/publish-native-sdk","wallMs":93377}
 
 ### S3 — Qualify anonymous C and C++ installs and project their evidence
 - **Status**: pending
