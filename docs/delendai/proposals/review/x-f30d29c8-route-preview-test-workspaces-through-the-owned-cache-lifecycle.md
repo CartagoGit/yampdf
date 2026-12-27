@@ -2,7 +2,7 @@
 id: x-f30d29c8
 title: "Route Preview test workspaces through the owned cache lifecycle"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-20
@@ -31,7 +31,7 @@ Current Preview suites create browser profiles and generated workspaces directly
 - global_gate: none
 
 ### S1 — Share owned Preview workspace and browser lifecycle primitives
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/tests/devtools-browser.helper.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/capabilities.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/hot-reload.spec.ts`, `apps/preview/tests/projection.spec.ts`, `apps/preview/tests/sdk-execution.spec.ts`, `apps/preview/tests/merge-performance.spec.ts`, `apps/preview/tests/merge-session.spec.ts`, `tools/scripts/cache/repository-cache.service.ts`, `tools/scripts/cache/repository-cache.spec.ts`, `new:libs/repository-cache/repository-cache.service.ts`
 - **Gate**: none
 - **Decisions**: none
@@ -39,6 +39,10 @@ Current Preview suites create browser profiles and generated workspaces directly
   - "Run `bun test apps/preview/tests/browser.spec.ts apps/preview/tests/projection.spec.ts apps/preview/tests/merge-session.spec.ts --bail`; prove setup failure and assertion failure stop browser/container children before profile/workspace cleanup."
   - "Run `bun test apps/preview/tests/hot-reload.spec.ts apps/preview/tests/merge-performance.spec.ts apps/preview/tests/sdk-execution.spec.ts --bail`; prove repeated runs leave bounded owned workspaces and preserve existing evidence receipts."
   - "Run `bun run typecheck` and `bun run validate`; prove the implementation reuses `tools/scripts/cache/repository-cache.service.ts` and does not add a second cleanup policy."
+- shipped-in: `c0c6276f4ab4`
+- ledger: {"activeMs":1758322,"agent":"gpt-6.2-sol","at":"2026-12-27T21:52:38.322Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-f30d29c8-S1-G2/preview-owned-workspaces","wallMs":2557322}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
