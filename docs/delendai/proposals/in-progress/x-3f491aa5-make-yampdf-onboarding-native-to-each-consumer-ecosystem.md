@@ -45,6 +45,7 @@ The root README opens with Bun workspace commands and stale distribution claims,
 - **Decisions**: none
 - acceptance:
   - "Run `bun test libs/package-downloads/tests/downloads-cli.spec.ts apps/docs/tests/distribution.spec.ts` and prove PyPI uses pip, crates.io uses Cargo and malformed evidence cannot enable registry installation."
+- criterion-evidence: 1 pass libs/package-downloads/tests/downloads-cli.spec.ts,apps/docs/tests/distribution.spec.ts @5f0c85f
 
 ## acceptance
 
