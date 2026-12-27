@@ -27,7 +27,7 @@ import { markedPagesPdf } from './synthetic-pdf.helper.ts';
 import { draftCancellationMode, DraftRenderService, DraftRenderUnavailable } from '../src/server/draft-render.service.ts';
 import { inspectPreviewPdf } from '../src/server/preview-pdf.service.ts';
 import { BRAND_ASSET_DIRECTORY, BRAND_ASSETS, BRAND_LOGO_MAX_BYTES, BRAND_LOGO_VARIANTS, BRAND_LOGO_WIDTH } from '../../../libs/app-shell/brand-assets.constant.ts';
-import { NativeError, preparePreviewTestBrowser, type NativeEngineStatus } from '../../../libs/native/native.helper.ts';
+import { nativeEngineStatus, NativeError, prepareNativeWorker, preparePreviewTestBrowser, type NativeEngineStatus } from '../../../libs/native/native.helper.ts';
 
 let server: PreviewServer | null = null;
 afterEach(() => {
@@ -464,8 +464,10 @@ const root = join(import.meta.dir, '../../..');
 let enginePath: string;
 
 beforeAll(() => {
+	prepareNativeWorker();
 	enginePath = preparePreviewTestBrowser();
-}, 320_000);
+	nativeEngineStatus();
+}, 660_000);
 const REPORT_BASELINE_BYTE_LENGTH = 2_500_000;
 const REPORT_MAX_BYTE_LENGTH = REPORT_BASELINE_BYTE_LENGTH * 0.25;
 const MIN_VIEWER_IMAGE_PSNR = 32;
