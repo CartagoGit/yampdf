@@ -293,7 +293,37 @@ test('preparation and exact release bodies attribute a shared production fix to 
 		renameSync(heldNotes, previewNotes);
 
 		const readChangelogs = () => paths.map((path) => readFileSync(join(fixture.root, path), 'utf8'));
-		const changes = prepare();
+		const supersededProjectVersion = '0.0.2-alpha.1';
+		const supersededProjectTag = `v${supersededProjectVersion}`;
+		const previousProjectNotes = readChangelogs()[0]!;
+		const projectDraftHeading = `## [${supersededProjectVersion}] - 2026-01-02`;
+		const draftChangelog = previousProjectNotes.replace('## [Unreleased]', `## [Unreleased]\n\n${projectDraftHeading}\n\nLifecycle stage: pre-alpha.\n\nOld project draft.`);
+		write('package.json', JSON.stringify({ version: supersededProjectVersion }) + '\n');
+		write('CHANGELOG.md', draftChangelog);
+		ledger.lastRelease = { tag: FIXTURE_PROJECT_TAG, revision: git(['rev-parse', FIXTURE_PROJECT_TAG + '^{}'], fixture.root).trim(),
+			versions: { core: '0.1.0', lib: '0.1.0', preview: '0.1.0' } };
+		write(ledgerPath, JSON.stringify(ledger));
+		commit('chore(release): stage unpublished project notes', 'package.json', 'CHANGELOG.md');
+		const isolatedOrigin = join(fixture.root, '.git/registry-ref-fixture.git');
+		git(['init', '--bare', isolatedOrigin], fixture.root);
+		git(['remote', 'add', 'origin', isolatedOrigin], fixture.root);
+		const supersede = `--supersede-untagged=${supersededProjectVersion}`;
+		expect(invokePrepare('--dry-run').exitCode).not.toBe(0);
+		expect(invokePrepare('--dry-run', '--supersede-untagged=0.0.2-alpha.2').exitCode).not.toBe(0);
+		git(['tag', supersededProjectTag], fixture.root);
+		expect(invokePrepare('--dry-run', supersede).exitCode).not.toBe(0);
+		git(['push', 'origin', `refs/tags/${supersededProjectTag}`], fixture.root);
+		git(['tag', '--delete', supersededProjectTag], fixture.root);
+		expect(invokePrepare('--dry-run', supersede).exitCode).not.toBe(0);
+		git(['push', 'origin', '--delete', supersededProjectTag], fixture.root);
+		const dryRun = invokePrepare('--dry-run', supersede);
+		expect(dryRun.exitCode, dryRun.stderr.toString()).toBe(0);
+		expect(readChangelogs()[0]).toBe(draftChangelog);
+		const replacement = invokePrepare(supersede);
+		expect(replacement.exitCode, replacement.stderr.toString()).toBe(0);
+		const changes = JSON.parse(replacement.stdout.toString());
+		expect(readChangelogs()[0]).not.toContain(projectDraftHeading);
+		expect(readChangelogs()[0]).toContain(previousProjectNotes.split('## [0.0.1] - ')[1]!);
 		expect(changes.project.nextVersion).toBe('0.0.2');
 		expect(changes.changes.map(({ component }: { component: string }) => component)).toEqual(['lib', 'preview']);
 		const initial = readChangelogs();
