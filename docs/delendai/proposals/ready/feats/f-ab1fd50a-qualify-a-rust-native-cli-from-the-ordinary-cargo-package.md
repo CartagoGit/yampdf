@@ -32,9 +32,9 @@ The release matrix qualifies the Rust library but the Cargo manifest exposes onl
 
 ### S1 — Expose native render and inspect commands
 - **Status**: pending
-- **Files**: `product/yampdf/core/Cargo.toml`, `new:product/yampdf/core/src/bin/yampdf/main.rs`, `new:product/yampdf/core/tests/native_cli_spec.rs`, `product/yampdf/core/README.md`
+- **Files**: `product/yampdf/core/Cargo.toml`, `product/yampdf/core/src/transport/cli_service.rs`, `new:product/yampdf/core/src/bin/yampdf/main.rs`, `new:product/yampdf/core/tests/native_cli_spec.rs`, `product/yampdf/core/README.md`
 - **Gate**: none
-- **Decisions**: Expose yampdf as an explicit Cargo binary in the existing crate. Keep the existing worker and engine binaries unchanged. Route render through the existing Rust planner, inspect through the existing PDF inspection service and write through the core save service. Accept a resolved HTML file and use its directory for local resources. Provision the browser through the existing native engine policy. Provide help and version from crate metadata, stable diagnostic codes and nonzero error exits. Avoid shell execution and a new dependency for the initial two-command parser.
+- **Decisions**: Expose the Cargo binary as a thin adapter around the existing native CLI service. Retain the worker CLI flag and framed defaults. Add a direct HTML input to the shared render route that builds a neutral htmlFile job. Verify the alias exposes shared help, version, diagnostics, render and inspect without JavaScript.
 - acceptance:
   - "Run `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test native_cli_spec` for help, version, invalid input, inspection and genuine render output."
   - "Run `cargo install --locked --path product/yampdf/core --bin yampdf` with an isolated install root, invoke the executable from outside the checkout, and validate the generated PDF using qpdf and Poppler with no JavaScript runtime used."
