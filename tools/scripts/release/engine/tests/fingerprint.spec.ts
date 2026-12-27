@@ -68,6 +68,33 @@ test('the four fingerprints answer different questions', () => {
 	expect(deps).not.toBe(artifact);
 });
 
+test('a declared packaged README only patches its own artifact', () => {
+	const fixture = createFixture();
+	try {
+		const readme = 'bindings/lib/README.md';
+		const base = commit(fixture.root, { [readme]: '# SDK\n' }, 'fixture: ship the first SDK guide');
+		for (const tag of [FIXTURE_PROJECT_TAG, FIXTURE_COMPONENT_TAGS.lib!, FIXTURE_COMPONENT_TAGS.core!]) {
+			git(['tag', '-f', tag, base], fixture.root);
+		}
+		const unrelated = commit(fixture.root, { 'bindings/lib/MAINTAINERS.md': '# Maintainers\n' }, 'fixture: update internal docs');
+		const changed = commit(fixture.root, { [readme]: '# Updated SDK guide\n' }, 'fixture: update package README');
+		const binding = { ...fixture.registry.components.lib!, packageReadme: readme };
+		const configured = { ...fixture.registry, components: { ...fixture.registry.components, lib: binding } };
+		const plan = (target: string) => planRelease(configured, { versions: {}, adopted: {}, revision: '' }, base, target, policy, fixture.root);
+		expect(artifactFiles(changed, binding, fixture.root)).toContain(readme);
+		expect(sourceFiles(changed, binding, fixture.root)).not.toContain(readme);
+		expect(packageHash(unrelated, binding, fixture.root)).toBe(packageHash(base, binding, fixture.root));
+		expect(packageHash(changed, binding, fixture.root)).not.toBe(packageHash(base, binding, fixture.root));
+		expect(buildInputHash(changed, binding, fixture.root)).toBe(buildInputHash(base, binding, fixture.root));
+		expect(implementationHash(changed, binding, fixture.root)).toBe(implementationHash(base, binding, fixture.root));
+		expect(plan(unrelated).components.find(({ component }) => component === 'lib')?.bump).toBe('none');
+		expect(plan(changed).components.find(({ component }) => component === 'lib')?.bump).toBe('patch');
+		expect(plan(changed).components.find(({ component }) => component === 'core')?.bump).toBe('none');
+	} finally {
+		fixture.cleanup();
+	}
+});
+
 test('a version bump moves none of the fingerprints', () => {
 	// A bump FOLLOWS a change; it never causes one.
 	const manifest = 'version = "0.1.1"\n[package]\nname = "yampdf"\n';

@@ -227,7 +227,9 @@ export function sourceFiles(revision: string, def: ComponentDef, root?: Root): s
  * ships, including the manifest, the lockfile and the assets.
  */
 export function artifactFiles(revision: string, def: ComponentDef, root?: Root): string[] {
-	return productionFiles(revision, def, root);
+	const files = productionFiles(revision, def, root);
+	if (def.packageReadme && readFile(revision, def.packageReadme, root) !== null) files.push(def.packageReadme);
+	return files.sort();
 }
 
 /**
