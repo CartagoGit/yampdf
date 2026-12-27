@@ -2,7 +2,7 @@
 id: f-50a13c42
 title: "Certify complete public distribution for every current YamPdf SDK"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
