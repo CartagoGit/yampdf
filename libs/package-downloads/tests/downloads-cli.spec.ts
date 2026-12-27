@@ -45,6 +45,51 @@ function installationInputs(receipt: Record<string, unknown> | null = npmPublica
 const installDistribution = (component: string, inputs = installationInputs()) =>
 	resolvePackageDistributions('/fixture', inputs).find(({ identity }) => identity.componentId === component)!;
 
+test('verified PyPI and crates.io receipts expose only native ecosystem commands', () => {
+	const inputs = installationInputs();
+	const python = {
+		schemaVersion: 1, kind: 'verified-pypi-publication', registry: 'pypi', package: 'yampdf',
+		version: '0.12.3-alpha.1', pep440Version: '0.12.3a1', commit: releaseCommit, componentTag: 'python/v0.12.3-alpha.1',
+		files: [{ sha256: packageDigest }, { sha256: packageDigest }],
+		publicConsumer: { protocol: 'python-public-installed-default-render-v1', version: '0.12.3-alpha.1', commit: releaseCommit },
+	};
+	const core = {
+		schemaVersion: 1, kind: 'verified-crates-publication', registry: 'crates.io', package: 'yampdf',
+		version: '0.14.2', commit: releaseCommit, componentTag: 'core/v0.14.2', archiveSha256: packageDigest,
+		publicConsumer: { kind: 'crates-public-default-consumer', package: 'yampdf', version: '0.14.2',
+			commit: releaseCommit, archiveSha256: packageDigest, defaultRender: true, warmNetwork: 'none' },
+	};
+	const qualified = {
+		...inputs,
+		state: {
+			...inputs.state,
+			components: { ...inputs.state.components,
+				python: { releasedVersion: python.version, publishedVersion: python.version, releasedCommit: releaseCommit },
+				core: { releasedVersion: core.version, publishedVersion: core.version, releasedCommit: releaseCommit } },
+			publicationReceipts: { python, core },
+		} as unknown as DistributionInputs['state'],
+		compatibility: { components: { python: { version: python.version }, core: { version: core.version } } },
+		manifests: { ...inputs.manifests, [components.components.core.manifest]: { name: 'yampdf' } },
+	};
+	expect(installDistribution('python', qualified).installation).toEqual({ kind: 'published',
+		version: python.version, command: 'python -m pip install yampdf==0.12.3a1', url: 'https://pypi.org/project/yampdf/0.12.3a1/' });
+	expect(installDistribution('core', qualified).installation).toEqual({ kind: 'published',
+		version: core.version, command: 'cargo add yampdf@=0.14.2', url: 'https://crates.io/crates/yampdf/0.14.2' });
+
+	for (const [component, receipt] of [
+		['python', { ...python, pep440Version: '0.12.3' }],
+		['python', { ...python, commit: 'c'.repeat(40) }],
+		['core', { ...core, publicConsumer: { ...core.publicConsumer, archiveSha256: 'c'.repeat(64) } }],
+	] as const) {
+		const altered = { ...qualified, state: { ...qualified.state,
+			publicationReceipts: { ...qualified.state.publicationReceipts, [component]: receipt },
+		} as DistributionInputs['state'] };
+		const entry = installDistribution(component, altered);
+		expect(entry.identity.published).toBe(false);
+		expect(entry.installation.kind).toBe('source');
+	}
+});
+
 test('default package identities agree with an explicit repository root when invoked from Docs', () => {
 	const root = resolve(import.meta.dir, '../../..');
 	const registryModule = join(root, 'libs/package-downloads/downloads.registry.ts');
