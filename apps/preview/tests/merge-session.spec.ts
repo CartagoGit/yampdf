@@ -1,4 +1,4 @@
-import { openRepositoryFixture } from '../../../tools/scripts/cache/repository-cache.service.ts';
+import { openRepositoryFixture } from '../../../libs/repository-cache/repository-cache.service.ts';
 import { expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import {

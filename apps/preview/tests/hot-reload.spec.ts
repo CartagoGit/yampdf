@@ -1,4 +1,4 @@
-import { openRepositoryFixture } from '../../../tools/scripts/cache/repository-cache.service.ts';
+import { openRepositoryFixture } from '../../../libs/repository-cache/repository-cache.service.ts';
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { mkdirSync, renameSync, watch, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

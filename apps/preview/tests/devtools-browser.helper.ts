@@ -1,7 +1,7 @@
 import { closeSync, openSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { observeScopedEngineExit } from '../../../libs/native/engine-process.helper.ts';
-import { openRepositoryFixture } from '../../../tools/scripts/cache/repository-cache.service.ts';
+import { openRepositoryFixture } from '../../../libs/repository-cache/repository-cache.service.ts';
 import { findDevToolsBrowser, findDevToolsPages } from './devtools-target.helper.ts';
 import { NavigationOwnership } from './navigation-ownership.helper.ts';
 

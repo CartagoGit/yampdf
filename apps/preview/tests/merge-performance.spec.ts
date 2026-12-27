@@ -1,4 +1,4 @@
-import { openRepositoryFixture } from '../../../tools/scripts/cache/repository-cache.service.ts';
+import { openRepositoryFixture } from '../../../libs/repository-cache/repository-cache.service.ts';
 import { expect, test } from 'bun:test';
 import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';

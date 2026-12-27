@@ -20,7 +20,7 @@ import { DOTNET_SDK_LAUNCHER } from '../src/server/projection-resource.service.t
 import type { SessionGeneration } from '../src/domain/document-publication.model.ts';
 import { readPreviewViewSource } from './view-source.helper.ts';
 
-import { openRepositoryFixture } from '../../../tools/scripts/cache/repository-cache.service.ts';
+import { openRepositoryFixture } from '../../../libs/repository-cache/repository-cache.service.ts';
 import { openOwnedPreviewBrowser } from './devtools-browser.helper.ts';
 
 const root = join(import.meta.dir, '../../..');
