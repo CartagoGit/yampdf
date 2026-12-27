@@ -40,8 +40,8 @@ test('reports every release component and matches its git and registry evidence'
 
 test('uses exact registry commands only for the admitted carried package identity', () => {
 	const packages = resolvePackageDistributions(resolve(import.meta.dir, '../../..'));
-	const commands = { ts: 'npm install yampdf@', php: 'composer require yampdf/yampdf:', go: `go get ${registry.components.go.goModuleRepository}/${registry.components.go.path}@v` };
-	for (const id of ['ts', 'php', 'python', 'go'] as const) {
+	const commands = { ts: 'npm install yampdf@', php: 'composer require yampdf/yampdf:', python: 'python -m pip install yampdf==', core: 'cargo add yampdf@=', go: `go get ${registry.components.go.goModuleRepository}/${registry.components.go.path}@v` };
+	for (const id of ['ts', 'php', 'python', 'core', 'go'] as const) {
 		const row = distribution.rows.find(({ id: component }) => component === id)!;
 		const admitted = packages.find(({ identity }) => identity.componentId === id)!;
 		expect(row.publishedVersion).toBe(admitted.verifiedPublishedVersion);
@@ -49,7 +49,8 @@ test('uses exact registry commands only for the admitted carried package identit
 			expect(row.version).toBe(admitted.installation.version);
 			expect(row.releasedVersion).toBe(admitted.installation.version);
 			expect(row.installation).toMatchObject({ kind: 'published', command: admitted.installation.command });
-			if (id !== 'python') expect(admitted.installation.command).toBe(`${commands[id]}${admitted.installation.version}`);
+			const version = id === 'python' ? ledger.publicationReceipts.python.pep440Version : admitted.installation.version;
+			expect(admitted.installation.command).toBe(`${commands[id]}${version}`);
 		} else {
 			expect(row.installation.kind).not.toBe('published');
 		}
