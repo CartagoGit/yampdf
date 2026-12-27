@@ -2,7 +2,7 @@
 id: x-3f67e2ad
 title: "Normalize only verified native SDK evidence fields and require completed release assets on retry"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-27
@@ -29,12 +29,16 @@ Independent MAI Code 2 Flash review found the public evidence copied the private
 - global_gate: none
 
 ### S1 — Project the archive evidence fields and verify retry state
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/package/native-sdk-release.script.ts`, `tools/scripts/package/native-sdk-release.spec.ts`
 - **Gate**: none
 - **Decisions**: Construct the signed archive evidence only from verified source and fixed member digests. Keep the existing shared name and digest collision logic; require completed state and matching length in native attachment before treating an expected asset as already uploaded. Treat unexpected release asset metadata as a conflict.
 - acceptance:
   - "Run `bun test tools/scripts/package/native-sdk-release.spec.ts` with extra private fields, incomplete/different-size existing assets, and identical completed retries. Run `bun run validate`."
+- shipped-in: `a9df7955c57c`
+- ledger: {"activeMs":90383,"agent":"gpt-6.2-sol","at":"2026-12-27T20:26:46.383Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-3f67e2ad-S1/verified-native-evidence","wallMs":90383}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 pass tools/scripts/package/native-sdk-release.spec.ts @0ca0e64
 
 ## acceptance
