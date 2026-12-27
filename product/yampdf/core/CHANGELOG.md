@@ -9,6 +9,7 @@ nothing here is typed by hand.
 ### Added
 
 - Install the native PDF CLI through Cargo
+- Report the application installed by each distribution
 
 ### Fixed
 

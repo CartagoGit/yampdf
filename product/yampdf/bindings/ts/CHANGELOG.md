@@ -10,6 +10,10 @@ nothing here is typed by hand.
 - Updated YamPdf Core to 0.17.0.
 - Changed production dependency requirements or locked versions.
 
+### Added
+
+- Report the application installed by each distribution
+
 ### Fixed
 
 - Validate render options for every batch document
