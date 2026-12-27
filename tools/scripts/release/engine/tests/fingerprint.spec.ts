@@ -343,6 +343,39 @@ test('a Rust package version refresh keeps its dependency fingerprint and plan r
 	}
 });
 
+test('Cargo bin targets affect the artifact but not its dependency fingerprint', () => {
+	const fixture = createFixture();
+	try {
+		git(['checkout', '-q', fixture.baseline], fixture.root);
+		const core = fixture.registry.components.core!;
+		const manifest = git(['show', `${fixture.baseline}:core/Cargo.toml`], fixture.root);
+		const withBin = `${manifest}\n[[bin]]\nname = "fixture-cli"\npath = "src/bin/cli.rs"\n`;
+		const target = commit(fixture.root, { 'core/Cargo.toml': withBin }, 'feat: add CLI target');
+		const dependencyFingerprint = dependenciesHash(fixture.baseline, core, fixture.root);
+		expect(dependenciesHash(target, core, fixture.root)).toBe(dependencyFingerprint);
+		expect(packageHash(target, core, fixture.root)).not.toBe(packageHash(fixture.baseline, core, fixture.root));
+
+		const withEdition = commit(fixture.root, {
+			'core/Cargo.toml': withBin.replace('[package]', '[package]\nedition = "2024"\nrust-version = "1.85"'),
+		}, 'test: change Cargo resolver defaults');
+		expect(dependenciesHash(withEdition, core, fixture.root)).not.toBe(dependencyFingerprint);
+
+		for (const table of [
+			'[dependencies]\nfixture = "1"\n',
+			'[target."cfg(unix)".build-dependencies]\nfixture = "1"\n',
+			'[features]\ndefault = ["fixture"]\n',
+			'[workspace.dependencies]\nfixture = "1"\n',
+			'[workspace]\nmembers = ["member"]\n',
+			'[patch.crates-io]\nfixture = { path = "../fixture" }\n',
+		]) {
+			const changed = commit(fixture.root, { 'core/Cargo.toml': withBin + table }, 'test: change Cargo dependency inputs');
+			expect(dependenciesHash(changed, core, fixture.root)).not.toBe(dependencyFingerprint);
+		}
+	} finally {
+		fixture.cleanup();
+	}
+});
+
 test('Rust dependency versions and other workspace package records remain fingerprinted', () => {
 	const fixture = createFixture();
 	try {
