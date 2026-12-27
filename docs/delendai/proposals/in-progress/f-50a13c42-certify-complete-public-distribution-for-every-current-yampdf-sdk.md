@@ -40,6 +40,8 @@ The owner requires a coherent project release in which all existing language com
   - "Run `bun tools/scripts/package/public-distribution-matrix.script.ts --tag=vPROJECT_VERSION` and its explicit `--live` invocation for currently public packages against the latest recorded release. Verify ordinary package installation from the correct registry and persist fresh cold/warm PDF proofs. Assert a required unavailable lane keeps complete false."
   - "Run `bun run typecheck` and `bun run validate`."
 - criterion-evidence: 1 pass tools/scripts/package/public-distribution-matrix.spec.ts,tools/scripts/package/crates-public-consumer-proof.spec.ts,tools/scripts/package/registry-publication-workflows.spec.ts @04c6b37
+- shipped-in: `43130838d520`
+- ledger: {"activeMs":1012544,"agent":"gpt-6.2-sol","at":"2026-12-27T15:15:15.544Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-50a13c42-S1-G2/public-distribution-matrix","wallMs":1012544}
 
 ### S2 — Project full public consumer evidence into Downloads
 - **Status**: pending
