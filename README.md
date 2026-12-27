@@ -4,7 +4,7 @@
 
 **Real PDFs from your language, with real CSS.** A dependency you import and use: generate, repeat, merge and compose PDFs with modern HTML and CSS — no server, no global CLI, no daemon, and no invented template language.
 
-> **Status: working pre-alpha.** The Rust core and SDKs live under `product/yampdf/`. The Linux x64 slim SDK includes the native worker, C ABI, Node entrypoints and pinned Dart Sass runtime. The localhost Preview (`bun run preview`) provides PDF measurements, source and SDK examples, and export of the acknowledged final PDF. The Release Engine computes component versions from the verified Git baseline, and registry publication requires owner authorization. See the [changelog](CHANGELOG.md), [support matrix](docs/planning/support-matrix.json) and [quality evidence](docs/quality.md).
+> **Pre-alpha.** YamPdf runs locally through one Rust core. Install the SDK for your language and use that language’s tools.
 
 ---
 
@@ -27,34 +27,19 @@ One Rust core (`product/yampdf/core/`) compiled once per platform, exposed throu
 - **No resident processes**: at most one engine per render job, with guaranteed cleanup even when the job fails.
 - **Managed, verifiable runtime**: downloads with integrity checks, pinned/offline mode, nothing installed behind your back.
 
-## Target languages
+## Install YamPdf
 
-Use the SDK adapters for **TS/JS on Node 24 LTS or Bun, PHP, and Python**. Node 18 remains a legacy compatibility check. The Linux x64 slim archive also includes local SDKs for [Go](product/yampdf/bindings/go/README.md), [.NET](product/yampdf/bindings/dotnet/src/README.md), and [Java](product/yampdf/bindings/java/README.md). Java supports ordered merge and PDF inspection through the packaged worker. After the corrected independent PHP numeric alias is indexed, the ordinary PHP install command is `composer require yampdf/yampdf`; registration and the operator-only local rehearsal are described in [distribution](docs/distribution.md#php-symfony-and-laravel). The [support matrix](docs/planning/support-matrix.json) records the verified runtimes and platforms.
+| Language | Package | Consumer guide |
+|---|---|---|
+| Rust | [crates.io](https://crates.io/crates/yampdf) | [Rust](product/yampdf/core/README.md) |
+| JavaScript / TypeScript | [npm](https://www.npmjs.com/package/yampdf) | [JavaScript / TypeScript](product/yampdf/bindings/ts/README.md) |
+| Python | [PyPI](https://pypi.org/project/yampdf/) | [Python](product/yampdf/bindings/python/README.md) |
+| PHP | [Packagist](https://packagist.org/packages/yampdf/yampdf) | [PHP](product/yampdf/bindings/php/README.md) |
+| Go | [Go packages](https://pkg.go.dev/github.com/CartagoGit/yampdf/product/yampdf/bindings/go) | [Go](product/yampdf/bindings/go/README.md) |
+| C# / .NET | [NuGet](https://www.nuget.org/packages/YamPdf) | [.NET](product/yampdf/bindings/dotnet/src/README.md) |
+| Java / Kotlin | Certified source and archive. Maven Central publication is pending. | [Java](product/yampdf/bindings/java/README.md) |
 
-For agent-assisted onboarding, the included [local MCP guide](apps/external-mcp/README.md) provides the native operation catalog, SDK setup instructions, and runnable examples.
-
-## Repository layout
-
-Applications live in `apps/`, shared importable code in `libs/`, and repository commands in `tools/`. The Rust core and SDKs live in `product/yampdf/`. A new application brings its own `@yampdf/<name>` manifest and tests. The [repository policy](docs/delendai/PROJECT-POLICY.md) defines these ownership rules, and the [architecture map](docs/planning/02-architecture.md#repository-layout) shows where to find each part.
-
-## Run a local script
-
-The optional workspace runner executes a trusted TypeScript or JavaScript file with your local user permissions. Return PDF bytes from its default export. The runner passes the same TypeScript SDK render function used by applications and preserves an existing destination.
-
-```ts
-export default ({ render }) => render({
-  html: '<main><h1>YamPdf report</h1></main>',
-  size: 'A4',
-})
-```
-
-Save the script as `report.ts` and run this command from the repository root.
-
-```sh
-bun run yampdf -- render report.ts report.pdf
-```
-
-Use [Preview](apps/preview/) to author and inspect documents interactively.
+See the [distribution dashboard](https://cartagogit.github.io/yampdf/distribution/) for verified versions and runtime compatibility. The [local MCP guide](apps/external-mcp/README.md) covers agent-assisted onboarding.
 
 ## What it is NOT
 
@@ -66,12 +51,7 @@ The optional Rust feature for [PDF certification and approval signatures](produc
 
 ## Documentation
 
-The bilingual static documentation site can be built locally with
-`bun run docs:build`; its output is in `apps/docs/dist/`. The [documentation
-guide](apps/docs/README.md) explains the repository Pages base path and the
-inspectable GitHub Actions build artifact. Public Pages activation is a
-separate owner decision; no public documentation URL is advertised until an
-approved deployment is verified.
+The [YamPdf dashboard](https://cartagogit.github.io/yampdf/) links to the SDK documentation, examples, downloads, and benchmarks. Use [local Preview](docs/planning/07-preview.md) to work with documents on your own machine.
 
 Recommended reading order:
 
@@ -105,7 +85,9 @@ Primary palette (derived from the artwork, reference values for the UIs' default
 
 ---
 
-## Development
+## Contributing
+
+The Rust core and SDKs live in `product/yampdf/`. Applications live in `apps/`, shared code in `libs/`, and repository tooling in `tools/`. Bun runs the repository checks and the local Preview. SDK consumers use the tools in their own language guide.
 
 Work is orchestrated with **delendai** and proposals ([`docs/delendai/proposals/`](docs/delendai/proposals/)). The full agent rules live in [AGENTS.md](AGENTS.md) and the [project policy](docs/delendai/PROJECT-POLICY.md). **Everything in this repository is written in English**; translations (e.g. Spanish planning copies in `docs/planning/es/`) are the only exception.
 
