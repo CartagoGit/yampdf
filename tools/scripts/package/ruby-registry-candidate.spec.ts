@@ -1,0 +1,38 @@
+import { expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { parseRubyCandidateArguments, projectRubyVersion, rubyVersionFromLedger, stagedRubyPublisher } from './ruby-registry-candidate.script.ts';
+
+test('Ruby rehearsal admits preparation and read-only planning without a registry write mode', () => {
+	expect(parseRubyCandidateArguments(['--plan'])).toEqual({ mode: 'plan' });
+	expect(parseRubyCandidateArguments(['--prepare', '--workers=/worker', '--browser=/engine'])).toMatchObject({
+		mode: 'prepare', toolbox: 'yampdf-toolbox:ruby-qualification',
+	});
+	for (const args of [['--publish'], ['--plan', '--apply'], ['--prepare', '--workers=/worker'], ['--plan', '--workers=/worker']]) {
+		expect(() => parseRubyCandidateArguments(args)).toThrow();
+	}
+	expect(stagedRubyPublisher).toMatchObject({
+		package: 'yampdf', registry: 'rubygems', repository: 'CartagoGit/yampdf', registryWriteAuthorized: false,
+	});
+});
+
+test('Gem versions derive from the component ledger and preserve its prerelease ordering syntax', () => {
+	expect(rubyVersionFromLedger()).toBe('0.0.0');
+	expect(rubyVersionFromLedger('0.1.1')).toBe('0.1.1');
+	expect(rubyVersionFromLedger('0.2.0-beta.1')).toBe('0.2.0.beta.1');
+	expect(() => rubyVersionFromLedger('0.1.1-dev')).toThrow('Invalid Ruby component version');
+	const source = "module YamPdf\n  VERSION = '0.0.0'\n  CONTRACT_VERSION = 0\nend\n";
+	expect(projectRubyVersion(source, '0.2.0.alpha.1')).toContain("VERSION = '0.2.0.alpha.1'");
+	expect(() => projectRubyVersion(source.replace('0.0.0', '0.1.1'), '0.2.0')).toThrow('Invalid source version');
+	expect(() => projectRubyVersion(source, "0.2.0'")).toThrow();
+});
+
+test('the RubyGems workflow prepares an unpublished artifact with read-only repository access', () => {
+	const workflow = readFileSync(resolve(import.meta.dir, '../../..', '.github/workflows', stagedRubyPublisher.workflow), 'utf8');
+	expect(workflow).toMatch(/^permissions:\n  contents: read$/mu);
+	expect(workflow).toContain('--target ruby-qualification');
+	expect(workflow).toContain('persist-credentials: false');
+	expect(workflow).toContain('ruby-registry-candidate.script.ts');
+	expect(workflow).toContain('actions/upload-artifact@');
+	expect(workflow).not.toMatch(/id-token:|contents: write|secrets\.|gem push|api[_-]?key|configure-rubygems-credentials/iu);
+});
