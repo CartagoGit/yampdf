@@ -2,7 +2,7 @@
 id: r-3f491aa8
 title: "Make the web dashboard identify each YamPdf app and its purpose"
 kind: refactor
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-27
