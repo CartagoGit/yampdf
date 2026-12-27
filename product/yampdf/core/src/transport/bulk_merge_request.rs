@@ -77,7 +77,7 @@ pub(super) fn max_input_path_bytes() -> usize {
     request_limits().resources.input_path_bytes
 }
 
-pub(super) fn execute(job: &Value) -> Result<Value, YamPdfError> {
+pub(super) fn execute(job: &Value, cancel: &AtomicBool) -> Result<Value, YamPdfError> {
     let include_receipt = match job.get("includeFileMergeReceipt") {
         None => false,
         Some(Value::Bool(value)) => *value,
@@ -137,7 +137,7 @@ pub(super) fn execute(job: &Value) -> Result<Value, YamPdfError> {
         Path::new(requested_output),
         overwrite,
         native,
-        &AtomicBool::new(false),
+        cancel,
     )
     .map_err(|error| YamPdfError::new(error.code, OPERATION, error.message))?;
     let path = receipt.path.to_str().unwrap_or(requested_output);

@@ -207,7 +207,7 @@ fn kind_of(value: &Value) -> &'static str {
 
 fn err_of(e: &YamPdfError) -> Vec<u8> { err_frame(e.code, &e.operation, &e.message) }
 
-fn inspection_json(info: InspectResult, catalog: Option<CatalogInspection>) -> Value {
+pub(super) fn inspection_json(info: InspectResult, catalog: Option<CatalogInspection>) -> Value {
     let boxes: Vec<Value> = info.boxes_mm.into_iter().map(|(w, h)| json!({"w":w,"h":h})).collect();
 	let mut result = json!({"pages":info.pages,"boxesMm":boxes,"encrypted":info.encrypted});
 	if let Some(catalog) = catalog {
@@ -334,7 +334,7 @@ pub fn handle_with_signers(
     handle_with_context(line, engine, signers, &AtomicBool::new(false))
 }
 
-/// Dispatch a worker job with a host-owned cooperative file-repeat signal.
+/// Dispatch a worker job with a host-owned cooperative cancellation signal.
 pub fn handle_with_repeat_cancellation(
     line: &str,
     engine: Option<&ApprovedEngine>,
@@ -418,7 +418,7 @@ fn handle_with_context(
             return Err(YamPdfError::new("INVALID_INPUT", &op, "trustedRootsPem is only valid for verifySignatures"));
         }
         if op == bulk_merge_request::OPERATION {
-            return Ok(ok_json(&bulk_merge_request::execute(&job)?));
+            return Ok(ok_json(&bulk_merge_request::execute(&job, cancel)?));
         }
         if job.get("includeFileMergeReceipt").is_some() {
             return Err(YamPdfError::new("INVALID_INPUT", &op, "includeFileMergeReceipt requires mergeFiles"));

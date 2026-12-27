@@ -270,10 +270,14 @@ fn run_documents_controlled(
                     Some(limit) => file_repeat_remaining(limit, cancel)?.as_millis().clamp(1, 30_000) as u64,
                     None => 30_000,
                 };
-                session = Some(RenderSession::start(engine.as_ref(), timeout_ms)?);
+                session = Some(RenderSession::start_controlled(engine.as_ref(), timeout_ms, cancel)?);
                 used = 0;
             }
-            let rendered = session.as_mut().unwrap().render_staged(staged, render_options, include_evidence)?;
+            let rendered = session.as_mut().unwrap().render_staged(staged, render_options, include_evidence);
+            if cancel.load(Ordering::Relaxed) {
+                return Err(YamPdfError::new(CANCELLED, operation, "render cancelled"));
+            }
+            let rendered = rendered?;
             out.push(RenderedDocument { pdf: rendered.pdf, evidence: rendered.image_evidence });
             used += 1;
         }
