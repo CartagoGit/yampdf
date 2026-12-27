@@ -660,16 +660,15 @@ export class PdfViewerController {
 			const next = rendered?.get(page);
 			let surface = current;
 			if (next && current instanceof HTMLCanvasElement) {
-				// The publication is immutable. Keep the same painted DOM surface
-				// through scroll replans and redraw it synchronously at a new size.
+				// Keep the same painted surface and replace its pixels before the
+				// browser gets another frame, even when the new raster is the same size.
+				const context = current.getContext('2d')!;
 				if (current.width !== next.width || current.height !== next.height) {
-					const context = current.getContext('2d');
-					if (context) {
-						current.width = next.width;
-						current.height = next.height;
-						context.drawImage(next, 0, 0);
-					}
+					current.width = next.width;
+					current.height = next.height;
 				}
+				context.clearRect(0, 0, next.width, next.height);
+				context.drawImage(next, 0, 0);
 			} else if (next) {
 				next.setAttribute('role', 'img');
 				next.setAttribute('aria-label', label);
