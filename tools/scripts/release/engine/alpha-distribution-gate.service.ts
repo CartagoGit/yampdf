@@ -143,13 +143,13 @@ export function assertAlphaPublicDistributionAt(revision: string, stage: Lifecyc
 	};
 	const tag = state?.lastRelease?.tag;
 	if (typeof tag !== 'string' || !tag.startsWith('v')) throw new Error('Alpha admission requires a recorded preceding release');
+	const plan = planPublicDistribution(tag, root, revision);
 	if (versionStage(tag.slice(1)) === 'alpha') return;
 
-	const plan = planPublicDistribution(tag, root, revision);
 	const registry = loadTargetRegistry(revision, root).components;
-	const priorIds = new Set(plan.lanes.map(({ id }) => id));
+	const priorRegistries = new Map(plan.lanes.map(lane => [lane.id, lane.registry]));
 	const introduced = Object.entries(registry).filter(([id, definition]) =>
-		definition.publishable && definition.registry !== null && !priorIds.has(id));
+		definition.publishable && definition.registry !== null && priorRegistries.get(id) !== definition.registry);
 	const documentation: Record<string, string> = {};
 	for (const { id } of plan.lanes) {
 		const definition = registry[id];
