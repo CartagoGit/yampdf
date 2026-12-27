@@ -2,7 +2,7 @@
 id: x-568fbff5
 title: "Repair Preview local PDF regressions across the full suite"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-27
@@ -31,7 +31,7 @@ CI for 417eb72ee reports three Preview failures: the thin app entrypoint asserti
 - global_gate: none
 
 ### S1 — Keep local PDF wiring thin, compact, and covered by Preview fixtures
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/src/client/app.ui.tsx`, `new:apps/preview/src/client/local-pdf-open.ui.ts`, `apps/preview/src/client/components/pdf-viewer.component.tsx`, `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/src/client/styles/components/_viewer.scss`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/viewer-window.spec.ts`
 - **Gate**: e2e
 - **Decisions**: 
@@ -40,6 +40,10 @@ CI for 417eb72ee reports three Preview failures: the thin app entrypoint asserti
   - "`bun test apps/preview/tests/design.spec.ts --bail` passes, including aligned workbench headers at 1280px with the local PDF action visible."
   - "`bun run --cwd apps/preview test` passes the complete Preview suite, including the existing local-open, no-write, and generated-final return regression assertions."
   - "`bun x tsc --noEmit` exits 0 and `bun run validate` passes."
+- shipped-in: `59ed141c2750`
+- ledger: {"activeMs":63103,"agent":"gpt-6-luna","at":"2026-12-27T15:18:02.103Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-568fbff5-S1/repair-preview-local-pdf-regressions-across-the","wallMs":1563103}
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
