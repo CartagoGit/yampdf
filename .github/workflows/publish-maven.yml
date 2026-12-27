@@ -1,5 +1,5 @@
 name: Maven Central certified publisher
-run-name: Maven Central ${{ inputs.tag }} (publish)
+run-name: Maven Central ${{ inputs.tag }} (${{ inputs.mode }})
 on:
   workflow_dispatch:
     inputs:
