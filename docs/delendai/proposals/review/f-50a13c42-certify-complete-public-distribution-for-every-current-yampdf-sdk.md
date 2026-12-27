@@ -63,7 +63,7 @@ The owner requires a coherent project release in which all existing language com
 - criterion-evidence: 1 pass libs/package-downloads/tests/downloads-cli.spec.ts,apps/docs/tests/downloads.spec.ts,tools/scripts/release/engine/tests/record-npm.spec.ts @89cf1df
 
 ### S3 — Certify all current SDKs from their ordinary public distributors
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S2]
 - **Files**: `tools/scripts/package/public-distribution-matrix.script.ts`, `tools/scripts/package/public-distribution-matrix.spec.ts`, `libs/package-downloads/native-distribution.service.ts`, `libs/package-downloads/downloads.registry.ts`, `libs/package-downloads/tests/downloads-cli.spec.ts`, `apps/docs/tests/downloads.spec.ts`, `docs/delendai/evidence/public-distribution-matrix.md`
 - **Gate**: type
@@ -72,9 +72,8 @@ The owner requires a coherent project release in which all existing language com
   - "Run `bun tools/scripts/package/public-distribution-matrix.script.ts --tag=vPROJECT_VERSION --live --output=ABSOLUTE_CHECKPOINT_JSON` on the next coherent release once all current SDK distributors are ready. Each required channel must install from its actual public registry in an independently isolated consumer and pass the real PDF oracle. Record reproducible receipts, and require complete true with no unavailable or failed lanes."
   - "Run `bun test tools/scripts/package/public-distribution-matrix.spec.ts libs/package-downloads/tests/downloads-cli.spec.ts apps/docs/tests/downloads.spec.ts` and validate the Downloads links and receipts from the same complete matrix."
   - "Run `bun run typecheck` and `bun run validate`."
-- shipped-in: `4ba1198ffbd7`
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
+- review-state: delegated
+- follow-up: f-3201dc8b
 
 ## acceptance
 
