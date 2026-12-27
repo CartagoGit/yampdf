@@ -46,6 +46,16 @@ Current Preview suites create browser profiles and generated workspaces directly
 - Run `bun test apps/preview/tests/hot-reload.spec.ts apps/preview/tests/merge-performance.spec.ts apps/preview/tests/sdk-execution.spec.ts --bail`; prove repeated runs leave bounded owned workspaces and preserve existing evidence receipts.
 - Run `bun run typecheck` and `bun run validate`; prove the implementation reuses `tools/scripts/cache/repository-cache.service.ts` and does not add a second cleanup policy.
 
+## Implementation evidence
+
+Verified on Linux x64 under WSL2 with Bun 1.4.5, the Docker toolbox and the checksum-verified Chrome for Testing 158.0.8127.107. The lifecycle implementation and the subsequent rail test correction are in `633744344` and `c0c6276f4`. Application tests and repository tools share the library owner. The original tool entry point re-exports it.
+
+- The full browser, projection and merge-session group passed 97 tests with 2 SDK configuration skips before refreshing from `a2d6a6859`. On the refreshed source, 23 focused tests passed, including startup failure, a browser assertion failure, container cancellation, export and viewer continuity. The original develop test reproduced the stale rail assertion while preserving page-three ink. Its replacement passed with the reverse-scroll regression, observing real raster copies, ink, dimensions, focus and anchor preservation through rail expansion and collapse.
+- The full hot-reload, merge-performance and SDK execution group passed repeatedly, including on the refreshed source. Each run passed 12 tests with 5 opt-in skips for large stress workloads or an explicit SDK proof plan. The independent qpdf, Poppler and pypdf checks verified 1,000 output pages. Repeated runs produced the same PDF SHA-256 `42a1b65c9e8c4f312bee21568aae463f6bdc4d82eed7278ce879e2e1317b0f04`. The first run's PDF, expectation manifest and summary hashes remained valid. The checkout had zero disposable fixtures after the runs.
+- The cache suite passed all 13 cases on retry after the existing same-day Cargo sweep assertion intermittently retained targets. TypeScript checking and DelendAI's journaled validation passed.
+
+A normal return, startup failure or test assertion failure reaches teardown and removes the workspace after its owned process cleanup. DelendAI worktree retirement can remove the checkout-local files once its children have stopped. An abrupt runner kill can bypass teardown. In that case the cache marker records that teardown proof is missing, so the sweeper retains the files. Automatic reclamation of those interrupted runs still needs durable child and container identities and verification that their processes have exited.
+
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
