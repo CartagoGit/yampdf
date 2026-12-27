@@ -2,7 +2,7 @@
 id: x-3f491aac
 title: "Distinguish Maven read-only diagnosis from publication in GitHub run history"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: general
 date: 2026-12-27
@@ -29,12 +29,17 @@ publish-maven.yml hardcodes the publish run title for both dispatch modes. The o
 - global_gate: none
 
 ### S1 — Give diagnostic runs a distinct title and verify publisher selection
-- **Status**: pending
+- **Status**: review
 - **Files**: `.github/workflows/publish-maven.yml`, `tools/scripts/release/engine/tests/record-maven.spec.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/record-maven.spec.ts tools/scripts/package/maven-diagnostic.spec.ts` and show a successful diagnostic run does not suppress the publisher while an existing successful publisher still does."
+- shipped-in: `75cd1bfa74f8`
+- ledger: {"activeMs":105146,"agent":"gpt-6.2-sol","at":"2026-12-27T14:15:40.146Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-3f491aac-S1/maven-mode-in-run-title","wallMs":105146}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/record-maven.spec.ts,tools/scripts/package/maven-diagnostic.spec.ts @1cac981
 
 ## acceptance
 
