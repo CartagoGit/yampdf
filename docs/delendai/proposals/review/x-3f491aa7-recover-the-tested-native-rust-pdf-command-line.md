@@ -2,7 +2,7 @@
 id: x-3f491aa7
 title: "Recover the tested native Rust PDF command line"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-27
@@ -36,8 +36,10 @@ The tested implementation was left in the release-0.42.1 checkpoint and the exis
 - acceptance:
   - "Run `cargo test --locked --offline --test cli_spec --test worker_contract_spec --test engine_startup_spec -- --test-threads=1` from the core with the approved pinned engine."
   - "Run the two focused CLI/source-budget unit tests and `bun run validate`; exercise native render, file-backed repeat, merge and inspect with an independent qpdf check and no Node or Bun on the command PATH."
+- shipped-in: `030d3a43077b`
 - review-state: in_review
 - review-implementer: gpt-6-luna
+- ledger: {"activeMs":153683,"agent":"gpt-6-luna","at":"2026-12-27T13:56:43.683Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-3f491aa7-S1/recover-the-tested-native-rust-pdf-command-line","wallMs":153683}
 
 ## acceptance
 
