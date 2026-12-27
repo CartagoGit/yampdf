@@ -83,7 +83,7 @@ test('registry identities use package manifests and require publication evidence
 	for (const [id, name] of [
 		['go', 'github.com/CartagoGit/yampdf/product/yampdf/bindings/go'],
 		['dotnet', 'YamPdf'],
-		['java', 'io.yampdf:yampdf-java'],
+		['java', 'io.github.cartagogit:yampdf-java'],
 	] as const) {
 		const evidence = packages.find(({ identity }) => identity.componentId === id)!;
 		expect(evidence.identity.packageName).toBe(name);

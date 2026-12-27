@@ -4,6 +4,7 @@ import { lstatSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync 
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { mavenBundleLayout } from './registry-candidate.script.ts';
+import { parseMavenPackage, parseMavenPomCoordinates } from '../../../libs/native/maven-coordinates.helper.ts';
 
 const registry = 'https://repo.maven.apache.org/maven2/';
 const portal = 'https://central.sonatype.com/api/v1/publisher/';
@@ -27,21 +28,15 @@ export interface MavenPublicationDependencies {
 const digest = (content: Uint8Array) => createHash('sha256').update(content).digest('hex');
 
 export function validateMavenAuthority(packageName: string, verifiedNamespace: unknown, fingerprint: unknown): string {
-	const [group, artifact, ...extra] = packageName.split(':');
-	if (!group || !artifact || extra.length || !/^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)+$/u.test(group)
-		|| !/^[a-zA-Z0-9_-]+$/u.test(artifact) || verifiedNamespace !== group)
-		throw new Error('Verified Maven namespace does not match the certified package coordinate');
+	const { group } = parseMavenPackage(packageName);
+	if (verifiedNamespace !== group) throw new Error('Verified Maven namespace does not match the certified package coordinate');
 	if (typeof fingerprint !== 'string' || !fingerprintPattern.test(fingerprint)) throw new Error('Approved Maven signing fingerprint is unavailable');
 	return fingerprint;
 }
 
 export function prepareMavenCandidate(directory: string, packageName: string, version: string, commit: string, archives: readonly Archive[]): MavenCandidate {
-	const layout = mavenBundleLayout(version);
-	const [group, artifact, ...extra] = packageName.split(':');
-	if (!group || !artifact || extra.length || !/^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)+$/u.test(group)
-		|| !/^[a-zA-Z0-9_-]+$/u.test(artifact) || !/^[a-f0-9]{40}$/u.test(commit)
-		|| layout.coordinate !== `${group.replaceAll('.', '/')}/${artifact}/${version}`)
-		throw new Error('Maven package coordinate differs from the certified candidate layout');
+	const layout = mavenBundleLayout(version, packageName);
+	if (!/^[a-f0-9]{40}$/u.test(commit)) throw new Error('Maven package coordinate differs from the certified candidate layout');
 	const admitted = layout.files.map(name => {
 		const matches = archives.filter(item => item.name === name);
 		if (matches.length !== 1) throw new Error('Missing or duplicated Maven artifact');
@@ -52,10 +47,8 @@ export function prepareMavenCandidate(directory: string, packageName: string, ve
 		return item;
 	});
 	const pom = readAdmittedArchive(directory, admitted.find(file => file.name.endsWith('.pom'))!).toString('utf8');
-	// The candidate POM has an explicitly declared project coordinate before dependencies.
-	const coordinate = /<groupId>\s*([^<]+)\s*<\/groupId>\s*<artifactId>\s*([^<]+)\s*<\/artifactId>\s*<version>\s*([^<]+)\s*<\/version>/u.exec(pom);
-	if (!coordinate || coordinate[1]!.trim() !== group || coordinate[2]!.trim() !== artifact || coordinate[3]!.trim() !== version)
-		throw new Error('Maven candidate POM coordinate differs');
+	const { packageName: declaredPackage, version: declaredVersion } = parseMavenPomCoordinates(pom);
+	if (declaredPackage !== packageName || declaredVersion !== version) throw new Error('Maven candidate POM coordinate differs');
 	return { package: packageName, version, commit, coordinate: layout.coordinate, archives: admitted };
 }
 
@@ -101,12 +94,13 @@ export function signMavenBundle(directory: string, candidate: MavenCandidate, id
 	if (!fingerprintPattern.test(identity.fingerprint) || !identity.privateKey.startsWith('-----BEGIN PGP PRIVATE KEY BLOCK-----')
 		|| identity.privateKey.length > 256 * 1024 || !identity.passphrase || /[\r\n]/u.test(identity.passphrase))
 		throw new Error('Maven signing identity is unavailable or malformed');
+	const layout = mavenBundleLayout(candidate.version, candidate.package);
+	if (candidate.coordinate !== layout.coordinate) throw new Error('Maven signing layout differs from the certified coordinate');
 	const scratch = mkdtempSync(join(tmpdir(), 'yampdf-maven-sign-'));
 	const home = join(scratch, 'gnupg');
 	const bundle = join(scratch, 'bundle');
-	const location = join(bundle, candidate.coordinate);
+	const location = join(bundle, layout.coordinate);
 	const archive = join(scratch, 'central.zip');
-	const layout = mavenBundleLayout(candidate.version);
 	const env = { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: scratch, GNUPGHOME: home, LC_ALL: 'C' };
 	const command = (name: string, args: string[], input?: string) => {
 		try {

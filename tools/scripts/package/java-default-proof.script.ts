@@ -9,6 +9,7 @@ import { parseWorkerAssetManifest, type WorkerAssetManifest } from '../../../lib
 import { npmCoreVersionAt, verifyNpmWorkerManifestIdentity } from './npm-worker-input.service.ts';
 import { assertOneA5Page, assertRenderedText } from './php-default-render-proof.script.ts';
 import { parseJavaToolchainPin } from '../../../libs/native/java-toolchain.helper.ts';
+import { parseMavenPomCoordinates } from '../../../libs/native/maven-coordinates.helper.ts';
 import { onePagePdf } from '../../../apps/preview/tests/synthetic-pdf.helper.ts';
 
 const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
@@ -139,14 +140,13 @@ export function proveJavaDefault(root = ROOT, allowDownloads = false) {
 		cpSync(join(source, 'src'), join(scratch, 'source/src'), { recursive: true });
 		const pom = readFileSync(join(source, 'pom.xml'), 'utf8');
 		writeFileSync(join(scratch, 'source/pom.xml'), pom);
-		const version = /<artifactId>yampdf-java<\/artifactId>\s*<version>([^<]+)<\/version>/u.exec(pom)?.[1];
-		if (!version) throw new Error('Missing private SDK version');
-		prepareJavaConsumer(scratch, pom, 'io.yampdf', 'yampdf-java', version);
+		const { group, artifact, version, path } = parseMavenPomCoordinates(pom);
+		prepareJavaConsumer(scratch, pom, group, artifact, version);
 		const run = (command: string[], network = false) => runJavaProofToolbox(scratch, command, network);
 		const maven = ['mvn', '--batch-mode', '--strict-checksums', '--no-transfer-progress', '-Dmaven.repo.local=/proof/repo', '-DskipTests'];
 		run([...maven, '--file', '/proof/source/pom.xml', 'install'], true);
 		run([...maven, '--offline', 'package']);
-		const jar = `/proof/repo/io/yampdf/yampdf-java/${version}/yampdf-java-${version}.jar`;
+		const jar = `/proof/repo/${path}/${artifact}-${version}.jar`;
 		Object.assign(proof, verifyInstalledJavaRuntime(scratch, jar, pom, manifestBytes, manifest, engine));
 	} finally {
 		rmSync(scratch, { recursive: true, force: true });

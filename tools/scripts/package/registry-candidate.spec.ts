@@ -11,7 +11,7 @@ import { formatManifestVersion, parseVersion } from '../release/engine/version.h
 import registry from '../../../releases/components.json';
 import support from '../../../docs/planning/support-matrix.json';
 import { verifyRegistryCandidateProvenance } from './registry-candidate-provenance.script.ts';
-import { planRegistryReleaseAssets, prepareMavenBundle, verifyRegistryReceipt } from './registry-candidate.script.ts';
+import { mavenBundleLayout, planRegistryReleaseAssets, prepareMavenBundle, verifyRegistryReceipt } from './registry-candidate.script.ts';
 
 const identity = { component: 'ts', commit: 'a'.repeat(40), version: '0.19.0-alpha.1' };
 const sdk = Buffer.from('synthetic SDK archive');
@@ -174,14 +174,15 @@ describe('local registry candidate evidence', () => {
 		})).rejects.toThrow('excessive registry receipt entries');
 	});
 
-	test.skipIf(['jar', 'unzip', 'gpg', 'gpgv', 'gpgconf'].some((tool) => !Bun.which(tool)))(
-		'verifies the Maven rehearsal bundle and rejects missing classifiers, corrupt checksums and wrong signatures',
+	for (const group of ['io.yampdf', 'io.github.cartagogit']) test.skipIf(['jar', 'unzip', 'gpg', 'gpgv', 'gpgconf'].some((tool) => !Bun.which(tool)))(
+		`verifies the Maven rehearsal bundle for ${group} and rejects missing classifiers, corrupt checksums and wrong signatures`,
 		async () => {
 			const java = { ...identity, component: 'java' };
-			const name = `yampdf-java-${java.version}`;
-			const files = [`${name}.jar`, `${name}.pom`, `${name}-sources.jar`, `${name}-javadoc.jar`] as const;
-			for (const file of files) await writeFile(join(directory, file), `fixture for ${file}`);
-			const [bundle, keyring] = await prepareMavenBundle(directory, directory, java.version);
+			const packageName = `${group}:yampdf-java`;
+			const { files, coordinate } = mavenBundleLayout(java.version, packageName);
+			const pom = `<project><groupId>${group}</groupId><artifactId>yampdf-java</artifactId><version>${java.version}</version></project>`;
+			for (const file of files) await writeFile(join(directory, file), file.endsWith('.pom') ? pom : `fixture for ${file}`);
+			const [bundle, keyring] = await prepareMavenBundle(directory, directory, java.version, packageName);
 			const createReceipt = async (names: readonly string[], used: readonly string[] = files.slice(0, 2)) => {
 				const artifacts = await Promise.all(names.map(async (file) => {
 					const bytes = await readFile(join(directory, file));
@@ -209,7 +210,7 @@ describe('local registry candidate evidence', () => {
 			await expect(verifyRegistryReceipt(directory, java, await createReceipt(names.filter((file) => file !== files[2]))))
 				.rejects.toThrow('Missing or unexpected Maven Central rehearsal artifacts');
 
-			const entry = `io/yampdf/yampdf-java/${java.version}/${files[0]}`;
+			const entry = `${coordinate}/${files[0]}`;
 			const staged = join(directory, 'central-bundle');
 			const update = (suffix: string) => execFileSync('jar', ['--update', '--file', join(directory, bundle), entry + suffix], { cwd: staged });
 			const checksumPath = join(staged, entry + '.md5');
@@ -220,7 +221,7 @@ describe('local registry candidate evidence', () => {
 
 			await writeFile(checksumPath, checksum);
 			update('.md5');
-			await writeFile(join(staged, entry + '.asc'), await readFile(join(staged, `io/yampdf/yampdf-java/${java.version}/${files[1]}.asc`)));
+			await writeFile(join(staged, entry + '.asc'), await readFile(join(staged, `${coordinate}/${files[1]}.asc`)));
 			update('.asc');
 			await expect(verifyRegistryReceipt(directory, java, await createReceipt(names))).rejects.toThrow('Invalid Maven rehearsal signature');
 		}, 30_000,

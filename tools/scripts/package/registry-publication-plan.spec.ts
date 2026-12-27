@@ -31,7 +31,7 @@ test('publisher catalog describes every candidate with exact owner-authorized re
 	}
 });
 
-test('root Composer, Git Go module and prospective NuGet/Maven identities use actual manifests', async () => {
+test('root Composer, Git Go module and prospective NuGet identities use actual manifests', async () => {
 	const php = await planRegistryPublication('php');
 	expect(php.onboarding).toMatchObject({ package: 'yampdf/yampdf', packageManifest: 'composer.json', mode: 'repository-index', workflow: null });
 	const releasedPhp = state.components.php;
@@ -43,9 +43,8 @@ test('root Composer, Git Go module and prospective NuGet/Maven identities use ac
 	expect(go.moduleTag).toBe(`product/yampdf/bindings/go/v${go.releasedVersion}`);
 	const dotnet = await planRegistryPublication('dotnet');
 	expect(dotnet.onboarding).toMatchObject({ package: 'YamPdf', workflow: 'publish-nuget.yml', environmentVariables: ['NUGET_USER'] });
-	const java = await planRegistryPublication('java');
-	expect(java.onboarding).toMatchObject({ package: 'io.yampdf:yampdf-java', namespace: 'io.yampdf', workflow: 'publish-maven.yml' });
-	for (const plan of [go, dotnet, java]) {
+
+	for (const plan of [go, dotnet]) {
 		const definition = loadRegistry(ROOT).components[plan.component]!;
 		expect(plan.configuredRegistry === definition.registry).toBe(true);
 		if (!state.components[plan.component].publishedVersion) expect(plan.verifiedPublishedVersion).toBeNull();
@@ -53,6 +52,15 @@ test('root Composer, Git Go module and prospective NuGet/Maven identities use ac
 	}
 	expect(go.configuredRegistry).toBe('go-modules');
 	expect(go.onboarding.registryWriteAuthorized).toBe(false);
+});
+
+test('Maven publication planning uses the verified namespace and the actual manifest', async () => {
+	const java = await planRegistryPublication('java');
+	expect(java.onboarding).toMatchObject({ package: 'io.github.cartagogit:yampdf-java', namespace: 'io.github.cartagogit', workflow: 'publish-maven.yml' });
+	const definition = loadRegistry(ROOT).components.java!;
+	expect(java.configuredRegistry === definition.registry).toBe(true);
+	if (!state.components.java.publishedVersion) expect(java.verifiedPublishedVersion).toBeNull();
+	expect(java.onboarding.registryWriteAuthorized).toBe(distribution.publishers.java.registryWriteAuthorized && definition.publishable && java.configuredRegistry === java.registry);
 });
 
 test('Composer publication planning accepts only the recorded numeric and component aliases on the exact revision', async () => {
