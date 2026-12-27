@@ -848,9 +848,12 @@ const SEMANTIC_BROWSER_HELPERS = `
     };
   };
   const publishBuiltin = async (templateId, timeout = 60000) => {
-    await browserWait(() => document.readyState === 'complete' && byId('examples') && byId('pages'), 'preview readiness', 30000);
+    const select = await browserWait(() => {
+      const selector = byId('examples');
+      if (document.readyState !== 'complete' || !byId('pages') || !selector) return null;
+      return Array.from(selector.options).some(option => option.value === templateId) ? selector : null;
+    }, 'template option ' + templateId, 30000);
     const previousPublicationId = document.documentElement.dataset.committedPublicationId || '';
-    const select = byId('examples');
     select.value = templateId;
     select.dispatchEvent(new Event('change', { bubbles: true }));
     return browserWait(() => readExactPublication(templateId, previousPublicationId), 'publication ' + templateId, timeout);
@@ -897,7 +900,7 @@ async function publishBuiltinTemplate(
 	return await browser.client.evaluate(`(async () => {
 		${SEMANTIC_BROWSER_HELPERS}
 		return await publishBuiltin(${JSON.stringify(templateId)}, ${timeout});
-	})()`, timeout + 5_000) as BrowserPublicationEvidence;
+	})()`, timeout + 35_000) as BrowserPublicationEvidence;
 }
 
 function expectExactPublication(
