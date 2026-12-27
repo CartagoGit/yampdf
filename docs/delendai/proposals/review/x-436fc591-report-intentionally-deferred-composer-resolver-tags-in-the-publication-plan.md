@@ -2,7 +2,7 @@
 id: x-436fc591
 title: "Report intentionally deferred Composer resolver tags in the publication plan"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-27
@@ -30,13 +30,17 @@ PHP 0.15.0 has a qualified private candidate at v0.43.0, whose exact annotated p
 - global_gate: none
 
 ### S1 — Recognize the exact PHP source project tag deferral
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/package/registry-publication-plan.script.ts`
 - **Gate**: none
 - **Decisions**: For a qualified PHP release with an absent numeric alias, consult the exact source's annotated project release scope. Return the normal pending plan when the release explicitly deferred aliases. Verify alias identity and fail on conflicting tags or ledger evidence as before. Derive the project tag from the released source manifest, not the current project version.
 - acceptance:
   - "Run `bun test tools/scripts/package/registry-publication-plan.spec.ts` on the recorded v0.44.0 ledger carrying PHP 0.15.0."
   - "Run `bun run release:publisher-plan --component=php --dry-run` and check PHP 0.15.0 is a qualified candidate without a public Composer version. Run `bun run validate`."
+- shipped-in: `d25a536520e3`
+- ledger: {"activeMs":81349,"agent":"gpt-6.2-sol","at":"2026-12-27T20:14:04.349Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-436fc591-S1/report-intentionally-deferred-composer-resolver","wallMs":81349}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 pass tools/scripts/package/registry-publication-plan.spec.ts @ea82fd1
 
 ## acceptance
