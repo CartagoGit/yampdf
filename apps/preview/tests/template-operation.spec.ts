@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import { BUILTIN_EXAMPLES } from '../src/client/examples.ui.ts';
-import { BUILTIN_DATA_PRESETS, dataPresetManagerEntries, loadUserDataPresets } from '../src/client/data-presets.ui.ts';
+import { BUILTIN_DATA_PRESETS, compatibleDataPresets, dataPresetManagerEntries, loadUserDataPresets } from '../src/client/data-presets.ui.ts';
 import { dataPresetCapabilityState, RepeatPresetSelectionMemory } from '../src/client/data-preset-capability.ui.ts';
+import { resolveBrowserProjection } from '../src/client/projection-adapter.ui.ts';
 import { suggestDataPreset } from '../src/client/data-presets.ui.ts';
 import { templateOperationWorkspaceState } from '../src/client/template-operation.model.ts';
 
@@ -15,11 +16,11 @@ test('operation workspace follows compiled operation source and preserves every 
 	const save = catalog.operations.find(({ id }) => id === 'save')!;
 	const renderState = templateOperationWorkspaceState(render, BUILTIN_EXAMPLES);
 	expect(renderState.mode).toBe('render-templates');
-	expect(renderState.templateIds).toHaveLength(18);
+	expect(renderState.templateIds).toHaveLength(19);
 	expect(renderState.templateIds).toEqual(BUILTIN_EXAMPLES.map(({ id }) => id));
 	expect(templateOperationWorkspaceState(merge, BUILTIN_EXAMPLES)).toMatchObject({ mode: 'pdf-transport', templateIds: [], showMergeAction: true });
 	expect(templateOperationWorkspaceState(save, BUILTIN_EXAMPLES)).toMatchObject({ mode: 'pdf-transport', templateIds: [], showMergeAction: false });
-	expect(templateOperationWorkspaceState(null, BUILTIN_EXAMPLES).templateIds).toHaveLength(18);
+	expect(templateOperationWorkspaceState(null, BUILTIN_EXAMPLES).templateIds).toHaveLength(19);
 });
 
 test('workspace selection reads portable source without mutating templates or operation records', async () => {
@@ -28,7 +29,7 @@ test('workspace selection reads portable source without mutating templates or op
 	const merge = catalog.operations.find(({ id }) => id === 'merge')!;
 	templateOperationWorkspaceState(merge, BUILTIN_EXAMPLES);
 	expect(BUILTIN_EXAMPLES).toEqual(before);
-	expect(BUILTIN_EXAMPLES.map(({ id }) => id)).toHaveLength(18);
+	expect(BUILTIN_EXAMPLES.map(({ id }) => id)).toHaveLength(19);
 });
 
 test('data variants are catalog-derived repeat inputs and legacy saved presets retain repeat compatibility', async () => {
@@ -72,4 +73,32 @@ test('repeat preset identity survives catalog loading but clears when custom dat
 	expect(dataPresetCapabilityState(repeat, BUILTIN_DATA_PRESETS).presets.some(({ id }) => id === memory.value)).toBe(true);
 	memory.clear();
 	expect(memory.value).toBeNull();
+});
+
+test('the portable resume registers compatible bilingual presets with ordered editable HTML', () => {
+	const resume = BUILTIN_EXAMPLES.find(({ id }) => id === 'resume')!;
+	expect(resume.name).toEqual({ en: 'One-column resume', es: 'Currículum de una columna' });
+	expect(resume.html).not.toMatch(/<img\b|https?:\/\/|asset:/u);
+	const compatible = compatibleDataPresets(BUILTIN_DATA_PRESETS, resume.id);
+	expect(compatible.map(({ id }) => id)).toEqual(resume.dataVariants?.ids ?? []);
+	const baseDocument = { html: resume.html, styles: [{ type: 'css' as const, content: resume.css }], size: resume.size };
+	for (const preset of compatible) {
+		const job = resolveBrowserProjection('browser-ts', { data: preset.data, code: preset.callback, baseDocument });
+		expect(job.documents).toHaveLength(2);
+		for (const [index, headings] of [['Experience', 'Education', 'Skills'], ['Experiencia', 'Formación', 'Competencias']].entries()) {
+			const html = job.documents[index]?.html;
+			if (html === undefined) throw new Error('Expected projected resume HTML');
+			expect(html).toContain(`<main lang="${index === 0 ? 'en' : 'es'}" data-yampdf-resume="true">`);
+			const ordered = ['<h1 ', 'data-resume-field="contact"', ...headings.map(heading => `>${heading}</h2>`)];
+			const offsets = ordered.map(marker => html.indexOf(marker));
+			expect(offsets.every((offset, index) => offset > (offsets[index - 1] ?? -1))).toBe(true);
+			expect(html).not.toMatch(/<aside|<img|https?:\/\/|asset:/u);
+		}
+	}
+	const preset = compatible[0]!;
+	const job = resolveBrowserProjection('browser-ts', {
+		data: [{ ...preset.data[0] as Record<string, unknown>, name: 'Synthetic <Name> & Co.' }], code: preset.callback, baseDocument,
+	});
+	expect(job.documents[0]!.html).toContain('Synthetic &lt;Name&gt; &amp; Co.');
+	expect(resume.html).toContain('Mara Example');
 });
