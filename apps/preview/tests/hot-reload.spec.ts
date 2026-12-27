@@ -1,11 +1,13 @@
-import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, renameSync, rmSync, watch, writeFileSync } from 'node:fs';
+import { openRepositoryFixture } from '../../../libs/repository-cache/repository-cache.service.ts';
+import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { mkdirSync, renameSync, watch, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ClientReloadActivity } from '../src/server/client-reload.service.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 
 let server: PreviewServer;
 let fixture: string;
+let workspace: ReturnType<typeof openRepositoryFixture> | undefined;
 let stylePath: string;
 let palettePath: string;
 let applicationPath: string;
@@ -28,38 +30,43 @@ function idleSample(subscribed: boolean, start: number, elapsedMs: number, sourc
 	};
 }
 
-beforeAll(async () => {
-	const cache = join(import.meta.dir, '../../../.cache/yampdf');
-	mkdirSync(cache, { recursive: true });
-	fixture = mkdtempSync(join(cache, 'preview-hot-reload-'));
-	const client = join(fixture, 'client');
-	for (const directory of ['client/styles', 'application', 'libs']) {
-		mkdirSync(join(fixture, directory), { recursive: true });
+beforeEach(async () => {
+	activity.length = 0;
+	workspace = openRepositoryFixture(join(import.meta.dir, '../../..'));
+	fixture = workspace.path;
+	try {
+		const client = join(fixture, 'client');
+		for (const directory of ['client/styles', 'application', 'libs']) {
+			mkdirSync(join(fixture, directory), { recursive: true });
+		}
+		stylePath = join(client, 'styles/style.scss');
+		palettePath = join(fixture, 'libs/_palette.scss');
+		applicationPath = join(fixture, 'application/controller.service.ts');
+		sharedPath = join(fixture, 'libs/shared.service.ts');
+		alternatePath = join(fixture, 'libs/alternate.service.ts');
+		writeFileSync(join(client, 'app.ui.tsx'), "import '../application/controller.service.ts';");
+		writeFileSync(applicationPath, "import { marker } from '../libs/shared.service.ts'; console.log(marker);");
+		writeFileSync(sharedPath, "export const marker = 'initial-shared-input';");
+		writeFileSync(alternatePath, "export const marker = 'alternate-shared-input';");
+		writeFileSync(palettePath, '$accent: red;');
+		writeFileSync(stylePath, "@use '../../libs/palette'; :root { color: palette.$accent; }");
+		server = await createPreviewServer({
+			port: 0,
+			clientSourceRoot: client,
+			observeClientReload: (event) => activity.push(event),
+			watchClientDirectory: (directory, onChange) => watch(directory, (_event, file) => {
+				if (dropFilesystemHints) droppedFilesystemHints++;
+				else onChange(file);
+			}),
+		});
+	} catch (error) {
+		workspace.dispose();
+		throw error;
 	}
-	stylePath = join(client, 'styles/style.scss');
-	palettePath = join(fixture, 'libs/_palette.scss');
-	applicationPath = join(fixture, 'application/controller.service.ts');
-	sharedPath = join(fixture, 'libs/shared.service.ts');
-	alternatePath = join(fixture, 'libs/alternate.service.ts');
-	writeFileSync(join(client, 'app.ui.tsx'), "import '../application/controller.service.ts';");
-	writeFileSync(applicationPath, "import { marker } from '../libs/shared.service.ts'; console.log(marker);");
-	writeFileSync(sharedPath, "export const marker = 'initial-shared-input';");
-	writeFileSync(alternatePath, "export const marker = 'alternate-shared-input';");
-	writeFileSync(palettePath, '$accent: red;');
-	writeFileSync(stylePath, "@use '../../libs/palette'; :root { color: palette.$accent; }");
-	server = await createPreviewServer({
-		port: 0,
-		clientSourceRoot: client,
-		observeClientReload: (event) => activity.push(event),
-		watchClientDirectory: (directory, onChange) => watch(directory, (_event, file) => {
-			if (dropFilesystemHints) droppedFilesystemHints++;
-			else onChange(file);
-		}),
-	});
 }, 120_000);
-afterAll(() => {
-	server?.stop();
-	if (fixture) rmSync(fixture, { recursive: true, force: true });
+afterEach(async () => {
+	await server?.stopAndWaitForClientBuild();
+	workspace?.dispose();
 });
 
 test('precompiled preview assets rebuild and notify live clients without changing the server port', async () => {

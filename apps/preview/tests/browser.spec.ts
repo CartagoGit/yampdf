@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
@@ -10,6 +10,7 @@ import { createPreviewServer, type PreviewServer } from '../src/server/preview.s
 import { CONTAINER_PROJECTION_INPUT, CONTAINER_SDK_PACKAGE, DOTNET_SDK_LAUNCHER } from '../src/server/projection-resource.service.ts';
 import { dotnetSdkProofTests } from './sdk-proof.helper.ts';
 import { findDevToolsBrowser, findDevToolsPages } from './devtools-target.helper.ts';
+import { spawnOwnedPreviewBrowserProcess } from './devtools-browser.helper.ts';
 import { NavigationOwnership, type OwnedNavigation } from './navigation-ownership.helper.ts';
 import { onePagePdf } from './synthetic-pdf.helper.ts';
 import { callWorkerAsync } from '../../../product/yampdf/bindings/ts/src/client.service.ts';
@@ -960,35 +961,20 @@ async function openBrowser(
 	height: number,
 	{ expectedPageUrl = url, startupTimeoutMs = 20_000, pages = 1 } = {},
 ): Promise<BrowserHarness> {
-	const profile = mkdtempSync(join(ROOT, '.cache/yampdf/s11-browser-'));
+	const owned = spawnOwnedPreviewBrowserProcess({
+		root: ROOT, profilePrefix: 's11-browser', enginePath: ENGINE, startupStderr: 'capture',
+		args: ['--no-sandbox', '--disable-dev-shm-usage', '--remote-debugging-port=0', `--window-size=${width},${height}`, url],
+	});
+	const { process: chrome, profile } = owned;
 	OWN_BROWSER_PROFILES.add(profile);
-	const startupLog = join(profile, 'headless-shell.stderr');
-	let chrome: ReturnType<typeof Bun.spawn> | undefined;
 	const clients: CdpClient[] = [];
 	let browserClient: CdpClient | undefined;
 	async function close(): Promise<void> {
 		clients.forEach((client) => client.close());
 		browserClient?.close();
-		chrome?.kill();
-		await chrome?.exited.catch(() => undefined);
-		rmSync(profile, { recursive: true, force: true });
+		await owned.close();
 	}
 	try {
-		const stderr = openSync(startupLog, 'w');
-		try {
-			chrome = Bun.spawn([
-				ENGINE,
-				'--headless',
-				'--no-sandbox',
-				'--disable-dev-shm-usage',
-				'--remote-debugging-port=0',
-				`--window-size=${width},${height}`,
-				`--user-data-dir=${profile}`,
-			url,
-			], { stdout: 'ignore', stderr });
-		} finally {
-			closeSync(stderr);
-		}
 		const running = () => {
 			if (chrome?.exitCode !== null) throw new Error(`headless shell exited with code ${chrome?.exitCode}`);
 		};
@@ -1024,7 +1010,7 @@ async function openBrowser(
 		await Promise.all(clients.map((client) => evaluateEventually(client, `location.href.startsWith(${JSON.stringify(expectedPageUrl)})`, startupTimeoutMs)));
 		return { client: clients[0]!, pages: clients, close };
 	} catch (error) {
-		const diagnostic = await Bun.file(startupLog).slice(0, 4_096).text().catch(() => '');
+		const diagnostic = await owned.startupDiagnostic();
 		await close();
 		throw new Error(`Preview browser startup failed for ${width}×${height}: ${error}\n${diagnostic}`);
 	}
@@ -1624,6 +1610,29 @@ test('browser target timeout reaps Chrome and removes its profile', async () => 
 		expect(ownedBrowserProcesses(processes.stdout ?? '', new Set(spawned))).toEqual([]);
 	} finally {
 		await opened?.close();
+		await server.stop(true);
+	}
+});
+
+test('a failed browser assertion closes its process group before removing the profile', async () => {
+	const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response('browser assertion') });
+	const previous = new Set(OWN_BROWSER_PROFILES);
+	const failAfterLaunch = async () => {
+		const browser = await openBrowser(server.url.href, 1280, 900);
+		try {
+			expect(await browser.client.evaluate('document.body.textContent')).toBe('intentional assertion failure');
+		} finally {
+			await browser.close();
+		}
+	};
+	try {
+		await expect(failAfterLaunch()).rejects.toThrow('intentional assertion failure');
+		const owned = [...OWN_BROWSER_PROFILES].filter((profile) => !previous.has(profile));
+		expect(owned).toHaveLength(1);
+		expect(existsSync(owned[0]!)).toBe(false);
+		const processes = spawnSync('pgrep', ['-af', 'chrome-headless-shell'], { encoding: 'utf8' });
+		expect(ownedBrowserProcesses(processes.stdout ?? '', new Set(owned))).toEqual([]);
+	} finally {
 		await server.stop(true);
 	}
 });
@@ -3451,13 +3460,17 @@ test('1440px S4 measurement rail reraster preserves the focused page-three viewe
 				await wait(() => resultBody.dataset.measurementRail === 'collapsed', 5000);
 			}
 			const pageThreeCanvas = () => document.querySelector('.pdf-sheet[data-page="3"] canvas');
-			const waitForRasterAfter = async (previousCanvas) => {
-				const current = await wait(() => {
+			let rasterSequence = 0;
+			let lastRaster = null;
+			const waitForRasterAfter = async (previousSequence) => {
+				await wait(() => {
 					const canvas = pageThreeCanvas();
-					return canvas && canvas !== previousCanvas && canvasHasInk(canvas) ? canvas : null;
+					const rect = canvas?.getBoundingClientRect();
+					return rasterSequence > previousSequence && lastRaster && canvas
+						&& canvas.width === lastRaster.width && canvas.height === lastRaster.height
+						&& rect.width > 0 && rect.height > 0 && canvasHasInk(canvas);
 				}, 10000);
 				await animationFrames();
-				return current;
 			};
 			const toggleRail = async (expanded, state) => {
 				const transition = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -3484,7 +3497,7 @@ test('1440px S4 measurement rail reraster preserves the focused page-three viewe
 			byId('pageJump').value = '3';
 			byId('pageJump').dispatchEvent(new Event('input', { bubbles: true }));
 			byId('pageJump').dispatchEvent(new Event('change', { bubbles: true }));
-			const focusedCanvas = await wait(() => {
+			await wait(() => {
 				const sheet = document.querySelector('.pdf-sheet[data-page="3"]');
 				const canvas = sheet?.querySelector('canvas');
 				if (!sheet || !canvasHasInk(canvas) || byId('pageJump').value !== '3') return null;
@@ -3504,16 +3517,33 @@ test('1440px S4 measurement rail reraster preserves the focused page-three viewe
 				sha256: published.generation.pdfSha256,
 				byteLength: published.generation.byteLength,
 			};
-			window.__s11Step = 'expand-rail';
-			command.focus({ preventScroll: true });
-			await toggleRail(true, 'expanded');
-			const expandedCanvas = await waitForRasterAfter(focusedCanvas);
-			rail.scrollIntoView({ block: 'nearest' });
-			await animationFrames();
-			window.__s11Step = 'collapse-rail';
-			const beforeCollapseCanvas = pageThreeCanvas();
-			await toggleRail(false, 'collapsed');
-			await waitForRasterAfter(beforeCollapseCanvas ?? expandedCanvas);
+			const originalDrawImage = CanvasRenderingContext2D.prototype.drawImage;
+			CanvasRenderingContext2D.prototype.drawImage = function (source, ...args) {
+				originalDrawImage.call(this, source, ...args);
+				if (source instanceof HTMLCanvasElement && this.canvas === pageThreeCanvas()) {
+					rasterSequence++;
+					lastRaster = { width: source.width, height: source.height };
+				}
+			};
+			let expandedWidth;
+			let expandedPage;
+			try {
+				window.__s11Step = 'expand-rail';
+				command.focus({ preventScroll: true });
+				const beforeExpand = rasterSequence;
+				await toggleRail(true, 'expanded');
+				await waitForRasterAfter(beforeExpand);
+				expandedWidth = viewer.getBoundingClientRect().width;
+				expandedPage = byId('pageJump').value;
+				rail.scrollIntoView({ block: 'nearest' });
+				await animationFrames();
+				window.__s11Step = 'collapse-rail';
+				const beforeCollapse = rasterSequence;
+				await toggleRail(false, 'collapsed');
+				await waitForRasterAfter(beforeCollapse);
+			} finally {
+				CanvasRenderingContext2D.prototype.drawImage = originalDrawImage;
+			}
 			const restored = await semanticPublication('report');
 			if (!restored) throw new Error('Exact publication identity was not retained');
 			const restoredSheet = document.querySelector('.pdf-sheet[data-page="3"]');
@@ -3522,6 +3552,8 @@ test('1440px S4 measurement rail reraster preserves the focused page-three viewe
 			const restoredScrollTop = viewer.scrollTop;
 			return {
 				page: byId('pageJump').value,
+				expandedPage,
+				expandedWidthDelta: expandedWidth - baselineWidth,
 				widthDelta: restoredWidth - baselineWidth,
 				scrollDelta: restoredScrollTop - baselineScrollTop,
 				offsetDelta: (restoredSheet.getBoundingClientRect().top - viewer.getBoundingClientRect().top) - baselineOffset,
@@ -3533,12 +3565,16 @@ test('1440px S4 measurement rail reraster preserves the focused page-three viewe
 			};
 		})()`, 90_000) as {
 			page: string;
+			expandedPage: string;
+			expandedWidthDelta: number;
 			widthDelta: number;
 			scrollDelta: number;
 			offsetDelta: number;
 			publicationStable: boolean;
 			viewerPublicationStable: boolean;
 		};
+		expect(result.expandedPage).toBe('3');
+		expect(result.expandedWidthDelta).toBeLessThan(0);
 		expect(result.page).toBe('3');
 		expect(result.publicationStable).toBe(true);
 		expect(result.viewerPublicationStable).toBe(true);
