@@ -49,10 +49,10 @@ Rust and Python package README files still contain repository-relative text link
   - "Run `bun test tools/scripts/release/engine/tests/project-changelog.spec.ts` to verify explicit supersession refuses published or mismatched drafts and preserves published notes."
   - "Run `bun tools/scripts/release/engine/prepare.script.ts --dry-run --supersede-untagged=0.42.1 --json` on the integrated candidate and verify the planned replacement, unchanged checkout and no registry write."
 - shipped-in: `fd0d5d7ec33c`
-- ledger: {"activeMs":98997,"agent":"gpt-6.2-sol","at":"2026-12-27T14:12:14.997Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-3f491aaa-S2/supersede-untagged-release","wallMs":98997}
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 pass tools/scripts/release/engine/tests/project-changelog.spec.ts @4c5f0ed
+- ledger: {"activeMs":182000,"agent":"gpt-6.2-sol","at":"2026-12-27T14:12:14.997Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-3f491aaa-S2/supersede-untagged-release","wallMs":182000}
 
 ## acceptance
 
