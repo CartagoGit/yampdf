@@ -37,6 +37,7 @@ PHP 0.15.0 has a qualified private candidate at v0.43.0, whose exact annotated p
 - acceptance:
   - "Run `bun test tools/scripts/package/registry-publication-plan.spec.ts` on the recorded v0.44.0 ledger carrying PHP 0.15.0."
   - "Run `bun run release:publisher-plan --component=php --dry-run` and check PHP 0.15.0 is a qualified candidate without a public Composer version. Run `bun run validate`."
+- criterion-evidence: 1 pass tools/scripts/package/registry-publication-plan.spec.ts @ea82fd1
 
 ## acceptance
 
