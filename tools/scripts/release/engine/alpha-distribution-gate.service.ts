@@ -1,7 +1,9 @@
-import type { planPublicDistribution } from '../../package/public-distribution-matrix.script.ts';
+import { createHash } from 'node:crypto';
+import type { planPublicDistribution, provePublicDistribution } from '../../package/public-distribution-matrix.script.ts';
 
 type DistributionPlan = ReturnType<typeof planPublicDistribution>;
 type DistributionLane = DistributionPlan['lanes'][number];
+type DistributionRun = Awaited<ReturnType<typeof provePublicDistribution>>;
 
 const sha256Pattern = /^[a-f0-9]{64}$/u;
 
@@ -81,4 +83,50 @@ export function alphaDistributionBlockers(
 		}
 	}
 	return blockers;
+}
+
+export interface AlphaDocumentationObservation {
+	readonly sourceSha256: string;
+	readonly registryProofSha256: string;
+}
+
+function sha256Json(value: unknown): string {
+	return createHash('sha256').update(JSON.stringify(value)).digest('hex');
+}
+
+/** Project a complete, verified consumer run into the compact receipt used for promotion. */
+export function projectAlphaDistributionEvidence(
+	plan: DistributionPlan,
+	run: DistributionRun,
+	sourceDocumentation: Readonly<Record<string, string>>,
+	documentation: Readonly<Record<string, AlphaDocumentationObservation>>,
+): AlphaDistributionEvidence {
+	if (run.kind !== 'public-distribution-consumer-run' || run.schemaVersion !== 1 || !run.complete
+		|| run.release.tag !== plan.release.tag || run.release.commit !== plan.release.commit) {
+		throw new Error('Alpha admission requires a complete consumer run for the exact pre-alpha release');
+	}
+	const lanes = run.lanes.map((lane): AlphaLaneEvidence => {
+		const docs = documentation[lane.id];
+		if (lane.consumerCertification !== 'passed' || lane.availability !== 'verified-publication'
+			|| !('proof' in lane) || !lane.proof || sha256Json(lane.proof) !== lane.proofSha256) {
+			throw new Error(`Incomplete or mismatched public consumer proof for ${lane.id}`);
+		}
+		if (!docs || !digest(docs.sourceSha256) || !digest(docs.registryProofSha256)) {
+			throw new Error(`Missing public documentation observation for ${lane.id}`);
+		}
+		return {
+			id: lane.id, version: lane.version, registry: lane.registry, componentTag: lane.componentTag,
+			componentCommit: lane.componentCommit, recordedReceiptSha256: lane.recordedReceiptSha256,
+			publicConsumerProofSha256: lane.proofSha256,
+			registryDocumentationProofSha256: docs.registryProofSha256,
+			sourceDocumentationSha256: docs.sourceSha256,
+		};
+	});
+	const receipt: AlphaDistributionEvidence = {
+		schemaVersion: 1, releaseTag: run.release.tag, releaseCommit: run.release.commit,
+		matrixSha256: sha256Json(run), lanes,
+	};
+	const failures = alphaDistributionBlockers(plan, sourceDocumentation, receipt);
+	if (failures.length > 0) throw new Error(failures.join('\n'));
+	return receipt;
 }
