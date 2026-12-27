@@ -56,6 +56,14 @@ Before any later authorized first upload, recheck the owner-confirmed pending pu
 - Run `bun test tools/scripts/package/ruby-registry-candidate.spec.ts` and `bun run validate` to verify version, metadata, source, gem allowlist, digests and denial of a registry write.
 - Scenario: An offline RubyGems and Bundler consumer uses the same candidate gem archive and produces verifiable render evidence on proven runtime/platform combinations.
 
+## S1 implementation evidence
+
+The first locally built gem installed with RubyGems on MRI 3.1.2 and with Bundler on MRI 3.1.2 and 4.1.0. All three consumers ran on Linux x64 glibc in the project toolbox with Node absent from their PATH. An isolated import with networking disabled left the worker cache absent. The cold RubyGems consumer acquired the exact worker from YamPdf v0.45.0 and verified its SHA-256. Both Bundler consumers installed the same gem and invoked the verified worker with networking disabled.
+
+The installed client exercised the shared label and invalid-operation fixtures, real render, repeat, renderBatch, inspect and merge, and a timed-out worker with a descendant. Independent qpdf and Poppler measurements confirmed 1, 3, 2 and 4 output pages and the expected label text and geometry. No partial worker download remained. Ruby 3.1.2 is the proven compatibility floor on this platform. The gem candidate still carries the internal 0.0.0 version until the Release Engine assigns its independent component version.
+
+The opt-in `ruby-qualification` target uses a pinned Debian Ruby layer and the pinned official MRI 4.1.0 image. The default toolbox target has no Ruby layer. All 21 benchmark runner tests, the generated worker environment check, TypeScript checking and journaled DelendAI validation passed.
+
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.

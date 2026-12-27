@@ -14,7 +14,7 @@ export function parseToolboxPins(dockerfile: string): ToolboxPinEvidence {
 		if (!match?.[1]) throw new Error(`docker/toolbox/Dockerfile lacks ${name}`);
 		return match[1];
 	};
-	const baseImage = dockerfile.match(/^FROM\s+([^\s]+)$/mu)?.[1];
+	const baseImage = dockerfile.match(/^FROM[ \t]+(\S+)(?:[ \t]+AS[ \t]+[a-z0-9_-]+)?[ \t]*$/imu)?.[1];
 	if (!baseImage?.includes('@sha256:')) throw new Error('Toolbox base image is not pinned by digest');
 	const pypdfVersion = argument('PYPDF_VERSION');
 	const pypdfWheelUrl = argument('PYPDF_WHEEL_URL');

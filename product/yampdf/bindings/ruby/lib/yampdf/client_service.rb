@@ -68,7 +68,7 @@ module YamPdf
     end
   end
 
-  def self.render(document, **options)
-    Client.new(**options).render(document)
+  def self.render(document)
+    Client.new.render(document)
   end
 end

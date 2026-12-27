@@ -27,7 +27,7 @@ module YamPdf
       keys = WORKER_KEYS
       operation = job.fetch('operation') { job[:operation] }
       keys = keys + [SIGNING_KEY] if operation == SIGNING_OPERATION
-      environment = ENV.to_h.select { |key, _| keys.include?(key) }
+      environment = keys.each_with_object({}) { |key, result| result[key] = ENV[key] if ENV.key?(key) }
       environment['YAMPDF_ENGINE'] = File.expand_path(engine) if engine
       path = worker_path(worker)
       run(path, environment, payload, Float(timeout))
@@ -50,10 +50,13 @@ module YamPdf
     end
 
     def run(path, environment, payload, timeout)
+      pipes = []
       input, writer = IO.pipe
+      pipes.push(input, writer)
       output, child_output = IO.pipe
+      pipes.push(output, child_output)
       errors, child_errors = IO.pipe
-      pipes = [input, writer, output, child_output, errors, child_errors]
+      pipes.push(errors, child_errors)
       pipes.each(&:binmode)
       options = { in: input, out: child_output, err: child_errors, unsetenv_others: true, close_others: true }
       options[:pgroup] = true unless WINDOWS
@@ -75,6 +78,9 @@ module YamPdf
       end
 
       parse_frame(stdout)
+    rescue Errno::ECHILD => error
+      pid = nil
+      raise Error.new('IO_ERROR', 'worker', 'Native worker exit status is unavailable'), cause: error
     rescue SystemCallError, IOError => error
       raise Error.new('IO_ERROR', 'worker', 'Native worker transport failed'), cause: error
     ensure
@@ -152,7 +158,7 @@ module YamPdf
       invalid_frame unless header.is_a?(Hash)
       if header['ok'] == false
         diagnostic = header.values_at('code', 'operation', 'message')
-        invalid_frame unless diagnostic.all? { |part| part.is_a?(String) }
+        invalid_frame unless bytes.bytesize == size + 4 && diagnostic.all? { |part| part.is_a?(String) }
         raise Error.new(*diagnostic)
       end
       kind, length = header.values_at('kind', 'payloadLength')
