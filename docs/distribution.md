@@ -84,7 +84,7 @@ To re-run the isolated public consumers, supply an absolute new JSON path inside
 bun tools/scripts/package/public-distribution-matrix.script.ts --tag=vPROJECT_VERSION --live --output=/absolute/checkout/.cache/yampdf/checkpoints/distribution.json
 ```
 
-The live runner uses the existing toolbox and checks one registry at a time. Add `--component=ID` to run a single lane, or supply `--python-candidate=DIR` and `--java-candidate=DIR` when you have their exact retained candidate artifacts. These artifacts establish identity; the consumer still downloads from the public registry. A missing candidate, missing publication, unavailable producer, failed integrity check or skipped lane keeps the release incomplete and returns exit code 1. The JSON report is still saved with the eligible measurements and their hashes. The Rust fresh-consumer route currently lives inside the protected publisher workflow, and C/C++ still requires public native archive admission.
+The live runner uses the existing toolbox and checks one registry at a time. Add `--component=ID` to run a single lane, or supply `--python-candidate=DIR` and `--java-candidate=DIR` when you have their exact retained candidate artifacts. These artifacts establish identity; the consumer still downloads from the public registry. A missing candidate, missing publication, unavailable producer, failed integrity check or skipped lane keeps the release incomplete and returns exit code 1. The JSON report is still saved with the eligible measurements and their hashes. The Rust lane uses the same read-only consumer as the protected crates.io workflow. The C and C++ lanes still require public native archive admission.
 
 ## Set up accounts and credentials
 

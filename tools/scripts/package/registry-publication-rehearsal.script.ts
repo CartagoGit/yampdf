@@ -162,8 +162,20 @@ export function auditRegistryRehearsalWorkflows(sources: Record<string, string>)
 					|| Object.values(jobs).some(job => job.env?.CARGO_REGISTRY_TOKEN !== undefined)
 					|| Object.values(jobs).some(job => (job.steps ?? []).some((step, index) => step.env?.CARGO_REGISTRY_TOKEN !== undefined
 						&& (job !== jobs.publish || (index !== bootstrap && index !== oidc))))) throw new Error('crates credential outside publish step');
-				const consumer = jobs['public-consumer']!.steps?.flatMap(step => step.run ? [step.run] : []).join('\n') ?? '';
-				for (const required of ['cargo generate-lockfile', 'cargo run --locked --offline', '--network none', 'qpdf --check', 'pdftotext', 'Cargo.lock']) if (!consumer.includes(required)) throw new Error('missing public crate consumer evidence');
+				const consumerSteps = jobs['public-consumer']!.steps ?? [];
+				const checkout = consumerSteps.find(step => step.uses === 'actions/checkout@v7');
+				const upload = consumerSteps.find(step => step.uses === 'actions/upload-artifact@v7');
+				if (checkout?.with?.['fetch-depth'] !== 0 || checkout.with['persist-credentials'] !== false
+					|| upload?.with?.name !== 'crates-public-consumer-${{ github.run_id }}-${{ github.run_attempt }}'
+					|| upload.with.path !== '${{ runner.temp }}/crates-public-consumer.json'
+					|| upload.with['if-no-files-found'] !== 'error') throw new Error('crates public checkout or proof artifact differs');
+				const consumer = consumerSteps.find(step => step.run?.includes('crates-public-consumer-proof.script.ts'))?.run ?? '';
+				for (const required of ['set -euo pipefail', 'sha256sum --strict --check SHA256SUMS',
+					'--version=$version', '--commit=$commit', '--sha256=$expected', '--live',
+					'promotion:$promotion', 'certifiedCandidate:$certified', 'workflowCommit:$workflowCommit',
+					'run:$run', 'attempt:$attempt', 'crates-public-consumer.json']) {
+					if (!consumer.includes(required)) throw new Error('missing public crate consumer evidence');
+				}
 				continue;
 			}
 			if (name === 'publish-nuget.yml' && workflow.jobs?.publish) {

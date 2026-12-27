@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util';
 import { loadPackageManifests, resolvePackageDistributions, type DistributionInputs } from '../../../libs/package-downloads/downloads.registry.ts';
 import { git, readFile, resolveRevision, ROOT, tagRevision } from '../release/engine/git.helper.ts';
 import { tryParseVersion } from '../release/engine/version.helper.ts';
+import { validateMavenConsumerReceipt } from './public-consumer-receipt.service.ts';
 
 const usage = 'Usage: bun tools/scripts/package/public-distribution-matrix.script.ts --tag=vPROJECT_VERSION [--live --output=ABS_NEW_CHECKPOINT_JSON [--component=ID] [--python-candidate=DIR] [--java-candidate=DIR]]';
 const commitPattern = /^[a-f0-9]{40}$/u;
@@ -129,6 +130,7 @@ interface PublicAttempt {
 function object(value: unknown): Receipt {
 	return value && typeof value === 'object' && !Array.isArray(value) ? value as Receipt : {};
 }
+const sha256 = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
 
 function matchesArchiveInventory(proof: unknown, receipt: unknown): boolean {
 	if (!Array.isArray(proof) || !Array.isArray(receipt) || proof.length !== receipt.length || !proof.length) return false;
@@ -146,13 +148,32 @@ export function matchesPublicConsumer(lane: MatrixLane, receipt: Receipt, proof:
 	const cold = object(proof.cold);
 	const warm = object(proof.warm);
 	const recordedArchive = object(receipt.publicArchive);
+	const recordedConsumer = object(receipt.publicConsumer);
+	if (lane.id === 'core') {
+		return proof.kind === 'crates-public-default-consumer' && proof.registry === 'crates.io' && proof.package === lane.packageName
+			&& proof.version === lane.version && proof.commit === lane.componentCommit && sha256(receipt.archiveSha256)
+			&& proof.archiveSha256 === receipt.archiveSha256 && proof.defaultRender === true && proof.inspectPages === 1
+			&& proof.mergedPages === 2 && proof.save === true && proof.geometry === 'A5' && proof.oracle === 'qpdf+pdftotext'
+			&& proof.cleanup === true && cold.network === 'bridge' && warm.network === 'none' && proof.warmNetwork === 'none'
+			&& [proof.cargoLockSha256, proof.engineRecordSha256, proof.engineBinarySha256, cold.sha256, warm.sha256,
+				cold.mergedSha256, warm.mergedSha256].every(sha256)
+			&& proof.coldPdfSha256 === cold.sha256 && proof.warmPdfSha256 === warm.sha256 && proof.mergedPdfSha256 === warm.mergedSha256;
+	}
 	if (lane.id === 'dotnet') {
+		const worker = object(proof.worker);
+		const engine = object(proof.engine);
+		const oldWorker = object(recordedConsumer.worker);
+		const oldEngine = object(recordedConsumer.engine);
+		const phasePassed = (phase: Receipt, mode: string) => typeof phase.bytes === 'number' && phase.bytes > 0
+			&& phase.log === `managed ${mode} passed: ${phase.bytes} bytes` && sha256(phase.sha256) && sha256(phase.mergedSha256) && phase.mergedPages === 2;
 		return proof.kind === 'dotnet-public-installed-default-render-v1' && proof.version === lane.version
 			&& proof.status === 'passed' && proof.origin === 'https://api.nuget.org/v3/index.json'
-			&& typeof recordedArchive.sha256 === 'string' && proof.packageSha256 === recordedArchive.sha256
-			&& receipt.repositorySignaturesVerified === true && typeof proof.manifestSha256 === 'string'
-			&& proof.manifestSha256 === object(receipt.publicConsumer).manifestSha256 && cold.network === 'bridge' && warm.network === 'none'
-			&& cold.mergedPages === 2 && warm.mergedPages === 2;
+			&& sha256(recordedArchive.sha256) && proof.packageSha256 === recordedArchive.sha256
+			&& receipt.repositorySignaturesVerified === true && sha256(proof.manifestSha256) && proof.manifestSha256 === recordedConsumer.manifestSha256
+			&& sha256(worker.sha256) && worker.sha256 === oldWorker.sha256 && worker.revision === oldWorker.revision
+			&& sha256(engine.archiveSha256) && engine.archiveSha256 === oldEngine.archiveSha256 && engine.version === oldEngine.version
+			&& sha256(engine.binarySha256) && sha256(engine.recordSha256)
+			&& cold.network === 'bridge' && warm.network === 'none' && phasePassed(cold, 'cold') && phasePassed(warm, 'warm');
 	}
 	const network = object(proof.network);
 	if (proof.result !== 'passed' || network.cold !== 'bridge' || network.warm !== 'none') return false;
@@ -160,10 +181,16 @@ export function matchesPublicConsumer(lane: MatrixLane, receipt: Receipt, proof:
 		const archives = Array.isArray(receipt.archives) ? receipt.archives.map(object) : [];
 		const jar = archives.find(archive => archive.name === `${lane.packageName?.split(':')[1]}-${lane.version}.jar`);
 		const pom = archives.find(archive => archive.name === `${lane.packageName?.split(':')[1]}-${lane.version}.pom`);
-		return proof.protocol === 'maven-public-installed-default-render-v1' && proof.origin === 'public'
-			&& proof.archiveSource === 'central' && proof.package === lane.packageName && proof.version === lane.version
-			&& proof.commit === lane.componentCommit && typeof jar?.sha256 === 'string' && proof.jarSha256 === jar.sha256
-			&& typeof pom?.sha256 === 'string' && proof.pomSha256 === pom.sha256;
+		const { certifiedCandidate, workerManifestSha256, workerSha256, engineVersion, engineArchiveSha256 } = recordedConsumer;
+		if (!lane.packageName || !sha256(jar?.sha256) || !sha256(pom?.sha256) || !sha256(workerManifestSha256)
+			|| !sha256(workerSha256) || !sha256(engineArchiveSha256) || typeof engineVersion !== 'string'
+			|| typeof certifiedCandidate !== 'string' || !commitPattern.test(certifiedCandidate)) return false;
+		try {
+			validateMavenConsumerReceipt(proof, { origin: 'public', package: lane.packageName, version: lane.version,
+				commit: lane.componentCommit, promotion: certifiedPromotion(receipt, 'packagePromotion'), certifiedCandidate,
+				jarSha256: jar.sha256, pomSha256: pom.sha256, workerManifestSha256, workerSha256, engineVersion, engineArchiveSha256 });
+			return true;
+		} catch { return false; }
 	}
 	if (proof.expectedVersion !== lane.version || proof.expectedCommit !== lane.componentCommit
 		|| cold.qpdf !== 'passed' || warm.qpdf !== 'passed') return false;
@@ -201,6 +228,11 @@ function certifiedPromotion(receipt: Receipt, key: 'promotion' | 'packagePromoti
 async function attemptPublicConsumer(lane: MatrixLane, receipt: Receipt, proofPath: string, options: LiveOptions, root: string): Promise<PublicAttempt> {
 	const common = { version: lane.version, commit: lane.componentCommit, output: proofPath, live: true };
 	switch (lane.id) {
+		case 'core': {
+			const { proveCrateConsumer } = await import('./crates-public-consumer-proof.script.ts');
+			if (!sha256(receipt.archiveSha256)) throw new Error('Public crate receipt is missing exact archive hash');
+			return { proof: await proveCrateConsumer({ version: lane.version, commit: lane.componentCommit, archiveSha256: receipt.archiveSha256 }, root) };
+		}
 		case 'ts':
 		case 'php': {
 			const { producePublicConsumerProof } = await import('./public-consumer-proof.script.ts');

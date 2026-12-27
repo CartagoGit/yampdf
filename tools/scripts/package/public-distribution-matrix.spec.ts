@@ -150,13 +150,19 @@ test('provider checks reject private .NET and Python archive substitutes', () =>
  const lane = planPublicDistribution('v0.12.0', f.root).lanes.find(item => item.id === 'ts')!;
  const nuget = {...lane, id:'dotnet'};
  const sha256 = 'a'.repeat(64);
- const receipt = {publicArchive:{sha256},publicConsumer:{manifestSha256:'manifest'},repositorySignaturesVerified:true};
+ const worker = {sha256,revision:lane.componentCommit};
+ const engine = {archiveSha256:sha256,binarySha256:sha256,recordSha256:sha256,version:'engine'};
+ const receipt = {publicArchive:{sha256},publicConsumer:{manifestSha256:sha256,worker,engine},repositorySignaturesVerified:true};
  const dotnetProof = {kind:'dotnet-public-installed-default-render-v1',status:'passed',version:lane.version,origin:'https://api.nuget.org/v3/index.json',
-  packageSha256:sha256,manifestSha256:'manifest',scratchRemoved:true,cold:{mergedPages:2,network:'bridge'},warm:{mergedPages:2,network:'none'}};
+  packageSha256:sha256,manifestSha256:sha256,worker,engine,scratchRemoved:true,
+  cold:{mergedPages:2,network:'bridge',bytes:100,sha256,mergedSha256:sha256,log:'managed cold passed: 100 bytes'},
+  warm:{mergedPages:2,network:'none',bytes:100,sha256,mergedSha256:sha256,log:'managed warm passed: 100 bytes'}};
  expect(matchesPublicConsumer(nuget, receipt, dotnetProof)).toBe(true);
  expect(matchesPublicConsumer(nuget, receipt, {...dotnetProof, origin:'/proof/feed'})).toBe(false);
  expect(matchesPublicConsumer(nuget, receipt, {...dotnetProof, manifestSha256:'different'})).toBe(false);
  expect(matchesPublicConsumer(nuget, {...receipt, repositorySignaturesVerified:false}, dotnetProof)).toBe(false);
+ expect(matchesPublicConsumer(nuget, receipt, {...dotnetProof, warm:{network:'none',mergedPages:2}})).toBe(false);
+ expect(matchesPublicConsumer(nuget, receipt, {...dotnetProof,engine:{}})).toBe(false);
  const python = {...lane,id:'python'};
  const files = ['yampdf-0.7.0-py3-none-any.whl','yampdf-0.7.0.tar.gz'].map(file => ({file,bytes:100,sha256}));
  const pythonReceipt = {files,pep440Version:lane.version};
@@ -166,4 +172,23 @@ test('provider checks reject private .NET and Python archive substitutes', () =>
  expect(matchesPublicConsumer(python, pythonReceipt, pythonProof)).toBe(true);
  expect(matchesPublicConsumer(python, pythonReceipt, {...pythonProof,origin:'candidate'})).toBe(false);
  expect(matchesPublicConsumer(python, pythonReceipt, {...pythonProof,registry:{...pythonProof.registry,files:[files[0],files[0]]}})).toBe(false);
+});
+
+
+test('matching Maven archive hashes cannot substitute for successful cold and warm PDF evidence', () => {
+ const f = fixture();
+ const lane = planPublicDistribution('v0.12.0', f.root).lanes.find(item => item.id === 'java')!;
+ const sha256 = 'c'.repeat(64);
+ const publicConsumer = {certifiedCandidate:'a'.repeat(40),workerManifestSha256:sha256,workerSha256:sha256,engineVersion:'engine',engineArchiveSha256:sha256};
+ const archives = ['jar','pom'].map(ext => ({name:`yampdf-java-${lane.version}.${ext}`,sha256}));
+ const receipt = {archives,publicConsumer,packagePromotion:1};
+ const phase = {sha256,bytes:1024,pages:1,size:'A5',mergedPages:2,noRuntimeProcessRemained:true};
+ const proof = {schemaVersion:1,protocol:'maven-public-installed-default-render-v1',kind:'java',origin:'public',archiveSource:'central',
+  package:lane.packageName,version:lane.version,commit:lane.componentCommit,promotion:1,jarSha256:sha256,pomSha256:sha256,
+  ...publicConsumer,engineSha256:sha256,platform:'linux-x64-glibc',scratchRemoved:true,result:'passed',importInert:true,runtime:'JDK',
+  network:{cold:'bridge',warm:'none'},cold:{...phase,pdfOnlyBeforeBrowser:true},warm:phase};
+ expect(matchesPublicConsumer(lane, receipt, proof)).toBe(true);
+ expect(matchesPublicConsumer(lane, receipt, {...proof,result:'failed'})).toBe(false);
+ expect(matchesPublicConsumer(lane, receipt, {...proof,warm:{}})).toBe(false);
+ expect(matchesPublicConsumer(lane, receipt, {...proof,engineSha256:undefined})).toBe(false);
 });
