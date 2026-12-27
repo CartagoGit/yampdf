@@ -4,7 +4,7 @@ Generate, merge and inspect PDFs in Java or Kotlin with the YamPdf native worker
 
 ## Install
 
-Maven Central publication for `io.yampdf:yampdf-java` is pending. Use the Java 17-compatible SDK and the Jackson Core JAR included in a [certified Linux x64 slim archive](https://github.com/CartagoGit/yampdf/releases). Add both JARs from `bindings/java/lib/` to your JVM application's classpath.
+Maven Central publication for `io.github.cartagogit:yampdf-java` is pending. Use the Java 17-compatible SDK and the Jackson Core JAR included in a [certified Linux x64 slim archive](https://github.com/CartagoGit/yampdf/releases). Add both JARs from `bindings/java/lib/` to your JVM application's classpath.
 
 ## Use
 

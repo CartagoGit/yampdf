@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { buildMergeBytesExample } from '../../../libs/capabilities/sdk-source.registry.ts';
 import { parseJavaToolchainPin } from '../../../libs/native/java-toolchain.helper.ts';
+import { mavenRepositoryPath, parseMavenPackage, parseMavenPomCoordinates, YAMPDF_MAVEN_ARTIFACT } from '../../../libs/native/maven-coordinates.helper.ts';
 import { nativePlatformTargets, nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { CONTRACT_VERSION } from '../../../product/yampdf/bindings/ts/src/version.constant.ts';
@@ -251,7 +252,7 @@ export async function verifyRegistryReceipt(
 	}
 
 	const consumerArtifacts = expected.component === 'java'
-		? new Set(mavenBundleLayout(expected.version).consumerFiles)
+		? new Set(mavenBundleFiles(expected.version).consumerFiles)
 		: new Set(receipt.artifacts.map(({ file }) => file));
 	const requiredDigests = new Set(receipt.artifacts.filter(({ file }) => consumerArtifacts.has(file)).map(({ sha256 }) => sha256));
 	const runtimeDigests = new Set(requiredDigests);
@@ -417,7 +418,7 @@ export async function planRegistryReleaseAssets(
 
 	const receipt = parseReceipt(await readRegistryReceipt(join(directory, 'receipt.json')));
 	const mavenArchives: readonly string[] | undefined = expected.component === 'java'
-		? mavenBundleLayout(expected.version).files : undefined;
+		? mavenBundleFiles(expected.version).files : undefined;
 	const archives = mavenArchives
 		? receipt.artifacts.filter(({ file }) => mavenArchives.includes(file)) : receipt.artifacts;
 	const names = new Set<string>();
@@ -532,18 +533,23 @@ function runCandidateCommand(command: string, args: string[], cwd: string, env =
 	return execFileSync(command, args, { cwd, env, timeout: 600_000, maxBuffer: 8 * 1024 * 1024 });
 }
 
-export function mavenBundleLayout(version: string) {
-	if (!/^[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.-]+)?$/u.test(version)) throw new Error('Invalid Maven candidate version');
-	const name = `yampdf-java-${version}`;
+function mavenBundleFiles(version: string) {
+	const name = `${YAMPDF_MAVEN_ARTIFACT}-${version}`;
 	const files = [`${name}.jar`, `${name}.pom`, `${name}-sources.jar`, `${name}-javadoc.jar`] as const;
-	const coordinate = `io/yampdf/yampdf-java/${version}`;
-	const entries = files.flatMap((file) => ['', '.asc', ...mavenChecksumAlgorithms.map((algorithm) => `.${algorithm}`)]
-		.map((suffix) => `${coordinate}/${file}${suffix}`));
-	return { files, consumerFiles: files.slice(0, 2), coordinate, entries, zip: `${name}-central-rehearsal.zip` };
+	return { files, consumerFiles: files.slice(0, 2), zip: `${name}-central-rehearsal.zip` };
 }
 
-export async function prepareMavenBundle(staged: string, scratch: string, version: string): Promise<readonly [string, string]> {
-	const { files, coordinate, entries, zip } = mavenBundleLayout(version);
+export function mavenBundleLayout(version: string, packageName: string) {
+	if (parseMavenPackage(packageName).artifact !== YAMPDF_MAVEN_ARTIFACT) throw new Error('Unexpected YamPdf Maven artifact');
+	const coordinate = mavenRepositoryPath(packageName, version);
+	const names = mavenBundleFiles(version);
+	const entries = names.files.flatMap((file) => ['', '.asc', ...mavenChecksumAlgorithms.map((algorithm) => `.${algorithm}`)]
+		.map((suffix) => `${coordinate}/${file}${suffix}`));
+	return { ...names, coordinate, entries };
+}
+
+export async function prepareMavenBundle(staged: string, scratch: string, version: string, packageName: string): Promise<readonly [string, string]> {
+	const { files, coordinate, entries, zip } = mavenBundleLayout(version, packageName);
 	const bundle = join(scratch, 'central-bundle');
 	const target = join(bundle, coordinate);
 	await mkdir(target, { recursive: true });
@@ -573,10 +579,13 @@ export async function prepareMavenBundle(staged: string, scratch: string, versio
 }
 
 async function verifyMavenBundle(root: string, version: string, artifacts: readonly CandidateArchive[]): Promise<void> {
-	const { files, coordinate, entries, zip } = mavenBundleLayout(version);
 	const names = new Set(artifacts.map(({ file }) => file));
+	const { files, zip } = mavenBundleFiles(version);
 	const expected = [...files, zip, mavenRehearsalKey];
 	if (names.size !== expected.length || expected.some((file) => !names.has(file))) throw new Error('Missing or unexpected Maven Central rehearsal artifacts');
+	const pom = parseMavenPomCoordinates(await readFile(await archivePath(root, files[1]), 'utf8'));
+	if (pom.version !== version) throw new Error('Maven rehearsal POM version differs from the certified candidate');
+	const { coordinate, entries } = mavenBundleLayout(version, pom.packageName);
 	const bundle = await archivePath(root, zip);
 	const keyring = await archivePath(root, mavenRehearsalKey);
 	const listed = runCandidateCommand('unzip', ['-Z1', bundle], root).toString().trim().split('\n').sort();
@@ -663,7 +672,7 @@ async function prepareSourceReceipt(
 			return { file, bytes: (await stat(path)).size, sha256: await hashFile(path) };
 		}));
 		const mavenConsumerFiles: readonly string[] | undefined = component === 'java'
-			? mavenBundleLayout(identity.version).consumerFiles : undefined;
+			? mavenBundleFiles(identity.version).consumerFiles : undefined;
 		const consumerArtifacts = mavenConsumerFiles ? artifacts.filter(({ file }) => mavenConsumerFiles.includes(file)) : artifacts;
 		const receipt = await verifyRegistryReceipt(staged, identity, {
 			schemaVersion: 1,
@@ -885,10 +894,11 @@ async function rehearseNuGet({ source, staged, scratch, license, core }: SourceC
 async function rehearseMaven({ source, staged, scratch, license, core }: SourceCandidate, version: string): Promise<SourceRehearsal> {
 	const seed = process.env.YAMPDF_MAVEN_LOCAL_REPOSITORY;
 	if (!seed || !(await stat(seed)).isDirectory()) throw new Error('Set YAMPDF_MAVEN_LOCAL_REPOSITORY to a pre-seeded Maven repository');
-	const { files: mavenFiles } = mavenBundleLayout(version);
 	const repository = join(scratch, 'maven-repository');
 	await cp(seed, repository, { recursive: true });
 	const pom = await readFile(join(source, 'pom.xml'), 'utf8');
+	const { packageName, group, artifact } = parseMavenPomCoordinates(pom);
+	const { files: mavenFiles, coordinate } = mavenBundleLayout(version, packageName);
 	const { jacksonCoreVersion, jacksonCoreSha256 } = parseJavaToolchainPin(pom);
 	const compilerVersion = /<artifactId>maven-compiler-plugin<\/artifactId>\s*<version>(\d+\.\d+\.\d+)<\/version>/u.exec(pom)?.[1];
 	const javaRelease = /<maven\.compiler\.release>(\d+)<\/maven\.compiler\.release>/u.exec(pom)?.[1];
@@ -904,7 +914,7 @@ async function rehearseMaven({ source, staged, scratch, license, core }: SourceC
 	const maven = ['--offline', '--batch-mode', '--strict-checksums', '--no-transfer-progress', `-Dmaven.repo.local=${repository}`, '-DskipTests'];
 	runCandidateCommand('mvn', [...maven, 'install'], source);
 	const archiveBase = `yampdf-java-${version}`;
-	const artifactDirectory = join(repository, 'io/yampdf/yampdf-java', version);
+	const artifactDirectory = join(repository, coordinate);
 	const jar = join(artifactDirectory, `${archiveBase}.jar`);
 	const packedLicense = runCandidateCommand('unzip', ['-p', jar, 'META-INF/LICENSE'], scratch);
 	if (!packedLicense.equals(await readFile(license))) throw new Error('The Maven archive must include the canonical license');
@@ -934,7 +944,7 @@ async function rehearseMaven({ source, staged, scratch, license, core }: SourceC
 	await writeFile(join(consumer, 'pom.xml'), `
 <project xmlns="http://maven.apache.org/POM/4.0.0">
   <modelVersion>4.0.0</modelVersion><groupId>local.rehearsal</groupId><artifactId>consumer</artifactId><version>1.0.0</version>
-  <dependencies><dependency><groupId>io.yampdf</groupId><artifactId>yampdf-java</artifactId><version>${version}</version></dependency></dependencies>
+  <dependencies><dependency><groupId>${group}</groupId><artifactId>${artifact}</artifactId><version>${version}</version></dependency></dependencies>
   <build><plugins><plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId><version>${compilerVersion}</version><configuration><release>${javaRelease}</release></configuration></plugin></plugins></build>
 </project>
 `);
@@ -944,7 +954,7 @@ async function rehearseMaven({ source, staged, scratch, license, core }: SourceC
 		...process.env, YAMPDF_WORKER: worker,
 	});
 	if (workerPdfPageCount(worker, join(consumer, 'merged.pdf'), consumer) !== 2) throw new Error('The installed Maven SDK did not produce two pages');
-	return { files: [...mavenFiles, ...await prepareMavenBundle(staged, scratch, version)] };
+	return { files: [...mavenFiles, ...await prepareMavenBundle(staged, scratch, version, packageName)] };
 }
 
 async function rehearseGo({ source, staged, scratch, license, core }: SourceCandidate, identity: CandidateIdentity): Promise<SourceRehearsal> {

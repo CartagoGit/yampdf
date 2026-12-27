@@ -6,13 +6,13 @@ import { verifyRegistryWorkflowSource } from '../release/release.script.ts';
 import { mavenBearer, mavenPublicationIdentity, validateMavenAuthority, type MavenCandidate } from './maven-publication.service.ts';
 import { mavenBundleLayout } from './registry-candidate.script.ts';
 import { validateMavenConsumerReceipt } from './public-consumer-receipt.service.ts';
+import { parseMavenPomCoordinates } from '../../../libs/native/maven-coordinates.helper.ts';
 
 const repository = 'CartagoGit/yampdf';
 const workflow = '.github/workflows/publish-maven.yml';
 const sha = /^[a-f0-9]{64}$/u;
 const commitSha = /^[a-f0-9]{40}$/u;
 const deploymentId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
-const packageName = 'io.yampdf:yampdf-java';
 const maxResponse = 64 * 1024;
 export interface MavenDiagnosticRequest { run: number; attempt: number; head: string; tag: string; promotion: number; deployment: string }
 interface DiagnosticDependencies {
@@ -52,6 +52,10 @@ export function admitMavenDiagnostic(request: MavenDiagnosticRequest, deps = def
 	requireDiagnostic(deps.git(['rev-parse', `${originalPromotion.head.sha}^{tree}`]) === deps.git(['rev-parse', `${source}^{tree}`]));
 	const catalog = object(JSON.parse(deps.git(['show', `${head}:releases/distribution.json`]))).publishers?.java;
 	requireDiagnostic(catalog?.registryWriteAuthorized === true && catalog.signingKeyVerified === true && catalog.environment === 'publish-maven' && catalog.workflow === 'publish-maven.yml');
+	requireDiagnostic(catalog.packageManifest === 'product/yampdf/bindings/java/pom.xml');
+	const packageIdentity = parseMavenPomCoordinates(deps.git(['show', `${source}:${catalog.packageManifest}`]));
+	requireDiagnostic(object(JSON.parse(deps.git(['show', `${source}:releases/state.json`]))).versions?.java === version);
+	const { packageName } = packageIdentity;
 	const fingerprint = validateMavenAuthority(packageName, catalog.verifiedNamespace, catalog.signingFingerprint);
 	const journalBytes = deps.artifact(run, attempt, 'maven-deployment', 'maven-deployment.json', head);
 	const journal = parse(journalBytes);
@@ -61,7 +65,7 @@ export function admitMavenDiagnostic(request: MavenDiagnosticRequest, deps = def
 	requireDiagnostic(receipt.schemaVersion === 1 && receipt.component === 'java' && receipt.commit === source && receipt.version === version && Array.isArray(receipt.artifacts)
 		&& provenance.schemaVersion === 1 && provenance.component === 'java' && provenance.commit === source && provenance.version === version
 		&& provenance.tag === tag && provenance.pullRequest === promotion && provenance.certifiedCandidate === originalPromotion.head.sha);
-	const layout = mavenBundleLayout(version);
+	const layout = mavenBundleLayout(version, packageName);
 	const archives = layout.files.map(name => {
 		const matches = receipt.artifacts.filter((item: any) => item?.file === name);
 		requireDiagnostic(matches.length === 1 && positive(matches[0].bytes) && matches[0].bytes <= 64 * 1024 * 1024 && sha.test(matches[0].sha256));
