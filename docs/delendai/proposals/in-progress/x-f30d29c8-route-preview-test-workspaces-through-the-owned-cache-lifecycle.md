@@ -2,7 +2,7 @@
 id: x-f30d29c8
 title: "Route Preview test workspaces through the owned cache lifecycle"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-20
