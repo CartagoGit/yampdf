@@ -39,6 +39,8 @@ The owner's Central Portal screenshot shows io.github.cartagogit verified. Sonat
   - "Run `bun test tools/scripts/package/registry-candidate.spec.ts tools/scripts/package/maven-publication.spec.ts tools/scripts/package/maven-diagnostic.spec.ts apps/docs/tests/distribution.spec.ts` with historical and current coordinates plus mismatch guards, and exercise the Maven bundle and signing tests in the existing toolbox without network access."
   - "Run `bun test tools/scripts/package/registry-publication-plan.spec.ts --test-name-pattern Maven.publication.planning` for the verified namespace and the current package manifest."
   - "Run `bun run validate` and stage the exact new Maven candidate before any protected workflow publication."
+- criterion-evidence: 1 pass tools/scripts/package/registry-candidate.spec.ts,tools/scripts/package/maven-publication.spec.ts,tools/scripts/package/maven-diagnostic.spec.ts,apps/docs/tests/distribution.spec.ts @2c1a37f
+- criterion-evidence: 2 pass tools/scripts/package/registry-publication-plan.spec.ts @2c1a37f
 
 ## acceptance
 
