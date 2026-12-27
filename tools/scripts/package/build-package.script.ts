@@ -118,6 +118,12 @@ copyFileSync(join(REL, 'yampdf-engine'), join(STAGE, 'yampdf-engine'));
 copyFileSync(join(REL, 'libyampdf.so'), join(STAGE, 'libyampdf.so'));
 mkdirSync(join(STAGE, 'include'), { recursive: true });
 copyFileSync(join(CORE, 'include/yampdf.h'), join(STAGE, 'include/yampdf.h'));
+const coreVersion = requireArchiveReleaseVersion(compatibility.components.core?.version, 'Native SDK core');
+const cmake = join(STAGE, 'lib/cmake/YamPdf');
+mkdirSync(cmake, { recursive: true });
+copyFileSync(join(CORE, 'cmake/YamPdfConfig.cmake'), join(cmake, 'YamPdfConfig.cmake'));
+const cmakeVersion = readFileSync(join(CORE, 'cmake/YamPdfConfigVersion.cmake.in'), 'utf8');
+writeFileSync(join(cmake, 'YamPdfConfigVersion.cmake'), cmakeVersion.replace('@YAMPDF_CORE_VERSION@', coreVersion));
 
 // 2. Contract of record (the neutral schema); the implementation is Rust.
 mkdirSync(join(STAGE, 'core/contract'), { recursive: true });
@@ -155,7 +161,6 @@ if (javaSourceRoot) {
 	const javaClasses = join(javaBuild, 'classes');
 	const { jacksonCoreVersion: jacksonPin, jacksonCoreSha256: jacksonSha } = parseJavaToolchainPin(javaPom);
 	jacksonVersion = jacksonPin;
-	const coreVersion = requireArchiveReleaseVersion(compatibility.components.core?.version, 'Java archive core');
 	mkdirSync(javaClasses, { recursive: true });
 	mkdirSync(javaLib, { recursive: true });
 	mkdirSync(join(javaLib, 'licenses/jackson-core'), { recursive: true });
@@ -314,6 +319,7 @@ const README = `# YamPdf ${VERSION} — ${TARGET} ${variant} SDK (${lifecycleSta
 - yampdf-engine      native engine manager (status/ensure/pin)
 - libyampdf.so       Rust core C ABI (available to the TS native client on Bun)
 - include/yampdf.h   C header for the ABI
+- lib/cmake/YamPdf   CMake package config and exact SDK version
 - core/contract/     neutral contract schema (implementation is Rust)
 - bindings/ts|python|php   functional wrappers over the worker; TS includes ESM, CJS and declarations
 - bindings/go|dotnet|java  Git-only worker SDK source distributions

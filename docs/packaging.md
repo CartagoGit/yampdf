@@ -43,14 +43,30 @@ both Node 18 entrypoints against the extracted worker and Sass runtime, with
 an empty consumer `PATH`. Use the Node version from `.github/.node-version` or
 set `YAMPDF_NODE_RUNTIME` to its absolute executable path.
 
-## C and C++ ABI qualification
+## C and C++ installation
 
-On Linux x64 glibc, run this maintainer check against the extracted SDK TAR.
-Use the verified pinned browser from the pinned engine fetch script as the
-explicit render engine. The checker uses the installed header and shared library
-from the archive in a separate temporary directory. It links and runs a C99
-consumer and a C++11 consumer, checks the reported core version and error
-diagnostics, and uses qpdf and Poppler to verify A5 render and repeat output.
+Extract the Linux x64 glibc SDK, then point CMake at that directory with
+`cmake -S . -B build -DCMAKE_PREFIX_PATH=/path/to/extracted-sdk`.
+Both languages include `<yampdf.h>` and link to the same core:
+
+```cmake
+find_package(YamPdf CONFIG REQUIRED)
+target_link_libraries(my_target PRIVATE YamPdf::YamPdf)
+```
+
+For a numeric core version, pass that version and `EXACT` to `find_package`.
+Version constraints refer to the core component version in the archive's
+compatibility manifest. Select prerelease SDKs by their extracted directory.
+
+### Maintainer qualification
+
+`bun run smoke` tests the archived CMake SDK with the project toolbox and
+the verified pinned browser from the engine fetch script. The checker copies the installed
+CMake configuration, shared library and header into an independent temporary
+prefix. It rejects a mismatched version, then builds separate C99 and C++11
+consumers with networking disabled during configuration and compilation.
+It verifies the ABI version, error diagnostics, A5 render and repeat output
+using qpdf and Poppler.
 
 ```bash
 bun tools/scripts/package/native-sdk-consumer.script.ts \
@@ -62,7 +78,7 @@ bun tools/scripts/package/native-sdk-consumer.script.ts \
 This private proof records the tested library and header digests. Public
 distribution also requires installation from the actual public channel and
 independent qualification on each advertised target. Developers using the
-archive link the C ABI with their own compiler. The checker is repository tooling.
+archive link the C ABI with their own compiler.
 
 ## Slim vs full
 

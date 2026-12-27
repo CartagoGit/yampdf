@@ -1,5 +1,5 @@
 // Qualifies the Linux x64 glibc ABI from a privately staged SDK directory.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { copyFileSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -29,7 +29,10 @@ async function sha256(path: string): Promise<string> {
 	for await (const chunk of createReadStream(path)) hash.update(chunk);
 	return hash.digest('hex');
 }
-const source = join(repository, 'product/yampdf/core/tests/fixtures/native-sdk/render.c');
+const source = join(repository, 'product/yampdf/core/tests/fixtures/native-sdk');
+const docker = '/usr/bin/docker';
+const toolboxImage = execFileSync(docker, ['image', 'inspect', '--format', '{{.Id}}',
+	process.env.YAMPDF_TOOLBOX_IMAGE ?? 'yampdf-toolbox'], { encoding: 'utf8', timeout: 15_000 }).trim();
 const verification = JSON.parse(execFileSync(process.execPath, ['run', 'fetch-engine', 'verify'], {
 	cwd: repository, encoding: 'utf8', timeout: 45_000,
 })) as { ok: boolean; path: string; sha256: string; version: string };
@@ -42,30 +45,52 @@ const root = mkdtempSync(join(tmpdir(), 'yampdf native-sdk '));
 const sdk = join(root, 'sdk');
 const library = join(sdk, 'libyampdf.so');
 const header = join(sdk, 'include/yampdf.h');
-const fixture = join(root, 'render.c');
+const cmakePackage = 'lib/cmake/YamPdf';
+const cmakeFiles = ['YamPdfConfig.cmake', 'YamPdfConfigVersion.cmake'];
 const marker = 'YamPdf native SDK consumer';
 const consumers = [];
-let identity: { librarySha256: string; headerSha256: string };
+let identity: { librarySha256: string; headerSha256: string; cmakeConfigSha256: string; cmakeVersionConfigSha256: string };
 
+const toolbox = (args: string[]) => ['run', '--rm', '--init', '--pull=never', '--network=none',
+	'--user', `${process.getuid!()}:${process.getgid!()}`,
+	'--mount', `type=bind,src=${root},dst=/proof`, '--workdir', '/proof', toolboxImage, 'timeout', '--kill-after=5s', '45s', ...args];
+const inToolbox = (args: string[]) => execFileSync(docker, toolbox(args), { encoding: 'utf8', timeout: 60_000 });
+const configure = (language: string, buildDir: string, expectedVersion: string) => ['cmake',
+	'-S', 'source', '-B', buildDir, '-DCMAKE_PREFIX_PATH=/proof/sdk',
+	`-DYAMPDF_CONSUMER_LANGUAGE=${language}`, `-DYAMPDF_EXPECTED_CORE_VERSION=${expectedVersion}`];
+
+let cmakeVersion: string;
 try {
 	mkdirSync(join(sdk, 'include'), { recursive: true });
+	mkdirSync(join(sdk, cmakePackage), { recursive: true });
+	mkdirSync(join(root, 'source'));
 	copyFileSync(join(packageRoot, 'libyampdf.so'), library);
 	copyFileSync(join(packageRoot, 'include/yampdf.h'), header);
-	copyFileSync(source, fixture);
-	const [librarySha256, headerSha256] = await Promise.all([sha256(library), sha256(header)]);
-	identity = { librarySha256, headerSha256 };
+	for (const file of cmakeFiles) copyFileSync(join(packageRoot, cmakePackage, file), join(sdk, cmakePackage, file));
+	for (const file of ['CMakeLists.txt', 'render.c']) copyFileSync(join(source, file), join(root, 'source', file));
+	const [librarySha256, headerSha256, cmakeConfigSha256, cmakeVersionConfigSha256] = await Promise.all([
+		sha256(library), sha256(header),
+		sha256(join(sdk, cmakePackage, 'YamPdfConfig.cmake')),
+		sha256(join(sdk, cmakePackage, 'YamPdfConfigVersion.cmake')),
+	]);
+	identity = { librarySha256, headerSha256, cmakeConfigSha256, cmakeVersionConfigSha256 };
+	cmakeVersion = inToolbox(['cmake', '--version']).split('\n')[0]!;
+	const rejectedVersion = spawnSync(docker, toolbox(configure('C', 'wrong-version', '9999.0.0')),
+		{ encoding: 'utf8', timeout: 60_000 });
+	if (rejectedVersion.status !== 1 || !rejectedVersion.stderr?.includes('requested version "9999.0.0"')) {
+		throw new Error('CMake did not reject the requested wrong SDK version');
+	}
 
-	for (const { compiler, language, standard } of [
-		{ compiler: 'cc', language: 'c', standard: 'c99' },
-		{ compiler: 'c++', language: 'c++', standard: 'c++11' },
+	for (const { compiler, language, standard, directory } of [
+		{ compiler: 'cc', language: 'C', standard: 'c99', directory: 'c' },
+		{ compiler: 'c++', language: 'CXX', standard: 'c++11', directory: 'cpp' },
 	]) {
-		const cwd = join(root, language);
-		mkdirSync(cwd);
+		const cwd = join(root, directory);
 		const executable = join(cwd, 'render');
 		const commandOptions = { cwd, encoding: 'utf8', timeout: 30_000 } as const;
-		const compilerVersion = execFileSync(compiler, ['--version'], commandOptions).split('\n')[0];
-		execFileSync(compiler, ['-Wall', '-Wextra', '-Werror', `-std=${standard}`, '-I', join(sdk, 'include'),
-			'-x', language, fixture, '-L', sdk, '-Wl,-rpath,$ORIGIN/../sdk', '-lyampdf', '-o', executable], commandOptions);
+		const compilerVersion = inToolbox([compiler, '--version']).split('\n')[0];
+		inToolbox(configure(language, directory, version));
+		inToolbox(['cmake', '--build', directory]);
 		const scope = `native-sdk-${randomUUID()}`;
 		const start = performance.now();
 		execFileSync(executable, [version, engine], {
@@ -78,7 +103,7 @@ try {
 		for (const [file, pages] of [['render.pdf', 1], ['repeat.pdf', 2]] as const) {
 			const path = join(cwd, file);
 			const pdf = qpdfInspect(path, root);
-			const pageText = execFileSync('pdftotext', ['-layout', path, '-'], commandOptions).split('\f').filter((page) => page.trim());
+			const pageText = inToolbox(['pdftotext', '-layout', `${directory}/${file}`, '-']).split('\f').filter((page) => page.trim());
 			if (pdf.pages !== pages || pdf.encrypted || !pdf.boxesMm.every(({ w, h }) => Math.abs(w - 148) < 1 && Math.abs(h - 210) < 1)
 				|| pageText.length !== pages || !pageText.every((page) => page.includes(marker))) {
 				throw new Error(`${language}: ${file} failed the independent PDF checks`);
@@ -93,6 +118,7 @@ try {
 
 writeFileSync(output, JSON.stringify({
 	schemaVersion: 1, kind: 'native-sdk-private-consumer', target: 'linux-x64-glibc', version,
-	...identity, engineVersion: verification.version, engineArchiveSha256: verification.sha256, engineSha256,
+	...identity, cmakeVersion, toolboxImage, cmakeLink: 'YamPdf::YamPdf', buildNetwork: 'none', incompatibleVersionRejected: true,
+	engineVersion: verification.version, engineArchiveSha256: verification.sha256, engineSha256,
 	enginePolicy: 'offline', oracle: 'qpdf+pdftotext', consumers, scratchRemoved: !existsSync(root),
 }, null, 2) + '\n');
