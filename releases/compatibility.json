@@ -10,7 +10,7 @@
       "version": "0.1.7",
       "registry": null,
       "path": "apps/benchmarks",
-      "coreVersion": "0.15.0",
+      "coreVersion": "0.16.0",
       "coreVersionRange": null,
       "contractVersions": [
         0
@@ -25,7 +25,7 @@
     "core": {
       "component": "core",
       "title": "YamPdf Rust core",
-      "version": "0.15.0",
+      "version": "0.16.0",
       "registry": "crates.io",
       "path": "product/yampdf/core",
       "coreVersion": null,
@@ -43,7 +43,7 @@
     "dotnet": {
       "component": "dotnet",
       "title": "YamPdf .NET SDK",
-      "version": "0.2.9",
+      "version": "0.2.10",
       "registry": "nuget.org",
       "path": "product/yampdf/bindings/dotnet",
       "coreVersion": "0.15.0",
@@ -61,10 +61,10 @@
     "downloads": {
       "component": "downloads",
       "title": "YamPdf package downloads",
-      "version": "0.1.11",
+      "version": "0.1.12",
       "registry": null,
       "path": "apps/downloads",
-      "coreVersion": "0.15.0",
+      "coreVersion": "0.16.0",
       "coreVersionRange": null,
       "contractVersions": [
         0
@@ -79,7 +79,7 @@
     "go": {
       "component": "go",
       "title": "YamPdf Go SDK",
-      "version": "0.2.9",
+      "version": "0.2.10",
       "registry": "go-modules",
       "path": "product/yampdf/bindings/go",
       "coreVersion": "0.15.0",
@@ -115,7 +115,7 @@
     "php": {
       "component": "php",
       "title": "YamPdf PHP binding",
-      "version": "0.14.1",
+      "version": "0.15.0",
       "registry": "packagist",
       "path": "product/yampdf/bindings/php",
       "coreVersion": "0.15.0",
@@ -133,10 +133,10 @@
     "preview": {
       "component": "preview",
       "title": "YamPdf Preview",
-      "version": "0.8.0",
+      "version": "0.9.0",
       "registry": null,
       "path": "apps/preview",
-      "coreVersion": "0.15.0",
+      "coreVersion": "0.16.0",
       "coreVersionRange": null,
       "contractVersions": [
         0
@@ -151,11 +151,11 @@
     "python": {
       "component": "python",
       "title": "YamPdf Python binding",
-      "version": "0.15.0",
+      "version": "0.16.0",
       "registry": "pypi",
       "path": "product/yampdf/bindings/python",
-      "coreVersion": "0.15.0",
-      "coreVersionRange": ">=0.15.0,<0.16.0",
+      "coreVersion": "0.16.0",
+      "coreVersionRange": ">=0.16.0,<0.17.0",
       "contractVersions": [
         0
       ],
@@ -169,10 +169,10 @@
     "runner": {
       "component": "runner",
       "title": "YamPdf local script runner",
-      "version": "0.1.21",
+      "version": "0.1.22",
       "registry": null,
       "path": "apps/runner",
-      "coreVersion": "0.15.0",
+      "coreVersion": "0.16.0",
       "coreVersionRange": null,
       "contractVersions": [
         0
@@ -187,11 +187,11 @@
     "ts": {
       "component": "ts",
       "title": "YamPdf TypeScript/JavaScript binding",
-      "version": "0.16.2",
+      "version": "0.17.0",
       "registry": "npm",
       "path": "product/yampdf/bindings/ts",
-      "coreVersion": "0.15.0",
-      "coreVersionRange": ">=0.15.0 <0.16.0",
+      "coreVersion": "0.16.0",
+      "coreVersionRange": ">=0.16.0 <0.17.0",
       "contractVersions": [
         0
       ],
