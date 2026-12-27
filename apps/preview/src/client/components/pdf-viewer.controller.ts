@@ -310,9 +310,9 @@ export class PdfViewerController {
 				this.replaceFinalPdfUrl();
 			}
 		}
-		const rendered = await this.render();
-		if (rendered) this.setEnabled(true, isFinal);
-		return rendered;
+		// The restored publication owns these links even if a resize replaces its first raster.
+		this.setEnabled(true, isFinal);
+		return this.render();
 	}
 
 	invalidate(): void {

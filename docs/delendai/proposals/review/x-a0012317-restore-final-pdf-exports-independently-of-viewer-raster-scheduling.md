@@ -2,7 +2,7 @@
 id: x-a0012317
 title: "Restore final PDF exports independently of viewer raster scheduling"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: preview
 date: 2026-12-27
@@ -29,13 +29,18 @@ GitHub promotion #86 restored the exact raster but timed out waiting for final e
 - global_gate: none
 
 ### S1 — Restore export from the readmitted final source
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/tests/preview.spec.ts`
 - **Gate**: type
 - **Decisions**: Synchronize allowed export links from the restored exact source independently of the first raster. Assert enabled, disabled and enabled across generated, local and restored views and preserve the original bytes and zero writes.
 - acceptance:
   - "Run `bun test apps/preview/tests/preview.spec.ts --test-name-pattern=private` to verify the committed publication, export links on return and zero network writes."
   - "Run `bun run typecheck` and `bun run validate`."
+- shipped-in: `caf375583ae1`
+- ledger: {"activeMs":184116,"agent":"gpt-6.2-sol","at":"2026-12-27T16:31:33.116Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-a0012317-S1/restore-final-reader-exports","wallMs":184116}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass apps/preview/tests/preview.spec.ts @caf3755
 
 ## acceptance
 
