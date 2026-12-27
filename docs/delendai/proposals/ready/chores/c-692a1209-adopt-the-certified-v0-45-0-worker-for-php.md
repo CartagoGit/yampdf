@@ -31,17 +31,19 @@ The provisional c-f381cb26 rehearsal proved an ordinary Composer install and rea
 
 ### S1 — Verify and adopt the published worker manifest
 - **Status**: pending
-- **Files**: `product/yampdf/bindings/php/src/worker-assets.json`
+- **Files**: `product/yampdf/bindings/php/src/worker-assets.json`, `product/yampdf/bindings/php/composer.json`, `composer.json`, `releases/compatibility.json`, `product/yampdf/bindings/php/src/VersionConstant.php`
 - **Gate**: none
-- **Decisions**: Use the existing PHP worker admission against the exact published v0.45.0 project tag. The separately owned release unit generates and qualifies its own package.
+- **Decisions**: Keep the root Composer projection and generated runtime compatibility aligned with the verified embedded worker. A separate certified release owns independent version preparation and exact consumer qualification.
 - acceptance:
-  - "Run `bun run release:adopt-php-worker --tag=v0.45.0 --apply` and verify the applied manifest matches c-f381cb26 adoption and the published asset digest."
-  - "Run `bun test tools/scripts/release/engine/tests/adopt-php-worker.spec.ts tools/scripts/release/engine/tests/composer-alias-qualification.spec.ts` and `bun run validate`."
+  - "Run `bun run release:adopt-php-worker --tag=v0.45.0 --apply` and verify the applied manifest matches c-f381cb26 and the published asset digest."
+  - "Regenerate and check the PHP core requirement, root Composer projection and compatibility facts with the exact admitted core. Keep the existing PHP and project versions."
+  - "Run the PHP worker, Composer alias and metadata suites with `bun test tools/scripts/release/engine/tests/adopt-php-worker.spec.ts tools/scripts/release/engine/tests/composer-alias-qualification.spec.ts tools/scripts/release/engine/tests/composer-metadata.spec.ts` and run `bun run validate`."
 
 ## acceptance
 
-- Run `bun run release:adopt-php-worker --tag=v0.45.0 --apply` and verify the applied manifest matches c-f381cb26 adoption and the published asset digest.
-- Run `bun test tools/scripts/release/engine/tests/adopt-php-worker.spec.ts tools/scripts/release/engine/tests/composer-alias-qualification.spec.ts` and `bun run validate`.
+- Run `bun run release:adopt-php-worker --tag=v0.45.0 --apply` and verify the applied manifest matches c-f381cb26 and the published asset digest.
+- Regenerate and check the PHP core requirement, root Composer projection and compatibility facts with the exact admitted core. Keep the existing PHP and project versions.
+- Run the PHP worker, Composer alias and metadata suites with `bun test tools/scripts/release/engine/tests/adopt-php-worker.spec.ts tools/scripts/release/engine/tests/composer-alias-qualification.spec.ts tools/scripts/release/engine/tests/composer-metadata.spec.ts` and run `bun run validate`.
 
 ## Ledger
 
