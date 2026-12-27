@@ -31,7 +31,7 @@ The approved Ruby SDK rehearsal has no release-engine component version, public 
 
 ### S1 — Compute an independent first Ruby version from the shared Release Engine
 - **Status**: pending
-- **Files**: `releases/components.json`, `releases/state.json`, `releases/compatibility.json`, `tools/scripts/release/engine/planner.service.ts`, `tools/scripts/release/engine/tests/engine.spec.ts`, `docs/distribution.md`, `docs/planning/support-matrix.json`
+- **Files**: `releases/components.json`, `releases/state.json`, `releases/compatibility.json`, `releases/distribution.json`, `tools/scripts/release/engine/surface.analyzer.ts`, `tools/scripts/release/engine/tests/engine.spec.ts`, `tools/scripts/validate/validate.script.ts`, `docs/distribution.md`, `docs/planning/support-matrix.json`, `new:product/yampdf/bindings/ruby/api.snapshot.json`, `new:product/yampdf/bindings/ruby/lib/yampdf/worker-assets.json`, `product/yampdf/bindings/ruby/CHANGELOG.md`, `CHANGELOG.md`
 - **Gate**: type
 - **Decisions**: Build on the staged Ruby adapter from f-4456881a after it lands. Enable an independent ledger-versioned Ruby component and ruby/v tag. Use the existing first-release policy and version projection. Keep the staging-only catalog authorization false and protect rehearsal inputs against mismatched component version, exact source and worker.
 Exercise the version and tag projection using fixture commits for the SDK and its exact staged catalog. Keep the candidate build and immutable registry metadata verification in the existing Ruby delivery unit, which owns those files and must land before enabling the component.
