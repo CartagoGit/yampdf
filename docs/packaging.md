@@ -67,9 +67,12 @@ compatibility manifest. Select prerelease SDKs by their extracted directory.
 the verified pinned browser from the engine fetch script. The checker copies the installed
 CMake configuration, shared library and header into an independent temporary
 prefix. It rejects a mismatched version, then builds separate C99 and C++11
-consumers with networking disabled during configuration and compilation.
-It verifies the ABI version, error diagnostics, A5 render and repeat output
-using qpdf and Poppler.
+consumers with networking disabled during configuration, compilation and
+execution. Each consumer runs in a fresh container twice from the same
+installation. Both runs verify the ABI version, error diagnostics, A5 render
+and repeat output using qpdf and Poppler. The receipt records the absence of
+scoped browser processes after container exit. The runtime proof uses Docker
+isolation and covers the project toolbox environment.
 
 ```bash
 bun tools/scripts/package/native-sdk-consumer.script.ts \

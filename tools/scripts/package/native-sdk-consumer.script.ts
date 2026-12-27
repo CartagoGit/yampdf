@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { copyFileSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { qpdfInspect } from '../../../libs/native/qpdf.helper.ts';
 import { observeScopedEngineExit } from '../../../libs/native/engine-process.helper.ts';
@@ -55,9 +55,12 @@ let identity: {
 	nativeCoreSbomSha256: string; nativeCoreDependencyCount: number;
 };
 
-const toolbox = (args: string[]) => ['run', '--rm', '--init', '--pull=never', '--network=none',
+const toolbox = (args: string[], workdir = '/proof', scope?: string) => ['run', '--rm', '--init', '--pull=never', '--network=none',
 	'--user', `${process.getuid!()}:${process.getgid!()}`,
-	'--mount', `type=bind,src=${root},dst=/proof`, '--workdir', '/proof', toolboxImage, 'timeout', '--kill-after=5s', '45s', ...args];
+	'--mount', `type=bind,src=${root},dst=/proof`, '--workdir', workdir,
+	...(scope ? ['--mount', `type=bind,src=${dirname(engine)},dst=/engine,readonly`,
+		'-e', `HOME=${workdir}`, '-e', `TMPDIR=${workdir}`, '-e', 'YAMPDF_OFFLINE=1', '-e', `YAMPDF_TEST_ENGINE_SCOPE=${scope}`] : []),
+	toolboxImage, 'timeout', '--kill-after=5s', '45s', ...args];
 const inToolbox = (args: string[]) => execFileSync(docker, toolbox(args), { encoding: 'utf8', timeout: 60_000 });
 const configure = (language: string, buildDir: string, expectedVersion: string) => ['cmake',
 	'-S', 'source', '-B', buildDir, '-DCMAKE_PREFIX_PATH=/proof/sdk',
@@ -94,40 +97,42 @@ try {
 		{ compiler: 'cc', language: 'C', standard: 'c99', directory: 'c' },
 		{ compiler: 'c++', language: 'CXX', standard: 'c++11', directory: 'cpp' },
 	]) {
-		const cwd = join(root, directory);
-		const executable = join(cwd, 'render');
-		const commandOptions = { cwd, encoding: 'utf8', timeout: 30_000 } as const;
 		const compilerVersion = inToolbox([compiler, '--version']).split('\n')[0];
 		inToolbox(configure(language, directory, version));
 		inToolbox(['cmake', '--build', directory]);
-		const scope = `native-sdk-${randomUUID()}`;
-		const start = performance.now();
-		execFileSync(executable, [version, engine], {
-			...commandOptions, timeout: 120_000,
-			env: { PATH: process.env.PATH, HOME: cwd, TMPDIR: cwd, YAMPDF_OFFLINE: '1', YAMPDF_TEST_ENGINE_SCOPE: scope },
-		});
-		const milliseconds = Math.round(performance.now() - start);
-		const engineExit = await observeScopedEngineExit(scope);
-		const documents = [];
-		for (const [file, pages] of [['render.pdf', 1], ['repeat.pdf', 2]] as const) {
-			const path = join(cwd, file);
-			const pdf = qpdfInspect(path, root);
-			const pageText = inToolbox(['pdftotext', '-layout', `${directory}/${file}`, '-']).split('\f').filter((page) => page.trim());
-			if (pdf.pages !== pages || pdf.encrypted || !pdf.boxesMm.every(({ w, h }) => Math.abs(w - 148) < 1 && Math.abs(h - 210) < 1)
-				|| pageText.length !== pages || !pageText.every((page) => page.includes(marker))) {
-				throw new Error(`${language}: ${file} failed the independent PDF checks`);
+		const invocations = [];
+		for (const phase of ['cold', 'warm']) {
+			const scope = `native-sdk-${randomUUID()}`;
+			const start = performance.now();
+			execFileSync(docker, toolbox(['./render', version, `/engine/${basename(engine)}`], `/proof/${directory}`, scope),
+				{ encoding: 'utf8', timeout: 60_000 });
+			const launchToExitMs = Math.round(performance.now() - start);
+			const postContainerEngineExit = await observeScopedEngineExit(scope);
+			const documents = [];
+			for (const [file, pages] of [['render.pdf', 1], ['repeat.pdf', 2]] as const) {
+				const relative = `${directory}/${file}`;
+				const path = join(root, relative);
+				inToolbox(['qpdf', '--check', relative]);
+				const pdf = qpdfInspect(path, root);
+				const pageText = inToolbox(['pdftotext', '-layout', relative, '-']).split('\f').filter((page) => page.trim());
+				if (pdf.pages !== pages || pdf.encrypted || !pdf.boxesMm.every(({ w, h }) => Math.abs(w - 148) < 1 && Math.abs(h - 210) < 1)
+					|| pageText.length !== pages || !pageText.every((page) => page.includes(marker))) {
+					throw new Error(`${language} ${phase}: ${file} failed the independent PDF checks`);
+				}
+				documents.push({ file, sha256: await sha256(path), pages, geometry: 'A5', text: marker });
 			}
-			documents.push({ file, sha256: await sha256(path), pages, geometry: 'A5', text: marker });
+			invocations.push({ phase, launchToExitMs, postContainerEngineExit, documents });
 		}
-		consumers.push({ language, standard, compilerVersion, milliseconds, invalidJobRejected: true, engineExit, documents });
+		consumers.push({ language, standard, compilerVersion, invalidJobRejected: true, invocations });
 	}
 } finally {
 	rmSync(root, { recursive: true, force: true });
 }
 
 writeFileSync(output, JSON.stringify({
-	schemaVersion: 1, kind: 'native-sdk-private-consumer', target: 'linux-x64-glibc', version,
+	schemaVersion: 2, kind: 'native-sdk-private-consumer', target: 'linux-x64-glibc', version,
 	...identity, cmakeVersion, toolboxImage, cmakeLink: 'YamPdf::YamPdf', buildNetwork: 'none', incompatibleVersionRejected: true,
 	engineVersion: verification.version, engineArchiveSha256: verification.sha256, engineSha256,
-	enginePolicy: 'offline', oracle: 'qpdf+pdftotext', consumers, scratchRemoved: !existsSync(root),
+	enginePolicy: 'offline', consumerNetwork: 'none', consumerIsolation: 'docker',
+	oracle: 'qpdf+pdftotext', consumers, scratchRemoved: !existsSync(root),
 }, null, 2) + '\n');
