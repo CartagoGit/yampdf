@@ -60,6 +60,7 @@ The shared C ABI, CMake files and disconnected C99/C++11 consumers already passe
 - **Decisions**: Resolve one canonical GitHub core release and verify provenance, checksums and the complete archive inventory. Reuse shared native archive validation and bound the manifest, entry count and total unpacked size ahead of extraction. Require both signed C99 and C++11 proofs before admitting the shared archive. Download anonymously and exercise separate isolated C99 and C++11 consumers with existing engine verification and disconnected warm checks. Project the same exact asset and distinct consumer outcomes to both lanes. Keep pending status when proof is absent.
 - acceptance:
   - "Run `bun test tools/scripts/package/public-distribution-matrix.spec.ts tools/scripts/package/native-sdk-release.spec.ts` for exact and missing native evidence, unpack limits and incomplete shared C/C++ proofs. Run `bun tools/scripts/package/public-distribution-matrix.script.ts --tag=TAG --live --output=JSON` after the public archive is available."
+- criterion-evidence: 1 pass tools/scripts/package/public-distribution-matrix.spec.ts,tools/scripts/package/native-sdk-release.spec.ts @54bde6e
 
 ## acceptance
 
