@@ -37,6 +37,7 @@ The standalone CLI now passes a real locally installed archive proof, while the 
 - acceptance:
   - "Run `bun test tools/scripts/package/crates-public-consumer-proof.spec.ts` with historical and standalone manifests and malformed/mismatched native CLI results."
   - "Run `bun run validate` and preserve later real public execution as pending until the exact CLI-enabled crate is available."
+- criterion-evidence: 1 pass tools/scripts/package/crates-public-consumer-proof.spec.ts @73e867b
 
 ## acceptance
 
