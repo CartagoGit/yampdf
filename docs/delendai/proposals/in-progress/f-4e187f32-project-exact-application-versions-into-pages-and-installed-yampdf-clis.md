@@ -38,6 +38,7 @@ A component tag records a released source version. GitHub Pages serves a separat
   - "Run `bun test apps/docs/tests/app-versions.spec.ts` for exact and stale revisions, independent app versions, local-only Preview, and missing routes."
   - "Run `bun run docs:build` and confirm the emitted manifest only describes built routes and records their exact versions and build revision."
   - "Run `bun test apps/docs/tests/` to confirm EN and ES render project/app versions using the app shell and keep theme/locale handoff. Run `bun run validate`."
+- criterion-evidence: 1 pass apps/docs/tests/app-versions.spec.ts @a68c9f4
 
 ### S2 — Expose the installed application manifest through each actual CLI entry point
 - **Status**: pending
