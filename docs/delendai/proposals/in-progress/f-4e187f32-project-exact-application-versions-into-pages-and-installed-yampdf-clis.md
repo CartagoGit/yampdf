@@ -2,7 +2,7 @@
 id: f-4e187f32
 title: "Project exact application versions into Pages and installed YamPdf CLIs"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-27
