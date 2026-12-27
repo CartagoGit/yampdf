@@ -9,7 +9,7 @@ import { npmChannel, npmLatest } from '../../package/npm-release.script.ts';
 import { verifyRegistryReceipt } from '../../package/registry-candidate.script.ts';
 import { git, readFile, ROOT } from './git.helper.ts';
 import { parseWorkerAssetManifest } from '../../../../libs/native/worker-assets.service.ts';
-import { readPublicConsumerReceipt, validatePublicConsumerReceipt, type PublicConsumerValidation } from '../../package/public-consumer-receipt.service.ts';
+import { consumerRecord, readPublicConsumerReceipt, validatePublicConsumerReceipt, type PublicConsumerValidation } from '../../package/public-consumer-receipt.service.ts';
 import { loadRegistryAt } from './registry.helper.ts';
 import { compactReleaseCandidates } from '../../cache/release-candidate-cache.service.ts';
 import { compareVersions, tryParseVersion } from './version.helper.ts';
@@ -38,6 +38,10 @@ const githubRead: GithubRead = (path) => {
 interface ReleaseRequest { projectTag: string; tsTag: string; run: number; attempt: number }
 
 function validateNpmConsumer(proof: unknown, archive: Buffer, integrity: string, version: string, commit: string, root: string): PublicConsumerValidation {
+	const producer = readFile(commit, 'tools/scripts/package/public-consumer-proof.script.ts', root);
+	if (producer === null || consumerRecord(proof).producerSourceSha256 !== digest(Buffer.from(producer))) {
+		throw new Error('Public consumer proof rejected: producer differs from the tagged source');
+	}
 	const manifest = execFileSync('tar', ['-xOzf', '-', 'package/dist/worker-assets.json'], {
 		input: archive, encoding: 'utf8', timeout: 10_000, maxBuffer: 64 * 1024,
 	});

@@ -37,10 +37,12 @@ function fixture(initialRequest = request, lifecycleStage = 'production', includ
 	writeFileSync(statePath, JSON.stringify({ versions: { ts: version } }));
 	writeFileSync(join(root, 'releases/policy.json'), JSON.stringify({ versioning: { lifecycleStage } }));
 	const pinPath = 'product/yampdf/core/toolchain/chrome-headless-shell.json';
+	const producerPath = 'tools/scripts/package/public-consumer-proof.script.ts';
 	if (includeWorker) {
-		mkdirSync(dirname(join(root, pinPath)), { recursive: true });
-		writeFileSync(join(root, pinPath), readFileSync(join(ROOT, pinPath)));
-		writeFileSync(join(root, 'releases/components.json'), readFileSync(join(ROOT, 'releases/components.json')));
+		for (const file of [pinPath, producerPath, 'releases/components.json']) {
+			mkdirSync(dirname(join(root, file)), { recursive: true });
+			writeFileSync(join(root, file), readFileSync(join(ROOT, file)));
+		}
 	}
 	git('add', '.');
 	git('commit', '-qm', 'Fixture source');
@@ -445,7 +447,8 @@ test('enriches the exact published npm receipt only with a valid ordinary offlin
 	const proof = {
 		schemaVersion: 1, protocol: 'public-installed-default-render-v1', kind: 'npm', result: 'passed',
 		expectedVersion: version, expectedCommit: worker.revision, platform: 'linux-x64-glibc',
-		producerSourceSha256: artifactHash, startedAt: now, finishedAt: now, exactConstraint: false,
+		producerSourceSha256: createHash('sha256').update(readFileSync(join(setup.root, 'tools/scripts/package/public-consumer-proof.script.ts'))).digest('hex'),
+		startedAt: now, finishedAt: now, exactConstraint: false,
 		importInert: true, scratchRemoved: true, network: { cold: 'bridge', warm: 'none' },
 		registry: { runtime: 'v22.24.0', installed: version, tags: { latest: version },
 			integrity: setup.metadata.dist.integrity, topLevelPackages: ['yampdf'] },
@@ -459,6 +462,7 @@ test('enriches the exact published npm receipt only with a valid ordinary offlin
 	for (const invalid of [
 		{ ...proof, network: { cold: 'bridge', warm: 'bridge' } },
 		{ ...proof, expectedCommit: 'f'.repeat(40) },
+		{ ...proof, producerSourceSha256: 'f'.repeat(64) },
 		{ ...proof, registry: { ...proof.registry, integrity: 'sha512-YQ==' } },
 		{ ...proof, worker: { ...proof.worker, sha256: 'f'.repeat(64) } },
 	]) {

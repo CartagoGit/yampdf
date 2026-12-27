@@ -205,8 +205,8 @@ proof to the exact certified publication in the release ledger:
 bun tools/scripts/release/engine/record-npm.script.ts PROJECT_TAG TS_TAG WORKFLOW_RUN WORKFLOW_ATTEMPT --consumer-proof=CHECKPOINT_JSON
 ```
 
-The recorder checks the public tarball, its worker manifest and the tagged
-browser pin. It verifies both the connected cold render and the disconnected
+The recorder checks the public tarball, its worker manifest, the tagged
+browser pin and the exact tagged proof producer. It verifies both the connected cold render and the disconnected
 warm render, then records the canonical JSON hash of the first accepted proof.
 Downloads uses that recorded evidence for the matching public version.
 
