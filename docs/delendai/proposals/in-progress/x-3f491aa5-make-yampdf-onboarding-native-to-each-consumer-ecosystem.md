@@ -35,6 +35,8 @@ The root README opens with Bun workspace commands and stale distribution claims,
 - **Decisions**: none
 - acceptance:
   - "Run `bun run validate` and confirm all root guide links resolve and every guide leads with its own install or availability and native usage."
+- shipped-in: `3ad4a652f5b4`
+- ledger: {"activeMs":59930,"agent":"gpt-6.2-sol","at":"2026-12-27T13:43:14.930Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-3f491aa5-S1/consumer-first-readmes","wallMs":59930}
 
 ### S2 — Use verified Python and Rust receipts for native install commands
 - **Status**: pending
