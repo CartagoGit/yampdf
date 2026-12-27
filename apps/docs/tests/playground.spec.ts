@@ -144,9 +144,9 @@ test("localized example records expose the verified install or source channel", 
   }
 });
 
-test("switching SDK examples replaces the live setup, links and copied code", async () => {
+function serveBuiltDocs() {
   const base = "/yampdf/";
-  const server = Bun.serve({
+  return Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     async fetch(request) {
@@ -156,6 +156,49 @@ test("switching SDK examples replaces the live setup, links and copied code", as
       return await file.exists() ? new Response(file) : new Response(null, { status: 404 });
     },
   });
+}
+
+test.each([["en", 1360], ["es", 390]] as const)("dashboard routes distinguish examples and local Preview in %s", async (locale, width) => {
+  const base = "/yampdf/";
+  const localizedBase = locale === "es" ? `${base}es/` : base;
+  const server = serveBuiltDocs();
+  try {
+    const browser = await openOwnedPreviewBrowser({
+      root, enginePath: ensureTestChrome(root), url: new URL(localizedBase, server.url).href,
+      profilePrefix: "docs-dashboard-", width, height: 900, noSandbox: process.platform === "linux",
+      defaultEvaluateTimeoutMs: 5_000,
+      evaluateTimeoutMessage: () => "Dashboard evaluation timed out",
+      startupStderr: "capture",
+      startupError: (error, width, height, diagnostics) => `Dashboard at ${width}x${height}: ${error} ${diagnostics}`,
+      readyExpression: 'new URL(document.querySelector("[data-local-preview]").href).searchParams.has("theme")',
+    });
+    try {
+      const result = await browser.client.evaluate(`(() => {
+        const studio = document.querySelector('[data-local-preview]');
+        const theme = document.querySelector('#theme');
+        theme.value = 'dark';
+        theme.dispatchEvent(new Event('change', { bubbles: true }));
+        studio.focus();
+        const url = new URL(studio.href);
+        return {
+          origin: url.origin, locale: url.searchParams.get('locale'), theme: url.searchParams.get('theme'),
+          active: studio === document.activeElement, projects: Array.from(document.querySelectorAll('.dashboard__destination'), link => new URL(link.href).pathname),
+          fits: document.documentElement.scrollWidth === document.documentElement.clientWidth,
+        };
+      })()`);
+      expect(result).toEqual({ origin: "http://127.0.0.1:4780", locale, theme: "dark", active: true, fits: true,
+        projects: ["playground", "distribution", "benchmarks", "downloads"].map((project) => `${localizedBase}${project}/`) });
+    } finally {
+      await browser.close();
+    }
+  } finally {
+    server.stop();
+  }
+}, 20_000);
+
+test("switching SDK examples replaces the live setup, links and copied code", async () => {
+  const base = "/yampdf/";
+  const server = serveBuiltDocs();
   try {
     const browser = await openOwnedPreviewBrowser({
       root, enginePath: ensureTestChrome(root), url: new URL(base + "es/playground/", server.url).href,

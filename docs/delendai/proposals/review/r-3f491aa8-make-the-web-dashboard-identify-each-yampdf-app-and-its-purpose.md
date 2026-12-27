@@ -2,7 +2,7 @@
 id: r-3f491aa8
 title: "Make the web dashboard identify each YamPdf app and its purpose"
 kind: refactor
-status: ready
+status: review
 type: proposal
 track: general
 date: 2026-12-27
@@ -29,13 +29,18 @@ The hosted playground is a static SDK example gallery, while the actual PDF stud
 - global_gate: none
 
 ### S1 — Give SDK guides, local Preview, benchmarks and downloads distinct accessible destinations
-- **Status**: pending
-- **Files**: `apps/docs/src/components/home-page.component.tsx`, `apps/docs/src/components/site-layout.component.tsx`, `apps/docs/src/i18n/site.constant.ts`, `libs/app-shell/navigation.service.ts`, `apps/docs/tests/playground.spec.ts`
+- **Status**: review
+- **Files**: `apps/docs/src/components/home-page.component.tsx`, `apps/docs/src/i18n/site.constant.ts`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/src/styles/base.scss`, `apps/docs/tests/playground.spec.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "Run `bun test apps/docs/tests/playground.spec.ts` with the approved headless engine and verify the en/es routes distinguish recorded examples from local Preview and preserve locale/theme in app navigation."
   - "Run `bun run docs:build` and inspect the desktop and mobile dashboard links, focus order and active app label with the existing shared theme tokens."
+- shipped-in: `10422e83b46b`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass apps/docs/tests/playground.spec.ts @6bb768c
+- ledger: {"activeMs":619000,"agent":"gpt-6.2-sol","at":"2026-12-27T13:58:26.430Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/r-3f491aa8-S1/dashboard-app-entrypoints","wallMs":619000}
 
 ## acceptance
 
