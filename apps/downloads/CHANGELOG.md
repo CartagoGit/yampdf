@@ -4,6 +4,18 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.13 - 2026-12-27
+
+### Added
+
+- Show native SDK distribution status
+
+### Changed
+
+- Show exact public package and consumer evidence in Downloads
+- Reject failed consumer receipts and noncanonical evidence URLs
+- Record and project the verified npm public consumer
+
 ## 0.1.12 - 2026-12-27
 
 ### Fixed
