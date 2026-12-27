@@ -18,8 +18,9 @@ import { compileMcpCapabilityCatalog } from '../../../apps/external-mcp/src/cata
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { chromeToolchain } from '../../../libs/native/chrome-toolchain.helper.ts';
 import { parseJavaToolchainPin } from '../../../libs/native/java-toolchain.helper.ts';
-import { NATIVE_NOTICE_PATHS } from '../../../libs/native/platform-package.service.ts';
+import { NATIVE_NOTICE_PATHS, nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
 import { cargoHostTarget, nativeNoticeMembers, readLockedCargoGraph, stageNativeNoticeMembers, verifyNativeNoticeArchive } from './native-notices.service.ts';
+import { NATIVE_CORE_SBOM_FILE, nativeCoreSbom } from './native-sbom.service.ts';
 import { assertSdkVersionsMatchLedger, requireArchiveReleaseVersion } from './release-metadata.service.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -39,6 +40,9 @@ assertSdkVersionsMatchLedger(compatibility.components, releaseLedger.versions);
 const { lifecycleStage } = loadReleasePolicy(ROOT);
 const VERSION = requireArchiveReleaseVersion(pkg.version, 'Slim archive');
 const TARGET = 'linux-x64';
+if (nativeTargetForCurrentRuntime()?.id !== `${TARGET}-glibc`) {
+	throw new Error('The slim SDK archive build requires Linux x86-64 glibc');
+}
 const chromeTarget = chromeToolchain.targets[`${TARGET}-glibc`];
 if (!chromeTarget) throw new Error(`Missing Chrome headless shell pin for ${TARGET}`);
 const args = process.argv.slice(2);
@@ -118,6 +122,12 @@ copyFileSync(join(REL, 'yampdf-engine'), join(STAGE, 'yampdf-engine'));
 copyFileSync(join(REL, 'libyampdf.so'), join(STAGE, 'libyampdf.so'));
 mkdirSync(join(STAGE, 'include'), { recursive: true });
 copyFileSync(join(CORE, 'include/yampdf.h'), join(STAGE, 'include/yampdf.h'));
+const coreVersion = requireArchiveReleaseVersion(compatibility.components.core?.version, 'Native SDK core');
+const cmake = join(STAGE, 'lib/cmake/YamPdf');
+mkdirSync(cmake, { recursive: true });
+copyFileSync(join(CORE, 'cmake/YamPdfConfig.cmake'), join(cmake, 'YamPdfConfig.cmake'));
+const cmakeVersion = readFileSync(join(CORE, 'cmake/YamPdfConfigVersion.cmake.in'), 'utf8');
+writeFileSync(join(cmake, 'YamPdfConfigVersion.cmake'), cmakeVersion.replace('@YAMPDF_CORE_VERSION@', coreVersion));
 
 // 2. Contract of record (the neutral schema); the implementation is Rust.
 mkdirSync(join(STAGE, 'core/contract'), { recursive: true });
@@ -155,7 +165,6 @@ if (javaSourceRoot) {
 	const javaClasses = join(javaBuild, 'classes');
 	const { jacksonCoreVersion: jacksonPin, jacksonCoreSha256: jacksonSha } = parseJavaToolchainPin(javaPom);
 	jacksonVersion = jacksonPin;
-	const coreVersion = requireArchiveReleaseVersion(compatibility.components.core?.version, 'Java archive core');
 	mkdirSync(javaClasses, { recursive: true });
 	mkdirSync(javaLib, { recursive: true });
 	mkdirSync(join(javaLib, 'licenses/jackson-core'), { recursive: true });
@@ -242,6 +251,11 @@ copyFileSync(join(ROOT, 'LICENSE'), join(STAGE, 'LICENSE'));
 const cargoManifest = join(CORE, 'Cargo.toml');
 const cargoTarget = cargoHostTarget();
 const cargo = readLockedCargoGraph(cargoManifest, cargoTarget);
+const coreSbom = nativeCoreSbom(cargoManifest, cargo, {
+	version: coreVersion, target: cargoTarget,
+	librarySha256: createHash('sha256').update(readFileSync(join(STAGE, 'libyampdf.so'))).digest('hex'),
+});
+writeFileSync(join(STAGE, NATIVE_CORE_SBOM_FILE), JSON.stringify(coreSbom, null, 2) + '\n');
 const signingCargo = signing ? readLockedCargoGraph(cargoManifest, cargoTarget, ['pdf-signatures']) : null;
 const nativeNotices = nativeNoticeMembers(cargoManifest, signingCargo ?? cargo);
 stageNativeNoticeMembers(STAGE, nativeNotices);
@@ -314,6 +328,8 @@ const README = `# YamPdf ${VERSION} — ${TARGET} ${variant} SDK (${lifecycleSta
 - yampdf-engine      native engine manager (status/ensure/pin)
 - libyampdf.so       Rust core C ABI (available to the TS native client on Bun)
 - include/yampdf.h   C header for the ABI
+- lib/cmake/YamPdf   CMake package config and exact SDK version
+- ${NATIVE_CORE_SBOM_FILE}   CycloneDX inventory for the native C ABI library
 - core/contract/     neutral contract schema (implementation is Rust)
 - bindings/ts|python|php   functional wrappers over the worker; TS includes ESM, CJS and declarations
 - bindings/go|dotnet|java  Git-only worker SDK source distributions

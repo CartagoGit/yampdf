@@ -9,6 +9,7 @@ import { buildReleaseNotes } from '../release-notes.service.ts';
 import { loadTargetRegistry, ROOT, type ComponentDef } from '../registry.helper.ts';
 import { planTags, verifyPlannedTags, writeVerifiedTags } from '../tag.script.ts';
 import { publishExistingTags } from '../publish.script.ts';
+import { assertNpmOnlyProjectTag, NPM_ONLY_TAG_MARKER } from '../release-registry-scope.service.ts';
 import type { CommandRunner } from '../../release.script.ts';
 import { adoptedCoreVersionAtRelease } from '../php-worker-adoption.service.ts';
 
@@ -315,6 +316,8 @@ test.each([
 	const project = `v${projectVersion}`;
 	const registry = loadTargetRegistry(revision, root);
 	const tags = planTags(projectVersion, { go: version }, { go: previousVersion }, registry, { root, revision });
+	const restricted = planTags(projectVersion, { go: version }, { go: previousVersion }, registry, { root, revision, deferRegistryAliases: true });
+	expect(restricted.map(({ tag }) => tag)).toEqual([project, primary]);
 	expect(tags.map(({ tag }) => tag)).toEqual([project, primary, nested]);
 	expect(planTags(projectVersion, { go: version }, { go: version }, registry, { root, revision }).map(({ tag }) => tag)).toEqual([project]);
 	const notes = buildReleaseNotes({ root, revision, repositoryUrl: fixtureRepository });
@@ -373,6 +376,42 @@ test.each([
 	expect(git(root, ['rev-parse', `refs/tags/go/v${previousVersion}^{commit}`])).toBe(historical);
 }, 10_000);
 
+test('npm-only Git notes can be reconciled before and after an authorized Go alias on the exact release', async () => {
+	const version = '0.1.2';
+	const projectVersion = '1.0.2';
+	const { root, revision, previousVersion } = goFixture(projectVersion, version);
+	const project = `v${projectVersion}`;
+	const resolver = `${goRoot}/v${version}`;
+	const registry = loadTargetRegistry(revision, root);
+	const origin = mkdtempSync(join(tmpdir(), 'yampdf-release-origin-'));
+	roots.push(origin);
+	git(origin, ['init', '-q', '--bare']);
+	git(root, ['remote', 'add', 'origin', origin]);
+	git(root, ['push', '-q', 'origin', 'main']);
+	const run: CommandRunner = (command, args) => {
+		if (command === 'git' && args[0] === 'remote') return { status: 0, stdout: fixtureRepository, stderr: '' };
+		if (command === 'gh') return { status: 0, stdout: '[[]]', stderr: '' };
+		const result = spawnSync(command, [...args], { cwd: root, encoding: 'utf8' });
+		return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
+	};
+	const plan = (deferRegistryAliases: boolean) => planTags(projectVersion, { go: version }, { go: previousVersion }, registry,
+		{ root, revision, deferRegistryAliases }).map(({ tag, message }) => ({
+		tag, message: deferRegistryAliases && tag === project ? `${message}\n\n${NPM_ONLY_TAG_MARKER}` : message,
+	}));
+	const options = [`--revision=${revision}`, `--version=${projectVersion}`];
+	writeVerifiedTags(verifyPlannedTags(plan(true), revision, run), revision, run);
+	const projectObject = git(origin, ['rev-parse', `refs/tags/${project}`]);
+	expect(git(origin, ['tag', '--list', resolver])).toBe('');
+	await publishExistingTags(options, root, run);
+	writeVerifiedTags(verifyPlannedTags(plan(false), revision, run), revision, run);
+	expect(git(origin, ['rev-parse', `refs/tags/${resolver}^{commit}`])).toBe(revision);
+	expect(git(origin, ['rev-parse', `refs/tags/${project}`])).toBe(projectObject);
+	await publishExistingTags(options, root, run);
+	git(root, ['tag', '-f', '-a', project, revision, '-m', 'local replacement at the same commit']);
+	expect(git(root, ['rev-parse', `refs/tags/${project}^{commit}`])).toBe(revision);
+	await expect(publishExistingTags(options, root, run)).rejects.toThrow('project tag object');
+});
+
 test('Composer numeric alias has reciprocal project and PHP notes at the same exact source', () => {
 	const { root } = fixture();
 	const definition = { title: 'YamPdf PHP', path: 'bindings/php', kind: 'php', registry: 'packagist', manifest: 'bindings/php/composer.json', versionField: 'version', tagPrefix: 'php/v', composerVersionAlias: true, dependsOn: [], publishable: true, publicApi: [], validations: [] };
@@ -387,6 +426,11 @@ test('Composer numeric alias has reciprocal project and PHP notes at the same ex
 	const revision = git(root, ['rev-parse', 'HEAD']);
 	const target = loadTargetRegistry(revision, root);
 	const planned = planTags('1.0.0', { core: '0.2.0', php: '0.12.1' }, { core: '0.1.0', php: '0.12.0' }, target, { revision, root });
+	assertNpmOnlyProjectTag('1.0.0', revision, root);
+	expect(() => assertNpmOnlyProjectTag('0.12.1', revision, root)).toThrow('Composer version');
+	const restricted = planTags('1.0.0', { core: '0.2.0', php: '0.12.1' }, { core: '0.1.0', php: '0.12.0' }, target,
+		{ revision, root, deferRegistryAliases: true });
+	expect(restricted.map(({ tag }) => tag)).toEqual(['v1.0.0', 'core/v0.2.0', 'php/v0.12.1']);
 	expect(planned.map(row => row.tag)).toContain('0.12.1');
 	const notes = buildReleaseNotes({ revision, repositoryUrl: 'https://github.com/Test/YamPdf', root });
 	const alias = notes.moduleTags.find(row => row.tag === '0.12.1');
@@ -406,7 +450,31 @@ test('Composer numeric alias has reciprocal project and PHP notes at the same ex
 	expect(git(root, ['tag', '--list', 'v1.0.0'])).toBe('');
 	expect(git(root, ['tag', '--list', 'php/v0.12.1'])).toBe('');
 	git(root, ['tag', '-d', '0.12.1']);
-	for (const tag of planned) git(root, ['tag', '-a', tag.tag, revision, '-m', 'fixture certified release']);
+	for (const { tag, message } of restricted) {
+		const body = tag === 'v1.0.0' ? `${message}\n\n${NPM_ONLY_TAG_MARKER}` : message;
+		git(root, ['tag', '-a', tag, revision, '-m', body]);
+	}
+	const restrictedNotes = buildReleaseNotes({ revision, repositoryUrl: 'https://github.com/Test/YamPdf', root });
+	expect(restrictedNotes.moduleTags).toEqual([]);
+	expect(restrictedNotes.project.body).toContain('npm-only release');
+	expect(restrictedNotes.project.body).not.toContain('/releases/tag/0.12.1');
+	const afterAuthorization = buildReleaseNotes({ revision, repositoryUrl: 'https://github.com/Test/YamPdf', root,
+		publishedRegistryAlias: (tag) => tag === '0.12.1' });
+	expect(afterAuthorization.moduleTags[0]?.tag).toBe('0.12.1');
+	const origin = mkdtempSync(join(tmpdir(), 'yampdf-release-origin-'));
+	roots.push(origin);
+	git(origin, ['init', '-q', '--bare']);
+	git(root, ['remote', 'add', 'origin', origin]);
+	git(root, ['push', '-q', 'origin', ...restricted.map(({ tag }) => `refs/tags/${tag}`)]);
+	git(root, ['update-ref', 'refs/remotes/origin/main', revision]);
+	copyReleaseEngineFixture(root);
+	const recordedWithDeferral = Bun.spawnSync([process.execPath, join(root, 'tools/scripts/release/engine/record.script.ts'), `--revision=${revision}`, '--tag=v1.0.0'], { cwd: root });
+	expect(recordedWithDeferral.exitCode, recordedWithDeferral.stderr.toString()).toBe(0);
+	const restrictedLedger = JSON.parse(readFileSync(join(root, 'releases/state.json'), 'utf8'));
+	expect(restrictedLedger.lastRelease.registryAliasesDeferred).toBe(true);
+	expect(restrictedLedger.components.php.composerTag).toBeUndefined();
+	git(root, ['tag', '-a', '0.12.1', revision, '-m', 'fixture authorized alias']);
+	git(root, ['push', '-q', 'origin', 'refs/tags/0.12.1']);
 	git(root, ['update-ref', 'refs/remotes/origin/main', revision]);
 	copyReleaseEngineFixture(root);
 	const record = Bun.spawnSync([process.execPath, join(root, 'tools/scripts/release/engine/record.script.ts'), `--revision=${revision}`, '--tag=v1.0.0'], { cwd: root });

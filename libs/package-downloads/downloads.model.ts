@@ -1,5 +1,15 @@
 export type DownloadRegistry = 'npm' | 'github';
-export type PackageRegistry = 'npm' | 'pypi' | 'packagist' | 'crates.io' | 'nuget.org' | 'maven-central' | 'go-modules';
+export const PACKAGE_REGISTRY_ORIGINS = {
+	npm: 'https://www.npmjs.com',
+	pypi: 'https://pypi.org',
+	packagist: 'https://packagist.org',
+	'crates.io': 'https://crates.io',
+	'nuget.org': 'https://www.nuget.org',
+	'maven-central': 'https://central.sonatype.com',
+	'go-modules': 'https://pkg.go.dev',
+} as const;
+export type PackageRegistry = keyof typeof PACKAGE_REGISTRY_ORIGINS;
+export const CANONICAL_RELEASE_REPOSITORY = 'CartagoGit/yampdf';
 export type DownloadStatus =
 	| 'measured'
 	| 'reportable-zero'
@@ -12,6 +22,13 @@ export type DownloadStatus =
 	| 'counter-reset';
 export type DownloadLevel = 'package' | 'version' | 'native-asset';
 export type DownloadInterval = 'daily' | 'weekly' | 'seven-day-version' | 'cumulative';
+
+export interface PublicPackageEvidence {
+	readonly version: string;
+	readonly installUrl: string;
+	readonly componentReleaseUrl: string;
+	readonly consumer: { readonly sha256: string; readonly workflowUrl: string | null } | null;
+}
 
 export interface PackageIdentity {
 	readonly componentId: string;
@@ -27,6 +44,7 @@ export interface PackageIdentity {
 	readonly projectReleaseCommit: string | null;
 	readonly projectReleaseIdentitySource: 'verified-npm-publication' | 'latest-git-release' | null;
 	readonly releaseUrl: string | null;
+	readonly publicEvidence?: PublicPackageEvidence;
 }
 
 export type PackageInstallation =

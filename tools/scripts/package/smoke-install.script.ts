@@ -245,6 +245,11 @@ try {
 	const sums = spawnSync('sha256sum', ['-c', 'SHA256SUMS'], { cwd: pkgDir, encoding: 'utf8' });
 	check(sums.status === 0, 'SHA256SUMS verify');
 
+	const native = spawnSync(process.execPath, [join(import.meta.dir, 'native-sdk-consumer.script.ts'),
+		`--package=${pkgDir}`, `--engine=${ENGINE}`, `--output=${join(tmp, 'native-sdk-proof.json')}`,
+	], { cwd: ROOT, stdio: 'inherit', timeout: 480_000 });
+	check(native.status === 0, 'C99 and C++11 consumers find and render with the archived CMake SDK');
+
 	// 3. Slim WITHOUT engine: honest ENGINE_UNAVAILABLE (no download, no PATH).
 	const noEngine = workerFrame(pkgDir, { contractVersion: 0, operation: 'render', html: '<p>x</p>', size: 'A5' }, { YAMPDF_ENGINE: '', YAMPDF_HOME: pkgDir });
 	check(!noEngine.ok && noEngine.code === 'ENGINE_UNAVAILABLE', `slim without engine -> ENGINE_UNAVAILABLE (got ${noEngine.code})`);

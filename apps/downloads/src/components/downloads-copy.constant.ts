@@ -25,14 +25,22 @@ const spanishStatuses: Record<DownloadStatus, string> = {
 	'counter-reset': 'Contador reiniciado',
 };
 
+const nativeLanguageNames: Readonly<Record<string, string>> = { c: 'C', cpp: 'C++' };
+
 export const downloadsCopy = {
 	en: {
-    title: 'Package activity', packages: 'Packages', packageOverview: 'Registry package status and package details.',
+    title: 'Package activity', packages: 'Packages', packageOverview: 'Registry packages and native SDK status.',
+		nativeLanguageNames, nativeArchive: 'Native SDK', nativePending: 'Public installation pending',
+		nativeCoreVersion: 'Core version', nativeCoreRelease: 'Core release on GitHub',
+		nativeInstallPending: 'A verified public installer for this SDK is pending.',
+		viewNativeSdk: 'View native SDK',
 		allPackages: 'All packages', viewPackage: 'View package activity', backToPackages: 'All packages',
 		packageIntro: 'Package registry reports and project release file counts are shown separately.',
 		overviewIntro: 'Observed package registry activity and project release file counts are separate measures.',
 		allSources: 'All sources', dailyWindow: 'Daily window', days: 'days', provider: 'Source', filterVersion: 'Version or release',
 		publishedVersion: 'Published version', registryDetails: 'Registry package', projectRelease: 'Project release',
+		publicConsumerVerified: 'Public installation verified', publicConsumerPending: 'Public installation proof pending',
+		componentRelease: 'Component release', consumerProofDigest: 'Consumer receipt SHA-256', publicationWorkflow: 'Publication workflow',
 		projectReleaseTag: 'Project release tag', noProjectRelease: 'No verified project release is linked to this package.',
 		releaseIdentityFromReceipt: 'matched from verified package publication', releaseIdentityFromGit: 'matched from the latest project release',
 		coverageLabel: 'Coverage', selectedWindow: 'Selected window', availableWindow: 'available in this snapshot', measured: 'measured', stale: 'stale', partial: 'partial',
@@ -57,12 +65,18 @@ export const downloadsCopy = {
 		statuses: englishStatuses,
 	},
 	es: {
-    title: 'Actividad de paquetes', packages: 'Paquetes', packageOverview: 'Estado de cada paquete en su registro y acceso al detalle.',
+    title: 'Actividad de paquetes', packages: 'Paquetes', packageOverview: 'Estado de los paquetes y de los SDK nativos.',
+		nativeLanguageNames, nativeArchive: 'SDK nativo', nativePending: 'Instalación pública pendiente',
+		nativeCoreVersion: 'Versión del núcleo', nativeCoreRelease: 'Release del núcleo en GitHub',
+		nativeInstallPending: 'La instalación pública verificada de este SDK está pendiente.',
+		viewNativeSdk: 'Ver SDK nativo',
 		allPackages: 'Todos los paquetes', viewPackage: 'Ver actividad del paquete', backToPackages: 'Todos los paquetes',
 		packageIntro: 'Los informes de los registros y los contadores de archivos de releases del proyecto se muestran por separado.',
 		overviewIntro: 'La actividad observada en los registros y las descargas de archivos de releases son mediciones distintas.',
 		allSources: 'Todas las fuentes', dailyWindow: 'Intervalo diario', days: 'días', provider: 'Fuente', filterVersion: 'Versión o release',
 		publishedVersion: 'Versión publicada', registryDetails: 'Paquete en el registro', projectRelease: 'Release del proyecto',
+		publicConsumerVerified: 'Instalación pública verificada', publicConsumerPending: 'Prueba de instalación pública pendiente',
+		componentRelease: 'Release del componente', consumerProofDigest: 'SHA-256 del recibo de instalación', publicationWorkflow: 'Flujo de publicación',
 		projectReleaseTag: 'Etiqueta del release del proyecto', noProjectRelease: 'No hay un release verificado del proyecto vinculado a este paquete.',
 		releaseIdentityFromReceipt: 'vinculado mediante la publicación verificada del paquete', releaseIdentityFromGit: 'vinculado al último release del proyecto',
 		coverageLabel: 'Cobertura', selectedWindow: 'Intervalo seleccionado', availableWindow: 'disponibles en esta captura', measured: 'medidos', stale: 'anteriores', partial: 'parciales',

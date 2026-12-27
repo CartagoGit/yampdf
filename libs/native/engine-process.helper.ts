@@ -6,10 +6,12 @@ const ORPHAN_ENGINE_CHECK =
 	"{ find /proc/[0-9]*/exe -lname '*chrome-headless-shell*' 2>/dev/null | grep -o '/proc/[0-9][0-9]*' | sed 's|/proc/||'; " +
 	"ps -eo pid=,stat=,comm= 2>/dev/null | awk '$3 ~ /^chrome-headless/ && $2 !~ /^Z/ { print $1 }'; } | sort -u";
 
+class EngineScanDeadlineError extends Error {}
+
 function remainingScanTime(deadline: number | undefined): number | undefined {
 	if (deadline === undefined) return undefined;
 	const remaining = Math.ceil(deadline - performance.now());
-	if (remaining <= 0) throw new Error('engine process scan exceeded its deadline');
+	if (remaining <= 0) throw new EngineScanDeadlineError('engine process scan exceeded its deadline');
 	return remaining;
 }
 
@@ -46,6 +48,18 @@ export function orphanEnginePids(deadline?: number): number[] {
 		.filter((pid) => Number.isSafeInteger(pid) && pid > 0);
 }
 
+class UnresolvedEngineScopeError extends Error {}
+
+function processDisappeared(error: unknown): boolean {
+	const code = (error as NodeJS.ErrnoException).code;
+	return code === 'ENOENT' || code === 'ESRCH';
+}
+
+function permissionDenied(error: unknown): boolean {
+	const code = (error as NodeJS.ErrnoException).code;
+	return code === 'EACCES' || code === 'EPERM';
+}
+
 function linuxEngineEnvironment(pid: number, candidates: ReadonlySet<number>): string | null {
 	const visited = new Set<number>();
 	let current = pid;
@@ -54,18 +68,29 @@ function linuxEngineEnvironment(pid: number, candidates: ReadonlySet<number>): s
 		try {
 			return readFileSync(`/proc/${current}/environ`, 'utf8');
 		} catch (error) {
+			if (processDisappeared(error)) return null;
+			if (!permissionDenied(error)) throw error;
 			let uid: number;
-			try { uid = statSync(`/proc/${current}`).uid; } catch { return null; }
+			try { uid = statSync(`/proc/${current}`).uid; }
+			catch (statError) {
+				if (processDisappeared(statError)) return null;
+				throw statError;
+			}
 			if (uid !== process.getuid?.()) return null;
 
 			// Chromium's sandbox can hide a renderer's environment. Its engine
 			// ancestor carries the inherited scope marker while it is alive.
-			const failure = new Error(`cannot read environment for same-user engine candidate ${current}: ${String(error)}`);
+			const failure = new UnresolvedEngineScopeError(
+				`cannot read environment for same-user engine candidate ${current}: ${String(error)}`, { cause: error },
+			);
 			let status: string;
 			try { status = readFileSync(`/proc/${current}/status`, 'utf8'); }
 			catch (statusError) {
-				if ((statusError as NodeJS.ErrnoException).code === 'ENOENT') return null;
-				throw failure;
+				if (processDisappeared(statusError)) return null;
+				if (!permissionDenied(statusError)) throw statusError;
+				throw new UnresolvedEngineScopeError(
+					`cannot read status for same-user engine candidate ${current}: ${String(statusError)}`, { cause: statusError },
+				);
 			}
 			const parent = Number(/^PPid:\s+(\d+)$/mu.exec(status)?.[1]);
 			if (!candidates.has(parent)) throw failure;
@@ -106,20 +131,32 @@ export async function observeScopedEngineExit(scope: string) {
 	let lastLivePids: number[] = [];
 	let finalPids: number[] = [];
 	let sampleCount = 0;
+	let unresolved: UnresolvedEngineScopeError | undefined;
 	const observation = () => ({
 		initialPids, lastLivePids, finalPids, sampleCount, elapsedMs: performance.now() - started,
 	});
 	while (performance.now() < deadline) {
 		try {
-			finalPids = orphanEnginePidsForScope(scope, deadline);
+			const pids = orphanEnginePidsForScope(scope, deadline);
+			if (performance.now() >= deadline) break;
+			finalPids = pids;
+			unresolved = undefined;
+			if (sampleCount++ === 0) initialPids = finalPids;
+			if (finalPids.length > 0) lastLivePids = finalPids;
+			if (finalPids.length === 0) return observation();
 		} catch (error) {
-			throw new Error(`Owned engine observation failed: ${String(error)}; ${JSON.stringify(observation())}`, { cause: error });
+			if (unresolved && (error instanceof EngineScanDeadlineError
+				|| (error as NodeJS.ErrnoException).code === 'ETIMEDOUT')) break;
+			if (!(error instanceof UnresolvedEngineScopeError)) {
+				throw new Error(`Owned engine observation failed: ${String(error)}; ${JSON.stringify(observation())}`, { cause: error });
+			}
+			// A protected renderer can outlive its readable parent briefly.
+			// Require a later complete scan before confirming exit.
+			unresolved = error;
 		}
-		if (sampleCount++ === 0) initialPids = finalPids;
-		if (finalPids.length > 0) lastLivePids = finalPids;
 		const remaining = deadline - performance.now();
-		if (finalPids.length === 0 && remaining > 0) return observation();
 		if (remaining > 0) await Bun.sleep(Math.min(50, remaining));
 	}
-	throw new Error(`Owned engine exit was not confirmed by the deadline: ${JSON.stringify(observation())}`);
+	const detail = unresolved ? `; ${unresolved.message}` : '';
+	throw new Error(`Owned engine exit was not confirmed by the deadline: ${JSON.stringify(observation())}${detail}`, { cause: unresolved });
 }

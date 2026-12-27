@@ -4,7 +4,8 @@ import { spawnSync } from 'node:child_process';
 import type { CommandRunner } from '../release.script.ts';
 import { ROOT } from './git.helper.ts';
 import { buildReleaseNotes } from './release-notes.service.ts';
-import { githubRepository, publishReleaseNotices, readRemoteMainRevision, readRemoteReleaseTags, type ReleaseNotice } from './release-publication.service.ts';
+import { githubRepository, publishReleaseNotices, readRemoteMainRevision, readRemoteReleaseTagObjects, type ReleaseNotice } from './release-publication.service.ts';
+import { projectTagDefersRegistryAliases } from './release-registry-scope.service.ts';
 import { parseReleaseTag } from './registry.helper.ts';
 import { compareVersions, parseVersion, tryParseVersion } from './version.helper.ts';
 
@@ -36,7 +37,8 @@ export async function publishExistingTags(args: readonly string[], root = ROOT, 
 	if (origin.status !== 0) throw new Error('Could not resolve the GitHub origin');
 	const repository = githubRepository(origin.stdout);
 	const repositoryUrl = `https://github.com/${repository}`;
-	const remoteTags = readRemoteReleaseTags(runner, root);
+	const remoteObjects = readRemoteReleaseTagObjects(runner, root);
+	const remoteTags = new Map([...remoteObjects].map(([tag, entry]) => [tag, entry.commit]));
 	const mainRevision = readRemoteMainRevision(runner, root);
 	const releaseTags = [...remoteTags].flatMap(([tag, sha]) => {
 		const identity = parseReleaseTag(tag);
@@ -52,7 +54,11 @@ export async function publishExistingTags(args: readonly string[], root = ROOT, 
 		if (runner('git', ['merge-base', '--is-ancestor', target, mainRevision], root).status !== 0) {
 			throw new Error(`Release ${projectTag} at ${target} is not verifiably in origin/main`);
 		}
-		const { project, components, moduleTags } = buildReleaseNotes({ root, revision: target, repositoryUrl, projectTag });
+		const { project, components, moduleTags } = buildReleaseNotes({
+			root, revision: target, repositoryUrl, projectTag,
+			deferRegistryAliases: projectTagDefersRegistryAliases(projectTag, target, root, remoteObjects.get(projectTag)!.objectId),
+			publishedRegistryAlias: (tag) => remoteTags.has(tag),
+		});
 		if (project.tag !== projectTag) throw new Error(`Changelog generator returned ${project.tag} for ${projectTag}`);
 		const prerelease = isPrerelease(project.version);
 		// Components on earlier commits are linked in the project notes but
@@ -65,7 +71,7 @@ export async function publishExistingTags(args: readonly string[], root = ROOT, 
 		for (const note of [...components, ...moduleTags, project]) {
 			if (remoteTags.get(note.tag) === target) {
 				notices.push({
-					...note, title: `${note.title} v${note.version}`, revision: target,
+					...note, title: `${note.title} v${note.version}`, revision: target, tagObject: remoteObjects.get(note.tag)!.objectId,
 					prerelease: prerelease || parseVersion(note.version).prerelease !== undefined,
 				});
 			}

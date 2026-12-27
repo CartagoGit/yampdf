@@ -510,6 +510,26 @@ test('finish dispatches the exact new TypeScript release only from the tagged ma
 	expect(scenario.calls).toContain(`git ls-remote --tags origin refs/tags/ts/v0.11.3-alpha.1 refs/tags/ts/v0.11.3-alpha.1^{}`);
 });
 
+test('npm-only finish carries its scope through tagging and skips every other publisher', () => {
+	const scenario = finishRunner({
+		projectVersion: '0.20.2-alpha.1', candidate: 'a'.repeat(40), main: 'b'.repeat(40),
+		tsVersion: '0.11.3-alpha.1', previousTsVersion: '0.11.2', workflowExists: true,
+	});
+	const run: CommandRunner = (command, args) => {
+		if (command === 'git' && args[0] === 'ls-tree' && /publish-(pypi|crates|nuget|maven)/u.test(args.at(-1) ?? '')) {
+			throw new Error('npm-only finish touched an unrelated registry');
+		}
+		return scenario.runner(command, args);
+	};
+	expect(() => runRelease(['finish', '0.20.2-alpha.1', '--npm-only', '--npm-only'], run)).toThrow('usage:');
+	expect(scenario.calls).toEqual([]);
+	runRelease(['finish', '0.20.2-alpha.1', '--npm-only'], run);
+	expect(scenario.calls).toContain(`bun tools/scripts/release/engine/tag.script.ts --revision=${'b'.repeat(40)} --candidate=${'a'.repeat(40)} --pr=42 --version=0.20.2-alpha.1 --npm-only`);
+	expect(scenario.calls.filter((call) => call.startsWith('gh workflow run '))).toEqual([
+		'gh workflow run publish-npm.yml --ref main -f project_tag=v0.20.2-alpha.1 -f ts_tag=ts/v0.11.3-alpha.1 -f promotion=42',
+	]);
+});
+
 test('finish skips npm dispatch when the TypeScript version did not change', () => {
 	const { calls, runner } = finishRunner({
 		projectVersion: '0.20.2', candidate: 'a'.repeat(40), main: 'b'.repeat(40),

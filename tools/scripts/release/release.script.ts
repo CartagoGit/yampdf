@@ -667,7 +667,7 @@ export function dispatchMavenRelease(runner: CommandRunner, mainSha: string): bo
 		requiredSourcePaths: ['product/yampdf/bindings/java/src/main/resources/io/yampdf/worker-assets.json'] });
 }
 
-function finish(runner: CommandRunner, requestedVersion: string): void {
+function finish(runner: CommandRunner, requestedVersion: string, npmOnly: boolean): void {
 	assertVersion(requestedVersion);
 	fetchOriginTags(runner);
 	const pr = getMergedPromotion(runner, requestedVersion);
@@ -676,13 +676,15 @@ function finish(runner: CommandRunner, requestedVersion: string): void {
 	if (!mainSha || !SHA.test(mainSha)) throw new Error('Merged release PR has no merge commit');
 	// The tag command is the single entry point for exact final certification.
 	invoke(runner, 'bun', ['tools/scripts/release/engine/tag.script.ts', `--revision=${mainSha}`,
-		`--candidate=${candidateSha}`, `--pr=${pr.number}`, `--version=${requestedVersion}`]);
+		`--candidate=${candidateSha}`, `--pr=${pr.number}`, `--version=${requestedVersion}`, ...(npmOnly ? ['--npm-only'] : [])]);
 	console.log(`Tagged v${requestedVersion} and published its GitHub release notes on validated main commit ${mainSha}.`);
 	const npmDispatched = dispatchNpmRelease(runner, mainSha, requestedVersion, pr.number);
-	dispatchPythonRelease(runner, mainSha);
-	dispatchCratesRelease(runner, mainSha);
-	dispatchNugetRelease(runner, mainSha);
-	dispatchMavenRelease(runner, mainSha);
+	if (!npmOnly) {
+		dispatchPythonRelease(runner, mainSha);
+		dispatchCratesRelease(runner, mainSha);
+		dispatchNugetRelease(runner, mainSha);
+		dispatchMavenRelease(runner, mainSha);
+	}
 	if (!npmDispatched) dispatchPreviewProof(runner, mainSha, requestedVersion, pr.number);
 	console.log('No certified release-follow route is configured. Reconcile main into develop in a separate certified Delendai work unit, then record the tag there with the Release Engine.');
 }
@@ -702,16 +704,20 @@ export function runRelease(args: readonly string[], runner: CommandRunner = syst
 		return open(runner, version, prerelease);
 	}
 	const [version] = options;
-	if (command === 'finish' && version && args.length === 2) return finish(runner, version);
+	if (command === 'finish' && version) {
+		const npmOnly = options.length === 2 && options[1] === '--npm-only';
+		if (options.length === 1 || npmOnly) return finish(runner, version, npmOnly);
+	}
 	if (command === 'npm-status' && version && args.length === 2) {
 		return inspectNpmPublication(runner, version, read).then(status => { console.log(JSON.stringify(status, null, 2)); });
 	}
 	if (command === 'npm-retry' && version && args.length === 2) return retryNpmPublication(runner, version, read);
 	if (command === 'reconcile' && args.slice(1).every((arg) => arg === '--apply' || arg === '--json')) {
+		fetchOriginTags(runner);
 		console.log(invoke(runner, 'bun', ['tools/scripts/release/engine/publish.script.ts', '--all', ...args.slice(1)]));
 		return;
 	}
-	throw new Error('usage: release.script.ts open [engine-version] [--prerelease=alpha|beta] | finish <engine-version> | npm-status <engine-version> | npm-retry <engine-version> | reconcile [--apply] [--json]');
+	throw new Error('usage: release.script.ts open [engine-version] [--prerelease=alpha|beta] | finish <engine-version> [--npm-only] | npm-status <engine-version> | npm-retry <engine-version> | reconcile [--apply] [--json]');
 }
 
 if (import.meta.main) {

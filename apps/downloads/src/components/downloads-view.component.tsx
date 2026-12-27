@@ -5,7 +5,8 @@ import { useEffect, useState } from 'preact/hooks';
 import { AppSelect } from '../../../../libs/app-shell/app-select.component.tsx';
 import { AppPanel } from '../../../../libs/app-shell/app-panel.component.tsx';
 import { AppActionButton, AppActionLink } from '../../../../libs/app-shell/app-action.component.tsx';
-import type { DownloadObservation, DownloadRegistry, DownloadSnapshot, PackageIdentity } from '../../../../libs/package-downloads/downloads.model.ts';
+import { CANONICAL_RELEASE_REPOSITORY, type DownloadObservation, type DownloadRegistry, type DownloadSnapshot, type PackageIdentity } from '../../../../libs/package-downloads/downloads.model.ts';
+import type { NativeDistributionLane } from '../../../../libs/package-downloads/native-distribution.service.ts';
 import { selectPackageDownloads } from '../../../../libs/package-downloads/downloads-query.service.ts';
 import { downloadsCopy, type DownloadsLocale } from './downloads-copy.constant.ts';
 
@@ -18,6 +19,7 @@ export interface DownloadsViewProps extends DownloadsData {
 export interface DownloadsData {
 	readonly snapshot: DownloadSnapshot | null;
 	readonly catalog: readonly PackageIdentity[];
+	readonly nativeChannels?: readonly NativeDistributionLane[];
 }
 
 export function downloadsPackageId(id: string): boolean {
@@ -31,6 +33,14 @@ function safeHttpsUrl(value: string | null | undefined): string | undefined {
 		if (url.protocol === 'https:' && !url.username && !url.password) return url.href;
 	} catch { /* Invalid collector links are omitted. */ }
 	return undefined;
+}
+
+function currentPublicEvidence(item: PackageIdentity | undefined) {
+	return item?.published && item.currentVersion === item.publicEvidence?.version ? item.publicEvidence : undefined;
+}
+
+function registryPackageUrl(item: PackageIdentity): string | undefined {
+	return safeHttpsUrl(currentPublicEvidence(item)?.installUrl) ?? safeHttpsUrl(item.registryUrl);
 }
 
 function exportReport(value: unknown): void {
@@ -94,8 +104,9 @@ function DownloadChart({ observations, locale }: { observations: readonly Downlo
 	);
 }
 
-function PackageCards({ packages, locale, prefix }: {
+function PackageCards({ packages, nativeChannels, locale, prefix }: {
 	readonly packages: readonly PackageIdentity[];
+	readonly nativeChannels: readonly NativeDistributionLane[];
 	readonly locale: DownloadsLocale;
 	readonly prefix: string;
 }) {
@@ -108,7 +119,7 @@ function PackageCards({ packages, locale, prefix }: {
 			</div>
 			<div class="downloads__package-grid">
 				{packages.map((item) => {
-					const registryUrl = safeHttpsUrl(item.registryUrl);
+					const registryUrl = registryPackageUrl(item);
 					const detailUrl = `${prefix}downloads/${item.componentId}/`;
 					return (
             <AppPanel as="article" className="downloads__package-card" key={item.componentId}>
@@ -121,6 +132,7 @@ function PackageCards({ packages, locale, prefix }: {
 										? <>{text.publishedVersion} <strong>{item.currentVersion}</strong></>
 										: text.statuses['not-yet-published']}
 								</p>
+								<p>{currentPublicEvidence(item)?.consumer ? text.publicConsumerVerified : text.publicConsumerPending}</p>
 							</div>
 							<div class="downloads__package-actions">
                 <AppActionLink className="downloads__detail-link" href={detailUrl}>{text.viewPackage}</AppActionLink>
@@ -129,7 +141,43 @@ function PackageCards({ packages, locale, prefix }: {
             </AppPanel>
 					);
 				})}
+				{nativeChannels.map((channel) => (
+					<AppPanel as="article" className="downloads__package-card" key={channel.id}>
+						<div>
+							<p class="downloads__package-registry">{text.nativeArchive}</p>
+							<h3>{text.nativeLanguageNames[channel.id] ?? channel.id}</h3>
+							<p class="downloads__package-version">{text.nativeCoreVersion} <strong>{channel.version}</strong></p>
+							<p>{text.nativePending}</p>
+						</div>
+						<div class="downloads__package-actions">
+							<AppActionLink className="downloads__detail-link" href={`${prefix}downloads/${channel.id}/`}>{text.viewNativeSdk}</AppActionLink>
+						</div>
+					</AppPanel>
+				))}
 			</div>
+		</section>
+	);
+}
+
+function NativeSdkDetails({ channel, locale, prefix }: {
+	readonly channel: NativeDistributionLane;
+	readonly locale: DownloadsLocale;
+	readonly prefix: string;
+}) {
+	const text = downloadsCopy[locale];
+	const name = text.nativeLanguageNames[channel.id] ?? channel.id;
+	const release = `https://github.com/${CANONICAL_RELEASE_REPOSITORY}/releases/tag/${encodeURIComponent(channel.componentTag)}`;
+	return (
+		<section class="downloads" data-native-sdk={channel.id}>
+			<header class="downloads__heading">
+				<a class="downloads__back" href={`${prefix}downloads/`}>← {text.backToPackages}</a>
+				<h1>{name} · {text.nativeArchive}</h1>
+				<p>{text.nativeInstallPending}</p>
+				<p class="downloads__release-identity">{text.nativeCoreVersion} <strong>{channel.version}</strong></p>
+				<div class="downloads__links">
+					<a href={release} target="_blank" rel="noopener noreferrer">{text.nativeCoreRelease}</a>
+				</div>
+			</header>
 		</section>
 	);
 }
@@ -183,13 +231,15 @@ function ObservationTable({
 	);
 }
 
-export function DownloadsView({ locale, prefix, snapshot, catalog, packageId }: DownloadsViewProps) {
+export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannels = [], packageId }: DownloadsViewProps) {
 	const text = downloadsCopy[locale];
 	const [interactive, setInteractive] = useState(false);
 	useEffect(() => setInteractive(true), []);
 	const [days, setDays] = useState(30);
 	const [registry, setRegistry] = useState<DownloadRegistry | null>(null);
 	const [version, setVersion] = useState('');
+	const native = nativeChannels.find(({ id }) => id === packageId);
+	if (native) return <NativeSdkDetails channel={native} locale={locale} prefix={prefix} />;
 	const packages = catalog.filter((item) => item.registry && downloadsPackageId(item.componentId));
 	const selected = packages.find(({ componentId }) => componentId === packageId);
 	const now = new Date();
@@ -212,6 +262,10 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, packageId }: 
 	const freshnessTime = (value: string | null) => value === null ? null : snapshotTime.format(new Date(value));
 	const registryLinks = selected ? packageLinks(selected) : [];
 	const releaseLink = selected ? safeHttpsUrl(selected.releaseUrl) : undefined;
+	const evidence = currentPublicEvidence(selected);
+	const componentRelease = safeHttpsUrl(evidence?.componentReleaseUrl);
+	const consumer = evidence?.consumer;
+	const workflowLink = safeHttpsUrl(consumer?.workflowUrl);
 	return (
 		<section class="downloads">
 			<header class="downloads__heading">
@@ -220,16 +274,22 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, packageId }: 
 				<p>{selected ? text.packageIntro : text.overviewIntro}</p>
 				{selected && <div class="downloads__links">
 					{registryLinks.filter(({ type }) => type === 'registry').map(({ link, type }) => <a href={link} key={type} target="_blank" rel="noopener noreferrer">{text.registryDetails}</a>)}
+					{componentRelease && <a href={componentRelease} target="_blank" rel="noopener noreferrer">{text.componentRelease}</a>}
 					{releaseLink && <a href={releaseLink} target="_blank" rel="noopener noreferrer">{text.projectRelease}</a>}
 				</div>}
 				{selected && <p class="downloads__release-identity">
 					{selected.projectReleaseTag ? <>{text.projectReleaseTag} <strong>{selected.projectReleaseTag}</strong> · {selected.projectReleaseIdentitySource === 'verified-npm-publication' ? text.releaseIdentityFromReceipt : text.releaseIdentityFromGit}</> : text.noProjectRelease}
 				</p>}
+				{selected && (consumer ? <details class="downloads__provenance">
+					<summary>{text.publicConsumerVerified} · {evidence?.version}</summary>
+					<p>{text.consumerProofDigest} <code>{consumer.sha256}</code></p>
+					{workflowLink && <a href={workflowLink} target="_blank" rel="noopener noreferrer">{text.publicationWorkflow}</a>}
+				</details> : <p>{text.publicConsumerPending}</p>)}
 			</header>
 			{report && report.packages.filter((item) => item.registry === 'npm' && (!packageId || item.componentId === packageId))
 				.map((item) => <DownloadChart key={item.componentId} locale={locale}
 					observations={report.observations.filter(({ componentId, level }) => componentId === item.componentId && level === 'package')} />)}
-			{!packageId && <PackageCards packages={packages} locale={locale} prefix={prefix} />}
+			{!packageId && <PackageCards packages={packages} nativeChannels={nativeChannels} locale={locale} prefix={prefix} />}
 			{report && <div class="downloads__filters">
 				<label>{text.dailyWindow}
 					<AppSelect class="downloads__select" disabled={!interactive} value={days} onChange={(event) => setDays(Number(event.currentTarget.value))}>
@@ -287,7 +347,7 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, packageId }: 
 }
 
 function packageLinks(item: PackageIdentity): { type: 'registry' | 'release'; link: string }[] {
-	const registry = safeHttpsUrl(item.registryUrl);
+	const registry = registryPackageUrl(item);
 	const release = safeHttpsUrl(item.releaseUrl);
 	return [
 		...(registry ? [{ type: 'registry' as const, link: registry }] : []),

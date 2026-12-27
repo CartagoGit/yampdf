@@ -14,7 +14,9 @@ import { openOwnedPreviewBrowser } from "../../preview/tests/devtools-browser.he
 
 const root = resolve(import.meta.dir, "../../..");
 const catalog = resolvePackageIdentities(root);
-const projectReleaseTag = catalog.find((item) => item.componentId === "ts")?.projectReleaseTag;
+const npmPackage = catalog.find((item) => item.componentId === "ts")!;
+const npmPackageUrl = npmPackage.publicEvidence?.installUrl ?? npmPackage.registryUrl;
+const projectReleaseTag = npmPackage.projectReleaseTag;
 if (!projectReleaseTag) throw new Error("Downloads browser fixture requires the current verified project release tag");
 const testCatalog = catalog.map((item) => item.componentId === "ts" ? {
   ...item,
@@ -82,8 +84,25 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
     expect(spanish).toContain('href="/yampdf/downloads/ts/"');
     expect(spanish).toContain("Cero confirmado");
     expect(spanishOverview).toContain("Actividad de paquetes");
+    expect(english).toContain('href="/yampdf/downloads/c/"');
+    expect(spanishOverview).toContain('href="/yampdf/es/downloads/cpp/"');
+    const coreVersion = catalog.find(({ componentId }) => componentId === "core")?.releasedVersion;
+    expect(coreVersion).toBeTruthy();
+    for (const [parts, lane, heading, pending] of [
+      [["downloads", "c"], "c", "C · Native SDK", "A verified public installer for this SDK is pending."],
+      [["es", "downloads", "cpp"], "cpp", "C++ · SDK nativo", "La instalación pública verificada de este SDK está pendiente."],
+    ] as const) {
+      const native = await readFile(join(output, ...parts, "index.html"), "utf8");
+      expect(native).toContain(`data-native-sdk="${lane}"`);
+      expect(native).toContain(heading);
+      expect(native).toContain(pending);
+      expect(native).toContain(`/releases/tag/core%2Fv${coreVersion}`);
+      expect(native).not.toContain('data-downloads-table="assets"');
+      expect(native).not.toContain("yampdf-worker-linux-x64-glibc");
+      expect(native).not.toContain("downloads.ui.js");
+    }
     expect(spanish).toContain("Archivos del release del proyecto");
-    expect(spanish).toContain('href="https://www.npmjs.com/package/yampdf"');
+    expect(spanish).toContain(`href="${npmPackageUrl}"`);
     expect(spanish).toContain("yampdf-worker-linux-x64-glibc");
     expect(spanish).toContain('data-downloads-table="assets"');
     expect(spanish).not.toContain('data-downloads-combined-total');
@@ -97,7 +116,7 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
     const overviewView = render(h(DownloadsView, { locale: "en", prefix: "/yampdf/", snapshot, catalog: testCatalog }));
     const englishView = render(h(DownloadsView, { locale: "en", prefix: "/yampdf/", snapshot, catalog: testCatalog, packageId: "ts" }));
     const spanishView = render(h(DownloadsView, { locale: "es", prefix: "/yampdf/", snapshot, catalog: testCatalog, packageId: "ts" }));
-    expect(overviewView).toContain("Registry package status and package details.");
+    expect(overviewView).toContain("Registry packages and native SDK status.");
     expect(overviewView).toContain("Package activity");
     expect(overviewView).toContain('class="app-panel downloads__package-card"');
     expect(overviewView).toContain('class="app-action downloads__detail-link"');
@@ -174,6 +193,22 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
           expect(await changeProvider("npm")).toEqual({ dailyTotal: "17", assetRows: 0 });
         } finally { await browser.close(); }
       }
+      const nativeBrowser = await openOwnedPreviewBrowser({
+        root, enginePath, url: new URL("/yampdf/es/downloads/cpp/", server.url).href, profilePrefix: "docs-native-sdk-",
+        width: 390, height: 920, noSandbox: process.platform === "linux", defaultEvaluateTimeoutMs: 5_000,
+        evaluateTimeoutMessage: (_expression, milliseconds) => `Native SDK evaluation timed out after ${milliseconds} ms`,
+        startupStderr: "capture",
+        startupError: (error, w, h, diagnostics) => `Native SDK page failed at ${w}x${h}: ${error}\n${diagnostics}`,
+        readyExpression: 'Boolean(document.querySelector("[data-native-sdk=cpp]"))',
+      });
+      try {
+        expect(await nativeBrowser.client.evaluate(`(() => ({
+          heading:document.querySelector('[data-native-sdk] h1')?.textContent,
+          fits:document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+          back:document.querySelector('[data-native-sdk] .downloads__back')?.getAttribute('href'),
+          hasDownloadCounts:!!document.querySelector('[data-downloads-table]')
+        }))()`)).toEqual({ heading: "C++ · SDK nativo", fits: true, back: "/yampdf/es/downloads/", hasDownloadCounts: false });
+      } finally { await nativeBrowser.close(); }
     } finally { server.stop(true); }
   } finally {
     await rm(temp, { recursive: true, force: true });
@@ -187,9 +222,38 @@ test("missing download evidence keeps localized package navigation and links usa
     const html = await readFile(join(temp, "es", "downloads", "ts", "index.html"), "utf8");
     expect(html).toContain("no hay una captura de descargas verificada");
     expect(html).toContain('href="/yampdf/es/downloads/"');
-    expect(html).toContain('href="https://www.npmjs.com/package/yampdf"');
+    expect(html).toContain(`href="${npmPackageUrl}"`);
     expect(html).not.toContain("Cero confirmado");
   } finally {
     await rm(temp, { recursive: true, force: true });
+  }
+});
+
+
+test("consumer evidence and exact publication link remain separate in both locales", () => {
+  const base = { locale: "en" as const, prefix: "/yampdf/", snapshot: null, packageId: "ts" };
+  const confirmed = { ...npmPackage, published: true, currentVersion: "0.99.0", publicEvidence: {
+    version: "0.99.0", installUrl: "https://www.npmjs.com/package/yampdf/v/0.99.0",
+    componentReleaseUrl: "https://github.com/CartagoGit/yampdf/releases/tag/ts%2Fv0.99.0",
+    consumer: { sha256: "b".repeat(64), workflowUrl: "https://github.com/CartagoGit/yampdf/actions/runs/99" },
+  } };
+  for (const locale of ["en", "es"] as const) {
+    const html = render(h(DownloadsView, { ...base, locale, catalog: [confirmed] }));
+    expect(html).toContain(confirmed.publicEvidence.installUrl);
+    expect(html).toContain(confirmed.publicEvidence.componentReleaseUrl);
+    expect(html).toContain(confirmed.publicEvidence.consumer.workflowUrl);
+    expect(html).toContain(confirmed.publicEvidence.consumer.sha256);
+    expect(html).toContain(locale === "en" ? "Public installation verified" : "Instalación pública verificada");
+  }
+  const pending = { ...confirmed, publicEvidence: { ...confirmed.publicEvidence, consumer: null } };
+  const html = render(h(DownloadsView, { ...base, catalog: [pending] }));
+  expect(html).toContain(pending.publicEvidence.installUrl);
+  expect(html).toContain("Public installation proof pending");
+  expect(html).not.toContain("Public installation verified");
+  for (const invalid of [{ ...confirmed, published: false }, { ...confirmed, currentVersion: "0.99.1" }]) {
+    const invalidHtml = render(h(DownloadsView, { ...base, catalog: [invalid] }));
+    expect(invalidHtml).toContain("Public installation proof pending");
+    expect(invalidHtml).not.toContain(confirmed.publicEvidence.consumer.sha256);
+    expect(invalidHtml).not.toContain(confirmed.publicEvidence.installUrl);
   }
 });

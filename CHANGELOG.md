@@ -6,6 +6,31 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.44.0] - 2026-12-27
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.16.1. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.17.1. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.16.1. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf Preview 0.9.1. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.23. See [component changelog](apps/runner/CHANGELOG.md).
+- YamPdf package downloads 0.1.13. See [component changelog](apps/downloads/CHANGELOG.md).
+
+### Added
+
+- Show native SDK distribution status
+
+### Changed
+
+- Show exact public package and consumer evidence in Downloads
+- Reject failed consumer receipts and noncanonical evidence URLs
+- Qualify the private native SDK from independent C and C++ consumers
+- Bind native proof to the verified browser and scoped cleanup
+- Ship a relocatable CMake package and gate its C and C++ consumers
+- Bind the C ABI archive to its locked native dependency SBOM
+- Record and project the verified npm public consumer
+
 ## [0.43.0] - 2026-12-27
 
 Lifecycle stage: pre-alpha.
