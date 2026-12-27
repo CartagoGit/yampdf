@@ -11,6 +11,10 @@ on:
         description: Merged develop-to-main promotion PR
         required: true
         type: string
+      expected_main:
+        description: Exact main commit of the automatic independent release event
+        required: false
+        type: string
       mode:
         description: First package bootstrap or subsequent trusted publication
         required: true
@@ -35,6 +39,7 @@ jobs:
       component: core
       tag: ${{ inputs.tag }}
       promotion: ${{ inputs.promotion }}
+      expected_main: ${{ inputs.expected_main }}
       release_orchestrated: true
 
   publish:

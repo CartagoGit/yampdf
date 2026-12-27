@@ -1158,7 +1158,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		});
 		await waitFor(() => {
 			const { items, images } = readTemplateGallery();
-			return items.length === 18 && images.length >= 12
+			return items.length === 19 && images.length >= 12
 				&& images.every((image) => image.complete && image.naturalWidth > 0);
 		}, 5000, 'template-gallery-ready');
 		await waitFor(() => !templateControl.hidden && templateToolbar && document.fonts.status === 'loaded'
@@ -1169,7 +1169,10 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const templateControlRect = templateControl.closest('.dd').getBoundingClientRect();
 		const renderRect = byId('render').getBoundingClientRect();
 		const templateGalleryImageFloor = templateGalleryImages.length >= 12;
-		const templateGalleryUniqueVisuals = new Set(templateGalleryImages.map((image) => image.src)).size === templateGalleryItems.length;
+		const templateGalleryUniqueVisuals = templateGalleryItems.every((button) => {
+			const imageCount = button.querySelectorAll('img').length;
+			return imageCount === (button.dataset.exampleId === 'resume' ? 0 : 1);
+		}) && new Set(templateGalleryImages.map((image) => image.src)).size === templateGalleryImages.length;
 		const templateGalleryPreservesAspectRatio = templateGalleryImages.every((image) => {
 			const { width, height } = image.getBoundingClientRect();
 			const { objectFit } = getComputedStyle(image);
@@ -2612,7 +2615,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 				noPageOverflow: true,
 				templateActualFirst: 'Actual',
 				templateFits: true,
-				templateGalleryCount: 18,
+				templateGalleryCount: 19,
 				templateGalleryImageFloor: true,
 				templateGalleryUniqueVisuals: true,
 				templateGalleryPreservesAspectRatio: true,
