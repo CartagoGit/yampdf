@@ -287,9 +287,8 @@ export function createRepositoryFixture(root: string): string {
 	return markRepositoryCache(repositoryFixtureRoot(root), 'generated-test-tmp', `fixture-${randomUUID()}`, true);
 }
 
-/** Call dispose only after all processes using the workspace have stopped. */
+/** Keep the fixture inside its checkout and dispose it after its processes stop. */
 export function openRepositoryFixture(root: string): { readonly path: string; dispose(): void } {
-	root = repositoryFixtureRoot(root);
 	const key = `fixture-${randomUUID()}`;
 	const path = markRepositoryCache(root, 'generated-test-tmp', key, true, Date.now(), true);
 	const identity = lstatSync(path);
