@@ -18,7 +18,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { composerAliasQualificationAt, qualifiedComposerTagAt } from './composer-alias-qualification.service.ts';
 import { goModuleTagAt, loadRegistry, loadRegistryAt, parseReleaseTag, ROOT } from './registry.helper.ts';
-import { projectTagDefersRegistryAliases } from './release-registry-scope.service.ts';
+import { originProjectTagDefersRegistryAliases, projectTagDefersRegistryAliases } from './release-registry-scope.service.ts';
 import { componentVersionAt, readManifestVersion } from './planner.service.ts';
 import { git, readFile as readRevisionFile } from './git.helper.ts';
 import { canonicalManifestVersion } from './version.helper.ts';
@@ -44,7 +44,11 @@ if (releaseRevision !== requestedRevision) {
 	process.exit(1);
 }
 git(['merge-base', '--is-ancestor', releaseRevision, 'origin/main']);
-const deferRegistryAliases = projectTagDefersRegistryAliases(tag, releaseRevision, ROOT);
+const hasOrigin = git(['remote']).split(/\r?\n/u).includes('origin');
+const deferRegistryAliases = hasOrigin && originProjectTagDefersRegistryAliases(tag, releaseRevision, ROOT);
+if (!hasOrigin && projectTagDefersRegistryAliases(tag, releaseRevision, ROOT)) {
+	throw new Error('Cannot record a deferred registry scope without the origin project tag');
+}
 
 const registry = loadRegistryAt(releaseRevision, ROOT);
 if (!registry) throw new Error(`No component registry at ${releaseRevision}`);

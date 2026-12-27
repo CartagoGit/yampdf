@@ -407,6 +407,9 @@ test('npm-only Git notes can be reconciled before and after an authorized Go ali
 	expect(git(origin, ['rev-parse', `refs/tags/${resolver}^{commit}`])).toBe(revision);
 	expect(git(origin, ['rev-parse', `refs/tags/${project}`])).toBe(projectObject);
 	await publishExistingTags(options, root, run);
+	git(root, ['tag', '-f', '-a', project, revision, '-m', 'local replacement at the same commit']);
+	expect(git(root, ['rev-parse', `refs/tags/${project}^{commit}`])).toBe(revision);
+	await expect(publishExistingTags(options, root, run)).rejects.toThrow('project tag object');
 });
 
 test('Composer numeric alias has reciprocal project and PHP notes at the same exact source', () => {
@@ -458,6 +461,11 @@ test('Composer numeric alias has reciprocal project and PHP notes at the same ex
 	const afterAuthorization = buildReleaseNotes({ revision, repositoryUrl: 'https://github.com/Test/YamPdf', root,
 		publishedRegistryAlias: (tag) => tag === '0.12.1' });
 	expect(afterAuthorization.moduleTags[0]?.tag).toBe('0.12.1');
+	const origin = mkdtempSync(join(tmpdir(), 'yampdf-release-origin-'));
+	roots.push(origin);
+	git(origin, ['init', '-q', '--bare']);
+	git(root, ['remote', 'add', 'origin', origin]);
+	git(root, ['push', '-q', 'origin', ...restricted.map(({ tag }) => `refs/tags/${tag}`)]);
 	git(root, ['update-ref', 'refs/remotes/origin/main', revision]);
 	copyReleaseEngineFixture(root);
 	const recordedWithDeferral = Bun.spawnSync([process.execPath, join(root, 'tools/scripts/release/engine/record.script.ts'), `--revision=${revision}`, '--tag=v1.0.0'], { cwd: root });
@@ -465,8 +473,8 @@ test('Composer numeric alias has reciprocal project and PHP notes at the same ex
 	const restrictedLedger = JSON.parse(readFileSync(join(root, 'releases/state.json'), 'utf8'));
 	expect(restrictedLedger.lastRelease.registryAliasesDeferred).toBe(true);
 	expect(restrictedLedger.components.php.composerTag).toBeUndefined();
-	for (const { tag } of restricted) git(root, ['tag', '-d', tag]);
-	for (const tag of planned) git(root, ['tag', '-a', tag.tag, revision, '-m', 'fixture certified release']);
+	git(root, ['tag', '-a', '0.12.1', revision, '-m', 'fixture authorized alias']);
+	git(root, ['push', '-q', 'origin', 'refs/tags/0.12.1']);
 	git(root, ['update-ref', 'refs/remotes/origin/main', revision]);
 	copyReleaseEngineFixture(root);
 	const record = Bun.spawnSync([process.execPath, join(root, 'tools/scripts/release/engine/record.script.ts'), `--revision=${revision}`, '--tag=v1.0.0'], { cwd: root });

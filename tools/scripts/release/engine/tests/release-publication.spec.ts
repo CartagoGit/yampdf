@@ -43,6 +43,14 @@ test('dry run verifies peeled tags without changing provider metadata', async ()
 	expect(changes).toEqual([]);
 });
 
+test('publication refuses a substituted annotated tag object even at the same commit', async () => {
+	const replacement = 'c'.repeat(40);
+	const { runner, changes } = fixture([], advertisement.replace(tagObject, replacement));
+	await expect(publishReleaseNotices(runner, '.', 'Test/YamPdf', [{ ...project, tagObject }], true))
+		.rejects.toThrow('Origin tag object for v0.15.0 changed since planning');
+	expect(changes).toEqual([]);
+});
+
 test('creates only metadata for verified existing tags and retries without duplicate releases', async () => {
 	const { runner, changes } = fixture();
 	const args = [runner, '.', 'Test/YamPdf', [project, component], true] as const;
