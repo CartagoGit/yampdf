@@ -2,7 +2,7 @@
 id: c-3f491aad
 title: "Prepare the next certified pre-alpha release with native CLI and updated SDK guides"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-27
