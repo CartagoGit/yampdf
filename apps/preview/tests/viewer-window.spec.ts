@@ -70,7 +70,7 @@ test('a 400000-page geometry fixture mounts only the current scroll window', asy
 					<button id="rangeFixture" type="button">Small range fixture</button>
 					<button id="emptyFixture" type="button">Empty fixture</button>
 					<input id="zoomLevel"><input id="pageJump" type="number"><output id="pageJumpTotal"></output>
-					<span id="pageCount"></span><a id="openPdf"></a><a id="downloadPdf"></a>
+					<span id="pageCount"></span><span id="viewerSource" hidden></span><button id="returnToPreview" hidden></button><span id="localPdfStatus" hidden></span><a id="openPdf"></a><a id="downloadPdf"></a>
 					<div id="viewer" tabindex="0" class="frame-wrap" style="height:600px;min-height:0;width:800px">
 						<div id="pages" class="pages"></div><div id="frameEmpty" class="frame-empty hidden"></div>
 					</div>

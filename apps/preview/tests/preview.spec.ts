@@ -1104,12 +1104,17 @@ describe('preview server (localhost only, real core)', () => {
 			};
 			const root = document.documentElement;
 			const pages = await waitFor(() => document.getElementById('pages'));
+			const links = ['openPdf', 'downloadPdf'].map((id) => document.getElementById(id));
+			const exportsEnabled = () => links.every((link) => link.getAttribute('aria-disabled') === 'false' && link.hasAttribute('href'));
 			await waitFor(() => root.dataset.committedPublicationId && pages.dataset.renderedPublicationId === root.dataset.committedPublicationId, 'initial generated reader');
+			await waitFor(exportsEnabled, 'initial final export affordance');
 			const committedPublication = root.dataset.committedPublicationId;
-			await new Promise((resolve) => setTimeout(resolve, 1200));
+			const committedDigest = root.dataset.committedPdfSha256;
 			const beforePublication = pages.dataset.renderedPublicationId;
-			const exportsEnabledBefore = document.getElementById('openPdf').getAttribute('aria-disabled') === 'false'
-				&& document.getElementById('downloadPdf').getAttribute('aria-disabled') === 'false';
+			// Pause the studio's automatic draft before observing reader network activity.
+			const livePreview = document.getElementById('livePreview');
+			livePreview.checked = false;
+			livePreview.dispatchEvent(new Event('change', { bubbles: true }));
 			const writes = [];
 			const fetchBefore = window.fetch.bind(window);
 			window.fetch = (input, init = {}) => {
@@ -1137,29 +1142,29 @@ describe('preview server (localhost only, real core)', () => {
 			await waitFor(() => !document.getElementById('viewerSource').hidden && pages.dataset.renderedPublicationId?.startsWith('local:'), 'local PDF publication');
 			const localPageCount = Number(document.getElementById('pageJumpTotal').textContent);
 			const localSourceVisible = !document.getElementById('viewerSource').hidden;
-			const localExportsDisabled = document.getElementById('openPdf').getAttribute('aria-disabled') === 'true'
-				&& document.getElementById('downloadPdf').getAttribute('aria-disabled') === 'true';
+			const localExportsDisabled = links.every((link) => link.getAttribute('aria-disabled') === 'true' && !link.hasAttribute('href'));
 			const preservedPublication = root.dataset.committedPublicationId === committedPublication;
 			document.getElementById('returnToPreview').click();
+			if (!exportsEnabled()) throw new Error('Final exports must be restored before raster work completes');
 			await waitFor(() => document.getElementById('viewerSource').hidden && pages.dataset.renderedPublicationId === committedPublication, 'return to final publication');
-			await waitFor(() => document.getElementById('openPdf').getAttribute('aria-disabled') === String(!exportsEnabledBefore)
-				&& document.getElementById('downloadPdf').getAttribute('aria-disabled') === String(!exportsEnabledBefore), 'restore final export affordance');
-			const exportsEnabledAfter = document.getElementById('openPdf').getAttribute('aria-disabled') === 'false'
-				&& document.getElementById('downloadPdf').getAttribute('aria-disabled') === 'false';
+			const exportDigests = await Promise.all(links.map(async (link) => {
+				const response = await fetch(link.href);
+				if (!response.ok) throw new Error('Final export failed with HTTP ' + response.status);
+				const digest = await crypto.subtle.digest('SHA-256', await response.arrayBuffer());
+				return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+			}));
 			return {
 				localPageCount,
 				localSourceVisible,
 				invalidPreserved,
 				localExportsDisabled,
 				returnedToFinal: pages.dataset.renderedPublicationId === committedPublication,
-				exportsEnabledBefore,
-				exportsEnabledAfter,
+				exportsMatchFinal: exportDigests.every((digest) => digest === committedDigest),
 				preservedPublication,
 				writes,
 			};
 		})()`, '/?locale=en');
-		expect(result).toEqual({ localPageCount: expect.any(Number), localSourceVisible: true, invalidPreserved: true, localExportsDisabled: true, returnedToFinal: true, exportsEnabledBefore: expect.any(Boolean), exportsEnabledAfter: expect.any(Boolean), preservedPublication: true, writes: [] });
-		expect((result as { exportsEnabledAfter: boolean }).exportsEnabledAfter).toBe((result as { exportsEnabledBefore: boolean }).exportsEnabledBefore);
+		expect(result).toEqual({ localPageCount: expect.any(Number), localSourceVisible: true, invalidPreserved: true, localExportsDisabled: true, returnedToFinal: true, exportsMatchFinal: true, preservedPublication: true, writes: [] });
 		expect((result as { localPageCount: number }).localPageCount).toBeGreaterThan(0);
 	}, 120000);
 	test('serves the shared responsive logo derivatives and canonical fallback', async () => {
