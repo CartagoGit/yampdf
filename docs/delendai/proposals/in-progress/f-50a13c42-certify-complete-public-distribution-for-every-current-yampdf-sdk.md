@@ -39,6 +39,7 @@ The owner requires a coherent project release in which all existing language com
   - "Run `bun test tools/scripts/package/public-distribution-matrix.spec.ts tools/scripts/package/crates-public-consumer-proof.spec.ts tools/scripts/package/registry-publication-workflows.spec.ts`; cover wrong source or checksums, missing/unavailable lanes, unsuccessful proofs, cold/warm isolation, registry identity and cleanup."
   - "Run `bun tools/scripts/package/public-distribution-matrix.script.ts --tag=vPROJECT_VERSION` and its explicit `--live` invocation for currently public packages against the latest recorded release. Verify ordinary package installation from the correct registry and persist fresh cold/warm PDF proofs. Assert a required unavailable lane keeps complete false."
   - "Run `bun run typecheck` and `bun run validate`."
+- criterion-evidence: 1 pass tools/scripts/package/public-distribution-matrix.spec.ts,tools/scripts/package/crates-public-consumer-proof.spec.ts,tools/scripts/package/registry-publication-workflows.spec.ts @04c6b37
 
 ### S2 — Project full public consumer evidence into Downloads
 - **Status**: pending
