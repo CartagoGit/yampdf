@@ -43,6 +43,27 @@ both Node 18 entrypoints against the extracted worker and Sass runtime, with
 an empty consumer `PATH`. Use the Node version from `.github/.node-version` or
 set `YAMPDF_NODE_RUNTIME` to its absolute executable path.
 
+## C and C++ ABI qualification
+
+On Linux x64 glibc, run this maintainer check against the extracted SDK TAR.
+Use the verified pinned browser from the pinned engine fetch script as the
+explicit render engine. The checker uses the installed header and shared library
+from the archive in a separate temporary directory. It links and runs a C99
+consumer and a C++11 consumer, checks the reported core version and error
+diagnostics, and uses qpdf and Poppler to verify A5 render and repeat output.
+
+```bash
+bun tools/scripts/package/native-sdk-consumer.script.ts \
+  --package=/path/to/extracted-sdk \
+  --engine=/path/to/verified/chrome-headless-shell \
+  --output=/path/to/native-sdk-proof.json
+```
+
+This private proof records the tested library and header digests. Public
+distribution also requires installation from the actual public channel and
+independent qualification on each advertised target. Developers using the
+archive link the C ABI with their own compiler. The checker is repository tooling.
+
 ## Slim vs full
 
 - **slim (ships now)**: no HTML runtime bundled. With the current worker on
