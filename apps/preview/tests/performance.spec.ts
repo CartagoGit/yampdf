@@ -967,7 +967,7 @@ async function exerciseStudioProgress(
 		byId('editorTabTemplates').click();
 		await browserWait(() => {
 			const count = document.querySelectorAll('#templateQuickList [data-example-id]').length;
-			return !byId('editorTemplatesPanel').hidden && count === 18 ? count : null;
+			return !byId('editorTemplatesPanel').hidden && count === ${BUILTIN_TEMPLATE_IDS.length} ? count : null;
 		}, 'template studio progress', 10000);
 		const templateLibraryCount = document.querySelectorAll('#templateQuickList [data-example-id]').length;
 		const templatesPanelSelected = byId('editorTabTemplates').getAttribute('aria-selected') === 'true';
@@ -1286,7 +1286,7 @@ describe('integrated preview regression corpus', () => {
 			try {
 				if (regression.id === 'archive-alias-portability') {
 					const canonical = resolveBuiltinTemplateId('grid', 3);
-					expect(BUILTIN_TEMPLATE_IDS).toHaveLength(18);
+					expect(BUILTIN_TEMPLATE_IDS).toHaveLength(19);
 					expect(canonical).toBe('catalog');
 					expect(resolveBuiltinTemplateId('grid', 2)).toBeNull();
 					expect(resolveBuiltinTemplateId('architecture', 3)).toBeNull();
@@ -1316,7 +1316,7 @@ describe('integrated preview regression corpus', () => {
 					expectExactPublication(initial, 'report', [390, 844]);
 					const progress = await exerciseStudioProgress(browser, 'report');
 					expect(progress).toMatchObject({
-						templateLibraryCount: 18,
+						templateLibraryCount: 19,
 						templatesPanelSelected: true,
 						dataPanelSelected: true,
 						repeatEnabled: true,
@@ -1358,8 +1358,8 @@ describe('integrated preview regression corpus', () => {
 
 describe('integrated built-in viewport matrix', () => {
 	for (const [width, height] of [[1440, 900], [1280, 640], [390, 844]] as const) {
-		test(`all 18 built-ins publish at ${width}x${height} with exact identity and no overlap`, async () => {
-			expect(BUILTIN_TEMPLATE_IDS).toHaveLength(18);
+		test(`all 19 built-ins publish at ${width}x${height} with exact identity and no overlap`, async () => {
+			expect(BUILTIN_TEMPLATE_IDS).toHaveLength(19);
 			server = await createPreviewServer({ port: 0 });
 			let browser: PerformanceBrowser | null = null;
 			const publications: BrowserPublicationEvidence[] = [];
@@ -1371,8 +1371,8 @@ describe('integrated built-in viewport matrix', () => {
 					publications.push(evidence);
 				}
 				expect(new Set(publications.map((evidence) => evidence.templateId))).toEqual(new Set(BUILTIN_TEMPLATE_IDS));
-				expect(new Set(publications.map((evidence) => evidence.publicationId))).toHaveLength(18);
-				expect(new Set(publications.map((evidence) => evidence.applicationIntentId))).toHaveLength(18);
+				expect(new Set(publications.map((evidence) => evidence.publicationId))).toHaveLength(19);
+				expect(new Set(publications.map((evidence) => evidence.applicationIntentId))).toHaveLength(19);
 				expect(publications.every((evidence) => evidence.layoutNoOverlap && evidence.nonBlank)).toBe(true);
 			} finally {
 				if (browser) await closePerformanceBrowser(browser);
