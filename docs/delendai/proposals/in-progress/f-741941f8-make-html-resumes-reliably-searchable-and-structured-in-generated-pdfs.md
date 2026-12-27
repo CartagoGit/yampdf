@@ -50,6 +50,8 @@ The exact 0.45.0 candidate emitted selectable text and semantic tags for single 
   - "Run `bun test apps/preview/tests/template-operation.spec.ts` and validate gallery registration and variant compatibility."
   - "Scenario: With either supported locale the resume is discoverable in Preview, renders through the ordinary selected SDK path, downloads as a one-column text PDF, and independent extraction sees the name, contact, experience, education and skills in order."
 - criterion-evidence: 1 pass apps/preview/tests/template-operation.spec.ts @f032a55
+- shipped-in: `75ad3e039b0d`
+- ledger: {"activeMs":930323,"agent":"gpt-6.2-sol","at":"2026-12-27T22:18:10.323Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-741941f8-S2-G2/bilingual-resume-gallery","wallMs":1694323}
 
 ### S3 — Qualify preservation of logical structure in bounded repeat and merge
 - **Status**: pending
