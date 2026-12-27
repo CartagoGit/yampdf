@@ -2,7 +2,7 @@
 id: x-53fc4f0a
 title: "Require verified public SDK distribution and documentation before entering alpha"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-27
@@ -30,7 +30,7 @@ The owner requires public installation and current per-language documentation be
 - global_gate: none
 
 ### S1 — Bind the public distribution acceptance evidence to the candidate
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/package/public-distribution-matrix.script.ts`, `tools/scripts/package/public-distribution-matrix.spec.ts`, `new:tools/scripts/release/engine/alpha-distribution-gate.service.ts`, `new:tools/scripts/release/engine/tests/alpha-distribution-gate.spec.ts`, `releases/state.json`
 - **Gate**: type
 - **Decisions**: Extend the existing f-3201dc8b matrix evidence model only where a required check is missing. Derive required public lanes from the catalog, including separate C and C++ consumer evidence. Require Ruby once it is admitted as a supported ecosystem and explicitly block alpha while its first public distribution requirement remains unresolved. Preserve existing published receipts and use their exact version, tag, digest and source identities.
@@ -38,19 +38,26 @@ Require every admitted public lane to show a verified ordinary installation, rea
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/alpha-distribution-gate.spec.ts tools/scripts/package/public-distribution-matrix.spec.ts` with every required ecosystem, missing Java/Ruby, wrong package version/digest, skipped consumer, wrong documentation links and altered release or catalog identities."
   - "Run `bun run validate` and inspect the real pre-alpha baseline; it must report the actual missing lanes without changing lifecycle policy or publishing."
-- criterion-evidence: 1 pass tools/scripts/release/engine/tests/alpha-distribution-gate.spec.ts,tools/scripts/package/public-distribution-matrix.spec.ts @46bbaf6
 - shipped-in: `5c48cd2fa847`
 - ledger: {"activeMs":1149471,"agent":"gpt-6.2-sol","at":"2026-12-27T22:39:08.471Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-53fc4f0a-S1/alpha-distribution-evidence","wallMs":1149471}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/alpha-distribution-gate.spec.ts,tools/scripts/package/public-distribution-matrix.spec.ts @46bbaf6
 
 ### S2 — Enforce the same evidence at promotion and tagging
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
-- **Files**: `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tag.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `docs/versioning.md`
+- **Files**: `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tag.script.ts`, `new:tools/scripts/release/engine/alpha-distribution-check.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `docs/versioning.md`
 - **Gate**: type
-- **Decisions**: Check the same committed evidence before opening an alpha promotion and before creating alpha tags for a validated main promotion, so a separate caller cannot bypass it. Both calls use exact content from their certified Git revision. Preserve normal pre-alpha operations and historical idempotent retries. Dry-run lifecycle plans may report eligibility without acting.
+- **Decisions**: Use the same exact-revision alpha check from both promotion entry points. Run it before hosted promotion or tag mutation and keep the check available for read-only operator preflight.
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/release_gates.spec.ts tools/scripts/release/engine/tests/alpha-distribution-gate.spec.ts` proving fail-before-mutation, exact admitted alpha input, pre-alpha behavior and existing idempotent recovery."
   - "Run `bun run typecheck` and `bun run validate`."
+- shipped-in: `1aed0a32c3f4`
+- ledger: {"activeMs":242925,"agent":"gpt-6.2-sol","at":"2026-12-27T22:45:11.925Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-53fc4f0a-S2/wire-alpha-promotion-gate","wallMs":242925}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/release_gates.spec.ts,tools/scripts/release/engine/tests/alpha-distribution-gate.spec.ts @92b9a85
 
 ## acceptance
 
