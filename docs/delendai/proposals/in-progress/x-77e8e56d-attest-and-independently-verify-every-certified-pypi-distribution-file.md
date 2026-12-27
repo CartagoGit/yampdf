@@ -51,6 +51,7 @@ Anonymous Integrity API observations for both yampdf 0.15.0 files returned HTTP 
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/pypi-metadata.spec.ts tools/scripts/release/engine/tests/record-pypi.spec.ts` with missing, malformed, oversized, mismatched digest/subject, wrong publisher/ref, invalid signing-time or transparency-log evidence, complete and historical receipt cases. Use a known public attested fixture to verify the real tool without registry writes."
   - "Run `bun run validate` and verify new recording remains fail-closed and idempotent."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/pypi-metadata.spec.ts,tools/scripts/release/engine/tests/record-pypi.spec.ts @b66d732
 
 ## acceptance
 
