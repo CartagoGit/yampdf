@@ -2,7 +2,7 @@
 id: f-50a13c42
 title: "Certify complete public distribution for every current YamPdf SDK"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-20
@@ -31,7 +31,7 @@ The owner requires a coherent project release in which all existing language com
 - global_gate: none
 
 ### S1 — Run exact public SDK consumers from the tagged release inventory
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:tools/scripts/package/public-distribution-matrix.script.ts`, `new:tools/scripts/package/public-distribution-matrix.spec.ts`, `new:tools/scripts/package/crates-public-consumer-proof.script.ts`, `new:tools/scripts/package/crates-public-consumer-proof.spec.ts`, `tools/scripts/package/registry-publication-rehearsal.script.ts`, `tools/scripts/package/registry-publication-workflows.spec.ts`, `.github/workflows/publish-crates.yml`, `docs/distribution.md`, `new:docs/delendai/evidence/public-distribution-matrix.md`, `libs/package-downloads/downloads.registry.ts`
 - **Gate**: type
 - **Decisions**: Read exact project and component tags and their immutable recorded receipts. The default command is an inert plan; explicit live mode serially reuses qualified registry producers, refuses local substitutes and preserves private cleanup. Rust uses the same ordinary crates.io producer in CI and the matrix. Missing required producers or publication evidence remain visible and keep complete false. S2 projects evidence into Downloads; S3 retains complete public-channel verification.
@@ -39,12 +39,14 @@ The owner requires a coherent project release in which all existing language com
   - "Run `bun test tools/scripts/package/public-distribution-matrix.spec.ts tools/scripts/package/crates-public-consumer-proof.spec.ts tools/scripts/package/registry-publication-workflows.spec.ts`; cover wrong source or checksums, missing/unavailable lanes, unsuccessful proofs, cold/warm isolation, registry identity and cleanup."
   - "Run `bun tools/scripts/package/public-distribution-matrix.script.ts --tag=vPROJECT_VERSION` and its explicit `--live` invocation for currently public packages against the latest recorded release. Verify ordinary package installation from the correct registry and persist fresh cold/warm PDF proofs. Assert a required unavailable lane keeps complete false."
   - "Run `bun run typecheck` and `bun run validate`."
-- criterion-evidence: 1 pass tools/scripts/package/public-distribution-matrix.spec.ts,tools/scripts/package/crates-public-consumer-proof.spec.ts,tools/scripts/package/registry-publication-workflows.spec.ts @04c6b37
 - shipped-in: `43130838d520`
 - ledger: {"activeMs":1012544,"agent":"gpt-6.2-sol","at":"2026-12-27T15:15:15.544Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-50a13c42-S1-G2/public-distribution-matrix","wallMs":1012544}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass tools/scripts/package/public-distribution-matrix.spec.ts,tools/scripts/package/crates-public-consumer-proof.spec.ts,tools/scripts/package/registry-publication-workflows.spec.ts @04c6b37
 
 ### S2 — Project verified public evidence and qualify the private native SDK
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `libs/package-downloads/downloads.model.ts`, `libs/package-downloads/downloads.registry.ts`, `libs/package-downloads/downloads-query.service.ts`, `libs/package-downloads/tests/downloads-cli.spec.ts`, `apps/downloads/src/components/downloads-view.component.tsx`, `apps/downloads/src/components/downloads-copy.constant.ts`, `apps/docs/tests/downloads.spec.ts`, `new:product/yampdf/core/tests/fixtures/native-sdk/render.c`, `new:tools/scripts/package/native-sdk-consumer.script.ts`, `docs/packaging.md`, `libs/native/qpdf.helper.ts`, `new:product/yampdf/core/cmake/YamPdfConfig.cmake`, `new:product/yampdf/core/cmake/YamPdfConfigVersion.cmake.in`, `new:product/yampdf/core/tests/fixtures/native-sdk/CMakeLists.txt`, `tools/scripts/package/build-package.script.ts`, `docker/toolbox/Dockerfile`, `tools/scripts/package/smoke-install.script.ts`, `tools/scripts/package/native-notices.service.ts`, `new:tools/scripts/package/native-sbom.service.ts`, `new:tools/scripts/package/native-sbom.spec.ts`, `new:libs/package-downloads/native-distribution.service.ts`, `tools/scripts/package/public-distribution-matrix.script.ts`, `apps/docs/src/server/build.script.ts`, `apps/downloads/src/client/downloads.ui.tsx`, `tools/scripts/release/engine/record-npm.script.ts`, `tools/scripts/release/engine/tests/record-npm.spec.ts`, `releases/state.json`
 - **Gate**: type
@@ -54,10 +56,14 @@ The owner requires a coherent project release in which all existing language com
   - "Run `bun tools/scripts/package/public-distribution-matrix.script.ts --tag=vPROJECT_VERSION --live --output=ABSOLUTE_CHECKPOINT_JSON`. Prove every currently admitted public version through its ordinary install and both cold and offline PDF renders. Keep complete false when a required lane is unavailable and preserve the full public acceptance in S3."
   - "Run `bun run package` and `bun tools/scripts/package/native-sdk-consumer.script.ts --package=EXTRACTED_SDK --engine=VERIFIED_BROWSER --output=PROOF_JSON`. Qualify the exact privately built SDK with C99 and C++11 through CMake, checking SBOM, checksums, disconnected rendering and cleanup. Keep C and C++ public availability pending until S3."
   - "Run `bun run typecheck` and `bun run validate`."
+- shipped-in: `dff237460ad3`
+- ledger: {"activeMs":4927263,"agent":"gpt-6.2-sol","at":"2026-12-27T18:07:03.263Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-50a13c42-S2/downloads-public-consumer-evidence","wallMs":10163263}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 pass libs/package-downloads/tests/downloads-cli.spec.ts,apps/docs/tests/downloads.spec.ts,tools/scripts/release/engine/tests/record-npm.spec.ts @89cf1df
 
 ### S3 — Certify all current SDKs from their ordinary public distributors
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S2]
 - **Files**: `tools/scripts/package/public-distribution-matrix.script.ts`, `tools/scripts/package/public-distribution-matrix.spec.ts`, `libs/package-downloads/native-distribution.service.ts`, `libs/package-downloads/downloads.registry.ts`, `libs/package-downloads/tests/downloads-cli.spec.ts`, `apps/docs/tests/downloads.spec.ts`, `docs/delendai/evidence/public-distribution-matrix.md`
 - **Gate**: type
@@ -66,6 +72,9 @@ The owner requires a coherent project release in which all existing language com
   - "Run `bun tools/scripts/package/public-distribution-matrix.script.ts --tag=vPROJECT_VERSION --live --output=ABSOLUTE_CHECKPOINT_JSON` on the next coherent release once all current SDK distributors are ready. Each required channel must install from its actual public registry in an independently isolated consumer and pass the real PDF oracle. Record reproducible receipts, and require complete true with no unavailable or failed lanes."
   - "Run `bun test tools/scripts/package/public-distribution-matrix.spec.ts libs/package-downloads/tests/downloads-cli.spec.ts apps/docs/tests/downloads.spec.ts` and validate the Downloads links and receipts from the same complete matrix."
   - "Run `bun run typecheck` and `bun run validate`."
+- shipped-in: `4ba1198ffbd7`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
