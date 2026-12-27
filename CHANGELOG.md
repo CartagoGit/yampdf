@@ -6,6 +6,38 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.46.0] - 2026-12-27
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.17.1. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.18.1. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.17.1. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.16.1. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf Java SDK 0.3.5. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+- YamPdf Preview 0.10.1. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.25. See [component changelog](apps/runner/CHANGELOG.md).
+- YamPdf package downloads 0.1.14. See [component changelog](apps/downloads/CHANGELOG.md).
+
+### Added
+
+- Certify public native SDK consumers
+
+### Changed
+
+- Add bilingual synthetic resume examples to Preview
+- Bind registry dispatch to the certified component release event
+- Adopt the certified v0.45.0 worker manifest for PHP
+- Record the adopted core in the generated PHP runtime facts
+
+### Fixed
+
+- Preserve rendered pages while scrolling
+- Repaint retained canvases at matching sizes
+- Preserve semantic tags and searchable resume text
+- Bound native SDK verification and record public proof
+- Publish exact candidate SCM tag and source
+
 ## [0.45.0] - 2026-12-27
 
 Lifecycle stage: pre-alpha.

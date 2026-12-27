@@ -4,6 +4,17 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: packagist);
 nothing here is typed by hand.
 
+## 0.16.1 - 2026-12-27
+
+### Compatibility
+- Updated YamPdf Core to 0.17.0.
+- Changed production dependency requirements or locked versions.
+
+### Changed
+
+- Adopt the certified v0.45.0 worker manifest for PHP
+- Record the adopted core in the generated PHP runtime facts
+
 ## 0.16.0 - 2026-12-27
 
 ### Changed
