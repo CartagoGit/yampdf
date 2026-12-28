@@ -2,7 +2,7 @@
 id: x-94328e03
 title: "Bind released Docs to the matching post-publication ledger"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
@@ -35,6 +35,8 @@ The v0.50.0 tag still carries a v0.49.0 ledger and older Rust, Python and Java p
 - **Decisions**: Keep source and app versions pinned to the annotated project release. Read the released versions and manifest from that source. Admit only committed post-publication ledger evidence with the same project release identity and carried component versions; share the resulting distribution projection across the Docs routes.
 - acceptance:
   - "Run `bun test apps/docs/tests/` to prove that a reconciled ledger exposes exact public receipts across Installation, Playground and Downloads, and that mismatched release identities or carried component versions fail closed."
+- shipped-in: `fee57d789e58`
+- ledger: {"activeMs":120646,"agent":"gpt-6-luna","at":"2026-12-28T10:23:22.646Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-94328e03-S1-G2/bind-released-docs-to-the-matching-post","wallMs":120646}
 
 ### S2 — Bind the hosted Docs artifact and Pages gate to both revisions
 - **Status**: pending

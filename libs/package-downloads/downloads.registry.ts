@@ -458,9 +458,12 @@ export function resolvePackageIdentities(root = REPOSITORY_ROOT, inputs?: Distri
 	return resolvePackageDistributions(root, inputs).map(({ identity }) => identity);
 }
 
-export function resolveDownloadCatalog(root = REPOSITORY_ROOT) {
-	const inputs = readDistributionInputs(root);
-	const catalog = resolvePackageIdentities(root, inputs);
+export function resolveDownloadCatalog(
+	root = REPOSITORY_ROOT,
+	inputs = readDistributionInputs(root),
+	resolved = resolvePackageDistributions(root, inputs),
+) {
+	const catalog = resolved.map(({ identity }) => identity);
 	const support: DistributionSupportInventory = JSON.parse(readFileSync(join(root, NATIVE_DISTRIBUTION_SUPPORT_PATH), 'utf8'));
 	const released = inputs.state.components.core;
 	const version = released?.releasedVersion;

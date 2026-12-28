@@ -20,8 +20,6 @@ function findRepositoryRoot(): string {
 }
 
 const root = findRepositoryRoot();
-const read = <T>(file: string): T =>
-  JSON.parse(readFileSync(join(root, file), "utf8")) as T;
 
 type RuntimeEvidence = {
   minimum: string;
@@ -70,9 +68,12 @@ export type DistributionModel = {
   bindingCount: number;
 };
 
-export function loadDistribution(): DistributionModel {
-  const support = read<Support>("docs/planning/support-matrix.json");
-  const rows = resolvePackageDistributions(root)
+export function loadDistribution(
+  repositoryRoot = root,
+  packageDistributions = resolvePackageDistributions(repositoryRoot),
+): DistributionModel {
+  const support = JSON.parse(readFileSync(join(repositoryRoot, "docs/planning/support-matrix.json"), "utf8")) as Support;
+  const rows = packageDistributions
     .map(({ identity, configuredRegistry, plannedRegistry, carriedVersion, coreVersion, verifiedPublishedVersion, installation }) => {
       const { componentId: id, title, releasedVersion } = identity;
       const runtimes = (supportRuntimeIds[id] ?? [id]).flatMap((runtimeId) => {

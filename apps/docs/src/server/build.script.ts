@@ -15,7 +15,7 @@ import { readDownloadSnapshot } from "../../../../libs/package-downloads/downloa
 import { resolveDownloadCatalog } from "../../../../libs/package-downloads/downloads.registry.ts";
 import { HomePage } from "../components/home-page.component";
 import { DistributionPage } from "../components/distribution-page.component";
-import { loadDistribution } from "../data/distribution.service";
+import { resolveDocsDistributionContext } from "../data/distribution-ledger.service";
 import { readSiteAppVersions, verifyBuiltAppRoutes } from "../data/app-versions.service";
 import { playgroundOutputKey, playgroundWorkerSha256, verifyPlaygroundOutputs } from "../data/playground-output.service";
 import type { Locale } from "../i18n/site.constant";
@@ -30,7 +30,6 @@ import { DOCS_PAGES, docsBasePath, docsHref, docsRoutePath } from "../../../../l
 
 const appRoot = resolve(import.meta.dir, "../..");
 const defaultOutput = join(appRoot, "dist");
-const distribution = loadDistribution();
 const runtimeNames = { bun: "Bun", python: "Python", php: "PHP" };
 
 async function buildThemeBootstrap(): Promise<string> {
@@ -58,9 +57,10 @@ export async function buildDownloadsPages(
   base: string,
   snapshotPath = resolve(repositoryRoot, process.env.YAMPDF_DOWNLOADS_SNAPSHOT ?? "data/package-downloads/latest.json"),
   themeBootstrap?: string,
+  resolvedCatalog?: ReturnType<typeof resolveDocsDistributionContext>["downloadCatalog"],
 ): Promise<number> {
   const themeScript = themeBootstrap ?? await buildThemeBootstrap();
-  const { catalog, nativeChannels } = resolveDownloadCatalog(repositoryRoot);
+  const { catalog, nativeChannels } = resolvedCatalog ?? resolveDownloadCatalog(repositoryRoot);
   const snapshot = await readDownloadSnapshot(snapshotPath).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== "ENOENT") console.warn("Package downloads snapshot rejected", error.message);
     return null;
@@ -167,9 +167,15 @@ export async function buildDocs(
 ): Promise<void> {
   const base = docsBasePath(docsBase);
   const repositoryRoot = resolve(appRoot, "../..");
-  const appVersions = await readSiteAppVersions(repositoryRoot, process.env.DOCS_SOURCE_REVISION);
+  const distributionLedgerRevision = process.env.DOCS_DISTRIBUTION_LEDGER_SHA || undefined;
+  const appVersions = await readSiteAppVersions(repositoryRoot, process.env.DOCS_SOURCE_REVISION, distributionLedgerRevision);
+  const distributionContext = resolveDocsDistributionContext(
+    repositoryRoot,
+    appVersions.revision,
+    distributionLedgerRevision,
+  );
   const installations = Object.fromEntries(
-    resolvePackageDistributions(repositoryRoot).map(({ identity, installation }) => [identity.componentId, installation]),
+    distributionContext.packageDistributions.map(({ identity, installation }) => [identity.componentId, installation]),
   );
   const catalog = await compileCapabilityCatalog(repositoryRoot, { installations });
   const playgroundRevision = process.env.DOCS_PLAYGROUND_REVISION;
@@ -283,7 +289,7 @@ ${studioStyles}`);
               locale: route.locale,
               base,
               routePath: route.path,
-              distribution,
+              distribution: distributionContext.distribution,
             })
           : h(PlaygroundPage, {
             locale: route.locale,
@@ -293,7 +299,7 @@ ${studioStyles}`);
           });
     await writePage(output, route.path, page, themeScript);
   }
-  const downloadsRoutes = await buildDownloadsPages(repositoryRoot, output, base, undefined, themeScript);
+  const downloadsRoutes = await buildDownloadsPages(repositoryRoot, output, base, undefined, themeScript, distributionContext.downloadCatalog);
   const benchmarkRoutes = await buildBenchmarksPages(repositoryRoot, output, base, themeScript);
   await verifyBuiltAppRoutes(output, appVersions);
   await writeFile(join(output, "app-versions.json"), `${JSON.stringify(appVersions, null, 2)}\n`);
