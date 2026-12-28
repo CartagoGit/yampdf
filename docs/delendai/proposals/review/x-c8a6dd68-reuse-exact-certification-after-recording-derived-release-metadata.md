@@ -2,7 +2,7 @@
 id: x-c8a6dd68
 title: "Reuse exact certification after recording derived release metadata"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: quality
 date: 2026-12-28
@@ -37,6 +37,10 @@ The 0.56.0 Git release recording selected Core, Bindings and Preview again after
   - "Run `bun test tools/scripts/ci/certification.spec.ts` with valid and forged derived release recording metadata."
   - "Run `bun test tools/scripts/ci/certification.spec.ts` and replay the historical 0.56.0 recording to retain runtime coverage while selecting Docs."
   - "Run `bun run validate` and `bun run typecheck`."
+- criterion-evidence: 1 pass tools/scripts/ci/certification.spec.ts @4623ac4
+- criterion-evidence: 2 pass tools/scripts/ci/certification.spec.ts @4623ac4
+- shipped-in: `e4b398791a8e`
+- ledger: {"activeMs":121079,"agent":"gpt-6.2-sol","at":"2026-12-28T23:56:16.079Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-c8a6dd68-S1/reuse-exact-certification-after-recording","wallMs":121079}
 
 ## acceptance
 

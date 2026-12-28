@@ -294,10 +294,15 @@ test('an exact Git release recording retains independently certified runtime cov
 		git('config', 'core.hooksPath', '/dev/null');
 		git('config', 'commit.gpgsign', 'false');
 		mkdirSync(join(root, 'releases'));
+		const cargo = join(root, 'Cargo.toml');
+		writeFileSync(cargo, '[package]\nversion = "0.17.0"\n');
 		writeFileSync(file, JSON.stringify({ versions: { ruby: '0.1.3' } }));
 		writeFileSync(join(root, 'package.json'), JSON.stringify({ version: '0.55.0' }));
 		writeFileSync(join(root, 'releases/components.json'), JSON.stringify({
-			components: { ruby: { path: 'bindings/ruby', kind: 'ruby', tagPrefix: 'ruby/v', dependsOn: [], versionSource: 'ledger', manifest: null, versionField: null } },
+			components: {
+				core: { path: '.', kind: 'core', dependsOn: [], manifest: 'Cargo.toml' },
+				ruby: { path: 'bindings/ruby', kind: 'ruby', tagPrefix: 'ruby/v', dependsOn: ['core'], versionSource: 'ledger', manifest: null, versionField: null },
+			},
 		}));
 		const previous = commit('Previous release');
 		git('tag', '-a', 'v0.55.0', '-m', 'previous release');
@@ -312,12 +317,13 @@ test('an exact Git release recording retains independently certified runtime cov
 		const write = (value: unknown) => writeFileSync(file, JSON.stringify(value));
 		write(before);
 		writeFileSync(join(root, 'package.json'), JSON.stringify({ version: '0.55.1' }));
+		writeFileSync(cargo, '[package]\nversion = "0.17.1"\n');
 		const base = commit('Certified release candidate');
 		git('tag', '-a', 'v0.55.1', '-m', 'next release');
 		git('tag', '-a', 'ruby/v0.1.4', '-m', 'next component');
 		const after = structuredClone(before);
 		after.lastRelease = { tag: 'v0.55.1', revision: base, versions: { ruby: '0.1.4' } };
-		after.components.ruby = { ...before.components.ruby, releasedVersion: '0.1.4', releasedCommit: base };
+		after.components.ruby = { ...before.components.ruby, releasedVersion: '0.1.4', releasedCommit: base, adoptedCoreVersion: '0.17.1' };
 		write({ ...after, components: { ruby: { ...after.components.ruby, lastPublishedVersion: '0.1.3' } } });
 		const recording = commit('Record the annotated release');
 
@@ -352,7 +358,8 @@ test('an exact Git release recording retains independently certified runtime cov
 
 		for (const changed of [
 			{ ...after, versions: { ruby: '0.1.5' } },
-			{ ...after, components: { ruby: { ...after.components.ruby, adoptedCoreVersion: '0.17.1' } } },
+			{ ...after, components: { ruby: { ...after.components.ruby, adoptedCoreVersion: '0.17.2' } } },
+			{ ...after, components: { ruby: { ...after.components.ruby, composerTag: '0.1.4' } } },
 			{ ...after, publicationReceipts: { ruby: { version: '0.1.4' } } },
 			{ ...after, components: { ruby: { ...after.components.ruby, releasedCommit: previous } } },
 		]) {
