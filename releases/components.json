@@ -197,17 +197,18 @@
     "ruby": {
       "title": "YamPdf Ruby SDK",
       "path": "product/yampdf/bindings/ruby",
+      "packageReadme": "product/yampdf/bindings/ruby/README.md",
       "kind": "ruby",
       "versionSource": "ledger",
       "workerManifest": "product/yampdf/bindings/ruby/lib/yampdf/worker-assets.json",
-      "registry": null,
+      "registry": "rubygems",
       "manifest": null,
       "versionField": null,
       "tagPrefix": "ruby/v",
       "dependsOn": [
         "core"
       ],
-      "publishable": false,
+      "publishable": true,
       "publicApi": [
         "product/yampdf/bindings/ruby/api.snapshot.json"
       ],

@@ -170,7 +170,7 @@
       "component": "ruby",
       "title": "YamPdf Ruby SDK",
       "version": "0.1.3",
-      "registry": null,
+      "registry": "rubygems",
       "path": "product/yampdf/bindings/ruby",
       "coreVersion": "0.17.0",
       "coreVersionRange": "=0.17.0",

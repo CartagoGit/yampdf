@@ -12,7 +12,7 @@ Gem::Specification.new do |spec|
   spec.required_ruby_version = '>= 3.1'
   spec.homepage = 'https://cartagogit.github.io/yampdf/'
   spec.metadata = {
-    'documentation_uri' => 'https://cartagogit.github.io/yampdf/distribution/',
+    'documentation_uri' => 'https://cartagogit.github.io/yampdf/downloads/ruby/',
     'source_code_uri' => 'https://github.com/CartagoGit/yampdf/tree/main/product/yampdf/bindings/ruby',
     'changelog_uri' => 'https://github.com/CartagoGit/yampdf/blob/main/product/yampdf/bindings/ruby/CHANGELOG.md',
     'rubygems_mfa_required' => 'true'
