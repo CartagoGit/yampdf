@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openRepositoryFixture } from '../../../cache/repository-cache.service.ts';
 import { ROOT } from '../git.helper.ts';
-import { runAlphaEvidence, updateAlphaEvidenceLedger } from '../record-alpha-distribution.script.ts';
+import { runAlphaEvidence, updateDistributionEvidenceLedger as recordEvidence } from '../record-alpha-distribution.script.ts';
 import type { AlphaDistributionEvidence } from '../alpha-distribution-gate.service.ts';
 
 const publicReceipt = { version: '0.18.2', integrity: 'test-integrity' };
@@ -13,19 +13,19 @@ const evidence: AlphaDistributionEvidence = {
 	schemaVersion: 1, releaseTag: release.tag, releaseCommit: release.commit, matrixSha256: 'b'.repeat(64), lanes: [],
 };
 
-function fixture() {
+function fixture(projectRelease = release) {
 	const owned = openRepositoryFixture(ROOT);
 	const directory = join(owned.path, 'releases');
 	mkdirSync(directory);
 	const ledger = join(directory, 'state.json');
-	const initial = { lastRelease: { tag: release.tag, revision: release.commit },
+	const initial = { lastRelease: { tag: projectRelease.tag, revision: projectRelease.commit },
 		versions: { ts: '0.18.2' }, publicationReceipts: { ts: publicReceipt } };
 	writeFileSync(ledger, `${JSON.stringify(initial, null, 2)}\n`);
 	const git = (...args: string[]) => execFileSync('git', args, { cwd: owned.path, encoding: 'utf8' }).trim();
 	git('init', '--quiet');
 	git('add', 'releases/state.json');
 	git('-c', 'user.name=Evidence fixture', '-c', 'user.email=evidence@example.test', 'commit', '--quiet', '-m', 'Initial ledger');
-	const plan = { schemaVersion: 1 as const, kind: 'public-distribution-plan' as const, release,
+	const plan = { schemaVersion: 1 as const, kind: 'public-distribution-plan' as const, release: projectRelease,
 		ledgerCommit: git('rev-parse', 'HEAD'), complete: false as const, lanes: [] };
 	return { ...owned, plan, ledger, initial };
 }
@@ -33,11 +33,27 @@ function fixture() {
 test('recording adds only the verified alpha evidence and is byte-idempotent on retry', () => {
 	const f = fixture();
 	try {
-		expect(updateAlphaEvidenceLedger(f.plan, evidence, f.path)).toBe(true);
+		expect(recordEvidence(f.plan, evidence, f.path)).toBe(true);
 		const after = readFileSync(f.ledger, 'utf8');
 		expect(JSON.parse(after)).toEqual({ ...f.initial, alphaDistributionEvidence: evidence });
-		expect(updateAlphaEvidenceLedger(f.plan, evidence, f.path)).toBe(false);
+		expect(recordEvidence(f.plan, evidence, f.path)).toBe(false);
 		expect(readFileSync(f.ledger, 'utf8')).toBe(after);
+	} finally { f.dispose(); }
+});
+
+test('recording exact beta evidence preserves the previous alpha evidence', () => {
+	const beta = { ...release, tag: 'v0.49.0-beta.2', version: '0.49.0-beta.2', commit: 'c'.repeat(40) };
+	const f = fixture(beta);
+	try {
+		const alphaLedger = { ...f.initial, alphaDistributionEvidence: evidence };
+		writeFileSync(f.ledger, `${JSON.stringify(alphaLedger, null, 2)}\n`);
+		const git = (...args: string[]) => execFileSync('git', args, { cwd: f.path, encoding: 'utf8' }).trim();
+		git('-c', 'user.name=Evidence fixture', '-c', 'user.email=evidence@example.test', 'commit', '-qam', 'Prior admission');
+		const plan = { ...f.plan, ledgerCommit: git('rev-parse', 'HEAD') };
+		const betaEvidence = { ...evidence, releaseTag: beta.tag, releaseCommit: beta.commit };
+		expect(recordEvidence(plan, betaEvidence, f.path)).toBe(true);
+		expect(JSON.parse(readFileSync(f.ledger, 'utf8'))).toEqual({ ...alphaLedger, productionDistributionEvidence: betaEvidence });
+		expect(recordEvidence(plan, betaEvidence, f.path)).toBe(false);
 	} finally { f.dispose(); }
 });
 
@@ -45,18 +61,18 @@ test('a different release, commit, concurrent lock or edited ledger blocks recor
 	const f = fixture();
 	const root = f.path;
 	try {
-		expect(() => updateAlphaEvidenceLedger(f.plan, { ...evidence, releaseTag: 'v0.47.0' }, root)).toThrow('different release');
-		expect(() => updateAlphaEvidenceLedger({ ...f.plan, ledgerCommit: 'c'.repeat(40) }, evidence, root)).toThrow('commit changed');
+		expect(() => recordEvidence(f.plan, { ...evidence, releaseTag: 'v0.47.0' }, root)).toThrow('different release');
+		expect(() => recordEvidence({ ...f.plan, ledgerCommit: 'c'.repeat(40) }, evidence, root)).toThrow('commit changed');
 		mkdirSync(join(root, '.cache/yampdf/locks'), { recursive: true });
 		writeFileSync(join(root, '.cache/yampdf/locks/record-alpha-distribution.lock'), 'held');
-		expect(() => updateAlphaEvidenceLedger(f.plan, evidence, root)).toThrow();
+		expect(() => recordEvidence(f.plan, evidence, root)).toThrow();
 		expect(readFileSync(join(root, '.cache/yampdf/locks/record-alpha-distribution.lock'), 'utf8')).toBe('held');
 	} finally { f.dispose(); }
 
 	const edited = fixture();
 	try {
 		writeFileSync(edited.ledger, '{}\n');
-		expect(() => updateAlphaEvidenceLedger(edited.plan, evidence, edited.path)).toThrow('Working release ledger differs');
+		expect(() => recordEvidence(edited.plan, evidence, edited.path)).toThrow('Working release ledger differs');
 		expect(readFileSync(edited.ledger, 'utf8')).toBe('{}\n');
 	} finally { edited.dispose(); }
 });

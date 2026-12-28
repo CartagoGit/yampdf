@@ -8,6 +8,18 @@ type DistributionPlan = ReturnType<typeof planPublicDistribution>;
 type DistributionLane = DistributionPlan['lanes'][number];
 type DistributionRun = Awaited<ReturnType<typeof provePublicDistribution>>;
 
+const admissionByPrecedingStage = {
+	'pre-alpha': 'alphaDistributionEvidence',
+	beta: 'productionDistributionEvidence',
+} as const;
+
+export type DistributionEvidenceKey = typeof admissionByPrecedingStage[keyof typeof admissionByPrecedingStage];
+
+export function distributionEvidenceKey(stage: LifecycleStage): DistributionEvidenceKey | undefined {
+	if (stage === 'pre-alpha' || stage === 'beta') return admissionByPrecedingStage[stage];
+	return undefined;
+}
+
 const sha256Pattern = /^[a-f0-9]{64}$/u;
 
 // Ruby is part of the alpha entry criteria while its initial registry channel is being added.
@@ -69,7 +81,7 @@ export function alphaDistributionBlockers(
 	if (!evidence || evidence.schemaVersion !== 1 || evidence.releaseTag !== plan.release.tag
 		|| evidence.releaseCommit !== plan.release.commit || !digest(evidence.matrixSha256)
 		|| !Array.isArray(evidence.lanes)) {
-		return [...blockers, 'Missing verified distribution evidence for the exact pre-alpha release'];
+		return [...blockers, `Missing verified distribution evidence for the exact ${versionStage(plan.release.version)} release`];
 	}
 
 	const byId = new Map<string, AlphaLaneEvidence>();
@@ -111,7 +123,7 @@ export function projectAlphaDistributionEvidence(
 ): AlphaDistributionEvidence {
 	if (run.kind !== 'public-distribution-consumer-run' || run.schemaVersion !== 1 || !run.complete
 		|| run.release.tag !== plan.release.tag || run.release.commit !== plan.release.commit) {
-		throw new Error('Alpha admission requires a complete consumer run for the exact pre-alpha release');
+		throw new Error(`Admission requires a complete consumer run for the exact ${versionStage(plan.release.version)} release`);
 	}
 	const lanes = run.lanes.map((lane): AlphaLaneEvidence => {
 		const docs = documentation[lane.id];
@@ -156,24 +168,26 @@ export function alphaSourceDocumentation(plan: DistributionPlan, revision: strin
 	return documentation;
 }
 
-export function assertAlphaPublicDistributionAt(revision: string, stage: LifecycleStage, root = ROOT): void {
-	if (stage !== 'alpha') return;
+export function assertLifecyclePublicDistributionAt(revision: string, stage: LifecycleStage, root = ROOT): void {
+	if (stage !== 'alpha' && stage !== 'production') return;
+	const precedingStage = stage === 'alpha' ? 'pre-alpha' : 'beta';
+	const evidenceKey = admissionByPrecedingStage[precedingStage];
 	const stateText = readFile(revision, 'releases/state.json', root);
-	const state = stateText === null ? null : JSON.parse(stateText) as {
-		lastRelease?: { tag?: string };
-		alphaDistributionEvidence?: AlphaDistributionEvidence;
-	};
+	const state = stateText === null ? null : JSON.parse(stateText) as
+		{ lastRelease?: { tag?: string } } & Partial<Record<DistributionEvidenceKey, AlphaDistributionEvidence>>;
 	const tag = state?.lastRelease?.tag;
-	if (typeof tag !== 'string' || !tag.startsWith('v')) throw new Error('Alpha admission requires a recorded preceding release');
+	if (typeof tag !== 'string' || !tag.startsWith('v')) throw new Error(`${stage} admission requires a recorded preceding release`);
 	const plan = planPublicDistribution(tag, root, revision);
-	if (versionStage(tag.slice(1)) === 'alpha') return;
+	const previousStage = versionStage(plan.release.version);
+	if (previousStage === stage) return;
+	if (previousStage !== precedingStage) throw new Error(`${stage} admission requires a recorded ${precedingStage} release`);
 
 	const registry = loadTargetRegistry(revision, root).components;
 	const priorRegistries = new Map(plan.lanes.map(lane => [lane.id, lane.registry]));
 	const introduced = Object.entries(registry).filter(([id, definition]) =>
 		definition.publishable && definition.registry !== null && priorRegistries.get(id) !== definition.registry);
 	const documentation = alphaSourceDocumentation(plan, revision, root);
-	const blockers = alphaDistributionBlockers(plan, documentation, state?.alphaDistributionEvidence);
+	const blockers = alphaDistributionBlockers(plan, documentation, state?.[evidenceKey]);
 	for (const [id] of introduced) blockers.push(`No public consumer evidence for new distribution lane ${id}`);
-	if (blockers.length > 0) throw new Error(`Alpha distribution is not ready:\n- ${blockers.join('\n- ')}`);
+	if (blockers.length > 0) throw new Error(`${stage} distribution is not ready:\n- ${blockers.join('\n- ')}`);
 }
