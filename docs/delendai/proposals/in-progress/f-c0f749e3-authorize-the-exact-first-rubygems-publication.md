@@ -36,6 +36,8 @@ The pending trusted publisher is active and the owner explicitly approved the ex
 - acceptance:
   - "Run `bun test tools/scripts/package/ruby-registry-admission.spec.ts` and `bun run validate` with enforcement for mismatched tag, promotion, worker and bootstrap mode."
 - criterion-evidence: 1 pass tools/scripts/package/ruby-registry-admission.spec.ts @81b298c
+- shipped-in: `446e47cad1ac`
+- ledger: {"activeMs":134403,"agent":"gpt-6.2-sol","at":"2026-12-28T20:09:15.403Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-c0f749e3-S1/authorize-the-exact-first-rubygems-publication","wallMs":134403}
 
 ### S2 — Verify public registry installation of the first gem
 - **Status**: pending
