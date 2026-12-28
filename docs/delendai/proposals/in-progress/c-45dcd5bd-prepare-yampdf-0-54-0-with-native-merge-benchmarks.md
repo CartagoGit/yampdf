@@ -2,7 +2,7 @@
 id: c-45dcd5bd
 title: "Prepare YamPdf 0.54.0 with native merge benchmarks"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
