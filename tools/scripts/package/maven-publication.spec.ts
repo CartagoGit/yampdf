@@ -87,7 +87,7 @@ test('submitted deployment survives delayed indexing and remains bounded without
 	const item = fixture();
 	const identity = mavenPublicationIdentity(item.candidate, fingerprint);
 	const submitted: MavenJournal = { identity, bundleSha256: 'd'.repeat(64), state: 'submitted', deploymentId: deployment };
-	let journal = submitted;
+	let journal: MavenJournal = submitted;
 	let polls = 0;
 	let visibleAfter = 34;
 	const pauses: number[] = [];
