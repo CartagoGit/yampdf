@@ -2,7 +2,7 @@
 id: x-9142343b
 title: "Expose the verified Ruby SDK and link its canonical package documentation"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -29,13 +29,16 @@ Ruby 0.1.3 is publicly installed and verified on two runtimes, but the release c
 - global_gate: none
 
 ### S1 — Activate the Ruby distribution identity and fix the next gem documentation
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/components.json`, `product/yampdf/bindings/ruby/README.md`, `product/yampdf/bindings/ruby/yampdf.gemspec`, `libs/package-downloads/downloads.registry.ts`, `libs/package-downloads/tests/downloads-cli.spec.ts`, `tools/scripts/package/registry-publication-plan.script.ts`, `tools/scripts/package/registry-publication-plan.spec.ts`, `tools/scripts/validate/validate.script.ts`, `releases/compatibility.json`, `releases/state.json`
 - **Gate**: type
 - **Decisions**: Reuse the existing Ruby packaging descriptor, exact public receipt checks, and shared SDK Downloads routes. Limit publisher authority to its catalog-scoped exact bootstrap tag and retain the independent Ruby component version.
 - acceptance:
   - "Run `bun test libs/package-downloads/tests/downloads-cli.spec.ts tools/scripts/package/registry-publication-plan.spec.ts tools/scripts/package/public-distribution-matrix.spec.ts` with Ruby verified and a withheld nonmatching receipt."
   - "Run `bun run typecheck` and `bun run validate`. Confirm the Ruby README and gemspec identify the same language-specific Pages route."
+- shipped-in: `c03aa646bef0`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
