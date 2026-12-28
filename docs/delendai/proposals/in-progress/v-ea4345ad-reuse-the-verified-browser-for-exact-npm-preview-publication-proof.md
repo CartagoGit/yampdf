@@ -2,7 +2,7 @@
 id: v-ea4345ad
 title: "Reuse the verified browser for exact npm Preview publication proof"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
