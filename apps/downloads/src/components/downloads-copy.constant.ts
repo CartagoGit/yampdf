@@ -31,7 +31,7 @@ export const downloadsCopy = {
 	en: {
     title: 'Package activity', packages: 'Packages', packageOverview: 'Registry packages and native SDK status.',
 		nativeLanguageNames, nativeArchive: 'Native SDK', nativePending: 'Public installation pending',
-		nativeCoreVersion: 'Core version', nativeCoreRelease: 'Core release on GitHub',
+		nativeCoreVersion: 'Core version', previousNativeVersion: 'Last verified installer', nativeCoreRelease: 'Core release on GitHub',
 		nativeInstallPending: 'A verified public installer for this SDK is pending.',
 		viewNativeSdk: 'View native SDK', nativeDownload: 'Download SDK archive', nativeChecksum: 'Archive SHA-256',
 		nativeInstallCommand: 'Install and configure with CMake',
@@ -68,7 +68,7 @@ export const downloadsCopy = {
 	es: {
     title: 'Actividad de paquetes', packages: 'Paquetes', packageOverview: 'Estado de los paquetes y de los SDK nativos.',
 		nativeLanguageNames, nativeArchive: 'SDK nativo', nativePending: 'Instalación pública pendiente',
-		nativeCoreVersion: 'Versión del núcleo', nativeCoreRelease: 'Release del núcleo en GitHub',
+		nativeCoreVersion: 'Versión del núcleo', previousNativeVersion: 'Último instalador verificado', nativeCoreRelease: 'Release del núcleo en GitHub',
 		nativeInstallPending: 'La instalación pública verificada de este SDK está pendiente.',
 		viewNativeSdk: 'Ver SDK nativo', nativeDownload: 'Descargar archivo del SDK', nativeChecksum: 'SHA-256 del archivo',
 		nativeInstallCommand: 'Instalar y configurar con CMake',

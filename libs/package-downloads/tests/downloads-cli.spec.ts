@@ -73,6 +73,35 @@ test('the native catalog admits only the paired exact public archive and generat
 		expect(nativeDistributionLanes(support, core, [], { ...channel, receipt: invalid }).map(({ availability }) => availability))
 			.toEqual(['pending-native-distribution', 'pending-native-distribution']);
 	}
+
+	const current = { version: '0.17.4', componentTag: 'core/v0.17.4', componentCommit: 'e'.repeat(40) };
+	const otherReceipt = (version: string) => {
+		const filename = asset.filename.replace(core.version, version);
+		return {
+			...receipt, version, componentTag: `core/v${version}`,
+			archive: { ...receipt.archive, name: filename },
+			attestationBundleSha256: Object.fromEntries(
+				[filename, `${filename}.sha256`, `${filename}.evidence.json`].map(name => [name, packageDigest]),
+			),
+		};
+	};
+	const future = otherReceipt('0.17.5');
+	const previousReceipts = { '0.17.3': receipt, '0.17.2': otherReceipt('0.17.2'), '0.17.5': future };
+	const pending = nativeDistributionLanes(support, current, [], { ...channel, receipt: undefined, previousReceipts });
+	for (const [index, language] of ['C', 'CXX'].entries()) {
+		const lane = pending[index];
+		expect(lane?.availability).toBe('pending-native-distribution');
+		if (lane?.availability !== 'pending-native-distribution') throw new Error('Current native publication must remain pending');
+		expect(lane.version).toBe(current.version);
+		expect(lane.previousPublication).toMatchObject({
+			version: core.version, componentTag: core.componentTag, componentCommit: core.componentCommit,
+			sha256: packageDigest, installation: { url: asset.downloadUrl },
+		});
+		expect(lane.previousPublication?.installation.command).toEndWith(`-DYAMPDF_CONSUMER_LANGUAGE=${language}`);
+	}
+	const rejected = nativeDistributionLanes(support, current, [], { ...channel, receipt: undefined,
+		previousReceipts: { '0.17.2': receipt, '0.17.3': { ...receipt, consumers: ['c99'] }, '0.17.5': future } });
+	expect(rejected).toEqual(nativeDistributionLanes(support, current, [], { ...channel, receipt: undefined }));
 });
 
 test('verified PyPI and crates.io receipts expose only native ecosystem commands', () => {

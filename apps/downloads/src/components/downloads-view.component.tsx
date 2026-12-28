@@ -159,6 +159,9 @@ function PackageCards({ packages, nativeChannels, locale, prefix }: {
 							<h3>{text.nativeLanguageNames[channel.id] ?? channel.id}</h3>
 							<p class="downloads__package-version">{text.nativeCoreVersion} <strong>{channel.version}</strong></p>
 							<p>{channel.availability === 'verified-publication' ? text.publicConsumerVerified : text.nativePending}</p>
+							{channel.availability === 'pending-native-distribution' && channel.previousPublication && (
+								<p>{text.previousNativeVersion} <strong>{channel.previousPublication.version}</strong></p>
+							)}
 						</div>
 						<div class="downloads__package-actions">
 							<AppActionLink className="downloads__detail-link" href={`${prefix}downloads/${channel.id}/`}>{text.viewNativeSdk}</AppActionLink>
@@ -178,14 +181,17 @@ function NativeSdkDetails({ channel, locale, prefix }: {
 	const text = downloadsCopy[locale];
 	const name = text.nativeLanguageNames[channel.id] ?? channel.id;
 	const release = `https://github.com/${CANONICAL_RELEASE_REPOSITORY}/releases/tag/${encodeURIComponent(channel.componentTag)}`;
-	const verified = channel.availability === 'verified-publication' ? channel : null;
+	const currentVerified = channel.availability === 'verified-publication';
+	const previous = channel.availability === 'pending-native-distribution' ? channel.previousPublication : undefined;
+	const verified = currentVerified ? channel : previous;
 	return (
 		<section class="downloads" data-native-sdk={channel.id}>
 			<header class="downloads__heading">
 				<a class="downloads__back" href={`${prefix}downloads/`}>← {text.backToPackages}</a>
 				<h1>{name} · {text.nativeArchive}</h1>
-				<p>{verified ? text.publicConsumerVerified : text.nativeInstallPending}</p>
+				<p>{currentVerified ? text.publicConsumerVerified : text.nativeInstallPending}</p>
 				<p class="downloads__release-identity">{text.nativeCoreVersion} <strong>{channel.version}</strong></p>
+				{previous && <p class="downloads__release-identity">{text.previousNativeVersion} <strong>{previous.version}</strong></p>}
 				<div class="downloads__links">
 					{verified && <AppActionLink href={verified.installation.url}>{text.nativeDownload}</AppActionLink>}
 					<a href={release} target="_blank" rel="noopener noreferrer">{text.nativeCoreRelease}</a>
