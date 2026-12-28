@@ -2,7 +2,7 @@
 id: c-fe420138
 title: "Prepare the next certified pre-alpha release with Ruby SDK documentation"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
