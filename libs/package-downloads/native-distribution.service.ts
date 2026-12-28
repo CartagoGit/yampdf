@@ -10,14 +10,59 @@ interface ReleasedCore {
 	readonly componentCommit: string;
 }
 
-export interface NativeDistributionLane extends ReleasedCore {
+interface NativeDistributionIdentity extends ReleasedCore {
 	readonly id: string;
 	readonly registry: 'native-archive';
-	readonly availability: 'pending-native-distribution';
+}
+
+export type NativeDistributionLane = NativeDistributionIdentity & (
+	| { readonly availability: 'pending-native-distribution' }
+	| {
+		readonly availability: 'verified-publication';
+		readonly target: string;
+		readonly sha256: string;
+		readonly installation: { readonly url: string; readonly command: string };
+	}
+);
+
+interface NativePublicationInput {
+	readonly repository: string;
+	readonly target: string;
+	readonly maximumArchiveBytes: number;
+	readonly receipt: unknown;
+}
+
+const sha256Pattern = /^[a-f0-9]{64}$/u;
+function isDigest(value: unknown): value is string {
+	return typeof value === 'string' && sha256Pattern.test(value);
+}
+
+function verifiedNativeArchive(core: ReleasedCore, publication: NativePublicationInput) {
+	const { repository, target, maximumArchiveBytes } = publication;
+	const asset = nativeSdkReleaseAsset(core, repository, target);
+	const receipt = publication.receipt as {
+		schemaVersion?: unknown; kind?: unknown; version?: unknown; componentTag?: unknown; commit?: unknown;
+		target?: unknown; archive?: { name?: unknown; bytes?: number; sha256?: unknown };
+		sbomSha256?: unknown; publicEvidenceSha256?: unknown; attestationBundleSha256?: Record<string, unknown>;
+		consumers?: unknown;
+	} | null | undefined;
+	const archive = receipt?.archive;
+	const consumers = receipt?.consumers;
+	if (receipt?.schemaVersion !== 1 || receipt.kind !== 'verified-native-sdk-publication'
+		|| receipt.version !== core.version || receipt.componentTag !== core.componentTag || receipt.commit !== core.componentCommit
+		|| receipt.target !== target || archive?.name !== asset.filename || !archive.bytes
+		|| !Number.isSafeInteger(archive.bytes) || archive.bytes < 1 || archive.bytes > maximumArchiveBytes
+		|| !isDigest(archive.sha256) || !isDigest(receipt.sbomSha256) || !isDigest(receipt.publicEvidenceSha256)
+		|| ![asset.filename, `${asset.filename}.sha256`, `${asset.filename}.evidence.json`]
+			.every(name => isDigest(receipt.attestationBundleSha256?.[name]))
+		|| !Array.isArray(consumers) || consumers.length !== 2
+		|| !['c99', 'c++11'].every(standard => consumers.includes(standard))) return null;
+	return { asset, target, sha256: archive.sha256 };
 }
 
 export function nativeDistributionLanes(
 	inventory: DistributionSupportInventory, core: ReleasedCore | null, registeredIds: readonly string[],
+	publication?: NativePublicationInput,
 ): NativeDistributionLane[] {
 	const bindings = inventory.bindings.filter(({ registry }) => registry === 'native-archive');
 	if (bindings.length === 0) return [];
@@ -26,10 +71,21 @@ export function nativeDistributionLanes(
 	}
 	const { version, componentTag, componentCommit } = core;
 	const ids = new Set(registeredIds);
+	const archive = publication && verifiedNativeArchive(core, publication);
 	return bindings.map(({ id }) => {
 		if (!/^[a-z][a-z0-9-]{0,62}$/u.test(id) || ids.has(id)) throw new Error(`Conflicting native binding identity: ${id}`);
 		ids.add(id);
-		return { id, version, componentTag, componentCommit, registry: 'native-archive', availability: 'pending-native-distribution' };
+		const identity = { id, version, componentTag, componentCommit, registry: 'native-archive' } as const;
+		if (archive && (id === 'c' || id === 'cpp')) {
+			return {
+				...identity,
+				availability: 'verified-publication',
+				target: archive.target,
+				sha256: archive.sha256,
+				installation: nativeSdkInstallation(archive.asset, id, archive.sha256),
+			};
+		}
+		return { ...identity, availability: 'pending-native-distribution' };
 	});
 }
 
