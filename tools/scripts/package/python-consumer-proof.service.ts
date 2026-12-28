@@ -5,7 +5,7 @@ import { closeSync, copyFileSync, existsSync, lstatSync, openSync, mkdirSync, re
 import { join } from 'node:path';
 import { createRepositoryFixture } from '../cache/repository-cache.service.ts';
 import { git, ROOT } from '../release/engine/git.helper.ts';
-import { observePypiVersion, pythonRegistryVersion, readPypiArchive, verifyPythonArchiveInventory, type PythonArchive } from '../release/engine/pypi-metadata.service.ts';
+import { awaitPypiSimpleIndex, observePypiVersion, pythonRegistryVersion, readPypiArchive, verifyPythonArchiveInventory, type PythonArchive } from '../release/engine/pypi-metadata.service.ts';
 import { type RegistryRead } from '../release/engine/composer-metadata.service.ts';
 import { parseWorkerAssetManifest, type WorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
 import { assertOneA5Page, assertRenderedText, runPhpProofToolbox } from './php-default-render-proof.script.ts';
@@ -96,6 +96,7 @@ export async function proveInstalledPython(origin: 'candidate' | 'public', candi
 		publicObservation = await observePypiVersion(candidate.version, candidate.archives, deps.read);
 		ensure(publicObservation.status === 'verified', 'Exact Python wheel/sdist are not actually public');
 		for (const archive of publicObservation.files) await readPypiArchive(archive, deps.read);
+		await awaitPypiSimpleIndex(candidate.version, publicObservation.files, deps.read);
 	}
 	const scratch = deps.fixture(root);
 	const proof: Record<string, unknown> = {
