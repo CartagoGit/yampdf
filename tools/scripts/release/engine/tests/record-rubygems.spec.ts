@@ -185,7 +185,7 @@ test('records only the exact current Ruby release and preserves immutable receip
 	expect(JSON.parse(updated)).toEqual({
 		...ledger,
 		components: { ...ledger.components, ruby: { ...ledger.components.ruby, publishedVersion: '0.1.3' } },
-		published: { ts: '0.18.4', ruby: '0.1.3' },
+		published: { ts: '0.18.4' },
 		publicationReceipts: { ...ledger.publicationReceipts, ruby: current },
 		publicationHistory: { ruby: { '0.1.3': current } },
 	});

@@ -265,8 +265,6 @@ export function updateRubyLedger(raw: string, receipt: RubyPublicationReceipt): 
 	}
 	ensure(component.publishedVersion === null || component.publishedVersion === undefined,
 		'Ruby published version is already recorded without its immutable receipt');
-	ledger.published ??= {};
-	ledger.published.ruby = receipt.version;
 	component.publishedVersion = receipt.version;
 	ledger.publicationReceipts ??= {};
 	ledger.publicationReceipts.ruby = receipt;
