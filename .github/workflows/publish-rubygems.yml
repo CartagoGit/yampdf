@@ -8,8 +8,20 @@ on:
         required: true
         type: string
 
+      component_tag:
+        description: Annotated Ruby component tag for a certified candidate
+        required: false
+        type: string
+      promotion:
+        description: Merged develop-to-main promotion PR for the component tag
+        required: false
+        type: string
+
 permissions:
   contents: read
+  actions: read
+  checks: read
+  pull-requests: read
 
 concurrency:
   group: ruby-gem-candidate-${{ github.sha }}
@@ -27,6 +39,23 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
+      - name: Admit the certified Ruby source when requested
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_TAG: ${{ inputs.component_tag }}
+          CANDIDATE_PR: ${{ inputs.promotion }}
+        run: |
+          set -euo pipefail
+          source="$GITHUB_WORKSPACE"
+          if [[ -n "$CANDIDATE_TAG" || -n "$CANDIDATE_PR" ]]; then
+            [[ "$GITHUB_REPOSITORY" == CartagoGit/yampdf && -n "$CANDIDATE_TAG" && -n "$CANDIDATE_PR" ]]
+            provenance="$RUNNER_TEMP/yampdf-ruby-provenance.json"
+            bun tools/scripts/package/registry-candidate-provenance.script.ts ruby "$CANDIDATE_TAG" "$CANDIDATE_PR" > "$provenance"
+            source="$RUNNER_TEMP/yampdf-ruby-source"
+            git worktree add --detach "$source" "$(jq -er '.commit' "$provenance")"
+          fi
+          printf 'directory=%s\n' "$source" >> "$GITHUB_OUTPUT"
       - name: Build the Ruby qualification target
         run: bun run toolbox build --target=ruby-qualification
       - name: Acquire the certified worker and pinned browser
@@ -46,6 +75,8 @@ jobs:
           bun run fetch-engine verify >"$RUNNER_TEMP/yampdf-engine-verified.json"
       - name: Build and verify the same gem in disconnected consumers
         id: candidate
+        env:
+          CANDIDATE_SOURCE: ${{ steps.source.outputs.directory }}
         run: |
           set -euo pipefail
           worker_dir="$RUNNER_TEMP/yampdf-ruby-workers"
@@ -69,7 +100,7 @@ jobs:
       - name: Store the unpublished gem and its local proof
         uses: actions/upload-artifact@v7
         with:
-          name: ruby-gem-candidate-${{ github.sha }}
+          name: ruby-gem-candidate-${{ steps.candidate.outputs.commit }}-${{ github.run_attempt }}
           path: ${{ steps.candidate.outputs.directory }}
           include-hidden-files: true
           if-no-files-found: error
