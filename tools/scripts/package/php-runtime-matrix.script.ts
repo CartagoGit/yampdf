@@ -76,11 +76,29 @@ export function phpMatrixPosixProcessIds(snapshot: string, scratch: string): num
 
 const windowsScratchProcesses = String.raw`
 	$ErrorActionPreference = 'Stop'
-	$root = [IO.Path]::GetFullPath($env:YAMPDF_MATRIX_SCRATCH).Replace('/', '\').Replace('\\?\', '') + '\'
+	function Normalize-ProcessPath([string] $path) {
+		$path.Replace('/', '\').Replace('\\?\', '')
+	}
+	$scratch = $env:YAMPDF_MATRIX_SCRATCH
+	# Windows runners can pass the temporary directory using either 8.3 or long names.
+	$roots = @(
+		(Normalize-ProcessPath $scratch) + '\'
+		(Normalize-ProcessPath ([IO.Path]::GetFullPath($scratch))) + '\'
+	)
 	Get-CimInstance -ClassName Win32_Process -Property ProcessId,ExecutablePath,CommandLine | ForEach-Object {
-		foreach ($candidate in @($_.ExecutablePath, $_.CommandLine)) {
-			if ($null -ne $candidate -and $candidate.Replace('/', '\').Replace('\\?\', '').IndexOf($root, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
-				$_.ProcessId
+		$row = $_
+		foreach ($candidate in @($row.ExecutablePath, $row.CommandLine)) {
+			if ($null -eq $candidate) { continue }
+			$path = Normalize-ProcessPath $candidate
+			$matched = $false
+			foreach ($prefix in $roots) {
+				if ($path.IndexOf($prefix, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+					$matched = $true
+					break
+				}
+			}
+			if ($matched) {
+				$row.ProcessId
 				break
 			}
 		}
