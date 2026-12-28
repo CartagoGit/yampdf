@@ -40,6 +40,8 @@ Run the resource-bounded workloads sequentially in a read-only manually selected
   - "Run `bun test libs/benchmark-contract/artifacts/native-capacity.spec.ts tools/scripts/benchmark/tests/runner.spec.ts` with malformed, missing, stale, wrong-worker, incorrect-source-count and valid native receipts for distinct, repeated and optional 200000-file workloads."
   - "Run `bun run typecheck` and `bun run validate`; demonstrate a small isolated fixture using the same workflow admission and a read-only artifact plan, and verify an exact certified 150000-input pair without registry writes."
 - criterion-evidence: 1 pass libs/benchmark-contract/artifacts/native-capacity.spec.ts,tools/scripts/benchmark/tests/runner.spec.ts @0b439ad
+- shipped-in: `1d439b058fd3`
+- ledger: {"activeMs":632230,"agent":"gpt-6.2-sol","at":"2026-12-28T18:13:33.230Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-3b9340a8-S1/show-certified-large-pdf-merge-capacity-in","wallMs":632230}
 
 ### S2 — Project validated native capacity in the shared Benchmarks experience
 - **Status**: pending
