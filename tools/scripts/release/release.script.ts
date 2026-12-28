@@ -671,6 +671,57 @@ export function dispatchMavenRelease(runner: CommandRunner, mainSha: string): bo
 		requiredSourcePaths: ['product/yampdf/bindings/java/src/main/resources/io/yampdf/worker-assets.json'] });
 }
 
+export function dispatchNativeSdkRelease(
+	runner: CommandRunner,
+	mainSha: string,
+	projectVersion: string,
+	promotionNumber: number,
+): boolean {
+	assertVersion(projectVersion);
+	if (!SHA.test(mainSha) || !Number.isSafeInteger(promotionNumber) || promotionNumber < 1) {
+		throw new Error('Native SDK dispatch requires the exact main commit and promotion number');
+	}
+	const workflow = 'publish-native-sdk.yml';
+	const source = runner('git', ['show', `${mainSha}:.github/workflows/${workflow}`]);
+	if (source.status !== 0) return false;
+	const definition = Bun.YAML.parse(source.stdout) as {
+		on?: { workflow_dispatch?: { inputs?: Record<string, { type?: string }> } };
+	} | null;
+	if (definition?.on?.workflow_dispatch?.inputs?.expected_main?.type !== 'string') return false;
+	const catalog = parseJson<{ releaseAssets?: { nativeSdk?: { repository?: string; workflow?: string; target?: string } } }>(
+		invoke(runner, 'git', ['show', `${mainSha}:releases/distribution.json`]), 'Native SDK release catalog',
+	);
+	const channel = catalog.releaseAssets?.nativeSdk;
+	if (channel?.repository !== 'CartagoGit/yampdf' || channel.workflow !== workflow || channel.target !== 'linux-x64-glibc') return false;
+	const ledger = parseJson<ReleaseLedgerAtMain>(
+		invoke(runner, 'git', ['show', `${mainSha}:releases/state.json`]), 'Native SDK release ledger',
+	);
+	const version = ledger.versions?.core;
+	if (!version || version === ledger.lastRelease?.versions?.core) return false;
+	assertVersion(version);
+	if (invoke(runner, 'git', ['ls-remote', '--heads', 'origin', 'refs/heads/main']) !== `${mainSha}\trefs/heads/main`) {
+		throw new Error('Native SDK dispatch requires exact live main');
+	}
+	const projectTag = `v${projectVersion}`;
+	const coreTag = `core/v${version}`;
+	exactRemoteTagTarget(runner, projectTag, mainSha);
+	exactRemoteTagTarget(runner, coreTag, mainSha);
+	const runs = parseJson<{ headSha: string; displayTitle: string; status: string; conclusion: string | null }[]>(
+		invoke(runner, 'gh', ['run', 'list', '--workflow', workflow, '--branch', 'main', '--commit', mainSha,
+			'--event', 'workflow_dispatch', '--limit', '50', '--json', 'headSha,displayTitle,status,conclusion']),
+		'Exact native SDK workflow runs',
+	);
+	if (!Array.isArray(runs) || runs.length >= 50 || runs.some(run => run.headSha !== mainSha
+		|| typeof run.displayTitle !== 'string' || typeof run.status !== 'string')) {
+		throw new Error('Unable to identify a bounded exact native SDK dispatch history');
+	}
+	if (runs.some(run => run.displayTitle === `Native SDK ${coreTag} (${projectTag})`
+		&& (run.status !== 'completed' || !['failure', 'cancelled'].includes(run.conclusion ?? '')))) return false;
+	invoke(runner, 'gh', ['workflow', 'run', workflow, '--ref', 'main', '-f', `project_tag=${projectTag}`,
+		'-f', `core_tag=${coreTag}`, '-f', `promotion=${promotionNumber}`, '-f', `expected_main=${mainSha}`]);
+	return true;
+}
+
 function finish(runner: CommandRunner, requestedVersion: string, npmOnly: boolean): void {
 	assertVersion(requestedVersion);
 	fetchOriginTags(runner);
@@ -688,6 +739,7 @@ function finish(runner: CommandRunner, requestedVersion: string, npmOnly: boolea
 		dispatchCratesRelease(runner, mainSha);
 		dispatchNugetRelease(runner, mainSha);
 		dispatchMavenRelease(runner, mainSha);
+		dispatchNativeSdkRelease(runner, mainSha, requestedVersion, pr.number);
 	}
 	if (!npmDispatched) dispatchPreviewProof(runner, mainSha, requestedVersion, pr.number);
 	console.log('No certified release-follow route is configured. Reconcile main into develop in a separate certified Delendai work unit, then record the tag there with the Release Engine.');

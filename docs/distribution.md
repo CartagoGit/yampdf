@@ -86,6 +86,13 @@ bun tools/scripts/package/public-distribution-matrix.script.ts --tag=vPROJECT_VE
 
 The live runner uses the existing toolbox and checks one registry at a time. Add `--component=ID` to run a single lane, or supply `--python-candidate=DIR` and `--java-candidate=DIR` when you have their exact retained candidate artifacts. These artifacts establish identity; the consumer still downloads from the public registry. A missing candidate, missing publication, unavailable producer, failed integrity check or skipped lane keeps the release incomplete and returns exit code 1. The JSON report is still saved with the eligible measurements and their hashes. The Rust lane uses the same read-only consumer as the protected crates.io workflow. The C and C++ lanes still require public native archive admission.
 
+An ordinary certified release dispatches the native SDK attachment after a new
+core component tag is published. C99 and C++11 share the Linux x64 glibc
+archive on the matching core GitHub Release. Its checksum and attested evidence
+are published alongside it. An unchanged core version carries forward its
+existing archive. Manual workflow recovery requires the exact project tag, core
+tag and validated promotion.
+
 ## Set up accounts and credentials
 
 Check the distribution catalog and [project policy](delendai/PROJECT-POLICY.md#2-releases-always-no-exceptions) for each registry’s authorized publication route. Hosted publishers use their own protected environments. Packagist indexes eligible Composer tags, and the Go proxy resolves the exact nested module tag. To manage an existing environment, open **GitHub repository → Settings → Environments**, then select its name. For a future authorized workflow that needs a secret, use **Environment secrets → Add environment secret**. Restrict its deployment refs under **Deployment branches and tags**. Shared setup information can include usernames, package IDs, namespace verification status, and workflow and environment names. Enter credential values directly in the authorized environment or supply local credentials from `{{shellEnvs}}`. [GitHub environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
