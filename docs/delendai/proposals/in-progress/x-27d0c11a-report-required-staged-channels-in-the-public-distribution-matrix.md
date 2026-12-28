@@ -36,6 +36,7 @@ A public matrix can currently pass every emitted lane and report complete while 
 - acceptance:
   - "Run `bun test tools/scripts/package/public-distribution-matrix.spec.ts tools/scripts/release/engine/tests/alpha-distribution-gate.spec.ts` with a tagged staged Ruby channel, forged complete reports, and legacy tags."
   - "Run `bun run typecheck` and `bun run validate`."
+- criterion-evidence: 1 pass tools/scripts/package/public-distribution-matrix.spec.ts,tools/scripts/release/engine/tests/alpha-distribution-gate.spec.ts @0fe1aae
 
 ## acceptance
 
