@@ -2,7 +2,7 @@
 id: x-152e503e
 title: "Use an isolated temporary browser fixture for native Preview on Windows"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-28
