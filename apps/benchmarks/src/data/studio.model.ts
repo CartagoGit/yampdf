@@ -1,4 +1,5 @@
 import type { BenchmarkAttempt } from '../../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts';
+import type { NativeCapacityProject, NativeCapacityWorker, readNativeCapacityArtifact } from '../../../../libs/benchmark-contract/artifacts/native-capacity.service.ts';
 
 export interface StudioData {
   status: 'missing' | 'verified';
@@ -6,7 +7,14 @@ export interface StudioData {
   latestAttempt: BenchmarkAttempt | null;
   comparisons: StudioComparison[];
   laneAttempts?: StudioLaneAttempt[];
+  nativeCapacity?: StudioNativeCapacity;
 }
+
+export type StudioNativeCapacity = Awaited<ReturnType<typeof readNativeCapacityArtifact>> & {
+  project: NativeCapacityProject;
+  worker: NativeCapacityWorker;
+  current: boolean;
+};
 
 export interface StudioLaneAttempt {
   language: 'javascript' | 'python' | 'php';

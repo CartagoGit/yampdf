@@ -7,7 +7,7 @@ import { DocsThemeBootstrap, SiteLayout } from "../components/site-layout.compon
 import { BRAND_ASSET_DIRECTORY, BRAND_ASSETS } from "../../../../libs/app-shell/brand-assets.constant.ts";
 import { buildBrandLogoVariants } from "../../../../libs/app-shell/brand-variants.service.ts";
 import { StudioView } from "../../../benchmarks/src/components/studio-view.component";
-import { readStudioSnapshot, studioArtifactPath } from "../../../benchmarks/src/data/studio-evidence.service";
+import { readStudioNativeCapacity, readStudioSnapshot, studioArtifactPath } from "../../../benchmarks/src/data/studio-evidence.service";
 import { readBenchmarkFile } from "../../../../libs/benchmark-contract/artifacts/verify.service.ts";
 import { DownloadsView, downloadsPackageId, type DownloadsData } from "../../../downloads/src/components/downloads-view.component.tsx";
 import { downloadsCopy } from "../../../downloads/src/components/downloads-copy.constant.ts";
@@ -113,12 +113,23 @@ export async function buildBenchmarksPages(
   themeBootstrap?: string,
 ): Promise<number> {
   const themeScript = themeBootstrap ?? await buildThemeBootstrap();
-  const snapshot = await readStudioSnapshot(studioArtifactPath(repositoryRoot));
+  const [snapshot, native] = await Promise.all([
+    readStudioSnapshot(studioArtifactPath(repositoryRoot)), readStudioNativeCapacity(repositoryRoot),
+  ]);
+  const data = { ...snapshot.data, nativeCapacity: native?.data };
   const assets = join(output, "assets/benchmarks");
   const assetUrl = `${base}assets/benchmarks/`;
   const proofOutput = join(assets, "evidence");
   await mkdir(proofOutput, { recursive: true });
-  await writeFile(join(assets, "data.json"), JSON.stringify(snapshot.data));
+  await writeFile(join(assets, "data.json"), JSON.stringify(data));
+
+  if (native) {
+    const nativeOutput = join(proofOutput, "native");
+    await mkdir(nativeOutput, { recursive: true });
+    for (const { receipt } of native.data.records) {
+      await writeFile(join(nativeOutput, receipt.path), await readBenchmarkFile(native.root, receipt));
+    }
+  }
 
   if (snapshot.evidence) {
     await writeFile(join(proofOutput, "manifest.json"), JSON.stringify(snapshot.evidence));
@@ -152,7 +163,7 @@ export async function buildBenchmarksPages(
           id: "benchmark-studio",
           "data-source": `${assetUrl}data.json`,
           "data-asset-base": `${assetUrl}evidence/`,
-        }, h(StudioView, { locale, assetBase: `${assetUrl}evidence/`, data: snapshot.data })),
+        }, h(StudioView, { locale, assetBase: `${assetUrl}evidence/`, data })),
         h("script", { src: `${assetUrl}studio.ui.js`, type: "module" }),
       ],
     });

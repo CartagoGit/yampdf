@@ -4,6 +4,18 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.9 - 2026-12-28
+
+### Added
+
+- Validate exact-worker native capacity receipts
+- Reverify raw native capacity receipts before projection
+- Render verified native merge results in Studio and Docs
+
+### Fixed
+
+- Distinguish local receipts from independently verified hosted runs
+
 ## 0.1.8 - 2026-12-28
 
 ### Changed

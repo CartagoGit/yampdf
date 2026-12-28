@@ -8,8 +8,9 @@ import { evidenceDigest } from '../../../../libs/benchmark-contract/corpus.servi
 import type { BenchmarkManifest, VerifiedBenchmarkRecord } from '../../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts';
 import { currentPlanKey, parseBenchmarkManifest, sha256, verifyAttemptEnvelope } from '../../../../libs/benchmark-contract/artifacts/refresh.service.ts';
 import { readBenchmarkFile, verifyBenchmarkArtifact } from '../../../../libs/benchmark-contract/artifacts/verify.service.ts';
+import { readNativeCapacityArtifact, type NativeCapacityHostedRun, type NativeCapacityProject, type NativeCapacityWorker } from '../../../../libs/benchmark-contract/artifacts/native-capacity.service.ts';
 import { BENCHMARK_WORKLOADS } from '../../../../libs/benchmark-contract/workload.registry.ts';
-import type { StudioComparison, StudioData, StudioLaneAttempt, StudioParticipant, StudioSample, StudioVisual } from './studio.model.ts';
+import type { StudioComparison, StudioData, StudioLaneAttempt, StudioNativeCapacity, StudioParticipant, StudioSample, StudioVisual } from './studio.model.ts';
 
 const PROJECTION_FILES = { manifest: 'manifest.json', attempt: 'attempt.json' } as const;
 const LANE_STATUS_FILE = 'lane-status.json';
@@ -30,6 +31,30 @@ export interface StudioSnapshot {
 
 export function studioArtifactPath(repositoryRoot: string): string {
   return resolve(repositoryRoot, process.env.YAMPDF_BENCHMARK_ARTIFACT ?? '.cache/yampdf/benchmark-refresh-local');
+}
+
+export async function readStudioNativeCapacity(repositoryRoot: string): Promise<{ root: string; data: StudioNativeCapacity } | null> {
+  const artifact = process.env.YAMPDF_NATIVE_CAPACITY_ARTIFACT;
+  const verification = process.env.YAMPDF_NATIVE_CAPACITY_VERIFICATION;
+  if (!artifact || !verification) return null;
+  try {
+    const root = resolve(repositoryRoot, artifact);
+    const pin = resolve(repositoryRoot, verification);
+    const info = await lstat(pin);
+    if (!info.isFile() || await realpath(pin) !== pin || info.size > MAX_STUDIO_ATTEMPT_BYTES) return null;
+    const identity = JSON.parse(await readFile(pin, 'utf8')) as { project: NativeCapacityProject; worker: NativeCapacityWorker };
+    const hosted = process.env.YAMPDF_NATIVE_CAPACITY_HOSTED_RUN
+      ? JSON.parse(process.env.YAMPDF_NATIVE_CAPACITY_HOSTED_RUN) as NativeCapacityHostedRun
+      : undefined;
+    const verified = await readNativeCapacityArtifact(root, { ...identity, hosted });
+    const ledger = JSON.parse(await readFile(join(repositoryRoot, 'releases/state.json'), 'utf8')) as {
+      lastRelease: { tag: string; revision: string };
+    };
+    const current = ledger.lastRelease.tag === identity.project.tag && ledger.lastRelease.revision === identity.project.revision;
+    return { root, data: { ...verified, project: identity.project, worker: identity.worker, current } };
+  } catch {
+    return null;
+  }
 }
 
 function object(value: unknown): Record<string, unknown> {

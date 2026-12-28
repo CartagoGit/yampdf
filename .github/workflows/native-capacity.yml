@@ -1,0 +1,77 @@
+name: Verified native merge capacity
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_tag:
+        description: Annotated project release that carries the measured core
+        required: true
+        type: string
+      worker_release_tag:
+        description: Annotated release holding the certified Linux worker
+        required: true
+        type: string
+      large_distinct:
+        description: Include the 200000 distinct file workload
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verified-native-capacity
+  cancel-in-progress: false
+
+jobs:
+  measure:
+    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      PROJECT_TAG: ${{ inputs.project_tag }}
+      WORKER_RELEASE_TAG: ${{ inputs.worker_release_tag }}
+      LARGE_DISTINCT: ${{ inputs.large_distinct }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install locked workspace
+        run: bun install --frozen-lockfile
+      - name: Verify the selected project and worker releases
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          bun tools/scripts/benchmark-artifacts/native-capacity.script.ts check "$PROJECT_TAG" "$WORKER_RELEASE_TAG"
+      - name: Build the cumulative benchmark toolbox
+        run: bun run toolbox build
+      - name: Measure and independently verify native merges
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/native-capacity-runs"
+          workloads=(merge-150000-distinct-file merge-150000-repeated-file)
+          if [[ "$LARGE_DISTINCT" == true ]]; then
+            workloads+=(merge-200000-distinct-file)
+          fi
+          for workload in "${workloads[@]}"; do
+            bun tools/scripts/benchmark/run.script.ts --profile=stress \
+              --release="$WORKER_RELEASE_TAG" --workload="$workload" \
+              --output="$RUNNER_TEMP/native-capacity-runs/$workload"
+          done
+          bun tools/scripts/benchmark-artifacts/native-capacity.script.ts pack \
+            "$PROJECT_TAG" "$WORKER_RELEASE_TAG" "$RUNNER_TEMP/native-capacity-runs" \
+            "$RUNNER_TEMP/native-capacity-evidence" "${workloads[@]}"
+      - name: Retain the verified compact receipts
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-capacity-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/native-capacity-evidence
+          if-no-files-found: error
+          retention-days: 90

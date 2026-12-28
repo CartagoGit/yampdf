@@ -6,6 +6,22 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.54.0] - 2026-12-28
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Benchmarks Studio 0.1.9. See [component changelog](apps/benchmarks/CHANGELOG.md).
+
+### Added
+
+- Validate exact-worker native capacity receipts
+- Reverify raw native capacity receipts before projection
+- Render verified native merge results in Studio and Docs
+
+### Fixed
+
+- Distinguish local receipts from independently verified hosted runs
+
 ## [0.53.1] - 2026-12-28
 
 Lifecycle stage: pre-alpha.
