@@ -2,7 +2,7 @@
 id: x-aed28c7e
 title: "Qualify ordinary RubyGems consumers in the public distribution matrix"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -29,13 +29,16 @@ Ruby has a protected private candidate and a read-only public consumer, but the 
 - global_gate: none
 
 ### S1 — Bind a live RubyGems consumer to the exact public archive and installed runtime
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/package/public-distribution-matrix.script.ts`, `tools/scripts/package/public-distribution-matrix.spec.ts`, `tools/scripts/package/ruby-default-proof.script.ts`, `tools/scripts/package/ruby-registry-candidate.script.ts`, `libs/package-downloads/downloads.registry.ts`, `new:libs/package-downloads/ruby-public-evidence.service.ts`
 - **Gate**: type
 - **Decisions**: Reuse the existing ordinary RubyGems fetch, offline installation and two-runtime cold/disconnected-warm proof. Require the exact publicArchive digest, RubyGems metadata identity, pinned source, ordinary acquisition, offline install, both rendered output sets and verified teardown. An unlisted Ruby lane remains pending until explicitly qualified for public distribution.
 - acceptance:
   - "Run `bun test tools/scripts/package/public-distribution-matrix.spec.ts` with Ruby exact public proof, private substitution, wrong source or gem digest, incomplete output and connected warm render."
   - "Run `bun run validate` and verify the current `bun tools/scripts/package/public-distribution-matrix.script.ts --tag=v0.48.0` keeps Ruby outside the public catalog until its exact public receipt exists."
+- shipped-in: `f8ada22c0720`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
@@ -45,4 +48,4 @@ Ruby has a protected private candidate and a read-only public consumer, but the 
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-28T04:45:37.949Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/x-aed28c7e-all/read-only-ruby-public-consumer-matrix"}
+- ledger: {"activeMs":331051,"agent":"gpt-6.2-sol","at":"2026-12-28T04:45:37.949Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/x-aed28c7e-all/read-only-ruby-public-consumer-matrix","wallMs":331051}
