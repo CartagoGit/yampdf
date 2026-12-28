@@ -2,7 +2,7 @@
 id: x-c8a6dd68
 title: "Reuse exact certification after recording derived release metadata"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-28
