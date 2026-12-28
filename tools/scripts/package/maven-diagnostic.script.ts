@@ -1,9 +1,9 @@
-/** Read-only Central status for an authenticated, immutable failed deployment. */
+/** Read-only Central status for an accepted deployment from an authenticated failed attempt. */
 import { parseArgs } from 'node:util';
 import { readRegistryGithub, readRegistryWorkflowArtifact, registryEvidenceSha256 } from '../release/engine/registry-workflow-artifact.service.ts';
 import { ROOT, git } from '../release/engine/git.helper.ts';
 import { verifyRegistryWorkflowSource } from '../release/release.script.ts';
-import { mavenBearer, mavenPublicationIdentity, validateMavenAuthority, type MavenCandidate } from './maven-publication.service.ts';
+import { mavenBearer, mavenDeploymentState, mavenPublicationIdentity, validateMavenAuthority, type MavenCandidate } from './maven-publication.service.ts';
 import { mavenBundleLayout } from './registry-candidate.script.ts';
 import { validateMavenConsumerReceipt } from './public-consumer-receipt.service.ts';
 import { parseMavenPomCoordinates } from '../../../libs/native/maven-coordinates.helper.ts';
@@ -59,7 +59,7 @@ export function admitMavenDiagnostic(request: MavenDiagnosticRequest, deps = def
 	const fingerprint = validateMavenAuthority(packageName, catalog.verifiedNamespace, catalog.signingFingerprint);
 	const journalBytes = deps.artifact(run, attempt, 'maven-deployment', 'maven-deployment.json', head);
 	const journal = parse(journalBytes);
-	requireDiagnostic(journal.state === 'failed' && journal.deploymentId === deployment && sha.test(journal.identity) && sha.test(journal.bundleSha256));
+	requireDiagnostic((journal.state === 'failed' || journal.state === 'submitted') && journal.deploymentId === deployment && sha.test(journal.identity) && sha.test(journal.bundleSha256));
 	const receipt = parse(deps.artifact(run, attempt, 'registry-candidate', 'receipt.json', head, true));
 	const provenance = parse(deps.artifact(run, attempt, 'registry-candidate', 'provenance.json', head, true));
 	requireDiagnostic(receipt.schemaVersion === 1 && receipt.component === 'java' && receipt.commit === source && receipt.version === version && Array.isArray(receipt.artifacts)
@@ -85,7 +85,7 @@ export function admitMavenDiagnostic(request: MavenDiagnosticRequest, deps = def
 		pomSha256: archives.find(item => item.name.endsWith('.pom'))!.sha256, workerManifestSha256: registryEvidenceSha256(manifestBytes),
 		workerSha256: worker.sha256, engineVersion: engine.version, engineArchiveSha256: engine.targets['linux-x64-glibc'].sha256 });
 	requireDiagnostic(proof.workflowCommit === head && proof.run === run && proof.attempt === attempt);
-	return { ...request, package: packageName, version, commit: source, journalIdentity: journal.identity, journalSha256: registryEvidenceSha256(journalBytes), bundleSha256: journal.bundleSha256 };
+	return { ...request, package: packageName, version, commit: source, journalState: journal.state, journalIdentity: journal.identity, journalSha256: registryEvidenceSha256(journalBytes), bundleSha256: journal.bundleSha256 };
 }
 
 /** Never persist individual credentials, authorization headers, private key material or arbitrary response members. */
@@ -97,7 +97,7 @@ function redactValidationMessage(message: string, credentialValues: string[]): s
 	return /^[\p{L}\p{N}\p{P}\p{Zs}+=$<>|]+$/u.test(safe) ? safe : '[redacted validation message]';
 }
 
-export async function inspectFailedMavenDeployment(admitted: ReturnType<typeof admitMavenDiagnostic>, username: string, password: string, request: (url: string, options: RequestInit) => Promise<Response> = fetch) {
+export async function inspectMavenDeployment(admitted: ReturnType<typeof admitMavenDiagnostic>, username: string, password: string, request: (url: string, options: RequestInit) => Promise<Response> = fetch) {
 	requireDiagnostic(deploymentId.test(admitted.deployment));
 	const auth = mavenBearer(username, password);
 	let response: Response;
@@ -116,7 +116,10 @@ export async function inspectFailedMavenDeployment(admitted: ReturnType<typeof a
 		}
 	} finally { await reader.cancel().catch(() => undefined); }
 	const status = parse(Buffer.concat(chunks));
-	requireDiagnostic(status.deploymentId === admitted.deployment && status.deploymentState === 'FAILED');
+	const state = mavenDeploymentState(status, admitted.deployment, admitted);
+	requireDiagnostic(admitted.journalState !== 'failed' || state === 'FAILED');
+	const observation = { schemaVersion: 1, ...admitted, state, registryWrites: 0 };
+	if (state !== 'FAILED') return { ...observation, kind: 'maven-deployment-diagnostic', validation: [] };
 	const errors = object(status.errors);
 	const entries = Object.entries(errors);
 	requireDiagnostic(entries.length > 0 && entries.length <= 32);
@@ -128,7 +131,7 @@ export async function inspectFailedMavenDeployment(admitted: ReturnType<typeof a
 		const knownCoordinate = coordinate.includes(admitted.package) || coordinate.includes(`pkg:maven/${admitted.package.replace(':', '/')}@${admitted.version}`);
 		return { coordinate: knownCoordinate ? redactValidationMessage(coordinate, secretValues) : 'deployment', messages: messages.map(message => redactValidationMessage(message, secretValues)) };
 	});
-	return { schemaVersion: 1, kind: 'maven-failed-deployment-diagnostic', ...admitted, state: 'FAILED', validation, registryWrites: 0 };
+	return { ...observation, kind: 'maven-failed-deployment-diagnostic', validation };
 }
 
 async function main() {
@@ -140,7 +143,7 @@ async function main() {
 	const authority = verifyRegistryWorkflowSource(workflowCommit, 'java', 'publish-maven.yml', 'publish-maven');
 	requireDiagnostic(authority.authorized);
 	const admitted = admitMavenDiagnostic({ run: Number(values.run), attempt: Number(values.attempt), head: values.head, tag: values.tag, promotion: Number(values.promotion), deployment: values.deployment });
-	const result = values.status ? await inspectFailedMavenDeployment(admitted, process.env.MAVEN_CENTRAL_USERNAME ?? '', process.env.MAVEN_CENTRAL_PASSWORD ?? '') : { ...admitted, registryWrites: 0 };
+	const result = values.status ? await inspectMavenDeployment(admitted, process.env.MAVEN_CENTRAL_USERNAME ?? '', process.env.MAVEN_CENTRAL_PASSWORD ?? '') : { ...admitted, registryWrites: 0 };
 	console.log(JSON.stringify({ ...result, workflowCommit }, null, 2));
 }
 if (import.meta.main) {
