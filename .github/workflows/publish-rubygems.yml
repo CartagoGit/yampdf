@@ -202,11 +202,15 @@ jobs:
           gem="$directory/$(jq -er .archive.name "$admission")"
           sbom="$directory/$(jq -er .sbom.name "$admission")"
           printf 'gem=%s\nsbom=%s\nowner=%s\n' "$gem" "$sbom" "$owner" >> "$GITHUB_OUTPUT"
-      - name: Attest the gem, its SBOM and its certified source admission
+      - name: Attest the exact gem for RubyGems
+        id: gem-attestation
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: ${{ steps.qualified.outputs.gem }}
+      - name: Attest the SBOM and certified source admission
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
           subject-path: |
-            ${{ steps.qualified.outputs.gem }}
             ${{ steps.qualified.outputs.sbom }}
             ${{ runner.temp }}/ruby-publication-admission.json
       - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
@@ -218,8 +222,10 @@ jobs:
       - name: Push the already qualified gem
         env:
           QUALIFIED_GEM: ${{ steps.qualified.outputs.gem }}
+          GEM_ATTESTATION: ${{ steps.gem-attestation.outputs.bundle-path }}
           EXPECTED_GEM_SHA: ${{ needs.rehearse.outputs.gem_sha256 }}
         run: |
           set -euo pipefail
           printf '%s  %s\n' "$EXPECTED_GEM_SHA" "$QUALIFIED_GEM" | sha256sum --strict --check
-          gem push "$QUALIFIED_GEM" --host https://rubygems.org
+          test -s "$GEM_ATTESTATION"
+          gem push "$QUALIFIED_GEM" --host https://rubygems.org --attestation "$GEM_ATTESTATION"
