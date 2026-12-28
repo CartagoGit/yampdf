@@ -13,14 +13,16 @@ import type {
 	ICertificationSurface,
 } from './certification.service.ts';
 
-test('a cancelled certification does not continue the selected bindings suite', async () => {
+test('core and bindings run independently, preserve cancellation and remain aggregate prerequisites', async () => {
 	const source = await Bun.file(new URL('../../../.github/workflows/pr.yml', import.meta.url)).text();
-	const { jobs } = Bun.YAML.parse(source) as { jobs: Record<string, { if: string; needs: string[] }> };
+	const { jobs } = Bun.YAML.parse(source) as { jobs: Record<string, { if: string; needs: string | string[] }> };
 	const bindings = jobs['bindings-tier1'];
-	expect(bindings?.needs).toEqual(['changes', 'core-suite']);
+	expect(jobs['core-suite']?.needs).toBe('changes');
+	expect(bindings?.needs).toBe('changes');
 	expect(bindings?.if).toBe(
-		"${{ !cancelled() && needs.changes.outputs.bindings == 'true' && (needs.core-suite.result == 'success' || needs.core-suite.result == 'skipped') }}",
+		"${{ !cancelled() && needs.changes.outputs.bindings == 'true' }}",
 	);
+	expect(jobs.ci?.needs).toContain('core-suite');
 	expect(jobs.ci?.needs).toContain('bindings-tier1');
 });
 
