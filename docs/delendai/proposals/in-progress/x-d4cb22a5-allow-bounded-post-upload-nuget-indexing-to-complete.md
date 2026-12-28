@@ -2,7 +2,7 @@
 id: x-d4cb22a5
 title: "Allow bounded post-upload NuGet indexing to complete"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
