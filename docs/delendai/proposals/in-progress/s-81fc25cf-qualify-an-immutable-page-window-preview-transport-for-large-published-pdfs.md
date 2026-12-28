@@ -2,7 +2,7 @@
 id: s-81fc25cf
 title: "Qualify an immutable page-window preview transport for large published PDFs"
 kind: spike
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-20
