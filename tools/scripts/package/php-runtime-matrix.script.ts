@@ -76,10 +76,10 @@ export function phpMatrixPosixProcessIds(snapshot: string, scratch: string): num
 
 const windowsScratchProcesses = String.raw`
 	$ErrorActionPreference = 'Stop'
-	$root = [IO.Path]::GetFullPath($env:YAMPDF_MATRIX_SCRATCH).Replace('/', '\') + '\'
+	$root = [IO.Path]::GetFullPath($env:YAMPDF_MATRIX_SCRATCH).Replace('/', '\').Replace('\\?\', '') + '\'
 	Get-CimInstance -ClassName Win32_Process -Property ProcessId,ExecutablePath,CommandLine | ForEach-Object {
 		foreach ($candidate in @($_.ExecutablePath, $_.CommandLine)) {
-			if ($null -ne $candidate -and $candidate.Replace('/', '\').IndexOf($root, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+			if ($null -ne $candidate -and $candidate.Replace('/', '\').Replace('\\?\', '').IndexOf($root, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
 				$_.ProcessId
 				break
 			}

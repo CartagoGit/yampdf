@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
-import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { finishPhpMatrixScratch, phpMatrixPosixProcessIds, scratchProcessIds } from './php-runtime-matrix.script.ts';
@@ -105,11 +105,17 @@ test('a failed observation cannot certify or remove the fixture', async () => {
 
 test('the host process query observes a live fixture-owned child', async () => {
 	const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'php-matrix-host-test-')));
-	const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)', join(scratch, 'marker')], { stdio: 'ignore' });
+	const entry = join(scratch, 'hold.js');
+	writeFileSync(entry, "console.log('owned process ready'); setInterval(() => {}, 1000);");
+	const child = spawn(process.execPath, [entry], { stdio: ['ignore', 'pipe', 'inherit'] });
 	const exited = once(child, 'close');
 	try {
 		try {
-			await once(child, 'spawn');
+			const ready = await Promise.race([
+				once(child.stdout!, 'data').then(([data]) => String(data)),
+				exited.then(([status]) => { throw new Error(`Fixture child exited before announcing readiness: ${status}`); }),
+			]);
+			expect(ready).toContain('owned process ready');
 			expect(scratchProcessIds(scratch, 10_000)).toContain(child.pid!);
 		} finally {
 			child.kill();
