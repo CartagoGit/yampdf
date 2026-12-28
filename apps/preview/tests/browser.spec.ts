@@ -4356,6 +4356,66 @@ test('live preview batches a typing burst into one request with the latest sourc
 	}
 }, 45_000);
 
+test('shipping-label preserves page geometry when opening Styles and switching CSS to SCSS', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 1440, 900);
+		const result = await evaluateScenarioOnce(browser.client, `(async () => {
+			const byId = (id) => document.getElementById(id);
+			${SEMANTIC_PUBLICATION_HELPERS}
+			const wait = async (probe) => {
+				const deadline = Date.now() + 20000;
+				while (Date.now() < deadline) {
+					const value = await probe();
+					if (value) return value;
+					await new Promise((resolve) => setTimeout(resolve, 30));
+				}
+				throw new Error('Shipping label did not render: ' + byId('status').textContent);
+			};
+			const controls = () => ({
+				size: byId('size').value, width: byId('customSizeWidth').value, height: byId('customSizeHeight').value,
+				unit: byId('customSizeUnit').value, live: byId('livePreview').checked, copies: byId('repeatCount').value,
+			});
+			const render = async (style) => {
+				const previous = document.documentElement.dataset.committedPublicationId;
+				await wait(() => !byId('render').disabled);
+				byId('render').click();
+				return wait(async () => {
+					const session = await semanticPublication(undefined, false);
+					if (session?.generation.publicationId === previous || session?.generation.selectedStyleSource?.language !== style) return null;
+					return { size: session.job.size, pages: session.info.pages, boxes: session.info.boxesMm };
+				});
+			};
+			await wait(() => Array.from(byId('examples')?.options ?? []).some((option) => option.value === 'shipping-label'));
+			byId('livePreview').checked = false;
+			byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+			byId('examples').value = 'shipping-label';
+			byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
+			await wait(() => byId('html').value.includes('YAM / EXPRESS') && byId('size').value === 'custom');
+			const css = await render('css');
+			byId('editorTabOptions').click();
+			await wait(() => !byId('editorOptionsPanel').hidden);
+			byId('editorTabStyles').click();
+			await wait(() => !byId('editorStylesPanel').hidden);
+			const settings = controls();
+			const picker = byId('styleType').parentElement;
+			picker.querySelector('[role=combobox]').click();
+			picker.querySelector('[role=option][data-value=scss]').click();
+			const scss = await render('scss');
+			return { settings, css, scss };
+		})()`) as { settings: unknown; css: { size: string[]; pages: number; boxes: Array<{ w: number; h: number }> }; scss: unknown };
+		expect(result.settings).toEqual({ size: 'custom', width: '100', height: '150', unit: 'mm', live: false, copies: '1' });
+		expect(result.css).toMatchObject({ size: ['100mm', '150mm'], pages: 1 });
+		expect(result.css.boxes[0]!.w).toBeCloseTo(100, 0);
+		expect(result.css.boxes[0]!.h).toBeCloseTo(150, 0);
+		expect(result.scss).toEqual(result.css);
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 60_000);
+
 test('template gallery search localizes, ignores accents, and keeps selection and focus on mobile and desktop', async () => {
 	const server = await createPreviewServer({ port: 0 });
 	let browser: BrowserHarness | null = null;
