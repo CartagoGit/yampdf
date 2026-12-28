@@ -483,3 +483,60 @@ test('Composer numeric alias has reciprocal project and PHP notes at the same ex
 	expect(recorded.components.php.composerTag).toBe('0.12.1');
 	expect(recorded.components.php.releasedCommit).toBe(revision);
 });
+
+test('first alpha and beta include the exact previous phase and the next roadmap', () => {
+	const { root } = fixture();
+	const repositoryUrl = 'https://github.com/CartagoGit/yampdf';
+	const build = (revision: string) => buildReleaseNotes({ root, repositoryUrl, revision });
+	const roadmapPath = 'docs/planning/ROADMAP.md';
+	const createRelease = (version: string, stage: string, previous: string, history: string): string => {
+		const previousRevision = git(root, ['rev-parse', `${previous}^{commit}`]);
+		write(root, 'package.json', JSON.stringify({ version }));
+		write(root, 'releases/policy.json', JSON.stringify({ versioning: { lifecycleStage: stage } }));
+		write(root, 'releases/state.json', JSON.stringify({
+			versions: { core: '0.2.0' },
+			lastRelease: { tag: previous, revision: previousRevision, versions: { core: '0.2.0' } },
+		}));
+		write(root, 'CHANGELOG.md', `# Changelog\n\n## [${version}]\n\nLifecycle stage: ${stage}.\n\n- Current release.\n\n${history}`);
+		git(root, ['add', '-A']);
+		git(root, ['commit', '-qm', `chore(release): fixture ${version}`]);
+		const revision = git(root, ['rev-parse', 'HEAD']);
+		git(root, ['tag', '-a', `v${version}`, '-m', version, revision]);
+		return revision;
+	};
+	const renderedHistory = () => readFileSync(join(root, 'CHANGELOG.md'), 'utf8').replace(/^# Changelog\n\n/u, '');
+	const preAlpha = createRelease('0.9.1', 'pre-alpha', 'v0.9.0', [
+		'## [0.8.0-alpha.1]\n\nLifecycle stage: pre-alpha.\n\n- Historical alias.',
+		'## [0.8.0]\n\n- Earlier work.',
+	].join('\n\n'));
+	expect(build(preAlpha).project.body).not.toContain('What shipped in pre-alpha');
+
+	write(root, roadmapPath, [
+		'# Roadmap',
+		'## Alpha to beta\n\n- Qualify every [public consumer](../delendai/PROJECT-POLICY.md).',
+		'## Beta to production\n\n- Certify the stable compatibility contract.',
+	].join('\n\n'));
+	const alpha = createRelease('0.10.0-alpha.1', 'alpha', 'v0.9.1', renderedHistory());
+	const alphaNotes = build(alpha);
+	expect(alphaNotes.project.tag).toBe('v0.10.0-alpha.1');
+	expect(alphaNotes.project.body).toContain('## First alpha release');
+	expect(alphaNotes.project.body).toContain(`Complete changelog through v0.9.1](${repositoryUrl}/blob/${preAlpha}/CHANGELOG.md)`);
+	expect(alphaNotes.project.body).toContain('Versions in this phase: `0.9.1`, `0.8.0-alpha.1`, `0.8.0`.');
+	expect(alphaNotes.project.body).toContain(`[public consumer](${repositoryUrl}/blob/${alpha}/docs/delendai/PROJECT-POLICY.md)`);
+	expect(alphaNotes.project.body).toContain(`${repositoryUrl}/blob/${alpha}/${roadmapPath}#alpha-to-beta`);
+	expect(alphaNotes.project.body).not.toContain('Certify the stable compatibility contract.');
+	expect(alphaNotes.byTag[alphaNotes.project.tag]).toBe(alphaNotes.project.body);
+	expect(alphaNotes.components[0]?.body).not.toContain('First alpha release');
+
+	const nextAlpha = createRelease('0.11.0-alpha.1', 'alpha', 'v0.10.0-alpha.1', renderedHistory());
+	expect(build(nextAlpha).project.body).not.toContain('First alpha release');
+
+	const beta = createRelease('0.12.0-beta.1', 'beta', 'v0.11.0-alpha.1', renderedHistory());
+	const betaNotes = build(beta);
+	expect(betaNotes.project.tag).toBe('v0.12.0-beta.1');
+	expect(betaNotes.project.body).toContain('## First beta release');
+	expect(betaNotes.project.body).toContain('Versions in this phase: `0.11.0-alpha.1`, `0.10.0-alpha.1`.');
+	expect(betaNotes.project.body).toContain(`Complete changelog through v0.11.0-alpha.1](${repositoryUrl}/blob/${nextAlpha}/CHANGELOG.md)`);
+	expect(betaNotes.project.body).toContain('Certify the stable compatibility contract.');
+	expect(betaNotes.project.body).not.toContain('Qualify every');
+});

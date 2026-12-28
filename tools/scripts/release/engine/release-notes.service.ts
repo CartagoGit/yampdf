@@ -9,9 +9,10 @@ import { composerAliasQualificationAt, qualifiedComposerTagAt } from './composer
 import { canonicalRepositoryPath, goModuleTagAt, loadRegistryAt, loadTargetRegistry, parseReleaseTag } from './registry.helper.ts';
 import { projectTagDefersRegistryAliases } from './release-registry-scope.service.ts';
 import { componentVersionAt } from './planner.service.ts';
-import { readReleaseSectionBody } from './changelog-section.service.ts';
+import { readReleaseSectionBody, readReleaseSections } from './changelog-section.service.ts';
 import { componentReleasePaths, releaseHistoryPaths, scopedReleaseCommits, scopedReleaseDiffPaths, type ReleaseHistoryScope } from './project-changelog.service.ts';
 import { git, readFile, resolveRevision, tagRevision, type Root } from './git.helper.ts';
+import { lifecycleStageFromPolicy, versionStage } from './lifecycle.helper.ts';
 import { compareVersions, tryParseVersion } from './version.helper.ts';
 
 export interface BuildReleaseNotesOptions {
@@ -77,7 +78,7 @@ function markdownText(value: string): string {
 	return value.replace(/[\\`*_{}\[\]<>|]/gu, '\\$&').replace(/[\r\n\t]/gu, ' ');
 }
 
-function pinnedChangelogLinks(body: string, changelogPath: string, revision: string, repositoryUrl: string): string {
+function pinnedSourceLinks(body: string, changelogPath: string, revision: string, repositoryUrl: string): string {
 	const lines = body.split('\n');
 	let fence: string | null = null;
 	return lines.map((line) => {
@@ -161,7 +162,7 @@ function historyFallback(
 function notesBody(section: string | null, label: string, version: string, revision: string, scope: ReleaseHistoryScope, baseline: { tag: string; revision: string } | null, root: Root, changelogPath: string, repositoryUrl: string): string {
 	return section === null
 		? historyFallback(label, version, revision, scope, baseline, root)
-		: pinnedChangelogLinks(section, changelogPath, revision, repositoryUrl);
+		: pinnedSourceLinks(section, changelogPath, revision, repositoryUrl);
 }
 
 function sectionForProject(source: string | null, version: string): string | null {
@@ -172,6 +173,51 @@ function sectionForProject(source: string | null, version: string): string | nul
 function sectionForComponent(source: string | null, version: string): string | null {
 	const expected = new RegExp(`^## ${escapeExpression(version)}(?:\\s+-.*)?$`, 'u');
 	return source === null ? null : readReleaseSectionBody(source, (heading) => expected.test(heading));
+}
+
+const ROADMAP_PATH = 'docs/planning/ROADMAP.md';
+const MILESTONES = {
+	alpha: { previousStage: 'pre-alpha', roadmapHeading: 'Alpha to beta' },
+	beta: { previousStage: 'alpha', roadmapHeading: 'Beta to production' },
+} as const;
+
+function milestoneNotes(
+	version: string, revision: string, baseline: { tag: string; revision: string } | null,
+	root: Root, repositoryUrl: string,
+): string | null {
+	const prerelease = tryParseVersion(version)?.prerelease;
+	if (prerelease?.number !== 1 || !baseline) return null;
+	const { channel } = prerelease;
+	const milestone = MILESTONES[channel];
+	const policy = readFile(revision, 'releases/policy.json', root);
+	if (!policy || lifecycleStageFromPolicy(policy) !== channel) return null;
+	const priorPolicy = readFile(baseline.revision, 'releases/policy.json', root);
+	const priorStage = priorPolicy ? lifecycleStageFromPolicy(priorPolicy) : versionStage(baseline.tag.slice(1));
+	if (priorStage !== milestone.previousStage) return null;
+
+	const roadmap = readFile(revision, ROADMAP_PATH, root);
+	const nextStage = roadmap && readReleaseSectionBody(roadmap, (heading) => heading === `## ${milestone.roadmapHeading}`);
+	if (!nextStage) throw new Error(`The ${channel} milestone requires the ${milestone.roadmapHeading} roadmap section`);
+
+	const changelog = readFile(baseline.revision, 'CHANGELOG.md', root);
+	if (!changelog) throw new Error(`The ${channel} milestone requires the changelog at ${baseline.tag}`);
+	const releases = readReleaseSections(changelog).flatMap(({ heading, body }) => {
+		const entry = /^## \[([^\]]+)\]/u.exec(heading)?.[1];
+		if (!entry || !tryParseVersion(entry)) return [];
+		const recordedStage = /^Lifecycle stage: ([a-z-]+)\./u.exec(body)?.[1];
+		return (recordedStage ?? versionStage(entry)) === priorStage ? [entry] : [];
+	});
+	const roadmapAnchor = milestone.roadmapHeading.toLowerCase().replaceAll(' ', '-');
+	return [
+		`## First ${channel} release`,
+		`This milestone follows [${baseline.tag}](${tagUrl(repositoryUrl, baseline.tag)}), the last ${priorStage} release.`,
+		`## What shipped in ${priorStage}`,
+		`[Complete changelog through ${baseline.tag}](${repositoryUrl}/blob/${baseline.revision}/CHANGELOG.md).`,
+		releases.length ? `Versions in this phase: ${releases.map((entry) => `\`${entry}\``).join(', ')}.` : null,
+		`## ${milestone.roadmapHeading}`,
+		pinnedSourceLinks(nextStage, ROADMAP_PATH, revision, repositoryUrl),
+		`[Source roadmap](${repositoryUrl}/blob/${revision}/${ROADMAP_PATH}#${roadmapAnchor}).`,
+	].filter(Boolean).join('\n\n');
 }
 
 /** Build read-only release notes from exact Git objects and packaged metadata. */
@@ -242,12 +288,12 @@ export function buildReleaseNotes(options: BuildReleaseNotesOptions): BuiltRelea
 			);
 			const componentSection = sectionForComponent(source, version);
 			const text = componentSection !== null
-				? pinnedChangelogLinks(componentSection, changelogPath, revision, repositoryUrl)
+				? pinnedSourceLinks(componentSection, changelogPath, revision, repositoryUrl)
 				: projectSection !== null
 					? [
 						`No exact component ${id} changelog section for ${version} exists at \`${revision}\`. The project changelog below comes from the same commit.`,
 						'', '### Matching project changelog section (project-wide)',
-						pinnedChangelogLinks(projectSection, 'CHANGELOG.md', revision, repositoryUrl),
+						pinnedSourceLinks(projectSection, 'CHANGELOG.md', revision, repositoryUrl),
 					].join('\n')
 					: historyFallback(`component ${id}`, version, revision, {
 						productionPaths: componentReleasePaths(definition, baseline ? loadRegistryAt(baseline.revision, root)?.components[id] : undefined),
@@ -279,7 +325,8 @@ export function buildReleaseNotes(options: BuildReleaseNotesOptions): BuiltRelea
 		...[...components, ...moduleTags].map((item) => `| ${markdownCell(item.title)} | ${item.version} | [${item.tag}](${tagUrl(repositoryUrl, item.tag)}) |`),
 	].join('\n');
 	const scope = deferRegistryAliases ? 'The initial npm-only release deferred registry resolver tags for Composer and Go.' : null;
-	const body = [projectBody, matrix, scope, sourceCommit, projectSection !== null ? projectChangelog : null].filter(Boolean).join('\n\n');
+	const milestone = milestoneNotes(projectVersion, revision, projectBaseline, root, repositoryUrl);
+	const body = [milestone, projectBody, matrix, scope, sourceCommit, projectSection !== null ? projectChangelog : null].filter(Boolean).join('\n\n');
 	const projectNote: ReleaseNote = { ...project, body };
 	const byTag: Record<string, string> = { [projectNote.tag]: projectNote.body };
 	for (const component of [...components, ...moduleTags]) {
