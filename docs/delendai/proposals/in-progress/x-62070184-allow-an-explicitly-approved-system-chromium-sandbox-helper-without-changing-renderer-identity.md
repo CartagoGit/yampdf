@@ -2,7 +2,7 @@
 id: x-62070184
 title: "Allow an explicitly approved system Chromium sandbox helper without changing renderer identity"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: runtime
 date: 2026-12-28
