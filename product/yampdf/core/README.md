@@ -149,4 +149,4 @@ for supported inputs and the graph accounting model.
 
 ## Project and distribution
 
-[YamPdf project](https://github.com/CartagoGit/yampdf#readme) · [SDK distribution and compatibility](https://cartagogit.github.io/yampdf/downloads/core/) · [crates.io](https://crates.io/crates/yampdf)
+[YamPdf project](https://github.com/CartagoGit/yampdf#readme) · [Rust SDK source](https://github.com/CartagoGit/yampdf/tree/main/product/yampdf/core) · [SDK distribution and compatibility](https://cartagogit.github.io/yampdf/downloads/core/) · [crates.io](https://crates.io/crates/yampdf)

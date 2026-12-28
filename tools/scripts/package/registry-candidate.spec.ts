@@ -11,6 +11,7 @@ import { formatManifestVersion, parseVersion } from '../release/engine/version.h
 import registry from '../../../releases/components.json';
 import support from '../../../docs/planning/support-matrix.json';
 import { verifyRegistryCandidateProvenance } from './registry-candidate-provenance.script.ts';
+import { hasPackageSourceLink, packageSourceUrl, projectPackageReadme, projectPythonPackageManifest, verifyPythonPackageMetadata } from './package-source-link.service.ts';
 import { mavenArchiveTimestamp, mavenBundleLayout, planRegistryReleaseAssets, prepareMavenBundle, projectMavenCandidatePom, verifyRegistryReceipt } from './registry-candidate.script.ts';
 
 const identity = { component: 'ts', commit: 'a'.repeat(40), version: '0.19.0-alpha.1' };
@@ -343,4 +344,33 @@ describe('Java candidate POM source identity', () => {
 		const pom = (await source.text()).replace('<tag>HEAD</tag>', '<tag>v0.45.0</tag>');
 		expect(() => projectMavenCandidatePom(pom, { version: '0.3.5', commit }, 1798416000)).toThrow('untagged HEAD');
 	});
+});
+
+test('Rust and Python staging pin only the marked canonical SDK link', () => {
+	for (const { path } of [registry.components.core, registry.components.python]) {
+		const authored = `[SDK source](${packageSourceUrl(path)})\n[Project](https://github.com/CartagoGit/yampdf)\n`;
+		const projected = projectPackageReadme(authored, path, identity.commit);
+		expect(projected).toBe(`[SDK source](${packageSourceUrl(path, identity.commit)})\n[Project](https://github.com/CartagoGit/yampdf)\n`);
+		expect(hasPackageSourceLink(authored, path)).toBe(true);
+		expect(hasPackageSourceLink(projected, path)).toBe(false);
+		expect(() => projectPackageReadme(authored.repeat(2), path, identity.commit)).toThrow('link once');
+		expect(() => projectPackageReadme(authored, path, 'main')).toThrow('full source revision');
+	}
+});
+
+test('Python staging and wheel verification require the same source and description bytes', () => {
+	const { path } = registry.components.python;
+	const manifest = `"SDK source" = "${packageSourceUrl(path)}"\n`;
+	const pinned = packageSourceUrl(path, identity.commit);
+	expect(projectPythonPackageManifest(manifest, path, identity.commit)).toBe(`"SDK source" = "${pinned}"\n`);
+	const readme = `[SDK](${pinned})\n`;
+	const header = `Project-URL: SDK source, ${pinned}\n`;
+	expect(() => verifyPythonPackageMetadata(header + '\n' + readme, readme, path, identity.commit)).not.toThrow();
+	for (const metadata of [
+		header.replace(pinned, packageSourceUrl(path)) + '\n' + readme,
+		header.repeat(2) + '\n' + readme,
+		header + '\n' + readme + 'changed',
+	]) {
+		expect(() => verifyPythonPackageMetadata(metadata, readme, path, identity.commit)).toThrow('metadata differs');
+	}
 });
