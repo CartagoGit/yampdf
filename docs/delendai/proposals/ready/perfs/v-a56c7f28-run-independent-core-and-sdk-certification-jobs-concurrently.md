@@ -1,0 +1,43 @@
+---
+id: v-a56c7f28
+title: "Run independent core and SDK certification jobs concurrently"
+kind: perf
+status: ready
+type: proposal
+track: quality
+date: 2026-12-28
+delendai-version: 0.4.52
+createdAt: 2026-12-28T22:03:48.884Z
+---
+
+# v-a56c7f28 — Run independent core and SDK certification jobs concurrently
+
+## goal
+
+Remove the artificial dependency on the full Rust core suite before starting Tier-1 SDK certification while preserving the exact-tree aggregate and unchanged test coverage.
+
+## why
+
+In GitHub run 52386980274 the bindings runner waited until the 470-second Rust suite had completed, then spent 409 seconds independently provisioning the runner, compiling the core and testing the SDKs. Core and bindings share no job outputs, paths or services. The same runner timings imply roughly four minutes less wall time with Preview on the critical path.
+
+## non-goals
+
+- Changing which suites are selected, skipping a required job, weakening the exact-SHA certification gate, changing publication permissions, enabling bulk cancellation, or claiming an observed timing improvement before a comparable hosted run.
+
+## slices
+
+- global_gate: none
+
+### S1 — Parallelize independent work while preserving aggregate validation
+- **Status**: pending
+- **Files**: `.github/workflows/pr.yml`, `tools/scripts/ci/workflows.script.ts`, `tools/scripts/ci/certification.spec.ts`, `docs/planning/06-quality-ci.md`
+- **Gate**: type
+- **Decisions**: Retain the existing cumulative bindings selection and cancelled-workflow guard; the core and SDK jobs wait only on changes. Keep both required by the aggregate, and require separate successful current or retained exact-tree coverage. Reuse the current executable workflow audit and certification regression fixtures.
+- acceptance:
+  - "Run `bun test tools/scripts/ci/certification.spec.ts` and `bun tools/scripts/ci/workflows.script.ts`. Check the DAG permits both jobs to run concurrently and that a missing, failed, skipped or cancelled required job never advances that surface."
+  - "Run `bun run typecheck`, `bun run validate` and `git diff --check`. Preserve the exact PR and public-distribution release gates."
+
+## acceptance
+
+- Run `bun test tools/scripts/ci/certification.spec.ts` and `bun tools/scripts/ci/workflows.script.ts`. Check the DAG permits both jobs to run concurrently and that a missing, failed, skipped or cancelled required job never advances that surface.
+- Run `bun run typecheck`, `bun run validate` and `git diff --check`. Preserve the exact PR and public-distribution release gates.
