@@ -173,3 +173,19 @@ test('shows the Composer floor and all exact PHP runtime lanes independently of 
 		expect(createHash('sha256').update(JSON.stringify(lane.receipt, null, 2)).digest('hex')).toBe(lane.receiptSha256);
 	}
 });
+
+test.each(['en', 'es'] as const)('shows staged RubyGems without public installation in %s', (locale) => {
+	const staged = catalog.stagedPublishers.ruby;
+	const evidence = resolvePackageDistributions(resolve(import.meta.dir, '../../..'))
+		.find(({ identity }) => identity.componentId === 'ruby')!;
+	expect(evidence.identity).toMatchObject({ packageName: staged.package, registry: staged.registry,
+		registryUrl: null, currentVersion: null, published: false });
+	expect(evidence.configuredRegistry).toBeNull();
+	const ruby = distribution.rows.find(({ id }) => id === 'ruby')!;
+	expect(ruby.version).toBe(compatibility.components.ruby.version);
+	expect(ruby.plannedRegistry).toBe(staged.registry);
+	const html = render(h(DistributionPage, { locale, base: '/yampdf/', routePath: 'distribution', distribution }));
+	const row = html.split('<tr>').find(value => value.includes(`>${ruby.title}</th>`))?.split('</tr>')[0];
+	expect(row).toContain(`<td>${staged.registry}<small>${copy[locale].plannedRegistry}</small></td>`);
+	expect(row).not.toContain('gem install');
+});

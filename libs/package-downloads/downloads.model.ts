@@ -7,6 +7,7 @@ export const PACKAGE_REGISTRY_ORIGINS = {
 	'nuget.org': 'https://www.nuget.org',
 	'maven-central': 'https://central.sonatype.com',
 	'go-modules': 'https://pkg.go.dev',
+	rubygems: 'https://rubygems.org',
 } as const;
 export type PackageRegistry = keyof typeof PACKAGE_REGISTRY_ORIGINS;
 export const CANONICAL_RELEASE_REPOSITORY = 'CartagoGit/yampdf';
