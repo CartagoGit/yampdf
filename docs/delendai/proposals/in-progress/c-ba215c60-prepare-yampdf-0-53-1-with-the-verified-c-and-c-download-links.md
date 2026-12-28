@@ -2,7 +2,7 @@
 id: c-ba215c60
 title: "Prepare YamPdf 0.53.1 with the verified C and C++ download links"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
