@@ -2,7 +2,7 @@
 id: c-fe4efc93
 title: "Record the YamPdf 0.56.0 Git release and follow certified main"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -36,6 +36,8 @@ Promotion 103 merges the certified 0.56.0 pre-alpha candidate into main at df526
 - acceptance:
   - "Run `bun tools/scripts/release/engine/record.script.ts --tag=v0.56.0 --revision=df526d1c6727a533f7cf857d016b438c41f05f39` twice, compare the ledger bytes and verify all prior publication receipts are unchanged."
   - "Run `gh release view v0.56.0`, `bun run validate` and `git diff --check`. Confirm exact main ancestry and the independent component version mapping."
+- shipped-in: `b5d96a6fdc7d`
+- ledger: {"activeMs":339128,"agent":"gpt-6.2-sol","at":"2026-12-28T23:44:13.128Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-fe4efc93-S1/record-the-yampdf-0-56-0-git-release-and-follow","wallMs":339128}
 
 ## acceptance
 
