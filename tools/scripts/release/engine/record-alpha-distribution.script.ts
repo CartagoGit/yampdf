@@ -83,6 +83,7 @@ export async function inspectAlphaDocumentation(
 				const proof = observedLane && 'proof' in observedLane ? observedLane.proof as Record<string, unknown> : undefined;
 				const observation = await observe({
 					...lane, documentationPath, sourceDocumentation, sdkPath: definition.path,
+					declaresPackageReadme: definition.packageReadme !== undefined,
 					receipt: state.publicationReceipts?.[lane.id] ?? {},
 					nativeProof: typeof proof?.archiveUrl === 'string' ? { archiveUrl: proof.archiveUrl, archive: proof.archive } : undefined,
 				}, scratch.path);

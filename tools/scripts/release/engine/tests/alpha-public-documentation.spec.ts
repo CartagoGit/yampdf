@@ -172,3 +172,44 @@ test('Ruby documentation requires exact public gem metadata and the matching hos
 		await expect(observeAlphaPublicDocumentation(input, owned.path, read(`${repo}/tree/main/${sdkPath}`))).rejects.toThrow('differs from the admitted package');
 	} finally { owned.dispose(); }
 });
+
+test('declared Java package documentation must be present in the exact Maven JAR', async () => {
+	const owned = openRepositoryFixture(ROOT);
+	try {
+		const sdkPath = 'product/yampdf/bindings/java';
+		const pagesUrl = 'https://cartagogit.github.io/yampdf/downloads/java/';
+		const sourceUrl = `${repo}/tree/${commit}/${sdkPath}`;
+		const source = 'Install from Maven Central.\n';
+		const pom = `<project><groupId>io.github.cartagogit</groupId><artifactId>yampdf-java</artifactId><version>0.3.7</version><url>${pagesUrl}</url><scm><url>${sourceUrl}</url></scm></project>`;
+		const base = 'https://repo.maven.apache.org/maven2/io/github/cartagogit/yampdf-java/0.3.7/yampdf-java-0.3.7';
+		mkdirSync(join(owned.path, 'META-INF'));
+		const pack = (text: string) => {
+			writeFileSync(join(owned.path, 'META-INF/README.md'), text);
+			return execFileSync('zip', ['-q', '-X', '-', 'META-INF/README.md'], { cwd: owned.path });
+		};
+		const jar = pack(source);
+		const input = { id: 'java', registry: 'maven-central', packageName: 'io.github.cartagogit:yampdf-java',
+			version: '0.3.7', componentTag: 'java/v0.3.7', componentCommit: commit, sdkPath,
+			documentationPath: `${sdkPath}/README.md`, sourceDocumentation: source, declaresPackageReadme: true,
+			receipt: { archives: [
+				{ name: 'yampdf-java-0.3.7.jar', bytes: jar.length, sha256: digest(jar) },
+				{ name: 'yampdf-java-0.3.7.pom', bytes: Buffer.byteLength(pom), sha256: digest(pom) },
+			] } };
+		const read = (bytes = jar) => (async (url: string) => {
+			if (url === `${base}.pom`) return new Response(pom);
+			if (url === `${base}.jar`) return new Response(bytes);
+			if (url === pagesUrl) return new Response(null);
+			throw new Error('Unapproved Maven documentation URL');
+		}) as typeof fetch;
+		await expect(observeAlphaPublicDocumentation(input, owned.path, read())).resolves.toMatchObject({
+			origin: `${base}.jar`, artifactSha256: digest(jar), registryMetadataSha256: digest(pom),
+		});
+		const altered = pack('Stale packaged guide.\n');
+		await expect(observeAlphaPublicDocumentation({ ...input, receipt: { archives: [
+			{ name: 'yampdf-java-0.3.7.jar', bytes: altered.length, sha256: digest(altered) },
+			input.receipt.archives[1],
+		] } }, owned.path, read(altered))).rejects.toThrow('differs from its tagged Java SDK documentation');
+		await expect(observeAlphaPublicDocumentation({ ...input, declaresPackageReadme: false }, owned.path, read()))
+			.resolves.toMatchObject({ origin: `${base}.pom`, artifactSha256: digest(pom) });
+	} finally { owned.dispose(); }
+});

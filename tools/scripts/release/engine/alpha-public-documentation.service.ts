@@ -28,6 +28,7 @@ export type PackageDocumentationInput = {
 	componentCommit: string;
 	sdkPath: string;
 	documentationPath: string;
+	declaresPackageReadme?: boolean;
 	sourceDocumentation: string;
 	receipt: Record<string, unknown>;
 	nativeProof?: { archiveUrl: string; archive: unknown };
@@ -196,7 +197,14 @@ async function document(input: PackageDocumentationInput, directory: string, rea
 			const pom = new TextDecoder('utf-8', { fatal: true }).decode(await checkedArchive(url, expected, read));
 			const coordinates = parseMavenPomCoordinates(pom);
 			if (coordinates.packageName !== packageName || coordinates.version !== version) throw new Error('Public Maven POM has different coordinates');
-			return { text: pom, origin: url, artifactSha256: expected.sha256, sourceFromMetadata: true };
+			if (!input.declaresPackageReadme) return { text: pom, origin: url, artifactSha256: expected.sha256, sourceFromMetadata: true };
+			const jarName = name.replace(/\.pom$/u, '.jar');
+			const jar = identity(archives.find(archive => archive.name === jarName));
+			const jarUrl = `https://repo.maven.apache.org/maven2/${coordinates.path}/${jarName}`;
+			const packaged = archiveMember(directory, await checkedArchive(jarUrl, jar, read), 'zip', 'META-INF/README.md');
+			if (packaged !== sourceDocumentation) throw new Error('Public Maven JAR README differs from its tagged Java SDK documentation');
+			return { text: pom, origin: jarUrl, artifactSha256: jar.sha256,
+				registryMetadataSha256: expected.sha256, sourceFromMetadata: true };
 		}
 		case 'packagist': {
 			const metadata = await readComposerMetadata(read);
