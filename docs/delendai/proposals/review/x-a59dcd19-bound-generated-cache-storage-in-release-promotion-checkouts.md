@@ -43,6 +43,8 @@ Start from a measured directory inventory. The implementation must bound retaine
 - shipped-in: `380d787fd002`
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass tools/scripts/cache/promotion-cache.spec.ts,tools/scripts/release/engine/tests/release_gates.spec.ts @48627d4
+- ledger: {"activeMs":15292,"agent":"gpt-6.2-sol","at":"2026-12-28T17:51:48.292Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-a59dcd19-S1/bound-generated-cache-storage-in-release","wallMs":15292}
 
 ## acceptance
 
