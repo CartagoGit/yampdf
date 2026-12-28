@@ -49,6 +49,7 @@ The artifact SHA-256s from successful worker assembly in runs 52281923602 and 52
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/release_gates.spec.ts` to cover fresh, reused, missing and rejected worker paths without guard bypass."
   - "Run `bun run validate` and verify in the hosted rehearsal that reuse preserves both the build identities and real current-release SDK and Preview checks."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/release_gates.spec.ts @b12077a
 
 ## acceptance
 
