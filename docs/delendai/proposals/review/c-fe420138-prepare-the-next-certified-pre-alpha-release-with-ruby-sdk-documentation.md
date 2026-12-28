@@ -40,6 +40,7 @@ The first verified RubyGems publication 0.1.3 has public installation and proven
 - shipped-in: `cfaaf4c46317`
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-28T21:13:28.883Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-fe420138-S1/prepare-the-next-certified-pre-alpha-release"}
 
 ## acceptance
 
