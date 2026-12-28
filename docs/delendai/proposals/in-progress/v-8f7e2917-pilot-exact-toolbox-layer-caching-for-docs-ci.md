@@ -2,7 +2,7 @@
 id: v-8f7e2917
 title: "Pilot exact toolbox layer caching for Docs CI"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-28
