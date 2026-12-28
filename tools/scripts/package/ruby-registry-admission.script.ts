@@ -1,0 +1,112 @@
+import { lstatSync, readFileSync } from 'node:fs';
+import { isAbsolute, join } from 'node:path';
+import { isDeepStrictEqual, parseArgs } from 'node:util';
+import { parseWorkerAssetManifest, type WorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
+import { ROOT, readFile } from '../release/engine/git.helper.ts';
+import { loadTargetRegistry } from '../release/engine/registry.helper.ts';
+import { registryEvidenceSha256 } from '../release/engine/registry-workflow-artifact.service.ts';
+import { verifyRegistryCandidateProvenance } from './registry-candidate-provenance.script.ts';
+import { rubyCandidateSbom, rubyVersionFromLedger, stagedRubyPublisher } from './ruby-registry-candidate.script.ts';
+
+const digest = /^[a-f0-9]{64}$/u;
+const target = 'linux-x64-glibc';
+type Provenance = ReturnType<typeof verifyRegistryCandidateProvenance>;
+
+function ensure(condition: unknown, detail: string): asserts condition {
+	if (!condition) throw new Error(detail);
+}
+
+function object(input: unknown): Record<string, unknown> {
+	ensure(input && typeof input === 'object' && !Array.isArray(input), 'Expected a Ruby evidence object');
+	return input as Record<string, unknown>;
+}
+
+function readEvidence(directory: string, name: string, maximum = 64 * 1024): Buffer {
+	const path = join(directory, name);
+	const file = lstatSync(path);
+	ensure(file.isFile() && file.size > 0 && file.size <= maximum, `Invalid Ruby candidate file ${name}`);
+	const bytes = readFileSync(path);
+	ensure(bytes.length === file.size, `Ruby candidate file changed while reading ${name}`);
+	return bytes;
+}
+
+const documents = new Map([['render.pdf', 1], ['repeat.pdf', 3], ['batch.pdf', 2], ['merge.pdf', 4]]);
+function verifiedPhase(input: unknown, phase: string, network: string): boolean {
+	const row = object(input);
+	if (row.phase !== phase || row.network !== network || typeof row.runtime !== 'string' || !/^\d+\.\d+\.\d+$/u.test(row.runtime)
+		|| typeof row.milliseconds !== 'number' || !Number.isSafeInteger(row.milliseconds) || row.milliseconds < 0
+		|| !Array.isArray(row.documents) || row.documents.length !== documents.size) return false;
+	const matched = new Set<string>();
+	for (const input of row.documents) {
+		const pdf = object(input);
+		if (typeof pdf.file !== 'string' || !documents.has(pdf.file) || documents.get(pdf.file) !== pdf.pages
+			|| typeof pdf.sha256 !== 'string' || !digest.test(pdf.sha256)) return false;
+		matched.add(pdf.file);
+	}
+	return matched.size === documents.size;
+}
+
+export function admitRubyBundle(directory: string, provenance: Provenance, manifestRaw: string, browserPin: { version: string; sha256: string }) {
+	ensure(isAbsolute(directory) && lstatSync(directory).isDirectory(), 'Expected an absolute Ruby candidate directory');
+	ensure(provenance.component === 'ruby', 'Expected Ruby candidate provenance');
+	const provenanceBytes = readEvidence(directory, 'provenance.json');
+	ensure(isDeepStrictEqual(JSON.parse(provenanceBytes.toString()), provenance), 'Ruby release provenance differs');
+	const receiptBytes = readEvidence(directory, 'receipt.json');
+	const receipt = object(JSON.parse(receiptBytes.toString()));
+	const version = rubyVersionFromLedger(provenance.version);
+	ensure(receipt.schemaVersion === 1 && receipt.kind === 'local-ruby-gem-rehearsal' && receipt.commit === provenance.commit
+		&& receipt.version === version && receipt.offline === true && isDeepStrictEqual(receipt.publisher, stagedRubyPublisher), 'Ruby candidate receipt identity differs');
+	const archiveName = `yampdf-${version}.gem`;
+	const archive = readEvidence(directory, archiveName, 8 * 1024 * 1024);
+	const archiveSha256 = registryEvidenceSha256(archive);
+	ensure(isDeepStrictEqual(receipt.archive, { name: archiveName, bytes: archive.length, sha256: archiveSha256 }), 'Ruby candidate archive differs');
+
+	const manifest: WorkerAssetManifest = parseWorkerAssetManifest(JSON.parse(manifestRaw));
+	const worker = manifest.assets.find(asset => asset.target === target);
+	ensure(worker, 'Certified Ruby worker manifest lacks the qualified platform');
+	const manifestSha256 = registryEvidenceSha256(manifestRaw);
+	const workerIdentity = { ...worker, releaseTag: manifest.releaseTag, revision: manifest.revision };
+	ensure(isDeepStrictEqual(receipt.worker, { ...workerIdentity, coreVersion: manifest.coreVersion, manifestSha256 }), 'Ruby candidate worker differs from the certified manifest');
+	const sbomName = 'yampdf-ruby.cdx.json';
+	const sbom = readEvidence(directory, sbomName);
+	const sbomSha256 = registryEvidenceSha256(sbom);
+	ensure(isDeepStrictEqual(receipt.sbom, { name: sbomName, bytes: sbom.length, sha256: sbomSha256 })
+		&& isDeepStrictEqual(JSON.parse(sbom.toString()), rubyCandidateSbom(version, archiveSha256, manifest, worker)), 'Ruby candidate inventory differs');
+
+	const browser = object(receipt.browser);
+	ensure(browser.version === browserPin.version && browser.sha256 === browserPin.sha256 && typeof browser.binarySha256 === 'string'
+		&& digest.test(browser.binarySha256), 'Ruby candidate browser differs from the certified worker pin');
+	const proofBytes = readEvidence(directory, 'managed-consumer.json');
+	const proof = object(JSON.parse(proofBytes.toString()));
+	ensure(proof.schemaVersion === 1 && proof.kind === 'ruby-private-managed-consumer' && proof.origin === 'private-qualified-gem'
+		&& proof.version === version && proof.commit === provenance.commit && proof.packageSha256 === archiveSha256
+		&& proof.manifestSha256 === manifestSha256 && isDeepStrictEqual(proof.worker, workerIdentity)
+		&& isDeepStrictEqual(proof.browser, { version: browserPin.version, archiveSha256: browserPin.sha256, binarySha256: browser.binarySha256 })
+		&& proof.scratchRemoved === true && proof.publicMetadata === null && proof.acquisition === null
+		&& object(proof.install).network === 'none' && object(proof.importProof).network === 'none'
+		&& Array.isArray(proof.phases) && proof.phases.length === 2
+		&& verifiedPhase(proof.phases[0], 'cold', 'bridge') && verifiedPhase(proof.phases[1], 'warm', 'none'), 'Ruby managed consumer proof differs');
+	return { kind: 'verified-private-ruby-candidate', provenance, version, archive: receipt.archive, sbom: receipt.sbom,
+		receiptSha256: registryEvidenceSha256(receiptBytes), proofSha256: registryEvidenceSha256(proofBytes), registryWrites: 0 };
+}
+
+if (import.meta.main) {
+	try {
+		const { values } = parseArgs({ options: { candidate: { type: 'string' }, tag: { type: 'string' }, promotion: { type: 'string' } }, strict: true });
+		const { candidate, tag, promotion } = values;
+		ensure(candidate && tag && promotion && /^[1-9]\d*$/u.test(promotion), 'Supply --candidate=ABS_DIR --tag=RUBY_TAG --promotion=MERGED_PR');
+		const provenance = verifyRegistryCandidateProvenance({ component: 'ruby', tag, pullRequest: Number(promotion) });
+		const { ruby, core } = loadTargetRegistry(provenance.commit).components;
+		ensure(ruby?.workerManifest && core?.path, 'Missing the certified Ruby worker declaration');
+		const raw = readFile(provenance.commit, ruby.workerManifest);
+		ensure(raw, 'Missing the certified Ruby worker manifest');
+		const manifest = parseWorkerAssetManifest(JSON.parse(raw));
+		const browser = readFile(manifest.revision, `${core.path}/toolchain/chrome-headless-shell.json`, ROOT);
+		ensure(browser, 'Missing the certified Ruby worker browser pin');
+		const pin = JSON.parse(browser);
+		console.log(JSON.stringify(admitRubyBundle(candidate, provenance, raw, { version: pin.version, sha256: pin.targets[target].sha256 }), null, 2));
+	} catch (error) {
+		console.error(error instanceof Error ? error.message : 'Ruby candidate admission failed');
+		process.exitCode = 1;
+	}
+}
