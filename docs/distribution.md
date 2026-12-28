@@ -307,6 +307,8 @@ These are distinct public observations; local candidate proof neither publishes
 nor declares Packagist availability. A clean actual npm default render remains
 required before proceeding to Python publication.
 
+After a Python upload, the publisher waits for the admitted files to appear in public release metadata. Before pip installation, the public consumer separately waits for the ordinary PyPI Simple index to show the same wheel and source hashes. Each wait is bounded. An inconsistent file fails immediately, while a later guarded run can verify an already matching upload without uploading it again.
+
 ## Retire verified wrong Packagist listings
 
 The version-only helper defaults to a read-only plan:

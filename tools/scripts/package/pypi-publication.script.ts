@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createRepositoryFixture } from '../cache/repository-cache.service.ts';
 import { ROOT } from '../release/engine/git.helper.ts';
-import { observePypiVersion, readPypiArchive, type PypiVersionObservation } from '../release/engine/pypi-metadata.service.ts';
+import { observePypiVersion, PypiVisibilityTimeout, readPypiArchive, type PypiVersionObservation } from '../release/engine/pypi-metadata.service.ts';
 import { verifyRegistryWorkflowSource, type CommandRunner } from '../release/release.script.ts';
 import { assertPublicProofOutput } from './public-consumer-proof.script.ts';
 import { readPublicConsumerReceipt, validatePythonConsumerReceipt } from './public-consumer-receipt.service.ts';
@@ -144,14 +144,14 @@ export async function publishPythonCandidate(request: PypiPublicationRequest, ro
 			try { deps.upload(scratch, observation.missing, credentials); uploaded = true; }
 			catch { /* Re-observe: a successful concurrent exact upload is idempotent; all conflicts still fail. */ }
 		} finally { deps.remove(scratch); ensure(!existsSync(scratch), 'Publisher private scratch remains'); }
-		for (let attempt = 0; attempt < 4; attempt++) {
+		for (let attempt = 0; attempt < 20; attempt++) {
 			observation = await deps.observe(candidate.version, candidate.archives);
 			await verifyObservedFiles(observation, deps);
 			if (observation.status === 'verified') break;
-			if (attempt < 3) await deps.pause(1000 * (attempt + 1));
+			if (attempt < 19) await deps.pause(5_000);
 		}
 	}
-	ensure(observation.status === 'verified', 'Exact Python files not verified public after upload');
+	if (observation.status !== 'verified') throw new PypiVisibilityTimeout('Exact Python files not verified public after upload observation');
 	return { schemaVersion: 1, kind: 'verified-pypi-publication', package: 'yampdf', version: candidate.version,
 		pep440Version: observation.pep440Version, componentTag: candidate.tag, packageCommit: candidate.commit,
 		packagePromotion: candidate.promotion, packageCertifiedCandidate: candidate.certifiedCandidate,
@@ -174,5 +174,8 @@ if (import.meta.main) {
 				promotion: Number(values.promotion), workflowCommit: values['workflow-commit']!, apply: Boolean(values.apply) });
 			writePythonProof(values.output, result); console.log(JSON.stringify(result, null, 2));
 		}
-	} catch { console.error(PYPI_PUBLICATION_USAGE); process.exitCode = 1; }
+	} catch (error) {
+		console.error(error instanceof PypiVisibilityTimeout ? error.message : PYPI_PUBLICATION_USAGE);
+		process.exitCode = 1;
+	}
 }

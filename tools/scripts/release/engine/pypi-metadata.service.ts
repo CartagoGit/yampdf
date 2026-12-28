@@ -9,6 +9,9 @@ import { formatManifestVersion, parseVersion } from './version.helper.ts';
 
 export const PYPI_PACKAGE = 'yampdf';
 export const PYPI_METADATA = 'https://pypi.org/pypi/yampdf';
+const PYPI_SIMPLE = 'https://pypi.org/simple/yampdf/';
+
+export class PypiVisibilityTimeout extends Error {}
 const SHA = /^[a-f0-9]{64}$/u;
 const MAX_ARCHIVE_BYTES = 64 * 1024 * 1024;
 const PYPI_PUBLISH_PREDICATE = 'https://docs.pypi.org/attestations/publish/v1';
@@ -107,6 +110,40 @@ export async function observePypiVersion(version: string, archives: readonly Pyt
 		return { status: 'absent', version, pep440Version: pep, metadataUrl, metadataSha256: null, files: [], missing: archives.map(file => file.file) };
 	}
 }
+/** Require the index pip actually uses to advertise the same admitted files. */
+export async function awaitPypiSimpleIndex(version: string, archives: readonly PublicPythonArchive[], read: RegistryRead = fetch,
+	pause: (milliseconds: number) => Promise<unknown> = Bun.sleep): Promise<void> {
+	verifyPythonArchiveInventory(archives, version);
+	for (const archive of archives) validatePythonArchiveUrl(archive.url, archive.file);
+	const readJson: RegistryRead = (url, options) => {
+		const headers = new Headers(options.headers);
+		headers.set('accept', 'application/vnd.pypi.simple.v1+json');
+		return read(url, { ...options, headers });
+	};
+	for (let attempt = 0; attempt < 20; attempt++) {
+		try {
+			const { document } = await readPublicMetadata(PYPI_SIMPLE, readJson);
+			if (document.name !== PYPI_PACKAGE || !/^1\.\d+$/u.test(String(record(document.meta)['api-version']))
+				|| !Array.isArray(document.files) || document.files.length > 10_000) throw new Error('Invalid PyPI Simple index inventory');
+			const matched = new Set<string>();
+			for (const value of document.files) {
+				const file = record(value);
+				const admitted = archives.find(archive => archive.file === file.filename);
+				if (!admitted) continue;
+				if (matched.has(admitted.file) || file.yanked !== false || file.url !== admitted.url
+					|| record(file.hashes).sha256 !== admitted.sha256
+					|| (file.size !== undefined && file.size !== admitted.bytes)) throw new Error('PyPI Simple index differs from the exact published archive');
+				matched.add(admitted.file);
+			}
+			if (matched.size === archives.length) return;
+		} catch (error) {
+			if (!(error instanceof ComposerMetadataError) || !['unavailable', 'not-indexed'].includes(error.status)) throw error;
+		}
+		if (attempt < 19) await pause(5_000);
+	}
+	throw new PypiVisibilityTimeout('Timed out waiting for the ordinary PyPI install index to expose both exact files');
+}
+
 /** The published metadata hash alone is insufficient: measure the exact public artifact bytes too. */
 export async function readPypiArchive(archive: PublicPythonArchive, read: RegistryRead = fetch): Promise<Buffer> {
 	validatePythonArchiveUrl(archive.url, archive.file);
