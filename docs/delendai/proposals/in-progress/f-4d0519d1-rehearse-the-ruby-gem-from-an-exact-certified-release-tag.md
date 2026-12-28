@@ -2,7 +2,7 @@
 id: f-4d0519d1
 title: "Rehearse the Ruby gem from an exact certified release tag"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
