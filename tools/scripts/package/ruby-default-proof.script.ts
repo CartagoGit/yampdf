@@ -9,6 +9,7 @@ import { CANONICAL_RELEASE_REPOSITORY } from '../../../libs/package-downloads/do
 import { openRepositoryFixture } from '../cache/repository-cache.service.ts';
 import { ROOT, readFile as revisionFile } from '../release/engine/git.helper.ts';
 import { loadRegistryAt } from '../release/engine/registry.helper.ts';
+import { npmReleaseVersionsAt } from './npm-worker-input.service.ts';
 import { assertRenderedText } from './php-default-render-proof.script.ts';
 import { assertPublicProofOutput } from './public-consumer-proof.script.ts';
 
@@ -48,6 +49,35 @@ async function digestFile(path: string) {
 	const hash = createHash('sha256');
 	for await (const chunk of createReadStream(path)) hash.update(chunk);
 	return hash.digest('hex');
+}
+
+export async function inspectPublicRubyGem(version: string, sha256: string, source: string, request: (url: string, options: RequestInit) => Promise<Response> = fetch) {
+	const url = `${provider}/api/v2/rubygems/yampdf/versions/${encodeURIComponent(version)}.json?platform=ruby`;
+	const response = await request(url, { signal: AbortSignal.timeout(15_000), redirect: 'error', credentials: 'omit',
+		headers: { accept: 'application/json', 'cache-control': 'no-cache' } });
+	if (response.status !== 200 || !response.body) {
+		await response.body?.cancel();
+		throw new Error(`RubyGems did not expose yampdf ${version} (HTTP ${response.status})`);
+	}
+	const reader = response.body.getReader();
+	const chunks: Uint8Array[] = [];
+	let bytes = 0;
+	try {
+		for (;;) {
+			const chunk = await reader.read();
+			if (chunk.done) break;
+			bytes += chunk.value.byteLength;
+			if (bytes > 64 * 1024) throw new Error('RubyGems metadata exceeds its size limit');
+			chunks.push(chunk.value);
+		}
+	} finally { await reader.cancel().catch(() => undefined); }
+	const body = Buffer.concat(chunks);
+	const metadata = JSON.parse(body.toString('utf8'));
+	if (metadata?.name !== 'yampdf' || metadata.version !== version || metadata.platform !== 'ruby'
+		|| metadata.yanked !== false || metadata.sha !== sha256 || metadata.source_code_uri !== source) {
+		throw new Error('Public RubyGems metadata differs from the admitted package, artifact or source');
+	}
+	return { url, sha256, source, metadataSha256: createHash('sha256').update(body).digest('hex') };
 }
 
 class ConsumerCleanupError extends Error {}
@@ -99,6 +129,9 @@ export async function proveRuby(args: ProofArgs, root = ROOT) {
 		throw new Error('Ruby qualification requires the Linux x64 toolbox');
 	}
 	assertPublicProofOutput(root, args.output);
+	if (npmReleaseVersionsAt(args.commit, root).ruby?.replace('-', '.') !== args.version) {
+		throw new Error('Ruby gem version differs from the exact source release ledger');
+	}
 	const definitions = loadRegistryAt(args.commit, root)?.components;
 	if (!definitions?.ruby?.workerManifest) throw new Error('The exact Ruby source has no release worker pin');
 	const manifestText = exactSourceFile(args.commit, definitions.ruby.workerManifest, root);
@@ -108,6 +141,8 @@ export async function proveRuby(args: ProofArgs, root = ROOT) {
 	if (!target) throw new Error('The exact Ruby source does not admit a Linux x64 glibc worker');
 	const pin = JSON.parse(exactSourceFile(manifest.revision, `${definitions.core!.path}/toolchain/chrome-headless-shell.json`, root));
 	const browser = pin.targets[platform];
+	const expectedSource = `https://github.com/${CANONICAL_RELEASE_REPOSITORY}/tree/${args.commit}/${definitions.ruby.path}`;
+	const publicMetadata = args.candidate ? null : await inspectPublicRubyGem(args.version, args.sha256, expectedSource);
 	const name = `yampdf-${args.version}.gem`;
 	const fixture = openRepositoryFixture(root);
 	const scratch = fixture.path;
@@ -121,14 +156,14 @@ export async function proveRuby(args: ProofArgs, root = ROOT) {
 		writeFileSync(join(scratch, 'consumer.rb'), exactSourceFile(args.commit, `${definitions.ruby.path}/test/client_spec.rb`, root));
 		const archive = join(scratch, 'install', name);
 		const acquisition = args.candidate ? null : runToolbox(scratch, 'install', 'bridge', [...gem, 'fetch', 'yampdf',
-			'--version', args.version, '--platform', 'ruby', '--clear-sources', '--source', provider]);
+			'--version', args.version, '--platform', 'ruby', '--clear-sources', '--source', provider,
+			...(args.version.split('.').length > 3 ? ['--prerelease'] : [])]);
 		if (args.candidate) {
 			if (basename(args.candidate) !== name || !lstatSync(args.candidate).isFile()) throw new Error(`The private archive must be ${name}`);
 			copyFileSync(args.candidate, archive);
 		}
 		if (!lstatSync(archive).isFile() || await digestFile(archive) !== args.sha256) throw new Error('Gem bytes differ from the admitted SHA-256');
 		const install = runToolbox(scratch, 'install', 'none', [...gem, 'install', '--local', `/proof/install/${name}`, '--no-document', '--install-dir', '/proof/install']);
-		const expectedSource = `https://github.com/${CANONICAL_RELEASE_REPOSITORY}/tree/${args.commit}/${definitions.ruby.path}`;
 		const versions = [ruby, '/usr/bin/ruby'] as const;
 		const identity = (interpreter: string) => runToolbox(scratch, 'install', 'none', ['env', `GEM_VERSION=${args.version}`,
 			`YAMPDF_SOURCE=${expectedSource}`, `YAMPDF_MANIFEST_SHA=${manifestSha}`, interpreter, '-rdigest', '-ryampdf', '-e', installedCheck]).stdout;
@@ -163,7 +198,7 @@ export async function proveRuby(args: ProofArgs, root = ROOT) {
 		receipt = { schemaVersion: 1, kind: args.candidate ? 'ruby-private-managed-consumer' : 'ruby-public-managed-consumer',
 			version: args.version, commit: args.commit, packageSha256: args.sha256, origin: args.candidate ? 'private-qualified-gem' : provider,
 			manifestSha256: manifestSha, worker: { ...target, revision: manifest.revision, releaseTag: manifest.releaseTag },
-			browser: { version: pin.version, archiveSha256: browser.sha256, binarySha256: binarySha }, acquisition, install, importProof, phases };
+			browser: { version: pin.version, archiveSha256: browser.sha256, binarySha256: binarySha }, publicMetadata, acquisition, install, importProof, phases };
 	} catch (error) {
 		if (error instanceof ConsumerCleanupError) teardown = false;
 		throw error;
