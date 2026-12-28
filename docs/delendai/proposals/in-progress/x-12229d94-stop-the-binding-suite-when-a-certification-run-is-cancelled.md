@@ -2,7 +2,7 @@
 id: x-12229d94
 title: "Stop the binding suite when a certification run is cancelled"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
