@@ -17,6 +17,16 @@ test('local Cargo target identities distinguish inputs, compilers, profiles and 
 	expect(cargoTargetKey('tree-one', 'release', ['cargo', 'rustc'], { CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: 'aarch64-linux-gnu-gcc' })).not.toBe(key);
 });
 
+test('cache identity includes cc-rs target and tool overrides', () => {
+	const targetKey = (environment: NodeJS.ProcessEnv) => cargoTargetKey('tree', 'release', ['cargo', 'rustc'], environment);
+	const base = targetKey({});
+	for (const name of ['CC_aarch64_unknown_linux_musl', 'CFLAGS_aarch64-unknown-linux-musl', 'AR_thumbv8m.main-none-eabi',
+		'HOST_CXX', 'TARGET_CPPFLAGS', 'RANLIBFLAGS_x86_64_unknown_linux_gnu']) {
+		expect(targetKey({ [name]: 'override' })).not.toBe(base);
+	}
+	expect(targetKey({ YAMPDF_CARGO_FIXTURE_LOG: '/tmp/run.log' })).toBe(base);
+});
+
 test('missing build outputs do not replace any canonical artifacts', () => {
 	const root = mkdtempSync(join(tmpdir(), 'yampdf-publish-fixture-'));
 	try {
