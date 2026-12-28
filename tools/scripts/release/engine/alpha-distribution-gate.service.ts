@@ -134,6 +134,19 @@ export function projectAlphaDistributionEvidence(
 	return receipt;
 }
 
+/** Hash the documentation shipped by the candidate using the release catalog. */
+export function alphaSourceDocumentation(plan: DistributionPlan, revision: string, root = ROOT): Record<string, string> {
+	const registry = loadTargetRegistry(revision, root).components;
+	const documentation: Record<string, string> = {};
+	for (const { id } of plan.lanes) {
+		const definition = registry[id];
+		const path = definition?.packageReadme ?? (definition ? `${definition.path}/README.md` : 'docs/packaging.md');
+		const content = readFile(revision, path, root);
+		if (content !== null) documentation[id] = createHash('sha256').update(content).digest('hex');
+	}
+	return documentation;
+}
+
 export function assertAlphaPublicDistributionAt(revision: string, stage: LifecycleStage, root = ROOT): void {
 	if (stage !== 'alpha') return;
 	const stateText = readFile(revision, 'releases/state.json', root);
@@ -150,13 +163,7 @@ export function assertAlphaPublicDistributionAt(revision: string, stage: Lifecyc
 	const priorRegistries = new Map(plan.lanes.map(lane => [lane.id, lane.registry]));
 	const introduced = Object.entries(registry).filter(([id, definition]) =>
 		definition.publishable && definition.registry !== null && priorRegistries.get(id) !== definition.registry);
-	const documentation: Record<string, string> = {};
-	for (const { id } of plan.lanes) {
-		const definition = registry[id];
-		const path = definition?.packageReadme ?? (definition ? `${definition.path}/README.md` : 'docs/packaging.md');
-		const content = readFile(revision, path, root);
-		if (content !== null) documentation[id] = createHash('sha256').update(content).digest('hex');
-	}
+	const documentation = alphaSourceDocumentation(plan, revision, root);
 	const blockers = alphaDistributionBlockers(plan, documentation, state?.alphaDistributionEvidence);
 	for (const [id] of introduced) blockers.push(`No public consumer evidence for new distribution lane ${id}`);
 	if (blockers.length > 0) throw new Error(`Alpha distribution is not ready:\n- ${blockers.join('\n- ')}`);
