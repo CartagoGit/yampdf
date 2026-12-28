@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import { buildDocs, buildDownloadsPages } from "../src/server/build.script.ts";
 import { resolveDownloadCatalog } from "../../../libs/package-downloads/downloads.registry.ts";
 import { selectPackageDownloads } from "../../../libs/package-downloads/downloads-query.service.ts";
-import type { DownloadObservation, DownloadSnapshot } from "../../../libs/package-downloads/downloads.model.ts";
+import type { DownloadObservation, DownloadSnapshot, PackageIdentity } from "../../../libs/package-downloads/downloads.model.ts";
 import { DownloadsView } from "../../downloads/src/components/downloads-view.component.tsx";
 import { ensureTestChrome } from "../../../libs/native/chrome-toolchain.helper.ts";
 import { openOwnedPreviewBrowser } from "../../preview/tests/devtools-browser.helper.ts";
@@ -238,6 +238,31 @@ test("missing download evidence keeps localized package navigation and links usa
   }
 });
 
+
+test("package cards and details distinguish Git releases from verified public versions", () => {
+  const versions: PackageIdentity = { ...npmPackage, published: true, currentVersion: "0.91.0", releasedVersion: "0.92.0" };
+  for (const [locale, published, released, pending] of [
+    ["en", "Published version", "Latest Git release", "Pending publication"],
+    ["es", "Versión publicada", "Último release en Git", "Pendiente de publicar"],
+  ] as const) {
+    for (const packageId of [undefined, "ts"]) {
+      const props = { locale, packageId, prefix: "/yampdf/", snapshot: null };
+      const summarize = (item: typeof versions) => render(h(DownloadsView, { ...props, catalog: [item] }));
+      const distinct = summarize(versions);
+      expect(distinct).toContain(`${published} <strong>0.91.0</strong>`);
+      expect(distinct).toContain(`${released} <strong>0.92.0</strong>`);
+
+      const aligned = summarize({ ...versions, releasedVersion: versions.currentVersion });
+      expect(aligned).toContain(`${published} <strong>0.91.0</strong>`);
+      expect(aligned).not.toContain(released);
+
+      const unpublished = summarize({ ...versions, published: false, currentVersion: null });
+      expect(unpublished).toContain(pending);
+      expect(unpublished).toContain(`${released} <strong>0.92.0</strong>`);
+      expect(unpublished).not.toContain(published);
+    }
+  }
+});
 
 test("consumer evidence and exact publication link remain separate in both locales", () => {
   const base = { locale: "en" as const, prefix: "/yampdf/", snapshot: null, packageId: "ts" };
