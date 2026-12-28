@@ -2,7 +2,7 @@
 id: c-851ff09f
 title: "Prepare the YamPdf 0.50.1 Docs distribution candidate"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
