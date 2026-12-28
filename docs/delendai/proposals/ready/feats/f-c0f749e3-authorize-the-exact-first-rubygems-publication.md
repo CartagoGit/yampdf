@@ -1,0 +1,55 @@
+---
+id: f-c0f749e3
+title: "Authorize the exact first RubyGems publication"
+kind: feat
+status: ready
+type: proposal
+track: release
+date: 2026-12-28
+delendai-version: 0.4.52
+createdAt: 2026-12-28T20:04:51.422Z
+---
+
+# f-c0f749e3 — Authorize the exact first RubyGems publication
+
+## goal
+
+Publish the certified yampdf 0.1.3 gem through the owner-authorized RubyGems OIDC workflow and verify its ordinary public installation.
+
+## why
+
+The pending trusted publisher is active and the owner explicitly approved the exact first gem. The qualified archive has verified source, isolated consumer proof and a bound inventory, while the certified publisher catalog still disables registry writes.
+
+## non-goals
+
+- Authorizing later Ruby versions, using API keys, changing the gem bytes, or publishing to another registry.
+
+## slices
+
+- global_gate: none
+
+### S1 — Bind owner authorization to the exact protected bootstrap
+- **Status**: pending
+- **Files**: `releases/distribution.json`, `docs/delendai/PROJECT-POLICY.md`, `docs/distribution.md`, `.github/workflows/publish-rubygems.yml`, `tools/scripts/package/ruby-registry-admission.script.ts`, `tools/scripts/package/ruby-registry-admission.spec.ts`
+- **Gate**: type
+- **Decisions**: Preserve staged rehearsal metadata. Authorize only the selected Ruby tag, original promotion and worker asset tag in canonical main with bootstrap enabled. Reuse existing candidate admission and protected GitHub Actions identity.
+- acceptance:
+  - "Run `bun test tools/scripts/package/ruby-registry-admission.spec.ts` and `bun run validate` with enforcement for mismatched tag, promotion, worker and bootstrap mode."
+
+### S2 — Verify public registry installation of the first gem
+- **Status**: pending
+- **Files**: `releases/state.json`, `docs/delendai/evidence/public-distribution-matrix.md`
+- **Gate**: none
+- **Decisions**: Wait for S1 on certified main, dispatch the guarded OIDC workflow once, and verify exact archive provenance and installed PDF behavior using the existing recorder.
+- acceptance:
+  - "Verify `gem install yampdf --version 0.1.3` in an isolated Ruby container and record the bound public receipt using the existing release tools."
+
+## acceptance
+
+- Run `bun test tools/scripts/package/ruby-registry-admission.spec.ts` and `bun run validate` with enforcement for mismatched tag, promotion, worker and bootstrap mode.
+- Verify `gem install yampdf --version 0.1.3` in an isolated Ruby container and record the bound public receipt using the existing release tools.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-28T20:04:55.920Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/f-c0f749e3-all/ruby-first-gem-oidc"}
