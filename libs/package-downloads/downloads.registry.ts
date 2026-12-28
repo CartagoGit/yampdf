@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { matchesRubyPublicConsumer, rubyRegistryVersion } from './ruby-public-evidence.service.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -150,6 +152,23 @@ function pypiPublicationIdentity(receipt: Record<string, unknown> | undefined, p
 		|| !receipt.files.every(file => typeof file?.sha256 === 'string' && SHA256.test(file.sha256))
 		|| consumer?.protocol !== 'python-public-installed-default-render-v1' || consumer.commit !== commit || consumer.version !== version) return null;
 	return { version, commit, registryVersion };
+}
+
+function rubyPublicationIdentity(receipt: Record<string, unknown> | undefined, packageName: string | null,
+	version: string | null, releasedVersion: string | null, releasedCommit: string | undefined) {
+	if (!version || !receipt || receipt.schemaVersion !== 1 || receipt.kind !== 'verified-rubygems-publication'
+		|| receipt.registry !== 'rubygems' || receipt.package !== packageName || packageName !== 'yampdf'
+		|| receipt.version !== version || receipt.componentTag !== `ruby/v${version}`
+		|| typeof receipt.commit !== 'string' || !COMMIT.test(receipt.commit)
+		|| (version === releasedVersion && receipt.commit !== releasedCommit)
+		|| typeof receipt.projectTag !== 'string' || !PROJECT_TAG.test(receipt.projectTag)
+		|| typeof receipt.publicProofSha256 !== 'string' || !SHA256.test(receipt.publicProofSha256)) return null;
+	const registryVersion = rubyRegistryVersion(version);
+	const proof = receipt.publicConsumer as Record<string, unknown> | undefined;
+	if (!registryVersion || !proof
+		|| createHash('sha256').update(JSON.stringify(proof)).digest('hex') !== receipt.publicProofSha256
+		|| !matchesRubyPublicConsumer({ packageName, registry: 'rubygems', version, componentCommit: receipt.commit }, receipt, proof)) return null;
+	return { version, commit: receipt.commit, tag: receipt.projectTag, registryVersion };
 }
 
 function cratesPublicationIdentity(receipt: Record<string, unknown> | undefined, packageName: string | null, version: string | null, commit: string | undefined) {
@@ -306,6 +325,9 @@ function publicRegistryInstallation(
 			return installWith(`go get ${packageName}@v${version}`, `${registryUrl}@v${version}`);
 		case 'nuget.org':
 			return installWith(`dotnet add package ${packageName} --version ${version}`, `${registryUrl}/${version}`);
+		case 'rubygems':
+			if (registryVersion) return installWith(`gem install ${packageName} --version ${registryVersion}`, `${registryUrl}/versions/${registryVersion}`);
+			break;
 	}
 	return null;
 }
@@ -350,7 +372,7 @@ function recordedPublicConsumer(
 			|| consumer.mergedPages !== 2 || consumer.save !== true || consumer.geometry !== 'A5'
 			|| ![consumer.coldPdfSha256, consumer.warmPdfSha256, consumer.mergedPdfSha256].every(validDigest)
 			|| ('result' in consumer && consumer.result !== 'passed') || ('status' in consumer && consumer.status !== 'passed')) return null;
-	} else if (componentId !== 'go' && componentId !== 'dotnet' && componentId !== 'java') {
+	} else if (componentId !== 'go' && componentId !== 'dotnet' && componentId !== 'java' && componentId !== 'ruby') {
 		return null;
 	}
 	const run = typeof receipt.run === 'number' && Number.isSafeInteger(receipt.run) && receipt.run > 0 ? receipt.run : null;
@@ -383,7 +405,9 @@ export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = rea
 		const matchedMaven = registry === 'maven-central' && componentId === 'java' ? mavenReceipt(receipt, packageName, publishedVersion, componentState?.releasedCommit) : null;
 		const matchedPython = registry === 'pypi' && componentId === 'python' ? pypiPublicationIdentity(receipt, packageName, publishedVersion, componentState?.releasedCommit) : null;
 		const matchedCrates = registry === 'crates.io' && componentId === 'core' ? cratesPublicationIdentity(receipt, packageName, publishedVersion, componentState?.releasedCommit) : null;
-		const publication = matchedPackagist ?? matchedGo ?? matchedMaven ?? npmPublicationIdentity(matchedNpmReceipt)
+		const matchedRuby = configuredRegistry === 'rubygems' && componentId === 'ruby'
+			? rubyPublicationIdentity(receipt, packageName, publishedVersion, componentState?.releasedVersion ?? null, componentState?.releasedCommit) : null;
+		const publication = matchedPackagist ?? matchedGo ?? matchedMaven ?? matchedRuby ?? npmPublicationIdentity(matchedNpmReceipt)
 			?? matchedPython ?? matchedCrates ?? (matchedNuget && receipt ? { version: receipt.version as string, tag: receipt.projectTag as string, commit: receipt.commit as string } : null);
 		const published = Boolean(candidate && definition.publishable && configuredRegistry && packageName && publishedVersion && publication);
 		if (componentId === 'ts' && repositoryFromManifest(manifest) !== CANONICAL_RELEASE_REPOSITORY) {

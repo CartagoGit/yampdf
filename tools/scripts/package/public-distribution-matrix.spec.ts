@@ -18,7 +18,7 @@ afterEach(() => {
 	roots.clear();
 });
 
-function fixture(annotated = true, nativeEnabled = false, coverage: 'all' | 'npm' | 'native' = 'all') {
+function fixture(annotated = true, nativeEnabled = false, coverage: 'all' | 'npm' | 'native' | 'ruby' = 'all') {
 	const root = mkdtempSync(join(tmpdir(), 'yampdf-distribution-plan-'));
 	roots.add(root);
 	const run = (...args: string[]) => git(args, root).trim();
@@ -38,17 +38,19 @@ function fixture(annotated = true, nativeEnabled = false, coverage: 'all' | 'npm
 		java: { title: 'Java', manifest: 'java/pom.xml', registry: 'maven-central', tagPrefix: 'java/v', publishable: true },
 		preview: { title: 'Preview', manifest: null, registry: null, tagPrefix: 'preview/v', publishable: false },
 	};
-	const versions = { core: '0.2.0', ts: '0.7.0', java: '0.1.0' };
+	const versions = { core: '0.2.0', ts: '0.7.0', java: '0.1.0', ...(coverage === 'ruby' ? { ruby: '0.1.1-alpha.1' } : {}) };
+	const ruby = { title: 'Ruby', manifest: 'ruby/yampdf.gemspec', registry: 'rubygems', tagPrefix: 'ruby/v', publishable: true };
 	put('package.json', { version: '0.11.0' });
-	put('releases/components.json', { components: coverage === 'npm' ? { ts: definitions.ts } : coverage === 'native' ? { core: definitions.core } : definitions });
-	put('releases/distribution.json', { candidateFormats: { core: { format: 'crate' }, ts: { format: 'npm-tarball' }, java: { format: 'maven' } }, publishers: {},
+	put('releases/components.json', { components: coverage === 'npm' ? { ts: definitions.ts } : coverage === 'native' ? { core: definitions.core } : coverage === 'ruby' ? { ruby } : definitions });
+	put('releases/distribution.json', { candidateFormats: { core: { format: 'crate' }, ts: { format: 'npm-tarball' }, java: { format: 'maven' }, ...(coverage === 'ruby' ? { ruby: { format: 'rubygems-gem' } } : {}) }, publishers: {},
 		...(nativeEnabled ? { releaseAssets: distributionCatalog.releaseAssets } : {}) });
 	if (nativeEnabled) put('.github/workflows/publish-native-sdk.yml', 'name: fixture');
 	put('releases/compatibility.json', { abiVersion: 0, components: Object.fromEntries(Object.entries(versions).map(([id, version]) => [id, { version }])) });
-	put('docs/planning/support-matrix.json', { bindings: coverage === 'npm' ? [] : [{ id: 'c', registry: 'native-archive' }, { id: 'cpp', registry: 'native-archive' }] });
+	put('docs/planning/support-matrix.json', { bindings: coverage === 'npm' || coverage === 'ruby' ? [] : [{ id: 'c', registry: 'native-archive' }, { id: 'cpp', registry: 'native-archive' }] });
 	put('core/Cargo.toml', '[package]\nname = "yampdf"\n');
 	put('ts/package.json', { name: 'yampdf', repository: 'https://github.com/CartagoGit/yampdf.git' });
 	put('java/pom.xml', '<project><groupId>io.yampdf</groupId><artifactId>yampdf-java</artifactId></project>');
+	if (coverage === 'ruby') put('ruby/yampdf.gemspec', "spec.name = 'yampdf'\n");
 	const componentCommit = commit('Certified component versions');
 	for (const [id, version] of Object.entries(versions)) tag(`${id}/v${version}`);
 	tag('v0.11.0');
@@ -245,6 +247,69 @@ test('provider checks reject private .NET and Python archive substitutes', () =>
  expect(matchesPublicConsumer(python, pythonReceipt, {...pythonProof,registry:{...pythonProof.registry,files:[files[0],files[0]]}})).toBe(false);
 });
 
+
+test('Ruby enters the public matrix only with an exact ordinary public gem and offline warm proof', async () => {
+	const f = fixture(true, false, 'ruby');
+	const version = '0.1.1-alpha.1';
+	const gemVersion = '0.1.1.alpha.1';
+	const sha256 = 'a'.repeat(64);
+	const origin = 'https://rubygems.org';
+	const worker = { sha256, releaseTag: 'v0.11.0', revision: f.componentCommit };
+	const browser = { archiveSha256: sha256, binarySha256: sha256, version: '158.0.0.1' };
+	const documents = [['render.pdf', 1], ['repeat.pdf', 3], ['batch.pdf', 2], ['merge.pdf', 4]]
+		.map(([file, pages]) => ({ file, pages, sha256 }));
+	const phase = (name: string, network: string, runtime: string) => ({
+		phase: name, network, runtime, documents,
+		stdout: `Installed YamPdf ${gemVersion} passed render, repeat, renderBatch, merge`,
+	});
+	const proof = {
+		schemaVersion: 1, kind: 'ruby-public-managed-consumer', origin, version: gemVersion, commit: f.componentCommit,
+		scratchRemoved: true, packageSha256: sha256, manifestSha256: sha256, worker, browser,
+		publicMetadata: { url: `${origin}/api/v2/rubygems/yampdf/versions/${gemVersion}.json?platform=ruby`,
+			sha256, source: `https://github.com/CartagoGit/yampdf/tree/${f.componentCommit}/product/yampdf/bindings/ruby`,
+			metadataSha256: sha256 },
+		acquisition: { network: 'bridge' }, install: { network: 'none' },
+		importProof: { network: 'none', stdout: 'Import did not provision assets' },
+		phases: [phase('cold', 'bridge', '4.1.0'), phase('warm', 'none', '3.1.2')],
+	};
+	const receipt = {
+		schemaVersion: 1, kind: 'verified-rubygems-publication', registry: 'rubygems', package: 'yampdf', version,
+		commit: f.componentCommit, componentTag: `ruby/v${version}`, projectTag: 'v0.11.0',
+		publicArchive: { sha256, bytes: 13_312 },
+		publicProofSha256: createHash('sha256').update(JSON.stringify(proof)).digest('hex'), publicConsumer: proof,
+	};
+	const putReceipt = (value: typeof receipt) => {
+		f.put('releases/state.json', { ...f.state, publicationReceipts: { ruby: value }, published: { ruby: version } });
+		f.commit('Record candidate Ruby evidence');
+	};
+	expect(planPublicDistribution('v0.12.0', f.root).lanes[0]?.availability).toBe('pending-publication');
+	const privateProof = { ...proof, kind: 'ruby-private-managed-consumer', origin: 'private-qualified-gem' };
+	putReceipt({ ...receipt, publicConsumer: privateProof,
+		publicProofSha256: createHash('sha256').update(JSON.stringify(privateProof)).digest('hex') });
+	expect(planPublicDistribution('v0.12.0', f.root).lanes[0]?.availability).toBe('pending-publication');
+	putReceipt({ ...receipt, publicProofSha256: 'b'.repeat(64) });
+	expect(planPublicDistribution('v0.12.0', f.root).lanes[0]?.availability).toBe('pending-publication');
+
+	putReceipt(receipt);
+	const lane = planPublicDistribution('v0.12.0', f.root).lanes[0]!;
+	expect(lane).toMatchObject({ id: 'ruby', availability: 'verified-publication', installation: {
+		url: `${origin}/gems/yampdf/versions/${gemVersion}`, command: `gem install yampdf --version ${gemVersion}`,
+	} });
+	expect(matchesPublicConsumer(lane, receipt, proof)).toBe(true);
+	for (const alternate of [
+		{ ...proof, origin: 'private-qualified-gem' },
+		{ ...proof, packageSha256: 'b'.repeat(64) },
+		{ ...proof, publicMetadata: { ...proof.publicMetadata, source: 'https://other.invalid/source' } },
+		{ ...proof, phases: [proof.phases[0], { ...proof.phases[1], network: 'bridge' }] },
+		{ ...proof, phases: [proof.phases[0], { ...proof.phases[1], documents: documents.slice(1) }] },
+	]) expect(matchesPublicConsumer(lane, receipt, alternate)).toBe(false);
+
+	const output = join(f.root, '.cache/yampdf/checkpoints/ruby-matrix.json');
+	mkdirSync(dirname(output), { recursive: true });
+	const run = await provePublicDistribution('v0.12.0', { output }, f.root, async () => ({ proof }));
+	expect(run.complete).toBe(true);
+	expect(() => checkRecordedPublicDistribution(run, f.root)).not.toThrow();
+});
 
 test('matching Maven archive hashes cannot substitute for successful cold and warm PDF evidence', () => {
  const f = fixture();

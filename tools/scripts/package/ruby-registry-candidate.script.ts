@@ -9,6 +9,7 @@ import { openRepositoryFixture } from '../cache/repository-cache.service.ts';
 import { verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
 import { parseWorkerAssetManifest, workerAssetUrl, type WorkerAsset, type WorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
 import { cleanupWasVerified } from '../../../libs/benchmark-contract/toolbox-evidence.service.ts';
+import { rubyRegistryVersion } from '../../../libs/package-downloads/ruby-public-evidence.service.ts';
 import { CANONICAL_RELEASE_REPOSITORY } from '../../../libs/package-downloads/downloads.model.ts';
 import { git, readFile as readRevisionFile } from '../release/engine/git.helper.ts';
 import { loadRegistryAt, ROOT } from '../release/engine/registry.helper.ts';
@@ -65,11 +66,9 @@ export function parseRubyCandidateArguments(args: string[]) {
 }
 
 export function rubyVersionFromLedger(version?: string): string {
-	const resolved = version ?? '0.0.0';
-	if (!/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:alpha|beta)\.(?:0|[1-9]\d*))?$/u.test(resolved)) {
-		throw new Error('Invalid Ruby component version in the release ledger');
-	}
-	return resolved.replace('-', '.');
+	const resolved = rubyRegistryVersion(version ?? '0.0.0');
+	if (!resolved) throw new Error('Invalid Ruby component version in the release ledger');
+	return resolved;
 }
 
 export function verifyRubyCandidatePin(version: string, pinnedManifest: string | null, manifest: Buffer): void {
