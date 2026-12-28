@@ -6,6 +6,31 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.47.0] - 2026-12-28
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Go SDK 0.2.11. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
+- YamPdf .NET SDK 0.2.11. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
+- YamPdf Java SDK 0.3.6. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+- YamPdf Ruby SDK 0.1.0. See [component changelog](product/yampdf/bindings/ruby/CHANGELOG.md).
+- YamPdf Benchmarks Studio 0.1.8. See [component changelog](apps/benchmarks/CHANGELOG.md).
+- YamPdf package downloads 0.1.15. See [component changelog](apps/downloads/CHANGELOG.md).
+
+### Changed
+
+- Qualify the Ruby SDK against the shared native worker
+- Stage a read-only RubyGems candidate and offline consumer workflow
+- Verify Ruby candidate ownership across teardown and input errors
+- Record the staged Ruby publisher and independent geometry proof
+- Bind the Ruby gem rehearsal to a CycloneDX inventory
+
+### Fixed
+
+- Bind the versioned Ruby gem to its admitted source worker
+- Make Java release archives reproducible
+- Adopt Core 0.17.1 for Go and .NET
+
 ## [0.46.0] - 2026-12-27
 
 Lifecycle stage: pre-alpha.

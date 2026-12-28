@@ -53,6 +53,12 @@ test('refuses invalid tags, unannotated tags, non-main tips and mismatched promo
 	expect(() => certifyNativeSdkRelease(release, '/fixture', gitProof(), coreProof(tree))).toThrow('does not match the project release');
 });
 
+test('refuses a workflow started at a different main commit than its dispatch request', () => {
+	expect(() => certifyNativeSdkRelease(release, '/fixture', gitProof(), coreProof(), tree))
+		.toThrow('main commit changed before workflow execution');
+	expect(certifyNativeSdkRelease(release, '/fixture', gitProof(), coreProof(), commit)).toEqual(release);
+});
+
 async function fixture(
 	check: (context: { archive: string; rawProof: ReturnType<typeof consumer>; directory: string; temporary: string }) => void | Promise<void>,
 	{ platform = target, other = false, corrupt = false } = {},

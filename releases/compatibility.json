@@ -7,7 +7,7 @@
     "benchmarks": {
       "component": "benchmarks",
       "title": "YamPdf Benchmarks Studio",
-      "version": "0.1.7",
+      "version": "0.1.8",
       "registry": null,
       "path": "apps/benchmarks",
       "coreVersion": "0.17.1",
@@ -43,11 +43,11 @@
     "dotnet": {
       "component": "dotnet",
       "title": "YamPdf .NET SDK",
-      "version": "0.2.10",
+      "version": "0.2.11",
       "registry": "nuget.org",
       "path": "product/yampdf/bindings/dotnet",
-      "coreVersion": "0.15.0",
-      "coreVersionRange": "=0.15.0",
+      "coreVersion": "0.17.1",
+      "coreVersionRange": "=0.17.1",
       "contractVersions": [
         0
       ],
@@ -61,7 +61,7 @@
     "downloads": {
       "component": "downloads",
       "title": "YamPdf package downloads",
-      "version": "0.1.14",
+      "version": "0.1.15",
       "registry": null,
       "path": "apps/downloads",
       "coreVersion": "0.17.1",
@@ -79,11 +79,11 @@
     "go": {
       "component": "go",
       "title": "YamPdf Go SDK",
-      "version": "0.2.10",
+      "version": "0.2.11",
       "registry": "go-modules",
       "path": "product/yampdf/bindings/go",
-      "coreVersion": "0.15.0",
-      "coreVersionRange": "=0.15.0",
+      "coreVersion": "0.17.1",
+      "coreVersionRange": "=0.17.1",
       "contractVersions": [
         0
       ],
@@ -97,7 +97,7 @@
     "java": {
       "component": "java",
       "title": "YamPdf Java SDK",
-      "version": "0.3.5",
+      "version": "0.3.6",
       "registry": "maven-central",
       "path": "product/yampdf/bindings/java",
       "coreVersion": "0.15.0",
@@ -156,6 +156,24 @@
       "path": "product/yampdf/bindings/python",
       "coreVersion": "0.17.1",
       "coreVersionRange": ">=0.17.0,<0.18.0",
+      "contractVersions": [
+        0
+      ],
+      "workerProtocolVersions": [
+        0
+      ],
+      "abiVersions": [
+        0
+      ]
+    },
+    "ruby": {
+      "component": "ruby",
+      "title": "YamPdf Ruby SDK",
+      "version": "0.1.0",
+      "registry": null,
+      "path": "product/yampdf/bindings/ruby",
+      "coreVersion": "0.17.0",
+      "coreVersionRange": "=0.17.0",
       "contractVersions": [
         0
       ],

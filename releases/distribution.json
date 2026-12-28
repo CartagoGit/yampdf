@@ -34,6 +34,18 @@
       "maximumArchiveBytes": 8388608
     }
   },
+  "stagedPublishers": {
+    "ruby": {
+      "format": "rubygems-gem",
+      "packageManifest": "product/yampdf/bindings/ruby/yampdf.gemspec",
+      "registry": "rubygems",
+      "package": "yampdf",
+      "workflow": "publish-rubygems.yml",
+      "environment": "publish-rubygems",
+      "firstPushRequiresOwnerClaim": true,
+      "registryWriteAuthorized": false
+    }
+  },
   "publishers": {
     "core": {
       "mode": "trusted-publisher-after-bootstrap",

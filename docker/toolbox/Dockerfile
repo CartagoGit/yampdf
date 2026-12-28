@@ -4,7 +4,7 @@
 #
 # Base: Debian bookworm slim (glibc, matches the Linux x64 spike target).
 # Dependabot proposes updates to the pinned base image digest.
-FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
+FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c AS toolbox-base
 
 ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8
@@ -276,3 +276,16 @@ RUN python3 -m venv /opt/yampdf-publisher \
 RUN apt-get update && apt-get install -y --no-install-recommends \
       cmake=3.25.1-1 g++=4:12.2.0-3 \
     && rm -rf /var/lib/apt/lists/*
+
+# The default toolbox remains the shared base. The isolated Ruby proof jobs
+# opt into this target and run both interpreters on the same installed gem.
+FROM toolbox-base AS ruby-qualification
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ruby3.1=3.1.7+really3.1.2-0+deb12u1 ruby-rubygems=3.3.15-2+deb12u1 ruby-bundler=2.3.15-2+deb12u1 \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=docker.io/library/ruby:4.1.0-slim-bookworm@sha256:0f7dc6122f54b98a6e68ffb464742dcad665f1e4009a82635e4c6aa867d55cae /usr/local/ /usr/local/
+RUN ldconfig \
+    && /usr/bin/ruby --version \
+    && /usr/local/bin/ruby -rjson -rnet/http -ropenssl -e 'puts RUBY_VERSION'
+
+FROM toolbox-base AS toolbox

@@ -86,6 +86,13 @@ bun tools/scripts/package/public-distribution-matrix.script.ts --tag=vPROJECT_VE
 
 The live runner uses the existing toolbox and checks one registry at a time. Add `--component=ID` to run a single lane, or supply `--python-candidate=DIR` and `--java-candidate=DIR` when you have their exact retained candidate artifacts. These artifacts establish identity; the consumer still downloads from the public registry. A missing candidate, missing publication, unavailable producer, failed integrity check or skipped lane keeps the release incomplete and returns exit code 1. The JSON report is still saved with the eligible measurements and their hashes. The Rust lane uses the same read-only consumer as the protected crates.io workflow. The C and C++ lanes still require public native archive admission.
 
+An ordinary certified release dispatches the native SDK attachment after a new
+core component tag is published. C99 and C++11 share the Linux x64 glibc
+archive on the matching core GitHub Release. Its checksum and attested evidence
+are published alongside it. An unchanged core version carries forward its
+existing archive. Manual workflow recovery requires the exact project tag, core
+tag and validated promotion.
+
 ## Set up accounts and credentials
 
 Check the distribution catalog and [project policy](delendai/PROJECT-POLICY.md#2-releases-always-no-exceptions) for each registry’s authorized publication route. Hosted publishers use their own protected environments. Packagist indexes eligible Composer tags, and the Go proxy resolves the exact nested module tag. To manage an existing environment, open **GitHub repository → Settings → Environments**, then select its name. For a future authorized workflow that needs a secret, use **Environment secrets → Add environment secret**. Restrict its deployment refs under **Deployment branches and tags**. Shared setup information can include usernames, package IDs, namespace verification status, and workflow and environment names. Enter credential values directly in the authorized environment or supply local credentials from `{{shellEnvs}}`. [GitHub environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
@@ -211,6 +218,10 @@ See the [project publication policy](delendai/PROJECT-POLICY.md) for the authori
 2. For later versions, open the crate page and choose **Settings → Trusted Publishing**. Enter GitHub owner `CartagoGit`, repository `yampdf`, workflow filename `publish-crates.yml` and environment `publish-crates` once the planned publisher exists. The publishing job requests `id-token: write` and exchanges its identity with `rust-lang/crates-io-auth-action@v1`. Revoke the bootstrap token once it is no longer needed.
 3. Verify that Cargo resolves the exact public version in a fresh consumer and compiles the worker. [Cargo publishing](https://doc.rust-lang.org/cargo/reference/publishing.html) · [crates.io trusted publishing](https://blog.rust-lang.org/2025/07/11/crates-io-development-update-2025-07/)
 
+A Python version that shares its promotion with a new TypeScript version uses the project release worker bundle made by the npm workflow. If TypeScript is unchanged, the release engine dispatches `publish-project-workers.yml` for the exact certified Python and project tags before dispatching PyPI. The project workflow runs the shared native worker build, attaches the same allowlisted bundle and uses it for the packaged Preview proof. Its attachment job has GitHub contents write permission and no registry credentials. The credential-free candidate waits for a verified manifest while the exact producer is active. If the producer ends without the required files, the candidate stops before building or authenticating to PyPI.
+
+After a Python upload, the publisher waits for the admitted files to appear in public release metadata. Before pip installation, the public consumer separately waits for the ordinary PyPI Simple index to show the same wheel and source hashes. Each wait is bounded. An inconsistent file fails immediately, while a later guarded run can verify an already matching upload without uploading it again.
+
 ### Go modules
 
 1. Use the [module path](../product/yampdf/bindings/go/go.mod) and the component version in the ledger. The release tag must be `product/yampdf/bindings/go/vVERSION` on the exact certified revision. Git is the distribution surface for this module.
@@ -228,6 +239,8 @@ See the [project publication policy](delendai/PROJECT-POLICY.md) for the authori
 1. Sign in to Central Portal, open **Namespaces → Add Namespace**, enter the group ID from the [Java coordinates](../product/yampdf/bindings/java/pom.xml), and complete the ownership challenge. The approved namespace is `io.github.cartagogit`. [Namespace ownership](https://central.sonatype.org/register/namespace/)
 2. Open **Account → Generate User Token**, choose a display name and save the username and password securely when the portal presents them. In GitHub **Settings → Environments → publish-maven**, configure the secrets `MAVEN_CENTRAL_USERNAME` and `MAVEN_CENTRAL_PASSWORD`. Import the dedicated approved OpenPGP private key as `MAVEN_GPG_PRIVATE_KEY` and its passphrase as `MAVEN_GPG_PASSPHRASE`. Add the public variable `MAVEN_GPG_FINGERPRINT` matching the independently verified fingerprint in the distribution catalog. Publish the corresponding public key to a Central-supported keyserver and independently retrieve and verify it before activation. [Portal token](https://central.sonatype.org/publish/generate-portal-token/) · [OpenPGP requirements](https://central.sonatype.org/publish/requirements/gpg/)
 3. The guarded `publish-maven.yml` workflow on certified main checks the exact Java component tag and historical promotion, verifies an ordinary installed private candidate from a fresh isolated Maven repository, signs only the four certified archive files using the approved key and submits the immutable bundle using the Portal API automatic publishing mode. The deployment journal preserves the accepted deployment ID across attempts. It verifies all four public archive digests and performs an ordinary Maven Central install, cold PDF operation/render and disconnected warm render before publication evidence can be recorded with `bun run release:record:maven --candidate=DIR --tag=java/vX.Y.Z --promotion=PR --workflow-promotion=PR --run=RUN --attempt=ATTEMPT --record`. [Portal API](https://central.sonatype.org/publish/publish-portal-api/) · [Central requirements](https://central.sonatype.org/publish/requirements/)
+
+The Java candidate uses the certified Git commit time for the Maven and JDK archive entries, orders source and documentation archive paths, and suppresses Javadoc generation timestamps. Publication recovery compares the original binary, sources, Javadoc, and POM digests. The disposable rehearsal signatures and signing key are separate evidence and may differ between builds.
 
 ## Add a distribution target
 
@@ -403,3 +416,21 @@ The owner-authorized workflow `publish-crates.yml` uses `publish-crates` on main
 The certified main workflow supports a status-only `diagnose` mode for a previously failed exact publication. It validates the original workflow run, attempt, main commit, component tag, promotion, candidate/proof artifacts and failed deployment journal before accessing Central credentials. It calls only the Central Publisher status endpoint and records bounded validation diagnostics as a short-lived `maven-diagnostic-<run>-<attempt>` artifact. The original journal remains intact; diagnosis does not permit a retry, upload or deletion.
 
 Use the failed publisher run's exact values with `gh workflow run publish-maven.yml --ref main -f mode=diagnose -f tag=java/v<version> -f promotion=<PR> -f diagnostic_run=<run> -f diagnostic_attempt=<attempt> -f diagnostic_head=<commit> -f diagnostic_deployment=<deployment-id>`. Resolve the actual validation rejection and retain the original candidate before considering a separately certified recovery.
+
+## RubyGems candidate rehearsal
+
+The Ruby gem is staged for its first release. Its compatibility floor is MRI 3.1 on Linux x64 glibc. The qualification also exercises current MRI 4.1 on the same platform. The candidate uses one gem for Ruby and Rails applications and resolves the matching native worker on demand.
+
+From a clean checkout, build the opt-in target of the existing toolbox and provision the project-pinned browser. Put the certified worker manifest and its Linux x64 glibc executable together in a local directory.
+
+```sh
+docker build --target ruby-qualification --tag yampdf-toolbox:ruby-qualification docker/toolbox
+bun run fetch-engine
+bun tools/scripts/package/ruby-registry-candidate.script.ts --plan
+bun tools/scripts/package/ruby-registry-candidate.script.ts \
+  --prepare --workers=/path/to/verified-worker-assets --browser=/path/to/chrome-headless-shell
+```
+
+The command returns the local gem, its SHA-256 and a CycloneDX inventory that binds it to the external worker used for the rehearsal. Ruby takes its component version from the Release Engine ledger and uses its own `ruby/vVERSION` tag. The prepared gem projects that version into RubyGems syntax and retains the exact source revision and admitted worker. A local staged candidate has no public package receipt. GitHub Actions also offers **RubyGems candidate rehearsal** to build the unpublished artifact with read-only repository permissions. The rehearsal runs the same gem through RubyGems and Bundler in disconnected containers. It keeps Ruby outside the default toolbox and active registry release matrix.
+
+When the public Ruby lane is authorized, configure **GitHub Actions** in RubyGems Trusted Publishing for the package `yampdf`, repository `CartagoGit/yampdf`, workflow `publish-rubygems.yml` and environment `publish-rubygems`. The current workflow only builds and verifies the candidate. Before enabling a registry write, recheck the pending publisher and use the exact immutable RubyGems account owner ID for the first upload. The current pending publisher must still be valid when the first push takes place. See the [RubyGems first upload guide](https://guides.rubygems.org/trusted-publishing/pushing-a-new-gem/).
