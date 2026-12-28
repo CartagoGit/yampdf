@@ -9,7 +9,7 @@ import { test, expect } from 'bun:test';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { assertCertification, assertExactPullRequestRun, assertGreenChecks, assertMergedPromotion, assertSameTree, dispatchPreviewProof, dispatchPythonRelease, dispatchCratesRelease, dispatchNugetRelease, inspectNpmPublication, releasePlan, runRelease } from '../../release.script.ts';
+import { assertCertification, assertExactPullRequestRun, assertGreenChecks, assertMergedPromotion, assertSameTree, dispatchNativeSdkRelease, dispatchPreviewProof, dispatchPythonRelease, dispatchCratesRelease, dispatchNugetRelease, inspectNpmPublication, releasePlan, runRelease } from '../../release.script.ts';
 import { resolveTag, runTag } from '../tag.script.ts';
 import type { CommandResult, CommandRunner } from '../../release.script.ts';
 import { SURFACES } from '../../../ci/certification.script.ts';
@@ -374,6 +374,15 @@ interface FinishScenario {
 	readonly dispatchStatuses?: readonly number[];
 	readonly npmRuns?: readonly { databaseId: number; status: string; conclusion: string | null; jobs: number; snapshotStatus?: string }[];
 	readonly npmReceipt?: { commit: string; integrity: string };
+	readonly native?: {
+		readonly previousCore?: string;
+		readonly mainTip?: string;
+		readonly coreTarget?: string;
+		readonly projectTarget?: string;
+		readonly runStatus?: string;
+		readonly runConclusion?: string;
+	};
+
 }
 
 function finishRunner(scenario: FinishScenario): { readonly calls: string[]; readonly runner: CommandRunner } {
@@ -395,26 +404,43 @@ function finishRunner(scenario: FinishScenario): { readonly calls: string[]; rea
 		if (command === 'bun' && args[0] === 'tools/scripts/release/engine/tag.script.ts') {
 			return { status: 0, stdout: '', stderr: '' };
 		}
+		if (scenario.native && command === 'git' && args[0] === 'show') {
+			if (args[1] === `${scenario.main}:.github/workflows/publish-native-sdk.yml`) {
+				return { status: 0, stdout: readFileSync(join(ROOT, '.github/workflows/publish-native-sdk.yml'), 'utf8'), stderr: '' };
+			}
+			if (args[1] === `${scenario.main}:releases/distribution.json`) {
+				return { status: 0, stdout: readFileSync(join(ROOT, 'releases/distribution.json'), 'utf8'), stderr: '' };
+			}
+		}
 		if (command === 'git' && args[0] === 'ls-tree') {
 			return { status: 0, stdout: scenario.workflowExists ? '.github/workflows/publish-npm.yml\n' : '', stderr: '' };
 		}
 		if (command === 'git' && args[0] === 'show' && args[1] === `${scenario.main}:releases/state.json`) {
 			return { status: 0, stdout: JSON.stringify({
-				versions: { ts: scenario.tsVersion },
-				lastRelease: { versions: scenario.previousTsVersion ? { ts: scenario.previousTsVersion } : {} },
+				versions: { ts: scenario.tsVersion, core: scenario.native && '0.17.1' },
+				lastRelease: { versions: { ts: scenario.previousTsVersion, core: scenario.native?.previousCore } },
 			}), stderr: '' };
 		}
 		if (command === 'git' && args[0] === 'show' && args[1] === 'HEAD:releases/state.json') {
 			return { status: 0, stdout: JSON.stringify({ publicationReceipts: { ts: { versions: { [scenario.tsVersion]: scenario.npmReceipt } } } }), stderr: '' };
 		}
 		if (command === 'git' && args[0] === 'ls-remote' && args[1] === '--heads') {
-			return { status: 0, stdout: `${scenario.main}\trefs/heads/main`, stderr: '' };
+			return { status: 0, stdout: `${scenario.native?.mainTip ?? scenario.main}\trefs/heads/main`, stderr: '' };
 		}
 		if (command === 'git' && args[0] === 'ls-remote' && args[1] === '--tags') {
 			const tag = args[3]!.replace(/^refs\/tags\//u, '');
 			const tagObject = 'c'.repeat(40);
-			const peeled = tag.startsWith('ts/') ? scenario.tsTagTarget ?? scenario.main : scenario.main;
+			const customTarget = tag.startsWith('ts/') ? scenario.tsTagTarget
+				: tag.startsWith('core/') ? scenario.native?.coreTarget
+					: scenario.native?.projectTarget;
+			const peeled = customTarget ?? scenario.main;
 			return { status: 0, stdout: `${tagObject}\trefs/tags/${tag}\n${peeled}\trefs/tags/${tag}^{}\n`, stderr: '' };
+		}
+		if (command === 'gh' && args[0] === 'run' && args[1] === 'list' && args.includes('publish-native-sdk.yml')) {
+			return { status: 0, stderr: '', stdout: JSON.stringify(scenario.native?.runStatus ? [{
+				headSha: scenario.main, displayTitle: `Native SDK core/v0.17.1 (v${scenario.projectVersion})`,
+				status: scenario.native.runStatus, conclusion: scenario.native.runConclusion ?? null,
+			}] : []) };
 		}
 		if (command === 'gh' && args[0] === 'run' && args[1] === 'list') {
 			return { status: 0, stdout: JSON.stringify((scenario.npmRuns ?? []).map(run => ({ databaseId: run.databaseId,
@@ -434,6 +460,54 @@ function finishRunner(scenario: FinishScenario): { readonly calls: string[]; rea
 	};
 	return { calls, runner };
 }
+
+const nativePromotion = {
+	candidate: 'a'.repeat(40), main: 'b'.repeat(40), projectVersion: '0.46.0',
+	tsVersion: '0.18.1', previousTsVersion: '0.18.1', workflowExists: false,
+};
+
+test('finish dispatches one shared native archive for a new core version at the certified promotion', () => {
+	const scenario = finishRunner({ ...nativePromotion, native: { previousCore: '0.17.0' } });
+	runRelease(['finish', nativePromotion.projectVersion], scenario.runner);
+	const dispatch = scenario.calls.findIndex(call => call.startsWith('gh workflow run publish-native-sdk.yml'));
+	expect(dispatch).toBeGreaterThan(scenario.calls.findIndex(call => call.startsWith('bun tools/scripts/release/engine/tag.script.ts')));
+	expect(scenario.calls[dispatch]).toBe(
+		`gh workflow run publish-native-sdk.yml --ref main -f project_tag=v0.46.0 -f core_tag=core/v0.17.1 -f promotion=42 -f expected_main=${nativePromotion.main}`,
+	);
+});
+
+test.each([
+	{ previousCore: '0.17.1' },
+	{ previousCore: '0.17.0', runStatus: 'queued' },
+	{ previousCore: '0.17.0', runStatus: 'completed', runConclusion: 'success' },
+])('skips native SDK dispatch for an unchanged core or an active or successful run (%j)', (native) => {
+	const { runner, calls } = finishRunner({ ...nativePromotion, native });
+	expect(dispatchNativeSdkRelease(runner, nativePromotion.main, nativePromotion.projectVersion, 42)).toBe(false);
+	expect(calls.some(call => call.startsWith('gh workflow run'))).toBe(false);
+});
+
+test.each([
+	[{ mainTip: 'f'.repeat(40) }, 'exact live main'],
+	[{ coreTarget: 'f'.repeat(40) }, 'Remote core/v0.17.1 must be an annotated tag'],
+	[{ projectTarget: 'f'.repeat(40) }, 'Remote v0.46.0 must be an annotated tag'],
+] as const)('rejects native dispatch for a stale source or tag (%j)', (override, message) => {
+	const { runner, calls } = finishRunner({ ...nativePromotion, native: { previousCore: '0.17.0', ...override } });
+	expect(() => dispatchNativeSdkRelease(runner, nativePromotion.main, nativePromotion.projectVersion, 42)).toThrow(message);
+	expect(calls.some(call => call.startsWith('gh workflow run'))).toBe(false);
+});
+
+test('native SDK dispatch can retry its exact terminal failure', () => {
+	const { runner } = finishRunner({
+		...nativePromotion, native: { previousCore: '0.17.0', runStatus: 'completed', runConclusion: 'failure' },
+	});
+	expect(dispatchNativeSdkRelease(runner, nativePromotion.main, nativePromotion.projectVersion, 42)).toBe(true);
+});
+
+test('npm-only finish never starts the native SDK attachment', () => {
+	const { runner, calls } = finishRunner({ ...nativePromotion, native: { previousCore: '0.17.0' } });
+	runRelease(['finish', nativePromotion.projectVersion, '--npm-only'], runner);
+	expect(calls.some(call => call.includes('publish-native-sdk.yml'))).toBe(false);
+});
 
 const trackingRefRace = `error: cannot lock ref 'refs/remotes/origin/main': is at ${'b'.repeat(40)} but expected ${'a'.repeat(40)}\nFrom example\n`;
 
