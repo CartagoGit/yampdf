@@ -2,7 +2,7 @@
 id: c-2c3287d3
 title: "Record the verified public npm 0.18.4 consumer"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -29,7 +29,7 @@ YamPdf v0.52.0 advances the independent npm SDK to 0.18.4. The ledger must prese
 - global_gate: none
 
 ### S1 — Record exact npm package bytes and ordinary consumer proof
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/state.json`, `new:docs/delendai/evidence/npm-public-0.18.4.md`
 - **Gate**: none
 - **Decisions**: Reuse the protected npm registrar and the isolated public consumer. Keep the main promotion authority, preserve every other registry receipt, and report only verified public versions.
@@ -37,6 +37,10 @@ YamPdf v0.52.0 advances the independent npm SDK to 0.18.4. The ledger must prese
   - "Run `bun tools/scripts/package/public-consumer-proof.script.ts npm 0.18.4 930c0c8aa6f037129e071fd9f27c6decbb91e5e1 --output=CHECKPOINT_JSON --live` after the protected publication."
   - "Run `bun tools/scripts/release/engine/record-npm.script.ts v0.52.0 ts/v0.18.4 52322678962 1 --consumer-proof=CHECKPOINT_JSON` after validating the exact workflow attempt and published archive."
   - "Run `bun run validate` and check that all other registry receipts are preserved."
+- shipped-in: `4765962a7c4b`
+- ledger: {"activeMs":64177,"agent":"gpt-6.2-sol","at":"2026-12-28T15:44:41.177Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-2c3287d3-S1/record-the-verified-public-npm-0-18-4-consumer","wallMs":1454177}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
