@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { git, readFile, tagRevision } from '../release/engine/git.helper.ts';
 import { compareVersions, tryParseVersion } from '../release/engine/version.helper.ts';
 import { decodeCertificationAuditJson, encodeCertificationAudit, evaluateCumulativeCertification } from './certification.service';
-import { loadRegistry, productionInputPaths } from '../release/engine/registry.helper.ts';
+import { loadRegistry, loadRegistryAt, productionInputPaths } from '../release/engine/registry.helper.ts';
 import type {
 	CertificationJobResult,
 	ICertificationAudit,
@@ -252,7 +252,7 @@ function isForwardMetadataPatch(before: ReturnType<typeof metadataSnapshot>, aft
 		});
 }
 
-function releaseRecordingSnapshot(revision: string, root: string) {
+function releaseRecordingSnapshot(revision: string, root: string, annotatedTarget: (tag: string) => string) {
 	if (!SHA.test(revision)) throw new Error('Expected an exact release metadata revision');
 	const { lastRelease, components, ...ledger } = readMetadataJson(revision, RELEASE_LEDGER_PATH, root);
 	const release = jsonObject(lastRelease);
@@ -262,13 +262,16 @@ function releaseRecordingSnapshot(revision: string, root: string) {
 		|| (registryAliasesDeferred !== undefined && registryAliasesDeferred !== true)) {
 		throw new Error('Invalid Git release recording');
 	}
-	if (git(['cat-file', '-t', 'refs/tags/' + tag], root).trim() !== 'tag' || tagRevision(tag, root) !== source) {
+	if (annotatedTarget(tag) !== source) {
 		throw new Error('Git release recording has no exact annotated tag');
 	}
 	git(['merge-base', '--is-ancestor', source, revision], root);
 
 	const carried = jsonObject(ledger.versions);
 	const recorded = jsonObject(versions);
+	const catalog = loadRegistryAt(source, root);
+	const taggedVersions = jsonObject(readMetadataJson(source, RELEASE_LEDGER_PATH, root).versions);
+	if (!catalog) throw new Error('Tagged component catalog is unavailable');
 	const runtimeComponents = new Map<string, Record<string, unknown>>();
 	const released = new Map<string, { version: string; commit: string; lastPublishedVersion: unknown }>();
 	for (const [id, value] of Object.entries(jsonObject(components))) {
@@ -277,6 +280,10 @@ function releaseRecordingSnapshot(revision: string, root: string) {
 			|| typeof releasedCommit !== 'string' || !SHA.test(releasedCommit)
 			|| (lastPublishedVersion !== undefined && (typeof lastPublishedVersion !== 'string' || !tryParseVersion(lastPublishedVersion)))) {
 			throw new Error('Invalid component Git release recording');
+		}
+		const prefix = catalog.components[id]?.tagPrefix;
+		if (!prefix || taggedVersions[id] !== releasedVersion || annotatedTarget(prefix + releasedVersion) !== releasedCommit) {
+			throw new Error('Component release recording differs from its annotated tag');
 		}
 		runtimeComponents.set(id, runtime);
 		released.set(id, { version: releasedVersion, commit: releasedCommit, lastPublishedVersion });
@@ -302,11 +309,22 @@ function isForwardGitRecording(
 }
 
 function proveGitReleaseRecording(candidate: string, base: string, commits: readonly ICertificationCommit[], root: string): boolean {
+	const tags = new Map<string, string>();
+	const annotatedTarget = (tag: string) => {
+		const previous = tags.get(tag);
+		if (previous) return previous;
+		const ref = 'refs/tags/' + tag;
+		if (git(['cat-file', '-t', ref], root).trim() !== 'tag') throw new Error('Expected an annotated release tag');
+		const target = tagRevision(ref, root);
+		if (!SHA.test(target)) throw new Error('Release tag does not identify a commit');
+		tags.set(tag, target);
+		return target;
+	};
 	const snapshots = new Map<string, ReturnType<typeof releaseRecordingSnapshot>>();
 	const snapshot = (revision: string) => {
 		const previous = snapshots.get(revision);
 		if (previous) return previous;
-		const next = releaseRecordingSnapshot(revision, root);
+		const next = releaseRecordingSnapshot(revision, root, annotatedTarget);
 		snapshots.set(revision, next);
 		return next;
 	};
