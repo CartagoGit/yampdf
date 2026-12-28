@@ -2,7 +2,7 @@
 id: c-0b32f253
 title: "Prepare YamPdf 0.54.1 with the paired Docs Benchmarks fix"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
