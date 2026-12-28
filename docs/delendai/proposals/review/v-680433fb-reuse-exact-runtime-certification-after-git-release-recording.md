@@ -2,7 +2,7 @@
 id: v-680433fb
 title: "Reuse exact runtime certification after Git release recording"
 kind: perf
-status: ready
+status: review
 type: proposal
 track: quality
 date: 2026-12-28
@@ -29,13 +29,18 @@ After v0.55.1 passed certification, record-only merge b17e51e38 changed three me
 - global_gate: none
 
 ### S1 — Prove the narrow Git recording change across exact ancestry
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.service.ts`, `tools/scripts/ci/certification.spec.ts`, `docs/planning/06-quality-ci.md`
 - **Gate**: type
 - **Decisions**: For Core, bindings and Preview only, allow the existing retained proof to cover a changed release ledger when each touching edge changes exclusively validated Git release recording metadata and the carried versions, publication fields, worker adoption and other state are completely equal. Require the exact annotated Git release and its ancestral source. Keep malformed, non-forward, mixed or incomplete metadata on the normal gate and retain Docs coverage.
 - acceptance:
   - "Run `bun test tools/scripts/ci/certification.spec.ts` with an annotated release-record fixture, missing tag, version or worker changes, and unchanged recorded registry receipts."
   - "Run `bun tools/scripts/ci/workflows.script.ts`, `bun run typecheck`, `bun run validate` and `git diff --check`. Replay the proof against the exact v0.55.1 release-record range."
+- shipped-in: `e328bfd9420a`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass tools/scripts/ci/certification.spec.ts @3b45a3a
+- ledger: {"activeMs":1045000,"agent":"gpt-6.2-sol","at":"2026-12-28T22:33:19.256Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/v-680433fb-S1/reuse-exact-runtime-certification-after-git","wallMs":1045000}
 
 ## acceptance
 

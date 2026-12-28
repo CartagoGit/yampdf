@@ -3,10 +3,11 @@ import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { readFile } from '../release/engine/git.helper.ts';
-import { tryParseVersion } from '../release/engine/version.helper.ts';
+import { git, readFile, tagRevision } from '../release/engine/git.helper.ts';
+import { componentVersionAt } from '../release/engine/planner.service.ts';
+import { compareVersions, tryParseVersion } from '../release/engine/version.helper.ts';
 import { decodeCertificationAuditJson, encodeCertificationAudit, evaluateCumulativeCertification } from './certification.service';
-import { loadRegistry, productionInputPaths } from '../release/engine/registry.helper.ts';
+import { loadRegistry, loadRegistryAt, productionInputPaths } from '../release/engine/registry.helper.ts';
 import type {
 	CertificationJobResult,
 	ICertificationAudit,
@@ -200,8 +201,9 @@ export function compareCertificationTrees(candidate: string, cwd = process.cwd()
 	};
 }
 
-const APPLICATION_METADATA_PATHS = ['package.json', 'releases/state.json', 'releases/compatibility.json'] as const;
-const APPLICATION_METADATA_SURFACES = new Set(['core', 'bindings', 'preview']);
+const RELEASE_LEDGER_PATH = 'releases/state.json';
+const APPLICATION_METADATA_PATHS = ['package.json', RELEASE_LEDGER_PATH, 'releases/compatibility.json'] as const;
+const RUNTIME_METADATA_SURFACES = new Set(['core', 'bindings', 'preview']);
 const DOCS_APPLICATIONS = ['downloads', 'benchmarks'] as const;
 
 function jsonObject(value: unknown): Record<string, unknown> {
@@ -209,16 +211,17 @@ function jsonObject(value: unknown): Record<string, unknown> {
 	return value as Record<string, unknown>;
 }
 
+function readMetadataJson(revision: string, path: string, root: string): Record<string, unknown> {
+	const raw = readFile(revision, path, root);
+	if (!raw || raw.length > 4 * 1024 * 1024) throw new Error('Release metadata input is missing or oversized');
+	return jsonObject(JSON.parse(raw));
+}
+
 function metadataSnapshot(revision: string, root: string) {
 	const [projectPath, statePath, compatibilityPath] = APPLICATION_METADATA_PATHS;
-	const load = (path: string) => {
-		const raw = readFile(revision, path, root);
-		if (!raw || raw.length > 4 * 1024 * 1024) throw new Error('Release metadata input is missing or oversized');
-		return jsonObject(JSON.parse(raw));
-	};
-	const project = load(projectPath);
-	const state = load(statePath);
-	const compatibility = load(compatibilityPath);
+	const project = readMetadataJson(revision, projectPath, root);
+	const state = readMetadataJson(revision, statePath, root);
+	const compatibility = readMetadataJson(revision, compatibilityPath, root);
 	const versions = jsonObject(state.versions);
 	const carried = jsonObject(compatibility.components);
 	const projectVersion = tryParseVersion(typeof project.version === 'string' ? project.version : '');
@@ -250,11 +253,106 @@ function isForwardMetadataPatch(before: ReturnType<typeof metadataSnapshot>, aft
 		});
 }
 
-/** Match a known application-only version patch on both the exact endpoint and every relevant Git parent edge. */
-export function proveApplicationVersionPaths(candidate: string, root = process.cwd()) {
+function releaseRecordingSnapshot(revision: string, root: string, annotatedTarget: (tag: string) => string) {
+	if (!SHA.test(revision)) throw new Error('Expected an exact release metadata revision');
+	const { lastRelease, components, ...ledger } = readMetadataJson(revision, RELEASE_LEDGER_PATH, root);
+	const release = jsonObject(lastRelease);
+	const { tag, revision: source, versions, registryAliasesDeferred, ...unknown } = release;
+	if (Object.keys(unknown).length || typeof tag !== 'string' || !tag.startsWith('v') || !tryParseVersion(tag.slice(1))
+		|| typeof source !== 'string' || !SHA.test(source)
+		|| (registryAliasesDeferred !== undefined && registryAliasesDeferred !== true)) {
+		throw new Error('Invalid Git release recording');
+	}
+	if (annotatedTarget(tag) !== source || readMetadataJson(source, 'package.json', root).version !== tag.slice(1)) {
+		throw new Error('Git release recording has no exact annotated tag');
+	}
+	git(['merge-base', '--is-ancestor', source, revision], root);
+
+	const carried = jsonObject(ledger.versions);
+	const recorded = jsonObject(versions);
+	const catalog = loadRegistryAt(source, root);
+	const taggedVersions = jsonObject(readMetadataJson(source, RELEASE_LEDGER_PATH, root).versions);
+	if (!catalog) throw new Error('Tagged component catalog is unavailable');
+	const runtimeComponents = new Map<string, Record<string, unknown>>();
+	const released = new Map<string, { version: string; commit: string; lastPublishedVersion: unknown }>();
+	for (const [id, value] of Object.entries(jsonObject(components))) {
+		const { releasedVersion, releasedCommit, lastPublishedVersion, ...runtime } = jsonObject(value);
+		if (typeof releasedVersion !== 'string' || !tryParseVersion(releasedVersion) || recorded[id] !== releasedVersion
+			|| typeof releasedCommit !== 'string' || !SHA.test(releasedCommit)
+			|| (lastPublishedVersion !== undefined && (typeof lastPublishedVersion !== 'string' || !tryParseVersion(lastPublishedVersion)))) {
+			throw new Error('Invalid component Git release recording');
+		}
+		const component = catalog.components[id];
+		if (!component?.tagPrefix || taggedVersions[id] !== releasedVersion
+			|| (component.versionSource !== 'ledger' && componentVersionAt(source, id, component, root) !== releasedVersion)
+			|| annotatedTarget(component.tagPrefix + releasedVersion) !== releasedCommit) {
+			throw new Error('Component release recording differs from its annotated tag');
+		}
+		runtimeComponents.set(id, runtime);
+		released.set(id, { version: releasedVersion, commit: releasedCommit, lastPublishedVersion });
+	}
+	if (!isDeepStrictEqual(Object.keys(recorded).sort(), [...released.keys()].sort())) throw new Error('Incomplete Git release recording');
+	return { tag, source, release, carried, released, runtime: { ...ledger, components: runtimeComponents } };
+}
+
+function isForwardGitRecording(
+	before: ReturnType<typeof releaseRecordingSnapshot>, after: ReturnType<typeof releaseRecordingSnapshot>, root: string,
+): boolean {
+	if (!isDeepStrictEqual(before.runtime, after.runtime)) return false;
+	if (before.tag === after.tag) return isDeepStrictEqual(before.release, after.release) && isDeepStrictEqual(before.released, after.released);
+	if (compareVersions(after.tag.slice(1), before.tag.slice(1)) <= 0) return false;
+	git(['merge-base', '--is-ancestor', before.source, after.source], root);
+	return [...after.released].every(([id, next]) => {
+		const previous = before.released.get(id);
+		return previous && next.version === after.carried[id]
+			&& (next.version === previous.version ? next.commit === previous.commit : next.commit === after.source)
+			&& (next.lastPublishedVersion === previous.lastPublishedVersion
+				|| (typeof next.lastPublishedVersion === 'string' && next.lastPublishedVersion === after.runtime.components.get(id)?.publishedVersion));
+	});
+}
+
+function proveGitReleaseRecording(candidate: string, base: string, commits: readonly ICertificationCommit[], root: string): boolean {
+	const tags = new Map<string, string>();
+	const annotatedTarget = (tag: string) => {
+		const previous = tags.get(tag);
+		if (previous) return previous;
+		const ref = 'refs/tags/' + tag;
+		if (git(['cat-file', '-t', ref], root).trim() !== 'tag') throw new Error('Expected an annotated release tag');
+		const target = tagRevision(ref, root);
+		if (!SHA.test(target)) throw new Error('Release tag does not identify a commit');
+		tags.set(tag, target);
+		return target;
+	};
+	const snapshots = new Map<string, ReturnType<typeof releaseRecordingSnapshot>>();
+	const snapshot = (revision: string) => {
+		const previous = snapshots.get(revision);
+		if (previous) return previous;
+		const next = releaseRecordingSnapshot(revision, root, annotatedTarget);
+		snapshots.set(revision, next);
+		return next;
+	};
+	const before = snapshot(base);
+	const after = snapshot(candidate);
+	const unprovenCommits = new Set(commits.map(({ sha }) => sha));
+	const parentSnapshot = (parent: string) => {
+		if (unprovenCommits.has(parent)) return snapshot(parent);
+		// A promotion can join an older main parent already covered by the retained base.
+		git(['merge-base', '--is-ancestor', parent, base], root);
+		return before;
+	};
+	return before.tag !== after.tag && isForwardGitRecording(before, after, root)
+		&& commits.every(commit => {
+			if (!commit.changedPaths.includes(RELEASE_LEDGER_PATH) && commit.parents.length === 1) return true;
+			return commit.parents.length > 0 && commit.parents.length <= 2
+				&& commit.parents.every(parent => isForwardGitRecording(parentSnapshot(parent), snapshot(commit.sha), root));
+		});
+}
+
+/** Prove narrowly defined release metadata changes at the exact endpoints and along every relevant parent edge. */
+export function proveReleaseMetadataPaths(candidate: string, root = process.cwd()) {
 	const cache = new Map<string, readonly string[]>();
 	return (surface: string, base: string, changedPaths: readonly string[], commits: readonly ICertificationCommit[]): readonly string[] => {
-		if (!APPLICATION_METADATA_SURFACES.has(surface) || commits.length === 0 || commits.length > 64
+		if (!RUNTIME_METADATA_SURFACES.has(surface) || commits.length === 0 || commits.length > 64
 			|| !APPLICATION_METADATA_PATHS.some(path => changedPaths.includes(path))) return [];
 		const existing = cache.get(base);
 		if (existing) return existing;
@@ -268,6 +366,15 @@ export function proveApplicationVersionPaths(candidate: string, root = process.c
 			return latest;
 		};
 		let paths: readonly string[] = [];
+		try {
+			if (changedPaths.includes(RELEASE_LEDGER_PATH) && proveGitReleaseRecording(candidate, base, commits, root)) {
+				paths = [RELEASE_LEDGER_PATH];
+				cache.set(base, paths);
+				return paths;
+			}
+		} catch {
+			// A missing tag, malformed ledger or broken ancestry cannot prove a release recording.
+		}
 		try {
 			const before = snapshot(base);
 			const after = snapshot(candidate);
@@ -511,7 +618,7 @@ export async function runCertification(mode: string | undefined): Promise<void> 
 	const sourceRun = `${env('GITHUB_RUN_ID')}.${env('GITHUB_RUN_ATTEMPT')}`;
 	const commits = readCertificationHistory(candidateSha);
 	const changedPathsSince = compareCertificationTrees(candidateSha);
-	const applicationVersionPaths = proveApplicationVersionPaths(candidateSha);
+	const releaseMetadataPaths = proveReleaseMetadataPaths(candidateSha);
 	if (mode === 'select') {
 		let bases: IRetainedBase[] = [];
 		try {
@@ -520,7 +627,7 @@ export async function runCertification(mode: string | undefined): Promise<void> 
 			console.warn('Retained Actions evidence unavailable; selecting conservatively');
 		}
 		const decision = evaluateCumulativeCertification({
-			candidateSha, sourceRun, commits, changedPathsSince, applicationVersionPaths, surfaces: SURFACES, retainedRecords: retainedRecords(bases, commits), jobResults: [],
+			candidateSha, sourceRun, commits, changedPathsSince, releaseMetadataPaths, surfaces: SURFACES, retainedRecords: retainedRecords(bases, commits), jobResults: [],
 		});
 		if (decision.diagnostics.length > 0) throw new Error(decision.diagnostics.join(', '));
 		const outputs = decision.surfaces.map(({ name, selected }) => `${name}=${selected}`);
@@ -543,7 +650,7 @@ export async function runCertification(mode: string | undefined): Promise<void> 
 		return result && RESULT.has(result) ? [{ name, sha: candidateSha, sourceRun, result: result as CertificationJobResult }] : [];
 	});
 	const verdict = evaluateCumulativeCertification({
-		candidateSha, sourceRun, commits, changedPathsSince, applicationVersionPaths, surfaces: SURFACES,
+		candidateSha, sourceRun, commits, changedPathsSince, releaseMetadataPaths, surfaces: SURFACES,
 		retainedRecords: retainedRecords(JSON.parse(env('YAMPDF_BASES')) as IRetainedBase[], commits), jobResults,
 	});
 	for (const surface of verdict.surfaces) console.log(`${surface.name}: ${surface.reasons.join(', ')}`);

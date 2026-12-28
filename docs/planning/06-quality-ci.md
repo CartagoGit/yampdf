@@ -48,6 +48,13 @@ With those same job durations and runner availability, running them
 concurrently would have reduced the critical path by about four minutes.
 The estimate is based on the observed baseline, pending a comparable hosted run.
 
+Recording an already-certified Git release only retains Core, SDK and
+Preview coverage when the carried versions, worker adoption, public
+receipts and all other runtime state are equal at every relevant Git parent
+edge. The forward recording must identify an exact annotated tag on the
+candidate's ancestry. The Docs suite still verifies the newly recorded
+release links, and the gate still certifies the exact candidate.
+
 The aggregate writes an immutable, attempt-specific artifact recording the
 candidate SHA, covered commits and source per surface after the local gate
 and selected jobs pass. The artifact records CI coverage. Delendai peer
