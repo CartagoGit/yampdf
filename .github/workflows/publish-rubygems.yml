@@ -61,6 +61,7 @@ jobs:
       - name: Acquire the certified worker and pinned browser
         env:
           WORKER_TAG: ${{ inputs.worker_tag }}
+          CANDIDATE_SOURCE: ${{ steps.source.outputs.directory }}
         run: |
           set -euo pipefail
           [[ "$WORKER_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta)\.[0-9]+)?$ ]]
@@ -71,8 +72,11 @@ jobs:
               --max-time 120 "https://github.com/CartagoGit/yampdf/releases/download/$WORKER_TAG/$name" \
               --output "$worker_dir/$name"
           done
-          bun run fetch-engine
-          bun run fetch-engine verify >"$RUNNER_TEMP/yampdf-engine-verified.json"
+          (
+            cd "$CANDIDATE_SOURCE"
+            bun run fetch-engine
+            bun run fetch-engine verify > "$RUNNER_TEMP/yampdf-engine-verified.json"
+          )
       - name: Build and verify the same gem in disconnected consumers
         id: candidate
         env:

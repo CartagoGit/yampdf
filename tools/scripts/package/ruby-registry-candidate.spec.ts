@@ -42,6 +42,7 @@ test('the RubyGems workflow prepares an unpublished artifact with read-only repo
 	expect(workflow).toContain('registry-candidate-provenance.script.ts ruby');
 	expect(workflow).toContain('steps.candidate.outputs.commit');
 	expect(workflow).toContain('cd "$CANDIDATE_SOURCE" && bun tools/scripts/package/ruby-registry-candidate.script.ts');
+	expect(workflow).toMatch(/cd "\$CANDIDATE_SOURCE"\n\s+bun run fetch-engine\n\s+bun run fetch-engine verify/u);
 	expect(workflow).toContain('cp "$provenance" "$directory/provenance.json"');
 	expect(workflow).toContain('== "$commit"');
 	expect(workflow).toContain('provenance.json');
