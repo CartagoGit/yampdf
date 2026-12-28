@@ -40,6 +40,7 @@ In GitHub run 52386980274 the bindings runner waited until the 470-second Rust s
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 pass tools/scripts/ci/certification.spec.ts @8a596c3
+- ledger: {"activeMs":279719,"agent":"gpt-6.2-sol","at":"2026-12-28T22:11:28.719Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/v-a56c7f28-S1/run-independent-core-and-sdk-certification-jobs","wallMs":279719}
 
 ## acceptance
 
