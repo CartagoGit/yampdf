@@ -13,6 +13,7 @@ import { hasStandaloneCrateCli, matchesStandaloneCrateCli } from './crates-publi
 import distributionCatalog from '../../../releases/distribution.json';
 import { nativeSdkEvidence } from './native-sdk-release.script.ts';
 import { releaseAssetChecksum } from './release-asset-plan.service.ts';
+import { missingDistributionBootstrapLanes } from './public-distribution-bootstrap.service.ts';
 import { readPublicConsumerReceipt, validateMavenConsumerReceipt } from './public-consumer-receipt.service.ts';
 
 const usage = 'Usage: bun tools/scripts/package/public-distribution-matrix.script.ts --tag=vPROJECT_VERSION [--live --output=ABS_NEW_CHECKPOINT_JSON [--component=ID] [--python-candidate=DIR] [--java-candidate=DIR]] | --verify-run=CHECKPOINT_JSON';
@@ -122,7 +123,7 @@ export function planPublicDistribution(tag: string, root = ROOT, ledgerRevision 
 	}
 	if (!lanes.length) throw new Error('No public distribution channels declared by the tagged release');
 	return { schemaVersion: 1, kind: 'public-distribution-plan', release: { ...release, version, abiVersion: compatibility.abiVersion },
-		ledgerCommit, complete: false, lanes } as const;
+		ledgerCommit, complete: false, pendingBootstrap: missingDistributionBootstrapLanes(lanes, Object.keys(distribution.stagedPublishers ?? {})), lanes } as const;
 }
 
 interface LiveOptions {
@@ -584,7 +585,7 @@ export async function provePublicDistribution(
 		}
 	} finally { rmSync(scratch, { recursive: true, force: true }); }
 	const result = { ...plan, kind: 'public-distribution-consumer-run', startedAt, finishedAt: new Date().toISOString(),
-		complete: lanes.every(lane => lane.consumerCertification === 'passed'), lanes };
+		complete: plan.pendingBootstrap.length === 0 && lanes.every(lane => lane.consumerCertification === 'passed'), lanes };
 	writeFileSync(options.output, JSON.stringify(result, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
 	return result;
 }
@@ -646,6 +647,12 @@ export function checkRecordedPublicDistribution(value: unknown, root = ROOT) {
 	const plan = planPublicDistribution(release.tag, root);
 	if (report.ledgerCommit !== plan.ledgerCommit || !isDeepStrictEqual(release, plan.release)) {
 		throw new Error('Public distribution report belongs to a different project release or ledger commit');
+	}
+	if (plan.pendingBootstrap.length > 0) {
+		throw new Error(`Public distribution requires staged channels: ${plan.pendingBootstrap.join(', ')}`);
+	}
+	if (report.pendingBootstrap !== undefined && !isDeepStrictEqual(report.pendingBootstrap, plan.pendingBootstrap)) {
+		throw new Error('Public distribution report bootstrap coverage differs from the release plan');
 	}
 	const receipts = object(readTaggedJson<{ publicationReceipts?: unknown }>(
 		plan.ledgerCommit, 'releases/state.json', root,
