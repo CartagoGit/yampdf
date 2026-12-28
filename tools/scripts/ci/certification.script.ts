@@ -2,6 +2,9 @@
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import { readFile } from '../release/engine/git.helper.ts';
+import { tryParseVersion } from '../release/engine/version.helper.ts';
 import { decodeCertificationAuditJson, encodeCertificationAudit, evaluateCumulativeCertification } from './certification.service';
 import { loadRegistry, productionInputPaths } from '../release/engine/registry.helper.ts';
 import type {
@@ -71,7 +74,7 @@ export const SURFACES = [
 		name: 'docs',
 		pathPatterns: [
 			...BENCHMARK_ONLY_PATHS,
-			'apps/docs/**', 'apps/benchmarks/**', 'apps/preview/src/**', 'apps/preview/tests/devtools-*.helper.ts',
+			'apps/docs/**', 'apps/benchmarks/**', 'apps/downloads/**', 'apps/preview/src/**', 'apps/preview/tests/devtools-*.helper.ts',
 			'assets/branding/**', 'assets/preview/**', 'fixtures/**',
 			'libs/app-shell/tests/**', 'libs/native/chrome-toolchain.helper.ts',
 			'product/yampdf/core/**', 'product/yampdf/bindings/**',
@@ -192,6 +195,94 @@ export function compareCertificationTrees(candidate: string, cwd = process.cwd()
 		const result = Bun.spawnSync(['git', 'diff', '--name-only', '-z', '--no-renames', base, candidate, '--'], { cwd });
 		if (result.exitCode !== 0) throw new Error('Unable to compare exact retained certification tree');
 		const paths = result.stdout.toString().split('\0').filter(Boolean);
+		cache.set(base, paths);
+		return paths;
+	};
+}
+
+const APPLICATION_METADATA_PATHS = ['package.json', 'releases/state.json', 'releases/compatibility.json'] as const;
+const APPLICATION_METADATA_SURFACES = new Set(['core', 'bindings', 'preview']);
+const DOCS_APPLICATIONS = ['downloads', 'benchmarks'] as const;
+
+function jsonObject(value: unknown): Record<string, unknown> {
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('Expected release metadata object');
+	return value as Record<string, unknown>;
+}
+
+function metadataSnapshot(revision: string, root: string) {
+	const [projectPath, statePath, compatibilityPath] = APPLICATION_METADATA_PATHS;
+	const load = (path: string) => {
+		const raw = readFile(revision, path, root);
+		if (!raw || raw.length > 4 * 1024 * 1024) throw new Error('Release metadata input is missing or oversized');
+		return jsonObject(JSON.parse(raw));
+	};
+	const project = load(projectPath);
+	const state = load(statePath);
+	const compatibility = load(compatibilityPath);
+	const versions = jsonObject(state.versions);
+	const carried = jsonObject(compatibility.components);
+	const projectVersion = tryParseVersion(typeof project.version === 'string' ? project.version : '');
+	if (!projectVersion) throw new Error('Invalid project version in certification metadata');
+	delete project.version;
+	const applications = DOCS_APPLICATIONS.map(id => {
+		const component = components[id];
+		if (!component || component.path !== `apps/${id}` || component.registry !== null
+			|| component.publishable || component.dependsOn.length !== 0 || !component.tagPrefix) {
+			throw new Error('Expected an independent Docs application');
+		}
+		const row = jsonObject(carried[id]);
+		const version = versions[id];
+		const parsed = tryParseVersion(typeof version === 'string' ? version : '');
+		if (!parsed || row.version !== version) throw new Error('Docs application versions disagree');
+		delete versions[id];
+		delete row.version;
+		return parsed;
+	});
+	return { versions: [projectVersion, ...applications], remainder: [project, state, compatibility] };
+}
+
+function isForwardMetadataPatch(before: ReturnType<typeof metadataSnapshot>, after: ReturnType<typeof metadataSnapshot>): boolean {
+	return isDeepStrictEqual(before.remainder, after.remainder)
+		&& before.versions.every((previous, index) => {
+			const next = after.versions[index]!;
+			return previous.major === next.major && previous.minor === next.minor && previous.patch <= next.patch
+				&& isDeepStrictEqual(previous.prerelease, next.prerelease);
+		});
+}
+
+/** Match a known application-only version patch on both the exact endpoint and every relevant Git parent edge. */
+export function proveApplicationVersionPaths(candidate: string, root = process.cwd()) {
+	const cache = new Map<string, readonly string[]>();
+	return (surface: string, base: string, changedPaths: readonly string[], commits: readonly ICertificationCommit[]): readonly string[] => {
+		if (!APPLICATION_METADATA_SURFACES.has(surface) || commits.length === 0 || commits.length > 64
+			|| !APPLICATION_METADATA_PATHS.some(path => changedPaths.includes(path))) return [];
+		const existing = cache.get(base);
+		if (existing) return existing;
+		const snapshots = new Map<string, ReturnType<typeof metadataSnapshot>>();
+		const snapshot = (revision: string) => {
+			if (!SHA.test(revision)) throw new Error('Expected an exact release metadata revision');
+			const stored = snapshots.get(revision);
+			if (stored) return stored;
+			const latest = metadataSnapshot(revision, root);
+			snapshots.set(revision, latest);
+			return latest;
+		};
+		let paths: readonly string[] = [];
+		try {
+			const before = snapshot(base);
+			const after = snapshot(candidate);
+			if (isForwardMetadataPatch(before, after)
+				&& after.versions[0]!.patch > before.versions[0]!.patch
+				&& after.versions.slice(1).some((version, index) => version.patch > before.versions[index + 1]!.patch)
+				&& commits.every(commit => {
+					const touchesMetadata = commit.changedPaths.some(path => APPLICATION_METADATA_PATHS.some(file => file === path));
+					if (!touchesMetadata && commit.parents.length === 1) return true;
+					return commit.parents.length > 0 && commit.parents.length <= 2
+						&& commit.parents.every(parent => isForwardMetadataPatch(snapshot(parent), snapshot(commit.sha)));
+				})) paths = APPLICATION_METADATA_PATHS;
+		} catch {
+			// A historical ledger without the same safe metadata shape must retain the normal jobs.
+		}
 		cache.set(base, paths);
 		return paths;
 	};
@@ -420,6 +511,7 @@ export async function runCertification(mode: string | undefined): Promise<void> 
 	const sourceRun = `${env('GITHUB_RUN_ID')}.${env('GITHUB_RUN_ATTEMPT')}`;
 	const commits = readCertificationHistory(candidateSha);
 	const changedPathsSince = compareCertificationTrees(candidateSha);
+	const applicationVersionPaths = proveApplicationVersionPaths(candidateSha);
 	if (mode === 'select') {
 		let bases: IRetainedBase[] = [];
 		try {
@@ -428,7 +520,7 @@ export async function runCertification(mode: string | undefined): Promise<void> 
 			console.warn('Retained Actions evidence unavailable; selecting conservatively');
 		}
 		const decision = evaluateCumulativeCertification({
-			candidateSha, sourceRun, commits, changedPathsSince, surfaces: SURFACES, retainedRecords: retainedRecords(bases, commits), jobResults: [],
+			candidateSha, sourceRun, commits, changedPathsSince, applicationVersionPaths, surfaces: SURFACES, retainedRecords: retainedRecords(bases, commits), jobResults: [],
 		});
 		if (decision.diagnostics.length > 0) throw new Error(decision.diagnostics.join(', '));
 		const outputs = decision.surfaces.map(({ name, selected }) => `${name}=${selected}`);
@@ -451,7 +543,7 @@ export async function runCertification(mode: string | undefined): Promise<void> 
 		return result && RESULT.has(result) ? [{ name, sha: candidateSha, sourceRun, result: result as CertificationJobResult }] : [];
 	});
 	const verdict = evaluateCumulativeCertification({
-		candidateSha, sourceRun, commits, changedPathsSince, surfaces: SURFACES,
+		candidateSha, sourceRun, commits, changedPathsSince, applicationVersionPaths, surfaces: SURFACES,
 		retainedRecords: retainedRecords(JSON.parse(env('YAMPDF_BASES')) as IRetainedBase[], commits), jobResults,
 	});
 	for (const surface of verdict.surfaces) console.log(`${surface.name}: ${surface.reasons.join(', ')}`);
