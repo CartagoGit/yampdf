@@ -66,6 +66,8 @@ jobs:
         run: bun test tools/scripts/ci/ --bail
       - name: Shared capability and Java toolchain tests
         run: bun test tools/scripts/capabilities/ libs/capabilities/ libs/native/java-toolchain.helper.spec.ts --bail
+      - name: PHP runtime matrix helper tests
+        run: bun test tools/scripts/package/php-runtime-matrix.spec.ts --bail
       - name: Release Engine tests (versioning rules are mechanical)
         run: bun test tools/scripts/release/engine/tests/ --timeout 60000
       - name: Registry candidate verification tests

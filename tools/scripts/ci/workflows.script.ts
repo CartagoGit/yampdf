@@ -232,6 +232,10 @@ if (pr) {
 		|| !gate.steps?.some((step) => !step.if && !step['continue-on-error'] && step.run?.trim() === toolingTests)) {
 		fail('pr.yml: ci must wait for an unconditional gate that runs the shared capability and Java toolchain tests');
 	}
+	const phpMatrixTests = gate?.steps?.filter(({ run }) => run?.trim() === 'bun test tools/scripts/package/php-runtime-matrix.spec.ts --bail');
+	if (phpMatrixTests?.length !== 1 || phpMatrixTests[0]?.if || phpMatrixTests[0]?.['continue-on-error']) {
+		fail('pr.yml: the always-run gate must execute the PHP runtime matrix helper tests unconditionally');
+	}
 	const bindingsJob = workflow.jobs['bindings-tier1'];
 	const bindingsSteps = bindingsJob?.steps ?? [];
 	const toolboxBuildIndexes = bindingsSteps.flatMap((step, index) => step.run?.trim() === 'bun run toolbox build' ? [index] : []);
