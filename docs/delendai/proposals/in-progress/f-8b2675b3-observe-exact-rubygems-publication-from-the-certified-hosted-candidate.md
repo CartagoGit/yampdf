@@ -2,7 +2,7 @@
 id: f-8b2675b3
 title: "Observe exact RubyGems publication from the certified hosted candidate"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
