@@ -72,4 +72,4 @@ const perItem = await repeat({ repeat: { data, template: (item) => ({ html: `<p>
 
 ## Project and distribution
 
-[YamPdf project](https://github.com/CartagoGit/yampdf#readme) · [SDK distribution and compatibility](https://cartagogit.github.io/yampdf/downloads/ts/) · [npm](https://www.npmjs.com/package/yampdf)
+[YamPdf project](https://github.com/CartagoGit/yampdf#readme) · [TypeScript SDK source](https://github.com/CartagoGit/yampdf/tree/main/product/yampdf/bindings/ts) · [SDK distribution and compatibility](https://cartagogit.github.io/yampdf/downloads/ts/) · [npm](https://www.npmjs.com/package/yampdf)

@@ -8,6 +8,7 @@ import { nativePlatformTargets, nativeTargetForCurrentRuntime } from '../../../l
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { parseWorkerAssetManifest, workerAssetFilename, workerAssetUrl } from '../../../libs/native/worker-assets.service.ts';
 import { git } from '../release/engine/git.helper.ts';
+import { npmReadmePath, projectNpmReadme } from './npm-package-readme.service.ts';
 import { readNpmWorkerManifest, verifyNpmWorkerFile } from './npm-worker-input.service.ts';
 
 const root = resolve(import.meta.dir, '../../..');
@@ -99,9 +100,11 @@ try {
 	const sdkStage = join(stage, 'typescript-sdk');
 	mkdirSync(sdkStage, { recursive: true });
 	cpSync(join(sdkRoot, 'dist'), join(sdkStage, 'dist'), { recursive: true });
-	for (const filename of ['package.json', 'README.md', 'CHANGELOG.md']) {
+	for (const filename of ['package.json', 'CHANGELOG.md']) {
 		copyFileSync(join(sdkRoot, filename), join(sdkStage, filename));
 	}
+	const readme = readFileSync(join(root, npmReadmePath), 'utf8');
+	writeFileSync(join(sdkStage, 'README.md'), releaseInputs ? projectNpmReadme(readme, sourceRevision) : readme);
 	copyFileSync(join(root, 'LICENSE'), join(sdkStage, 'LICENSE'));
 	if (!releaseInputs) {
 		const fixturePackage = { ...JSON.parse(readFileSync(join(sdkStage, 'package.json'), 'utf8')), private: true };
