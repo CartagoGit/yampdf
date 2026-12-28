@@ -76,6 +76,41 @@ runs:
             break
           fi
         done < <(sorted_runs success)
+    - name: Restore verified native capacity receipts
+      if: github.repository == 'CartagoGit/yampdf'
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GITHUB_TOKEN: ${{ github.token }}
+      shell: bash
+      run: |
+        repo=CartagoGit/yampdf
+        runs=$(gh run list --repo "$repo" --workflow native-capacity.yml --branch main \
+          --event workflow_dispatch --status success --limit 4 --json databaseId,attempt,headSha) || exit 0
+        while read -r run attempt revision; do
+          [[ $run =~ ^[0-9]+$ && $attempt =~ ^[0-9]+$ && $revision =~ ^[0-9a-f]{40}$ ]] || continue
+          metadata=$(gh api "repos/$repo/actions/runs/$run") || continue
+          hosted=$(jq -ce --arg repo "$repo" --arg revision "$revision" --argjson attempt "$attempt" --argjson run "$run" '
+            select(.id == $run and .run_attempt == $attempt and .head_sha == $revision
+              and .repository.full_name == $repo and .head_repository.full_name == $repo
+              and .path == ".github/workflows/native-capacity.yml" and .head_branch == "main"
+              and .event == "workflow_dispatch" and .status == "completed" and .conclusion == "success")
+            | {repository: $repo, revision: $revision, run: $run, attempt: $attempt}
+          ' <<< "$metadata") || continue
+          directory="$RUNNER_TEMP/yampdf-native-capacity-$run-$attempt"
+          gh run download "$run" --repo "$repo" --name "native-capacity-evidence-$run-$attempt" --dir "$directory" || continue
+          manifest="$directory/manifest.json"
+          [[ -f $manifest && ! -L $manifest && $(stat -c '%s' "$manifest") -le 65536 ]] || continue
+          project=$(jq -er '.project.tag' "$manifest") || continue
+          worker=$(jq -er '.worker.projectTag' "$manifest") || continue
+          verification="$directory/verified.json"
+          if bun tools/scripts/benchmark-artifacts/native-capacity.script.ts verify \
+            "$project" "$worker" "$directory" "$run" "$attempt" "$revision" > "$verification"; then
+            echo "YAMPDF_NATIVE_CAPACITY_ARTIFACT=$directory" >> "$GITHUB_ENV"
+            echo "YAMPDF_NATIVE_CAPACITY_VERIFICATION=$verification" >> "$GITHUB_ENV"
+            echo "YAMPDF_NATIVE_CAPACITY_HOSTED_RUN=$hosted" >> "$GITHUB_ENV"
+            break
+          fi
+        done < <(jq -r '.[] | [.databaseId, .attempt, .headSha] | @tsv' <<< "$runs")
     - name: Test the benchmark evidence projection
       shell: bash
       run: bun test apps/benchmarks/tests/ --bail

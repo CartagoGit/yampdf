@@ -1,5 +1,34 @@
 @use '../../../../libs/app-shell/primitives' as primitives;
 
+.bench-capacity {
+  margin: .8rem 0;
+  padding: clamp(.9rem, 2.5vw, 1.4rem);
+
+  &__heading h2 { margin: 0; font-size: clamp(1.25rem, 2.5vw, 1.7rem); }
+  &__heading p, &__record p, &__pending { margin: .4rem 0 0; color: var(--muted); line-height: 1.45; }
+  &__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: .75rem;
+    margin-top: .9rem;
+  }
+  &__record {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    min-width: 0;
+    padding: .9rem;
+    border-block-start: 2px solid var(--accent);
+  }
+  &__record h3 { margin: 0; font-size: 1rem; }
+  &__record p { font-size: .82rem; overflow-wrap: anywhere; }
+  &__metrics { width: 100%; margin: .7rem 0 auto; }
+  &__metrics div { display: flex; flex-wrap: wrap; gap: .25rem .8rem; justify-content: space-between; padding: .35rem 0; border-top: 1px solid var(--line); }
+  &__metrics dt { color: var(--muted); }
+  &__metrics dd { margin: 0; color: var(--ink); font-weight: 720; font-variant-numeric: tabular-nums; }
+  &__record .app-action { margin-top: .8rem; }
+}
+
 .bench-studio {
   --bench-line: var(--line);
   --bench-panel: var(--panel);

@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
-import { readStudioSnapshot, studioArtifactPath } from '../data/studio-evidence.service.ts';
+import { readStudioNativeCapacity, readStudioSnapshot, studioArtifactPath } from '../data/studio-evidence.service.ts';
 
 const repositoryRoot = resolve(import.meta.dir, '../../../..');
 
@@ -9,9 +9,11 @@ async function main(args: readonly string[]) {
   // Bun passes the script's optional argument separator through unchanged.
   const flags = args.filter((arg) => arg !== '--');
   if (flags.length === 1 && flags[0] === '--check') {
-    const snapshot = await readStudioSnapshot(studioArtifactPath(repositoryRoot));
-    if (!snapshot.evidence) throw new Error('No verified benchmark artifact found. Set YAMPDF_BENCHMARK_ARTIFACT to its directory.');
-    console.log(JSON.stringify(snapshot.data, null, 2));
+    const [snapshot, native] = await Promise.all([
+      readStudioSnapshot(studioArtifactPath(repositoryRoot)), readStudioNativeCapacity(repositoryRoot),
+    ]);
+    if (!snapshot.evidence && !native) throw new Error('No verified benchmark artifact found. Set YAMPDF_BENCHMARK_ARTIFACT or provide a verified native capacity artifact.');
+    console.log(JSON.stringify({ ...snapshot.data, nativeCapacity: native?.data }, null, 2));
     return;
   }
   if (flags.length > 0) throw new Error('Usage: bun run benchmarks [-- --check]');
