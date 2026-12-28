@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: nuget.org);
 nothing here is typed by hand.
 
+## 0.2.12 - 2026-12-28
+
+### Fixed
+
+- Allow the verified system sandbox helper on Linux
+
 ## 0.2.11 - 2026-12-28
 
 ### Compatibility

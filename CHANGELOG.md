@@ -6,6 +6,33 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.52.0] - 2026-12-28
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.17.4. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.18.4. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.17.4. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.16.2. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf Go SDK 0.2.12. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
+- YamPdf .NET SDK 0.2.12. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
+- YamPdf Java SDK 0.3.8. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+- YamPdf Ruby SDK 0.1.3. See [component changelog](product/yampdf/bindings/ruby/CHANGELOG.md).
+- YamPdf Preview 0.10.4. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.28. See [component changelog](apps/runner/CHANGELOG.md).
+
+### Added
+
+- Verify exact hosted npm qualification
+
+### Fixed
+
+- Separate consumer and oracle runtimes
+- Diagnose sandboxed npm rendering on Ubuntu 24.04
+- Allow the verified system sandbox helper on Linux
+- Reject inherited Chromium sandbox helpers
+- Verify and protect the Ubuntu runner sandbox path
+
 ## [0.51.0] - 2026-12-28
 
 Lifecycle stage: pre-alpha.

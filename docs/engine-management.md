@@ -74,6 +74,21 @@ qualification is separate from ordinary public package installation.
 [Chromium sandbox documentation](https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md)
 · [Ubuntu 24.04 diagnostic](https://github.com/CartagoGit/yampdf/actions/runs/52312355462).
 
+The [verified private candidate](https://github.com/CartagoGit/yampdf/actions/runs/52317130234)
+used source revision `c0bd4552befea95e2e4301abef8baa50823c78c3`, managed headless shell
+`158.0.8127.107` and the helper from Google Chrome package
+`159.0.8154.112-1`. Both Ubuntu 24.04 jobs checked the host namespace
+restriction before and after the render, verified the helper digest and
+installed the real npm candidate. Each managed render produced a single
+120 mm by 60 mm PDF within the test tolerance and left no owned browser
+processes. This evidence covers the exact pair and the explicit opt-in.
+The npm version published when these tests ran predates that opt-in.
+
+| Native candidate | Hosted ZIP SHA-256 |
+| --- | --- |
+| [`linux-x64-glibc`](https://github.com/CartagoGit/yampdf/actions/runs/52317130234/job/161802188261) | `c8e30ffb9704d21a4fd71d12424e0a4bbc54b7450025c63f0c007a57d2de8123` |
+| [`linux-arm64-glibc`](https://github.com/CartagoGit/yampdf/actions/runs/52317130234/job/161802189079) | `10214ab4ab9a7f39f474e1b6b076bf8c878049f4d72ff2f66f30be67d370fed5` |
+
 ## Managed provisioning policies
 
 The render contract applies these policies. The selected worker owns the
