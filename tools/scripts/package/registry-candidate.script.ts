@@ -20,6 +20,7 @@ import { loadRegistryAt } from '../release/engine/registry.helper.ts';
 import { formatManifestVersion, parseVersion } from '../release/engine/version.helper.ts';
 import { hasPackageSourceLink, projectPackageReadme, projectPythonPackageManifest, verifyPythonPackageMetadata } from './package-source-link.service.ts';
 import { npmReadmePath, verifyNpmReadme } from './npm-package-readme.service.ts';
+import { fingerprintPreviewWorkerBuild } from './preview-sdk-proof-gate.service.ts';
 import { npmCoreVersionAt, verifyNpmWorkerFile, verifyNpmWorkerManifestIdentity } from './npm-worker-input.service.ts';
 import { parseWorkerAssetManifest, verifyWorkerBuildReceipts, type WorkerAsset } from '../../../libs/native/worker-assets.service.ts';
 import catalog from '../../../releases/components.json';
@@ -758,12 +759,28 @@ async function pythonWorkerInput(commit: string): Promise<{
 	if (data.byteLength !== info.size) throw new Error('Python release worker manifest changed during verification');
 	const manifest = parseWorkerAssetManifest(JSON.parse(data.toString('utf8')));
 	verifyNpmWorkerManifestIdentity(manifest, commit, npmCoreVersionAt(commit));
-	const buildReceipts = join(directory, 'worker-builds.json');
+	const original = process.env.YAMPDF_PREVIEW_ORIGINAL_WORKERS;
+	let buildManifest = manifest;
+	if (original) {
+		const path = join(original, pythonWorkerManifest);
+		const metadata = await lstat(path);
+		if (!metadata.isFile() || metadata.size < 1 || metadata.size > receiptByteLimit) {
+			throw new Error('Invalid original Preview worker manifest');
+		}
+		buildManifest = parseWorkerAssetManifest(JSON.parse(await readFile(path, 'utf8')));
+		verifyNpmWorkerManifestIdentity(buildManifest, buildManifest.revision, manifest.coreVersion);
+		git(['merge-base', '--is-ancestor', buildManifest.revision, commit], ROOT);
+		if (buildManifest.revision === commit || JSON.stringify(buildManifest.assets) !== JSON.stringify(manifest.assets)
+			|| fingerprintPreviewWorkerBuild(buildManifest.revision, ROOT) !== fingerprintPreviewWorkerBuild(commit, ROOT)) {
+			throw new Error('Python Preview distribution must match the retained worker build');
+		}
+	}
+	const buildReceipts = join(original || directory, 'worker-builds.json');
 	const buildInfo = await lstat(buildReceipts);
 	if (!buildInfo.isFile() || buildInfo.size < 1 || buildInfo.size > receiptByteLimit) {
 		throw new Error('Invalid Python release worker build receipts');
 	}
-	verifyWorkerBuildReceipts(JSON.parse(await readFile(buildReceipts, 'utf8')), manifest);
+	verifyWorkerBuildReceipts(JSON.parse(await readFile(buildReceipts, 'utf8')), buildManifest);
 	const target = nativeTargetForCurrentRuntime()?.id;
 	const asset = manifest.assets.find((entry) => entry.target === target);
 	if (!asset) throw new Error('No certified worker asset for the Python rehearsal platform');
