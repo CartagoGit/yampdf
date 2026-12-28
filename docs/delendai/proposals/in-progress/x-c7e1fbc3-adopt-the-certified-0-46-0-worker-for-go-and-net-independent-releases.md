@@ -2,7 +2,7 @@
 id: x-c7e1fbc3
 title: "Adopt the certified 0.46.0 worker for Go and .NET independent releases"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
