@@ -2,7 +2,7 @@
 id: c-9e429b59
 title: "Record the certified YamPdf 0.49.0 Git release and evidence"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -30,13 +30,17 @@ Develop and the Release Engine must use the exact certified baseline while npm p
 - global_gate: none
 
 ### S1 — Record the promoted revision and exact annotated release tags
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/state.json`, `new:docs/delendai/evidence/git-release-0.49.0.md`
 - **Gate**: none
 - **Decisions**: Import the certified main merge into the owned unit. Use the existing Release Engine recorder and preserve all previous public registry receipts. Keep release certification links and the public consumer matrix separate from package availability.
 - acceptance:
   - "Run `bun tools/scripts/release/engine/record.script.ts --revision=7015aa4ded4e1e710f0a0a6dbe1120a9f41fb54b --tag=v0.49.0` twice and compare the recorded bytes."
   - "Run `bun run validate` and `bun tools/scripts/package/public-distribution-matrix.script.ts --tag=v0.49.0` on the resulting ledger."
+- shipped-in: `002fe52ec059`
+- ledger: {"activeMs":346683,"agent":"gpt-6.2-sol","at":"2026-12-28T06:16:20.683Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-9e429b59-S1/record-the-certified-yampdf-0-49-0-git-release","wallMs":346683}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
