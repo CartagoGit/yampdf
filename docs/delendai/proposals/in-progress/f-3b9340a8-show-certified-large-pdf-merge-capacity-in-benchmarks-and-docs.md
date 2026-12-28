@@ -46,7 +46,7 @@ Run the resource-bounded workloads sequentially in a read-only manually selected
 ### S2 — Project validated native capacity in the shared Benchmarks experience
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `apps/benchmarks/src/data/studio-evidence.service.ts`, `apps/benchmarks/src/data/studio.model.ts`, `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/benchmarks/src/components/studio-view.component.spec.ts`, `apps/benchmarks/src/styles/studio.scss`, `apps/benchmarks/tests/studio.spec.ts`, `.github/actions/build-docs/action.yml`
+- **Files**: `apps/benchmarks/src/data/studio-evidence.service.ts`, `apps/benchmarks/src/data/studio.model.ts`, `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/benchmarks/src/components/studio-view.component.spec.ts`, `apps/benchmarks/src/styles/studio.scss`, `apps/benchmarks/tests/studio.spec.ts`, `.github/actions/build-docs/action.yml`, `new:apps/benchmarks/src/components/native-capacity-panel.component.tsx`, `apps/benchmarks/src/server/studio.script.ts`, `apps/docs/src/server/build.script.ts`
 - **Gate**: type
 - **Decisions**: Show native workload readings separately from paired comparison data, with exact release, worker, platform and verified receipt links. Use the existing shared theme, locale, accessibility and reduced-motion contract in the local CLI app and static Docs.
 Render distinct input count and logical placements, separately measured timings and resource budget. Display a missing or superseded receipt state without pretending the currently selected package is certified.
