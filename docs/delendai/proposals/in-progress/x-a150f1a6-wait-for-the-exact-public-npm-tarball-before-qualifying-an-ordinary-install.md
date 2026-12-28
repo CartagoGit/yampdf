@@ -2,7 +2,7 @@
 id: x-a150f1a6
 title: "Wait for the exact public npm tarball before qualifying an ordinary install"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
