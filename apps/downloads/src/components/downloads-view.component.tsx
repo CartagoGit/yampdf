@@ -104,6 +104,21 @@ function DownloadChart({ observations, locale }: { observations: readonly Downlo
 	);
 }
 
+function PackageVersions({ item, locale }: { readonly item: PackageIdentity; readonly locale: DownloadsLocale }) {
+	const text = downloadsCopy[locale];
+	const publicVersion = item.published ? item.currentVersion : null;
+	return (
+		<>
+			<p class="downloads__package-version">
+				{publicVersion ? <>{text.publishedVersion} <strong>{publicVersion}</strong></> : text.statuses['not-yet-published']}
+			</p>
+			{item.releasedVersion && item.releasedVersion !== publicVersion && (
+				<p class="downloads__package-version">{text.gitReleaseVersion} <strong>{item.releasedVersion}</strong></p>
+			)}
+		</>
+	);
+}
+
 function PackageCards({ packages, nativeChannels, locale, prefix }: {
 	readonly packages: readonly PackageIdentity[];
 	readonly nativeChannels: readonly NativeDistributionLane[];
@@ -127,11 +142,7 @@ function PackageCards({ packages, nativeChannels, locale, prefix }: {
 								<p class="downloads__package-registry">{item.registry ?? text.noProvider}</p>
 								<h3>{item.packageName ?? item.title}</h3>
                 {item.packageName && item.title !== item.packageName && <p>{item.title}</p>}
-								<p class="downloads__package-version">
-									{item.published && item.currentVersion
-										? <>{text.publishedVersion} <strong>{item.currentVersion}</strong></>
-										: text.statuses['not-yet-published']}
-								</p>
+								<PackageVersions item={item} locale={locale} />
 								<p>{currentPublicEvidence(item)?.consumer ? text.publicConsumerVerified : text.publicConsumerPending}</p>
 							</div>
 							<div class="downloads__package-actions">
@@ -282,6 +293,7 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 				{selected && <a class="downloads__back" href={`${prefix}downloads/`}>← {text.backToPackages}</a>}
 				<h1>{selected?.packageName ?? text.title}</h1>
 				<p>{selected ? text.packageIntro : text.overviewIntro}</p>
+				{selected && <PackageVersions item={selected} locale={locale} />}
 				{selected && <div class="downloads__links">
 					{registryLinks.filter(({ type }) => type === 'registry').map(({ link, type }) => <a href={link} key={type} target="_blank" rel="noopener noreferrer">{text.registryDetails}</a>)}
 					{componentRelease && <a href={componentRelease} target="_blank" rel="noopener noreferrer">{text.componentRelease}</a>}
