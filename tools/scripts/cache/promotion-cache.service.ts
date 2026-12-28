@@ -98,10 +98,11 @@ export function updateLockedPromotionCache(root: string, event: PromotionEvent):
 		writeWitness(path, { ...identity, schema: 1, candidate: event.candidate });
 		return;
 	}
-	if (existing?.candidate !== event.candidate ||
-		localRevision(root, `refs/tags/v${event.version}^{commit}`) !== event.revision) return;
+	const projectTag = `refs/tags/v${event.version}`;
+	if (existing?.candidate !== event.candidate || !commitPattern.test(localRevision(root, `${projectTag}^{tag}`)) ||
+		localRevision(root, `${projectTag}^{commit}`) !== event.revision) return;
 	const current = rustTargetIdentity(root, productPaths(root).core);
-	if (!current) return;
+	if (!current || localRevision(root, 'HEAD') !== event.candidate) return;
 	writeWitness(path, { ...existing, completed: { revision: event.revision, version: event.version } });
 	const removed = pruneRepositoryCaches(root, cacheScript, current, Date.now(), 'current-only')
 		.filter(entry => entry.removed);

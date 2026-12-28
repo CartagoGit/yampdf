@@ -218,6 +218,16 @@ function targetProcessActive(path: string, snapshot: ProcessSnapshot): boolean {
 	return snapshot.uncertain || snapshot.activeTargets.has(path);
 }
 
+function currentProcessSnapshot(root: string): ProcessSnapshot {
+	const initial = processSnapshot(root);
+	if (!initial.uncertain || process.platform !== 'linux') return initial;
+	// A process may disappear or change image between reading status and
+	// environ. Use a fresh complete scan, preserving any already observed use.
+	const refreshed = processSnapshot(root);
+	for (const target of initial.activeTargets) refreshed.activeTargets.add(target);
+	return refreshed;
+}
+
 function treeBytes(path: string): number {
 	let count = 0;
 	let bytes = 0;
@@ -328,7 +338,7 @@ export function inventoryRepositoryCaches(root: string, current?: string, now = 
 				continue;
 			}
 			entry.lastUsedAt = owner.lastUsedAt;
-			if (kind === 'all-targets') processes ??= processSnapshot(root);
+			if (kind === 'all-targets') processes ??= currentProcessSnapshot(root);
 			if (active(owner) || (kind === 'all-targets' && targetProcessActive(entry.path, processes!))) {
 				entry.state = 'active';
 				continue;
@@ -384,7 +394,7 @@ export function pruneLockedRepositoryEntry(root: string, kind: CacheKind, key: s
 	treeBytes(entry.path);
 	// Tree preflight can take time. Recheck process use immediately before
 	// deletion while the stable entry lock is still held by the caller.
-	if (kind === 'all-targets' && targetProcessActive(entry.path, processSnapshot(root))) return false;
+	if (kind === 'all-targets' && targetProcessActive(entry.path, currentProcessSnapshot(root))) return false;
 	rmSync(entry.path, { recursive: true });
 	return true;
 }

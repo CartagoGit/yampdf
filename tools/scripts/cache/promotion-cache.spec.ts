@@ -57,6 +57,10 @@ linuxTest('successful consecutive promotions retire superseded owned targets and
 	updatePromotionCache(root, { action: 'finish', candidate: second, revision: first, version: '0.1.2' });
 	expect(existsSync(built)).toBe(true);
 	expect(JSON.parse(readFileSync(witness, 'utf8')).completed).toBeUndefined();
+	execFileSync('git', ['tag', 'v0.1.3', second], { cwd: root });
+	updatePromotionCache(root, { action: 'finish', candidate: second, revision: second, version: '0.1.3' });
+	expect(existsSync(built)).toBe(true);
+	expect(JSON.parse(readFileSync(witness, 'utf8')).completed).toBeUndefined();
 	updatePromotionCache(root, { action: 'finish', candidate: second, revision: second, version: '0.1.2' });
 	expect(existsSync(old)).toBe(false);
 	expect(existsSync(current)).toBe(true);
