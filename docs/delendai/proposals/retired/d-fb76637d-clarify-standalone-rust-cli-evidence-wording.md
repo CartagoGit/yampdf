@@ -2,7 +2,7 @@
 id: d-fb76637d
 title: "Clarify standalone Rust CLI evidence wording"
 kind: docs
-status: ready
+status: retired
 type: proposal
 track: release
 date: 2026-12-28
