@@ -2,7 +2,7 @@
 id: c-c1dda117
 title: "Record the verified public npm 0.18.3 consumer"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
