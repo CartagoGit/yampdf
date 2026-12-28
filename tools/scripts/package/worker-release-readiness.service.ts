@@ -52,7 +52,7 @@ export async function awaitPythonWorkerRelease({ tag, commit }: WorkerSource, ob
 
 		const producers = observation.readProducers(commit);
 		if (!Array.isArray(producers) || producers.length >= 50 || producers.some(run => run.headSha !== commit)) throw new Error('Expected bounded worker producer history for the certified commit');
-		if (!producers.some(run => waitingStatuses.includes(run.status))) throw new Error('The exact project worker bundle is incomplete and its npm producer is no longer active');
+		if (!producers.some(run => waitingStatuses.includes(run.status))) throw new Error('The exact project worker bundle is incomplete and its certified producer is no longer active');
 		const remaining = deadline - observation.now();
 		if (remaining <= 0) throw new Error('Timed out waiting for the exact certified worker bundle');
 		await observation.sleep(Math.min(30_000, remaining));
@@ -81,8 +81,16 @@ if (import.meta.main) {
 		await awaitPythonWorkerRelease(source, {
 			readRelease: tag => ghJson(['release', 'view', tag, '--json', 'tagName,isDraft,assets']),
 			readManifest: async tag => JSON.parse((await readOfficialManifest(tag, fetch)).toString()),
-			readProducers: commit => ghJson(['run', 'list', '--workflow', 'publish-npm.yml', '--event', 'workflow_dispatch',
-				'--branch', 'main', '--commit', commit, '--limit', '50', '--json', 'headSha,status']),
+			readProducers: commit => {
+				const exactRuns = ['--event', 'workflow_dispatch', '--branch', 'main', '--commit', commit,
+					'--limit', '50', '--json', 'headSha,status,displayTitle'];
+				const npmRuns = ghJson<Producer[]>(['run', 'list', '--workflow', 'publish-npm.yml', ...exactRuns]);
+				if (!git(['ls-tree', '--name-only', commit, '--', '.github/workflows/publish-project-workers.yml'], ROOT).trim()) return npmRuns;
+				const projectRuns = ghJson<(Producer & { displayTitle: string })[]>(
+					['run', 'list', '--workflow', 'publish-project-workers.yml', ...exactRuns],
+				);
+				return [...npmRuns, ...projectRuns.filter(run => run.displayTitle === `Project workers ${source.tag}`)];
+			},
 			now: Date.now,
 			sleep: Bun.sleep,
 		});
