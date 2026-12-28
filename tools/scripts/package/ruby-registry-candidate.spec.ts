@@ -42,6 +42,8 @@ test('the RubyGems workflow prepares an unpublished artifact with read-only repo
 	expect(workflow).toContain('--target ruby-qualification');
 	expect(workflow).toContain('persist-credentials: false');
 	expect(workflow).toContain('ruby-registry-candidate.script.ts');
+	expect(workflow).toContain('ruby-default-proof.script.ts');
+	expect(workflow).toContain('managed-consumer.json');
 	expect(workflow).toContain('actions/upload-artifact@');
 	expect(workflow).not.toMatch(/id-token:|contents: write|secrets\.|gem push|api[_-]?key|configure-rubygems-credentials/iu);
 });
