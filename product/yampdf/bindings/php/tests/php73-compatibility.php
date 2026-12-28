@@ -13,7 +13,8 @@ foreach (glob($source . '/*.php') as $path) {
     }
 }
 
-$child = 'echo json_encode([$argv[1], base64_encode(stream_get_contents(STDIN))]);';
+// The child uses only core functions because -n disables extension loading.
+$child = 'echo base64_encode($argv[1]), ":", base64_encode(stream_get_contents(STDIN));';
 $argument = 'direct argv test';
 $payload = "YamPdf legacy runtime probe\0\n";
 $process = false;
@@ -36,15 +37,18 @@ try {
 
 $directArgv = is_resource($process);
 $roundTrip = false;
+$childStatus = null;
+$childError = null;
 if ($directArgv) {
     $sent = fwrite($pipes[0], $payload);
     fclose($pipes[0]);
     $result = stream_get_contents($pipes[1]);
     fclose($pipes[1]);
+    $childError = stream_get_contents($pipes[2]);
     fclose($pipes[2]);
-    $status = proc_close($process);
-    $roundTrip = $status === 0 && $sent === strlen($payload)
-        && json_decode($result, true) === [$argument, base64_encode($payload)];
+    $childStatus = proc_close($process);
+    $roundTrip = $childStatus === 0 && $sent === strlen($payload)
+        && $result === base64_encode($argument) . ':' . base64_encode($payload);
 }
 
 $monotonicClock = function_exists('hrtime');
@@ -57,6 +61,8 @@ echo json_encode([
     'directArgv' => $directArgv,
     'argumentAndPayloadRoundTrip' => $roundTrip,
     'processError' => $processError,
+    'childStatus' => $childStatus,
+    'childError' => $childError,
     'sdkSyntaxAccepted' => $syntaxAccepted,
     'sdkFiles' => $syntax,
     'monotonicClock' => $monotonicClock,
