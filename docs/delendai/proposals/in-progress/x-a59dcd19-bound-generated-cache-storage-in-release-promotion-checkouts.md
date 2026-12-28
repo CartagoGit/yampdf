@@ -2,7 +2,7 @@
 id: x-a59dcd19
 title: "Bound generated cache storage in release promotion checkouts"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
