@@ -43,6 +43,17 @@ test('awaits the exact active producer until the required assets are uploaded', 
 	expect(fixture.calls()).toEqual({ reads: 3, producerReads: 2, manifestReads: 2, sleeps: [30_000, 30_000] });
 });
 
+test('waits during a transient manifest download gap after GitHub lists the asset', async () => {
+	const fixture = scenario();
+	let attempts = 0;
+	await awaitPythonWorkerRelease(source, {
+		...fixture.observation,
+		readManifest: async () => attempts++ === 0 ? null : manifest,
+	});
+	expect(attempts).toBe(2);
+	expect(fixture.calls().sleeps).toEqual([30_000]);
+});
+
 test('stops waiting when the exact producer ends without the bundle', async () => {
 	const fixture = scenario([[]], [[{ headSha: source.commit, status: 'completed' }]]);
 	await expect(awaitPythonWorkerRelease(source, fixture.observation)).rejects.toThrow('no longer active');

@@ -44,11 +44,12 @@ export async function awaitPythonWorkerRelease({ tag, commit }: WorkerSource, ob
 			if (matching.length > 1) throw new Error(`Duplicate worker release asset: ${name}`);
 			return matching[0]?.state === 'uploaded';
 		});
-		if (ready[0]) {
-			const manifest = parseWorkerAssetManifest(await observation.readManifest(tag));
+		const publishedManifest = ready[0] ? await observation.readManifest(tag) : null;
+		if (publishedManifest !== null) {
+			const manifest = parseWorkerAssetManifest(publishedManifest);
 			if (manifest.releaseTag !== tag || manifest.revision !== commit) throw new Error('Attached worker manifest differs from the certified project source');
+			if (ready.every(Boolean)) return;
 		}
-		if (ready.every(Boolean)) return;
 
 		const producers = observation.readProducers(commit);
 		if (!Array.isArray(producers) || producers.length >= 50 || producers.some(run => run.headSha !== commit)) throw new Error('Expected bounded worker producer history for the certified commit');
@@ -73,6 +74,25 @@ function ghJson<T>(args: readonly string[]): T {
 	return JSON.parse(execFileSync('gh', [...args, '--repo', repository], { cwd: ROOT, encoding: 'utf8', timeout: 30_000, maxBuffer: 1024 * 1024 }));
 }
 
+class WorkerManifestPropagation extends Error {}
+
+async function readPublishedManifest(tag: string): Promise<unknown> {
+	try {
+		const bytes = await readOfficialManifest(tag, async (url, init) => {
+			const response = await fetch(url, init);
+			if (response.status === 404 || [502, 503, 504].includes(response.status)) {
+				await response.body?.cancel();
+				throw new WorkerManifestPropagation();
+			}
+			return response;
+		});
+		return JSON.parse(bytes.toString());
+	} catch (error) {
+		if (error instanceof WorkerManifestPropagation) return null;
+		throw error;
+	}
+}
+
 if (import.meta.main) {
 	try {
 		const [revision, ...extra] = process.argv.slice(2);
@@ -80,7 +100,7 @@ if (import.meta.main) {
 		const source = resolveWorkerSource(revision);
 		await awaitPythonWorkerRelease(source, {
 			readRelease: tag => ghJson(['release', 'view', tag, '--json', 'tagName,isDraft,assets']),
-			readManifest: async tag => JSON.parse((await readOfficialManifest(tag, fetch)).toString()),
+			readManifest: readPublishedManifest,
 			readProducers: commit => {
 				const exactRuns = ['--event', 'workflow_dispatch', '--branch', 'main', '--commit', commit,
 					'--limit', '50', '--json', 'headSha,status,displayTitle'];
