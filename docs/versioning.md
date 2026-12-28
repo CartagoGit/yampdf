@@ -185,8 +185,27 @@ the links back to the SDK source. A private candidate cannot satisfy a public
 consumer requirement.
 
 Use the [public distribution matrix](distribution.md) for the preceding
-certified release. Record its reviewed complete result and the exact
+certified release. Check a fresh, complete report against the exact release and
+its committed registry receipts with `bun tools/scripts/package/public-distribution-matrix.script.ts --verify-run=CHECKPOINT_JSON`.
+The replay checks consistency with the reported timestamps and committed
+receipts. Alpha admission requires fresh public installs and native attestation
+verification from `--live`, along with the exact
 documentation evidence in `alphaDistributionEvidence` in the release ledger.
+Inspect the tagged packages' public documentation separately with
+`bun tools/scripts/release/engine/record-alpha-distribution.script.ts --tag=vPROJECT_VERSION --inspect-documentation`.
+This reads only public endpoints and validates documentation against the exact
+archive or publication metadata. It reports absent releases and links without
+running an install.
+
+From an owned DelendAI worktree, use
+`bun tools/scripts/release/engine/record-alpha-distribution.script.ts --tag=vPROJECT_VERSION --live --output=ABS_NEW_MATRIX_FILE --python-candidate=DIR --java-candidate=DIR --record`
+to run the complete ordinary public consumer matrix, check the exact public
+documentation, and record the receipt. The output must be a new path in the
+worktree's ignored checkpoint directory. With `--live` alone the same checks
+produce evidence for review without writing the ledger. A missing registry
+receipt, changed source documentation, or failed public link blocks recording.
+Use the normal DelendAI delivery and independent review for the ledger change.
+
 Both promotion and tag creation check the evidence against the exact Git
 commit. The check is also available on its own.
 

@@ -6,6 +6,36 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.49.0] - 2026-12-28
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.17.3. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.18.3. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.17.3. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf Java SDK 0.3.7. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+- YamPdf Ruby SDK 0.1.2. See [component changelog](product/yampdf/bindings/ruby/CHANGELOG.md).
+- YamPdf Preview 0.10.3. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.27. See [component changelog](apps/runner/CHANGELOG.md).
+- YamPdf package downloads 0.1.17. See [component changelog](apps/downloads/CHANGELOG.md).
+
+### Added
+
+- Verify existing public gem bytes against certified evidence
+- Verify ordinary RubyGems consumers in the public matrix
+
+### Fixed
+
+- Verify complete public consumer reports before alpha admission
+- Expire stale owner-held distribution reports
+- Distinguish report replay from live alpha evidence
+- Verify private candidate identity from its source catalog
+- Wait for the public npm tarball before qualification
+- Pin the npm README to the certified TypeScript source
+- Version and package the exact Java SDK guide
+- Bind Rust and Python package docs to certified source
+- Package SPDX license metadata on Python 3.8
+
 ## [0.48.0] - 2026-12-28
 
 Lifecycle stage: pre-alpha.

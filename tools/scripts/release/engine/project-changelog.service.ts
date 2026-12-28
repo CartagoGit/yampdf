@@ -11,7 +11,7 @@ import { nativeWorkerOptionalDependencies } from '../../../../libs/native/platfo
 const SECTIONS = ['Added', 'Changed', 'Fixed', 'Security'] as const;
 type Section = typeof SECTIONS[number];
 const RELEASE_TYPES = new Set(['feat', 'fix', 'perf', 'refactor', 'security']);
-const MAINTENANCE = new Set(['ci', 'test', 'tests', 'delendai', 'ledger', 'release']);
+const MAINTENANCE = new Set(['ci', 'test', 'tests', 'delendai', 'ledger']);
 const PREPARATION_SUBJECT = /^Prepare YamPdf (\S+)(?: (?:pre-alpha|alpha|beta|production))?(?: Git)? release$/u;
 type JsonRecord = Record<string, unknown>;
 

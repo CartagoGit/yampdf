@@ -1,6 +1,6 @@
 /** Verify local packaging receipts without permitting registry publication. */
 import { createHash } from 'node:crypto';
-import { buildDeterministicPythonArchives } from './python-archive-builder.service.ts';
+import { buildDeterministicPythonArchives, checkPythonArchives } from './python-archive-builder.service.ts';
 import { execFileSync } from 'node:child_process';
 import { createReadStream } from 'node:fs';
 import { copyFile, cp, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
@@ -15,8 +15,11 @@ import { nativePlatformTargets, nativeTargetForCurrentRuntime } from '../../../l
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { CONTRACT_VERSION } from '../../../product/yampdf/bindings/ts/src/version.constant.ts';
 import { parseFrames } from '../../../product/yampdf/bindings/ts/src/worker-frame.service.ts';
-import { git, ROOT } from '../release/engine/git.helper.ts';
+import { git, readFile as readSourceFile, ROOT } from '../release/engine/git.helper.ts';
+import { loadRegistryAt } from '../release/engine/registry.helper.ts';
 import { formatManifestVersion, parseVersion } from '../release/engine/version.helper.ts';
+import { hasPackageSourceLink, projectPackageReadme, projectPythonPackageManifest, verifyPythonPackageMetadata } from './package-source-link.service.ts';
+import { npmReadmePath, verifyNpmReadme } from './npm-package-readme.service.ts';
 import { npmCoreVersionAt, verifyNpmWorkerFile, verifyNpmWorkerManifestIdentity } from './npm-worker-input.service.ts';
 import { parseWorkerAssetManifest, verifyWorkerBuildReceipts, type WorkerAsset } from '../../../libs/native/worker-assets.service.ts';
 import catalog from '../../../releases/components.json';
@@ -306,7 +309,8 @@ export async function verifyRegistryReceipt(
 		if (!coveredPlatforms.has(platform)) throw new Error(`Missing consumer proof for ${platform}`);
 	}
 	if (coveredArchives.size !== consumerArtifacts.size) throw new Error('Missing consumer proof for one or more registry archives');
-	if (expected.component === 'java') await verifyMavenBundle(root, expected.version, receipt.artifacts);
+	if (expected.component === 'java') await verifyMavenBundle(root, expected, receipt.artifacts);
+	if (expected.component === 'core' || expected.component === 'python') await verifySourcePackageDocumentation(root, receipt, expected.component);
 	if (receipt.consumers.some(({ pythonWorker }) => pythonWorker)) await verifyPythonWorkerReceipt(root, receipt);
 	return receipt;
 }
@@ -390,6 +394,7 @@ async function verifyNativeNpmReceipt(directory: string, receipt: CandidateRecei
 		throw new Error('The npm registry archive must contain the single public yampdf package');
 	}
 	if (!readMember('LICENSE').equals(await readFile(join(ROOT, 'LICENSE')))) throw new Error('The npm archive lacks the canonical license');
+	verifyNpmReadme(readSourceFile(receipt.commit, npmReadmePath), receipt.commit, () => readMember('README.md').toString('utf8'));
 	const manifest = parseWorkerAssetManifest(JSON.parse(readMember('dist/worker-assets.json').toString('utf8')));
 	verifyNpmWorkerManifestIdentity(manifest, receipt.commit, npmCoreVersionAt(receipt.commit));
 }
@@ -444,6 +449,29 @@ export async function planRegistryReleaseAssets(
 	const verified = await verifyRegistryReceipt(directory, expected, receipt);
 	if (expected.component === 'ts') await verifyNativeNpmReceipt(directory, verified);
 	return { commit, certifiedCandidate, assets, status: 'awaiting-registry-verification' as const };
+}
+
+async function verifySourcePackageDocumentation(directory: string, receipt: CandidateReceipt, component: 'core' | 'python'): Promise<void> {
+	const { path: sdkPath, packageReadme } = catalog.components[component];
+	const authored = readSourceFile(receipt.commit, packageReadme);
+	if (!hasPackageSourceLink(authored, sdkPath)) return;
+	const projected = projectPackageReadme(authored, sdkPath, receipt.commit);
+	const version = component === 'python' ? formatManifestVersion(parseVersion(receipt.version), 'python') : receipt.version;
+	const name = `yampdf-${version}`;
+	const sourceFile = name + (component === 'python' ? '.tar.gz' : '.crate');
+	const readMember = async (file: string, member: string, zip = false) => {
+		if (!receipt.artifacts.some(entry => entry.file === file)) throw new Error(`Missing certified package archive ${file}`);
+		const archive = await archivePath(directory, file);
+		return execFileSync(zip ? 'unzip' : 'tar', zip ? ['-p', archive, member] : ['-xOzf', archive, '--', member],
+			{ maxBuffer: receiptByteLimit, timeout: 15_000 }).toString('utf8');
+	};
+	if (await readMember(sourceFile, `${name}/README.md`) !== projected) {
+		throw new Error('Source archive README differs from the exact certified SDK source');
+	}
+	if (component === 'python') {
+		const metadata = await readMember(`${name}-py3-none-any.whl`, `${name}.dist-info/METADATA`, true);
+		verifyPythonPackageMetadata(metadata, projected, sdkPath, receipt.commit);
+	}
 }
 
 const pythonWorkerManifest = 'worker-assets.json';
@@ -578,13 +606,24 @@ export async function prepareMavenBundle(staged: string, scratch: string, versio
 	}
 }
 
-async function verifyMavenBundle(root: string, version: string, artifacts: readonly CandidateArchive[]): Promise<void> {
+async function verifyMavenBundle(root: string, identity: CandidateIdentity, artifacts: readonly CandidateArchive[]): Promise<void> {
+	const { version, commit } = identity;
 	const names = new Set(artifacts.map(({ file }) => file));
 	const { files, zip } = mavenBundleFiles(version);
 	const expected = [...files, zip, mavenRehearsalKey];
 	if (names.size !== expected.length || expected.some((file) => !names.has(file))) throw new Error('Missing or unexpected Maven Central rehearsal artifacts');
 	const pom = parseMavenPomCoordinates(await readFile(await archivePath(root, files[1]), 'utf8'));
 	if (pom.version !== version) throw new Error('Maven rehearsal POM version differs from the certified candidate');
+	const packageReadme = loadRegistryAt(commit, ROOT)?.components.java?.packageReadme;
+	if (packageReadme) {
+		const authored = readSourceFile(commit, packageReadme, ROOT);
+		const jar = await archivePath(root, files[0]);
+		const packed = runCandidateCommand('unzip', ['-p', jar, 'META-INF/README.md'], root);
+		if (authored === null || !packed.equals(Buffer.from(authored))) {
+			throw new Error('Maven archive README differs from the exact tagged Java SDK');
+		}
+	}
+
 	const { coordinate, entries } = mavenBundleLayout(version, pom.packageName);
 	const bundle = await archivePath(root, zip);
 	const keyring = await archivePath(root, mavenRehearsalKey);
@@ -666,6 +705,18 @@ async function prepareSourceReceipt(
 		const committedSource = runCandidateCommand('git', ['archive', '--format=tar', identity.commit, '--', ...trackedFiles], ROOT);
 		execFileSync('tar', ['-x', '-C', source, '--strip-components', String(sourceRoot.split(sep).length)], { input: committedSource });
 		await copyFile(license, join(source, 'LICENSE'));
+		if (component === 'core' || component === 'python') {
+			const sdkPath = catalog.components[component].path;
+			const readmePath = join(source, 'README.md');
+			const readme = await readFile(readmePath, 'utf8');
+			if (hasPackageSourceLink(readme, sdkPath)) {
+				await writeFile(readmePath, projectPackageReadme(readme, sdkPath, identity.commit));
+				if (component === 'python') {
+					const manifest = join(source, 'pyproject.toml');
+					await writeFile(manifest, projectPythonPackageManifest(await readFile(manifest, 'utf8'), sdkPath, identity.commit));
+				}
+			}
+		}
 		const { files: archiveNames, runtimeArchives, pythonWorker } = await rehearse({ source, staged, scratch, license, core: product.core }, identity.version);
 		const artifacts = await Promise.all(archiveNames.map(async (file) => {
 			const path = join(staged, file);
@@ -727,7 +778,7 @@ export async function rehearsePython({ source, staged, scratch, license, core }:
 	const sourceEpoch = Number(git(['show', '-s', '--format=%ct', identity.commit], ROOT).trim());
 	const files = buildDeterministicPythonArchives(source, staged, sourceEpoch);
 	const [wheel, sdist] = files;
-	runCandidateCommand('python3', ['-m', 'twine', 'check', '--strict', wheel, sdist], staged);
+	checkPythonArchives(staged, [wheel, sdist]);
 	const consumer = join(scratch, 'consumer');
 	runCandidateCommand('python3', ['-m', 'venv', consumer], scratch);
 	const python = join(consumer, 'bin/python');
@@ -1093,7 +1144,7 @@ const preparers = new Map<string, { component: string; prepare: CandidatePrepare
 	['--prepare-go', { component: 'go', prepare: (base, identity) =>
 		prepareSourceReceipt(base, identity, 'go', ['go.mod'], (candidate) => rehearseGo(candidate, identity)) }],
 	['--prepare-maven', { component: 'java', prepare: (base, identity) =>
-		prepareSourceReceipt(base, identity, 'java', ['src', 'pom.xml'], (candidate) => rehearseMaven(candidate, identity)) }],
+		prepareSourceReceipt(base, identity, 'java', ['src', 'pom.xml', 'README.md'], (candidate) => rehearseMaven(candidate, identity)) }],
 	['--prepare-nuget', { component: 'dotnet', prepare: (base, identity) =>
 		prepareSourceReceipt(base, identity, 'dotnet', ['src', 'smoke/Consumer.csproj'], rehearseNuGet) }],
 	['--prepare-crate', { component: 'core', prepare: (base, identity) =>

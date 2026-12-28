@@ -197,8 +197,7 @@ RUN set -eu; \
     install_rust_component rust-std "${RUST_STD_SHA256}"; \
     install_rust_component cargo "${CARGO_SHA256}"
 
-# The bundled setuptools misses the SDK's build floor, and Twine's bundled
-# pkginfo cannot parse the metadata produced by the newer build backend.
+# Use the pinned SDK build backend and retain setuptools for older certified tags.
 RUN set -eu; \
     wheel_dir=$(mktemp -d); \
     cd "$wheel_dir"; \
@@ -206,9 +205,12 @@ RUN set -eu; \
       'https://files.pythonhosted.org/packages/95/9c/c510029fc6ef33a6275cd2c5d3cecd6613dfd6aa401d57c54f1c18852ccf/setuptools-84.0.0-py3-none-any.whl'; \
     curl -fsSLO --retry 4 --connect-timeout 15 --max-time 90 \
       'https://files.pythonhosted.org/packages/fa/3d/f4f2ba829efb54b6cd2d91349c7463316a9cc55a43fc980447416c88540f/pkginfo-1.12.1.2-py3-none-any.whl'; \
+    curl -fsSLO --retry 4 --connect-timeout 15 --max-time 90 \
+      'https://files.pythonhosted.org/packages/d9/f0/e546c28b937f094b354ca29b9060c5f1dd5043a332b2905049a51420b7a2/flit_core-4.2.0-py3-none-any.whl'; \
     printf '%s\n' \
       '51a52592b3b99e102b609654876bd65f19f999935166d1352678931132b0c670  setuptools-84.0.0-py3-none-any.whl' \
       'c783ac885519cab2c34927ccfa6bf64b5a704d7c69afaea583dd9b7afe969343  pkginfo-1.12.1.2-py3-none-any.whl' \
+      '2bee22dc8ba89c2e35b4e1ad575e596aac945c85672dd8f3cad21b629036e044  flit_core-4.2.0-py3-none-any.whl' \
       | sha256sum --check -; \
     python3 -m pip --disable-pip-version-check install --break-system-packages \
       --no-index --no-deps --no-cache-dir ./*.whl; \

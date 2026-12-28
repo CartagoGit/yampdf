@@ -11,7 +11,8 @@ import { validatePublicConsumerReceipt } from './public-consumer-receipt.service
 const digest = (data: Uint8Array | string) => createHash('sha256').update(data).digest('hex');
 const version = '0.99.0';
 const commit = 'a'.repeat(40);
-function fixture(kind: 'npm' | 'php' = 'npm', options: { mismatch?: string; cleanupFailure?: boolean } = {}) {
+const npmTarball = `https://registry.npmjs.org/yampdf/-/yampdf-${version}.tgz`;
+function fixture(kind: 'npm' | 'php' = 'npm', options: { mismatch?: string; cleanupFailure?: boolean; tarballStatuses?: readonly number[] } = {}) {
 	const owned = createRepositoryFixture(ROOT);
 	const root = join(owned, 'repo');
 	const output = join(root, '.cache/yampdf/checkpoints/proof.json');
@@ -28,6 +29,8 @@ function fixture(kind: 'npm' | 'php' = 'npm', options: { mismatch?: string; clea
 	const integrity = 'sha512-YQ==';
 	const calls: Array<{ command: string[]; network: boolean }> = [];
 	const urls: string[] = [];
+	const delays: number[] = [];
+	let tarballProbes = 0;
 	const put = (path: string, value: Uint8Array | string | object) => {
 		mkdirSync(dirname(path), { recursive: true });
 		writeFileSync(path, typeof value === 'string' || value instanceof Uint8Array ? value : JSON.stringify(value));
@@ -48,7 +51,7 @@ function fixture(kind: 'npm' | 'php' = 'npm', options: { mismatch?: string; clea
 			let document: unknown;
 			if (url === COMPOSER_METADATA) document = { packages: { 'yampdf/yampdf': [{ name: 'yampdf/yampdf', version, version_normalized: `${version}.0`, source, dist }] } };
 			else if (url.includes('dist-tags')) document = { latest: version };
-			else if (url.startsWith('https://registry.npmjs.org/')) document = { version, gitHead: commit, dist: { integrity } };
+			else if (url.startsWith('https://registry.npmjs.org/')) document = { name: 'yampdf', version, gitHead: commit, dist: { integrity, tarball: options.mismatch === 'tarball' ? 'https://other.invalid/file.tgz' : npmTarball } };
 			else if (url.startsWith('https://api.github.com/')) document = { tag_name: manifest.releaseTag, draft: false, assets: [
 				{ name: asset.filename, size: asset.bytes, digest: `sha256:${options.mismatch === 'official-worker' ? 'f'.repeat(64) : asset.sha256}` },
 				{ name: 'worker-assets.json', size: manifestBytes.length, digest: `sha256:${digest(manifestBytes)}` },
@@ -61,8 +64,15 @@ function fixture(kind: 'npm' | 'php' = 'npm', options: { mismatch?: string; clea
 			if (options.cleanupFailure) throw new Error('synthetic credential must never escape');
 			rmSync(path, { recursive: true, force: true });
 		},
+		async wait(milliseconds) { delays.push(milliseconds); },
 		toolbox(path, command, network) {
 			calls.push({ command, network });
+			if (command[0] === 'node' && command[1] === '--input-type=module') {
+				expect(command.at(-2)).toBe(npmTarball);
+				expect(network).toBe(true);
+				const index = tarballProbes++;
+				return Buffer.from(String(options.tarballStatuses?.[index] ?? options.tarballStatuses?.at(-1) ?? 200));
+			}
 			if (command[0] === 'npm') {
 				put(join(path, 'consumer/node_modules/yampdf/package.json'), { version });
 				put(join(path, 'consumer/node_modules/yampdf/dist/worker-assets.json'), manifestBytes);
@@ -92,7 +102,7 @@ function fixture(kind: 'npm' | 'php' = 'npm', options: { mismatch?: string; clea
 		},
 	};
 	const args = [kind, version, commit, `--output=${output}`];
-	return { root, output, scratch, calls, urls, deps, args, manifest, pin, cleanup: () => rmSync(owned, { recursive: true, force: true }) };
+	return { root, output, scratch, calls, urls, delays, deps, args, manifest, pin, cleanup: () => rmSync(owned, { recursive: true, force: true }) };
 }
 
 test('import/help/default plan and malformed CLI perform no network, Git, toolbox or installation', async () => {
@@ -129,7 +139,7 @@ test('ordinary npm and exact/default Composer measured paths emit durable compat
 			expect(JSON.parse(readFileSync(f.output, 'utf8'))).toEqual(proof);
 			expect(f.calls.find(call => call.command.includes('warm'))).toMatchObject({ network: false });
 			expect(f.calls.filter(call => call.command[0] === 'qpdf')).toHaveLength(2);
-			if (kind === 'npm') expect(f.calls[0]?.command).toEqual(['npm', 'install', 'yampdf', '--no-audit', '--no-fund']);
+			if (kind === 'npm') expect(f.calls.find(call => call.command[0] === 'npm')?.command).toEqual(['npm', 'install', 'yampdf', '--no-audit', '--no-fund']);
 			else expect(f.calls[0]?.command).toContain(exact ? `yampdf/yampdf:${version}` : 'yampdf/yampdf');
 			const integrity = kind === 'npm' ? { npmIntegrity: 'sha512-YQ==' } : {};
 			const expectation = { kind, version, commit, worker: f.manifest, engine: { version: f.pin.version, archiveSha256: f.pin.targets['linux-x64-glibc'].sha256 }, exactConstraint: exact, ...integrity };
@@ -142,6 +152,35 @@ test('ordinary npm and exact/default Composer measured paths emit durable compat
 		} finally { f.cleanup(); }
 	}
 });
+test('npm waits for a temporarily unpropagated exact archive and keeps the ordinary install', async () => {
+	const f = fixture('npm', { tarballStatuses: [404, 200] });
+	try {
+		const proof = await runPublicConsumerProof([...f.args, '--live'], f.root, f.deps);
+		expect(proof).toMatchObject({ result: 'passed', scratchRemoved: true });
+		expect(f.calls.slice(0, 3).map(({command}) => command[0])).toEqual(['node', 'node', 'npm']);
+		expect(f.delays).toHaveLength(1);
+		expect(f.delays[0]).toBeLessThanOrEqual(15_000);
+	} finally { f.cleanup(); }
+});
+
+test('npm readiness fails closed on a persistent 404, a nonretryable status or an unapproved tarball', async () => {
+	const cases = [
+		{ options: { tarballStatuses: [404] }, probes: 21, delays: 20, error: 'Public npm tarball remained unavailable after the propagation window (HTTP 404)' },
+		{ options: { tarballStatuses: [403] }, probes: 1, delays: 0, error: 'Public npm tarball readiness probe failed (HTTP 403)' },
+		{ options: { tarballStatuses: [302] }, probes: 1, delays: 0, error: 'Public npm tarball readiness probe failed (HTTP 302)' },
+		{ options: { mismatch: 'tarball' }, probes: 0, delays: 0, error: 'Public registry installation or managed default-render verification failed' },
+	];
+	for (const { options, probes, delays, error } of cases) {
+		const f = fixture('npm', options);
+		try {
+			const proof = await runPublicConsumerProof([...f.args, '--live'], f.root, f.deps);
+			expect(proof).toMatchObject({ result: 'failed', scratchRemoved: true, error });
+			expect(f.calls.map(({command}) => command[0])).toEqual(Array(probes).fill('node'));
+			expect(f.delays).toHaveLength(delays);
+		} finally { f.cleanup(); }
+	}
+});
+
 test('source, lock, official assets, engine, oracle, process and cleanup failures never become passing evidence', async () => {
 	for (const mismatch of ['tag', 'lock', 'official-worker', 'official-manifest', 'engine', 'qpdf', 'process', 'cleanup', 'import', 'stale', 'receipt-bound']) {
 		const f = fixture('npm', { mismatch, cleanupFailure: mismatch === 'cleanup' });

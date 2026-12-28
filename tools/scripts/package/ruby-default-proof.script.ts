@@ -5,6 +5,7 @@ import { basename, isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { cleanupWasVerified } from '../../../libs/benchmark-contract/toolbox-evidence.service.ts';
 import { parseWorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
+import { RUBY_CONSUMER_DOCUMENTS as reports } from '../../../libs/package-downloads/ruby-public-evidence.service.ts';
 import { CANONICAL_RELEASE_REPOSITORY, PACKAGE_REGISTRY_ORIGINS } from '../../../libs/package-downloads/downloads.model.ts';
 import { openRepositoryFixture } from '../cache/repository-cache.service.ts';
 import { ROOT, readFile as revisionFile } from '../release/engine/git.helper.ts';
@@ -20,7 +21,6 @@ const provider = PACKAGE_REGISTRY_ORIGINS.rubygems;
 const ruby = '/usr/local/bin/ruby';
 const gem = [ruby, '/usr/local/bin/gem'];
 const fixturePaths = ['fixtures/contract/cases.json', 'product/yampdf/core/contract/fixtures/render-job-operations.json'] as const;
-const reports = [['render.pdf', 1], ['repeat.pdf', 3], ['batch.pdf', 2], ['merge.pdf', 4]] as const;
 
 export function parseRubyProofArgs(args: readonly string[]) {
 	const { values, tokens } = parseArgs({ args: [...args], tokens: true, options: {
@@ -51,10 +51,16 @@ async function digestFile(path: string) {
 	return hash.digest('hex');
 }
 
-export async function inspectPublicRubyGem(version: string, sha256: string, source: string, request: (url: string, options: RequestInit) => Promise<Response> = fetch) {
+type RubyRegistryRead = (url: string, options: RequestInit) => Promise<Response>;
+
+async function probeRubyGemMetadata(version: string, sha256: string, source: string, request: RubyRegistryRead) {
 	const url = `${provider}/api/v2/rubygems/yampdf/versions/${encodeURIComponent(version)}.json?platform=ruby`;
 	const response = await request(url, { signal: AbortSignal.timeout(15_000), redirect: 'error', credentials: 'omit',
 		headers: { accept: 'application/json', 'cache-control': 'no-cache' } });
+	if (response.status === 404) {
+		await response.body?.cancel();
+		return null;
+	}
 	if (response.status !== 200 || !response.body) {
 		await response.body?.cancel();
 		throw new Error(`RubyGems did not expose yampdf ${version} (HTTP ${response.status})`);
@@ -78,6 +84,45 @@ export async function inspectPublicRubyGem(version: string, sha256: string, sour
 		throw new Error('Public RubyGems metadata differs from the admitted package, artifact or source');
 	}
 	return { url, sha256, source, metadataSha256: createHash('sha256').update(body).digest('hex') };
+}
+
+export async function inspectPublicRubyGem(version: string, sha256: string, source: string, request: RubyRegistryRead = fetch) {
+	const metadata = await probeRubyGemMetadata(version, sha256, source, request);
+	if (!metadata) throw new Error(`RubyGems did not expose yampdf ${version} (HTTP 404)`);
+	return metadata;
+}
+
+/** A public version is verified only when both the ordinary metadata and the immutable archive match. */
+export async function observePublicRubyGem(version: string, archive: { sha256: string; bytes: number }, source: string, request: RubyRegistryRead = fetch) {
+	if (!Number.isSafeInteger(archive.bytes) || archive.bytes < 1 || archive.bytes > 8 * 1024 * 1024 || !/^[a-f0-9]{64}$/u.test(archive.sha256)) {
+		throw new Error('Invalid admitted Ruby archive identity');
+	}
+	const metadata = await probeRubyGemMetadata(version, archive.sha256, source, request);
+	const url = `${provider}/gems/yampdf-${encodeURIComponent(version)}.gem`;
+	const response = await request(url, { signal: AbortSignal.timeout(30_000), redirect: 'error', credentials: 'omit', headers: { 'cache-control': 'no-cache' } });
+	if (response.status === 404 || response.status === 403) {
+		await response.body?.cancel();
+		return { status: !metadata && response.status === 404 ? 'missing' : 'unconfirmed', archiveHttpStatus: response.status, metadataHttpStatus: metadata ? 200 : 404 } as const;
+	}
+	if (response.status !== 200 || !response.body) {
+		await response.body?.cancel();
+		throw new Error(`RubyGems archive observation failed (HTTP ${response.status})`);
+	}
+	const reader = response.body.getReader();
+	const hash = createHash('sha256');
+	let bytes = 0;
+	try {
+		for (;;) {
+			const chunk = await reader.read();
+			if (chunk.done) break;
+			bytes += chunk.value.byteLength;
+			if (bytes > archive.bytes) throw new Error('Public RubyGems archive exceeds the admitted size');
+			hash.update(chunk.value);
+		}
+	} finally { await reader.cancel().catch(() => undefined); }
+	if (bytes !== archive.bytes || hash.digest('hex') !== archive.sha256) throw new Error('Public RubyGems archive differs from the admitted package');
+	if (!metadata) return { status: 'unconfirmed', archiveHttpStatus: 200, metadataHttpStatus: 404 } as const;
+	return { status: 'verified', archiveHttpStatus: 200, metadataHttpStatus: 200, archive: { ...archive, url }, metadata } as const;
 }
 
 class ConsumerCleanupError extends Error {}

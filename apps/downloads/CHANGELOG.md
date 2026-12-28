@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.17 - 2026-12-28
+
+### Added
+
+- Verify ordinary RubyGems consumers in the public matrix
+
 ## 0.1.16 - 2026-12-28
 
 ### Fixed
