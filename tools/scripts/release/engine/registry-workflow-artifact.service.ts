@@ -6,12 +6,12 @@ import { join } from 'node:path';
 
 const repository = 'CartagoGit/yampdf';
 export const registryEvidenceSha256 = (bytes: Uint8Array | string) => createHash('sha256').update(bytes).digest('hex');
-export function readRegistryGithub(path: string): Buffer {
+export function readRegistryGithub(path: string, maximumBytes = 16 * 1024 * 1024): Buffer {
 	return execFileSync('gh', ['api', '--method', 'GET', `repos/${repository}/${path}`],
-		{ timeout: 30_000, maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+		{ timeout: 30_000, maxBuffer: maximumBytes, stdio: ['ignore', 'pipe', 'pipe'] });
 }
 export function readRegistryWorkflowArchive(run: number, name: string, commit: string, read = readRegistryGithub) {
-	if (!Number.isSafeInteger(run) || run <= 0 || !/^[a-z0-9-]{1,120}$/u.test(name) || !/^[a-f0-9]{40}$/u.test(commit))
+	if (!Number.isSafeInteger(run) || run <= 0 || !/^[a-z0-9][a-z0-9.-]{0,119}$/u.test(name) || !/^[a-f0-9]{40}$/u.test(commit))
 		throw new Error('Invalid workflow evidence identity');
 	const list = JSON.parse(read(`actions/runs/${run}/artifacts?per_page=100`).toString());
 	if (!Number.isInteger(list.total_count) || list.total_count > 100 || !Array.isArray(list.artifacts) || list.artifacts.length > 100)

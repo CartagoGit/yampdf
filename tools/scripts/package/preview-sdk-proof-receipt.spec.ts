@@ -1,11 +1,15 @@
 import { dotnetSdkProofTests } from '../../../apps/preview/tests/sdk-proof.helper.ts';
 import { expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { dispatchPreviewProof, type CommandResult, type CommandRunner } from '../release/release.script.ts';
 import { git } from '../release/engine/git.helper.ts';
+import { workerAssetFilename } from '../../../libs/native/worker-assets.service.ts';
+import { nativePlatformTargets } from '../../../libs/native/platform-package.service.ts';
+import { admitPreviewWorkerReuse } from './preview-sdk-proof.service.ts';
+import type { PreviewProjectRelease, PreviewProjectRehearsal } from './preview-project-rehearsal.service.ts';
 import { fingerprintPreviewSdkProof, type PreviewSdkProofInputs, type PreviewSdkProofReceipt } from './preview-sdk-proof-gate.service.ts';
 
 const root = resolve(import.meta.dir, '../../..');
@@ -268,5 +272,107 @@ test('records local .NET results with their tested source and keeps them outside
 		expect(check.stderr).toContain('The previous workflow receipt cannot certify');
 	} finally {
 		rmSync(value.directory, { recursive: true, force: true });
+	}
+});
+
+test('admits only an exact earlier worker artifact with matching native build inputs', async () => {
+	const directory = mkdtempSync(join(root, '.cache', 'yampdf-preview-worker-reuse-'));
+	const digestOf = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
+	const prior: PreviewProjectRehearsal = {
+		kind: 'preview-project-rehearsal', tag: 'v0.50.1', pullRequest: 94,
+		commit: git(['rev-parse', 'v0.50.1^{commit}'], root).trim(),
+		certifiedCandidate: 'a'.repeat(40), versions: proof.versions,
+	};
+	const current: PreviewProjectRehearsal = {
+		...prior, tag: 'v0.50.2', pullRequest: 95,
+		commit: git(['rev-parse', 'v0.50.2^{commit}'], root).trim(),
+	};
+	const targets = nativePlatformTargets();
+	const coreVersion = '0.17.3';
+	const run = 42;
+	const attempt = 2;
+	const artifactId = 19;
+	const artifactName = `certified-workers-${prior.tag}-${run}-${attempt}`;
+	const repository = 'CartagoGit/yampdf';
+	const output = join(directory, 'restored');
+	const input = { current, previous: prior, workflowRun: run, attempt, output, repositoryRoot: root };
+	const fromJson = (value: unknown) => Buffer.from(JSON.stringify(value));
+	try {
+		const files = new Map<string, Buffer>();
+		const assets = targets.map(({ id }) => {
+			const bytes = Buffer.from(`fixture-${id}`);
+			const filename = workerAssetFilename(id);
+			files.set(filename, bytes);
+			return { target: id, filename, bytes: bytes.length, sha256: digestOf(bytes) };
+		});
+		const manifest = { schemaVersion: 1, releaseTag: prior.tag, revision: prior.commit, coreVersion, assets };
+		files.set('worker-assets.json', fromJson(manifest));
+		files.set('worker-builds.json', fromJson(assets.map(asset => ({
+			...asset, revision: prior.commit, coreVersion, inspectionPages: 1,
+		}))));
+		files.set('worker-notices.tar.gz', Buffer.from('notice fixture'));
+		files.set('SHA256SUMS', Buffer.from([...files].map(([name, value]) => `${digestOf(value)}  ${name}\n`).join('')));
+		const source = join(directory, 'source');
+		mkdirSync(source);
+		for (const [name, content] of files) writeFileSync(join(source, name), content);
+		const zipPath = join(directory, 'bundle.zip');
+		const pack = () => {
+			const zipResult = spawnSync('zip', ['-q', zipPath, ...files.keys()], { cwd: source });
+			if (zipResult.status !== 0) throw new Error(zipResult.stderr?.toString());
+			return readFileSync(zipPath);
+		};
+		let zip = pack();
+		const workflow = {
+			id: run, run_attempt: attempt, status: 'completed', conclusion: 'success', head_sha: prior.commit, head_branch: 'main',
+			path: '.github/workflows/preview-sdk-proof.yml', event: 'workflow_dispatch',
+			repository: { full_name: repository }, head_repository: { full_name: repository },
+		};
+		const jobs = ['prepare-workers / certify-source', 'prepare-workers / assemble-artifacts',
+			...targets.map(({ id }) => `prepare-workers / build-worker (${id}, matrix)`),
+		].map(name => ({ name, status: 'completed', conclusion: 'success' }));
+		const artifact = {
+			id: artifactId, name: artifactName, expired: false, digest: `sha256:${digestOf(zip)}`,
+			workflow_run: { id: run, head_sha: prior.commit },
+		};
+		const verifyProjectRelease = ({ tag }: PreviewProjectRelease) => tag === prior.tag ? prior : current;
+		const read = (path: string) => {
+			if (path === `actions/runs/${run}/attempts/${attempt}`) return fromJson(workflow);
+			if (path === `actions/runs/${run}/attempts/${attempt}/jobs?per_page=100`) return fromJson({ total_count: jobs.length, jobs });
+			if (path === `actions/runs/${run}/artifacts?per_page=100`) return fromJson({ total_count: 1, artifacts: [artifact] });
+			if (path === `actions/artifacts/${artifactId}/zip`) return zip;
+			throw new Error(`Unexpected fixture endpoint: ${path}`);
+		};
+		const result = await admitPreviewWorkerReuse(input, { read, verifyProjectRelease });
+		expect(result).toMatchObject({ current, previous: prior, manifest, artifact: { id: artifactId, sha256: digestOf(zip) } });
+		for (const [name, content] of files) expect(readFileSync(join(output, name)).equals(content)).toBe(true);
+		const retry = { ...input, output: join(directory, 'rejected') };
+		const admit = () => admitPreviewWorkerReuse(retry, { read, verifyProjectRelease });
+		workflow.conclusion = 'failure';
+		await expect(admit()).rejects.toThrow('successful workflow attempt');
+		workflow.conclusion = 'success';
+		workflow.head_sha = current.commit;
+		await expect(admit()).rejects.toThrow('successful workflow attempt');
+		workflow.head_sha = prior.commit;
+		jobs.at(-1)!.conclusion = 'skipped';
+		await expect(admit()).rejects.toThrow('successful target and assembly evidence');
+		jobs.at(-1)!.conclusion = 'success';
+		artifact.expired = true;
+		await expect(admit()).rejects.toThrow('Artifact source differs');
+		artifact.expired = false;
+		artifact.digest = `sha256:${'0'.repeat(64)}`;
+		await expect(admit()).rejects.toThrow('Artifact digest differs');
+		writeFileSync(join(source, assets[0]!.filename), 'asset bytes differ from the approved original manifest');
+		zip = pack();
+		artifact.digest = `sha256:${digestOf(zip)}`;
+		await expect(admit()).rejects.toThrow('Worker release checksum mismatch');
+		expect(existsSync(retry.output)).toBeFalse();
+
+		const older = { ...prior, tag: 'v0.48.0', pullRequest: 91, commit: git(['rev-parse', 'v0.48.0^{commit}'], root).trim() };
+		await expect(admitPreviewWorkerReuse({ ...retry, previous: older }, {
+			read, verifyProjectRelease: ({ tag }) => tag === older.tag ? older : current,
+		})).rejects.toThrow('Native worker build inputs differ');
+		expect(existsSync(retry.output)).toBeFalse();
+	} finally {
+		rmSync(directory, { recursive: true, force: true });
 	}
 });

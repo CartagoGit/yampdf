@@ -2,7 +2,7 @@
 id: f-aafdc66a
 title: "Reuse verified native workers for unchanged Preview build inputs"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
@@ -30,12 +30,15 @@ The artifact SHA-256s from successful worker assembly in runs 52281923602 and 52
 
 ### S1 — Admit reusable native workers using exact source and artifact evidence
 - **Status**: pending
-- **Files**: `tools/scripts/package/preview-sdk-proof.service.ts`, `tools/scripts/package/preview-sdk-proof-receipt.spec.ts`, `tools/scripts/package/preview-sdk-proof-gate.service.ts`
+- **Files**: `tools/scripts/package/preview-sdk-proof.service.ts`, `tools/scripts/package/preview-sdk-proof-receipt.spec.ts`, `tools/scripts/package/preview-sdk-proof-gate.service.ts`, `tools/scripts/release/engine/registry-workflow-artifact.service.ts`
 - **Gate**: type
 - **Decisions**: Bind a bounded prior successful workflow and attempt to the prior certified promotion and authenticated GitHub artifact digest. Require equal build-input identities for every target, including worker source, locked graph, toolchains, full target definitions and build flags. Check all assets, notices and original receipts; carry their original tag and build revision alongside current release admission. Fail closed on any unverifiable input, incomplete asset set or restored build from a different target or revision.
 - acceptance:
   - "Run `bun test tools/scripts/package/preview-sdk-proof-receipt.spec.ts` with exact reusable inputs, mismatched source, lockfile, toolchain, changed hashes, unrelated or failing attempts and expired artifacts."
   - "Run `bun run typecheck` and `bun run validate`."
+- criterion-evidence: 1 pass tools/scripts/package/preview-sdk-proof-receipt.spec.ts @fc0d120
+- shipped-in: `85d0f64b1a4f`
+- ledger: {"activeMs":499042,"agent":"gpt-6.2-sol","at":"2026-12-28T12:33:44.042Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-aafdc66a-S1/reuse-verified-native-workers-for-unchanged","wallMs":499042}
 
 ### S2 — Choose reuse or a full worker build before exact packaged Preview tests
 - **Status**: pending

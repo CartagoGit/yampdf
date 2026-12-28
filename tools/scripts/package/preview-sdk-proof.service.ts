@@ -4,7 +4,7 @@ import { createReadStream } from 'node:fs';
 import { chmod, copyFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { nativePlatformTargets, nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
-import { parseWorkerAssetManifest, verifyWorkerBuildReceipts, type WorkerAsset, type WorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
+import { parseWorkerAssetManifest, verifyWorkerBuildReceipts, workerAssetFilename, type WorkerAsset, type WorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
 import { verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
 import { prepareProjectionEngine } from '../../../apps/preview/src/server/projection-engine.service.ts';
 import { DOTNET_SDK_FILES, type SdkRenderEnvironment } from '../../../apps/preview/src/server/sdk-execution.service.ts';
@@ -12,6 +12,9 @@ import { DOTNET_SDK_LAUNCHER } from '../../../apps/preview/src/server/projection
 import { verifyNpmWorkerManifestIdentity } from './npm-worker-input.service.ts';
 import { formatManifestVersion, parseVersion } from '../release/engine/version.helper.ts';
 import { verifyRegistryReceipt } from './registry-candidate.script.ts';
+import { git } from '../release/engine/git.helper.ts';
+import { readRegistryGithub, readRegistryWorkflowArchive } from '../release/engine/registry-workflow-artifact.service.ts';
+import { fingerprintPreviewWorkerBuild } from './preview-sdk-proof-gate.service.ts';
 import {
 	previewSdkComponents,
 	previewSdkComponentsAt,
@@ -259,6 +262,108 @@ async function verifyWorkerBundle(directory: string, npmManifest: WorkerAssetMan
 	}
 	return { manifest: workerManifest, assets };
 }
+export interface PreviewWorkerReuseInput {
+	readonly current: PreviewProjectRelease;
+	readonly previous: PreviewProjectRelease;
+	readonly workflowRun: number;
+	readonly attempt: number;
+	readonly output: string;
+	readonly repositoryRoot: string;
+}
+
+interface PreviewWorkerReuseServices {
+	readonly read?: (path: string) => Buffer;
+	readonly verifyProjectRelease?: typeof verifyPreviewProjectRehearsal;
+}
+
+const workerBundleLimit = 128 * 1024 * 1024;
+const canonicalWorkerRepository = 'CartagoGit/yampdf';
+
+function verifyPreviousWorkerWorkflow(
+	run: number, attempt: number, commit: string, read: (path: string) => Buffer,
+): void {
+	const path = `actions/runs/${run}/attempts/${attempt}`;
+	const workflow = JSON.parse(read(path).toString('utf8'));
+	if (workflow.id !== run || workflow.run_attempt !== attempt || workflow.status !== 'completed'
+		|| workflow.conclusion !== 'success' || workflow.head_sha !== commit || workflow.head_branch !== 'main'
+		|| workflow.path !== '.github/workflows/preview-sdk-proof.yml' || workflow.event !== 'workflow_dispatch'
+		|| workflow.repository?.full_name !== canonicalWorkerRepository || workflow.head_repository?.full_name !== canonicalWorkerRepository) {
+		throw new Error('Expected the successful workflow attempt for the original worker release');
+	}
+	const { total_count: totalCount, jobs } = JSON.parse(read(`${path}/jobs?per_page=100`).toString('utf8'));
+	if (!Number.isSafeInteger(totalCount) || !Array.isArray(jobs) || jobs.length !== totalCount || totalCount > 100) {
+		throw new Error('Invalid original worker workflow job list');
+	}
+	const successful = (match: (name: string) => boolean) => {
+		const matched = jobs.filter(job => typeof job?.name === 'string' && match(job.name));
+		return matched.length === 1 && matched[0].status === 'completed' && matched[0].conclusion === 'success';
+	};
+	if (!successful(name => name === 'prepare-workers / certify-source')
+		|| !successful(name => name === 'prepare-workers / assemble-artifacts')
+		|| !nativePlatformTargets().every(({ id }) => successful(name => name.startsWith(`prepare-workers / build-worker (${id},`)))) {
+		throw new Error('Original worker artifact lacks successful target and assembly evidence');
+	}
+}
+
+/** Stage verified original worker bytes and receipts without assigning them a new build revision. */
+export async function admitPreviewWorkerReuse(input: PreviewWorkerReuseInput, services: PreviewWorkerReuseServices = {}) {
+	const { workflowRun, attempt, repositoryRoot } = input;
+	if (![workflowRun, attempt].every(number => Number.isSafeInteger(number) && number > 0)) {
+		throw new Error('Expected an exact previous worker run and attempt');
+	}
+	const verify = services.verifyProjectRelease ?? verifyPreviewProjectRehearsal;
+	const current = verify(input.current, repositoryRoot);
+	const previous = verify(input.previous, repositoryRoot);
+	if (previous.commit === current.commit) throw new Error('Worker reuse requires an earlier certified release');
+	git(['merge-base', '--is-ancestor', previous.commit, current.commit], repositoryRoot);
+	const buildInputs = fingerprintPreviewWorkerBuild(current.commit, repositoryRoot);
+	if (fingerprintPreviewWorkerBuild(previous.commit, repositoryRoot) !== buildInputs) {
+		throw new Error('Native worker build inputs differ between the certified releases');
+	}
+
+	const read = services.read ?? (path => path.endsWith('/zip') ? readRegistryGithub(path, archiveLimit) : readRegistryGithub(path));
+	verifyPreviousWorkerWorkflow(workflowRun, attempt, previous.commit, read);
+	const artifactName = `certified-workers-${previous.tag}-${workflowRun}-${attempt}`;
+	const archive = readRegistryWorkflowArchive(workflowRun, artifactName, previous.commit, read);
+	if (archive.zip.length === 0 || archive.zip.length > archiveLimit) throw new Error('Original worker artifact exceeds the archive limit');
+	const output = resolve(input.output);
+	const directory = dirname(output);
+	await mkdir(directory, { recursive: true, mode: 0o700 });
+	if ((await readdir(directory)).includes(basename(output))) throw new Error('Choose a new retained worker output directory');
+	const temporary = await mkdtemp(join(directory, '.preview-worker-reuse-'));
+	try {
+		const zipPath = join(temporary, 'worker-bundle.zip');
+		const bundle = join(temporary, 'bundle');
+		await mkdir(bundle, { mode: 0o700 });
+		await writeFile(zipPath, archive.zip, { flag: 'wx', mode: 0o600 });
+		const expected = ['worker-assets.json', 'worker-builds.json', 'worker-notices.tar.gz', 'SHA256SUMS',
+			...nativePlatformTargets().map(({ id }) => workerAssetFilename(id))];
+		const members = execFileSync('unzip', ['-Z1', zipPath], { encoding: 'utf8', timeout: 10_000, maxBuffer: 64 * 1024 }).trimEnd().split('\n');
+		if (members.length !== expected.length || new Set(members).size !== expected.length || expected.some(name => !members.includes(name))) {
+			throw new Error('Unexpected original worker artifact inventory');
+		}
+		let bytes = 0;
+		for (const name of expected) {
+			const entry = execFileSync('unzip', ['-p', zipPath, name], { timeout: 25_000, maxBuffer: archiveLimit });
+			bytes += entry.length;
+			if (entry.length === 0 || bytes > workerBundleLimit) throw new Error('Expanded worker artifact exceeds its size limit');
+			await writeFile(join(bundle, name), entry, { flag: 'wx', mode: 0o600 });
+		}
+		const manifest = parseWorkerAssetManifest(await readJson(join(bundle, 'worker-assets.json'), 128 * 1024, 'original worker asset manifest'));
+		if (manifest.releaseTag !== previous.tag || manifest.coreVersion !== coreVersionAt(current.commit, repositoryRoot)) {
+			throw new Error('Original worker manifest disagrees with the verified release or current core version');
+		}
+		await verifyWorkerBundle(bundle, manifest, previous.commit);
+		await rename(bundle, output);
+		return {
+			schemaVersion: 1, kind: 'verified-preview-worker-reuse', buildInputs, current, previous,
+			workflowRun, attempt, artifact: { name: artifactName, id: archive.id, sha256: archive.sha256 }, manifest,
+		} as const;
+	} finally {
+		await rm(temporary, { recursive: true, force: true });
+	}
+}
+
 function packageJson(bytes: Buffer): Record<string, unknown> {
 	try { return record(JSON.parse(bytes.toString('utf8')) as unknown, 'npm package manifest'); }
 	catch { throw new Error('Invalid npm package manifest'); }
