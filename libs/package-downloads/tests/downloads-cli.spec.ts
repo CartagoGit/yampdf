@@ -46,6 +46,26 @@ function installationInputs(receipt: Record<string, unknown> | null = npmPublica
 
 const installDistribution = (component: string, inputs = installationInputs()) =>
 	resolvePackageDistributions('/fixture', inputs).find(({ identity }) => identity.componentId === component)!;
+const componentReleaseUrl = (tag: string) => `https://github.com/CartagoGit/yampdf/releases/tag/${encodeURIComponent(tag)}`;
+
+function withGitRelease(
+	inputs: DistributionInputs, component: keyof DistributionInputs['state']['components'], version: string, coreVersion?: string,
+): DistributionInputs {
+	const commit = 'd'.repeat(40);
+	return {
+		...inputs,
+		state: {
+			...inputs.state,
+			lastRelease: { ...inputs.state.lastRelease, tag: 'v0.34.0', revision: commit },
+			components: {
+				...inputs.state.components,
+				[component]: { ...inputs.state.components[component], releasedVersion: version, releasedCommit: commit,
+					...(coreVersion ? { adoptedCoreVersion: coreVersion } : {}) },
+			},
+		},
+		compatibility: { components: { ...inputs.compatibility?.components, [component]: { version, coreVersion } } },
+	};
+}
 
 test('RubyGems has an exact catalog identity without claiming an unverified install', () => {
 	const inputs = installationInputs();
@@ -161,6 +181,32 @@ test('verified PyPI and crates.io receipts expose only native ecosystem commands
 		version: core.version, command: 'cargo add yampdf@=0.14.2', url: 'https://crates.io/crates/yampdf/0.14.2' });
 
 	expect(installDistribution('python', qualified).identity.publicEvidence?.consumer?.sha256).toBe(packageDigest);
+	for (const [component, receipt, nextVersion] of [
+		['python', python, '0.12.3'], ['core', core, '0.14.10'],
+	] as const) {
+		const newer = withGitRelease(qualified, component, nextVersion);
+		const historical = installDistribution(component, newer);
+		expect(historical.verifiedPublishedVersion).toBe(receipt.version);
+		expect(historical.identity.publicEvidence).toMatchObject({
+			version: receipt.version,
+			componentReleaseUrl: componentReleaseUrl(`${component}/v${receipt.version}`),
+		});
+		expect(historical.installation).toEqual({ kind: 'source', version: nextVersion, url: componentReleaseUrl(`${component}/v${nextVersion}`) });
+		const draft = installDistribution(component, { ...qualified, compatibility: newer.compatibility });
+		expect(draft.verifiedPublishedVersion).toBe(receipt.version);
+		expect(draft.installation).toEqual({ kind: 'local', version: nextVersion });
+
+		const wrongRevision = withGitRelease(qualified, component, receipt.version);
+		expect(installDistribution(component, wrongRevision)).toMatchObject({
+			verifiedPublishedVersion: null, identity: { published: false }, installation: { kind: 'source' },
+		});
+		const forged = { ...newer, state: { ...newer.state, publicationReceipts: {
+			...newer.state.publicationReceipts, [component]: { ...receipt, commit: 'e'.repeat(40) },
+		} } };
+		expect(installDistribution(component, forged).verifiedPublishedVersion).toBeNull();
+		const earlier = component === 'python' ? '0.12.2' : '0.14.1';
+		expect(installDistribution(component, withGitRelease(qualified, component, earlier)).verifiedPublishedVersion).toBeNull();
+	}
 	const rejected = { ...qualified, state: { ...qualified.state, publicationReceipts: {
 		python: { ...python, publicConsumer: { ...python.publicConsumer, result: 'failed' } }, core,
 	} } as unknown as DistributionInputs['state'] };
@@ -566,6 +612,23 @@ test('verified Packagist evidence projects the independent PHP version as an exa
 	expect(installDistribution('ts', phpInstallationInputs()).installation).toEqual(installDistribution('ts').installation);
 });
 
+test('historical PHP registry evidence survives both Git release and worker adoption advances', () => {
+	const proof = { protocol: 'public-installed-default-render-v1', version: phpPublication.version, commit: releaseCommit, sha256: packageDigest };
+	const inputs = phpInstallationInputs({ ...phpPublication, publicDefaultConsumer: proof });
+	const baseline = { ...inputs, state: { ...inputs.state, components: { ...inputs.state.components,
+		php: { ...inputs.state.components.php, adoptedCoreVersion: phpPublication.coreVersion } },
+	} };
+	const nextVersion = '0.11.3';
+	const newer = withGitRelease(baseline, 'php', nextVersion, '0.12.0');
+	const historical = installDistribution('php', newer);
+	expect(historical.identity.publicEvidence).toMatchObject({ version: phpPublication.version, consumer: { sha256: packageDigest } });
+	expect(historical.installation).toEqual({ kind: 'source', version: nextVersion, url: componentReleaseUrl(`php/v${nextVersion}`) });
+	const draft = installDistribution('php', { ...baseline, compatibility: newer.compatibility });
+	expect(draft.identity.publicEvidence).toEqual(historical.identity.publicEvidence);
+	expect(draft.installation).toEqual({ kind: 'local', version: nextVersion });
+	expect(installDistribution('php', withGitRelease(baseline, 'php', phpPublication.version, '0.12.0')).verifiedPublishedVersion).toBeNull();
+});
+
 test('bare PHP publication pointers, wrong project versions and forged or mismatched receipts cannot supply a Composer command', () => {
 	for (const receipt of [null, ...[
 		{ version: '0.33.0' }, { composerTag: 'v0.11.2' }, { componentTag: 'v0.33.0' },
@@ -605,11 +668,14 @@ test('current Composer p2 receipt projects PHP independently and cannot masquera
 
 test('Maven publication requires the exact public consumer and all independently versioned archives', () => {
 	const version = '0.99.0';
-	const archives = ['.jar', '.pom', '-sources.jar', '-javadoc.jar'].map(suffix => ({ name: `yampdf-java-${version}${suffix}`, sha256: packageDigest }));
-	const receipt = { schemaVersion: 1, kind: 'verified-maven-publication', registry: 'maven-central', package: 'io.yampdf:yampdf-java', version,
-		commit: releaseCommit, componentTag: `java/v${version}`, projectTag: 'v0.33.0', archives,
-		publicConsumer: { protocol: 'maven-public-installed-default-render-v1', version, commit: releaseCommit, jarSha256: packageDigest,
-			pomSha256: packageDigest, archiveSource: 'central', result: 'passed', scratchRemoved: true } };
+	const receiptFor = (version: string, commit: string, projectTag: string) => {
+		const archives = ['.jar', '.pom', '-sources.jar', '-javadoc.jar'].map(suffix => ({ name: `yampdf-java-${version}${suffix}`, sha256: packageDigest }));
+		return { schemaVersion: 1, kind: 'verified-maven-publication', registry: 'maven-central', package: 'io.yampdf:yampdf-java', version,
+			commit, componentTag: `java/v${version}`, projectTag, archives,
+			publicConsumer: { protocol: 'maven-public-installed-default-render-v1', version, commit, jarSha256: packageDigest,
+				pomSha256: packageDigest, archiveSource: 'central', result: 'passed', scratchRemoved: true } };
+	};
+	const receipt = receiptFor(version, releaseCommit, 'v0.33.0');
 	const base = installationInputs();
 	const withReceipt = (value: unknown) => ({ ...base, state: { ...base.state, published: { ...base.state.published, java: version },
 		components: { ...base.state.components, java: { releasedVersion: version, releasedCommit: releaseCommit, publishedVersion: version } },
@@ -620,7 +686,27 @@ test('Maven publication requires the exact public consumer and all independently
 	expect(installed.identity.published).toBe(true);
 	expect(installed.verifiedPublishedVersion).toBe(version);
 	expect(installed.installation).toMatchObject({ kind: 'published', command: `mvn dependency:get -Dartifact=io.yampdf:yampdf-java:${version}` });
-	for (const value of [undefined, { ...receipt, archives: archives.slice(0, 3) },
+	const nextVersion = '0.99.1';
+	const newer = withGitRelease(withReceipt(receipt), 'java', nextVersion);
+	const historical = installDistribution('java', newer);
+	expect(historical.verifiedPublishedVersion).toBe(version);
+	expect(historical.identity.publicEvidence).toMatchObject({
+		version, componentReleaseUrl: componentReleaseUrl(`java/v${version}`), installUrl: expect.stringContaining(version),
+	});
+	expect(historical.installation).toEqual({ kind: 'source', version: nextVersion, url: componentReleaseUrl(`java/v${nextVersion}`) });
+	const draft = installDistribution('java', { ...withReceipt(receipt), compatibility: newer.compatibility });
+	expect(draft.identity.publicEvidence).toEqual(historical.identity.publicEvidence);
+	expect(draft.installation).toEqual({ kind: 'local', version: nextVersion });
+	for (const wrong of [withGitRelease(withReceipt(receipt), 'java', version), withGitRelease(withReceipt(receipt), 'java', '0.98.9')]) {
+		expect(installDistribution('java', wrong)).toMatchObject({ verifiedPublishedVersion: null, identity: { published: false } });
+	}
+	const promotedReceipt = receiptFor(nextVersion, newer.state.lastRelease.revision, newer.state.lastRelease.tag);
+	const promoted = installDistribution('java', { ...newer, state: { ...newer.state,
+		components: { ...newer.state.components, java: { ...newer.state.components.java, publishedVersion: nextVersion } },
+		publicationReceipts: { ...newer.state.publicationReceipts, java: promotedReceipt },
+	} as unknown as DistributionInputs['state'] });
+	expect(promoted).toMatchObject({ verifiedPublishedVersion: nextVersion, installation: { kind: 'published', version: nextVersion } });
+	for (const value of [undefined, { ...receipt, archives: receipt.archives.slice(0, 3) },
 		{ ...receipt, publicConsumer: { ...receipt.publicConsumer, archiveSource: 'proof-candidate' } },
 		{ ...receipt, publicConsumer: { ...receipt.publicConsumer, jarSha256: 'c'.repeat(64) } }])
 		expect(installDistribution('java', withReceipt(value)).identity.published).toBe(false);

@@ -207,6 +207,24 @@ func (c *Client) Save(ctx context.Context, pdf []byte, path string, overwrite bo
 	return c.execute(ctx, "save", "json", Job{"bytesBase64": pdf, "path": path, "overwrite": overwrite})
 }
 
+// On cold use, check only the source choice in the neutral contract before provisioning.
+// The worker still validates the full job and reads file sources using its own limits.
+func validRenderSource(fields Job) bool {
+	html, file := fields["html"], fields["htmlFile"]
+	_, inlineString := html.(string)
+	_, fileString := file.(string)
+	if (inlineString && file == nil) || (fileString && html == nil) {
+		return true
+	}
+	// Other Go values can also encode to a JSON string or null (for example *string).
+	raw, err := json.Marshal([2]any{html, file})
+	if err != nil {
+		return false
+	}
+	var sources [2]*string
+	return json.Unmarshal(raw, &sources) == nil && (sources[0] != nil) != (sources[1] != nil)
+}
+
 func (c *Client) execute(ctx context.Context, operation, kind string, fields Job) ([]byte, error) {
 	job := make(Job, len(fields)+2)
 	maps.Copy(job, fields)
@@ -226,9 +244,8 @@ func (c *Client) execute(ctx context.Context, operation, kind string, fields Job
 	defer cancel()
 	worker := c.worker
 	if worker == "" {
-		html, _ := fields["html"].(string)
-		if operation == "render" && strings.TrimSpace(html) == "" {
-			return nil, &Diagnostic{"INVALID_INPUT", operation, "render requires nonempty HTML"}
+		if operation == "render" && !validRenderSource(job) {
+			return nil, &Diagnostic{"INVALID_INPUT", operation, "exactly one string source (html or htmlFile) is required"}
 		}
 		worker, err = managedWorker(ctx, true)
 		if err != nil {

@@ -10,6 +10,7 @@ import { copy } from "../src/i18n/site.constant";
 import support from "../../../docs/planning/support-matrix.json";
 import catalog from "../../../releases/distribution.json";
 import components from "../../../releases/components.json";
+import ledger from "../../../releases/state.json";
 
 const dist = join(import.meta.dir, "../dist");
 
@@ -93,15 +94,26 @@ test.each(["en", "es"] as const)("shows catalog runtime and configured or planne
   const matrix = readFileSync(join(dist, languageRoot, "distribution/index.html"), "utf8");
   expect(matrix).toContain(copy[locale].compatibility);
   const ruby = matrix.split("<tr>").find((fragment) => fragment.startsWith(`<th scope="row">${components.components.ruby.title}</th>`))?.split("</tr>")[0];
-  const rubyInstallation = distribution.rows.find((entry) => entry.id === "ruby")?.installation;
-  const rubyPublishedVersion = distribution.rows.find((entry) => entry.id === "ruby")?.publishedVersion;
+  const rubyEntry = distribution.rows.find((entry) => entry.id === "ruby");
+  const rubyInstallation = rubyEntry?.installation;
+  const rubyPublishedVersion = rubyEntry?.publishedVersion;
   expect(rubyInstallation).toBeDefined();
-  expect(rubyPublishedVersion).not.toBeNull();
-  expect(ruby).toContain(`<small>${rubyPublishedVersion}</small>`);
+  expect(rubyPublishedVersion).toBe(ledger.publicationReceipts.ruby?.version ?? null);
+  if (rubyPublishedVersion) {
+    expect(ruby).toContain(`<small>${rubyPublishedVersion}</small>`);
+    expect(ruby).toContain(`<span class="badge published">${copy[locale].published}</span>`);
+  }
   if (rubyInstallation?.kind === "published") {
     expect(ruby).toContain(`<a href="${rubyInstallation.url}">${catalog.stagedPublishers.ruby.registry}</a>`);
     expect(ruby).toContain(`<small><code>${rubyInstallation.command}</code></small>`);
     expect(ruby).not.toContain(`<small>${copy[locale].plannedRegistry}</small>`);
+  } else if (rubyInstallation?.kind === "source") {
+    if (!rubyEntry?.releasedVersion) throw new Error("Source installation requires a Git-released Ruby version");
+    expect(rubyInstallation.version).toBe(rubyEntry.releasedVersion);
+    expect(rubyInstallation.url).toBe(`https://github.com/CartagoGit/yampdf/releases/tag/${encodeURIComponent(`ruby/v${rubyInstallation.version}`)}`);
+    expect(ruby).toContain(`<td>${catalog.stagedPublishers.ruby.registry}</td>`);
+    expect(ruby).not.toContain(`href="${rubyInstallation.url}"`);
+    expect(ruby).not.toContain("gem install");
   } else {
     expect(ruby).toContain(`<td>${catalog.stagedPublishers.ruby.registry}</td>`);
     expect(ruby).not.toContain("gem install");

@@ -239,6 +239,12 @@ if (pr) {
 	}
 	const bindingsJob = workflow.jobs['bindings-tier1'];
 	const bindingsSteps = bindingsJob?.steps ?? [];
+	// Both jobs build their own inputs. The aggregate still requires both jobs independently.
+	for (const job of [workflow.jobs['core-suite'], bindingsJob]) {
+		if (job?.needs !== 'changes') {
+			fail('pr.yml: core-suite and bindings-tier1 must start independently after changes');
+		}
+	}
 	const toolboxBuildIndexes = bindingsSteps.flatMap((step, index) => step.run?.trim() === 'bun run toolbox build' ? [index] : []);
 	const composerCompatibilitySteps = bindingsSteps.flatMap((step, index) => step.run?.trim() === 'bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail' ? [{ step, index }] : []);
 	const composerCompatibility = composerCompatibilitySteps[0];
@@ -257,7 +263,7 @@ if (pr) {
 			}
 			const selection = `needs.changes.outputs.${name} == 'true'`;
 			const expected = name === 'bindings'
-				? `\${{ !cancelled() && ${selection} && (needs.core-suite.result == 'success' || needs.core-suite.result == 'skipped') }}`
+				? `\${{ !cancelled() && ${selection} }}`
 				: selection;
 			if (workflow.jobs[job]?.if !== expected) {
 				fail(`pr.yml: ${job} must consume the cumulative ${name} selection`);
@@ -268,7 +274,7 @@ if (pr) {
 	const docsAction = './.github/actions/build-docs';
 	const docsWorkflow = read('docs.yml');
 	type DocsStep = {
-		run?: string; shell?: string; uses?: string; if?: string; 'continue-on-error'?: boolean | string;
+		id?: string; run?: string; shell?: string; uses?: string; if?: string; 'continue-on-error'?: boolean | string;
 		with?: Record<string, string | boolean>; env?: Record<string, string>;
 	};
 	const docsBuild = Bun.YAML.parse(readFileSync(join(ROOT, docsAction, 'action.yml'), 'utf8')) as {
@@ -282,14 +288,16 @@ if (pr) {
 		docsHeadCheck,
 		'bun install --frozen-lockfile',
 		'bun run fetch-engine',
-		'bun test apps/docs/tests/ libs/app-shell/tests/ tools/scripts/docs/playground-output.spec.ts --bail',
+		'bun test apps/docs/tests/ libs/app-shell/tests/ tools/scripts/docs/playground-output.spec.ts tools/scripts/toolbox/toolbox-build.spec.ts --bail',
 		'bun run toolbox build',
 		docsProofCommand,
 		'bun run docs:build',
 		'bun run validate',
 	];
 	const orderedDocsSteps = docsCommands.map((command) => docsSteps.findIndex((step) =>
-		step.run?.trim() === command && step.shell === 'bash' && !step.if && !step['continue-on-error']));
+		(command === 'bun run toolbox build'
+			? step.id === 'toolbox-build' && step.run?.trim().endsWith(`\n${command}`)
+			: step.run?.trim() === command) && step.shell === 'bash' && !step.if && !step['continue-on-error']));
 	const docsCheckout = docsJob?.steps?.findIndex(({ uses }) => uses?.startsWith('actions/checkout@')) ?? -1;
 	const actionSteps = docsJob?.steps?.filter(({ uses }) => uses === docsAction) ?? [];
 	const docsActionIndex = docsJob?.steps?.findIndex(({ uses }) => uses === docsAction) ?? -1;
@@ -344,6 +352,34 @@ if (pr) {
 			&& step.with?.path === 'apps/docs/dist/' && step.with['if-no-files-found'] === 'error')) {
 		fail('Docs certification must keep the exact docs-suite job, run the shared browser and static build action once, and retain its artifact');
 	} else ok('Docs shares one checked browser and static build across certification and snapshot refreshes');
+	const cacheSupport = docsSteps.findIndex((step) => step.id === 'toolbox-cache');
+	const cacheRestore = docsSteps.findIndex((step) => step.id === 'toolbox-cache-restore');
+	const toolboxBuild = docsSteps.findIndex((step) => step.id === 'toolbox-build');
+	const artifact = docsSteps.findIndex((step) => step.uses?.startsWith('actions/upload-artifact@'));
+	const cacheSave = docsSteps.findIndex((step) => step.uses?.startsWith('actions/cache/save@'));
+	const cacheArgs = {
+		path: '${{ steps.toolbox-cache.outputs.path }}',
+		key: '${{ steps.toolbox-cache.outputs.key }}',
+	};
+	const writer = "github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && inputs.revision == github.sha";
+	const restore = docsSteps[cacheRestore];
+	const save = docsSteps[cacheSave];
+	if (docsBuild.inputs?.['toolbox-layer-cache']?.default !== 'false'
+		|| actionSteps[0]?.with?.['toolbox-layer-cache'] !== 'true'
+		|| refreshSteps[refreshAction]?.with?.['toolbox-layer-cache'] !== undefined
+		|| cacheSupport < 0 || cacheRestore <= cacheSupport || toolboxBuild <= cacheRestore
+		|| cacheSave <= artifact || artifact <= (orderedDocsSteps.at(-1) ?? -1)
+		|| docsSteps[cacheSupport]?.['continue-on-error'] !== true
+		|| docsSteps[cacheSupport]?.if !== "inputs.toolbox-layer-cache == 'true' && github.repository == 'CartagoGit/yampdf' && runner.environment == 'github-hosted' && runner.os == 'Linux' && runner.arch == 'X64'"
+		|| docsSteps[cacheSupport]?.env?.TOOLBOX_CACHE_WRITER !== `\${{ ${writer} }}`
+		|| !restore?.uses?.startsWith('actions/cache/restore@')
+		|| restore.if !== "steps.toolbox-cache.outputs.key != ''" || restore['continue-on-error'] !== true
+		|| save?.if !== `success() && github.repository == 'CartagoGit/yampdf' && ${writer} && steps.toolbox-build.outputs.exported == 'true'`
+		|| save['continue-on-error'] !== true
+		|| ![restore, save].every((step) => step.with?.path === cacheArgs.path && step.with?.key === cacheArgs.key
+			&& !Object.hasOwn(step.with, 'restore-keys'))) {
+		fail('Docs toolbox cache must be exact, best effort and opt-in, with saves restricted to verified default-branch pushes');
+	} else ok('Docs toolbox cache preserves its cold fallback and verified default-branch-only saves');
 	const offline = workflow.jobs['offline-platform-suite'];
 	const offlineMatrix = offline?.strategy?.matrix?.include ?? [];
 	const offlineAcl = offline?.steps?.filter(({ uses }) => uses === windowsCacheAclAction);

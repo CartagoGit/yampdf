@@ -82,23 +82,23 @@
 				"required": ["type"],
 				"properties": {
 					"type": { "enum": ["css", "scss", "sass"] },
-					"content": { "type": "string" },
-					"file": { "type": "string" }
+					"content": { "type": ["string", "null"] },
+					"file": { "type": ["string", "null"] }
 				},
 				"oneOf": [
-					{ "required": ["content"], "not": { "required": ["file"] } },
-					{ "required": ["file"], "not": { "required": ["content"] } }
+					{ "required": ["content"], "properties": { "content": { "type": "string" }, "file": { "type": "null" } } },
+					{ "required": ["file"], "properties": { "file": { "type": "string" }, "content": { "type": "null" } } }
 				]
 			}
 		},
 		"size": {
 			"description": "Physical page size: [width, height] with units, a named format, or 'css' to honor @page.",
 			"oneOf": [
-				{ "type": "array", "items": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(mm|cm|in|pt)$" }, "minItems": 2, "maxItems": 2 },
+				{ "type": "array", "items": { "$ref": "#/definitions/renderLength" }, "minItems": 2, "maxItems": 2 },
 				{ "enum": ["A4", "A3", "A5", "Letter", "Legal", "css"] }
 			]
 		},
-		"margin": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(mm|cm|in|pt)$" },
+		"margin": { "$ref": "#/definitions/renderLength" },
 		"js": { "type": "boolean", "default": false, "description": "Explicit opt-in; trusted content only (ADR-011)." },
 		"network": { "type": "boolean", "default": false, "description": "Explicit opt-in: may the document reach the NETWORK? False by default (docs/planning/05-runtime-security.md: document JS and network disabled unless authorized); a document that names an external URL must not make the machine contact it." },
 		"waitForNetwork": { "type": "boolean", "default": false },
@@ -191,6 +191,11 @@
 		"recycleEvery": { "type": "integer", "minimum": 1, "default": 250, "description": "Planner recycles the engine session every N renders to bound RSS (measured trade-off in S1-RESULTS)." }
 	},
 	"definitions": {
+		"renderLength": {
+			"$comment": "The surrounding Unicode White_Space characters match Rust str::trim.",
+			"type": "string",
+			"pattern": "^[\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*[0-9]+(\\.[0-9]+)?(mm|cm|in|pt)[\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*$"
+		},
 		"renderOperation": { "enum": ["render", "renderBatch", "repeat"] },
 		"renderSource": {
 			"type": "object",

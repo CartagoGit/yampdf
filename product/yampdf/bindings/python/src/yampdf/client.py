@@ -39,6 +39,7 @@ import subprocess
 import sys
 import tempfile
 from contextlib import suppress
+from copy import deepcopy
 from pathlib import Path
 from typing import Any, Callable, Iterable, Literal, Mapping, Optional, Sequence, TypedDict, Union
 
@@ -399,7 +400,8 @@ def repeat(*, count: Optional[int] = None, source: Optional[Mapping[str, Any]] =
            engine_path: Optional[str] = None, timeout: float = 120.0) -> bytes:
     """Repeat an identical source, or render ordered data with a host callback.
 
-    Invalid repeat arguments raise INVALID_INPUT. A callback failure raises
+    Each callback result is copied before the next item. Invalid repeat
+    arguments raise INVALID_INPUT. A callback failure raises
     CANCELLED with the original exception as its cause.
     """
     if ((count is None) == (data is None)
@@ -438,7 +440,7 @@ def repeat(*, count: Optional[int] = None, source: Optional[Mapping[str, Any]] =
                               f"host callback failed at item {i}: {str(error)[:200]}") from error
         if not isinstance(document, Mapping):
             raise YamPdfError("INVALID_INPUT", "repeat", f"template must return a render mapping at item {i}")
-        docs.append(document)
+        docs.append(deepcopy(dict(document)))
     if not docs:
         raise YamPdfError("INVALID_INPUT", "repeat", "repeat data must contain at least one item")
     return render_batch(docs, engine_path=engine_path, timeout=timeout)

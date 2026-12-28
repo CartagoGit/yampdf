@@ -43,8 +43,15 @@ public sealed class YamPdfClient
         cancellationToken.ThrowIfCancellationRequested();
         if (fields["includeImageEvidence"]?.GetValueKind() == JsonValueKind.True)
             throw new YamPdfException("INVALID_INPUT", operation, "PDF-only render helpers do not return image evidence");
-        if (configuredWorker is null && (fields["html"] is not JsonValue html || !html.TryGetValue<string>(out var source) || string.IsNullOrWhiteSpace(source)))
-            throw new YamPdfException("INVALID_INPUT", operation, "render requires nonempty HTML");
+        if (configuredWorker is null)
+        {
+            // Mirror the neutral source choice before provisioning; the worker handles the full job and file I/O.
+            var html = fields["html"]?.GetValueKind() ?? JsonValueKind.Null;
+            var file = fields["htmlFile"]?.GetValueKind() ?? JsonValueKind.Null;
+            if (!(html == JsonValueKind.String && file == JsonValueKind.Null
+                || file == JsonValueKind.String && html == JsonValueKind.Null))
+                throw new YamPdfException("INVALID_INPUT", operation, "exactly one string source (html or htmlFile) is required");
+        }
         return ExecuteAsync(operation, "pdf", (JsonObject)fields.DeepClone(), cancellationToken);
     }
 

@@ -1,6 +1,44 @@
 using System.Text.Json.Nodes;
 using YamPdf;
 
+if (args is ["--render-source"])
+{
+    var sourceDirectory = Directory.CreateTempSubdirectory("yampdf-dotnet-render-source-");
+    try
+    {
+        Environment.SetEnvironmentVariable("YAMPDF_WORKER", null);
+        Environment.SetEnvironmentVariable("YAMPDF_OFFLINE", "true");
+        Environment.SetEnvironmentVariable(OperatingSystem.IsWindows() ? "LOCALAPPDATA" : "XDG_CACHE_HOME", sourceDirectory.FullName);
+        var managedClient = new YamPdfClient();
+        await File.WriteAllTextAsync(Path.Join(sourceDirectory.FullName, "entry.html"), "<p>Fixture</p>");
+        (JsonObject Fields, string Expected)[] cases =
+        [
+            (new JsonObject(), "INVALID_INPUT"),
+            (new JsonObject { ["htmlFile"] = 42 }, "INVALID_INPUT"),
+            (new JsonObject { ["html"] = "<p>Inline</p>", ["htmlFile"] = "entry.html" }, "INVALID_INPUT"),
+            (new JsonObject { ["html"] = "<p>Inline</p>", ["htmlFile"] = false }, "INVALID_INPUT"),
+            (new JsonObject { ["html"] = "<p>Inline</p>" }, "ENGINE_UNAVAILABLE"),
+            (new JsonObject { ["html"] = "" }, "ENGINE_UNAVAILABLE"),
+            (new JsonObject { ["htmlFile"] = "entry.html", ["baseDir"] = sourceDirectory.FullName, ["js"] = false }, "ENGINE_UNAVAILABLE"),
+            (new JsonObject { ["html"] = null, ["htmlFile"] = "entry.html" }, "ENGINE_UNAVAILABLE"),
+        ];
+        foreach (var (fields, expected) in cases)
+        {
+            try
+            {
+                await managedClient.RenderAsync(fields);
+                throw new InvalidOperationException($"Expected {expected} for {fields}.");
+            }
+            catch (YamPdfException error) when (error.Code == expected && error.Operation == "render") { }
+        }
+        if (Directory.Exists(Path.Join(sourceDirectory.FullName, "yampdf")))
+            throw new InvalidOperationException("Offline render preflight created a worker cache.");
+        Console.WriteLine(".NET render source preflight: PASS");
+    }
+    finally { sourceDirectory.Delete(recursive: true); }
+    return;
+}
+
 if (args.Length == 2 && args[0] == "--catalog-legacy")
 {
     var legacyClient = new YamPdfClient(args[1]);

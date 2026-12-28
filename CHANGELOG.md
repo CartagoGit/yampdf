@@ -6,6 +6,28 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.56.0] - 2026-12-28
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.18.0. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.18.5. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.17.5. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.16.3. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf Go SDK 0.2.13. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
+- YamPdf .NET SDK 0.2.13. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
+- YamPdf Preview 0.10.6. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.29. See [component changelog](apps/runner/CHANGELOG.md).
+- YamPdf package downloads 0.1.23. See [component changelog](apps/downloads/CHANGELOG.md).
+
+### Fixed
+
+- Retain exact NuGet submission evidence through indexing
+- Align render length and stylesheet schema with Rust parsing
+- Keep verified earlier packages independent of Git releases
+- Snapshot each ordered repeat callback result
+- Support htmlFile with managed Go and .NET workers
+
 ## [0.55.1] - 2026-12-28
 
 Lifecycle stage: pre-alpha.

@@ -10,16 +10,23 @@ function headings(source: string): Heading[] {
 	}));
 }
 
+function sectionBody(source: string, section: Heading, next: Heading | undefined): string {
+	return source.slice(section.index + section.text.length, next?.index ?? source.length).trim();
+}
+
+export function readReleaseSections(source: string): readonly { heading: string; body: string }[] {
+	const sections = headings(source);
+	return sections.map((section, index) => ({
+		heading: section.text,
+		body: sectionBody(source, section, sections[index + 1]),
+	}));
+}
+
 /** Read the body of one exact changelog section using the shared heading parser. */
 export function readReleaseSectionBody(source: string, matchHeading: (heading: string) => boolean): string | null {
 	const sections = headings(source);
 	const index = sections.findIndex(({ text }) => matchHeading(text));
-	if (index < 0) return null;
-	const section = sections[index]!;
-	const next = sections[index + 1];
-	const start = section.index + section.text.length;
-	const end = next?.index ?? source.length;
-	return source.slice(start, end).replace(/^\r?\n/u, '').trim();
+	return index < 0 ? null : sectionBody(source, sections[index]!, sections[index + 1]);
 }
 
 export function formatReleaseSection(heading: string, body: string, lineBreak = '\n'): string {

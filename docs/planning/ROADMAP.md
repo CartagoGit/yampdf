@@ -29,5 +29,18 @@ S0 is not a cosmetic demo: compare direct Chromium, candidate engine and PDF bac
 
 PDF/A/X/UA certification, hostile HTML support and mobile have not been budgeted. Do not use earlier latency/timeline estimates as measurements. Prioritize real label, invoice and packing-slip cases over SDK count.
 
+## Alpha to beta
+
+- Document and stabilize the public API and the neutral contract. Run shared fixtures against every supported SDK, CLI and Preview runtime, including cancellation, timeouts, provisioning, and resource cleanup.
+- Qualify ordinary installs from each registry on the declared runtime, operating system, and architecture matrix. Verify artifact provenance, offline reuse, and the published installation guides.
+- Set and measure budgets for cold and warm PDF generation, memory, large jobs, and Preview responsiveness. Check the representative PDF corpus for output fidelity, searchable text and accessibility, and publish reproducible benchmarks.
+- Resolve release-blocking defects and independently review the evidence for the beta candidate.
+
+## Beta to production
+
+- Close critical correctness and security issues. Verify resource limits, interrupted operations, long-running workloads, and cross-platform regressions on the certified release.
+- Independently review package provenance, binary integrity, dependencies, licenses, and the release process. Rehearse staged rollout and recovery with the actual distribution channels.
+- Document the stable compatibility contract, migrations, platform support, and security verification. Certify the release artifacts, installed consumers, documentation, and apps before publishing 1.0.0.
+
 ## Start of each sprint
 Read ADR and constraints, list changes/criteria, implement a minimal vertical slice, run tests and record results with commands and environment, risks, scope changes and next gate. Do not mark completed based on generated code or mock tests without a corresponding real test.

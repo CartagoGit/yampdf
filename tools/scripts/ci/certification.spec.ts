@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { decodeCertificationAudit, decodeCertificationAuditJson, encodeCertificationAudit, evaluateCumulativeCertification } from './certification.service.ts';
-import { boundedCommandOutput, compareCertificationTrees, extractAuditArchive, proveApplicationVersionPaths, readCertificationHistory, reusableSurfaceBases, selectCertificationArtifact, SURFACES } from './certification.script.ts';
+import { boundedCommandOutput, compareCertificationTrees, extractAuditArchive, proveReleaseMetadataPaths, readCertificationHistory, reusableSurfaceBases, selectCertificationArtifact, SURFACES } from './certification.script.ts';
 import type {
 	CertificationJobResult,
 	ICertificationCommit,
@@ -13,14 +13,16 @@ import type {
 	ICertificationSurface,
 } from './certification.service.ts';
 
-test('a cancelled certification does not continue the selected bindings suite', async () => {
+test('core and bindings run independently, preserve cancellation and remain aggregate prerequisites', async () => {
 	const source = await Bun.file(new URL('../../../.github/workflows/pr.yml', import.meta.url)).text();
-	const { jobs } = Bun.YAML.parse(source) as { jobs: Record<string, { if: string; needs: string[] }> };
+	const { jobs } = Bun.YAML.parse(source) as { jobs: Record<string, { if: string; needs: string | string[] }> };
 	const bindings = jobs['bindings-tier1'];
-	expect(bindings?.needs).toEqual(['changes', 'core-suite']);
+	expect(jobs['core-suite']?.needs).toBe('changes');
+	expect(bindings?.needs).toBe('changes');
 	expect(bindings?.if).toBe(
-		"${{ !cancelled() && needs.changes.outputs.bindings == 'true' && (needs.core-suite.result == 'success' || needs.core-suite.result == 'skipped') }}",
+		"${{ !cancelled() && needs.changes.outputs.bindings == 'true' }}",
 	);
+	expect(jobs.ci?.needs).toContain('core-suite');
 	expect(jobs.ci?.needs).toContain('bindings-tier1');
 });
 
@@ -272,6 +274,100 @@ function record(
 	};
 }
 
+test('an exact Git release recording retains independently certified runtime coverage', () => {
+	const root = mkdtempSync(join(tmpdir(), 'yampdf-ci-release-recording-'));
+	const git = (...args: string[]) => {
+		const result = Bun.spawnSync(['git', ...args], { cwd: root });
+		if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+		return result.stdout.toString().trim();
+	};
+	const file = join(root, 'releases/state.json');
+	const commit = (title: string) => {
+		git('add', '.');
+		git('commit', '-m', title);
+		return git('rev-parse', 'HEAD');
+	};
+	try {
+		git('init', '-b', 'main');
+		git('config', 'user.name', 'CI fixture');
+		git('config', 'user.email', 'fixture@example.invalid');
+		git('config', 'core.hooksPath', '/dev/null');
+		git('config', 'commit.gpgsign', 'false');
+		mkdirSync(join(root, 'releases'));
+		writeFileSync(file, JSON.stringify({ versions: { ruby: '0.1.3' } }));
+		writeFileSync(join(root, 'package.json'), JSON.stringify({ version: '0.55.0' }));
+		writeFileSync(join(root, 'releases/components.json'), JSON.stringify({
+			components: { ruby: { path: 'bindings/ruby', kind: 'ruby', tagPrefix: 'ruby/v', dependsOn: [], versionSource: 'ledger', manifest: null, versionField: null } },
+		}));
+		const previous = commit('Previous release');
+		git('tag', '-a', 'v0.55.0', '-m', 'previous release');
+		git('tag', '-a', 'ruby/v0.1.3', '-m', 'previous component');
+		const before = {
+			versions: { ruby: '0.1.4' },
+			published: { ruby: '0.1.3' },
+			lastRelease: { tag: 'v0.55.0', revision: previous, versions: { ruby: '0.1.3' } },
+			components: { ruby: { releasedVersion: '0.1.3', releasedCommit: previous, publishedVersion: '0.1.3', adoptedCoreVersion: '0.17.0' } },
+			publicationReceipts: { ruby: { version: '0.1.3' } },
+		};
+		const write = (value: unknown) => writeFileSync(file, JSON.stringify(value));
+		write(before);
+		writeFileSync(join(root, 'package.json'), JSON.stringify({ version: '0.55.1' }));
+		const base = commit('Certified release candidate');
+		git('tag', '-a', 'v0.55.1', '-m', 'next release');
+		git('tag', '-a', 'ruby/v0.1.4', '-m', 'next component');
+		const after = structuredClone(before);
+		after.lastRelease = { tag: 'v0.55.1', revision: base, versions: { ruby: '0.1.4' } };
+		after.components.ruby = { ...before.components.ruby, releasedVersion: '0.1.4', releasedCommit: base };
+		write({ ...after, components: { ruby: { ...after.components.ruby, lastPublishedVersion: '0.1.3' } } });
+		const recording = commit('Record the annotated release');
+
+		const surfaces = SURFACES.filter(({ name }) => ['core', 'bindings', 'preview', 'docs'].includes(name));
+		const evaluate = (candidateSha: string, jobResults: ICertificationJobResult[] = [], retained = surfaces.map(surface => record(surface, base, 'success', [previous, base]))) =>
+			evaluateCumulativeCertification({
+				candidateSha, sourceRun: 'fixture-run', commits: readCertificationHistory(candidateSha, root),
+				surfaces, retainedRecords: retained, jobResults, changedPathsSince: compareCertificationTrees(candidateSha, root),
+				releaseMetadataPaths: proveReleaseMetadataPaths(candidateSha, root),
+			});
+		const selected = (candidate: string) => evaluate(candidate).surfaces.filter(surface => surface.selected).map(surface => surface.name);
+		expect(selected(recording)).toEqual(['docs']);
+		expect(evaluate(recording).covered).toBeFalse();
+		expect(evaluate(recording, [job('docs-suite', recording, 'success', 'fixture-run')]).covered).toBeTrue();
+		expect(evaluate(recording, [], []).surfaces.every(({ selected }) => selected)).toBe(true);
+		git('tag', '-d', 'v0.55.1');
+		expect(selected(recording)).toEqual(['bindings', 'core', 'docs', 'preview']);
+		git('tag', 'v0.55.1', base);
+		expect(selected(recording)).toEqual(['bindings', 'core', 'docs', 'preview']);
+		git('tag', '-fa', 'v0.55.1', '-m', 'next release', base);
+		git('tag', '-d', 'ruby/v0.1.4');
+		expect(selected(recording)).toEqual(['bindings', 'core', 'docs', 'preview']);
+		git('tag', 'ruby/v0.1.4', base);
+		expect(selected(recording)).toEqual(['bindings', 'core', 'docs', 'preview']);
+		git('tag', '-fa', 'ruby/v0.1.4', '-m', 'wrong component source', previous);
+		expect(selected(recording)).toEqual(['bindings', 'core', 'docs', 'preview']);
+		git('tag', '-fa', 'ruby/v0.1.4', '-m', 'next component', base);
+		git('checkout', '--detach', base);
+		git('tag', '-a', 'v0.55.2', '-m', 'wrong project version', base);
+		write({ ...after, lastRelease: { ...after.lastRelease, tag: 'v0.55.2' } });
+		expect(selected(commit('Record a release tag that disagrees with its manifest'))).toEqual(['bindings', 'core', 'docs', 'preview']);
+
+		for (const changed of [
+			{ ...after, versions: { ruby: '0.1.5' } },
+			{ ...after, components: { ruby: { ...after.components.ruby, adoptedCoreVersion: '0.17.1' } } },
+			{ ...after, publicationReceipts: { ruby: { version: '0.1.4' } } },
+			{ ...after, components: { ruby: { ...after.components.ruby, releasedCommit: previous } } },
+		]) {
+			git('checkout', '--detach', base);
+			write(changed);
+			expect(selected(commit('Change a runtime or provenance input'))).toEqual(['bindings', 'core', 'docs', 'preview']);
+		}
+		git('checkout', '--detach', base);
+		write({ ...before, versions: { ruby: '0.1.5' } });
+		commit('Change a carried version on an intermediate edge');
+		write(after);
+		expect(selected(commit('Restore carried version while recording'))).toEqual(['bindings', 'core', 'docs', 'preview']);
+	} finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test('site application patch metadata preserves runtime evidence and still requires Docs and MCP', () => {
 	const root = mkdtempSync(join(tmpdir(), 'yampdf-ci-site-metadata-'));
 	const git = (...args: string[]) => {
@@ -309,7 +405,7 @@ test('site application patch metadata preserves runtime evidence and still requi
 			evaluateCumulativeCertification({
 				candidateSha, sourceRun: 'fixture-run', commits: readCertificationHistory(candidateSha, root),
 				surfaces, retainedRecords: retained, jobResults, changedPathsSince: compareCertificationTrees(candidateSha, root),
-				applicationVersionPaths: proveApplicationVersionPaths(candidateSha, root),
+				releaseMetadataPaths: proveReleaseMetadataPaths(candidateSha, root),
 			});
 		const selected = (candidate: string) => evaluate(candidate).surfaces.filter(surface => surface.selected).map(surface => surface.name);
 		mkdirSync(join(root, 'apps/downloads/src'), { recursive: true });
@@ -322,7 +418,7 @@ test('site application patch metadata preserves runtime evidence and still requi
 		expect(selection.covered).toBeFalse();
 		for (const surface of selection.surfaces.filter(({ selected }) => !selected)) {
 			expect(surface).toMatchObject({ covered: true, retainedSha: base });
-			expect(surface.reasons).toContain('application-version-metadata-proven');
+			expect(surface.reasons).toContain('release-metadata-proven');
 			expect(surface.changedPaths).toContain('package.json');
 		}
 		expect(evaluate(patch, [], []).surfaces.every(({ selected }) => selected)).toBe(true);

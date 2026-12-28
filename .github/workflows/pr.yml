@@ -114,10 +114,10 @@ jobs:
         run: bun run test:pdf
 
   # Core/ABI OR bindings change → every Tier-1 consumer on Linux x64.
-  # PHP runs in the small toolbox container (no docker-in-docker).
+  # The worker is built here, so Core and bindings can certify in parallel.
   bindings-tier1:
-    needs: [changes, core-suite]
-    if: ${{ !cancelled() && needs.changes.outputs.bindings == 'true' && (needs.core-suite.result == 'success' || needs.core-suite.result == 'skipped') }}
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.bindings == 'true' }}
     runs-on: ubuntu-latest
     env:
       YAMPDF_NO_SANDBOX: '1'
@@ -273,6 +273,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/build-docs
+        with:
+          toolbox-layer-cache: "true"
 
   # Always run so missing or cancelled prerequisites cannot produce green.
   ci:
