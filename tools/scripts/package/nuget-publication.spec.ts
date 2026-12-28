@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { assertNugetContent, awaitNugetPublication, inspectNugetArchive, nugetRepositoryFingerprints, NugetTransientError, observeNugetVersion } from './nuget-publication.service.ts';
+import { assertNugetContent, awaitNugetPublication, classifyNugetUploadFailure, NugetUploadFailure, inspectNugetArchive, nugetRepositoryFingerprints, NugetTransientError, observeNugetVersion } from './nuget-publication.service.ts';
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
@@ -127,7 +127,7 @@ function publicationFixture() {
 		worker: candidate.worker, engine: { ...candidate.engine, binarySha256: 'a'.repeat(64), recordSha256: 'b'.repeat(64) },
 		cold: { ...phase, network: 'bridge', log: 'managed cold passed: 123 bytes' }, warm: { ...phase, network: 'none', log: 'managed warm passed: 123 bytes' } };
 	const observed = { status: 'verified' as const, archive: inspectNugetArchive(packageFile(signed), version, true), repositorySignaturesVerified: true as const };
-	const request = { directory: candidate.directory, tag: candidate.tag, promotion: candidate.promotion, proof: '/fixture/proof.json', apply: false };
+	const request = { directory: candidate.directory, tag: candidate.tag, promotion: candidate.promotion, proof: '/fixture/proof.json', submissionProof: join(candidate.directory, 'submission.json'), apply: false };
 	const calls: string[] = [];
 	const deps: NugetPublicationDependencies = { admit: async () => candidate, observe: async () => observed,
 		context: () => { calls.push('context'); return { commit: 'd'.repeat(40), run: 1, attempt: 2 }; },
@@ -153,6 +153,13 @@ test('valid NuGet plan and verified existing signed public version never obtain 
 	expect(calls).toEqual(['proof', 'proof', 'context', 'authority', 'ancestor']);
 });
 
+test('an apply without an absolute journal destination fails before credentials or upload', async () => {
+	const { request, deps, calls } = publicationFixture();
+	deps.observe = async () => ({ status: 'missing' });
+	await expect(publishNugetCandidate({ ...request, apply: true, submissionProof: 'relative.json' }, undefined, deps)).rejects.toThrow('submission proof output');
+	expect(calls).toEqual(['proof']);
+});
+
 test('missing public package obtains one credential only after exact approval and observes immutable signed content', async () => {
 	const { request, deps, calls, observed } = publicationFixture();
 	let reads = 0;
@@ -171,4 +178,39 @@ test('NuGet denied proof or unauthorized main never obtains credentials or uploa
 	deps.proof = () => { throw new Error('proof differs'); };
 	await expect(publishNugetCandidate({ ...request, apply: true }, undefined, deps)).rejects.toThrow('proof differs');
 	expect(calls).toEqual(['proof', 'context']);
+});
+
+test('only allowlisted upload failure diagnostics survive raw secret-bearing subprocess output', () => {
+	const error = classifyNugetUploadFailure({ stdout: 'token secret-123', stderr: 'Response status code does not indicate success: 403 (Forbidden). token secret-123' });
+	expect(error.diagnostic).toBe('http-403'); expect(error.definitive).toBe(true);
+	expect(error.message).not.toContain('secret-123');
+	expect(classifyNugetUploadFailure({ code: 'ETIMEDOUT', message: 'secret-123' }).diagnostic).toBe('timeout');
+	expect(classifyNugetUploadFailure(new Error('secret-123')).diagnostic).toBe('unknown');
+});
+
+for (const status of ['accepted', 'uncertain', 'rejected', 'already-public'] as const) test(`trusted NuGet durable submission journal ${status} before visibility wait`, async () => {
+	const { request, deps, observed, candidate } = publicationFixture();
+	const path = join(candidate.directory, 'submission.json');
+	let reads = 0, uploads = 0;
+	deps.observe = async () => {
+		reads++;
+		if (status === 'already-public') return observed;
+		if (reads === 1) return { status: 'missing' };
+		expect(JSON.parse(readFileSync(path, 'utf8')).status).toBe(status);
+		return status === 'rejected' || status === 'accepted' ? { status: 'missing' } : observed;
+	};
+	deps.upload = () => {
+		expect(JSON.parse(readFileSync(path, 'utf8')).status).toBe('prepared');
+		uploads++;
+		if (status === 'uncertain') throw new NugetUploadFailure('timeout');
+		if (status === 'rejected') throw new NugetUploadFailure('http-403');
+	};
+	const work = publishNugetCandidate({ ...request, apply: true, submissionProof: path }, undefined, deps);
+	if (status === 'rejected') await expect(work).rejects.toThrow('http-403');
+	else if (status === 'accepted') await expect(work).rejects.toThrow('bounded observation window');
+	else await expect(work).resolves.toMatchObject({ observation: { status: 'verified' } });
+	const raw = readFileSync(path, 'utf8');
+	expect(raw).not.toContain('synthetic-temporary-token');
+	expect(JSON.parse(raw)).toMatchObject({ kind: 'nuget-submission', schemaVersion: 1, status, candidateArchive: candidate.identity, privateProofSha256: 'a'.repeat(64), run: 1, attempt: 2 });
+	expect(uploads).toBe(status === 'already-public' ? 0 : 1);
 });
