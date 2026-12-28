@@ -183,12 +183,14 @@ export async function preflightNugetPublication(observe: () => Promise<NugetObse
 }
 
 export async function awaitNugetPublication(observe: () => Promise<NugetObservation>, pause = (milliseconds: number) => new Promise<void>(resolve => setTimeout(resolve, milliseconds))): Promise<Extract<NugetObservation, { status: 'verified' }>> {
-	for (let attempt = 0; attempt < 8; attempt++) {
+	// Four exponential pauses and nine capped pauses allow five minutes for registry indexing.
+	const maxAttempts = 14;
+	for (let attempt = 0; attempt < maxAttempts; attempt++) {
 		try {
 			const observation = await observe();
 			if (observation.status === 'verified') return observation;
 		} catch (error) { if (!(error instanceof NugetTransientError)) throw error; }
-		if (attempt < 7) await pause(Math.min(30_000, 2_000 * (2 ** attempt)));
+		if (attempt + 1 < maxAttempts) await pause(Math.min(30_000, 2_000 * (2 ** attempt)));
 	}
 	throw new Error('Exact public NuGet package did not become visible within the bounded observation window');
 }
