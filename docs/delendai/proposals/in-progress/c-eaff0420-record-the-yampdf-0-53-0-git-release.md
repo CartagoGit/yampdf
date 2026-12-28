@@ -2,7 +2,7 @@
 id: c-eaff0420
 title: "Record the YamPdf 0.53.0 Git release"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
