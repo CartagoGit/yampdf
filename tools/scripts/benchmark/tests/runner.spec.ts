@@ -224,7 +224,7 @@ test('qpdf text oracle follows invoked Form XObjects for FPDI-rebuilt pages', ()
 
 test('toolbox comparator identity is derived from canonical Dockerfile pins and observed image identity', () => {
 	const pins = parseToolboxPins([
-		'FROM debian:bookworm-slim@sha256:' + 'a'.repeat(64),
+		'FROM debian:bookworm-slim@sha256:' + 'a'.repeat(64) + ' AS toolbox-base',
 		'ARG PYPDF_VERSION=9.8.7',
 		'ARG PYPDF_WHEEL_URL=https://files.pythonhosted.org/packages/pypdf-9.8.7-py3-none-any.whl',
 		'ARG PYPDF_WHEEL_SHA256=' + 'b'.repeat(64),
