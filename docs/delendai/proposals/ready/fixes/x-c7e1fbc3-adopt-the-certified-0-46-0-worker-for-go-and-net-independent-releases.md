@@ -31,7 +31,7 @@ Go and .NET still pin Core 0.15.0 from project 0.37.0. Their newer 0.2.10 tags w
 
 ### S1 — Upgrade both managed worker pins and validate isolated consumers
 - **Status**: pending
-- **Files**: `product/yampdf/bindings/go/worker-assets.json`, `product/yampdf/bindings/dotnet/src/worker-assets.json`, `releases/compatibility.json`
+- **Files**: `product/yampdf/bindings/go/worker-assets.json`, `product/yampdf/bindings/go/worker_assets_test.go`, `product/yampdf/bindings/dotnet/src/worker-assets.json`, `releases/compatibility.json`
 - **Gate**: none
 - **Decisions**: Reuse the exact published worker manifest after matching all eight public asset sizes and digests, build receipts, annotated project tag and Core release. Regenerate compatibility from the two admitted pins and let the release engine calculate the independent component patches and resolver tags.
 - acceptance:
