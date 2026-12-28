@@ -2,7 +2,7 @@
 id: f-4456881a
 title: "Qualify an installable Ruby SDK and stage its RubyGems distribution"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-27
