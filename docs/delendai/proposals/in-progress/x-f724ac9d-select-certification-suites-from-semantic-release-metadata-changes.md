@@ -37,6 +37,8 @@ In run 52286852030 the certified baseline 9101d5f3 and candidate fea8021c8 diffe
   - "Run `bun test tools/scripts/ci/certification.spec.ts` with a Downloads-only metadata release, combined runtime and metadata changes, malformed or missing exact input, unsigned or inapplicable baseline evidence and resumed or reverted changes."
   - "Run `bun test tools/scripts/ci/certification.spec.ts` to verify that selection and final audit reach the same decision and no surface is covered by a failed, unrelated or missing exact certification."
   - "Run `bun run typecheck` and `bun run validate`; replay the exact source trees and retained baseline from run 52286852030 and record the selected surfaces."
+- criterion-evidence: 1 pass tools/scripts/ci/certification.spec.ts @f96a87b
+- criterion-evidence: 2 pass tools/scripts/ci/certification.spec.ts @f96a87b
 
 ## acceptance
 
