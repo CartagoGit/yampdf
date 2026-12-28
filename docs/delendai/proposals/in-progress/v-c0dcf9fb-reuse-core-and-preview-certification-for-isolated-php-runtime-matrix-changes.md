@@ -37,6 +37,7 @@ The PHP runtime cleanup implementation (5a03c19bd9fa9a3178ee316a532c276794da40ee
 - acceptance:
   - "Run `bun test tools/scripts/ci/` and verify a PHP-matrix-only candidate selects bindings, reuses exact Core and Preview evidence, and fails certification if the binding job is skipped; a mixed change still selects affected native suites."
   - "Run `bun tools/scripts/ci/workflows.script.ts`, `bun test tools/scripts/package/php-runtime-matrix.spec.ts`, and `bun run validate`; the workflow audit verifies the PHP helper test is unconditional in gate."
+- criterion-evidence: 2 pass tools/scripts/package/php-runtime-matrix.spec.ts @a092af6
 
 ## acceptance
 
