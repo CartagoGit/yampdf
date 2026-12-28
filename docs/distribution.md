@@ -70,6 +70,21 @@ The second command uses your existing GitHub CLI login to request **Registry can
 
 Open the successful run and download its registry candidate from **Artifacts** before the 30-day expiration. In the extracted directory, run `sha256sum --check SHA256SUMS`. Keep the provenance and consumer receipt together with the verified archives.
 
+## Prepare the release documentation artifact
+
+After the certified release has been reconciled on `develop`, run the
+read-only **docs** workflow from `main` with `release_tag` and
+`distribution_ledger_sha`. Supply the annotated tag for the live main
+commit and the exact integration commit recording its public package
+receipts. The artifact records both revisions in `app-versions.json`.
+Installation, Playground and Downloads use the same validated distribution
+view while the app code and versions remain pinned to the release tag.
+
+Use that successful run ID when preparing the separate **pages** workflow.
+Its gate checks the release, source, route files and ledger identity before
+the deployment job can run. An artifact from a source-only build or a ledger
+for a different release fails the gate.
+
 ## Inventory the recorded public distribution
 
 ```sh
@@ -84,7 +99,7 @@ To re-run the isolated public consumers, supply an absolute new JSON path inside
 bun tools/scripts/package/public-distribution-matrix.script.ts --tag=vPROJECT_VERSION --live --output=/absolute/checkout/.cache/yampdf/checkpoints/distribution.json
 ```
 
-The live runner uses the existing toolbox and checks one registry at a time. Add `--component=ID` to run a single lane, or supply `--python-candidate=DIR` and `--java-candidate=DIR` when you have their exact retained candidate artifacts. These artifacts establish identity; the consumer still downloads from the public registry. A missing candidate, missing publication, unavailable producer, failed integrity check or skipped lane keeps the release incomplete and returns exit code 1. The JSON report is still saved with the eligible measurements and their hashes. The Rust lane uses the same read-only consumer as the protected crates.io workflow. The C and C++ lanes still require public native archive admission.
+The live runner uses the existing toolbox and checks one registry at a time. Add `--component=ID` to run a single lane, or supply `--python-candidate=DIR` and `--java-candidate=DIR` when you have their exact retained candidate artifacts. These artifacts establish identity; the consumer still downloads from the public registry. A missing candidate, missing publication, unavailable producer, failed integrity check or skipped lane keeps the release incomplete and returns exit code 1. The plan and report list required channels staged for their first publication under `pendingBootstrap`. The report remains incomplete while any of these channels still needs to join the public matrix. The JSON report is still saved with the eligible measurements and their hashes. The Rust lane uses the same read-only consumer as the protected crates.io workflow. The C and C++ lanes still require public native archive admission.
 
 An ordinary certified release dispatches the native SDK attachment after a new
 core component tag is published. C99 and C++11 share the Linux x64 glibc

@@ -6,6 +6,17 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.50.1] - 2026-12-28
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf package downloads 0.1.18. See [component changelog](apps/downloads/CHANGELOG.md).
+
+### Fixed
+
+- Require staged channels in public consumer reports
+- Bind release surfaces to reconciled ledger
+
 ## [0.50.0] - 2026-12-28
 
 Lifecycle stage: pre-alpha.
