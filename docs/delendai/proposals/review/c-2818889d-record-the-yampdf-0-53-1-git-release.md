@@ -2,7 +2,7 @@
 id: c-2818889d
 title: "Record the YamPdf 0.53.1 Git release"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -29,7 +29,7 @@ PR 99 merged the exact certified pre-alpha candidate, and the annotated v0.53.1 
 - global_gate: none
 
 ### S1 — Record the certified project tag and rehydrate develop
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [c-ba215c60]
 - **Files**: `releases/state.json`, `new:docs/delendai/evidence/git-release-0.53.1.md`
 - **Gate**: none
@@ -37,6 +37,9 @@ PR 99 merged the exact certified pre-alpha candidate, and the annotated v0.53.1 
 - acceptance:
   - "Run `bun tools/scripts/release/engine/record.script.ts --revision=529cc12ec8f4bd2d85f849c3bbe4c533a0170088 --tag=v0.53.1` twice and compare the resulting ledger bytes."
   - "Run `bun run validate` and `gh release view v0.53.1` to validate the ledger and the canonical release."
+- shipped-in: `2cbb4d3b7cb3`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
