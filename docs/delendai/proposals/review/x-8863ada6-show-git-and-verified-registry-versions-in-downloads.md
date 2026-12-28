@@ -39,6 +39,7 @@ A paired v0.52.0 Docs build carried TypeScript Git release 0.18.4 and verified n
 - shipped-in: `11329d2fbbfe`
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass apps/docs/tests/downloads.spec.ts @1df88a2
 
 ## acceptance
 
