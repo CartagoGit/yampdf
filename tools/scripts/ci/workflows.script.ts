@@ -239,6 +239,12 @@ if (pr) {
 	}
 	const bindingsJob = workflow.jobs['bindings-tier1'];
 	const bindingsSteps = bindingsJob?.steps ?? [];
+	// Both jobs build their own inputs. The aggregate still requires both jobs independently.
+	for (const job of [workflow.jobs['core-suite'], bindingsJob]) {
+		if (job?.needs !== 'changes') {
+			fail('pr.yml: core-suite and bindings-tier1 must start independently after changes');
+		}
+	}
 	const toolboxBuildIndexes = bindingsSteps.flatMap((step, index) => step.run?.trim() === 'bun run toolbox build' ? [index] : []);
 	const composerCompatibilitySteps = bindingsSteps.flatMap((step, index) => step.run?.trim() === 'bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail' ? [{ step, index }] : []);
 	const composerCompatibility = composerCompatibilitySteps[0];
@@ -257,7 +263,7 @@ if (pr) {
 			}
 			const selection = `needs.changes.outputs.${name} == 'true'`;
 			const expected = name === 'bindings'
-				? `\${{ !cancelled() && ${selection} && (needs.core-suite.result == 'success' || needs.core-suite.result == 'skipped') }}`
+				? `\${{ !cancelled() && ${selection} }}`
 				: selection;
 			if (workflow.jobs[job]?.if !== expected) {
 				fail(`pr.yml: ${job} must consume the cumulative ${name} selection`);

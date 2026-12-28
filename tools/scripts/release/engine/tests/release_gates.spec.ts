@@ -1080,7 +1080,7 @@ test('Crates bootstrap and OIDC dispatch is independently versioned and refuses 
 
 test('NuGet dispatch carries independently versioned managed .NET source and refuses legacy or duplicate publication', () => {
 	const main = 'a'.repeat(40), source = 'b'.repeat(40), tag = 'dotnet/v0.2.9';
-	for (const mode of ['ready', 'recorded', 'duplicate', 'active', 'failure', 'cancelled', 'disabled', 'legacy', 'carried', 'historical', 'wrong-main'] as const) {
+	for (const mode of ['ready', 'recorded', 'duplicate', 'active', 'failure', 'cancelled', 'journal', 'submission', 'missing-steps', 'unknown', 'disabled', 'legacy', 'carried', 'historical', 'wrong-main'] as const) {
 		const calls: string[][] = [];
 		const runner: CommandRunner = (command, args) => {
 			calls.push([command, ...args]);
@@ -1093,7 +1093,22 @@ test('NuGet dispatch carries independently versioned managed .NET source and ref
 			if (args[0] === 'ls-remote') return ok(`${'c'.repeat(40)}\trefs/tags/${tag}\n${mode === 'historical' ? source : main}\trefs/tags/${tag}^{}`);
 			if (args[0] === 'merge-base') return ok('');
 			if (args[0] === 'pr') return ok(JSON.stringify([{number:79,mergeCommit:{oid:mode==='historical'?source:main}}]));
-			if (args[0] === 'run') return ok(JSON.stringify(['duplicate','active','failure','cancelled'].includes(mode)?[{displayTitle:`NuGet ${tag} (publish)`,status:mode==='active'?'in_progress':'completed',conclusion:mode==='duplicate'?'success':mode==='active'?null:mode}]:[]));
+			if (args[0] === 'run') {
+				expect(args[args.indexOf('--commit') + 1]).toBe(main);
+				if (!['duplicate', 'active', 'failure', 'cancelled', 'journal', 'submission', 'missing-steps', 'unknown'].includes(mode)) return ok('[]');
+				return ok(JSON.stringify([{ databaseId: 42, displayTitle: `NuGet ${tag} (publish)`, status: mode === 'active' ? 'in_progress' : 'completed',
+					conclusion: mode === 'duplicate' ? 'success' : mode === 'active' ? null : mode === 'cancelled' ? 'cancelled' : 'failure' }]));
+			}
+			if (args[0] === 'api' && args.at(-1)?.includes('/artifacts?')) {
+				if (mode === 'unknown') return { status: 1, stdout: '', stderr: 'unavailable' };
+				const artifacts = mode === 'journal' ? [{ name: 'nuget-submission-42-1', workflow_run: { id: 42 } }] : [];
+				return ok(JSON.stringify({ total_count: artifacts.length, artifacts }));
+			}
+			if (args[0] === 'api' && args.at(-1)?.includes('/jobs?')) {
+				const jobs = mode === 'submission' ? [{ name: 'publish', steps: [{ name: 'Publish exact admitted package or verify matching existing signed bytes',
+					started_at: '2026-12-21T00:00:00Z', conclusion: 'failure' }] }] : mode === 'missing-steps' ? [{ name: 'publish' }] : [];
+				return ok(JSON.stringify({ total_count: jobs.length, jobs }));
+			}
 			if (args[0] === 'workflow') return ok('');
 			throw new Error('Unexpected mocked command');
 		};
