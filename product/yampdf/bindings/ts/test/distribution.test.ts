@@ -115,7 +115,8 @@ test('worker environments keep only purpose-specific controls', () => {
 		XDG_CACHE_HOME: '/tmp/xdg-cache',
 		HTTPS_PROXY: 'https://proxy.invalid', http_proxy: 'http://proxy.invalid', NODE_EXTRA_CA_CERTS: '/tmp/ca.pem',
 		NODE_USE_ENV_PROXY: '1', NODE_USE_SYSTEM_CA: '1',
-		YAMPDF_HOME: '/tmp/yampdf', YAMPDF_ENGINE: '/tmp/chrome', YAMPDF_SIGNER_CONFIG: '/tmp/signer.json',
+		YAMPDF_HOME: '/tmp/yampdf', YAMPDF_ENGINE: '/tmp/chrome', YAMPDF_CHROMIUM_SYSTEM_SANDBOX: '1',
+		CHROME_DEVEL_SANDBOX: '/tmp/unapproved-helper', YAMPDF_SIGNER_CONFIG: '/tmp/signer.json',
 		NODE_OPTIONS: '--require=secret', AWS_SECRET_ACCESS_KEY: 'synthetic-secret',
 	} satisfies NodeJS.ProcessEnv;
 	const provisioner = workerEnvironment('provisioner', { source });
@@ -123,12 +124,16 @@ test('worker environments keep only purpose-specific controls', () => {
 	expect(provisioner).not.toHaveProperty('YAMPDF_SIGNER_CONFIG');
 	expect(provisioner).not.toHaveProperty('NODE_OPTIONS');
 	expect(provisioner).not.toHaveProperty('XDG_CACHE_HOME');
+	expect(provisioner).not.toHaveProperty('YAMPDF_CHROMIUM_SYSTEM_SANDBOX');
 	const probe = workerEnvironment('probe', { source });
 	expect(probe).not.toHaveProperty('YAMPDF_ENGINE');
 	expect(probe).not.toHaveProperty('YAMPDF_SIGNER_CONFIG');
 	expect(probe).not.toHaveProperty('XDG_CACHE_HOME');
+	expect(probe).not.toHaveProperty('YAMPDF_CHROMIUM_SYSTEM_SANDBOX');
 	const worker = workerEnvironment('worker', { source, needsSigner: true, overrides: { TMPDIR: '/preview', YAMPDF_SIGNER_CONFIG: '/override' } });
 	expect(worker).toMatchObject({ YAMPDF_ENGINE: '/tmp/chrome', YAMPDF_SIGNER_CONFIG: '/tmp/signer.json', TMPDIR: '/preview', XDG_CACHE_HOME: '/tmp/xdg-cache' });
+	expect(worker.YAMPDF_CHROMIUM_SYSTEM_SANDBOX).toBe('1');
+	expect(worker).not.toHaveProperty('CHROME_DEVEL_SANDBOX');
 	expect(worker).not.toHaveProperty('NODE_USE_ENV_PROXY');
 	expect(worker).not.toHaveProperty('NODE_USE_SYSTEM_CA');
 	expect(worker).not.toHaveProperty('AWS_SECRET_ACCESS_KEY');

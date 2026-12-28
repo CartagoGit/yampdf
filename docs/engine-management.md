@@ -48,6 +48,47 @@ PDF in Alpine 3.25.0 with the x64 musl worker and Chromium 159.0.8154.58
 installed through Alpine. This example used the explicit path above.
 Alpine is outside the managed browser target list.
 
+## System Chromium sandbox helper on Linux
+
+On a Linux host where a managed headless browser cannot start its sandbox,
+a process can opt into the helper supplied by its system's Google Chrome
+package with `YAMPDF_CHROMIUM_SYSTEM_SANDBOX=1`. The worker still uses
+the verified managed headless renderer. It accepts only the system helper at
+`/opt/google/chrome/chrome-sandbox` with root ownership, protected parent
+directories and executable mode `4755`. The option requires Chromium
+sandboxing and does not change host security policy. The browser child receives
+the validated system path only on opt-in. The worker does not use a raw
+`CHROME_DEVEL_SANDBOX` value from the calling environment.
+
+The managed start failed on both Ubuntu 24.04 runner architectures with
+a denied user namespace probe and no usable Chromium sandbox.
+The first system helper candidate rejected the hosted images' writable
+`/opt` path. The exact x64 and ARM64 image recipes make `/opt` recursively
+writable. The dedicated candidate workflow removes group and other write
+permissions from the root-owned vendor directories on its disposable
+runners before testing. The runtime keeps the same check, and the host's
+AppArmor namespace restriction stays enabled. This private candidate
+qualification is separate from ordinary public package installation.
+[Hosted x64 image recipe](https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/scripts/build/configure-system.sh#L12-L15)
+· [Hosted ARM64 image recipe](https://github.com/actions/runner-images/blob/ubuntu24-arm64/20261213.212/images/ubuntu/scripts/build/configure-system.sh#L12-L15).
+[Chromium sandbox documentation](https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md)
+· [Ubuntu 24.04 diagnostic](https://github.com/CartagoGit/yampdf/actions/runs/52312355462).
+
+The [verified private candidate](https://github.com/CartagoGit/yampdf/actions/runs/52317130234)
+used source revision `c0bd4552befea95e2e4301abef8baa50823c78c3`, managed headless shell
+`158.0.8127.107` and the helper from Google Chrome package
+`159.0.8154.112-1`. Both Ubuntu 24.04 jobs checked the host namespace
+restriction before and after the render, verified the helper digest and
+installed the real npm candidate. Each managed render produced a single
+120 mm by 60 mm PDF within the test tolerance and left no owned browser
+processes. This evidence covers the exact pair and the explicit opt-in.
+The npm version published when these tests ran predates that opt-in.
+
+| Native candidate | Hosted ZIP SHA-256 |
+| --- | --- |
+| [`linux-x64-glibc`](https://github.com/CartagoGit/yampdf/actions/runs/52317130234/job/161802188261) | `c8e30ffb9704d21a4fd71d12424e0a4bbc54b7450025c63f0c007a57d2de8123` |
+| [`linux-arm64-glibc`](https://github.com/CartagoGit/yampdf/actions/runs/52317130234/job/161802189079) | `10214ab4ab9a7f39f474e1b6b076bf8c878049f4d72ff2f66f30be67d370fed5` |
+
 ## Managed provisioning policies
 
 The render contract applies these policies. The selected worker owns the

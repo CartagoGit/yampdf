@@ -31,6 +31,11 @@ export function readRegistryWorkflowArtifact(run: number, attempt: number, prefi
 	if (!Number.isSafeInteger(attempt) || attempt <= 0 || !/^[a-z0-9-]+$/u.test(prefix) || !/^[a-z0-9-]+\.json$/u.test(file))
 		throw new Error('Invalid workflow evidence identity');
 	const { zip } = readRegistryWorkflowArchive(run, `${prefix}-${run}-${attempt}`, commit);
+	return readRegistryArchiveMember(zip, file, allowOtherMembers);
+}
+
+export function readRegistryArchiveMember(zip: Buffer, file: string, allowOtherMembers = false): Buffer {
+	if (!/^[a-z0-9-]+\.json$/u.test(file)) throw new Error('Invalid workflow evidence member');
 	const dir = mkdtempSync(join(tmpdir(), 'yampdf-registry-record-'));
 	try {
 		const path = join(dir, 'artifact.zip');

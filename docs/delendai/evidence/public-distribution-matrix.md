@@ -152,3 +152,49 @@ The files below are retained in the local release checkpoint
 | --- | --- |
 | `public-distribution-live-v0.50.0-with-bootstrap.json` | `84af4d85038d9338d8a04938d29691ca41546ebc670b0ebfca6ba03028369cc5` |
 | `public-documentation-v0.50.0-with-native.json` | `8330acd2d0ae5e62bd20a016934bfbf1f20b0cc9a5a35eba2be639907d6fe210` |
+
+## v0.51.0 public npm native qualification
+
+Project tag [`v0.51.0`](https://github.com/CartagoGit/yampdf/releases/tag/v0.51.0)
+identifies `d0028818bf7e16f94eac61f2e192e09f3a7fe780`. The SDK retained its
+independent [npm version `0.18.3`](https://www.npmjs.com/package/yampdf/v/0.18.3)
+from [`ts/v0.18.3`](https://github.com/CartagoGit/yampdf/releases/tag/ts/v0.18.3)
+and its official worker manifest from `v0.49.0`. The [hosted attempt](https://github.com/CartagoGit/yampdf/actions/runs/52308988371/attempts/1)
+ran on `develop` at `e8b6586be9cf4ba3497f2c58c41bad1549a14156`.
+
+Each native job installed the exact public tarball with npm 10.8.2 and Node
+18.20.8, verified the single installed package against its release receipt,
+and checked the managed worker and browser against their official pins.
+The first invocation provisioned the runtime and produced a one-page A5 PDF.
+The second invocation reused the cache with the SDK's offline policy. The
+runner remained connected. PDF.js independently verified the text and page
+dimensions in both PDFs using Node 24.24.0. The jobs verified runtime process
+shutdown and temporary directory removal.
+
+| Native target | Runner image | Hosted ZIP SHA-256 |
+| --- | --- | --- |
+| [`linux-arm64-glibc`](https://github.com/CartagoGit/yampdf/actions/runs/52308988371/job/161774505645) | `ubuntu22-arm64` | `769faf259c63fb7b7c5ea34ed010f4977ae3221c7a4d93627da06f5f8b910c9d` |
+| [`linux-x64-glibc`](https://github.com/CartagoGit/yampdf/actions/runs/52308988371/job/161774505527) | `ubuntu22` | `6a58cf254a17ae4a7a7fefae08dd7c27c057f6e5dcff330c2f799ff6867b2c2f` |
+| [`macos-arm64`](https://github.com/CartagoGit/yampdf/actions/runs/52308988371/job/161774505623) | `macos15` | `b795812c9c5370584b372e296c40000734452575a327ce66b6c4ab250d0271ea` |
+| [`macos-x64`](https://github.com/CartagoGit/yampdf/actions/runs/52308988371/job/161774505085) | `macos15` | `dda28f677ae1769c54d4f157a7a1c854d9d7970ab6ce481f6356b20d8ab00571` |
+| [`windows-x64`](https://github.com/CartagoGit/yampdf/actions/runs/52308988371/job/161774505325) | `win25-vs2026` | `0f3cb33dd7c7ff49796f52c23f8723d313ef7f6056c733ff47e4fcbd05877362` |
+
+Recheck the attempt and its exact artifact contents while GitHub retains the
+ZIPs. The verifier derives the target set and package identity from the
+versioned release inputs.
+
+```sh
+bun tools/scripts/package/public-npm-hosted-proof.script.ts \
+  --tag=v0.51.0 --run=52308988371 --attempt=1 \
+  --head=e8b6586be9cf4ba3497f2c58c41bad1549a14156
+```
+
+The verified receipt index in the local release checkpoint has SHA-256
+`01d2a6cc06c010833a653e97584f4022d8b3b17e03fee369227ce0b064ea28c1`.
+The [initial run](https://github.com/CartagoGit/yampdf/actions/runs/52307962301)
+recorded browser startup failure on Ubuntu 24.04 and a PDF.js runtime
+mismatch on macOS and Windows. The successful run used Ubuntu 22.04 on
+Linux with the Chromium sandbox active and separate Node toolchains.
+Ubuntu 24.04, Linux musl, Windows ARM64, physical network isolation in
+the hosted warm jobs, and native coverage for the other SDKs require
+separate evidence.

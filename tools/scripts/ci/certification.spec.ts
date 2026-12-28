@@ -13,6 +13,17 @@ import type {
 	ICertificationSurface,
 } from './certification.service.ts';
 
+test('a cancelled certification does not continue the selected bindings suite', async () => {
+	const source = await Bun.file(new URL('../../../.github/workflows/pr.yml', import.meta.url)).text();
+	const { jobs } = Bun.YAML.parse(source) as { jobs: Record<string, { if: string; needs: string[] }> };
+	const bindings = jobs['bindings-tier1'];
+	expect(bindings?.needs).toEqual(['changes', 'core-suite']);
+	expect(bindings?.if).toBe(
+		"${{ !cancelled() && needs.changes.outputs.bindings == 'true' && (needs.core-suite.result == 'success' || needs.core-suite.result == 'skipped') }}",
+	);
+	expect(jobs.ci?.needs).toContain('bindings-tier1');
+});
+
 const CORE_SURFACE: ICertificationSurface = {
 	name: 'core',
 	pathPatterns: ['core/**'],
