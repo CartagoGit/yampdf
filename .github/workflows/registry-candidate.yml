@@ -115,6 +115,15 @@ jobs:
             fi
           done
           echo "python_worker_release=$python_worker_release" >> "$GITHUB_OUTPUT"
+      - name: Wait for the certified Python worker bundle
+        id: python-worker-release
+        if: steps.tooling.outputs.python_worker_release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CERTIFIED_COMMIT: ${{ steps.provenance.outputs.commit }}
+        run: |
+          worker_tag=$(bun tools/scripts/package/worker-release-readiness.service.ts "$CERTIFIED_COMMIT")
+          echo "tag=$worker_tag" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v7
         if: inputs.component == 'ts'
         with:
@@ -126,6 +135,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PYTHON_WORKER_RELEASE: ${{ steps.tooling.outputs.python_worker_release }}
+          PYTHON_WORKER_TAG: ${{ steps.python-worker-release.outputs.tag }}
         run: |
           staged="$RUNNER_TEMP/yampdf-registry-artifact"
           commit=$(jq -er '.commit' "$staged/provenance.json")
@@ -152,7 +162,11 @@ jobs:
               fi
             ' seed "$component"
           fi
-          if [[ "$component" == ts || "$python_worker_release" == true ]]; then
+          if [[ "$python_worker_release" == true ]]; then
+            tag="${PYTHON_WORKER_TAG:?Missing certified Python worker tag}"
+            worker_inputs="$RUNNER_TEMP/yampdf-release-worker-assets"
+            mkdir -p "$worker_inputs"
+          elif [[ "$component" == ts ]]; then
             mapfile -t project_tags < <(git tag --points-at "$commit" --list 'v[0-9]*')
             if [[ "${#project_tags[@]}" != 1 ]]; then
               echo 'Expected exactly one project release tag on the certified promotion' >&2

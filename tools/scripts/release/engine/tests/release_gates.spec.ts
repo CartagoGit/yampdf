@@ -9,7 +9,7 @@ import { test, expect } from 'bun:test';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { assertCertification, assertExactPullRequestRun, assertGreenChecks, assertMergedPromotion, assertSameTree, dispatchNativeSdkRelease, dispatchPreviewProof, dispatchPythonRelease, dispatchCratesRelease, dispatchNugetRelease, inspectNpmPublication, releasePlan, runRelease } from '../../release.script.ts';
+import { assertCertification, assertExactPullRequestRun, assertGreenChecks, assertMergedPromotion, assertSameTree, dispatchNativeSdkRelease, dispatchPreviewProof, dispatchPythonRelease, dispatchPythonWorkers, dispatchCratesRelease, dispatchNugetRelease, inspectNpmPublication, releasePlan, runRelease } from '../../release.script.ts';
 import { resolveTag, runTag } from '../tag.script.ts';
 import type { CommandResult, CommandRunner } from '../../release.script.ts';
 import { SURFACES } from '../../../ci/certification.script.ts';
@@ -932,6 +932,59 @@ test('Composer alias validates root generation and blocks manifest-bearing norma
  } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
+
+test('Python-only release starts one certified worker producer before registry candidate preparation', () => {
+	const main = 'a'.repeat(40), stale = 'b'.repeat(40);
+	const projectTag = 'v0.47.0', pythonTag = 'python/v0.17.2';
+	for (const scenario of ['python-only', 'combined', 'unchanged', 'recorded', 'active', 'finished', 'failed', 'stale-main', 'wrong-tag', 'disabled', 'absent'] as const) {
+		const dispatched: string[][] = [];
+		const ok = (stdout = ''): CommandResult => ({ status: 0, stdout, stderr: '' });
+		const runner: CommandRunner = (command, args) => {
+			if (command === 'git' && args[0] === 'ls-tree') return ok(scenario === 'absent' ? '' : args[4]);
+			if (command === 'git' && args[0] === 'show' && args[1]?.endsWith('distribution.json')) {
+				return ok(JSON.stringify({ publishers: { python: { workflow: 'publish-pypi.yml', environment: 'publish-pypi', registryWriteAuthorized: scenario !== 'disabled' } } }));
+			}
+			if (command === 'git' && args[0] === 'show') return ok(JSON.stringify({
+				versions: { python: '0.17.2', ts: '0.18.2' },
+				lastRelease: { versions: { python: scenario === 'unchanged' ? '0.17.2' : '0.17.1', ts: scenario === 'combined' ? '0.18.1' : '0.18.2' } },
+				publicationReceipts: scenario === 'recorded' ? { python: { version: '0.17.2', kind: 'verified-pypi-publication' } } : {},
+			}));
+			if (command === 'git' && args[0] === 'ls-remote' && args[1] === '--heads') return ok(`${scenario === 'stale-main' ? stale : main}\trefs/heads/main`);
+			if (command === 'git' && args[0] === 'ls-remote') {
+				const ref = args[3]!;
+				return ok(`${'c'.repeat(40)}\t${ref}\n${scenario === 'wrong-tag' && ref.endsWith(pythonTag) ? stale : main}\t${ref}^{}`);
+			}
+			if (command === 'gh' && args[0] === 'run') return ok(JSON.stringify(['active', 'finished', 'failed'].includes(scenario) ? [{
+				displayTitle: `Project workers ${projectTag}`, headSha: main, status: scenario === 'active' ? 'in_progress' : 'completed',
+				conclusion: scenario === 'finished' ? 'success' : 'failure',
+			}] : []));
+			if (command === 'gh' && args[0] === 'workflow') { dispatched.push([...args]); return ok(); }
+			throw new Error(`Unexpected command: ${command} ${args.join(' ')}`);
+		};
+		const execute = () => dispatchPythonWorkers(runner, main, projectTag.slice(1), 89);
+		if (scenario === 'stale-main' || scenario === 'wrong-tag') expect(execute).toThrow('exact');
+		else expect(execute()).toBe(['python-only', 'active', 'finished', 'failed'].includes(scenario));
+		expect(dispatched).toEqual(['python-only', 'failed'].includes(scenario) ? [[
+			'workflow', 'run', 'publish-project-workers.yml', '--ref', 'main', '-f', `project_tag=${projectTag}`,
+			'-f', `python_tag=${pythonTag}`, '-f', 'promotion=89', '-f', `expected_main=${main}`,
+		]] : []);
+	}
+});
+
+test('project-only worker workflow grants writes only for the checked GitHub attachment', () => {
+	const workflow = Bun.YAML.parse(readFileSync(join(ROOT, '.github/workflows/publish-project-workers.yml'), 'utf8')) as {
+		permissions: Record<string, string>;
+		jobs: Record<string, { needs?: string; permissions?: Record<string, string>; uses?: string; steps?: { run?: string }[] }>;
+	};
+	expect(Object.values(workflow.permissions)).toEqual(['read', 'read', 'read', 'read']);
+	expect(workflow.jobs['build-workers']?.needs).toBe('admission');
+	expect(workflow.jobs['build-workers']?.uses).toBe('./.github/workflows/worker-artifacts.yml');
+	expect(workflow.jobs['attach-workers']?.needs).toBe('build-workers');
+	expect(workflow.jobs['attach-workers']?.permissions).toEqual({ contents: 'write', actions: 'read' });
+	expect(workflow.jobs['attach-workers']?.steps?.at(-1)?.run).toContain('npm-release.script.ts attach');
+	expect(workflow.jobs['packaged-preview-proof']?.needs).toBe('attach-workers');
+	expect(Object.values(workflow.jobs).filter(job => job.permissions)).toHaveLength(1);
+});
 
 test('Python bootstrap dispatch is independently versioned and refuses duplicate, unauthorized and changed main', () => {
 	const main = 'a'.repeat(40), source = 'b'.repeat(40), tag = 'python/v0.15.0';
