@@ -2,7 +2,7 @@
 id: x-29b25891
 title: "Seed the locked workspace before offline registry candidate builds"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-28
