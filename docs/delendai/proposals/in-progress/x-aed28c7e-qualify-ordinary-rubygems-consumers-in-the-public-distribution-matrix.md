@@ -30,7 +30,7 @@ Ruby has a protected private candidate and a read-only public consumer, but the 
 
 ### S1 — Bind a live RubyGems consumer to the exact public archive and installed runtime
 - **Status**: pending
-- **Files**: `tools/scripts/package/public-distribution-matrix.script.ts`, `tools/scripts/package/public-distribution-matrix.spec.ts`
+- **Files**: `tools/scripts/package/public-distribution-matrix.script.ts`, `tools/scripts/package/public-distribution-matrix.spec.ts`, `libs/package-downloads/downloads.registry.ts`, `libs/package-downloads/tests/downloads-cli.spec.ts`, `new:libs/package-downloads/ruby-public-evidence.service.ts`
 - **Gate**: type
 - **Decisions**: Reuse the existing ordinary RubyGems fetch, offline installation and two-runtime cold/disconnected-warm proof. Require the exact publicArchive digest, RubyGems metadata identity, pinned source, ordinary acquisition, offline install, both rendered output sets and verified teardown. An unlisted Ruby lane remains pending until explicitly qualified for public distribution.
 - acceptance:
