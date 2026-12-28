@@ -2,7 +2,7 @@
 id: x-6da26f49
 title: "Resolve private Ruby rehearsal identity from the admitted package source"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
