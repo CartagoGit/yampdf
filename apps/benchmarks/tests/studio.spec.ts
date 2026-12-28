@@ -3,8 +3,10 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BenchmarkEvidence } from '../../../libs/benchmark-contract/benchmark.model.ts';
+import { workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
+import { selectFileMergeStressWorkload } from '../../../libs/benchmark-contract/pdf-corpus.service.ts';
 import type { BenchmarkManifest, BenchmarkPlan, Sha256, VerifiedBenchmarkRecord } from '../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts';
-import { orderStudioRecords, projectBenchmarkComparison, readStudioLaneAttempts, readStudioSnapshot } from '../src/data/studio-evidence.service.ts';
+import { orderStudioRecords, projectBenchmarkComparison, readStudioLaneAttempts, readStudioNativeCapacity, readStudioSnapshot } from '../src/data/studio-evidence.service.ts';
 import { benchmarkComparisonSlotKey, benchmarkPlanKey, manifestDigest, sha256 } from '../../../libs/benchmark-contract/artifacts/refresh.service.ts';
 
 const digest: Sha256 = `sha256:${'a'.repeat(64)}`;
@@ -160,6 +162,74 @@ test('bounds the optional top-level attempt marker before parsing', async () => 
     await mkdir(attemptPath);
     await expect(readStudioSnapshot(root)).rejects.toThrow('regular file');
   } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+test('admits only intact native receipts and identifies the exact current release', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'yampdf-native-studio-'));
+  const variables = ['YAMPDF_NATIVE_CAPACITY_ARTIFACT', 'YAMPDF_NATIVE_CAPACITY_VERIFICATION', 'YAMPDF_NATIVE_CAPACITY_HOSTED_RUN'] as const;
+  const previous = variables.map(key => process.env[key]);
+  try {
+    process.env.YAMPDF_NATIVE_CAPACITY_ARTIFACT = 'native';
+    process.env.YAMPDF_NATIVE_CAPACITY_VERIFICATION = 'pin.json';
+    delete process.env.YAMPDF_NATIVE_CAPACITY_HOSTED_RUN;
+    expect(await readStudioNativeCapacity(root)).toBeNull();
+
+    const project = { tag: 'v0.53.1', revision: '4'.repeat(40) };
+    const worker = { projectTag: 'v0.52.0', revision: '1'.repeat(40), coreVersion: '0.17.4', sha256: digest, manifestDigest: '2'.repeat(64) };
+    const artifact = join(root, 'native');
+    const ledger = join(root, 'releases', 'state.json');
+    await mkdir(artifact);
+    await mkdir(join(root, 'releases'));
+    await writeFile(join(root, 'pin.json'), JSON.stringify({ project, worker }));
+    await writeFile(ledger, JSON.stringify({ lastRelease: project }));
+    const records = [];
+    for (const id of ['merge-150000-distinct-file', 'merge-150000-repeated-file']) {
+      const workload = selectFileMergeStressWorkload(id);
+      const sourceCount = workload.corpus.sourceCount;
+      const platform = 'linux-x64-glibc';
+      const path = `${id}.json`;
+      const receipt = JSON.stringify({
+        schemaVersion: 1, kind: 'native-file-stress', status: 'validated', workerSource: 'certified-project-release',
+        platform, requestedRelease: worker.projectTag, runId: '00000000-0000-0000-0000-000000000001',
+        createdAt: '2026-12-28T00:00:00.000Z', toolboxImage: other, workload,
+        worker: { ...worker, target: platform, filename: `yampdf-worker-${platform}` },
+        corpus: { ...workloadIdentity(workload), sourceCount, corpusSha256: '3'.repeat(64),
+          physicalFileCount: workload.corpus.uniqueSources ? sourceCount : 1 },
+        oracle: { pagesVerified: sourceCount, qpdfMode: '--show-npages', qpdfOutput: `${sourceCount}\n`,
+          textMode: 'pypdf-content-stream', verificationMs: 200, verificationPeakCgroupBytes: 4096 },
+        artifactRetention: { status: 'complete', teardownVerified: true },
+        resourcePolicy: { workerMemory: 1 << 20, oracleMemory: 1 << 20, workerDeadlineMs: 1000, oracleTimeoutMs: 1000, cpuCount: 1 },
+        output: { sha256: '5'.repeat(64), bytes: 1000 }, setupMs: 100,
+        workerTiming: { workerMs: 50, workerPeakRssKiB: 1 },
+      });
+      await writeFile(join(artifact, path), receipt);
+      records.push({ evidence: { workload: id }, receipt: { path, sha256: sha256(receipt), bytes: Buffer.byteLength(receipt) } });
+    }
+    await writeFile(join(artifact, 'manifest.json'), JSON.stringify({
+      schemaVersion: 1, kind: 'verified-native-capacity', project, worker,
+      producer: { kind: 'local', revision: '6'.repeat(40) }, records,
+    }));
+
+    const current = await readStudioNativeCapacity(root);
+    expect(current).toMatchObject({ root: artifact, data: { current: true, project, worker, producer: { kind: 'local' } } });
+    expect(current?.data.records.map(({ evidence }) => [evidence.physicalInputs, evidence.pagesVerified])).toEqual([[150000, 150000], [1, 150000]]);
+    await writeFile(ledger, JSON.stringify({ lastRelease: { ...project, revision: '7'.repeat(40) } }));
+    expect(await readStudioNativeCapacity(root)).toMatchObject({ data: { current: false, project } });
+
+    const receiptPath = join(artifact, records[0]!.receipt.path);
+    const raw = await readFile(receiptPath, 'utf8');
+    await writeFile(receiptPath, raw.replace('"setupMs":100', '"setupMs":900'));
+    expect(await readStudioNativeCapacity(root)).toBeNull();
+    await rm(receiptPath);
+    expect(await readStudioNativeCapacity(root)).toBeNull();
+  } finally {
+    variables.forEach((key, index) => {
+      const value = previous[index];
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    });
     await rm(root, { force: true, recursive: true });
   }
 });
