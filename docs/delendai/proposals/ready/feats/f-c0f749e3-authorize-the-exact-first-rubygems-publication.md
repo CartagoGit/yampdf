@@ -30,7 +30,7 @@ The pending trusted publisher is active and the owner explicitly approved the ex
 
 ### S1 — Bind owner authorization to the exact protected bootstrap
 - **Status**: pending
-- **Files**: `releases/distribution.json`, `docs/delendai/PROJECT-POLICY.md`, `docs/distribution.md`, `.github/workflows/publish-rubygems.yml`, `tools/scripts/package/ruby-registry-admission.script.ts`, `tools/scripts/package/ruby-registry-admission.spec.ts`
+- **Files**: `releases/distribution.json`, `docs/delendai/PROJECT-POLICY.md`, `docs/distribution.md`, `.github/workflows/publish-rubygems.yml`, `tools/scripts/package/ruby-registry-admission.script.ts`, `tools/scripts/package/ruby-registry-admission.spec.ts`, `tools/scripts/package/ruby-registry-candidate.spec.ts`
 - **Gate**: type
 - **Decisions**: Preserve staged rehearsal metadata. Authorize only the selected Ruby tag, original promotion and worker asset tag in canonical main with bootstrap enabled. Reuse existing candidate admission and protected GitHub Actions identity.
 - acceptance:
