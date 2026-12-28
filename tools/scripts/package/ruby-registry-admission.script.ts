@@ -6,7 +6,7 @@ import { ROOT, readFile } from '../release/engine/git.helper.ts';
 import { loadTargetRegistry } from '../release/engine/registry.helper.ts';
 import { registryEvidenceSha256 } from '../release/engine/registry-workflow-artifact.service.ts';
 import { verifyRegistryCandidateProvenance } from './registry-candidate-provenance.script.ts';
-import { rubyCandidateSbom, rubyVersionFromLedger, stagedRubyPublisher } from './ruby-registry-candidate.script.ts';
+import { rubyCandidateSbom, rubyRehearsalPublisher, rubyVersionFromLedger, stagedRubyPublisher } from './ruby-registry-candidate.script.ts';
 
 const digest = /^[a-f0-9]{64}$/u;
 const target = 'linux-x64-glibc';
@@ -46,7 +46,7 @@ function verifiedPhase(input: unknown, phase: string, network: string): boolean 
 	return matched.size === documents.size;
 }
 
-export function admitRubyBundle(directory: string, provenance: Provenance, manifestRaw: string, browserPin: { version: string; sha256: string }) {
+export function admitRubyBundle(directory: string, provenance: Provenance, manifestRaw: string, browserPin: { version: string; sha256: string }, publisher = stagedRubyPublisher) {
 	ensure(isAbsolute(directory) && lstatSync(directory).isDirectory(), 'Expected an absolute Ruby candidate directory');
 	ensure(provenance.component === 'ruby', 'Expected Ruby candidate provenance');
 	const provenanceBytes = readEvidence(directory, 'provenance.json');
@@ -55,7 +55,7 @@ export function admitRubyBundle(directory: string, provenance: Provenance, manif
 	const receipt = object(JSON.parse(receiptBytes.toString()));
 	const version = rubyVersionFromLedger(provenance.version);
 	ensure(receipt.schemaVersion === 1 && receipt.kind === 'local-ruby-gem-rehearsal' && receipt.commit === provenance.commit
-		&& receipt.version === version && receipt.offline === true && isDeepStrictEqual(receipt.publisher, stagedRubyPublisher), 'Ruby candidate receipt identity differs');
+		&& receipt.version === version && receipt.offline === true && isDeepStrictEqual(receipt.publisher, publisher), 'Ruby candidate receipt identity differs');
 	const archiveName = `yampdf-${version}.gem`;
 	const archive = readEvidence(directory, archiveName, 8 * 1024 * 1024);
 	const archiveSha256 = registryEvidenceSha256(archive);
@@ -99,7 +99,10 @@ export function admitCertifiedRubyBundle(candidate: string, provenance: Provenan
 	const browser = readFile(manifest.revision, `${core.path}/toolchain/chrome-headless-shell.json`, ROOT);
 	ensure(browser, 'Missing the certified Ruby worker browser pin');
 	const pin = JSON.parse(browser);
-	return admitRubyBundle(candidate, provenance, raw, { version: pin.version, sha256: pin.targets[target].sha256 });
+	const sourceCatalog = readFile(provenance.commit, 'releases/distribution.json', ROOT);
+	ensure(sourceCatalog, 'Missing the certified Ruby source distribution catalog');
+	return admitRubyBundle(candidate, provenance, raw, { version: pin.version, sha256: pin.targets[target].sha256 },
+		rubyRehearsalPublisher(JSON.parse(sourceCatalog)));
 }
 
 if (import.meta.main) {

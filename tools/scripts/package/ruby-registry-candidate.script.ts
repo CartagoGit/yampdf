@@ -24,15 +24,26 @@ const rubyLocaleFixture = 'fixtures/contract/cases.json';
 const rubyOperationFixture = 'product/yampdf/core/contract/fixtures/render-job-operations.json';
 const usage = 'Usage: bun tools/scripts/package/ruby-registry-candidate.script.ts --plan | --prepare --workers=<verified release assets> --browser=<verified headless-shell> [--toolbox=<local image>]';
 
-const rubyPublisher = distribution.stagedPublishers.ruby;
-if (rubyPublisher.registryWriteAuthorized !== false || Object.hasOwn(distribution.publishers, 'ruby')) {
-	throw new Error('The local Ruby candidate cannot enable a registry publisher');
+interface RubyRehearsalCatalog {
+	stagedPublishers?: Record<string, unknown>;
+	publishers?: Record<string, unknown>;
 }
-export const stagedRubyPublisher = {
-	component: 'ruby',
-	repository: CANONICAL_RELEASE_REPOSITORY,
-	...rubyPublisher,
-} as const;
+
+export function rubyRehearsalPublisher(catalog: RubyRehearsalCatalog) {
+	const entry = catalog.stagedPublishers?.ruby ?? catalog.publishers?.ruby;
+	if (!entry || typeof entry !== 'object') throw new Error('Missing the Ruby package descriptor');
+	const publisher = entry as Record<string, unknown>;
+	const { format, packageManifest, registry, package: packageName, workflow, environment, firstPushRequiresOwnerClaim } = publisher;
+	if (format !== 'rubygems-gem' || registry !== 'rubygems' || packageName !== 'yampdf'
+		|| typeof packageManifest !== 'string' || typeof workflow !== 'string' || typeof environment !== 'string'
+		|| typeof firstPushRequiresOwnerClaim !== 'boolean') throw new Error('Invalid Ruby package descriptor');
+	return {
+		component: 'ruby', repository: CANONICAL_RELEASE_REPOSITORY, format, packageManifest, registry, package: packageName,
+		workflow, environment, firstPushRequiresOwnerClaim, registryWriteAuthorized: false,
+	} as const;
+}
+
+export const stagedRubyPublisher = rubyRehearsalPublisher(distribution);
 
 export function parseRubyCandidateArguments(args: string[]) {
 	const { values } = parseArgs({
