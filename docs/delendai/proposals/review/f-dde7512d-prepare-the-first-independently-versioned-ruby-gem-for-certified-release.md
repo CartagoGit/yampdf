@@ -2,7 +2,7 @@
 id: f-dde7512d
 title: "Prepare the first independently versioned Ruby gem for certified release"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-27
@@ -30,7 +30,7 @@ The approved Ruby SDK rehearsal has no release-engine component version, public 
 - global_gate: none
 
 ### S1 — Compute an independent first Ruby version from the shared Release Engine
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/components.json`, `releases/state.json`, `releases/compatibility.json`, `releases/distribution.json`, `tools/scripts/release/engine/surface.analyzer.ts`, `tools/scripts/release/engine/tests/engine.spec.ts`, `tools/scripts/validate/validate.script.ts`, `docs/distribution.md`, `docs/planning/support-matrix.json`, `new:product/yampdf/bindings/ruby/api.snapshot.json`, `new:product/yampdf/bindings/ruby/lib/yampdf/worker-assets.json`, `product/yampdf/bindings/ruby/CHANGELOG.md`, `CHANGELOG.md`, `libs/package-downloads/downloads.registry.ts`, `tools/scripts/package/ruby-registry-candidate.script.ts`, `tools/scripts/package/ruby-registry-candidate.spec.ts`
 - **Gate**: type
 - **Decisions**: Build on the staged Ruby adapter from f-4456881a after it lands. Enable an independent ledger-versioned Ruby component and ruby/v tag. Use the existing first-release policy and version projection. Keep the staging-only catalog authorization false and protect rehearsal inputs against mismatched component version, exact source and worker.
@@ -38,6 +38,9 @@ Exercise the version and tag projection using fixture commits for the SDK and it
 - acceptance:
   - "Run `bun run release:plan --json` and `bun tools/scripts/release/engine/prepare.script.ts --json` twice in an isolated candidate to observe a nonzero first Ruby version, its own tag, no unrelated SDK version changes, and unchanged public receipts."
   - "Run `bun test tools/scripts/release/engine/tests/engine.spec.ts` with Ruby staged, absent and admitted at independent versions. Run `bun run validate`."
+- shipped-in: `cc602541f62d`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
@@ -47,4 +50,4 @@ Exercise the version and tag projection using fixture commits for the SDK and it
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-27T22:59:46.818Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/f-dde7512d-all/ruby-first-certified-version"}
+- ledger: {"activeMs":1664182,"agent":"gpt-6.2-sol","at":"2026-12-27T22:59:46.818Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/f-dde7512d-all/ruby-first-certified-version","wallMs":4690182}
