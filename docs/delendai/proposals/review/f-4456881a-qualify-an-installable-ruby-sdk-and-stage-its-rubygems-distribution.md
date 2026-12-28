@@ -2,7 +2,7 @@
 id: f-4456881a
 title: "Qualify an installable Ruby SDK and stage its RubyGems distribution"
 kind: feat
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-27
@@ -30,7 +30,7 @@ The owner configured a pending RubyGems publisher for yampdf and wants first-cla
 - global_gate: none
 
 ### S1 — Implement the Ruby adapter against the shared worker contract
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:product/yampdf/bindings/ruby/yampdf.gemspec`, `new:product/yampdf/bindings/ruby/lib/yampdf.rb`, `new:product/yampdf/bindings/ruby/lib/yampdf/client_service.rb`, `new:product/yampdf/bindings/ruby/lib/yampdf/worker_service.rb`, `new:product/yampdf/bindings/ruby/lib/yampdf/version_constant.rb`, `new:product/yampdf/bindings/ruby/test/client_spec.rb`, `new:product/yampdf/bindings/ruby/README.md`, `new:product/yampdf/bindings/ruby/CHANGELOG.md`, `new:product/yampdf/bindings/ruby/lib/yampdf/worker_assets_service.rb`, `new:product/yampdf/bindings/ruby/lib/yampdf/worker_environment_constant.rb`, `tools/scripts/bindings/worker-environment.script.ts`, `docker/toolbox/Dockerfile`, `libs/benchmark-contract/toolbox-evidence.service.ts`, `tools/scripts/benchmark/tests/runner.spec.ts`
 - **Gate**: none
 - **Decisions**: Keep inert import and Bundler integration on Ruby stdlib and reuse the neutral job, error and worker provisioning semantics. Start with the same applicable managed native targets as version-matched SDKs. Derive and verify canonical worker artifact identity and use the explicit worker override for offline provisioning.
@@ -38,9 +38,12 @@ Set required_ruby_version from installation and contract evidence on the oldest 
 - acceptance:
   - "Scenario: An isolated Ruby application builds and installs the gem, requires yampdf, and runs shared render, repeat, inspect, merge and malformed-input contract fixtures without Node; the independent PDF oracle confirms geometry and pages."
   - "Scenario: Installed gem import performs no provisioning, cold default render uses the admitted worker, disconnected warm render succeeds, and timeout and cleanup do not leave owned processes or scratch directories."
+- shipped-in: `72b60b3c7d36`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ### S2 — Stage an independently versioned gem and an isolated publication plan
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/components.json`, `releases/distribution.json`, `releases/compatibility.json`, `releases/state.json`, `docs/distribution.md`, `docs/planning/support-matrix.json`, `new:tools/scripts/package/ruby-registry-candidate.script.ts`, `new:tools/scripts/package/ruby-registry-candidate.spec.ts`, `new:.github/workflows/publish-rubygems.yml`
 - **Gate**: none
 - **Decisions**: Extend the existing release catalog and toolbox rather than adding a second release engine, repository or image. Keep package source, SBOM, digest and native worker evidence bound to one candidate. Record the intended protected workflow and environment without granting registry-write capability.
@@ -48,6 +51,9 @@ Before any later authorized first upload, recheck the owner-confirmed pending pu
 - acceptance:
   - "Run `bun test tools/scripts/package/ruby-registry-candidate.spec.ts` and `bun run validate` to verify version, metadata, source, gem allowlist, digests and denial of a registry write."
   - "Scenario: An offline RubyGems and Bundler consumer uses the same candidate gem archive and produces verifiable render evidence on proven runtime/platform combinations."
+- shipped-in: `585186a9d722`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
@@ -67,4 +73,4 @@ The opt-in `ruby-qualification` target uses a pinned Debian Ruby layer and the p
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-27T21:07:23.069Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/f-4456881a-all-G3/ruby-sdk-distribution"}
+- ledger: {"activeMs":1877354,"agent":"gpt-6.2-sol","at":"2026-12-27T21:07:23.069Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/f-4456881a-all-G3/ruby-sdk-distribution","wallMs":10450285}
