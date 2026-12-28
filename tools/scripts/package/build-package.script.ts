@@ -22,7 +22,7 @@ import { NATIVE_NOTICE_PATHS, nativeTargetForCurrentRuntime } from '../../../lib
 import { cargoHostTarget, nativeNoticeMembers, readLockedCargoGraph, stageNativeNoticeMembers, verifyNativeNoticeArchive } from './native-notices.service.ts';
 import { nativeSdkReadme } from './native-sdk-readme.service.ts';
 import { NATIVE_CORE_SBOM_FILE, nativeCoreSbom } from './native-sbom.service.ts';
-import { assertSdkVersionsMatchLedger, requireArchiveReleaseVersion } from './release-metadata.service.ts';
+import { assertSdkVersionsMatchLedger, requireArchiveReleaseVersion, slimArchiveSdkMetadata } from './release-metadata.service.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const PRODUCT = productPaths(ROOT);
@@ -344,7 +344,12 @@ writeFileSync(join(STAGE, 'THIRD-PARTY.md'), THIRD_PARTY);
 const signingReadme = signing
 	? '\n## Optional signing worker\nThe worker includes signature verification and explicit local signing. Signing needs an operator-owned YAMPDF_SIGNER_CONFIG. This archive contains no signing identities or configuration. OpenSSL 3 shared libraries must be installed locally.\n'
 	: '';
-const README = source ? nativeSdkReadme(coreVersion, compatibility.abiVersion, source.commit) : `# YamPdf ${VERSION} — ${TARGET} ${variant} SDK (${lifecycleStage}, contract v${contractVersion})
+let readme: string;
+if (source) {
+	readme = nativeSdkReadme(coreVersion, compatibility.abiVersion, source.commit);
+} else {
+	const sdk = slimArchiveSdkMetadata(STAGE, aggregate?.packagedJavaVersion ?? null);
+	readme = `# YamPdf ${VERSION} — ${TARGET} ${variant} SDK (${lifecycleStage}, contract v${contractVersion})
 
 ## Layout
 - yampdf-worker      Rust worker (protocol v${workerProtocolVersion}, stdin JSON jobs -> framed PDF)
@@ -355,9 +360,7 @@ const README = source ? nativeSdkReadme(coreVersion, compatibility.abiVersion, s
 - ${NATIVE_CORE_SBOM_FILE}   CycloneDX inventory for the native C ABI library
 - core/contract/     neutral contract schema (implementation is Rust)
 - bindings/ts|python|php   functional wrappers over the worker; TS includes ESM, CJS and declarations
-- bindings/go|dotnet|java  Git-only worker SDK source distributions
-- bindings/java      Java 17 worker SDK (archive version ${aggregate?.packagedJavaVersion ?? 'not included'}; source POM remains 0.1.0-SNAPSHOT), bundled with an offline archive-local JAR consumer path
-- runtime/dart-sass/src/   pinned Dart runtime, Sass snapshot and MIT license
+${sdk.optionalBindings.map((line) => line + '\n').join('')}- runtime/dart-sass/src/   pinned Dart runtime, Sass snapshot and MIT license
 - LICENSE, THIRD-PARTY.md, licenses/, SHA256SUMS
 
 ## Requirements (slim = no bundled HTML runtime)
@@ -371,13 +374,15 @@ const README = source ? nativeSdkReadme(coreVersion, compatibility.abiVersion, s
 - Pure PDF operations (merge, split, inspect, and compose) run in the native
   core. SCSS/Sass compilation uses the pinned package-local Dart Sass runtime.
   The installed worker uses neither Docker nor Bun.
-- TS binding: Node >=18 ESM or CommonJS with declarations (Bun remains optional
-  for direct native FFI calls). Python: >=3.8 stdlib. PHP: >=7.4 (no artificial upper bound).
+- TS binding: Node \`${sdk.node}\` (ESM or CommonJS with declarations). Bun is optional for direct native FFI calls.
+- Python binding: Python \`${sdk.python}\`.
+- PHP binding: PHP \`${sdk.php}\`.
 
 ${signingReadme}## Smoke
   ./yampdf-worker <<< '{"contractVersion":0,"operation":"render","html":"<p>hi</p>","size":"A5"}' > frame.bin
 `;
-writeFileSync(join(STAGE, 'README.md'), README);
+}
+writeFileSync(join(STAGE, 'README.md'), readme);
 
 // Checksums over every shipped file (relative paths).
 const files: string[] = [];
