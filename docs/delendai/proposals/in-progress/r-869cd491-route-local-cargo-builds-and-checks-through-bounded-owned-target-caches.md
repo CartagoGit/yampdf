@@ -2,7 +2,7 @@
 id: r-869cd491
 title: "Route local Cargo builds and checks through bounded owned target caches"
 kind: refactor
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-20
