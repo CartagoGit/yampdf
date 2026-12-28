@@ -2,12 +2,14 @@
 id: c-45dcd5bd
 title: "Prepare YamPdf 0.54.0 with native merge benchmarks"
 kind: chore
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-28
 delendai-version: 0.4.52
 createdAt: 2026-12-28T18:26:20.865Z
+shipped-in:
+  - "8ed648276606d6ab3baf777d7bacf13a2b19054d"
 ---
 
 # c-45dcd5bd — Prepare YamPdf 0.54.0 with native merge benchmarks
@@ -29,7 +31,7 @@ The integrated native capacity evidence and bilingual view add a substantial pro
 - global_gate: none
 
 ### S1 — Generate and verify project and Benchmarks release metadata
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [f-3b9340a8]
 - **Files**: `package.json`, `CHANGELOG.md`, `releases/state.json`, `releases/compatibility.json`, `apps/benchmarks/CHANGELOG.md`, `apps/benchmarks/package.json`
 - **Gate**: type
@@ -39,8 +41,10 @@ The integrated native capacity evidence and bilingual view add a substantial pro
   - "Run `bun run validate` and `bun run release:plan --baseline=v0.53.1 --json` and verify that Benchmarks alone receives a component patch."
 - shipped-in: `b9ebb615cb07`
 - ledger: {"activeMs":535429,"agent":"gpt-6.2-sol","at":"2026-12-28T18:36:54.429Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-45dcd5bd-S1/prepare-yampdf-0-54-0-with-native-merge","wallMs":535429}
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 8ed648276606, validate exit 0 and tests 30/30 claimed, no recorded run cited; acceptance 2/2: (1) At exact delivery merge 8ed648276606d6ab3baf777d7bacf13a2b19054d, the retained preparation evidence has identical first/second generated patch SHA-256 `ea61f9b… (2) I ran `bun run validate` (PASS) and `bun run release:plan --baseline=v0.53.1 --json`. The plan records project 0.53.1→0.54.0 at pre-alpha and exactly one chang… — Independent review of exact preparation landing 8ed648276606d6ab3baf777d7bacf13a2b19054d. Verified only the pre-alpha project version and Benchmarks component version advance, repeatability evidence is byte-identical, and registry versions/receipts are unchanged. Re-ran validate, release plan, typecheck, and the release baseline suite. No release promotion, registry write, or deployment.
 
 ## acceptance
 
