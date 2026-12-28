@@ -15,8 +15,9 @@ import { nativePlatformTargets, nativeTargetForCurrentRuntime } from '../../../l
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { CONTRACT_VERSION } from '../../../product/yampdf/bindings/ts/src/version.constant.ts';
 import { parseFrames } from '../../../product/yampdf/bindings/ts/src/worker-frame.service.ts';
-import { git, ROOT } from '../release/engine/git.helper.ts';
+import { git, readFile as readSourceFile, ROOT } from '../release/engine/git.helper.ts';
 import { formatManifestVersion, parseVersion } from '../release/engine/version.helper.ts';
+import { npmReadmePath, verifyNpmReadme } from './npm-package-readme.service.ts';
 import { npmCoreVersionAt, verifyNpmWorkerFile, verifyNpmWorkerManifestIdentity } from './npm-worker-input.service.ts';
 import { parseWorkerAssetManifest, verifyWorkerBuildReceipts, type WorkerAsset } from '../../../libs/native/worker-assets.service.ts';
 import catalog from '../../../releases/components.json';
@@ -390,6 +391,7 @@ async function verifyNativeNpmReceipt(directory: string, receipt: CandidateRecei
 		throw new Error('The npm registry archive must contain the single public yampdf package');
 	}
 	if (!readMember('LICENSE').equals(await readFile(join(ROOT, 'LICENSE')))) throw new Error('The npm archive lacks the canonical license');
+	verifyNpmReadme(readSourceFile(receipt.commit, npmReadmePath), receipt.commit, () => readMember('README.md').toString('utf8'));
 	const manifest = parseWorkerAssetManifest(JSON.parse(readMember('dist/worker-assets.json').toString('utf8')));
 	verifyNpmWorkerManifestIdentity(manifest, receipt.commit, npmCoreVersionAt(receipt.commit));
 }
