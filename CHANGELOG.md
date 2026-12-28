@@ -6,6 +6,20 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.50.0] - 2026-12-28
+
+Lifecycle stage: pre-alpha.
+
+### Added
+
+- Prepare protected RubyGems publication
+
+### Fixed
+
+- Require observed cleanup in runtime qualification
+- Document staged SDK requirements
+- Diagnose pending Maven deployments safely
+
 ## [0.49.0] - 2026-12-28
 
 Lifecycle stage: pre-alpha.
