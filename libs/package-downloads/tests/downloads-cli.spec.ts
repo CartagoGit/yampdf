@@ -100,8 +100,22 @@ test('the native catalog admits only the paired exact public archive and generat
 		expect(lane.previousPublication?.installation.command).toEndWith(`-DYAMPDF_CONSUMER_LANGUAGE=${language}`);
 	}
 	const rejected = nativeDistributionLanes(support, current, [], { ...channel, receipt: undefined,
-		previousReceipts: { '0.17.2': receipt, '0.17.3': { ...receipt, consumers: ['c99'] }, '0.17.5': future } });
+		previousReceipts: {
+			'not-a-version': receipt,
+			'0.17.2': receipt,
+			'0.17.3': { ...receipt, consumers: ['c99'] },
+			'0.17.4': { ...otherReceipt(current.version), commit: current.componentCommit },
+			'0.17.5': future,
+		},
+	});
 	expect(rejected).toEqual(nativeDistributionLanes(support, current, [], { ...channel, receipt: undefined }));
+
+	const newerCore = { ...current, version: '0.18.0', componentTag: 'core/v0.18.0' };
+	const ordered = nativeDistributionLanes(support, newerCore, [], { ...channel, receipt: undefined,
+		previousReceipts: { '0.17.10': otherReceipt('0.17.10'), '0.17.9': otherReceipt('0.17.9') },
+	});
+	expect(ordered.map(lane => lane.availability === 'pending-native-distribution' && lane.previousPublication?.version))
+		.toEqual(['0.17.10', '0.17.10']);
 });
 
 test('verified PyPI and crates.io receipts expose only native ecosystem commands', () => {
