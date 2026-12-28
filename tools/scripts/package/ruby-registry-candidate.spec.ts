@@ -41,6 +41,9 @@ test('the RubyGems workflow prepares an unpublished artifact with read-only repo
 	expect(workflow).toMatch(/^permissions:\n  contents: read\n  actions: read\n  checks: read\n  pull-requests: read$/mu);
 	expect(workflow).toContain('registry-candidate-provenance.script.ts ruby');
 	expect(workflow).toContain('steps.candidate.outputs.commit');
+	expect(workflow).toContain('cd "$CANDIDATE_SOURCE" && bun tools/scripts/package/ruby-registry-candidate.script.ts');
+	expect(workflow).toContain('cp "$provenance" "$directory/provenance.json"');
+	expect(workflow).toContain('== "$commit"');
 	expect(workflow).toContain('provenance.json');
 	expect(workflow).toContain('bun run toolbox build --target=ruby-qualification');
 	expect(workflow).toContain('persist-credentials: false');
