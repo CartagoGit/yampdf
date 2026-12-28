@@ -2,7 +2,7 @@
 id: x-a79e0b2a
 title: "Version and package the canonical Java SDK README on Maven"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -29,13 +29,16 @@ The live alpha documentation audit found that Java 0.3.6 has correct POM identit
 - global_gate: none
 
 ### S1 — Fingerprint, embed and verify the exact Java README
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/components.json`, `product/yampdf/bindings/java/pom.xml`, `tools/scripts/package/registry-candidate.script.ts`, `tools/scripts/release/engine/alpha-public-documentation.service.ts`, `tools/scripts/release/engine/record-alpha-distribution.script.ts`, `tools/scripts/release/engine/tests/alpha-public-documentation.spec.ts`
 - **Gate**: type
 - **Decisions**: Declare the tagged Java README as a package-owned artifact. Reuse the staged Maven META-INF resource path, and compare the shipped README bytes to the exact public JAR receipt when the tag declares the packaged README. Preserve historical Maven identity and Java 0.3.6 compatibility when the tag predates this declaration. Keep the POM source and Pages link verification.
 - acceptance:
   - "Run the Release Engine with `bun run release:plan -- --json` before and after the declaration. Java must receive its own patch for the corrected guide, with no handwritten version."
   - "Run `bun test tools/scripts/release/engine/tests/alpha-public-documentation.spec.ts tools/scripts/package/registry-candidate.spec.ts` with exact and altered Java README artifacts. Run `bun run typecheck` and `bun run validate`."
+- shipped-in: `4e1bc0ab34e5`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
@@ -45,4 +48,4 @@ The live alpha documentation audit found that Java 0.3.6 has correct POM identit
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-28T04:54:13.707Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/x-a79e0b2a-all/version-java-sdk-documentation"}
+- ledger: {"activeMs":222000,"agent":"gpt-6.2-sol","at":"2026-12-28T04:54:13.707Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/x-a79e0b2a-all/version-java-sdk-documentation","wallMs":222000}
