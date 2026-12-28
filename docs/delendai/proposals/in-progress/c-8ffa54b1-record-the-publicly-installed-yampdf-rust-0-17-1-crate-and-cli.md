@@ -2,7 +2,7 @@
 id: c-8ffa54b1
 title: "Record the publicly installed YamPdf Rust 0.17.1 crate and CLI"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
