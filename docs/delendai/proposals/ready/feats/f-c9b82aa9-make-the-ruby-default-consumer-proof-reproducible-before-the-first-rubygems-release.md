@@ -30,7 +30,7 @@ The first Ruby gem passed managed provisioning through an isolated experimental 
 
 ### S1 — Add the exact Ruby installed consumer proof command
 - **Status**: pending
-- **Files**: `new:tools/scripts/package/ruby-default-proof.script.ts`, `new:tools/scripts/package/ruby-default-proof.spec.ts`, `docs/distribution.md`
+- **Files**: `new:tools/scripts/package/ruby-default-proof.script.ts`, `new:tools/scripts/package/ruby-default-proof.spec.ts`, `docs/distribution.md`, `.github/workflows/publish-rubygems.yml`, `tools/scripts/package/ruby-registry-candidate.spec.ts`
 - **Gate**: type
 - **Decisions**: Reuse the Ruby toolbox, existing installed consumer scenarios and shared PDF assertions. Require the exact managed worker manifest, browser pin and expected gem digest. Separate private and registry modes in receipts. Clean the entire owned fixture after container shutdown.
 - acceptance:
