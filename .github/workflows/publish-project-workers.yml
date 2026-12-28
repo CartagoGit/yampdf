@@ -1,0 +1,114 @@
+name: Publish certified project workers
+run-name: Project workers ${{ inputs.project_tag }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_tag:
+        description: Annotated project release requiring the shared worker bundle
+        required: true
+        type: string
+      python_tag:
+        description: Independently changed Python component tag
+        required: true
+        type: string
+      promotion:
+        description: Merged develop-to-main promotion PR number
+        required: true
+        type: string
+      expected_main:
+        description: Exact certified main merge
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+  pull-requests: read
+
+concurrency:
+  group: publish-project-workers-${{ inputs.project_tag }}
+  cancel-in-progress: false
+
+jobs:
+  admission:
+    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - name: Verify the exact independent release event
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROJECT_TAG: ${{ inputs.project_tag }}
+          PYTHON_TAG: ${{ inputs.python_tag }}
+          PROMOTION: ${{ inputs.promotion }}
+          EXPECTED_MAIN: ${{ inputs.expected_main }}
+        run: |
+          [[ "$EXPECTED_MAIN" == "$GITHUB_SHA" ]]
+          proof=$(bun tools/scripts/package/registry-candidate-provenance.script.ts python "$PYTHON_TAG" "$PROMOTION")
+          [[ "$(jq -er '.commit' <<< "$proof")" == "$EXPECTED_MAIN" ]]
+          [[ "$PROJECT_TAG" == "v$(jq -er '.version' package.json)" ]]
+          [[ "$(git cat-file -t "refs/tags/$PROJECT_TAG")" == tag ]]
+          [[ "$(git rev-parse "refs/tags/$PROJECT_TAG^{commit}")" == "$EXPECTED_MAIN" ]]
+          [[ "$(git ls-remote --heads origin refs/heads/main)" == "$EXPECTED_MAIN"$'\trefs/heads/main' ]]
+          test -f product/yampdf/bindings/python/src/yampdf/worker_assets.py
+          jq -e '.publishers.python.registryWriteAuthorized == true and .publishers.python.workflow == "publish-pypi.yml"' releases/distribution.json > /dev/null
+          jq -e '.versions.python != .lastRelease.versions.python and .versions.ts == .lastRelease.versions.ts' releases/state.json > /dev/null
+
+  build-workers:
+    needs: admission
+    uses: ./.github/workflows/worker-artifacts.yml
+    with:
+      project_tag: ${{ inputs.project_tag }}
+      promotion: ${{ inputs.promotion }}
+      release_orchestrated: true
+      project_rehearsal: true
+
+  attach-workers:
+    needs: build-workers
+    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.build-workers.outputs.certified_commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.build-workers.outputs.artifact_name }}
+          path: ${{ runner.temp }}/certified-workers
+      - name: Attach the independently certified worker bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROJECT_TAG: ${{ inputs.project_tag }}
+          CERTIFIED_COMMIT: ${{ needs.build-workers.outputs.certified_commit }}
+          EXPECTED_MAIN: ${{ inputs.expected_main }}
+          WORKER_DIRECTORY: ${{ runner.temp }}/certified-workers
+        run: |
+          [[ "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$CERTIFIED_COMMIT" == "$EXPECTED_MAIN" ]]
+          [[ "$(git ls-remote --heads origin refs/heads/main)" == "$EXPECTED_MAIN"$'\trefs/heads/main' ]]
+          bun tools/scripts/package/npm-release.script.ts attach "$PROJECT_TAG" "$CERTIFIED_COMMIT" "$WORKER_DIRECTORY"
+
+  packaged-preview-proof:
+    needs: attach-workers
+    uses: ./.github/workflows/preview-sdk-proof.yml
+    with:
+      project_tag: ${{ inputs.project_tag }}
+      promotion: ${{ inputs.promotion }}
+      npm_candidate_artifact: ''
