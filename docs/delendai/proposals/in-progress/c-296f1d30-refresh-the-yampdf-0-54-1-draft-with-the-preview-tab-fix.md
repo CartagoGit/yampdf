@@ -2,7 +2,7 @@
 id: c-296f1d30
 title: "Refresh the YamPdf 0.54.1 draft with the Preview tab fix"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
