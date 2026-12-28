@@ -31,9 +31,9 @@ Exact Docs CI run 52386980274 fails because distribution.spec.ts expects RubyGem
 
 ### S1 — Assert RubyGems distribution from the canonical receipt
 - **Status**: pending
-- **Files**: `apps/docs/tests/distribution.spec.ts`
+- **Files**: `apps/docs/tests/distribution.spec.ts`, `apps/docs/tests/site-build.spec.ts`
 - **Gate**: type
-- **Decisions**: Use the live canonical receipt for public en/es assertions; if a fixture is needed for the pre-receipt state, derive it by removing the Ruby receipt and published version from cloned ledger inputs. Keep product sources unchanged.
+- **Decisions**: Assert the verified public installation from the canonical receipt in both real-ledger test paths, for English and Spanish. Preserve staged/no-public-install behavior with resolver fixture inputs lacking the Ruby receipt and published version. No product sources change.
 - acceptance:
   - "`bun test apps/docs/tests/ libs/app-shell/tests/ tools/scripts/docs/playground-output.spec.ts --bail` exits 0."
   - "`bun run validate` exits 0."
