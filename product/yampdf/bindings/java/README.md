@@ -130,11 +130,10 @@ one payload allocation. On timeout it requests forced termination and waits up
 to 100 ms in a separate cleanup reserve; the timeout diagnostic says whether
 the worker was reaped in that interval. Worker stderr is drained and discarded in 4 KiB chunks. It is not included in
 public exceptions.
-
 ## Install from a local archive
 
-For an environment without Maven Central access, use a certified
-[Linux x64 slim archive](https://github.com/CartagoGit/yampdf/releases).
+If you already have a Linux x64 YamPdf slim archive for the required release,
+extract it locally before adding the SDK to your application.
 Add the packaged YamPdf Java and Jackson Core JARs to the classpath and supply
 the matching native worker with `new YamPdfClient(workerPath)` or `YAMPDF_WORKER`.
 Offline rendering also requires a verified warm browser cache or an explicit
