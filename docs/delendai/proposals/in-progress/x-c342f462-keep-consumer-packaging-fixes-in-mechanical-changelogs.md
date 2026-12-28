@@ -36,6 +36,7 @@ The generated untagged 0.49.0 notes omit the source-link fixes and the Java SDK 
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/project-changelog.spec.ts` with a production-path fix(release) fixture and churn-only release commits."
   - "Run `bun tools/scripts/release/engine/prepare.script.ts --json` twice on the untagged candidate. The notes must include the exact SDK source-link and Java guide changes, and the second replay must write no changes. Run `bun run validate`."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/project-changelog.spec.ts @708fd6e
 
 ## acceptance
 
