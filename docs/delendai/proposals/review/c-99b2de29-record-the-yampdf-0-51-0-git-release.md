@@ -2,7 +2,7 @@
 id: c-99b2de29
 title: "Record the YamPdf 0.51.0 Git release"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -29,7 +29,7 @@ PR 96 merged the certified candidate and the annotated v0.51.0 tag points to its
 - global_gate: none
 
 ### S1 — Record the certified project tag and rehydrate develop
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [c-83b59137]
 - **Files**: `releases/state.json`, `new:docs/delendai/evidence/git-release-0.51.0.md`
 - **Gate**: none
@@ -37,6 +37,10 @@ PR 96 merged the certified candidate and the annotated v0.51.0 tag points to its
 - acceptance:
   - "Run `bun tools/scripts/release/engine/record.script.ts --revision=d0028818bf7e16f94eac61f2e192e09f3a7fe780 --tag=v0.51.0` twice and compare the resulting ledger bytes."
   - "Run `bun run validate` and `gh release view v0.51.0` to validate the ledger and the canonical release."
+- shipped-in: `50071f53d7ff`
+- ledger: {"activeMs":319976,"agent":"gpt-6.2-sol","at":"2026-12-28T13:26:09.976Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-99b2de29-S1/record-the-yampdf-0-51-0-git-release","wallMs":319976}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
