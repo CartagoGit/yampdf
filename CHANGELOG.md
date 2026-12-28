@@ -17,6 +17,7 @@ Lifecycle stage: pre-alpha.
 
 - Use the certified release ledger in paired Docs
 - Preserve document form values across editor tabs
+- Guard retirement of the premature alpha alias
 
 ## [0.54.0] - 2026-12-28
 
