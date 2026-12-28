@@ -2,7 +2,7 @@
 id: c-e37884b7
 title: "Prepare YamPdf 0.56.0 pre-alpha and qualify the new Composer package"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
