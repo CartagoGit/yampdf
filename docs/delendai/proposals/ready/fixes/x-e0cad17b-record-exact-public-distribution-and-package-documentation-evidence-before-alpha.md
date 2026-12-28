@@ -40,7 +40,7 @@ Expose the verifier through the existing public matrix command. The recorder con
 
 ### S2 — Record reviewed public documentation and consumer proof from exact source
 - **Status**: pending
-- **Files**: `new:tools/scripts/release/engine/record-alpha-distribution.script.ts`, `new:tools/scripts/release/engine/tests/record-alpha-distribution.spec.ts`, `tools/scripts/release/engine/alpha-distribution-gate.service.ts`, `docs/versioning.md`, `releases/state.json`
+- **Files**: `new:tools/scripts/release/engine/record-alpha-distribution.script.ts`, `new:tools/scripts/release/engine/tests/record-alpha-distribution.spec.ts`, `new:tools/scripts/release/engine/alpha-public-documentation.service.ts`, `new:tools/scripts/release/engine/tests/alpha-public-documentation.spec.ts`, `tools/scripts/release/engine/alpha-distribution-gate.service.ts`, `docs/versioning.md`, `releases/state.json`
 - **Gate**: type
 - **Decisions**: Reuse the shared live public matrix and its matching source, publication and consumer proofs. Capture each public package README or registry metadata from its ordinary public destination, link it to the exact archived package bytes and tagged language source, and verify exact expected SDK documentation and repository links. Preserve a reviewable digest for provider-specific observations.
 Resolve the current pre-alpha project tag and each advertised component from the release ledger. Recompute candidate documentation digests using the same routine as the promotion gate. Record a minimal receipt with projectAlphaDistributionEvidence through a guarded atomic ledger update. Reject missing or stale input, private or incomplete matrices, wrong package metadata and empty links, and preserve earlier package receipts.
