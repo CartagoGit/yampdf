@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { git } from '../release/engine/git.helper.ts';
-import { matchesPublicConsumer, planPublicDistribution, provePublicDistribution, provePublicNativeSdk, verifyCompletedPublicDistribution } from './public-distribution-matrix.script.ts';
+import { matchesPublicConsumer, planPublicDistribution, provePublicDistribution, provePublicNativeSdk, checkRecordedPublicDistribution } from './public-distribution-matrix.script.ts';
 
 import distributionCatalog from '../../../releases/distribution.json';
 import { nativeCoreSbom } from './native-sbom.service.ts';
@@ -142,30 +142,30 @@ test('replays complete public consumer report checks against the exact release a
 	expect(report.complete).toBe(true);
 	const [lane] = report.lanes;
 	if (lane?.consumerCertification !== 'passed') throw new Error('Public consumer fixture must pass');
-	expect(verifyCompletedPublicDistribution(report, f.root).release.commit).toBe(f.projectCommit);
+	expect(checkRecordedPublicDistribution(report, f.root).release.commit).toBe(f.projectCommit);
 	const stale = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
 	const future = new Date(Date.now() + 120_000).toISOString();
 	for (const times of [{ startedAt: stale, finishedAt: stale }, { finishedAt: future }, { startedAt: undefined }, { finishedAt: stale }]) {
-		expect(() => verifyCompletedPublicDistribution({ ...report, ...times }, f.root)).toThrow('observation timestamps');
+		expect(() => checkRecordedPublicDistribution({ ...report, ...times }, f.root)).toThrow('observation timestamps');
 	}
-	expect(() => verifyCompletedPublicDistribution({ ...report, complete: false }, f.root)).toThrow('complete public distribution');
-	expect(() => verifyCompletedPublicDistribution({ ...report, lanes: [] }, f.root)).toThrow('coverage differs');
-	expect(() => verifyCompletedPublicDistribution({ ...report, lanes: [lane, lane] }, f.root)).toThrow('coverage differs');
+	expect(() => checkRecordedPublicDistribution({ ...report, complete: false }, f.root)).toThrow('complete public distribution');
+	expect(() => checkRecordedPublicDistribution({ ...report, lanes: [] }, f.root)).toThrow('coverage differs');
+	expect(() => checkRecordedPublicDistribution({ ...report, lanes: [lane, lane] }, f.root)).toThrow('coverage differs');
 	for (const change of [{ componentCommit: f.projectCommit }, { proofSha256: 'b'.repeat(64) }]) {
-		expect(() => verifyCompletedPublicDistribution({ ...report, lanes: [{ ...lane, ...change }] }, f.root))
+		expect(() => checkRecordedPublicDistribution({ ...report, lanes: [{ ...lane, ...change }] }, f.root))
 			.toThrow('identity or proof digest differs');
 	}
 	const privateProof = { ...lane.proof, kind: 'candidate' };
 	const proofSha256 = createHash('sha256').update(JSON.stringify(privateProof)).digest('hex');
-	expect(() => verifyCompletedPublicDistribution({ ...report, lanes: [{ ...lane, proof: privateProof, proofSha256 }] }, f.root))
+	expect(() => checkRecordedPublicDistribution({ ...report, lanes: [{ ...lane, proof: privateProof, proofSha256 }] }, f.root))
 		.toThrow('differs from the committed registry receipt');
-	expect(() => verifyCompletedPublicDistribution({ ...report, lanes: [{ ...lane, recordedReceiptSha256: 'b'.repeat(64) }] }, f.root))
+	expect(() => checkRecordedPublicDistribution({ ...report, lanes: [{ ...lane, recordedReceiptSha256: 'b'.repeat(64) }] }, f.root))
 		.toThrow('differs from the committed registry receipt');
 
 	f.put('releases/state.json', f.state);
 	f.put('confirmation.txt', 'A different ledger commit');
 	f.commit('Advance the exact ledger commit');
-	expect(() => verifyCompletedPublicDistribution(report, f.root)).toThrow('different project release or ledger commit');
+	expect(() => checkRecordedPublicDistribution(report, f.root)).toThrow('different project release or ledger commit');
 });
 
 test('live matrix rejects source substitutes, altered archives and a connected warm cache', async () => {
@@ -422,10 +422,10 @@ test('live native proof uses the carried annotated core release once and project
 	expect(c.installation?.url).toBe(cpp.installation?.url);
 	expect(c.installation?.command).toContain('sha256sum --check');
 	expect(result.complete).toBe(true);
-	expect(verifyCompletedPublicDistribution(result, f.root).release.commit).toBe(f.projectCommit);
+	expect(checkRecordedPublicDistribution(result, f.root).release.commit).toBe(f.projectCommit);
 	const mixed = { ...result, lanes: result.lanes.map(lane =>
 		lane.id === 'cpp' ? { ...lane, recordedReceiptSha256: 'b'.repeat(64) } : lane) };
-	expect(() => verifyCompletedPublicDistribution(mixed, f.root)).toThrow('same certified archive');
+	expect(() => checkRecordedPublicDistribution(mixed, f.root)).toThrow('same certified archive');
 	expect(readdirSync(checkpoint)).toEqual(['native.json']);
 });
 

@@ -617,8 +617,8 @@ function verifyNativeReportLane(lane: MatrixLane, report: Receipt, proof: Receip
 		sbom: proof.sbomSha256, evidence: report.recordedReceiptSha256 };
 }
 
-/** Recheck an owner-held live observation against immutable source and current committed receipts. */
-export function verifyCompletedPublicDistribution(value: unknown, root = ROOT) {
+/** Check report consistency against committed receipts. This neither authenticates the report producer nor reruns a consumer. */
+export function checkRecordedPublicDistribution(value: unknown, root = ROOT) {
 	const report = object(value);
 	const release = object(report.release);
 	if (report.kind !== 'public-distribution-consumer-run' || report.schemaVersion !== 1 || report.complete !== true
@@ -679,8 +679,9 @@ if (import.meta.main) {
 			|| values['python-candidate'] !== undefined || values['java-candidate'] !== undefined;
 		if (values.help && !values.tag && !positionals.length && !values.live && !liveArguments && !values['verify-run']) console.log(usage);
 		else if (!values.help && values['verify-run'] && !values.tag && !values.live && !liveArguments && !positionals.length) {
-			const plan = verifyCompletedPublicDistribution(readPublicConsumerReceipt(values['verify-run']));
-			console.log(JSON.stringify({ kind: 'recorded-public-distribution-report-check', release: plan.release,
+			const plan = checkRecordedPublicDistribution(readPublicConsumerReceipt(values['verify-run']));
+			console.log(JSON.stringify({ kind: 'recorded-public-distribution-report-check', scope: 'report-consistency',
+				freshConsumerExecution: false, attestationsRevalidated: false, release: plan.release,
 				ledgerCommit: plan.ledgerCommit, checkedLanes: plan.lanes.map(({ id }) => id) }, null, 2));
 		} else if (!values.help && values.tag && !values['verify-run'] && !positionals.length) {
 			if (values.live && values.output) {
