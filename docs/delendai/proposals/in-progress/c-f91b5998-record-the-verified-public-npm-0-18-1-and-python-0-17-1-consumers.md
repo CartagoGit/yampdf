@@ -2,7 +2,7 @@
 id: c-f91b5998
 title: "Record the verified public npm 0.18.1 and Python 0.17.1 consumers"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
