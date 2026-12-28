@@ -1,0 +1,94 @@
+# frozen_string_literal: true
+
+require 'json'
+require 'rbconfig'
+require 'tmpdir'
+require 'yampdf'
+
+def assert(condition, message)
+  raise message unless condition
+end
+
+def expect_error(code)
+  yield
+  raise "Expected YamPdf::Error with code #{code}"
+rescue YamPdf::Error => error
+  assert(error.code == code, "Expected #{code}, got #{error.code}: #{error.message}")
+end
+
+def check_document(client, name, bytes, pages, width)
+  assert(bytes.encoding == Encoding::BINARY && bytes.start_with?('%PDF-'), "#{name} is not binary PDF data")
+  File.binwrite(name, bytes)
+  receipt = client.inspect_pdf(name)
+  assert(receipt.fetch('pages') == pages, "#{name} has the wrong number of pages")
+  assert((receipt.fetch('boxesMm').first.fetch('w') - width).abs < 1, "#{name} has the wrong paper width")
+end
+
+spec = Gem.loaded_specs.fetch('yampdf')
+assert(spec.full_gem_path.start_with?(ENV.fetch('YAMPDF_RUBY_INSTALLED_AT') + '/'), 'Loaded YamPdf outside the installed gem')
+
+if ENV['YAMPDF_RUBY_IMPORT_ONLY'] == '1'
+  assert(YamPdf::Client.new.is_a?(YamPdf::Client), 'Client initialization failed')
+  assert(!File.exist?(ENV.fetch('YAMPDF_WORKER_CACHE')), 'Import or initialization provisioned the worker')
+  assert(!$LOADED_FEATURES.any? { |file| file.end_with?('/worker_assets_service.rb') }, 'Import loaded provisioning code')
+  puts 'Import did not provision assets'
+  exit
+end
+
+fixture_root = ENV.fetch('YAMPDF_RUBY_FIXTURES')
+fixtures = JSON.parse(File.read(File.join(fixture_root, 'fixtures/contract/cases.json')))
+label = fixtures.fetch('cases').find { |fixture| fixture['id'] == 'label-100x50' }
+document = label.reject { |key, _| %w[id expect].include?(key) }
+expected = label.fetch('expect')
+client = YamPdf::Client.new
+
+check_document(client, 'render.pdf', client.render(document), expected.fetch('pages'), expected.fetch('widthMm'))
+check_document(client, 'repeat.pdf', client.repeat(source: document, count: 3), 3, 100)
+check_document(client, 'batch.pdf', client.render_batch([document, document]), 2, 100)
+check_document(client, 'merge.pdf', client.merge(%w[render.pdf repeat.pdf]), 4, 100)
+invalid = JSON.parse(File.read(File.join(fixture_root, 'product/yampdf/core/contract/fixtures/render-job-operations.json')))
+invalid.fetch('invalid').each do |job|
+  code = job['operation'] == 'signPdf' ? 'UNSUPPORTED_CAPABILITY' : 'INVALID_INPUT'
+  expect_error(code) { client.execute(job) }
+end
+
+expect_error('IO_ERROR') { YamPdf::WorkerService.parse_frame("\x00\x00\xff\xff".b) }
+expect_error('IO_ERROR') { YamPdf::WorkerService.parse_frame([2].pack('N') + '{}') }
+expect_error('INVALID_INPUT') { YamPdf::Client.new(timeout: 0).render(document) }
+expect_error('INVALID_INPUT') { client.render_batch('not a list') }
+expect_error('INVALID_INPUT') { client.render(document.merge('outputPath' => 'unexpected.pdf')) }
+assert(!File.exist?('unexpected.pdf'), 'PDF byte API unexpectedly wrote an output file')
+expect_error('ENGINE_UNAVAILABLE') { YamPdf::Client.new(worker: './missing-worker').render(document) }
+
+if RUBY_PLATFORM.include?('linux')
+  Dir.mktmpdir('yampdf-ruby-timeout-') do |owned|
+    script = File.join(owned, 'worker')
+    marker = File.join(owned, 'descendant.pid')
+    File.write(script, <<~FAKE)
+      #!#{RbConfig.ruby}
+      child = Process.spawn(#{RbConfig.ruby.inspect}, '-e', 'sleep 30')
+      File.write(#{marker.inspect}, child.to_s)
+      sleep 30
+    FAKE
+    File.chmod(0o700, script)
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    expect_error('RENDER_TIMEOUT') { YamPdf::Client.new(worker: script, timeout: 0.5).render(document) }
+    assert(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started < 3, 'Worker timeout did not remain bounded')
+    descendant = Integer(File.read(marker), 10)
+    path = "/proc/#{descendant}/stat"
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 2
+    loop do
+      begin
+        status = File.read(path).split(') ', 2).last[0]
+      rescue Errno::ENOENT
+        break
+      end
+      break if %w[Z X].include?(status)
+
+      assert(Process.clock_gettime(Process::CLOCK_MONOTONIC) < deadline, 'Timed-out worker left a live process')
+      sleep 0.02
+    end
+  end
+end
+
+puts "Installed YamPdf #{YamPdf::VERSION} passed render, repeat, renderBatch, merge, inspect, malformed jobs and timeout checks on Ruby #{RUBY_VERSION}"

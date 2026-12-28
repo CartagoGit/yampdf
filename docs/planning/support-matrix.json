@@ -98,7 +98,9 @@
     },
     {
       "id": "ruby",
+      "stage": "local-candidate",
       "registry": "rubygems",
+      "verifiedSdk": "MRI Ruby 3.1.2 and 4.1.0 on Linux x64 glibc",
       "priority": 3
     },
     {
