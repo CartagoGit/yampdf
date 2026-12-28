@@ -2,7 +2,7 @@
 id: x-7ed8e5fc
 title: "Update Docs distribution tests for the verified RubyGems receipt"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: docs
 date: 2026-12-28
@@ -30,13 +30,17 @@ Exact Docs CI run 52386980274 fails because distribution.spec.ts expects RubyGem
 - global_gate: none
 
 ### S1 — Assert RubyGems distribution from the canonical receipt
-- **Status**: pending
-- **Files**: `apps/docs/tests/distribution.spec.ts`
+- **Status**: review
+- **Files**: `apps/docs/tests/distribution.spec.ts`, `apps/docs/tests/site-build.spec.ts`
 - **Gate**: type
-- **Decisions**: Use the live canonical receipt for public en/es assertions; if a fixture is needed for the pre-receipt state, derive it by removing the Ruby receipt and published version from cloned ledger inputs. Keep product sources unchanged.
+- **Decisions**: Assert the verified public installation from the canonical receipt in both real-ledger test paths, for English and Spanish. Preserve staged/no-public-install behavior with resolver fixture inputs lacking the Ruby receipt and published version. No product sources change.
 - acceptance:
   - "`bun test apps/docs/tests/ libs/app-shell/tests/ tools/scripts/docs/playground-output.spec.ts --bail` exits 0."
   - "`bun run validate` exits 0."
+- shipped-in: `dbb38597634d`
+- ledger: {"activeMs":651639,"agent":"gpt-6-luna","at":"2026-12-28T21:36:08.639Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-7ed8e5fc-S1/update-docs-distribution-tests-for-the-verified","wallMs":651639}
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 

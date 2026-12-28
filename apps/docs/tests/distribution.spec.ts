@@ -5,7 +5,7 @@ import { h } from 'preact';
 import { render } from 'preact-render-to-string';
 import { copy } from '../src/i18n/site.constant.ts';
 import { DistributionPage } from '../src/components/distribution-page.component.tsx';
-import { distribution } from '../src/data/distribution.service';
+import { distribution, loadDistribution } from '../src/data/distribution.service';
 import { resolvePackageDistributions } from '../../../libs/package-downloads/downloads.registry.ts';
 import support from '../../../docs/planning/support-matrix.json';
 import catalog from '../../../releases/distribution.json';
@@ -174,18 +174,84 @@ test('shows the Composer floor and all exact PHP runtime lanes independently of 
 	}
 });
 
-test.each(['en', 'es'] as const)('shows staged RubyGems without public installation in %s', (locale) => {
-	const staged = catalog.stagedPublishers.ruby;
+test.each(['en', 'es'] as const)('shows RubyGems public receipt and carried version separately in %s', (locale) => {
 	const evidence = resolvePackageDistributions(resolve(import.meta.dir, '../../..'))
 		.find(({ identity }) => identity.componentId === 'ruby')!;
-	expect(evidence.identity).toMatchObject({ packageName: staged.package, registry: staged.registry,
-		registryUrl: null, currentVersion: null, published: false });
-	expect(evidence.configuredRegistry).toBeNull();
 	const ruby = distribution.rows.find(({ id }) => id === 'ruby')!;
-	expect(ruby.version).toBe(compatibility.components.ruby.version);
-	expect(ruby.plannedRegistry).toBe(staged.registry);
-	const html = render(h(DistributionPage, { locale, base: '/yampdf/', routePath: 'distribution', distribution }));
+	const receipt = ledger.publicationReceipts.ruby;
+	const publicVersion = receipt.version;
+	const carriedVersion = compatibility.components.ruby.version;
+	expect(evidence.identity).toMatchObject({ packageName: 'yampdf', registry: 'rubygems',
+		registryUrl: 'https://rubygems.org/gems/yampdf', currentVersion: publicVersion, published: true });
+	expect(evidence.verifiedPublishedVersion).toBe(publicVersion);
+	expect(ruby.version).toBe(carriedVersion);
+	expect(ruby.publishedVersion).toBe(publicVersion);
+	expect(ruby.installation).toEqual(evidence.installation);
+	const routePath = locale === 'es' ? 'es/distribution' : 'distribution';
+	const html = render(h(DistributionPage, { locale, base: '/yampdf/', routePath, distribution }));
 	const row = html.split('<tr>').find(value => value.includes(`>${ruby.title}</th>`))?.split('</tr>')[0];
-	expect(row).toContain(`<td>${staged.registry}<small>${copy[locale].plannedRegistry}</small></td>`);
+	expect(row).toContain(`<span class="badge published">${copy[locale].published}</span>`);
+	expect(row).toContain(`<small>${publicVersion}</small>`);
+	if (carriedVersion === publicVersion) expect(evidence.installation.kind).toBe('published');
+	if (evidence.installation.kind === 'published') {
+		expect(evidence.installation).toEqual({ kind: 'published', version: publicVersion,
+			url: `https://rubygems.org/gems/yampdf/versions/${publicVersion}`,
+			command: `gem install yampdf --version ${publicVersion}` });
+		expect(row).toContain(`<a href="${evidence.installation.url}">rubygems</a>`);
+		expect(row).toContain(`<code>${evidence.installation.command}</code>`);
+	} else {
+		expect(evidence.installation).toEqual({ kind: 'local', version: carriedVersion });
+		expect(row).toContain('<td>rubygems</td>');
+		expect(row).not.toContain('gem install');
+	}
+	const matchingInputs = {
+		components: registry,
+		distribution: catalog,
+		state: ledger,
+		compatibility: { ...compatibility, components: { ...compatibility.components,
+			ruby: { ...compatibility.components.ruby, version: publicVersion } } },
+	} as unknown as Parameters<typeof resolvePackageDistributions>[1];
+	const matchingPackages = resolvePackageDistributions(resolve(import.meta.dir, '../../..'), matchingInputs);
+	const matchingDistribution = loadDistribution(resolve(import.meta.dir, '../../..'), matchingPackages);
+	const matchingRuby = matchingPackages.find(({ identity }) => identity.componentId === 'ruby')!;
+	if (matchingRuby.installation.kind !== 'published') throw new Error('Exact RubyGems receipt did not produce its public installation');
+	const matchingRow = render(h(DistributionPage, { locale, base: '/yampdf/', routePath, distribution: matchingDistribution }))
+		.split('<tr>').find(value => value.includes(`>${ruby.title}</th>`))?.split('</tr>')[0];
+	expect(matchingRuby.installation).toEqual({ kind: 'published', version: publicVersion,
+		url: `https://rubygems.org/gems/yampdf/versions/${publicVersion}`,
+		command: `gem install yampdf --version ${publicVersion}` });
+	expect(matchingRow).toContain(`<a href="${matchingRuby.installation.url}">rubygems</a>`);
+	expect(matchingRow).toContain(`<code>${matchingRuby.installation.command}</code>`);
+});
+
+test.each(['en', 'es'] as const)('does not claim a RubyGems installation when the canonical receipt is absent in %s', (locale) => {
+	const { ruby: _publishedRuby, ...published } = ledger.published;
+	const { ruby: _rubyReceipt, ...publicationReceipts } = ledger.publicationReceipts;
+	void _publishedRuby;
+	void _rubyReceipt;
+	const inputs = {
+		components: registry,
+		distribution: catalog,
+		compatibility,
+		state: {
+			...ledger,
+			published,
+			publicationReceipts,
+			components: { ...ledger.components, ruby: { ...ledger.components.ruby, publishedVersion: null } },
+		},
+	} as unknown as Parameters<typeof resolvePackageDistributions>[1];
+	const packages = resolvePackageDistributions(resolve(import.meta.dir, '../../..'), inputs);
+	const evidence = packages.find(({ identity }) => identity.componentId === 'ruby')!;
+	const stagedDistribution = loadDistribution(resolve(import.meta.dir, '../../..'), packages);
+	const ruby = stagedDistribution.rows.find(({ id }) => id === 'ruby')!;
+	expect(evidence.identity).toMatchObject({ packageName: 'yampdf', registry: 'rubygems',
+		currentVersion: null, published: false });
+	expect(evidence.verifiedPublishedVersion).toBeNull();
+	expect(evidence.installation.kind).not.toBe('published');
+	expect(ruby.installation.kind).not.toBe('published');
+	const routePath = locale === 'es' ? 'es/distribution' : 'distribution';
+	const html = render(h(DistributionPage, { locale, base: '/yampdf/', routePath, distribution: stagedDistribution }));
+	const row = html.split('<tr>').find(value => value.includes(`>${ruby.title}</th>`))?.split('</tr>')[0];
+	expect(row).toContain('<td>rubygems</td>');
 	expect(row).not.toContain('gem install');
 });
