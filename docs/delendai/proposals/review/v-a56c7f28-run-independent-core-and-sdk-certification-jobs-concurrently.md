@@ -2,7 +2,7 @@
 id: v-a56c7f28
 title: "Run independent core and SDK certification jobs concurrently"
 kind: perf
-status: in-progress
+status: review
 type: proposal
 track: quality
 date: 2026-12-28
@@ -29,13 +29,16 @@ In GitHub run 52386980274 the bindings runner waited until the 470-second Rust s
 - global_gate: none
 
 ### S1 — Parallelize independent work while preserving aggregate validation
-- **Status**: pending
+- **Status**: review
 - **Files**: `.github/workflows/pr.yml`, `tools/scripts/ci/workflows.script.ts`, `tools/scripts/ci/certification.spec.ts`, `docs/planning/06-quality-ci.md`
 - **Gate**: type
 - **Decisions**: Retain the existing cumulative bindings selection and cancelled-workflow guard; the core and SDK jobs wait only on changes. Keep both required by the aggregate, and require separate successful current or retained exact-tree coverage. Reuse the current executable workflow audit and certification regression fixtures.
 - acceptance:
   - "Run `bun test tools/scripts/ci/certification.spec.ts` and `bun tools/scripts/ci/workflows.script.ts`. Check the DAG permits both jobs to run concurrently and that a missing, failed, skipped or cancelled required job never advances that surface."
   - "Run `bun run typecheck`, `bun run validate` and `git diff --check`. Preserve the exact PR and public-distribution release gates."
+- shipped-in: `889cc9a38b0a`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
