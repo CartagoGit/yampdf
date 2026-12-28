@@ -41,7 +41,15 @@ if (mode == "cold")
     Require(!Directory.Exists(engineCache), "PDF-only operations activated browser.");
     Require(!Directory.EnumerateFiles(Path.Combine(cache, "yampdf", "workers"), "*.tmp-*", SearchOption.AllDirectories).Any(), "Partial downloads remain.");
 }
-var pdf = await client.RenderAsync(new JsonObject { ["html"] = "<p>YamPdf managed NuGet consumer</p>", ["size"] = "A5" });
+const string html = "<p>YamPdf managed NuGet consumer</p>";
+var fields = new JsonObject { ["html"] = html, ["size"] = "A5" };
+if (mode == "warm")
+{
+    const string source = "warm.html";
+    await File.WriteAllTextAsync(Path.Combine("/proof", source), html);
+    fields = new JsonObject { ["htmlFile"] = source, ["baseDir"] = "/proof", ["size"] = "A5", ["js"] = false };
+}
+var pdf = await client.RenderAsync(fields);
 Require(pdf.Span.StartsWith("%PDF-"u8), "Render did not produce PDF.");
 using (var saved = await client.SaveAsync(pdf, $"/proof/{mode}.pdf")) { }
 var inspected = await client.InspectDetailedAsync($"/proof/{mode}.pdf");
@@ -73,6 +81,8 @@ if (mode == "warm")
     }
     var explicitClient = new YamPdfClient(worker);
     Require((await explicitClient.InspectDetailedAsync(fixture)).Pages == 1, "Explicit worker failed.");
+    var explicitPdf = await explicitClient.RenderAsync(fields);
+    Require(explicitPdf.Span.StartsWith("%PDF-"u8), "Explicit file render did not produce PDF.");
     var bytes = await File.ReadAllBytesAsync(worker);
     bytes[0] ^= 0xff;
     await File.WriteAllBytesAsync(worker, bytes);
