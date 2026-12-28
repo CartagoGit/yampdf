@@ -2,7 +2,7 @@
 id: x-454ed53a
 title: "Require public distribution evidence before production"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: quality
 date: 2026-12-28
@@ -36,6 +36,8 @@ The release policy requires public acceptance before production, but only alpha 
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests` to cover exact evidence, alpha and production, and rejected promotion and tagging."
   - "Run `bun run typecheck` and `bun run validate`."
+- shipped-in: `865678d2982e`
+- ledger: {"activeMs":159432,"agent":"gpt-6.2-sol","at":"2026-12-28T08:46:03.432Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-454ed53a-S1/require-public-distribution-evidence-before","wallMs":159432}
 
 ## acceptance
 
