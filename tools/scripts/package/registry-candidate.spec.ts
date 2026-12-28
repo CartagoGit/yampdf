@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -20,6 +20,48 @@ const worker = Buffer.from('synthetic native archive');
 const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 const sdkArchive = { file: 'sdk.tgz', bytes: sdk.length, sha256: sha256(sdk) };
 const workerArchive = { file: 'worker.tgz', bytes: worker.length, sha256: sha256(worker) };
+
+test('the certified workspace is seeded by the real shell path before offline candidate packaging', () => {
+	const workflow = Bun.YAML.parse(readFileSync(new URL('../../../.github/workflows/registry-candidate.yml', import.meta.url), 'utf8')) as {
+		jobs: Record<string, { steps: { run?: string }[] }>;
+	};
+	const run = workflow.jobs['stage-candidate']!.steps.find((step) => step.run?.includes('docker_args=('))?.run ?? '';
+	const start = run.indexOf('docker_args=(');
+	const end = run.indexOf('if [[ "$python_worker_release" == true ]]; then', start);
+	expect(start).toBeGreaterThan(-1);
+	expect(end).toBeGreaterThan(start);
+	expect(end).toBeLessThan(run.indexOf('--network none'));
+	const seed = run.slice(start, end);
+	const fixture = [
+		'candidate=/certified seed=/local-seed component="$1" python_worker_release="$2"',
+		'export YAMPDF_MAVEN_LOCAL_REPOSITORY=/dependency-seed/maven',
+		'docker() {',
+		'  [[ " $* " == *" -v /certified:/work "* && " $* " == *" -w /work "* ]] || return 21',
+		'  while [[ "$1" != yampdf-toolbox ]]; do shift; done',
+		'  shift',
+		'  "$@"',
+		'}',
+		'bun() { [[ "$*" == "install --frozen-lockfile" ]] && printf "%s\\n" bun; }',
+		'cargo() { [[ "$*" == "fetch --locked --manifest-path product/yampdf/core/Cargo.toml" ]] && printf "%s\\n" cargo; }',
+		'mvn() { [[ "$*" == *"product/yampdf/bindings/java/pom.xml install" ]] && printf "%s\\n" maven; }',
+		'git() { [[ "$*" == "-C /certified diff --quiet HEAD --" ]] && printf "%s\\n" exact; }',
+		'export -f bun cargo mvn',
+		seed,
+	].join('\n');
+	for (const [component, managedPython, expected] of [
+		['core', 'false', ['bun', 'cargo', 'exact']],
+		['dotnet', 'false', ['bun', 'cargo', 'exact']],
+		['go', 'false', ['bun', 'cargo', 'exact']],
+		['java', 'false', ['bun', 'cargo', 'maven', 'exact']],
+		['python', 'true', ['bun', 'exact']],
+		['python', 'false', ['bun', 'cargo', 'exact']],
+		['ts', 'false', ['cargo', 'exact']],
+	] as const) {
+		const result = spawnSync('bash', ['-euc', fixture, 'seed-test', component, managedPython], { encoding: 'utf8' });
+		expect(result.status, result.stderr).toBe(0);
+		expect(result.stdout.trim().split('\n')).toEqual([...expected]);
+	}
+});
 
 function receipt() {
 	return {
