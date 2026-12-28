@@ -2,7 +2,7 @@
 id: c-3fb7a1ea
 title: "Record the YamPdf 0.50.1 release"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -29,13 +29,17 @@ The ledger must follow the tagged promotion and preserve the independent publish
 - global_gate: none
 
 ### S1 — Record the certified project and Downloads tags
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/state.json`, `new:docs/delendai/evidence/git-release-0.50.1.md`
 - **Gate**: none
 - **Decisions**: Preserve all existing public registry receipts and inherited component versions.
 - acceptance:
   - "Run `bun tools/scripts/release/engine/record.script.ts --revision=ee5b21af20fd2a38301fbace69c60bbab2d8231a --tag=v0.50.1` twice and compare the resulting ledger bytes."
   - "Run `bun run validate` and `gh release view v0.50.1` to validate the ledger and the canonical release."
+- shipped-in: `35d03f986030`
+- ledger: {"activeMs":294214,"agent":"gpt-6.2-sol","at":"2026-12-28T11:10:20.214Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-3fb7a1ea-S1/record-the-yampdf-0-50-1-release","wallMs":294214}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 

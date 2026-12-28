@@ -25,8 +25,8 @@
     "java": "0.3.7"
   },
   "lastRelease": {
-    "tag": "v0.50.0",
-    "revision": "6f24eb742f43d17da7ddd072c6aa242896aa7d22",
+    "tag": "v0.50.1",
+    "revision": "ee5b21af20fd2a38301fbace69c60bbab2d8231a",
     "versions": {
       "core": "0.17.3",
       "ts": "0.18.3",
@@ -39,8 +39,9 @@
       "preview": "0.10.3",
       "runner": "0.1.27",
       "benchmarks": "0.1.8",
-      "downloads": "0.1.17"
-    }
+      "downloads": "0.1.18"
+    },
+    "registryAliasesDeferred": true
   },
   "publishedAt": "",
   "publishedBy": "",
@@ -49,7 +50,7 @@
       "releasedVersion": "0.17.3",
       "releasedCommit": "7015aa4ded4e1e710f0a0a6dbe1120a9f41fb54b",
       "publishedVersion": "0.17.3",
-      "lastPublishedVersion": "0.17.1"
+      "lastPublishedVersion": "0.17.3"
     },
     "ts": {
       "releasedVersion": "0.18.3",
@@ -63,7 +64,7 @@
       "releasedCommit": "7015aa4ded4e1e710f0a0a6dbe1120a9f41fb54b",
       "publishedVersion": "0.17.3",
       "adoptedCoreVersion": "0.17.3",
-      "lastPublishedVersion": "0.17.1"
+      "lastPublishedVersion": "0.17.3"
     },
     "php": {
       "composerTag": "0.16.1",
@@ -106,7 +107,7 @@
       "releasedCommit": "7015aa4ded4e1e710f0a0a6dbe1120a9f41fb54b",
       "publishedVersion": "0.3.7",
       "adoptedCoreVersion": "0.15.0",
-      "lastPublishedVersion": "0.3.6"
+      "lastPublishedVersion": "0.3.7"
     },
     "runner": {
       "releasedVersion": "0.1.27",
@@ -114,8 +115,8 @@
       "publishedVersion": null
     },
     "downloads": {
-      "releasedVersion": "0.1.17",
-      "releasedCommit": "7015aa4ded4e1e710f0a0a6dbe1120a9f41fb54b",
+      "releasedVersion": "0.1.18",
+      "releasedCommit": "ee5b21af20fd2a38301fbace69c60bbab2d8231a",
       "publishedVersion": null
     },
     "benchmarks": {
