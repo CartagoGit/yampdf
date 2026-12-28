@@ -2,7 +2,7 @@
 id: x-f724ac9d
 title: "Select certification suites from semantic release metadata changes"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: quality
 date: 2026-12-28
@@ -29,7 +29,7 @@ In run 52286852030 the certified baseline 9101d5f3 and candidate fea8021c8 diffe
 - global_gate: none
 
 ### S1 — Classify bounded exact-tree release metadata before selecting reusable surfaces
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.service.ts`, `tools/scripts/ci/certification.spec.ts`
 - **Gate**: type
 - **Decisions**: Preserve MCP certification for root project version changes. Use exact retained base and candidate tree comparison with the same fail-closed classifier for selection and final audit. Permit inheritance for Core, bindings and Preview only after validating the approved Docs application version fields across the endpoint and their intervening Git tree changes. Preserve Docs and gate, exact baseline authority, and conservative behavior for changes outside those fields, unknown input, and rollback.
@@ -37,6 +37,10 @@ In run 52286852030 the certified baseline 9101d5f3 and candidate fea8021c8 diffe
   - "Run `bun test tools/scripts/ci/certification.spec.ts` with a Downloads-only metadata release, combined runtime and metadata changes, malformed or missing exact input, unsigned or inapplicable baseline evidence and resumed or reverted changes."
   - "Run `bun test tools/scripts/ci/certification.spec.ts` to verify that selection and final audit reach the same decision and no surface is covered by a failed, unrelated or missing exact certification."
   - "Run `bun run typecheck` and `bun run validate`; replay the exact source trees and retained baseline from run 52286852030 and record the selected surfaces."
+- shipped-in: `f8ee5ced197c`
+- ledger: {"activeMs":369568,"agent":"gpt-6.2-sol","at":"2026-12-28T12:16:16.568Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-f724ac9d-S1/select-certification-suites-from-semantic","wallMs":369568}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 pass tools/scripts/ci/certification.spec.ts @f96a87b
 - criterion-evidence: 2 pass tools/scripts/ci/certification.spec.ts @f96a87b
 
