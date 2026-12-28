@@ -11,6 +11,7 @@ const portal = 'https://central.sonatype.com/api/v1/publisher/';
 const shaPattern = /^[a-f0-9]{64}$/u;
 const fingerprintPattern = /^(?:[A-F0-9]{40}|[A-F0-9]{64})$/u;
 const deploymentPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
+const deploymentStates = ['PENDING', 'VALIDATING', 'VALIDATED', 'PUBLISHING', 'PUBLISHED', 'FAILED'] as const;
 const maxArtifactBytes = 64 * 1024 * 1024;
 type Archive = { name: string; bytes: number; sha256: string };
 export type MavenCandidate = { package: string; version: string; commit: string; coordinate: string; archives: Archive[] };
@@ -26,6 +27,20 @@ export interface MavenPublicationDependencies {
 	authorization: () => string;
 }
 const digest = (content: Uint8Array) => createHash('sha256').update(content).digest('hex');
+
+export function mavenDeploymentState(status: unknown, deploymentId: string, candidate: Pick<MavenCandidate, 'package' | 'version'>) {
+	const response = status as { deploymentId?: unknown; deploymentState?: unknown; purls?: unknown } | null;
+	if (response?.deploymentId !== deploymentId) throw new Error('Maven Portal returned another deployment');
+	const state = deploymentStates.find(value => value === response.deploymentState);
+	if (!state) throw new Error('Maven Portal returned an unknown deployment state');
+	if (state === 'PUBLISHED') {
+		const purl = `pkg:maven/${candidate.package.replace(':', '/')}@${candidate.version}`;
+		if (!Array.isArray(response.purls) || !response.purls.includes(purl)) {
+			throw new Error('Maven deployment lacks the expected public coordinate');
+		}
+	}
+	return state;
+}
 
 export function validateMavenAuthority(packageName: string, verifiedNamespace: unknown, fingerprint: unknown): string {
 	const { group } = parseMavenPackage(packageName);
@@ -189,23 +204,17 @@ export async function publishCertifiedMaven(candidate: MavenCandidate, fingerpri
 		const response = await portalRequest(`${portal}status?id=${deploymentId}`, { method: 'POST',
 			headers: { Authorization: auth }, redirect: 'error', signal: AbortSignal.timeout(30_000) });
 		if (!response.ok) throw new Error('Maven Portal status unavailable; resume the existing deployment');
-		let status: { deploymentId?: string; deploymentState?: string; purls?: string[] };
+		let status: unknown;
 		try { status = await response.json(); } catch { throw new Error('Maven Portal returned invalid deployment status'); }
-		if (status.deploymentId !== deploymentId) throw new Error('Maven Portal returned another deployment');
-		if (status.deploymentState === 'FAILED') {
+		const state = mavenDeploymentState(status, deploymentId, candidate);
+		if (state === 'FAILED') {
 			deps.writeJournal({ ...journal, state: 'failed' });
 			throw new Error('Maven Portal validation failed; inspect the deployment in Central Portal');
 		}
-		if (status.deploymentState === 'PUBLISHED') {
-			const [group, artifact] = candidate.package.split(':');
-			const purl = `pkg:maven/${group}/${artifact}@${candidate.version}`;
-			if (!Array.isArray(status.purls) || !status.purls.includes(purl)) throw new Error('Maven deployment lacks the expected public coordinate');
-			if ((await inspectPublicMaven(candidate, deps.request)) === 'matching') {
-				deps.writeJournal({ ...journal, state: 'verified' });
-				return { changed: true, deploymentId };
-			}
-		} else if (!['PENDING', 'VALIDATING', 'VALIDATED', 'PUBLISHING'].includes(status.deploymentState ?? ''))
-			throw new Error('Maven Portal returned an unknown deployment state');
+		if (state === 'PUBLISHED' && (await inspectPublicMaven(candidate, deps.request)) === 'matching') {
+			deps.writeJournal({ ...journal, state: 'verified' });
+			return { changed: true, deploymentId };
+		}
 		const remaining = deadline - performance.now();
 		if (remaining > 0 && attempt + 1 < maxAttempts) await deps.sleep(Math.min(pollInterval, remaining));
 	}

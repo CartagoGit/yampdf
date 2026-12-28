@@ -2,7 +2,7 @@
 id: r-869cd491
 title: "Route local Cargo builds and checks through bounded owned target caches"
 kind: refactor
-status: ready
+status: review
 type: proposal
 track: general
 date: 2026-12-20
@@ -33,8 +33,8 @@ The core target reached 23 GiB, including about 21 GiB of debug and 0.5 GiB of s
 - global_gate: none
 
 ### S1 — Use bounded owned target caches for local Cargo build and test commands
-- **Status**: pending
-- **Files**: `new:tools/scripts/rust/cargo-cache.service.ts`, `new:tools/scripts/rust/cargo-cache.spec.ts`, `tools/scripts/rust/build.script.ts`, `tools/scripts/rust/fixtures.script.ts`, `tools/scripts/rust/parity.script.ts`
+- **Status**: review
+- **Files**: `new:tools/scripts/rust/cargo-cache.service.ts`, `new:tools/scripts/rust/cargo-cache.spec.ts`, `tools/scripts/rust/build.script.ts`, `tools/scripts/rust/fixtures.script.ts`, `tools/scripts/rust/parity.script.ts`, `tools/scripts/fixtures/image-corpus.script.ts`
 - **Gate**: type
 - **Decisions**: Reuse the existing repository cache service and its ownership/lock/process rules. Derive a stable fingerprint from the locked core inputs, toolchain identity, platform, profile and relevant Cargo arguments. Keep the currently expected canonical artifact paths by atomically publishing only declared outputs there after successful Cargo completion; cached target trees remain under the owned cache namespace. Mark the exact target active for the Cargo child lifetime, mark inactive in finally, and run bounded pruning at successful and failed normal command completion.
 - acceptance:
@@ -42,6 +42,10 @@ The core target reached 23 GiB, including about 21 GiB of debug and 0.5 GiB of s
   - "`bun run build` reuses an owned target while preserving product/yampdf/core/target/release/libyampdf.so and its declared artifact path; failed builds do not publish partial canonical outputs."
   - "`bun run test:fixtures` runs against an owned target, cleans obsolete eligible marked targets automatically, and preserves active, current, unmarked, unsafe and uncertain targets."
   - "`bun run test:parity` passes with the same canonical lib/worker paths used by existing consumers and records no duplicate or unowned target directories."
+- shipped-in: `3baa2984c1bd`
+- ledger: {"activeMs":568675,"agent":"gpt-6.2-sol","at":"2026-12-28T06:17:29.675Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/r-869cd491-S1/route-local-cargo-builds-and-checks-through","wallMs":1438675}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 

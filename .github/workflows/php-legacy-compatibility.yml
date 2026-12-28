@@ -1,0 +1,54 @@
+name: PHP legacy process capability
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  compare-runtime:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-2022]
+        php: ['7.3', '7.4']
+        include:
+          - { os: ubuntu-22.04, php: '5.6' }
+          - { os: ubuntu-22.04, php: '7.0' }
+          - { os: ubuntu-22.04, php: '7.1' }
+          - { os: ubuntu-22.04, php: '7.2' }
+          - { os: windows-2022, php: '7.2' }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - name: Compare direct argv, protocol framing and SDK syntax
+        env:
+          YAMPDF_LEGACY_EXPECTED_PHP: ${{ matrix.php }}
+        run: |
+          set -o pipefail
+          export YAMPDF_LEGACY_CLIENT_LINT=rejected
+          if php -n -l product/yampdf/bindings/php/src/Client.php > php-client-lint.log 2>&1; then
+            export YAMPDF_LEGACY_CLIENT_LINT=accepted
+          fi
+          php product/yampdf/bindings/php/tests/php-legacy-feasibility.php | tee php-runtime-evidence.json
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: php-legacy-${{ matrix.os }}-${{ matrix.php }}
+          path: |
+            php-runtime-evidence.json
+            php-client-lint.log
+          if-no-files-found: warn
+          retention-days: 7

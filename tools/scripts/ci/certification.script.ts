@@ -25,6 +25,13 @@ const BENCHMARK_ONLY_PATHS = [
 	'tools/scripts/benchmark/**',
 	'tools/scripts/benchmark-artifacts/**',
 ];
+// These files qualify the PHP binding independently; no Core or Preview suite consumes them.
+const PHP_RUNTIME_MATRIX_PATHS = [
+	'.github/workflows/php-runtime-matrix.yml',
+	'tools/scripts/package/php-runtime-matrix.script.ts',
+	'tools/scripts/package/php-runtime-matrix.spec.ts',
+];
+const CORE_PREVIEW_EXCLUDED_PATHS = [...BENCHMARK_ONLY_PATHS, ...PHP_RUNTIME_MATRIX_PATHS];
 const CORE_PATHS = ['core/**', 'product/yampdf/core/**', 'fixtures/**', 'rust-toolchain*', 'docker/**', ...TOOL_PATHS];
 const BINDING_PATHS = [...CORE_PATHS, 'composer.json', 'bindings/**', 'product/yampdf/bindings/**'];
 const { components } = loadRegistry();
@@ -34,10 +41,10 @@ const SDK_PRODUCTION_INPUTS = [...new Set(Object.values(components)
 	.flatMap(productionInputPaths))];
 const preview = components.preview;
 export const SURFACES = [
-	{ name: 'core', pathPatterns: CORE_PATHS, excludedPathPatterns: BENCHMARK_ONLY_PATHS, requiredJobNames: ['core-suite'] },
+	{ name: 'core', pathPatterns: CORE_PATHS, excludedPathPatterns: CORE_PREVIEW_EXCLUDED_PATHS, requiredJobNames: ['core-suite'] },
 	{
 		name: 'offlinePlatform',
-		pathPatterns: ['product/yampdf/core/**', 'rust-toolchain*', '.github/workflows/pr.yml', 'tools/scripts/ci/**'],
+		pathPatterns: ['product/yampdf/core/**', 'rust-toolchain*', '.github/workflows/pr.yml', '.github/actions/verify-native-windows-cache/action.yml', 'tools/scripts/ci/**'],
 		requiredJobNames: ['offline-platform-suite'],
 		inheritFromSurface: 'core',
 		workflowJobNames: [
@@ -56,7 +63,7 @@ export const SURFACES = [
 	{
 		name: 'preview',
 		pathPatterns: [...CORE_PATHS, 'bindings/**', 'product/yampdf/bindings/**', 'apps/preview/**', 'assets/preview/**', 'assets/branding/**'],
-		excludedPathPatterns: BENCHMARK_ONLY_PATHS,
+		excludedPathPatterns: CORE_PREVIEW_EXCLUDED_PATHS,
 		productionInputs: preview ? productionInputPaths(preview) : [],
 		requiredJobNames: ['preview-suite'],
 	},

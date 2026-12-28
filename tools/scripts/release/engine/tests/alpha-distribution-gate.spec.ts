@@ -1,6 +1,10 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { expect, test } from 'bun:test';
-import { alphaDistributionBlockers, projectAlphaDistributionEvidence, type AlphaDistributionEvidence } from '../alpha-distribution-gate.service.ts';
+import { openRepositoryFixture } from '../../../cache/repository-cache.service.ts';
+import { git, ROOT } from '../git.helper.ts';
+import { alphaDistributionBlockers, assertLifecyclePublicDistributionAt, projectAlphaDistributionEvidence, type AlphaDistributionEvidence } from '../alpha-distribution-gate.service.ts';
 
 const digest = 'a'.repeat(64);
 const commit = 'b'.repeat(40);
@@ -90,6 +94,14 @@ test('fails closed for the wrong release and duplicated or extra proof lanes', (
 	]);
 });
 
+test('production requires evidence for the exact beta, even if alpha evidence is complete', () => {
+	const beta = { ...plan, release: { ...plan.release, tag: 'v0.49.0-beta.2', version: '0.49.0-beta.2' } };
+	expect(alphaDistributionBlockers(beta, docs, evidence)).toEqual([
+		'Missing verified distribution evidence for the exact beta release',
+	]);
+	expect(alphaDistributionBlockers(beta, docs, { ...evidence, releaseTag: beta.release.tag })).toEqual([]);
+});
+
 const documentation = Object.fromEntries(laneIds.map(id => [id, {
 	sourceSha256: digest,
 	registryProofSha256: digest,
@@ -131,4 +143,50 @@ test('rejects partial, stale or edited matrix runs and missing public documentat
 	const { java: _omitted, ...incompleteDocumentation } = documentation;
 	expect(() => projectAlphaDistributionEvidence(plan, consumerRun, docs, incompleteDocumentation))
 		.toThrow('Missing public documentation observation for java');
+});
+
+test.each([
+	['0.49.0', 'production admission requires a recorded beta release'],
+	['0.49.0-beta.2', 'Missing verified distribution evidence for the exact beta release'],
+	['1.0.0', null],
+] as const)('checks the recorded predecessor v%s before production', (version, failure) => {
+	const fixture = openRepositoryFixture(ROOT);
+	const run = (...args: string[]) => git(args, fixture.path).trim();
+	const put = (path: string, value: object) => {
+		const target = join(fixture.path, path);
+		mkdirSync(dirname(target), { recursive: true });
+		writeFileSync(target, JSON.stringify(value));
+	};
+	const save = (subject: string) => {
+		run('add', '.');
+		run('-c', 'user.name=Admission fixture', '-c', 'user.email=admission@example.test', 'commit', '-m', subject);
+		return run('rev-parse', 'HEAD');
+	};
+	try {
+		run('init', '-b', 'develop');
+		put('package.json', { version });
+		put('sdk/package.json', { name: 'yampdf', repository: 'https://github.com/CartagoGit/yampdf.git' });
+		put('releases/components.json', { components: { ts: {
+			title: 'JS', path: 'sdk', kind: 'typescript', manifest: 'sdk/package.json', registry: 'npm',
+			tagPrefix: 'ts/v', publishable: true, dependsOn: [], publicApi: [], validations: [],
+		} } });
+		put('releases/compatibility.json', { abiVersion: 0, components: { ts: { version: '0.7.0' } } });
+		put('releases/distribution.json', { publishers: {}, candidateFormats: { ts: { format: 'npm-tarball' } } });
+		put('docs/planning/support-matrix.json', { bindings: [] });
+		const previous = save('Certified preceding release');
+		const tag = `v${version}`;
+		for (const name of [tag, 'ts/v0.7.0']) {
+			run('-c', 'user.name=Admission fixture', '-c', 'user.email=admission@example.test', 'tag', '-a', name, '-m', name);
+		}
+		run('update-ref', 'refs/remotes/origin/main', previous);
+		put('releases/state.json', {
+			lastRelease: { tag, revision: previous }, versions: { ts: '0.7.0' }, published: {},
+			components: { ts: { releasedVersion: '0.7.0', releasedCommit: previous } },
+			alphaDistributionEvidence: evidence,
+		});
+		const candidate = save('Prepare production candidate');
+		const check = () => assertLifecyclePublicDistributionAt(candidate, 'production', fixture.path);
+		if (failure === null) expect(check).not.toThrow();
+		else expect(check).toThrow(failure);
+	} finally { fixture.dispose(); }
 });

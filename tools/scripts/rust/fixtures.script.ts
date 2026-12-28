@@ -6,11 +6,12 @@
 // Usage: bun tools/scripts/rust/fixtures.script.ts
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { nativeExecute } from '../../../libs/native/native.helper.ts';
 import { qpdfInspect } from '../../../libs/native/qpdf.helper.ts';
 import { orphanEnginePidsForScope } from './engine-process.helper.ts';
+import { runLocalCargo } from './cargo-cache.service.ts';
 import { ensureTestChrome } from '../../../libs/native/chrome-toolchain.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -18,7 +19,9 @@ const ENGINE_SCOPE = `fixtures-${process.pid}-${randomUUID()}`;
 process.env.YAMPDF_TEST_ENGINE_SCOPE = ENGINE_SCOPE;
 function fail(msg: string): never { console.error(`FIXTURES FAIL: ${msg}`); process.exit(1); }
 
+if (runLocalCargo(ROOT, 'build', 'release').status !== 0) fail('cargo build');
 ensureTestChrome(ROOT);
+mkdirSync(join(ROOT, '.cache/yampdf'), { recursive: true });
 
 interface Case {
 	id: string;

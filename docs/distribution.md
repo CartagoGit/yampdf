@@ -411,11 +411,11 @@ A failed receipt cannot authorize publication or version retirement.
 
 The owner-authorized workflow `publish-crates.yml` uses `publish-crates` on main. Dispatch the exact certified core component tag and historical promotion PR. Use bootstrap mode once with the scoped `CARGO_REGISTRY_TOKEN` environment secret; after publication configure crates.io Trusted Publishing for CartagoGit/yampdf, workflow publish-crates.yml, environment publish-crates, and remove the bootstrap token. Subsequent dispatches use oidc mode. The official Cargo Registry Web API sends the exact verified archive rather than repackaging it. An anonymous sparse-index and archive digest check prevents conflicting overwrites. Public registry installation and cold/warm rendering in clean containers provide a separate proof before recording distribution. See https://doc.rust-lang.org/cargo/reference/registry-web-api.html and https://forge.rust-lang.org/infra/docs/trusted-publishing.html.
 
-### Failed Maven Central deployment diagnosis
+### Maven Central deployment status after an unsuccessful run
 
-The certified main workflow supports a status-only `diagnose` mode for a previously failed exact publication. It validates the original workflow run, attempt, main commit, component tag, promotion, candidate/proof artifacts and failed deployment journal before accessing Central credentials. It calls only the Central Publisher status endpoint and records bounded validation diagnostics as a short-lived `maven-diagnostic-<run>-<attempt>` artifact. The original journal remains intact; diagnosis does not permit a retry, upload or deletion.
+The certified main workflow supports a status-only `diagnose` mode when a publisher run fails after Central accepts an upload. It checks the original GitHub run, attempt, main commit, component tag, promotion, candidate and proof artifacts, and the submitted or failed journal before accessing Central credentials. The status-only request records the observed state and, for failed validation, sanitized errors in a short-lived `maven-diagnostic-<run>-<attempt>` artifact. Keep the original artifacts available and use a separate diagnostic dispatch before rerunning the publisher.
 
-Use the failed publisher run's exact values with `gh workflow run publish-maven.yml --ref main -f mode=diagnose -f tag=java/v<version> -f promotion=<PR> -f diagnostic_run=<run> -f diagnostic_attempt=<attempt> -f diagnostic_head=<commit> -f diagnostic_deployment=<deployment-id>`. Resolve the actual validation rejection and retain the original candidate before considering a separately certified recovery.
+Use the failed publisher run's exact values with `gh workflow run publish-maven.yml --ref main -f mode=diagnose -f tag=java/v<version> -f promotion=<PR> -f diagnostic_run=<run> -f diagnostic_attempt=<attempt> -f diagnostic_head=<commit> -f diagnostic_deployment=<deployment-id>`. A pending state means the existing deployment is still awaiting a result. A published state identifies the accepted coordinate and still requires the ordinary public archive and installed-consumer checks. Use validation errors to identify the cause of a terminal failure.
 
 ## RubyGems candidate rehearsal
 
@@ -460,4 +460,18 @@ The proof records cold managed provisioning, disconnected warm reuse, the Ruby
 runtime versions, and independent page count, geometry and text verification. The
 read-only GitHub rehearsal runs this proof before retaining its gem artifact.
 
-When the public Ruby lane is authorized, configure **GitHub Actions** in RubyGems Trusted Publishing for the package `yampdf`, repository `CartagoGit/yampdf`, workflow `publish-rubygems.yml` and environment `publish-rubygems`. The current workflow only builds and verifies the candidate. Before enabling a registry write, recheck the pending publisher and use the exact immutable RubyGems account owner ID for the first upload. The current pending publisher must still be valid when the first push takes place. See the [RubyGems first upload guide](https://guides.rubygems.org/trusted-publishing/pushing-a-new-gem/).
+The protected publisher is disabled until a certified main revision carries an
+authorized Ruby entry in the publisher catalog. Ordinary workflow dispatches
+continue to produce read-only rehearsal evidence. An authorized publication
+uses the exact qualified gem and SBOM from the same run in the
+`publish-rubygems` environment.
+
+For the first authorized upload, use a pending **GitHub Actions** trusted
+publisher for gem `yampdf`, repository `CartagoGit/yampdf`, workflow
+`publish-rubygems.yml`, and environment `publish-rubygems`. Set the
+`YAMPDF_RUBYGEMS_OWNER_ID` variable in that GitHub environment to the immutable
+account ID shown on RubyGems, and verify that the pending publisher is still
+active. The first dispatch uses `publish=true` and `bootstrap=true` with the
+exact component tag, worker tag, and promotion. Subsequent authorized releases
+use the existing trusted publisher and leave `bootstrap` disabled.
+See the [RubyGems first upload guide](https://guides.rubygems.org/trusted-publishing/pushing-a-new-gem/).
