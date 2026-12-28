@@ -107,6 +107,21 @@ export function verifyNugetRecoveryCandidate(directory: string, archiveName: str
 	return { artifactId: artifact.id, artifactSha256 };
 }
 
+/** New publisher attempts persist the exact submission result before waiting for indexing. */
+export function validateNugetSubmissionEvidence(value: unknown, candidate: AdmittedNugetCandidate, privateProofSha256: string,
+	workflow: NugetWorkflowIdentity): Record<string, unknown> {
+	const row = object(value);
+	ensure(row.schemaVersion === 1 && row.kind === 'nuget-submission' && row.registry === 'nuget.org' && row.package === nugetPackage
+		&& row.version === candidate.version && row.commit === candidate.commit && row.componentTag === candidate.tag && row.promotion === candidate.promotion
+		&& row.certifiedCandidate === candidate.certifiedCandidate && archiveMatches(row.candidateArchive, candidate.identity)
+		&& row.privateProofSha256 === privateProofSha256 && row.registryAuthorized === true
+		&& row.workflowCommit === workflow.commit && row.workflowPromotion === workflow.promotion && row.workflowCertifiedCandidate === workflow.certifiedCandidate
+		&& row.run === workflow.run && row.attempt === workflow.attempt
+		&& (row.status === 'accepted' && row.diagnostic === undefined || row.status === 'uncertain' && ['http-409', 'http-429', 'http-5xx', 'timeout', 'unknown'].includes(String(row.diagnostic))),
+		'Original NuGet submission evidence differs');
+	return row;
+}
+
 async function main() {
 	const { values, positionals } = parseArgs({ options: { candidate: { type: 'string' }, tag: { type: 'string' }, promotion: { type: 'string' },
 		'workflow-promotion': { type: 'string' }, run: { type: 'string' }, attempt: { type: 'string' }, 'recover-public-proof': { type: 'string' }, record: { type: 'boolean', default: false } }, strict: true });
@@ -152,6 +167,14 @@ async function main() {
 		ensure(publicBytes.length > 0 && publicBytes.length <= 64 * 1024, 'Recovered public NuGet proof exceeds its bound');
 		proof = validateNugetConsumerProof(JSON.parse(publicBytes.toString()), candidate, 'public', observation.archive.sha256);
 		recovery = { kind: 'original-nuget-indexing-timeout', reason: indexingFailure, ...original, privateProofSha256: registryEvidenceSha256(privateBytes), publicProofSha256: registryEvidenceSha256(publicBytes) };
+		// Older immutable workflows did not journal the submission separately. For new source the exact receipt is mandatory.
+		if (git(['show', `${currentCommit}:.github/workflows/publish-nuget.yml`], ROOT).includes('nuget-submission-')) {
+			const submissionBytes = readRegistryWorkflowArtifact(run, attempt, 'nuget-submission', 'nuget-submission.json', currentCommit);
+			const submission = validateNugetSubmissionEvidence(JSON.parse(submissionBytes.toString()), candidate, registryEvidenceSha256(privateBytes), workflowIdentity);
+			recovery.submissionStatus = submission.status;
+			recovery.submissionProofSha256 = registryEvidenceSha256(submissionBytes);
+			if (submission.diagnostic) recovery.submissionDiagnostic = submission.diagnostic;
+		}
 	} else {
 		const publication = JSON.parse(readRegistryWorkflowArtifact(run, attempt, 'nuget-publication', 'nuget-publication.json', currentCommit).toString());
 		validateNugetPublicationEvidence(publication, candidate, observation.archive, registryEvidenceSha256(privateBytes), workflowIdentity);
