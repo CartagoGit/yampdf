@@ -2,7 +2,7 @@
 id: x-e51357d2
 title: "Test RubyGems draft, Git-release and exact-public Docs states"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: docs
 date: 2026-12-28
@@ -30,7 +30,7 @@ Follow-up to x-7ed8e5fc. Exact hosted Docs run 52393352724 shows that a carried 
 - global_gate: none
 
 ### S1 — Cover Ruby draft, Git-released and exact-public Docs states
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-7ed8e5fc S1]
 - **Files**: `apps/docs/tests/distribution.spec.ts`, `apps/docs/tests/site-build.spec.ts`
 - **Gate**: type
@@ -38,6 +38,10 @@ Follow-up to x-7ed8e5fc. Exact hosted Docs run 52393352724 shows that a carried 
 - acceptance:
   - "`bun test apps/docs/tests/ libs/app-shell/tests/ tools/scripts/docs/playground-output.spec.ts --bail` exits 0 for draft, Git-released unpublished, and exact-public RubyGems states in both locales."
   - "`bun run validate` exits 0."
+- shipped-in: `20d1454726b7`
+- ledger: {"activeMs":73893,"agent":"gpt-6-luna","at":"2026-12-28T22:21:36.893Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-e51357d2-S1/test-rubygems-draft-git-release-and-exact-public","wallMs":73893}
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
