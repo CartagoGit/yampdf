@@ -22,6 +22,7 @@ export interface CommandResult {
 	readonly stderr: string;
 }
 export type CommandRunner = (command: string, args: readonly string[], cwd?: string) => CommandResult;
+type PromotionCacheObserver = (event: Parameters<typeof updatePromotionCache>[1]) => void;
 
 const systemRunner: CommandRunner = (command, args, cwd = ROOT) => {
 	const result = spawnSync(command, [...args], { cwd, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
@@ -287,10 +288,10 @@ function openPromotion(runner: CommandRunner, candidateSha: string, version: str
 	console.log(`Opened Delendai release promotion PR #${opened[0]!.number} for v${version} at ${candidateSha}.`);
 }
 
-function open(runner: CommandRunner, requestedVersion?: string, prerelease?: 'alpha' | 'beta'): void {
+function open(runner: CommandRunner, requestedVersion?: string, prerelease?: 'alpha' | 'beta', observeCache?: PromotionCacheObserver): void {
 	fetchOriginTags(runner);
 	const candidateSha = assertCleanDevelopCandidate(runner);
-	if (runner === systemRunner) updatePromotionCache(ROOT, { action: 'open', candidate: candidateSha });
+	observeCache?.({ action: 'open', candidate: candidateSha });
 	invoke(runner, 'delendai', ['validate']);
 	const plan = releasePlan(runner, candidateSha, prerelease);
 	if (requestedVersion && requestedVersion !== plan.version) {
@@ -764,7 +765,7 @@ export function dispatchPythonWorkers(runner: CommandRunner, mainSha: string, pr
 	return true;
 }
 
-function finish(runner: CommandRunner, requestedVersion: string, npmOnly: boolean): void {
+function finish(runner: CommandRunner, requestedVersion: string, npmOnly: boolean, observeCache?: PromotionCacheObserver): void {
 	assertVersion(requestedVersion);
 	fetchOriginTags(runner);
 	const pr = getMergedPromotion(runner, requestedVersion);
@@ -786,11 +787,16 @@ function finish(runner: CommandRunner, requestedVersion: string, npmOnly: boolea
 		dispatchNativeSdkRelease(runner, mainSha, requestedVersion, pr.number);
 	}
 	if (!npmDispatched && !projectWorkerProof) dispatchPreviewProof(runner, mainSha, requestedVersion, pr.number);
-	if (runner === systemRunner) updatePromotionCache(ROOT, { action: 'finish', candidate: candidateSha, revision: mainSha, version: requestedVersion });
+	observeCache?.({ action: 'finish', candidate: candidateSha, revision: mainSha, version: requestedVersion });
 	console.log('No certified release-follow route is configured. Reconcile main into develop in a separate certified Delendai work unit, then record the tag there with the Release Engine.');
 }
 
-export function runRelease(args: readonly string[], runner: CommandRunner = systemRunner, read: NpmRegistryRead = fetch): void | Promise<void> {
+export function runRelease(
+	args: readonly string[],
+	runner: CommandRunner = systemRunner,
+	read: NpmRegistryRead = fetch,
+	observeCache: PromotionCacheObserver | undefined = runner === systemRunner ? event => updatePromotionCache(ROOT, event) : undefined,
+): void | Promise<void> {
 	const [command, ...options] = args;
 	if (command === 'open') {
 		const version = options.find((option) => !option.startsWith('--'));
@@ -802,12 +808,12 @@ export function runRelease(args: readonly string[], runner: CommandRunner = syst
 			throw new Error('usage: release.script.ts open [engine-version] [--prerelease=alpha|beta]');
 		}
 		const prerelease = prereleaseValue === 'alpha' || prereleaseValue === 'beta' ? prereleaseValue : undefined;
-		return open(runner, version, prerelease);
+		return open(runner, version, prerelease, observeCache);
 	}
 	const [version] = options;
 	if (command === 'finish' && version) {
 		const npmOnly = options.length === 2 && options[1] === '--npm-only';
-		if (options.length === 1 || npmOnly) return finish(runner, version, npmOnly);
+		if (options.length === 1 || npmOnly) return finish(runner, version, npmOnly, observeCache);
 	}
 	if (command === 'npm-status' && version && args.length === 2) {
 		return inspectNpmPublication(runner, version, read).then(status => { console.log(JSON.stringify(status, null, 2)); });
