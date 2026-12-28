@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { dirname, isAbsolute, join } from 'node:path';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { NATIVE_DISTRIBUTION_SUPPORT_PATH, nativeDistributionLanes, nativeSdkInstallation, nativeSdkReleaseAsset, type DistributionSupportInventory } from '../../../libs/package-downloads/native-distribution.service.ts';
+import { matchesRubyPublicConsumer, rubyRegistryVersion } from '../../../libs/package-downloads/ruby-public-evidence.service.ts';
 import { githubReleaseAssetsUrl, loadPackageManifests, resolvePackageDistributions, type DistributionInputs } from '../../../libs/package-downloads/downloads.registry.ts';
 import { git, readFile, resolveRevision, ROOT, tagRevision } from '../release/engine/git.helper.ts';
 import { tryParseVersion } from '../release/engine/version.helper.ts';
@@ -154,6 +155,7 @@ function matchesArchiveInventory(proof: unknown, receipt: unknown): boolean {
 
 export function matchesPublicConsumer(lane: MatrixLane, receipt: Receipt, proof: Receipt): boolean {
 	if (proof.scratchRemoved !== true || (proof.registryWrites !== undefined && proof.registryWrites !== 0)) return false;
+	if (lane.id === 'ruby') return matchesRubyPublicConsumer(lane, receipt, proof);
 	const cold = object(proof.cold);
 	const warm = object(proof.warm);
 	const recordedArchive = object(receipt.publicArchive);
@@ -243,6 +245,13 @@ async function attemptPublicConsumer(lane: MatrixLane, receipt: Receipt, proofPa
 			const { proveCrateConsumer } = await import('./crates-public-consumer-proof.script.ts');
 			if (!sha256(receipt.archiveSha256)) throw new Error('Public crate receipt is missing exact archive hash');
 			return { proof: await proveCrateConsumer({ version: lane.version, commit: lane.componentCommit, archiveSha256: receipt.archiveSha256 }, root) };
+		}
+		case 'ruby': {
+			const archive = object(receipt.publicArchive);
+			const version = rubyRegistryVersion(lane.version);
+			if (!version || !sha256(archive.sha256)) throw new Error('Public Ruby receipt is missing exact gem identity');
+			const { proveRuby } = await import('./ruby-default-proof.script.ts');
+			return { proof: await proveRuby({ ...common, version, sha256: archive.sha256, candidate: undefined }, root) };
 		}
 		case 'ts':
 		case 'php': {

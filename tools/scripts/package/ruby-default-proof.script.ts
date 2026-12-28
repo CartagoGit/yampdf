@@ -5,6 +5,7 @@ import { basename, isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { cleanupWasVerified } from '../../../libs/benchmark-contract/toolbox-evidence.service.ts';
 import { parseWorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
+import { RUBY_CONSUMER_DOCUMENTS as reports } from '../../../libs/package-downloads/ruby-public-evidence.service.ts';
 import { CANONICAL_RELEASE_REPOSITORY, PACKAGE_REGISTRY_ORIGINS } from '../../../libs/package-downloads/downloads.model.ts';
 import { openRepositoryFixture } from '../cache/repository-cache.service.ts';
 import { ROOT, readFile as revisionFile } from '../release/engine/git.helper.ts';
@@ -20,7 +21,6 @@ const provider = PACKAGE_REGISTRY_ORIGINS.rubygems;
 const ruby = '/usr/local/bin/ruby';
 const gem = [ruby, '/usr/local/bin/gem'];
 const fixturePaths = ['fixtures/contract/cases.json', 'product/yampdf/core/contract/fixtures/render-job-operations.json'] as const;
-const reports = [['render.pdf', 1], ['repeat.pdf', 3], ['batch.pdf', 2], ['merge.pdf', 4]] as const;
 
 export function parseRubyProofArgs(args: readonly string[]) {
 	const { values, tokens } = parseArgs({ args: [...args], tokens: true, options: {
