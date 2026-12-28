@@ -2,7 +2,7 @@
 id: x-16bf9840
 title: "Align the workflow audit with the binding cancellation guard"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -29,7 +29,7 @@ At develop 324fb5888, the hosted workflow audit still expects always() for bindi
 - global_gate: none
 
 ### S1 — Verify the new explicit bindings predicate in the workflow audit
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-12229d94]
 - **Files**: `tools/scripts/ci/workflows.script.ts`
 - **Gate**: type
@@ -37,6 +37,9 @@ At develop 324fb5888, the hosted workflow audit still expects always() for bindi
 - acceptance:
   - "Run `bun tools/scripts/ci/workflows.script.ts` and see the audit pass."
   - "Run `bun test tools/scripts/ci/certification.spec.ts`, `bun run typecheck`, and `bun run validate`."
+- shipped-in: `beb3f54728c0`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
@@ -46,4 +49,4 @@ At develop 324fb5888, the hosted workflow audit still expects always() for bindi
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-28T13:30:51.245Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/x-16bf9840-all/cancel-workflow-audit"}
+- ledger: {"activeMs":79330,"agent":"gpt-6.2-sol","at":"2026-12-28T13:30:51.245Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/x-16bf9840-all/cancel-workflow-audit","wallMs":79330}
