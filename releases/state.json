@@ -25,8 +25,8 @@
     "java": "0.3.7"
   },
   "lastRelease": {
-    "tag": "v0.50.1",
-    "revision": "ee5b21af20fd2a38301fbace69c60bbab2d8231a",
+    "tag": "v0.50.2",
+    "revision": "c16c134bdd5e9822282848f78cc4b66c66c112c5",
     "versions": {
       "core": "0.17.3",
       "ts": "0.18.3",
@@ -39,7 +39,7 @@
       "preview": "0.10.3",
       "runner": "0.1.27",
       "benchmarks": "0.1.8",
-      "downloads": "0.1.18"
+      "downloads": "0.1.19"
     },
     "registryAliasesDeferred": true
   },
@@ -115,8 +115,8 @@
       "publishedVersion": null
     },
     "downloads": {
-      "releasedVersion": "0.1.18",
-      "releasedCommit": "ee5b21af20fd2a38301fbace69c60bbab2d8231a",
+      "releasedVersion": "0.1.19",
+      "releasedCommit": "c16c134bdd5e9822282848f78cc4b66c66c112c5",
       "publishedVersion": null
     },
     "benchmarks": {
