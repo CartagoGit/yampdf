@@ -2,7 +2,7 @@
 id: f-5825ea7e
 title: "Verify hosted public npm consumer receipts against the exact release"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
