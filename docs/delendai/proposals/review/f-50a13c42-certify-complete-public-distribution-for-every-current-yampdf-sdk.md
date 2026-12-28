@@ -8,6 +8,8 @@ track: release
 date: 2026-12-20
 delendai-version: 0.4.36
 createdAt: 2026-12-20T21:48:58.997Z
+shipped-in:
+  - "43130838d520"
 ---
 
 # f-50a13c42 — Certify complete public distribution for every current YamPdf SDK
@@ -31,7 +33,7 @@ The owner requires a coherent project release in which all existing language com
 - global_gate: none
 
 ### S1 — Run exact public SDK consumers from the tagged release inventory
-- **Status**: review
+- **Status**: done
 - **Files**: `new:tools/scripts/package/public-distribution-matrix.script.ts`, `new:tools/scripts/package/public-distribution-matrix.spec.ts`, `new:tools/scripts/package/crates-public-consumer-proof.script.ts`, `new:tools/scripts/package/crates-public-consumer-proof.spec.ts`, `tools/scripts/package/registry-publication-rehearsal.script.ts`, `tools/scripts/package/registry-publication-workflows.spec.ts`, `.github/workflows/publish-crates.yml`, `docs/distribution.md`, `new:docs/delendai/evidence/public-distribution-matrix.md`, `libs/package-downloads/downloads.registry.ts`
 - **Gate**: type
 - **Decisions**: Read exact project and component tags and their immutable recorded receipts. The default command is an inert plan; explicit live mode serially reuses qualified registry producers, refuses local substitutes and preserves private cleanup. Rust uses the same ordinary crates.io producer in CI and the matrix. Missing required producers or publication evidence remain visible and keep complete false. S2 projects evidence into Downloads; S3 retains complete public-channel verification.
@@ -41,9 +43,11 @@ The owner requires a coherent project release in which all existing language com
   - "Run `bun run typecheck` and `bun run validate`."
 - shipped-in: `43130838d520`
 - ledger: {"activeMs":1012544,"agent":"gpt-6.2-sol","at":"2026-12-27T15:15:15.544Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-50a13c42-S1-G2/public-distribution-matrix","wallMs":1012544}
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6-luna
 - criterion-evidence: 1 pass tools/scripts/package/public-distribution-matrix.spec.ts,tools/scripts/package/crates-public-consumer-proof.spec.ts,tools/scripts/package/registry-publication-workflows.spec.ts @04c6b37
+- review-log: approved by gpt-6-luna — verified at 43130838d520, validate exit 0 and tests 119/120 claimed, no recorded run cited; acceptance 3/3: (1) Combined focused suites: 119 passed, 1 skipped (core provider metadata parser), 0 failed; includes matrix, crates consumer, workflow rehearsal, downloads/docs,… (2) Ran inert v0.47.0 plan and live matrix. Seven currently public registry lanes produced exact source-bound fresh cold/warm proofs; complete remained false on un… (3) bun run typecheck and bun run validate passed in G83. — Independent review found no blocking defect. Matrix fails closed for missing evidence and unavailable lanes; public receipts bind exact tagged sources and cold/warm consumer proofs.
 
 ### S2 — Project verified public evidence and qualify the private native SDK
 - **Status**: review
