@@ -424,7 +424,7 @@ The Ruby gem is staged for its first release. Its compatibility floor is MRI 3.1
 From a clean checkout, build the opt-in target of the existing toolbox and provision the project-pinned browser. Put the certified worker manifest and its Linux x64 glibc executable together in a local directory.
 
 ```sh
-docker build --target ruby-qualification --tag yampdf-toolbox:ruby-qualification docker/toolbox
+bun run toolbox build --target=ruby-qualification
 bun run fetch-engine
 bun tools/scripts/package/ruby-registry-candidate.script.ts --plan
 bun tools/scripts/package/ruby-registry-candidate.script.ts \
