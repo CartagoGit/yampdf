@@ -307,6 +307,8 @@ These are distinct public observations; local candidate proof neither publishes
 nor declares Packagist availability. A clean actual npm default render remains
 required before proceeding to Python publication.
 
+The Java candidate uses the certified Git commit time for the Maven and JDK archive entries, orders source and documentation archive paths, and suppresses Javadoc generation timestamps. Publication recovery compares the original binary, sources, Javadoc, and POM digests. The disposable rehearsal signatures and signing key are separate evidence and may differ between builds.
+
 ## Certified workers for Python releases
 
 A Python version that shares its promotion with a new TypeScript version uses the project release worker bundle made by the npm workflow. If TypeScript is unchanged, the release engine dispatches `publish-project-workers.yml` for the exact certified Python and project tags before dispatching PyPI. The project workflow runs the shared native worker build, attaches the same allowlisted bundle and uses it for the packaged Preview proof. Its attachment job has GitHub contents write permission and no registry credentials. The credential-free candidate waits for a verified manifest while the exact producer is active. If the producer ends without the required files, the candidate stops before building or authenticating to PyPI.
