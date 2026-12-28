@@ -36,6 +36,7 @@ Anonymous npm metadata confirms alpha points to 0.14.0-alpha.1, while prealpha a
 - acceptance:
   - "Run `bun test tools/scripts/package/npm-release.spec.ts` for the expected historical target, already absent alias, default channel mismatch, and advanced stages. Run `bun run validate` and the existing workflow audit."
   - "After the guarded workflow is certified on main, verify public tags with `npm dist-tag ls yampdf` and verify the exact historical version remains obtainable by explicit version while latest and prealpha still point at the verified package."
+- criterion-evidence: 1 pass tools/scripts/package/npm-release.spec.ts @3a8cd96
 
 ## acceptance
 
