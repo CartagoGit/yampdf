@@ -92,7 +92,11 @@ runs:
           hosted=$(jq -ce --arg repo "$repo" --arg revision "$revision" --argjson attempt "$attempt" --argjson run "$run" '
             select(.id == $run and .run_attempt == $attempt and .head_sha == $revision
               and .repository.full_name == $repo and .head_repository.full_name == $repo
-              and .path == ".github/workflows/native-capacity.yml" and .head_branch == "main"
+              and (
+                .path == ".github/workflows/native-capacity.yml"
+                or .path == ".github/workflows/native-capacity.yml@main"
+                or .path == ".github/workflows/native-capacity.yml@refs/heads/main"
+              ) and .head_branch == "main"
               and .event == "workflow_dispatch" and .status == "completed" and .conclusion == "success")
             | {repository: $repo, revision: $revision, run: $run, attempt: $attempt}
           ' <<< "$metadata") || continue
