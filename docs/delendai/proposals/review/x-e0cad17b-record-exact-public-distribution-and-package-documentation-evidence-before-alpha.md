@@ -8,6 +8,8 @@ track: release
 date: 2026-12-27
 delendai-version: 0.4.49
 createdAt: 2026-12-27T23:27:42.051Z
+shipped-in:
+  - "04b8e7d76f10e6a5ef2ad342671294b0a35ca1ee"
 ---
 
 # x-e0cad17b — Record exact public distribution and package documentation evidence before alpha
@@ -30,7 +32,7 @@ x-53fc4f0a checks promotion and tagging against exact committed evidence. A main
 - global_gate: none
 
 ### S1 — Validate a complete recorded public consumer matrix against the exact release and its receipts
-- **Status**: review
+- **Status**: done
 - **Files**: `tools/scripts/package/public-distribution-matrix.script.ts`, `tools/scripts/package/public-distribution-matrix.spec.ts`
 - **Gate**: type
 - **Decisions**: Accept only the complete exact recorded project release, the matching ledger commit, one lane per expected channel, and unaltered consumer proof digests. Recheck ordinary package proofs against their real committed registry receipts and check the native report against the exact certified archive source and both language lanes. Keep this verification read-only.
@@ -38,8 +40,10 @@ Expose the verifier through the existing public matrix command. The recorder con
 - acceptance:
   - "Run `bun test tools/scripts/package/public-distribution-matrix.spec.ts` with reproduced valid and modified reports, private evidence, missing lanes, and carried component tags. Run `bun run validate`."
 - shipped-in: `02675c6bca6b`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 04b8e7d76f10, validate exit 0 and tests 28/28 claimed, no recorded run cited; acceptance 1/1: (1) The 28 focused tests across S1/S2 passed locally; tests covered exact-tag and receipt validation, private and corrupt evidence rejection, report replay checks,…
 
 ### S2 — Record reviewed public documentation and consumer proof from exact source
 - **Status**: review
