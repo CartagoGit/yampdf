@@ -56,7 +56,9 @@ package with `YAMPDF_CHROMIUM_SYSTEM_SANDBOX=1`. The worker still uses
 the verified managed headless renderer. It accepts only the system helper at
 `/opt/google/chrome/chrome-sandbox` with root ownership, protected parent
 directories and executable mode `4755`. The option requires Chromium
-sandboxing and does not change host security policy.
+sandboxing and does not change host security policy. The browser child receives
+the validated system path only on opt-in. The worker does not use a raw
+`CHROME_DEVEL_SANDBOX` value from the calling environment.
 
 The managed start failed on both Ubuntu 24.04 runner architectures with
 a denied user namespace probe and no usable Chromium sandbox.
