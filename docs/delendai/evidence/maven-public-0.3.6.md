@@ -3,6 +3,8 @@
 [Maven Central serves `io.github.cartagogit:yampdf-java:0.3.6`](https://repo.maven.apache.org/maven2/io/github/cartagogit/yampdf-java/0.3.6/)
 from the [certified YamPdf 0.47.0 promotion](https://github.com/CartagoGit/yampdf/pull/90).
 The ordinary jar, POM, sources jar, and Javadoc jar match the protected candidate file for file.
+The four detached signatures from Central validated against the approved key
+retrieved from the Ubuntu keyserver and checked against the certified fingerprint.
 [The publisher](https://github.com/CartagoGit/yampdf/actions/runs/52202729799)
 retained the accepted Central Portal deployment journal on attempt 2 when the
 public index had not yet caught up. The later observation found all four artifacts.
