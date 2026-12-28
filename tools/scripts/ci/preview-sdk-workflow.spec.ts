@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -23,9 +24,29 @@ test('the packaged Preview workflow has valid Bash in every runnable step', () =
 // The real preparation block runs against private paths and executes the real
 // child Bash program. Stubs stand in for Git, package tooling, and Docker.
 const stubs = String.raw`
-git() { :; }
+git() {
+	if [[ "$*" == *'rev-parse --verify HEAD' ]]; then
+		printf '%s\n' "$WORKSPACE_COMMIT"
+	fi
+}
 cargo() { [[ "$1" == fetch ]]; }
 bun() {
+	if [[ "$*" == "run fetch-engine" ]]; then
+		local cache="$GITHUB_WORKSPACE/.cache/yampdf/engine"
+		mkdir -p "$cache/synthetic-browser"
+		printf '%s\n' 'workspace browser' > "$cache/synthetic-browser/browser"
+		printf '%s\n' '{}' > "$cache/engine.lock.json"
+		printf '%s\n' 'workspace browser provisioned' >> "$PREPARATION_TRACE"
+		return 0
+	fi
+	if [[ "$1" == */prepare-npm-candidate.script.ts && -v PREPARATION_TRACE ]]; then
+		local cache="$PWD/.cache/yampdf/engine"
+		mkdir -p "$cache/synthetic-browser"
+		printf '%s\n' 'candidate browser' > "$cache/synthetic-browser/browser"
+		printf '%s\n' '{}' > "$cache/engine.lock.json"
+		printf '%s\n' 'candidate npm preparation' >> "$PREPARATION_TRACE"
+		return 0
+	fi
 	if [[ "$1" == run && "$2" == fetch-engine && "$3" == verify ]]; then
 		local cache="$GITHUB_WORKSPACE/.cache/yampdf/engine"
 		local engine="$cache/synthetic-browser/browser"
@@ -121,6 +142,54 @@ for (const dotnet of [false, true]) {
 				'--prepare-component=php',
 				...(dotnet ? ['--prepare-component=dotnet'] : []),
 			]);
+		} finally {
+			rmSync(scratch, { recursive: true, force: true });
+		}
+	});
+}
+
+for (const scenario of ['exact', 'historical', 'bad-checksum', 'occupied-source'] as const) {
+	test(`packaged Preview npm candidate uses the right engine source (${scenario})`, () => {
+		const scratch = mkdtempSync(join(tmpdir(), 'yampdf preview npm candidate '));
+		try {
+			const workspace = join(scratch, 'workspace');
+			const source = join(scratch, 'yampdf-proof-source');
+			const artifact = join(scratch, 'yampdf-preview-npm-candidate');
+			const cachePath = '.cache/yampdf/engine';
+			const trace = join(scratch, 'preparation-trace');
+			mkdirSync(workspace);
+			mkdirSync(join(source, 'releases'), { recursive: true });
+			mkdirSync(artifact);
+			writeFileSync(trace, '');
+			writeFileSync(join(source, 'releases/state.json'), JSON.stringify({ versions: { ts: '0.1.0' } }));
+			const archive = 'yampdf-0.1.0.tgz';
+			const contents = { [archive]: 'synthetic tarball', 'receipt.json': '{}' };
+			for (const [file, value] of Object.entries(contents)) writeFileSync(join(artifact, file), value);
+			writeFileSync(join(artifact, 'SHA256SUMS'), Object.entries(contents).map(([file, value]) => {
+				const hash = createHash('sha256').update(scenario === 'bad-checksum' ? 'other bytes' : value).digest('hex');
+				return `${hash}  ${file}\n`;
+			}).join(''));
+			if (scenario === 'occupied-source') mkdirSync(join(source, cachePath), { recursive: true });
+			const result = Bun.spawnSync(['bash', '-euc', `${stubs}\n${prepare}`], {
+				cwd: workspace,
+				env: { PATH: process.env.PATH, GITHUB_WORKSPACE: workspace, RUNNER_TEMP: scratch,
+					GITHUB_ENV: join(scratch, 'github-env'), NPM_CANDIDATE_ARTIFACT: 'same-run',
+					PROJECT_COMMIT: 'synthetic-revision', WORKSPACE_COMMIT: scenario === 'historical' ? 'newer-revision' : 'synthetic-revision',
+					PREPARATION_TRACE: trace },
+			});
+			if (scenario === 'bad-checksum' || scenario === 'occupied-source') {
+				expect(result.exitCode).not.toBe(0);
+				expect(readFileSync(trace, 'utf8')).toBe('');
+				expect(result.stderr.toString()).toContain(scenario === 'bad-checksum' ? 'did NOT match' : 'existing candidate engine cache');
+				return;
+			}
+			expect(result.exitCode, result.stderr.toString()).toBe(0);
+			expect(readFileSync(trace, 'utf8').trim()).toBe(scenario === 'exact' ? 'workspace browser provisioned' : 'candidate npm preparation');
+			for (const checkout of [workspace, source]) {
+				expect(readFileSync(join(checkout, cachePath, 'synthetic-browser/browser'), 'utf8').trim())
+					.toBe(scenario === 'exact' ? 'workspace browser' : 'candidate browser');
+			}
+			expect(result.stdout.toString()).toContain('--verify-component=ts');
 		} finally {
 			rmSync(scratch, { recursive: true, force: true });
 		}
