@@ -36,6 +36,7 @@ For the certified npm 0.18.2 release, trusted publishing, current dist-tags, pro
 - acceptance:
   - "Run `bun test tools/scripts/package/public-consumer-proof.spec.ts` with metadata present and tarball 404 then 200, persistent 404, nonretryable status, wrong identity and cleanup."
   - "Run `bun run validate` and replay the ordinary public 0.18.2 install with cold and disconnected warm renders while retaining the exact published digest."
+- criterion-evidence: 1 pass tools/scripts/package/public-consumer-proof.spec.ts @ea46411
 
 ## acceptance
 
