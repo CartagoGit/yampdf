@@ -4,6 +4,15 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: pypi);
 nothing here is typed by hand.
 
+## 0.17.4 - 2026-12-28
+
+### Compatibility
+- Updated YamPdf Core to 0.17.4.
+
+### Fixed
+
+- Allow the verified system sandbox helper on Linux
+
 ## 0.17.3 - 2026-12-28
 
 ### Compatibility
