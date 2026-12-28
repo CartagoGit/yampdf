@@ -32,7 +32,7 @@ The release v0.52.0 worker at 930c0c8aa6f037129e071fd9f27c6decbb91e5e1 carries c
 ### S1 — Produce and verify bounded native capacity release evidence
 - **Status**: pending
 - **DependsOn**: [f-6b87c664, f-a7a1d75d]
-- **Files**: `tools/scripts/benchmark/file-merge-stress.service.ts`, `tools/scripts/benchmark/tests/runner.spec.ts`, `new:libs/benchmark-contract/artifacts/native-capacity.service.ts`, `new:libs/benchmark-contract/artifacts/native-capacity.spec.ts`, `new:.github/workflows/native-capacity.yml`
+- **Files**: `tools/scripts/benchmark/file-merge-stress.service.ts`, `tools/scripts/benchmark/tests/runner.spec.ts`, `new:libs/benchmark-contract/artifacts/native-capacity.service.ts`, `new:libs/benchmark-contract/artifacts/native-capacity.spec.ts`, `new:.github/workflows/native-capacity.yml`, `new:tools/scripts/benchmark-artifacts/native-capacity.script.ts`
 - **Gate**: type
 - **Decisions**: Use the existing workload registry, release worker verification, receipt and toolbox. Match the exact annotated release and carried core worker identity, and require matching worker manifests or attested artifact identity, declared input counts, independent page semantics and verified teardown.
 Run the resource-bounded workloads sequentially in a read-only manually selected CI lane. Preserve only bounded summaries and their checksums with exact workload identity, schema, run, toolbox, limits, corpus and output digests. Native receipts have a distinct type from two-participant comparison attempts.
