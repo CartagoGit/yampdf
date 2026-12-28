@@ -43,6 +43,7 @@ Start from a measured directory inventory. The implementation must bound retaine
 - shipped-in: `380d787fd002`
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass tools/scripts/cache/promotion-cache.spec.ts,tools/scripts/release/engine/tests/release_gates.spec.ts @48627d4
 
 ## acceptance
 
