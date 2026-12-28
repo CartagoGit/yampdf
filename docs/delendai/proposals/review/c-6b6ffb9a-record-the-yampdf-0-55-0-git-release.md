@@ -2,7 +2,7 @@
 id: c-6b6ffb9a
 title: "Record the YamPdf 0.55.0 Git release"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -29,13 +29,16 @@ PR 101 promoted the exact certified candidate and the annotated project release 
 - global_gate: none
 
 ### S1 — Record the certified tag and rehydrate develop
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/state.json`, `new:docs/delendai/evidence/git-release-0.55.0.md`
 - **Gate**: none
 - **Decisions**: Preserve all published versions and receipt bytes while recording the independent Preview and Benchmarks Git releases.
 - acceptance:
   - "Run mechanically generated release recording twice at 0e20d6926cc7166170828bc75b01f6b4b8a74139 and verify the resulting ledger bytes match. Run `bun tools/scripts/release/engine/record.script.ts --tag=v0.55.0 --revision=0e20d6926cc7166170828bc75b01f6b4b8a74139`."
   - "Run `bun run validate` and `gh release view v0.55.0`."
+- shipped-in: `399dae606c4b`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
