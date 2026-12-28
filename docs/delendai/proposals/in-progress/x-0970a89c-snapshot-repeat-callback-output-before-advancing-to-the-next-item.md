@@ -2,7 +2,7 @@
 id: x-0970a89c
 title: "Snapshot repeat callback output before advancing to the next item"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: bindings
 date: 2026-12-28
