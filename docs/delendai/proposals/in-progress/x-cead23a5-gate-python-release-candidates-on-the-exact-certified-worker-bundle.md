@@ -2,7 +2,7 @@
 id: x-cead23a5
 title: "Gate Python release candidates on the exact certified worker bundle"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
