@@ -186,7 +186,7 @@ function milestoneNotes(
 	root: Root, repositoryUrl: string,
 ): string | null {
 	const prerelease = tryParseVersion(version)?.prerelease;
-	if (prerelease?.number !== 1 || !baseline) return null;
+	if (!prerelease || !baseline) return null;
 	const { channel } = prerelease;
 	const milestone = MILESTONES[channel];
 	const policy = readFile(revision, 'releases/policy.json', root);
