@@ -2,7 +2,7 @@
 id: c-4dc41792
 title: "Record the YamPdf 0.50.0 release and verified registry receipts"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -37,6 +37,8 @@ The pre-alpha project release and prior independent package recovery each carry 
   - "Run `bun tools/scripts/release/engine/record.script.ts --revision=6f24eb742f43d17da7ddd072c6aa242896aa7d22 --tag=v0.50.0` twice and compare the ledger bytes."
   - "Run `bun tools/scripts/release/engine/record-crates.script.ts --record`, `bun tools/scripts/release/engine/record-pypi.script.ts --record` and `bun tools/scripts/release/engine/record-maven.script.ts --record` with the exact admitted candidates and successful workflow receipts."
   - "Run `bun run validate` and `bun tools/scripts/package/public-distribution-matrix.script.ts --tag=v0.50.0` on the resulting ledger."
+- shipped-in: `f90a3bfc0339`
+- ledger: {"activeMs":337828,"agent":"gpt-6.2-sol","at":"2026-12-28T09:42:22.828Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-4dc41792-S1/record-the-yampdf-0-50-0-release-and-verified","wallMs":337828}
 
 ## acceptance
 
