@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { buildDocs, buildDownloadsPages } from "../src/server/build.script.ts";
 import { resolveDownloadCatalog } from "../../../libs/package-downloads/downloads.registry.ts";
+import type { NativeDistributionLane } from "../../../libs/package-downloads/native-distribution.service.ts";
 import { selectPackageDownloads } from "../../../libs/package-downloads/downloads-query.service.ts";
 import type { DownloadObservation, DownloadSnapshot, PackageIdentity } from "../../../libs/package-downloads/downloads.model.ts";
 import { DownloadsView } from "../../downloads/src/components/downloads-view.component.tsx";
@@ -38,6 +39,45 @@ function observation(changes: Partial<DownloadObservation>): DownloadObservation
     ...changes,
   };
 }
+
+test("bilingual C and C++ overview cards distinguish the pending core from the last verified installer", () => {
+  const pendingVersion = "0.17.4";
+  const historicalVersion = "0.17.3";
+  const channels: NativeDistributionLane[] = ["c", "cpp"].map((id) => ({
+    id,
+    registry: "native-archive",
+    availability: "pending-native-distribution",
+    version: pendingVersion,
+    componentTag: `core/v${pendingVersion}`,
+    componentCommit: "a".repeat(40),
+    previousPublication: {
+      version: historicalVersion,
+      componentTag: `core/v${historicalVersion}`,
+      componentCommit: "b".repeat(40),
+      target: "linux-x64-glibc",
+      sha256: "c".repeat(64),
+      installation: {
+        url: `https://github.com/CartagoGit/yampdf/releases/tag/core/v${historicalVersion}`,
+        command: "cmake -S . -B build",
+      },
+    },
+  }));
+  const locales = [
+    { locale: "en", prefix: "/yampdf/", core: "Core version", pending: "Public installation pending", previous: "Last verified installer" },
+    { locale: "es", prefix: "/yampdf/es/", core: "Versión del núcleo", pending: "Instalación pública pendiente", previous: "Último instalador verificado" },
+  ] as const;
+  for (const { locale, prefix, core, pending, previous } of locales) {
+    const overview = render(h(DownloadsView, { locale, prefix, snapshot: null, catalog: [], nativeChannels: channels }));
+    const cards = overview.match(/<article\b[^>]*>[\s\S]*?<\/article>/gu) ?? [];
+    for (const { id } of channels) {
+      const card = cards.find((article) => article.includes(`href="${prefix}downloads/${id}/"`));
+      expect(card).toBeDefined();
+      expect(card).toContain(`${core} <strong>${pendingVersion}</strong>`);
+      expect(card).toContain(pending);
+      expect(card).toContain(`${previous} <strong>${historicalVersion}</strong>`);
+    }
+  }
+});
 
 test("localized package routes consume the CLI snapshot and preserve evidence states", async () => {
   const temp = await mkdtemp(join(tmpdir(), "yampdf-docs-downloads-"));
@@ -88,27 +128,35 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
     expect(spanishOverview).toContain('href="/yampdf/es/downloads/cpp/"');
     const coreVersion = catalog.find(({ componentId }) => componentId === "core")?.releasedVersion;
     expect(coreVersion).toBeTruthy();
-    for (const [parts, lane, heading, pending] of [
-      [["downloads", "c"], "c", "C · Native SDK", "A verified public installer for this SDK is pending."],
-      [["es", "downloads", "cpp"], "cpp", "C++ · SDK nativo", "La instalación pública verificada de este SDK está pendiente."],
+    for (const [locale, directory, headings, pending, lastInstaller] of [
+      ["en", ["downloads"], ["C · Native SDK", "C++ · Native SDK"], "A verified public installer for this SDK is pending.", "Last verified installer"],
+      ["es", ["es", "downloads"], ["C · SDK nativo", "C++ · SDK nativo"], "La instalación pública verificada de este SDK está pendiente.", "Último instalador verificado"],
     ] as const) {
-      const native = await readFile(join(output, ...parts, "index.html"), "utf8");
-      expect(native).toContain(`data-native-sdk="${lane}"`);
-      expect(native).toContain(heading);
-      const channel = nativeChannels.find(({ id }) => id === lane);
-      expect(channel).toBeDefined();
-      if (channel?.availability === "verified-publication") {
-        expect(native).toContain(channel.installation.url);
-        expect(native).toContain(channel.sha256);
-        expect(native).toContain(`-DYAMPDF_CONSUMER_LANGUAGE=${lane === "cpp" ? "CXX" : "C"}`);
-        expect(native).not.toContain(pending);
-      } else {
-        expect(native).toContain(pending);
+      for (const [lane, heading] of [["c", headings[0]], ["cpp", headings[1]]] as const) {
+        const native = await readFile(join(output, ...directory, lane, "index.html"), "utf8");
+        expect(native).toContain(`lang="${locale}"`);
+        expect(native).toContain(`data-native-sdk="${lane}"`);
+        expect(native).toContain(heading);
+        const channel = nativeChannels.find(({ id }) => id === lane);
+        expect(channel).toBeDefined();
+        const installer = channel?.availability === "verified-publication" ? channel : channel?.previousPublication;
+        if (installer) {
+          expect(native).toContain(installer.installation.url);
+          expect(native).toContain(installer.sha256);
+          expect(native).toContain(`-DYAMPDF_CONSUMER_LANGUAGE=${lane === "cpp" ? "CXX" : "C"}`);
+        }
+        if (channel?.availability === "verified-publication") {
+          expect(native).not.toContain(pending);
+          expect(native).not.toContain(lastInstaller);
+        } else {
+          expect(native).toContain(pending);
+          if (installer) expect(native).toContain(`${lastInstaller} <strong>${installer.version}</strong>`);
+        }
+        expect(native).toContain(`/releases/tag/core%2Fv${coreVersion}`);
+        expect(native).not.toContain('data-downloads-table="assets"');
+        expect(native).not.toContain("yampdf-worker-linux-x64-glibc");
+        expect(native).not.toContain("downloads.ui.js");
       }
-      expect(native).toContain(`/releases/tag/core%2Fv${coreVersion}`);
-      expect(native).not.toContain('data-downloads-table="assets"');
-      expect(native).not.toContain("yampdf-worker-linux-x64-glibc");
-      expect(native).not.toContain("downloads.ui.js");
     }
     expect(spanish).toContain("Archivos del release del proyecto");
     expect(spanish).toContain(`href="${npmPackageUrl}"`);

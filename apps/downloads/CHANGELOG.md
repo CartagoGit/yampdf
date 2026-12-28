@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.21 - 2026-12-28
+
+### Fixed
+
+- Retain the last verified native SDK installer
+
 ## 0.1.20 - 2026-12-28
 
 ### Fixed
