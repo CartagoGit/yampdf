@@ -26,8 +26,8 @@
     "ruby": "0.1.3"
   },
   "lastRelease": {
-    "tag": "v0.55.0",
-    "revision": "0e20d6926cc7166170828bc75b01f6b4b8a74139",
+    "tag": "v0.55.1",
+    "revision": "34f5f8f70fb4de68a12b01a8e4480074bfe1933c",
     "versions": {
       "core": "0.17.4",
       "ts": "0.18.4",
@@ -36,11 +36,11 @@
       "go": "0.2.12",
       "dotnet": "0.2.12",
       "java": "0.3.8",
-      "ruby": "0.1.3",
+      "ruby": "0.1.4",
       "preview": "0.10.5",
       "runner": "0.1.28",
       "benchmarks": "0.1.10",
-      "downloads": "0.1.21"
+      "downloads": "0.1.22"
     },
     "registryAliasesDeferred": true
   },
@@ -114,8 +114,8 @@
       "publishedVersion": null
     },
     "downloads": {
-      "releasedVersion": "0.1.21",
-      "releasedCommit": "529cc12ec8f4bd2d85f849c3bbe4c533a0170088",
+      "releasedVersion": "0.1.22",
+      "releasedCommit": "34f5f8f70fb4de68a12b01a8e4480074bfe1933c",
       "publishedVersion": null
     },
     "benchmarks": {
@@ -124,10 +124,11 @@
       "publishedVersion": null
     },
     "ruby": {
-      "releasedVersion": "0.1.3",
-      "releasedCommit": "930c0c8aa6f037129e071fd9f27c6decbb91e5e1",
+      "releasedVersion": "0.1.4",
+      "releasedCommit": "34f5f8f70fb4de68a12b01a8e4480074bfe1933c",
       "publishedVersion": "0.1.3",
-      "adoptedCoreVersion": "0.17.0"
+      "adoptedCoreVersion": "0.17.0",
+      "lastPublishedVersion": "0.1.3"
     }
   },
   "publicationReceipts": {
