@@ -62,8 +62,15 @@ the validated system path only on opt-in. The worker does not use a raw
 
 The managed start failed on both Ubuntu 24.04 runner architectures with
 a denied user namespace probe and no usable Chromium sandbox.
-The optional system helper configuration requires its own hosted
-qualification before Ubuntu 24.04 support can be claimed.
+The first system helper candidate rejected the hosted images' writable
+`/opt` path. The exact x64 and ARM64 image recipes make `/opt` recursively
+writable. The dedicated candidate workflow removes group and other write
+permissions from the root-owned vendor directories on its disposable
+runners before testing. The runtime keeps the same check, and the host's
+AppArmor namespace restriction stays enabled. This private candidate
+qualification is separate from ordinary public package installation.
+[Hosted x64 image recipe](https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/scripts/build/configure-system.sh#L12-L15)
+· [Hosted ARM64 image recipe](https://github.com/actions/runner-images/blob/ubuntu24-arm64/20261213.212/images/ubuntu/scripts/build/configure-system.sh#L12-L15).
 [Chromium sandbox documentation](https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md)
 · [Ubuntu 24.04 diagnostic](https://github.com/CartagoGit/yampdf/actions/runs/52312355462).
 
