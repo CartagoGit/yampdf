@@ -251,8 +251,12 @@ sys.stdout.buffer.write(struct.pack(">I", len(header)) + header + payload)
                     **JOB, "contractVersion": 0, "operation": "repeat", "repeat": {"count": count},
                 })
 
+        document = UserDict(html="", size="A5", styles=[{"type": "css", "content": ""}])
+
         def template(item, index):
-            return UserDict(html=f"<p>{index}:{item}</p>", size="A5")
+            document["html"] = f"<p>{index}:{item}</p>"
+            document["styles"][0]["content"] = f"/* row {index} */"
+            return document
 
         for data in (["third", "first", "second"], (label for label in ["third", "first", "second"])):
             self.assertEqual(yampdf.repeat(data=data, template=template), pdf)
@@ -260,7 +264,8 @@ sys.stdout.buffer.write(struct.pack(">I", len(header)) + header + payload)
                 "contractVersion": 0,
                 "operation": "renderBatch",
                 "documents": [
-                    {"contractVersion": 0, "operation": "render", "html": f"<p>{index}:{item}</p>", "size": "A5"}
+                    {"contractVersion": 0, "operation": "render", "html": f"<p>{index}:{item}</p>",
+                     "size": "A5", "styles": [{"type": "css", "content": f"/* row {index} */"}]}
                     for index, item in enumerate(["third", "first", "second"])
                 ],
             })
