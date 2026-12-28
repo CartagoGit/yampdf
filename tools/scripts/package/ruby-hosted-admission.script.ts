@@ -9,6 +9,7 @@ import { readRegistryGithub, readRegistryWorkflowArchive } from '../release/engi
 import { verifyRegistryCandidateProvenance } from './registry-candidate-provenance.script.ts';
 import { admitCertifiedRubyBundle } from './ruby-registry-admission.script.ts';
 import { rubyVersionFromLedger } from './ruby-registry-candidate.script.ts';
+import { observePublicRubyGem } from './ruby-default-proof.script.ts';
 
 const workflowPath = '.github/workflows/publish-rubygems.yml';
 
@@ -54,10 +55,15 @@ export function verifyHostedRubyCandidate(tag: string, promotion: number, run: n
 
 if (import.meta.main) {
 	try {
-		const { values } = parseArgs({ options: { tag: { type: 'string' }, promotion: { type: 'string' }, run: { type: 'string' }, attempt: { type: 'string' } }, strict: true });
+		const { values } = parseArgs({ options: { tag: { type: 'string' }, promotion: { type: 'string' }, run: { type: 'string' }, attempt: { type: 'string' }, 'observe-public': { type: 'boolean' } }, strict: true });
 		const { tag, promotion, run, attempt } = values;
 		if (!tag || ![promotion, run, attempt].every(value => value && /^[1-9]\d*$/u.test(value))) throw new Error('Supply --tag=RUBY_TAG --promotion=MERGED_PR --run=RUN --attempt=ATTEMPT');
-		console.log(JSON.stringify(verifyHostedRubyCandidate(tag, Number(promotion), Number(run), Number(attempt)), null, 2));
+		const admission = verifyHostedRubyCandidate(tag, Number(promotion), Number(run), Number(attempt));
+		const source = `https://github.com/${CANONICAL_RELEASE_REPOSITORY}/tree/${admission.provenance.commit}/product/yampdf/bindings/ruby`;
+		const publicObservation = values['observe-public']
+			? await observePublicRubyGem(admission.version, admission.archive as { sha256: string; bytes: number }, source)
+			: undefined;
+		console.log(JSON.stringify({ ...admission, ...(publicObservation && { publicObservation }) }, null, 2));
 	} catch (error) {
 		console.error(error instanceof Error ? error.message : 'Hosted Ruby candidate verification failed');
 		process.exitCode = 1;
