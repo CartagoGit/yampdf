@@ -2,7 +2,7 @@
 id: f-00dba557
 title: "f-3b9340a8 S2 follow-up: Project validated native capacity in the shared Benchmarks experience"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: benchmark
 date: 2026-12-28
