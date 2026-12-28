@@ -6,6 +6,20 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.53.0] - 2026-12-28
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf package downloads 0.1.20. See [component changelog](apps/downloads/CHANGELOG.md).
+
+### Added
+
+- Qualify the public npm sandbox opt-in on Ubuntu
+
+### Fixed
+
+- Distinguish Git releases from public package versions
+
 ## [0.52.0] - 2026-12-28
 
 Lifecycle stage: pre-alpha.
