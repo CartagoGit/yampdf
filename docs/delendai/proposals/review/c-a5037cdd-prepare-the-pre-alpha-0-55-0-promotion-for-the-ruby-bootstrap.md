@@ -38,6 +38,7 @@ The protected RubyGems bootstrap is now integrated, and the engine computes a ne
 - shipped-in: `82177c343d76`
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-28T20:15:01.599Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-a5037cdd-S1/prepare-the-pre-alpha-0-55-0-promotion-for-the"}
 
 ## acceptance
 
