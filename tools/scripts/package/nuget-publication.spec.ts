@@ -91,6 +91,24 @@ test('publication observer retries transient absence, but never retries conflict
 	expect(calls).toBe(1);
 });
 
+test('post-upload observation covers delayed indexing and remains bounded', async () => {
+	const archive = inspectNugetArchive(packageFile(signed), version, true);
+	const success = { status: 'verified' as const, archive, repositorySignaturesVerified: true as const };
+	let calls = 0;
+	const pauses: number[] = [];
+	const pause = async (ms: number) => { pauses.push(ms); };
+	expect(await awaitNugetPublication(async () => ++calls === 10 ? success : { status: 'missing' }, pause)).toEqual(success);
+	expect(pauses).toHaveLength(9);
+	pauses.length = 0;
+	calls = 0;
+	await expect(awaitNugetPublication(async () => {
+		calls++;
+		return { status: 'missing' };
+	}, pause)).rejects.toThrow('bounded observation window');
+	expect(calls).toBe(14);
+	expect(pauses.reduce((total, ms) => total + ms, 0)).toBe(300_000);
+});
+
 import { publishNugetCandidate, validateNugetConsumerProof, type AdmittedNugetCandidate, type NugetPublicationDependencies } from './nuget-publication.script.ts';
 
 function publicationFixture() {
