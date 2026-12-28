@@ -36,6 +36,7 @@ The artifact SHA-256s from successful worker assembly in runs 52281923602 and 52
 - acceptance:
   - "Run `bun test tools/scripts/package/preview-sdk-proof-receipt.spec.ts` with exact reusable inputs, mismatched source, lockfile, toolchain, changed hashes, unrelated or failing attempts and expired artifacts."
   - "Run `bun run typecheck` and `bun run validate`."
+- criterion-evidence: 1 pass tools/scripts/package/preview-sdk-proof-receipt.spec.ts @fc0d120
 
 ### S2 — Choose reuse or a full worker build before exact packaged Preview tests
 - **Status**: pending
