@@ -2,12 +2,14 @@
 id: x-60e9522e
 title: "Preserve Preview form settings when changing editor tabs"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-28
 delendai-version: 0.4.52
 createdAt: 2026-12-28T19:31:24.966Z
+shipped-in:
+  - "28d0c26ffce8"
 ---
 
 # x-60e9522e — Preserve Preview form settings when changing editor tabs
@@ -29,7 +31,7 @@ The real browser replay resets the 150 mm custom height to 50 mm on the tab chan
 - global_gate: none
 
 ### S1 — Keep the tab render from replacing editable form values
-- **Status**: review
+- **Status**: done
 - **Files**: `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/tests/browser.spec.ts`
 - **Gate**: type
 - **Decisions**: Use mount-only form defaults for inputs owned by the Studio controller. Keep native events and the existing CSS, SCSS and page geometry paths.
@@ -38,9 +40,11 @@ The real browser replay resets the 150 mm custom height to 50 mm on the tab chan
   - "Run `bun run typecheck` and `bun run validate`. Check editable repetition and live preview settings across an Options to Styles transition."
 - shipped-in: `28d0c26ffce8`
 - ledger: {"activeMs":386746,"agent":"gpt-6.2-sol","at":"2026-12-28T19:42:04.746Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-60e9522e-S1/preserve-preview-form-settings-when-changing","wallMs":386746}
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-5.6-luna
 - criterion-evidence: 1 pass apps/preview/tests/browser.spec.ts @238224c
+- review-log: approved by gpt-5.6-luna — verified at 28d0c26ffce8, validate exit 0 and tests 1/1 claimed, no recorded run cited; acceptance 2/2: (1) Executed bun test apps/preview/tests/browser.spec.ts -t shipping-label in the claimed worktree; real headless engine passed the shipping-label CSS to SCSS flow… (2) bun run typecheck exited 0; the targeted browser scenario exercised Options to Styles transition and verified live=false, copies=1, custom 100x150 mm settings … — Independently inspected the delivered component change and regression test. The browser test passed 1/1 with the verified engine; typecheck and bun run validate both exited 0. No registry or deployment action performed.
 
 ## acceptance
 
