@@ -2,7 +2,7 @@
 id: x-8e01aa03
 title: "Prove public NuGet consumption from the exact component source"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -29,7 +29,7 @@ The matrix invokes the .NET consumer from its own checkout. A later manifest can
 - global_gate: none
 
 ### S1 — Read the certified NuGet consumer inputs and verify the proof commit
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/package/dotnet-default-proof.script.ts`, `tools/scripts/package/public-distribution-matrix.script.ts`, `tools/scripts/package/public-distribution-matrix.spec.ts`
 - **Gate**: type
 - **Decisions**: Pass the existing planned component commit into the consumer. Read tracked inputs directly from Git at that commit, without creating a checkout. Require its exact identity in matrix admission and keep the prior standalone entry point.
@@ -37,6 +37,9 @@ The matrix invokes the .NET consumer from its own checkout. A later manifest can
   - "Run `bun test tools/scripts/package/public-distribution-matrix.spec.ts` with a substituted .NET source SHA."
   - "Run `bun tools/scripts/package/public-distribution-matrix.script.ts --tag=v0.47.0 --live --component=dotnet --output=CHECKPOINT_JSON` from a later checkout and verify the isolated proof identifies the exact component release."
   - "Run `bun run validate`."
+- shipped-in: `55905c865b4d`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
@@ -47,4 +50,4 @@ The matrix invokes the .NET consumer from its own checkout. A later manifest can
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-28T01:59:52.276Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/x-8e01aa03-all/dotnet-matrix-exact-source"}
+- ledger: {"activeMs":95000,"agent":"gpt-6.2-sol","at":"2026-12-28T01:59:52.276Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/x-8e01aa03-all/dotnet-matrix-exact-source","wallMs":95000}
