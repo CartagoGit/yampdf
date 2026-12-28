@@ -90,21 +90,25 @@ export function admitRubyBundle(directory: string, provenance: Provenance, manif
 		receiptSha256: registryEvidenceSha256(receiptBytes), proofSha256: registryEvidenceSha256(proofBytes), registryWrites: 0 };
 }
 
+export function admitCertifiedRubyBundle(candidate: string, provenance: Provenance) {
+	const { ruby, core } = loadTargetRegistry(provenance.commit).components;
+	ensure(ruby?.workerManifest && core?.path, 'Missing the certified Ruby worker declaration');
+	const raw = readFile(provenance.commit, ruby.workerManifest);
+	ensure(raw, 'Missing the certified Ruby worker manifest');
+	const manifest = parseWorkerAssetManifest(JSON.parse(raw));
+	const browser = readFile(manifest.revision, `${core.path}/toolchain/chrome-headless-shell.json`, ROOT);
+	ensure(browser, 'Missing the certified Ruby worker browser pin');
+	const pin = JSON.parse(browser);
+	return admitRubyBundle(candidate, provenance, raw, { version: pin.version, sha256: pin.targets[target].sha256 });
+}
+
 if (import.meta.main) {
 	try {
 		const { values } = parseArgs({ options: { candidate: { type: 'string' }, tag: { type: 'string' }, promotion: { type: 'string' } }, strict: true });
 		const { candidate, tag, promotion } = values;
 		ensure(candidate && tag && promotion && /^[1-9]\d*$/u.test(promotion), 'Supply --candidate=ABS_DIR --tag=RUBY_TAG --promotion=MERGED_PR');
 		const provenance = verifyRegistryCandidateProvenance({ component: 'ruby', tag, pullRequest: Number(promotion) });
-		const { ruby, core } = loadTargetRegistry(provenance.commit).components;
-		ensure(ruby?.workerManifest && core?.path, 'Missing the certified Ruby worker declaration');
-		const raw = readFile(provenance.commit, ruby.workerManifest);
-		ensure(raw, 'Missing the certified Ruby worker manifest');
-		const manifest = parseWorkerAssetManifest(JSON.parse(raw));
-		const browser = readFile(manifest.revision, `${core.path}/toolchain/chrome-headless-shell.json`, ROOT);
-		ensure(browser, 'Missing the certified Ruby worker browser pin');
-		const pin = JSON.parse(browser);
-		console.log(JSON.stringify(admitRubyBundle(candidate, provenance, raw, { version: pin.version, sha256: pin.targets[target].sha256 }), null, 2));
+		console.log(JSON.stringify(admitCertifiedRubyBundle(candidate, provenance), null, 2));
 	} catch (error) {
 		console.error(error instanceof Error ? error.message : 'Ruby candidate admission failed');
 		process.exitCode = 1;
