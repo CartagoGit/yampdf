@@ -20,6 +20,7 @@ import { chromeToolchain } from '../../../libs/native/chrome-toolchain.helper.ts
 import { parseJavaToolchainPin } from '../../../libs/native/java-toolchain.helper.ts';
 import { NATIVE_NOTICE_PATHS, nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
 import { cargoHostTarget, nativeNoticeMembers, readLockedCargoGraph, stageNativeNoticeMembers, verifyNativeNoticeArchive } from './native-notices.service.ts';
+import { nativeSdkReadme } from './native-sdk-readme.service.ts';
 import { NATIVE_CORE_SBOM_FILE, nativeCoreSbom } from './native-sbom.service.ts';
 import { assertSdkVersionsMatchLedger, requireArchiveReleaseVersion } from './release-metadata.service.ts';
 
@@ -343,31 +344,7 @@ writeFileSync(join(STAGE, 'THIRD-PARTY.md'), THIRD_PARTY);
 const signingReadme = signing
 	? '\n## Optional signing worker\nThe worker includes signature verification and explicit local signing. Signing needs an operator-owned YAMPDF_SIGNER_CONFIG. This archive contains no signing identities or configuration. OpenSSL 3 shared libraries must be installed locally.\n'
 	: '';
-const README = source ? `# YamPdf C and C++ SDK ${coreVersion}
-
-This SDK targets Linux x86-64 glibc. It exports ABI ${compatibility.abiVersion} and
-uses the shared C ABI from both C99 and C++11.
-
-\`\`\`cmake
-find_package(YamPdf CONFIG REQUIRED)
-target_link_libraries(my_target PRIVATE YamPdf::YamPdf)
-\`\`\`
-
-Pass the extracted SDK directory as \`-DCMAKE_PREFIX_PATH\` when configuring your
-project, and include \`<yampdf.h>\`. Run \`sha256sum --check SHA256SUMS\` from the
-SDK directory to verify the extracted files.
-
-For HTML rendering, \`./yampdf-engine ensure managed\` prepares the pinned browser
-in your user cache. The library uses the verified activation and can reuse it
-with \`YAMPDF_OFFLINE=1\`. SCSS/Sass uses the separately managed runtime. The
-runtime pin manifests are in \`core/toolchain/\`.
-
-See the [CMake example](https://github.com/CartagoGit/yampdf/tree/${source.commit}/product/yampdf/core/tests/fixtures/native-sdk)
-and [packaging guide](https://github.com/CartagoGit/yampdf/blob/${source.commit}/docs/packaging.md)
-for version selection and ownership. \`native-sdk.json\` identifies the core
-version, target and source. \`native-core.cdx.json\` records the locked native
-dependency graph and the library digest.
-` : `# YamPdf ${VERSION} — ${TARGET} ${variant} SDK (${lifecycleStage}, contract v${contractVersion})
+const README = source ? nativeSdkReadme(coreVersion, compatibility.abiVersion, source.commit) : `# YamPdf ${VERSION} — ${TARGET} ${variant} SDK (${lifecycleStage}, contract v${contractVersion})
 
 ## Layout
 - yampdf-worker      Rust worker (protocol v${workerProtocolVersion}, stdin JSON jobs -> framed PDF)
