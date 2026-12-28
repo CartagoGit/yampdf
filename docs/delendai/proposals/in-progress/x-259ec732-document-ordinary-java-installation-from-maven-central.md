@@ -2,7 +2,7 @@
 id: x-259ec732
 title: "Document ordinary Java installation from Maven Central"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: sdk
 date: 2026-12-28
