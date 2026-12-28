@@ -17,9 +17,10 @@ try {
   if (!root || !commit || !ledger || !current || args.length !== 4) throw new Error('Invalid candidate compaction invocation');
   console.log(await compactLockedReleaseCandidate(root, commit, ledger, current));
  } else if (action === '--locked-prune') {
-  const [root, kind, key, current, now] = args;
+  const [root, kind, key, current, now, retention = 'current-and-recent'] = args;
   if (!root || !['all-targets', 'generated-test-tmp'].includes(kind ?? '') || !key || !Number.isSafeInteger(Number(now))) throw new Error('Invalid internal prune invocation');
-  console.log(pruneLockedRepositoryEntry(root, kind as CacheKind, key, current || undefined, Number(now)) ? 'removed' : 'preserved');
+  if (retention !== 'current-and-recent' && retention !== 'current-only') throw new Error('Invalid Cargo target retention');
+  console.log(pruneLockedRepositoryEntry(root, kind as CacheKind, key, current || undefined, Number(now), retention) ? 'removed' : 'preserved');
  } else if (action === '--run-target' || action === '--locked-run-target') {
   const [root, key, separator, ...command] = args;
   if (!root || !key || separator !== '--' || !command.length) throw new Error('Invalid target invocation');

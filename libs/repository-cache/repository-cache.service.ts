@@ -5,6 +5,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 export const CACHE_OWNER_FILE = '.yampdf-cache-owner.json';
 export const CACHE_POLICY = { keepTargets: 2, graceMs: 24 * 60 * 60 * 1000, maximumEntries: 100_000 } as const;
 export type CacheKind = 'all-targets' | 'generated-test-tmp' | 'registry-candidates';
+export type CargoTargetRetention = 'current-and-recent' | 'current-only';
 interface Owner {
 	schema: 1;
 	owner: 'yampdf-repository-cache';
@@ -308,7 +309,7 @@ export function openRepositoryFixture(root: string): { readonly path: string; di
 	};
 }
 
-export function inventoryRepositoryCaches(root: string, current?: string, now = Date.now()): CacheEntry[] {
+export function inventoryRepositoryCaches(root: string, current?: string, now = Date.now(), retention: CargoTargetRetention = 'current-and-recent'): CacheEntry[] {
 	const entries: CacheEntry[] = [];
 	let processes: ProcessSnapshot | undefined;
 	for (const kind of ['all-targets', 'generated-test-tmp'] as const) {
@@ -348,7 +349,11 @@ export function inventoryRepositoryCaches(root: string, current?: string, now = 
 	}
 	const targets = entries.filter(entry => entry.kind === 'all-targets' && entry.lastUsedAt !== undefined && entry.state !== 'unsafe' && entry.state !== 'unknown')
 		.sort((a, b) => Number(b.key === current) - Number(a.key === current) || b.lastUsedAt! - a.lastUsedAt! || a.key.localeCompare(b.key));
-	for (const entry of targets.slice(0, CACHE_POLICY.keepTargets)) if (entry.state === 'eligible') entry.state = 'retained';
+	let keep = CACHE_POLICY.keepTargets as number;
+	if (retention === 'current-only') {
+		keep = targets[0] && targets[0].key === current ? 1 : targets.length;
+	}
+	for (const entry of targets.slice(0, keep)) if (entry.state === 'eligible') entry.state = 'retained';
 	return entries;
 }
 
@@ -370,8 +375,8 @@ export function cacheLockPath(root: string, kind: CacheKind, key: string): strin
 	return path;
 }
 /** Caller must hold the stable external kernel lock for this exact key. */
-export function pruneLockedRepositoryEntry(root: string, kind: CacheKind, key: string, current?: string, now = Date.now()): boolean {
-	const entry = inventoryRepositoryCaches(root, current, now).find(entry => entry.kind === kind && entry.key === key);
+export function pruneLockedRepositoryEntry(root: string, kind: CacheKind, key: string, current?: string, now = Date.now(), retention: CargoTargetRetention = 'current-and-recent'): boolean {
+	const entry = inventoryRepositoryCaches(root, current, now, retention).find(entry => entry.kind === kind && entry.key === key);
 	if (entry?.state !== 'eligible') return false;
 	// Recheck the marker and complete bounded tree immediately before removing.
 	const owner = marker(root, kind, key);
@@ -384,12 +389,12 @@ export function pruneLockedRepositoryEntry(root: string, kind: CacheKind, key: s
 	return true;
 }
 
-export function pruneRepositoryCaches(root: string, script: string, current?: string, now = Date.now()): Array<CacheEntry & { removed: boolean }> {
-	return inventoryRepositoryCaches(root, current, now).map(entry => {
+export function pruneRepositoryCaches(root: string, script: string, current?: string, now = Date.now(), retention: CargoTargetRetention = 'current-and-recent'): Array<CacheEntry & { removed: boolean }> {
+	return inventoryRepositoryCaches(root, current, now, retention).map(entry => {
 		if (entry.state !== 'eligible' || process.platform !== 'linux') return { ...entry, removed: false };
 		const lock = cacheLockPath(root, entry.kind, entry.key);
 		const result = Bun.spawnSync(['flock', '--nonblock', '--exclusive', '--conflict-exit-code', '75', lock,
-			process.execPath, script, '--locked-prune', root, entry.kind, entry.key, current ?? '', String(now)], { stdout: 'pipe', stderr: 'pipe' });
+			process.execPath, script, '--locked-prune', root, entry.kind, entry.key, current ?? '', String(now), retention], { stdout: 'pipe', stderr: 'pipe' });
 		if (result.exitCode !== 0 && result.exitCode !== 75) throw new Error(result.stderr.toString() || 'Cache lock/prune failed');
 		return { ...entry, removed: result.exitCode === 0 && result.stdout.toString().trim() === 'removed' };
 	});
