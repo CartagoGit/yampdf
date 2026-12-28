@@ -178,7 +178,7 @@ export function matchesPublicConsumer(lane: MatrixLane, receipt: Receipt, proof:
 		const phasePassed = (phase: Receipt, mode: string) => typeof phase.bytes === 'number' && phase.bytes > 0
 			&& phase.log === `managed ${mode} passed: ${phase.bytes} bytes` && sha256(phase.sha256) && sha256(phase.mergedSha256) && phase.mergedPages === 2;
 		return proof.kind === 'dotnet-public-installed-default-render-v1' && proof.version === lane.version
-			&& proof.status === 'passed' && proof.origin === 'https://api.nuget.org/v3/index.json'
+			&& proof.source === lane.componentCommit && proof.status === 'passed' && proof.origin === 'https://api.nuget.org/v3/index.json'
 			&& sha256(recordedArchive.sha256) && proof.packageSha256 === recordedArchive.sha256
 			&& receipt.repositorySignaturesVerified === true && sha256(proof.manifestSha256) && proof.manifestSha256 === recordedConsumer.manifestSha256
 			&& sha256(worker.sha256) && worker.sha256 === oldWorker.sha256 && worker.revision === oldWorker.revision
@@ -255,7 +255,7 @@ async function attemptPublicConsumer(lane: MatrixLane, receipt: Receipt, proofPa
 		}
 		case 'dotnet': {
 			const { proveDotnet } = await import('./dotnet-default-proof.script.ts');
-			proveDotnet({ version: lane.version, output: proofPath });
+			proveDotnet({ version: lane.version, output: proofPath, sourceCommit: lane.componentCommit });
 			return { proof: await readConsumerProof(proofPath) };
 		}
 		case 'python': {
