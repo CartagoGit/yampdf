@@ -2,7 +2,7 @@
 id: c-2674c574
 title: "Adopt the certified v0.52.0 worker for the next Composer package"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -30,12 +30,14 @@ PHP 0.16.2 retained the v0.45.0 worker and its Composer alias was deferred. A co
 
 ### S1 — Admit the exact public worker for PHP
 - **Status**: pending
-- **Files**: `product/yampdf/bindings/php/src/worker-assets.json`
+- **Files**: `product/yampdf/bindings/php/src/worker-assets.json`, `product/yampdf/bindings/php/src/VersionConstant.php`, `releases/compatibility.json`
 - **Gate**: type
-- **Decisions**: Use the canonical adoption command, reject downgrades and keep every public receipt. Plan the independent PHP version from the adopted manifest and leave its publication to release certification.
+- **Decisions**: Use the canonical adoption and compatibility generators. Keep the existing PHP and project versions and every public receipt. Plan the independent PHP version from the adopted manifest.
 - acceptance:
   - "Run `bun run release:adopt-php-worker --tag=v0.52.0` and `bun run release:adopt-php-worker --tag=v0.52.0 --apply`; verify all eight targets and that a repeated dry run is unchanged."
   - "Run `bun run validate` and `bun run release:plan --json` from the exact adopted source. Verify the planned PHP change and preserve the currently published Composer version and receipt."
+- shipped-in: `83e035d787ef`
+- ledger: {"activeMs":271371,"agent":"gpt-6.2-sol","at":"2026-12-28T22:53:16.371Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-2674c574-S1/adopt-the-certified-v0-52-0-worker-for-the-next","wallMs":271371}
 
 ## acceptance
 

@@ -118,7 +118,7 @@
       "version": "0.16.2",
       "registry": "packagist",
       "path": "product/yampdf/bindings/php",
-      "coreVersion": "0.17.0",
+      "coreVersion": "0.17.4",
       "coreVersionRange": ">=0.17.0 <0.18.0",
       "contractVersions": [
         0
