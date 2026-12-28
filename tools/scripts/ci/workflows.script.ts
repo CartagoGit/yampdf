@@ -884,7 +884,7 @@ if (registryCandidate) {
 	const requiredPreflight = [
 		`commit=$(jq -er '.commit' "$provenance")`,
 		`component=$(jq -er '.component' "$provenance")`,
-		'required=(package.json tools/scripts/package/registry-candidate.script.ts)',
+		'required=(package.json bun.lock tools/scripts/package/registry-candidate.script.ts)',
 		'if [[ "$component" == python ]] && git cat-file -e "$commit:product/yampdf/bindings/python/src/yampdf/worker_assets.py"',
 		'if [[ "$python_worker_release" != true ]]; then\n  required+=(product/yampdf/core/Cargo.toml)',
 		'ts) required+=(tools/scripts/package/prepare-npm-candidate.script.ts) ;;',
@@ -901,6 +901,10 @@ if (registryCandidate) {
 		fail('registry-candidate.yml: check exact component build entry points at the verified commit before provisioning tools or dependencies');
 	} else ok('registry-candidate.yml preflights exact historical tooling and shares the selected Python build path');
 	const nativePreparation = /gh release download "\$tag"[^\n]*\n\s*\(cd "\$candidate" && env -u GH_TOKEN YAMPDF_RELEASE_WORKER_DIR="\$worker_inputs"[^\n]*\n\s*bun tools\/scripts\/package\/prepare-npm-candidate\.script\.ts\)/.test(stage);
+	const dependencySeed = /docker run "\$\{docker_args\[@\]\}" yampdf-toolbox bash -euc '\s+if \[\[ "\$1" != ts \]\]; then\s+bun install --frozen-lockfile\s+fi[\s\S]*?' seed "\$component" "\$python_worker_release"\s+git -C "\$candidate" diff --quiet HEAD --/.exec(stage);
+	if (!dependencySeed || dependencySeed.index >= stage.indexOf('--network none')) {
+		fail('registry-candidate.yml: seed the frozen candidate workspace before offline packaging or receipt verification');
+	} else ok('registry-candidate.yml seeds frozen workspace dependencies in the exact checkout before offline candidate verification');
 	const offlineVerification = /docker run "\$\{docker_args\[@\]\}" --network none yampdf-toolbox[^\n]*\n\s*bun tools\/scripts\/package\/registry-candidate\.script\.ts "--verify-component=\$component"/.test(stage);
 	if (!nativePreparation || !offlineVerification) {
 		fail('registry-candidate.yml: prepare npm with verified release workers on the native runner and verify receipts offline');
