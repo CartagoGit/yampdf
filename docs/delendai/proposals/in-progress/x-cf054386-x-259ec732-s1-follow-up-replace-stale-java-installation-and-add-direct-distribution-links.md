@@ -2,7 +2,7 @@
 id: x-cf054386
 title: "x-259ec732 S1 follow-up: Replace stale Java installation and add direct distribution links"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: sdk
 date: 2026-12-28
