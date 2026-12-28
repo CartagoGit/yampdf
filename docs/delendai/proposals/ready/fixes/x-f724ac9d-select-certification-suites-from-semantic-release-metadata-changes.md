@@ -30,9 +30,9 @@ In run 52286852030 the certified baseline 9101d5f3 and candidate fea8021c8 diffe
 
 ### S1 — Classify bounded exact-tree release metadata before selecting reusable surfaces
 - **Status**: pending
-- **Files**: `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.spec.ts`
+- **Files**: `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.service.ts`, `tools/scripts/ci/certification.spec.ts`
 - **Gate**: type
-- **Decisions**: Use the existing exact retained base and candidate tree comparison, with the same classification for selection and final audit. Permit inheritance only with a validated prior surface record and recognized version-only metadata tied to the release catalog; always select Docs and the repository gate for the site app patch. Preserve conservative behavior for partial input, SDK and ABI changes, runtime pins, workflow/input changes, changed publication evidence, dependency changes and rollback cases. Keep any proof code shared by selection and final certification and preserve the existing hosted evidence protocol.
+- **Decisions**: Preserve MCP certification for root project version changes. Use exact retained base and candidate tree comparison with the same fail-closed classifier for selection and final audit. Permit inheritance for Core, bindings and Preview only after validating the approved Docs application version fields across the endpoint and their intervening Git tree changes. Preserve Docs and gate, exact baseline authority, and conservative behavior for changes outside those fields, unknown input, and rollback.
 - acceptance:
   - "Run `bun test tools/scripts/ci/certification.spec.ts` with a Downloads-only metadata release, combined runtime and metadata changes, malformed or missing exact input, unsigned or inapplicable baseline evidence and resumed or reverted changes."
   - "Run `bun test tools/scripts/ci/certification.spec.ts` to verify that selection and final audit reach the same decision and no surface is covered by a failed, unrelated or missing exact certification."
