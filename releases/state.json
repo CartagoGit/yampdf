@@ -2,18 +2,18 @@
   "$comment": "Release ledger — the record of what YamPdf has released. `versions` is the version every component CARRIES right now (its own release line); `published` records verified public registry versions; `publicationReceipts` records the supporting registry and workflow evidence; `lastRelease` records the latest git release (tag + revision) the engine compares against. The Release Engine writes this file; a human editing versions by hand fails the validate gate.",
   "schemaVersion": 1,
   "versions": {
-    "core": "0.17.1",
-    "ts": "0.18.1",
-    "python": "0.17.1",
+    "core": "0.17.2",
+    "ts": "0.18.2",
+    "python": "0.17.2",
     "php": "0.16.1",
     "go": "0.2.11",
     "dotnet": "0.2.11",
-    "preview": "0.10.1",
+    "preview": "0.10.2",
     "java": "0.3.6",
-    "runner": "0.1.25",
-    "downloads": "0.1.15",
+    "runner": "0.1.26",
+    "downloads": "0.1.16",
     "benchmarks": "0.1.8",
-    "ruby": "0.1.0"
+    "ruby": "0.1.1"
   },
   "published": {
     "ts": "0.18.1",
