@@ -40,12 +40,16 @@ function record(value: unknown): RecordValue {
 
 export function certifyNativeSdkRelease(
 	identity: Request, root = ROOT, readGit = git, verifyCandidate = verifyRegistryCandidateProvenance,
+	expectedMain?: string,
 ): CertifiedRelease {
 	const { projectTag, coreTag, promotion, commit } = identity;
 	if (!projectTag.startsWith('v') || !tryParseVersion(projectTag.slice(1))
 		|| !coreTag.startsWith('core/v') || !tryParseVersion(coreTag.slice(6))
 		|| !Number.isSafeInteger(promotion) || promotion < 1 || !githubReleaseRevisionPattern.test(commit)) {
 		throw new Error('Expected canonical project and core tags, a promotion number, and an exact main commit');
+	}
+	if (expectedMain && expectedMain !== commit) {
+		throw new Error('Native SDK dispatch main commit changed before workflow execution');
 	}
 	if (readGit(['rev-parse', 'HEAD'], root) !== commit
 		|| readGit(['rev-parse', 'refs/remotes/origin/main'], root) !== commit) {
@@ -395,7 +399,8 @@ if (import.meta.main) {
 		|| process.env.GITHUB_ACTIONS !== 'true') {
 		throw new Error('Native SDK publishing requires a canonical main workflow dispatch with both tags and the promotion');
 	}
-	const release = certifyNativeSdkRelease({ projectTag, coreTag, promotion: Number(promotion), commit });
+	const release = certifyNativeSdkRelease({ projectTag, coreTag, promotion: Number(promotion), commit },
+		ROOT, git, verifyRegistryCandidateProvenance, process.env.EXPECTED_MAIN);
 	if (mode === 'certify' && args.length === 0) console.log(JSON.stringify(release));
 	else if (mode === 'stage' && args.length === 3) stageNativeSdk(args[0]!, args[1]!, args[2]!, release);
 	else if (mode === 'attach' && args.length === 1 && process.env.GH_TOKEN) {
