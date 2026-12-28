@@ -2,7 +2,7 @@
 id: x-27d0c11a
 title: "Report required staged channels in the public distribution matrix"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -37,6 +37,8 @@ A public matrix can currently pass every emitted lane and report complete while 
   - "Run `bun test tools/scripts/package/public-distribution-matrix.spec.ts tools/scripts/release/engine/tests/alpha-distribution-gate.spec.ts` with a tagged staged Ruby channel, forged complete reports, and legacy tags."
   - "Run `bun run typecheck` and `bun run validate`."
 - criterion-evidence: 1 pass tools/scripts/package/public-distribution-matrix.spec.ts,tools/scripts/release/engine/tests/alpha-distribution-gate.spec.ts @0fe1aae
+- shipped-in: `40a5b2d8db6d`
+- ledger: {"activeMs":56738,"agent":"gpt-6.2-sol","at":"2026-12-28T09:52:33.738Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-27d0c11a-S1/report-required-staged-channels-in-the-public","wallMs":56738}
 
 ## acceptance
 
