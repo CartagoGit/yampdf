@@ -1,5 +1,11 @@
 name: Ubuntu system sandbox candidate proof
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      public_project_tag:
+        description: Recorded project tag to verify from public npm, or empty for a private candidate
+        type: string
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -9,7 +15,7 @@ concurrency:
 jobs:
   package-consumer:
     if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/develop'
-    name: ${{ matrix.runtime_target }} Ubuntu 24.04 system sandbox
+    name: ${{ matrix.runtime_target }} Ubuntu 24.04 ${{ inputs.public_project_tag != '' && 'public npm sandbox' || 'system sandbox' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     strategy:
@@ -33,6 +39,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: ${{ inputs.public_project_tag != '' && '0' || '1' }}
           persist-credentials: false
       - name: Require the restricted Ubuntu host
         shell: bash
@@ -117,6 +124,17 @@ jobs:
               vendorPathBefore: ($vendorPathBefore | split("\n") | map(select(length > 0))),
               vendorPathAfter: ($vendorPathAfter | split("\n") | map(select(length > 0)))}' > "$PROOF_DIR/sandbox.json"
       - uses: actions/setup-node@v7
+        if: inputs.public_project_tag != ''
+        with:
+          node-version-file: .github/.node-version
+          package-manager-cache: false
+      - name: Record the consumer Node and npm executables
+        if: inputs.public_project_tag != ''
+        shell: bash
+        run: |
+          printf 'YAMPDF_NODE_RUNTIME=%s\n' "$(node -p 'process.execPath')" >> "$GITHUB_ENV"
+          printf 'YAMPDF_NPM_CLI=%s\n' "$(realpath "$(command -v npm)")" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .github/.node-lts-version
           package-manager-cache: false
@@ -124,13 +142,18 @@ jobs:
         with:
           bun-version: 1.4.3
       - uses: dtolnay/rust-toolchain@stable
+        if: inputs.public_project_tag == ''
       - uses: Swatinem/rust-cache@v2
+        if: inputs.public_project_tag == ''
         with:
           workspaces: product/yampdf/core
       - run: bun install --frozen-lockfile
       - run: cargo build --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib --bin yampdf-worker --bin yampdf-engine
+        if: inputs.public_project_tag == ''
       - run: bun run fetch-engine
+        if: inputs.public_project_tag == ''
       - name: Render with the exact native npm candidate
+        if: inputs.public_project_tag == ''
         shell: bash
         env:
           YAMPDF_CHROMIUM_SYSTEM_SANDBOX: '1'
@@ -141,10 +164,18 @@ jobs:
           test "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)" = 1
           test "$(sha256sum /opt/google/chrome/chrome-sandbox | cut -d ' ' -f1)" = "$(jq -er .helperSha256 "$PROOF_DIR/sandbox.json")"
           printf '%s\n' restricted > "$PROOF_DIR/confinement-after-render.txt"
+      - name: Install public npm and render with the validated system sandbox
+        if: inputs.public_project_tag != ''
+        shell: bash
+        env:
+          PUBLIC_PROJECT_TAG: ${{ inputs.public_project_tag }}
+        run: |
+          bun tools/scripts/package/public-npm-native-proof.script.ts "$PUBLIC_PROJECT_TAG" "$YAMPDF_EXPECTED_TARGET" --live \
+            "--system-sandbox-receipt=$PROOF_DIR/sandbox.json" > "$PROOF_DIR/public-npm-native.json"
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: ubuntu-system-sandbox-${{ matrix.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ inputs.public_project_tag != '' && 'npm-public-ubuntu-sandbox' || 'ubuntu-system-sandbox' }}-${{ matrix.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.PROOF_DIR }}/
           if-no-files-found: warn
           retention-days: 7

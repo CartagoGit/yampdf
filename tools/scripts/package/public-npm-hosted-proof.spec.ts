@@ -36,6 +36,19 @@ test('requires a successful canonical attempt and exactly one successful job per
 	expect(() => readPublicNpmJobs(attempt, [target], fixtureRead({}, [{ ...job, head_sha: releaseCommit }]))).toThrow('exact successful public npm job');
 });
 
+test('does not admit private-candidate jobs as public sandbox evidence', () => {
+	const attempt = { run, attempt: 1, head };
+	const hostWorkflow = { path: '.github/workflows/ubuntu-system-sandbox-proof.yml' };
+	const publicJob = { ...job, name: `${target} Ubuntu 24.04 public npm sandbox` };
+	const privateJob = { ...job, name: `${target} Ubuntu 24.04 system sandbox` };
+	expect(readPublicNpmJobs(attempt, [target], fixtureRead(hostWorkflow, [publicJob]), true)).toHaveLength(1);
+	expect(() => readPublicNpmJobs(attempt, [target], fixtureRead(hostWorkflow, [privateJob]), true)).toThrow('exact successful public npm job');
+	expect(() => readPublicNpmJobs(attempt, [target], fixtureRead(hostWorkflow, [publicJob])))
+		.toThrow('canonical public npm workflow attempt');
+	expect(() => readPublicNpmJobs(attempt, [target, target], fixtureRead(hostWorkflow, [publicJob, privateJob]), true))
+		.toThrow('job inventory');
+});
+
 test('rejects mismatched PDF, package, platform, browser and cleanup evidence', () => {
 	const identity = { version: '0.18.3', commit: releaseCommit, tag: 'ts/v0.18.3', workerTag: 'v0.49.0',
 		integrity: 'fixture', sha256: digest, bytes: 42, tarball: 'https://registry.npmjs.org/yampdf/-/yampdf-0.18.3.tgz' };
@@ -55,6 +68,23 @@ test('rejects mismatched PDF, package, platform, browser and cleanup evidence', 
 		installMilliseconds: 12, cold: render, warm: render,
 	};
 	expect(verifyPublicNpmReceipt(receipt, expected)).toMatchObject({ warmMilliseconds: 82, installMilliseconds: 12 });
+	const sandbox = { revision: head, target, version: '159.0.8154.112-1', packageSha256: digest, helperSha256: digest,
+		confinementBeforeRender: 'restricted', confinementAfterRender: 'restricted', hostRelease: '24.04',
+		vendorPathBefore: ['/opt 0:0 777', '/opt/google absent', '/opt/google/chrome absent'],
+		vendorPathAfter: ['/ 0:0 755', '/opt 0:0 755', '/opt/google 0:0 755', '/opt/google/chrome 0:0 755'] };
+	const ubuntuProof = { ...receipt, kind: 'public-npm-ubuntu-system-sandbox-consumer', sandbox };
+	const ubuntuExpected = { ...expected, sandbox: { revision: head, target, version: sandbox.version, packageSha256: digest } };
+	expect(verifyPublicNpmReceipt(ubuntuProof, ubuntuExpected)).toMatchObject({ sandbox: { helperSha256: digest } });
+	expect(() => verifyPublicNpmReceipt(ubuntuProof, expected)).toThrow('Public npm native receipt differs');
+	expect(() => verifyPublicNpmReceipt(receipt, ubuntuExpected)).toThrow('Public npm native receipt differs');
+	expect(() => verifyPublicNpmReceipt({ ...ubuntuProof, sandbox: { ...sandbox, confinementAfterRender: 'disabled' } }, ubuntuExpected))
+		.toThrow('sandbox confinement changed');
+	expect(() => verifyPublicNpmReceipt({ ...ubuntuProof, sandbox: { ...sandbox, packageSha256: 'd'.repeat(64) } }, ubuntuExpected))
+		.toThrow('installation receipt differs');
+	expect(() => verifyPublicNpmReceipt({ ...ubuntuProof, sandbox: { ...sandbox,
+		vendorPathAfter: ['/ 0:0 755', '/opt 0:0 775', '/opt/google 0:0 755', '/opt/google/chrome 0:0 755'] } }, ubuntuExpected))
+		.toThrow('installation receipt differs');
+
 	for (const change of [
 		{ sdk: { ...identity, commit: head } }, { projectCommit: head }, { scratchRemoved: 1 }, { ownedProcessesStopped: false },
 		{ oracleNode: expected.node }, { runtimeHost: { ...receipt.runtimeHost, arch: 'arm64' } },

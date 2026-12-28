@@ -15,6 +15,7 @@ import { tryParseVersion } from '../release/engine/version.helper.ts';
 import { resolveConsumerNode } from './consumer-runtime-smoke.script.ts';
 import { readOfficialManifest } from './public-consumer-proof.script.ts';
 import { consumerRecord } from './public-consumer-receipt.service.ts';
+import { verifyCurrentUbuntuSandbox } from './ubuntu-system-sandbox-evidence.service.ts';
 
 const registry = 'https://registry.npmjs.org';
 const sentinel = 'YamPdf public npm native renderer proof';
@@ -201,7 +202,7 @@ try {
 } finally { await task.destroy(); }
 `;
 
-export async function proveNativePublicNpm(projectTag: string, expectedTarget: string) {
+export async function proveNativePublicNpm(projectTag: string, expectedTarget: string, sandboxReceiptPath?: string) {
 	ensure(projectTag.startsWith('v') && tryParseVersion(projectTag.slice(1)), 'Expected a canonical project release tag');
 	const target = nativeTargetForCurrentRuntime();
 	ensure(target?.id === expectedTarget, 'Native host does not match the requested proof target');
@@ -210,6 +211,12 @@ export async function proveNativePublicNpm(projectTag: string, expectedTarget: s
 	git(['merge-base', '--is-ancestor', projectCommit, 'HEAD']);
 	const identity = exactNpmReleaseIdentity(json(join(ROOT, 'releases/state.json')), projectTag, projectCommit);
 	requireExactTag(identity.tag, identity.commit);
+	const hostExpectation = { revision: git(['rev-parse', 'HEAD']).trim(), target: expectedTarget };
+	const sandbox = sandboxReceiptPath === undefined ? undefined : verifyCurrentUbuntuSandbox(sandboxReceiptPath, hostExpectation);
+	if (sandbox) {
+		const workerEnvironment = JSON.parse(git(['show', `${identity.commit}:product/yampdf/core/toolchain/worker-environment.json`]));
+		ensure(workerEnvironment.worker?.includes('YAMPDF_CHROMIUM_SYSTEM_SANDBOX'), 'The exact npm release predates the system sandbox opt-in');
+	}
 	const { document: release } = await readPublicMetadata(`https://api.github.com/repos/CartagoGit/yampdf/releases/tags/${projectTag}`, fetch);
 	ensure(release.tag_name === projectTag && release.draft === false, 'The project release is not publicly visible');
 	await verifyPublicTarball(identity);
@@ -277,9 +284,10 @@ export async function proveNativePublicNpm(projectTag: string, expectedTarget: s
 			return { version, milliseconds, pages: 1, box: inspection.box, sha256: hash(readFileSync(join(consumer, out))) };
 		};
 		const verifyBrowser = () => verifyActivatedBrowser(activationPath, engine, pins.version, pin.sha256);
+		const renderEnv = sandbox ? { ...env, YAMPDF_CHROMIUM_SYSTEM_SANDBOX: '1' } : env;
 		let cold: ReturnType<typeof render>;
 		try {
-			cold = render('cold', env);
+			cold = render('cold', renderEnv);
 		} catch (error) {
 			await checkOwnedProcesses(worker, engine, consumer, env);
 			if (process.platform === 'linux' && error instanceof Error && /Chromium stderr|devtools url/iu.test(error.message)) {
@@ -293,11 +301,17 @@ export async function proveNativePublicNpm(projectTag: string, expectedTarget: s
 		const workerInfo = lstatSync(worker);
 		ensure(workerInfo.isFile() && workerInfo.size === asset.bytes && hash(readFileSync(worker)) === asset.sha256, 'Provisioned worker differs from the official manifest');
 		const { bytes: activated, activation } = verifyBrowser();
-		const warm = render('warm', { ...env, YAMPDF_OFFLINE: '1' });
+		const warm = render('warm', { ...renderEnv, YAMPDF_OFFLINE: '1' });
 		await checkOwnedProcesses(worker, engine, consumer, env);
 		ensure(readFileSync(activationPath).equals(activated) && hash(readFileSync(worker)) === asset.sha256
 			&& hash(readFileSync(engine)) === activation.binarySha256, 'Warm run changed the verified runtime assets');
-		report = { schemaVersion: 1, kind: 'public-npm-native-consumer', result: 'passed', projectTag, projectCommit, target: expectedTarget,
+		if (sandboxReceiptPath !== undefined) {
+			ensure(isDeepStrictEqual(sandbox, verifyCurrentUbuntuSandbox(sandboxReceiptPath, hostExpectation)),
+				'The sandbox helper evidence changed during rendering');
+		}
+		report = { schemaVersion: 1, kind: sandbox ? 'public-npm-ubuntu-system-sandbox-consumer' : 'public-npm-native-consumer',
+			result: 'passed', projectTag, projectCommit, target: expectedTarget,
+			...(sandbox && { sandbox: { ...sandbox, hostRelease: '24.04', confinementAfterRender: 'restricted' } }),
 			registry, sdk: identity, node: run(node, ['--version'], consumer, env), npm: run(npm, [...npmArgs, '--version'], consumer, env),
 			oracleNode: tooling.version, runtimeHost: { platform: process.platform, arch: process.arch, kernelVersion: osRelease(), runnerImage: process.env.ImageOS ?? null },
 			installMilliseconds, importInert: true, worker: asset, browser: { ...activation, recordSha256: hash(activated) },
@@ -308,9 +322,11 @@ export async function proveNativePublicNpm(projectTag: string, expectedTarget: s
 }
 
 if (import.meta.main) {
-	const [tag, target, live, ...extra] = process.argv.slice(2);
-	if (!tag || !target || live !== '--live' || extra.length > 0) {
-		throw new Error('Usage: bun tools/scripts/package/public-npm-native-proof.script.ts vPROJECT_VERSION PLATFORM_TARGET --live');
+	const [tag, target, live, sandboxOption, ...extra] = process.argv.slice(2);
+	const prefix = '--system-sandbox-receipt=';
+	const sandboxPath = sandboxOption?.startsWith(prefix) ? sandboxOption.slice(prefix.length) : undefined;
+	if (!tag || !target || live !== '--live' || extra.length > 0 || (sandboxOption !== undefined && !sandboxPath)) {
+		throw new Error('Usage: bun tools/scripts/package/public-npm-native-proof.script.ts vPROJECT_VERSION PLATFORM_TARGET --live [--system-sandbox-receipt=FILE]');
 	}
-	console.log(JSON.stringify(await proveNativePublicNpm(tag, target), null, 2));
+	console.log(JSON.stringify(await proveNativePublicNpm(tag, target, sandboxPath), null, 2));
 }

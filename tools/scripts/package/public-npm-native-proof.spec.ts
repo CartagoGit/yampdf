@@ -74,3 +74,18 @@ test('the read-only hosted matrix covers the checked-in managed browser targets'
 			"${{ inputs.linux_runner_release == '24.04' && 'ubuntu-24.04-arm' || 'ubuntu-22.04-arm' }}",
 		]);
 });
+
+test('uses the same restricted Ubuntu setup in candidate and public npm modes', async () => {
+	const workflow = Bun.YAML.parse(await Bun.file(new URL('../../../.github/workflows/ubuntu-system-sandbox-proof.yml', import.meta.url)).text()) as {
+		on: { workflow_dispatch: { inputs: Record<string, unknown> } };
+		jobs: Record<string, { steps: { name?: string; if?: string; run?: string }[] }>;
+	};
+	const steps = workflow.jobs['package-consumer']?.steps ?? [];
+	expect(workflow.on.workflow_dispatch.inputs.public_project_tag).toMatchObject({ type: 'string', default: '' });
+	expect(steps.find(step => step.name === 'Protect vendor directories on the disposable runner')?.if).toBeUndefined();
+	expect(steps.find(step => step.name === 'Install and verify the vendor system helper')?.if).toBeUndefined();
+	expect(steps.find(step => step.name === 'Render with the exact native npm candidate')?.if).toBe("inputs.public_project_tag == ''");
+	const publicJob = steps.find(step => step.name === 'Install public npm and render with the validated system sandbox');
+	expect(publicJob?.if).toBe("inputs.public_project_tag != ''");
+	expect(publicJob?.run).toContain('--system-sandbox-receipt=$PROOF_DIR/sandbox.json');
+});
