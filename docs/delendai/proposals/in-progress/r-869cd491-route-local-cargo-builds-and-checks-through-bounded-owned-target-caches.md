@@ -34,7 +34,7 @@ The core target reached 23 GiB, including about 21 GiB of debug and 0.5 GiB of s
 
 ### S1 — Use bounded owned target caches for local Cargo build and test commands
 - **Status**: pending
-- **Files**: `new:tools/scripts/rust/cargo-cache.service.ts`, `new:tools/scripts/rust/cargo-cache.spec.ts`, `tools/scripts/rust/build.script.ts`, `tools/scripts/rust/fixtures.script.ts`, `tools/scripts/rust/parity.script.ts`
+- **Files**: `new:tools/scripts/rust/cargo-cache.service.ts`, `new:tools/scripts/rust/cargo-cache.spec.ts`, `tools/scripts/rust/build.script.ts`, `tools/scripts/rust/fixtures.script.ts`, `tools/scripts/rust/parity.script.ts`, `tools/scripts/fixtures/image-corpus.script.ts`
 - **Gate**: type
 - **Decisions**: Reuse the existing repository cache service and its ownership/lock/process rules. Derive a stable fingerprint from the locked core inputs, toolchain identity, platform, profile and relevant Cargo arguments. Keep the currently expected canonical artifact paths by atomically publishing only declared outputs there after successful Cargo completion; cached target trees remain under the owned cache namespace. Mark the exact target active for the Cargo child lifetime, mark inactive in finally, and run bounded pruning at successful and failed normal command completion.
 - acceptance:
