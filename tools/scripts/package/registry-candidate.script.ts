@@ -891,7 +891,14 @@ async function rehearseNuGet({ source, staged, scratch, license, core }: SourceC
 	return { files: [archive], runtimeArchives };
 }
 
-export function projectMavenCandidatePom(pom: string, { version, commit }: Pick<CandidateIdentity, 'version' | 'commit'>): string {
+export function mavenArchiveTimestamp(sourceEpoch: number): string {
+	if (!Number.isSafeInteger(sourceEpoch) || sourceEpoch < 315532802 || sourceEpoch > 4354819199) {
+		throw new Error('Java archive timestamp is outside the ZIP date range');
+	}
+	return new Date(sourceEpoch * 1000).toISOString().replace('.000Z', 'Z');
+}
+
+export function projectMavenCandidatePom(pom: string, { version, commit }: Pick<CandidateIdentity, 'version' | 'commit'>, sourceEpoch: number): string {
 	const { packageName, artifact } = parseMavenPomCoordinates(pom);
 	mavenRepositoryPath(packageName, version);
 	if (artifact !== YAMPDF_MAVEN_ARTIFACT || !commitPattern.test(commit)) throw new Error('Invalid Maven candidate source identity');
@@ -908,8 +915,11 @@ export function projectMavenCandidatePom(pom: string, { version, commit }: Pick<
 		.replace('<tag>HEAD</tag>', `<tag>${module.tagPrefix}${version}</tag>`);
 	const versionElement = /(<artifactId>yampdf-java<\/artifactId>\s*<version>)[^<]+(<\/version>)/u;
 	if (!versionElement.test(pom)) throw new Error('The Java POM must declare the YamPdf artifact version');
+	const outputTimestamp = /<project\.build\.outputTimestamp>[^<]+<\/project\.build\.outputTimestamp>/u;
+	if (!outputTimestamp.test(pom)) throw new Error('The Java POM must declare a reproducible output timestamp');
 	return pom.replace(scm, projectedScm)
-		.replace(versionElement, (_, opening: string, closing: string) => `${opening}${version}${closing}`);
+		.replace(versionElement, (_, opening: string, closing: string) => `${opening}${version}${closing}`)
+		.replace(outputTimestamp, `<project.build.outputTimestamp>${mavenArchiveTimestamp(sourceEpoch)}</project.build.outputTimestamp>`);
 }
 
 async function rehearseMaven({ source, staged, scratch, license, core }: SourceCandidate, identity: CandidateIdentity): Promise<SourceRehearsal> {
@@ -927,7 +937,9 @@ async function rehearseMaven({ source, staged, scratch, license, core }: SourceC
 	if (!compilerVersion || !javaRelease) throw new Error('The Java POM must pin the Maven compiler and Java release');
 	const jackson = join(repository, 'tools/jackson/core/jackson-core', jacksonCoreVersion, `jackson-core-${jacksonCoreVersion}.jar`);
 	if (await hashFile(jackson) !== jacksonCoreSha256) throw new Error('The local Maven Jackson archive does not match the repository pin');
-	const projectedPom = projectMavenCandidatePom(pom, identity);
+	const sourceEpoch = Number(git(['show', '-s', '--format=%ct', identity.commit], ROOT).trim());
+	const projectedPom = projectMavenCandidatePom(pom, identity, sourceEpoch);
+	const archiveTimestamp = mavenArchiveTimestamp(sourceEpoch);
 	await writeFile(join(source, 'pom.xml'), projectedPom);
 	const resources = join(source, 'src/main/resources/META-INF');
 	await mkdir(resources, { recursive: true });
@@ -953,12 +965,16 @@ async function rehearseMaven({ source, staged, scratch, license, core }: SourceC
 	const javaHome = process.env.JAVA_HOME;
 	const javadoc = javaHome ? join(javaHome, 'bin/javadoc') : 'javadoc';
 	runCandidateCommand(javadoc, [
-		'-quiet', '-Werror', '--release', javaRelease, '-encoding', 'UTF-8',
+		'-quiet', '-Werror', '-notimestamp', '--release', javaRelease, '-encoding', 'UTF-8',
 		'-classpath', jackson, '-d', javadocDirectory, ...javaSources,
 	], scratch);
-	const licenseEntries = ['-C', dirname(resources), 'META-INF/LICENSE'];
-	runCandidateCommand('jar', ['--create', '--file', join(staged, sourcesArchive), '-C', sourcesDirectory, '.', ...licenseEntries], scratch);
-	runCandidateCommand('jar', ['--create', '--file', join(staged, javadocArchive), '-C', javadocDirectory, '.', ...licenseEntries], scratch);
+	const archiveRoots = [[sourcesDirectory, sourcesArchive], [javadocDirectory, javadocArchive]] as const;
+	for (const [directory, name] of archiveRoots) {
+		const files = (await readdir(directory, { recursive: true, withFileTypes: true }))
+			.filter(file => file.isFile()).map(file => relative(directory, join(file.parentPath, file.name))).sort();
+		runCandidateCommand('jar', ['--create', '--file', join(staged, name), `--date=${archiveTimestamp}`,
+			...files.flatMap(path => ['-C', directory, path]), '-C', dirname(resources), 'META-INF/LICENSE'], scratch);
+	}
 	const consumer = join(scratch, 'consumer');
 	const main = join(consumer, 'src/main/java');
 	await mkdir(main, { recursive: true });

@@ -11,7 +11,7 @@ import { formatManifestVersion, parseVersion } from '../release/engine/version.h
 import registry from '../../../releases/components.json';
 import support from '../../../docs/planning/support-matrix.json';
 import { verifyRegistryCandidateProvenance } from './registry-candidate-provenance.script.ts';
-import { mavenBundleLayout, planRegistryReleaseAssets, prepareMavenBundle, projectMavenCandidatePom, verifyRegistryReceipt } from './registry-candidate.script.ts';
+import { mavenArchiveTimestamp, mavenBundleLayout, planRegistryReleaseAssets, prepareMavenBundle, projectMavenCandidatePom, verifyRegistryReceipt } from './registry-candidate.script.ts';
 
 const identity = { component: 'ts', commit: 'a'.repeat(40), version: '0.19.0-alpha.1' };
 const sdk = Buffer.from('synthetic SDK archive');
@@ -314,6 +314,13 @@ describe('hosted registry candidate provenance', () => {
 	});
 });
 
+test('Java archive date is UTC and bounded for the JDK ZIP writer', () => {
+	expect(mavenArchiveTimestamp(1798416000)).toBe('2026-12-28T00:00:00Z');
+	for (const value of [0, 315532801, Number.NaN, 1798416000.5, 4354819200]) {
+		expect(() => mavenArchiveTimestamp(value)).toThrow('ZIP date range');
+	}
+});
+
 describe('Java candidate POM source identity', () => {
 	const source = Bun.file(new URL('../../../product/yampdf/bindings/java/pom.xml', import.meta.url));
 	const commit = 'a'.repeat(40);
@@ -321,8 +328,9 @@ describe('Java candidate POM source identity', () => {
 	test.each(['0.3.5', '0.3.5-alpha.1'])('serializes the exact component tag and source for %s', async (version) => {
 		const pom = await source.text();
 		const expectedTag = registry.components.java.tagPrefix + version;
-		const projected = projectMavenCandidatePom(pom, { version, commit });
+		const projected = projectMavenCandidatePom(pom, { version, commit }, 1798416000);
 		expect(projected).toContain(`<version>${version}</version>`);
+		expect(projected).toContain(`<project.build.outputTimestamp>${mavenArchiveTimestamp(1798416000)}</project.build.outputTimestamp>`);
 		expect(projected).toContain(`<tag>${expectedTag}</tag>`);
 		expect(projected).toContain(`<url>https://github.com/CartagoGit/yampdf/tree/${commit}/${registry.components.java.path}</url>`);
 		expect(projected).toContain('<connection>scm:git:https://github.com/CartagoGit/yampdf.git</connection>');
@@ -333,6 +341,6 @@ describe('Java candidate POM source identity', () => {
 
 	test('rejects source metadata already carrying an external tag', async () => {
 		const pom = (await source.text()).replace('<tag>HEAD</tag>', '<tag>v0.45.0</tag>');
-		expect(() => projectMavenCandidatePom(pom, { version: '0.3.5', commit })).toThrow('untagged HEAD');
+		expect(() => projectMavenCandidatePom(pom, { version: '0.3.5', commit }, 1798416000)).toThrow('untagged HEAD');
 	});
 });
