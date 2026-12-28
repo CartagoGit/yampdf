@@ -2,7 +2,7 @@
 id: v-680433fb
 title: "Reuse exact runtime certification after Git release recording"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-28
