@@ -2,7 +2,7 @@
 id: c-a6ed5fe3
 title: "Record the exact public Java 0.3.6 Maven Central package"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -29,13 +29,16 @@ Maven Central accepted the signed candidate and now serves all four certified fi
 - global_gate: none
 
 ### S1 — Record exact public archive and installed Java PDF evidence
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/state.json`, `new:docs/delendai/evidence/maven-public-0.3.6.md`, `tools/scripts/release/engine/record-maven.script.ts`
 - **Gate**: none
 - **Decisions**: Use byte-identical public releases, same-source candidate and a completed protected workflow with a matching public Maven consumer receipt.
 - acceptance:
   - "Run `bun run release:record:maven --candidate=DIR --tag=java/v0.3.6 --promotion=90 --workflow-promotion=90 --run=52202729799 --attempt=3 --record` after exact signed public package and isolated cold and warm proof."
   - "Run `bun run validate`."
+- shipped-in: `0da4151ddc71`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
@@ -45,4 +48,4 @@ Maven Central accepted the signed candidate and now serves all four certified fi
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-28T02:05:16.913Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/c-a6ed5fe3-all/maven-public-record"}
+- ledger: {"activeMs":352087,"agent":"gpt-6.2-sol","at":"2026-12-28T02:05:16.913Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/c-a6ed5fe3-all/maven-public-record","wallMs":1067087}
