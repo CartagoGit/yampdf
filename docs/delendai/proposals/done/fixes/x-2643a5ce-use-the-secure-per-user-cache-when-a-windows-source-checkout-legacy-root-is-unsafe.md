@@ -2,12 +2,14 @@
 id: x-2643a5ce
 title: "Use the secure per-user cache when a Windows source checkout legacy root is unsafe"
 kind: fix
-status: review
+status: done
 type: proposal
 track: core
 date: 2026-12-20
 delendai-version: 0.4.35
 createdAt: 2026-12-20T14:44:52.361Z
+shipped-in:
+  - "c4b9dcbb70c6"
 ---
 
 # x-2643a5ce — Use the secure per-user cache when a Windows source checkout legacy root is unsafe
@@ -30,7 +32,7 @@ The exact hosted native-consumer Windows run 50638434391 at canonical 04bdeb3a b
 - global_gate: none
 
 ### S1 — Resolve safe Windows source cache fallback
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/core/src/engine/engine_manager_service.rs`, `product/yampdf/core/src/io/user_cache_service.rs`, `libs/native/chrome-toolchain.helper.ts`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/ts/test/native.contract.test.ts`, `tools/scripts/rust/chrome-toolchain.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Recognized source checkouts on Windows may use the per-user cache when the repository legacy cache ancestry cannot safely protect a new leaf; explicit non-source package homes retain fail-closed legacy behavior. Centralize the resolver so status, ensure and discovery agree. Do not change pinned/offline policy.
@@ -43,8 +45,11 @@ The exact hosted native-consumer Windows run 50638434391 at canonical 04bdeb3a b
   - "Scenario: hosted native-consumer Windows x64 runs `bun run fetch-engine` from the normal source checkout without an alternate LOCALAPPDATA override, selects the secure per-user cache when legacy ancestry is unsafe, and reaches the existing native ACL refusal test."
 - ledger: {"activeMs":691495,"agent":"gpt-5.6-luna","at":"2026-12-20T14:56:35.495Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-5.6-luna/x-2643a5ce-all/work","wallMs":691495}
 - shipped-in: `c4b9dcbb70c6`
-- review-state: in_review
+- review-state: delegated
 - review-implementer: gpt-5.6-luna
+- review-reviewer: gpt-6.2-sol
+- follow-up: x-2e6e3edd
+- review-log: requested_changes by gpt-6.2-sol — Linux status tests, locked offline all-target Cargo check, validate and three Chrome helper tests passed. Source inspection confirms the read-only native path query, Windows-only caller guard and protected fallback. This verdict is for the missing same-job qualification; both behaviors were observed in separate successful jobs.; unmet: Scenario: hosted native-consumer Windows x64 runs `bun run fetch-engine` from the normal source checkout without an alternate LOCALAPPDATA override, selects the secure per-user cache when legacy ancestry is unsafe, and reaches the existing native ACL refusal test. => The hosted Windows native-consumer run 52233301685 successfully resolved and verified the real per-user engine path, but its Windows job 161525949259 does not run the required native cache ACL refusal test. That test passed in the separate offline-platform job 161583720480. Wire the existing test immediately after browser provisioning in the sandboxed Windows native-consumer job, preserve its one-test execution guard, and verify both steps in the same hosted job.
 
 ## acceptance
 
