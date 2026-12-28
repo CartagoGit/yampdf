@@ -37,6 +37,7 @@ The review of x-4aebc43e S1 delegated these criteria here (follow-up), so the re
 - **Decisions**: Derive the last verified archive from the existing native publication receipts and exact version identity. Reuse archive validation and CMake command generation. Expose the historical installation and current release availability independently, so the public matrix still requires an exact current archive.
 - acceptance:
   - "Run `bun test libs/package-downloads/tests/downloads-cli.spec.ts apps/docs/tests/downloads.spec.ts` with valid, mismatched and unavailable native receipts, including bilingual C and C++ cards and detail pages. — proven by libs/package-downloads/tests/downloads-cli.spec.ts, apps/docs/tests/downloads.spec.ts"
+- criterion-evidence: 1 pass libs/package-downloads/tests/downloads-cli.spec.ts,apps/docs/tests/downloads.spec.ts @dec616e
 
 ## acceptance
 
