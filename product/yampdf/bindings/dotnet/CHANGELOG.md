@@ -4,6 +4,16 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: nuget.org);
 nothing here is typed by hand.
 
+## 0.2.11 - 2026-12-28
+
+### Compatibility
+- Updated YamPdf Core to 0.17.1.
+- Changed production dependency requirements or locked versions.
+
+### Fixed
+
+- Adopt Core 0.17.1 for Go and .NET
+
 ## 0.2.10 - 2026-12-27
 
 ### Changed
