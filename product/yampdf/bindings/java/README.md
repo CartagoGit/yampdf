@@ -4,19 +4,48 @@ Generate, merge and inspect PDFs in Java or Kotlin with the YamPdf native worker
 
 ## Install
 
-Maven Central publication for `io.github.cartagogit:yampdf-java` is pending. Use the Java 17-compatible SDK and the Jackson Core JAR included in a [certified Linux x64 slim archive](https://github.com/CartagoGit/yampdf/releases). Add both JARs from `bindings/java/lib/` to your JVM application's classpath.
+YamPdf runs on Java 17 or newer. Install `io.github.cartagogit:yampdf-java`
+from [Maven Central](https://central.sonatype.com/artifact/io.github.cartagogit/yampdf-java).
+The examples pin a published version. Check Maven Central for newer versions.
+
+### Maven
+
+Add this dependency to your `pom.xml`:
+
+```xml
+<dependency>
+  <groupId>io.github.cartagogit</groupId>
+  <artifactId>yampdf-java</artifactId>
+  <version>0.3.6</version>
+</dependency>
+```
+
+### Gradle
+
+Add this to `build.gradle.kts`:
+
+```kotlin
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation("io.github.cartagogit:yampdf-java:0.3.6")
+}
+```
 
 ## Use
 
-This Java 17-compatible source client calls the native `yampdf-worker` process
-on demand. It has no JNI, daemon, or engine dependency for merge and inspection.
+The default client selects the certified native worker for supported platforms on
+first use. Merge and inspection need only the worker. Rendering also needs the
+managed browser or an explicitly configured compatible browser.
 
 ```java
 import io.yampdf.YamPdfClient;
 import java.nio.file.Path;
 import java.util.List;
 
-var client = new YamPdfClient(Path.of("/opt/yampdf/yampdf-worker"));
+var client = new YamPdfClient();
 var inputs = List.of(Path.of("first.pdf"), Path.of("second.pdf"));
 byte[] merged = client.merge(inputs);
 Path published = client.mergeFiles(inputs, Path.of("merged.pdf"));
@@ -101,8 +130,16 @@ one payload allocation. On timeout it requests forced termination and waits up
 to 100 ms in a separate cleanup reserve; the timeout diagnostic says whether
 the worker was reaped in that interval. Worker stderr is drained and discarded in 4 KiB chunks. It is not included in
 public exceptions.
-The archive includes `lib/yampdf-java.jar`, the versioned Jackson Core JAR named in `pom.xml`, and Jackson Core's Apache-2.0 LICENSE/NOTICE. Compile consumer code against those local JARs; the smoke does not contact Maven Central. The POM records the same dependency version for source consumers.
+
+## Install from a local archive
+
+For an environment without Maven Central access, use a certified
+[Linux x64 slim archive](https://github.com/CartagoGit/yampdf/releases).
+Add the packaged YamPdf Java and Jackson Core JARs to the classpath and supply
+the matching native worker with `new YamPdfClient(workerPath)` or `YAMPDF_WORKER`.
+Offline rendering also requires a verified warm browser cache or an explicit
+compatible browser path.
 
 ## Project and distribution
 
-[YamPdf project](https://github.com/CartagoGit/yampdf#readme) · [SDK distribution and compatibility](https://cartagogit.github.io/yampdf/downloads/java/) · [GitHub Releases](https://github.com/CartagoGit/yampdf/releases)
+[YamPdf project](https://github.com/CartagoGit/yampdf#readme) · [SDK distribution and compatibility](https://cartagogit.github.io/yampdf/downloads/java/) · [Maven Central](https://central.sonatype.com/artifact/io.github.cartagogit/yampdf-java) · [SDK source](https://github.com/CartagoGit/yampdf/tree/main/product/yampdf/bindings/java)
