@@ -1,6 +1,6 @@
 /** Verify local packaging receipts without permitting registry publication. */
 import { createHash } from 'node:crypto';
-import { buildDeterministicPythonArchives } from './python-archive-builder.service.ts';
+import { buildDeterministicPythonArchives, checkPythonArchives } from './python-archive-builder.service.ts';
 import { execFileSync } from 'node:child_process';
 import { createReadStream } from 'node:fs';
 import { copyFile, cp, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
@@ -778,7 +778,7 @@ export async function rehearsePython({ source, staged, scratch, license, core }:
 	const sourceEpoch = Number(git(['show', '-s', '--format=%ct', identity.commit], ROOT).trim());
 	const files = buildDeterministicPythonArchives(source, staged, sourceEpoch);
 	const [wheel, sdist] = files;
-	runCandidateCommand('python3', ['-m', 'twine', 'check', '--strict', wheel, sdist], staged);
+	checkPythonArchives(staged, [wheel, sdist]);
 	const consumer = join(scratch, 'consumer');
 	runCandidateCommand('python3', ['-m', 'venv', consumer], scratch);
 	const python = join(consumer, 'bin/python');

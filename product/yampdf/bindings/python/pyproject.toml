@@ -1,13 +1,14 @@
 [build-system]
-requires = ["setuptools>=68"]
-build-backend = "setuptools.build_meta"
+requires = ["flit_core==4.2.0"]
+build-backend = "flit_core.buildapi"
 
 [project]
 name = "yampdf"
 version = "0.17.2"
 description = "YamPdf Python binding (pre-alpha, contract v0): functional PDF generation from HTML/CSS over the native worker binary. Stdlib only; Python >=3.8; no downloads on import."
 readme = "README.md"
-license = { text = "BSD-3-Clause" }
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
 requires-python = ">=3.8"
 dependencies = []
 
@@ -16,12 +17,6 @@ Homepage = "https://cartagogit.github.io/yampdf/downloads/python/"
 Documentation = "https://cartagogit.github.io/yampdf/distribution/"
 Repository = "https://github.com/CartagoGit/yampdf"
 "SDK source" = "https://github.com/CartagoGit/yampdf/tree/main/product/yampdf/bindings/python"
-
-[tool.setuptools.packages.find]
-where = ["src"]
-
-[tool.setuptools.package-data]
-yampdf = ["worker-assets.json"]
 
 [tool.yampdf]
 # The core version range this binding is certified against.

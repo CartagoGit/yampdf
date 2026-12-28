@@ -366,6 +366,10 @@ test('Python staging and wheel verification require the same source and descript
 	const readme = `[SDK](${pinned})\n`;
 	const header = `Project-URL: SDK source, ${pinned}\n`;
 	expect(() => verifyPythonPackageMetadata(header + '\n' + readme, readme, path, identity.commit)).not.toThrow();
+	const spdx = 'Metadata-Version: 2.5\nLicense-Expression: BSD-3-Clause\nLicense-File: LICENSE\n';
+	expect(() => verifyPythonPackageMetadata(spdx + header + '\n' + readme + '\n', readme, path, identity.commit)).not.toThrow();
+	expect(() => verifyPythonPackageMetadata(spdx.replace('BSD-3-Clause', 'MIT') + header + '\n' + readme + '\n', readme, path, identity.commit)).toThrow('metadata differs');
+	expect(() => verifyPythonPackageMetadata(spdx + header + '\n' + readme + '\n\n', readme, path, identity.commit)).toThrow('metadata differs');
 	for (const metadata of [
 		header.replace(pinned, packageSourceUrl(path)) + '\n' + readme,
 		header.repeat(2) + '\n' + readme,
