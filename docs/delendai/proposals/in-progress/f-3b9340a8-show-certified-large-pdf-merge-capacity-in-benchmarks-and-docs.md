@@ -39,6 +39,7 @@ Run the resource-bounded workloads sequentially in a read-only manually selected
 - acceptance:
   - "Run `bun test libs/benchmark-contract/artifacts/native-capacity.spec.ts tools/scripts/benchmark/tests/runner.spec.ts` with malformed, missing, stale, wrong-worker, incorrect-source-count and valid native receipts for distinct, repeated and optional 200000-file workloads."
   - "Run `bun run typecheck` and `bun run validate`; demonstrate a small isolated fixture using the same workflow admission and a read-only artifact plan, and verify an exact certified 150000-input pair without registry writes."
+- criterion-evidence: 1 pass libs/benchmark-contract/artifacts/native-capacity.spec.ts,tools/scripts/benchmark/tests/runner.spec.ts @0b439ad
 
 ### S2 — Project validated native capacity in the shared Benchmarks experience
 - **Status**: pending
