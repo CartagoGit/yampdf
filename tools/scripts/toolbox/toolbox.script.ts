@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // YamPdf toolbox helper — the ONE project Docker image (PROJECT-POLICY §3).
 // Tools convention §3.1: TypeScript + Bun. Replaces scripts/toolbox.sh.
-// Usage: bun tools/scripts/toolbox/toolbox.script.ts build | run [--offline] <cmd...> | shell
+// Usage: bun tools/scripts/toolbox/toolbox.script.ts build [--target=ruby-qualification] | run [--offline] <cmd...> | shell
 // NOTE: always the WSL-native /usr/bin/docker — the Windows Docker Desktop CLI
 // on PATH talks to a different daemon that cannot see this image. Containers
 // run as the invoking user so artifacts are never root-owned.
@@ -26,6 +26,10 @@ function run(args: string[]): number {
 
 switch (cmd) {
 	case 'build': {
+		const ruby = rest.length === 1 && rest[0] === '--target=ruby-qualification';
+		if (rest.length && !ruby) throw new Error('Usage: toolbox.script.ts build [--target=ruby-qualification]');
+		const buildImage = process.env.YAMPDF_TOOLBOX_IMAGE ?? (ruby ? 'yampdf-toolbox:ruby-qualification' : IMAGE);
+		const target = ruby ? ['--target', 'ruby-qualification'] : [];
 		const manifest = JSON.parse(readFileSync(join(PRODUCT.core, 'toolchain/dart-sass.json'), 'utf8')) as {
 			version: string;
 			targets: Record<string, { archiveSha256: string }>;
@@ -34,7 +38,7 @@ switch (cmd) {
 		if (!pin) throw new Error('Dart Sass manifest has no Linux x64 glibc target');
 		const javaPom = readFileSync(join(ROOT, 'product/yampdf/bindings/java/pom.xml'), 'utf8');
 		const { jacksonCoreVersion: jacksonVersion, jacksonCoreSha256: jacksonSha256 } = parseJavaToolchainPin(javaPom);
-		process.exit(run(['build', '-t', IMAGE,
+		process.exit(run(['build', '-t', buildImage, ...target,
 			'--build-arg', `SASS_VERSION=${manifest.version}`,
 			'--build-arg', `SASS_ARCHIVE_SHA256=${pin.archiveSha256}`,
 			'--build-arg', `JACKSON_CORE_VERSION=${jacksonVersion}`,
@@ -51,6 +55,6 @@ switch (cmd) {
 	case 'shell':
 		process.exit(run(['run', '--rm', '-it', '--user', user, '-v', `${ROOT}:/work`, '-w', '/work', '--shm-size=512m', IMAGE, 'bash']));
 	default:
-		console.error('usage: toolbox.script.ts build | run <cmd...> | shell');
+		console.error('usage: toolbox.script.ts build [--target=ruby-qualification] | run <cmd...> | shell');
 		process.exit(1);
 }
