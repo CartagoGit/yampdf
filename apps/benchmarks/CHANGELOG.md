@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.8 - 2026-12-28
+
+### Changed
+
+- Qualify the Ruby SDK against the shared native worker
+
 ## 0.1.7 - 2026-12-20
 
 ### Changed

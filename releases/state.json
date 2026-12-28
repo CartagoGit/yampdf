@@ -6,13 +6,14 @@
     "ts": "0.18.1",
     "python": "0.17.1",
     "php": "0.16.1",
-    "go": "0.2.10",
-    "dotnet": "0.2.10",
+    "go": "0.2.11",
+    "dotnet": "0.2.11",
     "preview": "0.10.1",
-    "java": "0.3.5",
+    "java": "0.3.6",
     "runner": "0.1.25",
-    "downloads": "0.1.14",
-    "benchmarks": "0.1.7"
+    "downloads": "0.1.15",
+    "benchmarks": "0.1.8",
+    "ruby": "0.1.0"
   },
   "published": {
     "ts": "0.18.1",
