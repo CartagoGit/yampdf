@@ -620,6 +620,7 @@ test.each([
 	['composer.json', ['bindings']],
 	['tools/scripts/package/composer-root-compatibility.spec.ts', ['bindings', 'core', 'preview']],
 	['.github/workflows/php-runtime-matrix.yml', ['bindings']],
+	['.github/actions/verify-native-windows-cache/action.yml', ['offlinePlatform']],
 	['tools/scripts/package/php-runtime-matrix.script.ts', ['bindings']],
 	['tools/scripts/package/php-runtime-matrix.spec.ts', ['bindings']],
 	['apps/runner/CHANGELOG.md', []],

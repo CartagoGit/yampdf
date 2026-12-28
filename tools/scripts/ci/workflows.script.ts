@@ -19,6 +19,7 @@ import { decodeCertificationAuditJson, evaluateCumulativeCertification } from '.
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const WF = join(ROOT, '.github/workflows');
+const windowsCacheAclAction = './.github/actions/verify-native-windows-cache';
 let failures = 0;
 const ok = (m: string) => console.log(`  ok  ${m}`);
 const fail = (m: string) => { console.error(`FAIL  ${m}`); failures++; };
@@ -345,6 +346,11 @@ if (pr) {
 	} else ok('Docs shares one checked browser and static build across certification and snapshot refreshes');
 	const offline = workflow.jobs['offline-platform-suite'];
 	const offlineMatrix = offline?.strategy?.matrix?.include ?? [];
+	const offlineAcl = offline?.steps?.filter(({ uses }) => uses === windowsCacheAclAction);
+	if (offlineAcl?.length !== 1 || offlineAcl[0]?.if !== "matrix.platform == 'windows-x64'"
+		|| offlineAcl[0]?.['continue-on-error']) {
+		fail('pr.yml: the Windows offline platform must run the shared cache ACL test');
+	}
 	const expectedPlatformRunners = [
 		'linux-arm64=ubuntu-24.04-arm',
 		'macos-arm64=macos-15',
@@ -787,6 +793,19 @@ for (const name of ['pr.yml', 'nightly.yml', 'release.yml']) {
 }
 ok('every toolbox-consuming JOB builds the image first');
 
+const windowsCacheAcl = read('../actions/verify-native-windows-cache/action.yml');
+if (windowsCacheAcl) {
+	const { runs } = Bun.YAML.parse(windowsCacheAcl) as {
+		runs?: { using?: string; steps?: Array<{ shell?: string; run?: string; if?: string; 'continue-on-error'?: boolean | string }> };
+	};
+	const step = runs?.steps?.[0];
+	if (runs?.using !== 'composite' || runs.steps?.length !== 1 || step?.shell !== 'pwsh' || step.if
+		|| step['continue-on-error'] || !step.run?.includes('io::user_cache_service::tests::native_windows_acl_refuses_other_user_write_access -- --exact')
+		|| !step.run.includes('exit $LASTEXITCODE') || !step.run.includes("'1 passed; 0 failed'")) {
+		fail('the shared Windows cache ACL action must require the exact test to execute once and pass');
+	}
+}
+
 const nativeConsumer = read('native-consumer.yml');
 if (nativeConsumer) {
 	const matrixTargets = ['linux-x64-glibc', 'linux-arm64-glibc', 'macos-arm64', 'macos-x64']
@@ -795,6 +814,17 @@ if (nativeConsumer) {
 	const windowsEnv = /name: Install one SDK and provision the matching worker[\s\S]*?YAMPDF_EXPECTED_TARGET: windows-x64[\s\S]*?YAMPDF_NO_SANDBOX: '0'/.test(nativeConsumer);
 	const triggers = ['product/yampdf/core/toolchain/dart-sass.json', 'product/yampdf/core/src/styles/**', 'product/yampdf/core/src/io/verified_download_service.rs']
 		.every((path) => nativeConsumer.includes(`      - '${path}'`));
+	const workflow = Bun.YAML.parse(nativeConsumer) as {
+		jobs?: Record<string, { steps?: Array<{ name?: string; uses?: string; if?: string; 'continue-on-error'?: boolean | string }> }>;
+	};
+	const steps = workflow.jobs?.['windows-renderer']?.steps ?? [];
+	const provision = steps.findIndex(({ name }) => name === 'Provision and verify the pinned browser');
+	const aclStep = steps[provision + 1];
+	if (provision < 0 || aclStep?.uses !== windowsCacheAclAction || aclStep.if || aclStep['continue-on-error']
+		|| !nativeConsumer.includes("      - '.github/actions/verify-native-windows-cache/action.yml'")
+		|| !nativeConsumer.includes("      - 'product/yampdf/core/src/io/user_cache_service.rs'")) {
+		fail('native-consumer.yml: the Windows job must verify the shared cache ACL immediately after provisioning');
+	}
 	if (!matrixTargets || !installEnv || !windowsEnv || !triggers) fail('native-consumer.yml: install-step platform environment or Sass/proxy trigger contract is incomplete');
 	else ok('native-consumer.yml preserves per-platform install environment and Sass/proxy trigger coverage');
 }

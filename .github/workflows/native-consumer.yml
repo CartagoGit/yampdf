@@ -11,6 +11,7 @@ on:
     branches: [develop]
     paths:
       - '.github/workflows/native-consumer.yml'
+      - '.github/actions/verify-native-windows-cache/action.yml'
       - 'apps/preview/package.json'
       - 'apps/preview/src/**'
       - 'apps/preview/tests/design.spec.ts'
@@ -27,6 +28,7 @@ on:
       - 'product/yampdf/core/src/render/**'
       - 'product/yampdf/core/src/styles/**'
       - 'product/yampdf/core/src/io/verified_download_service.rs'
+      - 'product/yampdf/core/src/io/user_cache_service.rs'
       - 'product/yampdf/core/src/io/process_guard.rs'
       - 'product/yampdf/core/src/io/windows_browser_service.rs'
       - 'product/yampdf/core/tests/windows_engine_spec.rs'
@@ -174,6 +176,8 @@ jobs:
           bun run fetch-engine
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           bun run fetch-engine verify
+      - name: Verify the native Windows engine cache ACL
+        uses: ./.github/actions/verify-native-windows-cache
       - name: Prove cancellation of an owned process tree
         run: cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib io::windows_browser_service::tests -- --test-threads=1
       - name: Print a real document with the verified browser offline
