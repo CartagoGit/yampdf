@@ -355,6 +355,7 @@ function recordedPublicConsumer(
 }
 
 export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = readDistributionInputs(root)): readonly PackageDistribution[] {
+	const versions: Readonly<Partial<Record<string, string>>> = inputs.state.versions;
 	const manifests = inputs.manifests ?? loadPackageManifests(root, inputs.components, inputs.distribution);
 	const releasedComponents: Partial<Record<ComponentId, (typeof state.components)[keyof typeof state.components]>> = inputs.state.components;
 	const releaseTag = projectReleaseIdentity(inputs.state);
@@ -399,7 +400,7 @@ export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = rea
 			projectReleaseIdentitySource: releaseTag?.source ?? null,
 			releaseUrl: releaseTag ? `${RELEASES_URL}/tag/${releaseTag.tag}` : null,
 		};
-		const carriedVersion = compatibility?.version ?? inputs.state.versions?.[componentId] ?? null;
+		const carriedVersion = compatibility?.version ?? versions[componentId] ?? null;
 
 		const lastRelease = inputs.state.lastRelease;
 		const exactPublication: { version: string; commit: string; registryVersion?: string } | null = publication

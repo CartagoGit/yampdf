@@ -10,8 +10,8 @@ import { verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.help
 import { parseWorkerAssetManifest, workerAssetUrl, type WorkerAsset, type WorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
 import { cleanupWasVerified } from '../../../libs/benchmark-contract/toolbox-evidence.service.ts';
 import { CANONICAL_RELEASE_REPOSITORY } from '../../../libs/package-downloads/downloads.model.ts';
-import { git } from '../release/engine/git.helper.ts';
-import { ROOT } from '../release/engine/registry.helper.ts';
+import { git, readFile as readRevisionFile } from '../release/engine/git.helper.ts';
+import { loadRegistryAt, ROOT } from '../release/engine/registry.helper.ts';
 import { npmReleaseVersionsAt, verifyNpmWorkerFile, verifyNpmWorkerManifestIdentity } from './npm-worker-input.service.ts';
 
 const rubyPath = 'product/yampdf/bindings/ruby';
@@ -57,6 +57,13 @@ export function rubyVersionFromLedger(version?: string): string {
 		throw new Error('Invalid Ruby component version in the release ledger');
 	}
 	return resolved.replace('-', '.');
+}
+
+export function verifyRubyCandidatePin(version: string, pinnedManifest: string | null, manifest: Buffer): void {
+	if (version === '0.0.0') throw new Error('Prepare the first Ruby version in the release ledger');
+	if (pinnedManifest === null || !manifest.equals(Buffer.from(pinnedManifest))) {
+		throw new Error('The Ruby candidate worker manifest must match the admitted source pin');
+	}
 }
 
 export function projectRubyVersion(source: string, version: string): string {
@@ -185,6 +192,11 @@ async function prepare(options: Extract<ReturnType<typeof parseRubyCandidateArgu
 	if (!manifestInfo.isFile() || manifestInfo.size > 64 * 1024) throw new Error('Invalid worker manifest file');
 	const manifestBytes = await readFile(workerManifestPath);
 	if (manifestBytes.byteLength > 64 * 1024) throw new Error('Invalid worker manifest size');
+	const component = loadRegistryAt(commit, ROOT)?.components.ruby;
+	if (component || version !== '0.0.0') {
+		const pin = component?.workerManifest ? readRevisionFile(commit, component.workerManifest, ROOT) : null;
+		verifyRubyCandidatePin(version, pin, manifestBytes);
+	}
 	const workerManifest = parseWorkerAssetManifest(JSON.parse(manifestBytes.toString('utf8')));
 	const workerCore = npmReleaseVersionsAt(workerManifest.revision, ROOT).core;
 	if (!workerCore) throw new Error('The tagged project release has no core version in its release ledger');

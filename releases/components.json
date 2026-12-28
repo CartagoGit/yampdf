@@ -184,6 +184,30 @@
         "slim-package-smoke"
       ]
     },
+    "ruby": {
+      "title": "YamPdf Ruby SDK",
+      "path": "product/yampdf/bindings/ruby",
+      "kind": "ruby",
+      "versionSource": "ledger",
+      "workerManifest": "product/yampdf/bindings/ruby/lib/yampdf/worker-assets.json",
+      "registry": null,
+      "manifest": null,
+      "versionField": null,
+      "tagPrefix": "ruby/v",
+      "dependsOn": [
+        "core"
+      ],
+      "publishable": false,
+      "publicApi": [
+        "product/yampdf/bindings/ruby/api.snapshot.json"
+      ],
+      "productionInputs": [
+        "tools/scripts/package/ruby-registry-candidate.script.ts"
+      ],
+      "validations": [
+        "ruby-candidate-rehearsal"
+      ]
+    },
     "preview": {
       "title": "YamPdf Preview",
       "path": "apps/preview",
