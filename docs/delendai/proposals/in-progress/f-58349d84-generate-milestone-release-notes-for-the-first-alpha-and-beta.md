@@ -2,7 +2,7 @@
 id: f-58349d84
 title: "Generate milestone release notes for the first alpha and beta"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
