@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.2 - 2026-12-28
+
+### Fixed
+
+- Verify private candidate identity from its source catalog
+
 ## 0.1.1 - 2026-12-28
 
 ### Fixed

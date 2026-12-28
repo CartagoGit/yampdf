@@ -6,6 +6,28 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.49.0] - 2026-12-28
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.17.3. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.18.3. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.17.3. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf Java SDK 0.3.7. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+- YamPdf Ruby SDK 0.1.2. See [component changelog](product/yampdf/bindings/ruby/CHANGELOG.md).
+- YamPdf Preview 0.10.3. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.27. See [component changelog](apps/runner/CHANGELOG.md).
+- YamPdf package downloads 0.1.17. See [component changelog](apps/downloads/CHANGELOG.md).
+
+### Added
+
+- Verify existing public gem bytes against certified evidence
+
+### Fixed
+
+- Verify private candidate identity from its source catalog
+- Package SPDX license metadata on Python 3.8
+
 ## [0.48.0] - 2026-12-28
 
 Lifecycle stage: pre-alpha.
