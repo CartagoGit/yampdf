@@ -218,6 +218,10 @@ See the [project publication policy](delendai/PROJECT-POLICY.md) for the authori
 2. For later versions, open the crate page and choose **Settings → Trusted Publishing**. Enter GitHub owner `CartagoGit`, repository `yampdf`, workflow filename `publish-crates.yml` and environment `publish-crates` once the planned publisher exists. The publishing job requests `id-token: write` and exchanges its identity with `rust-lang/crates-io-auth-action@v1`. Revoke the bootstrap token once it is no longer needed.
 3. Verify that Cargo resolves the exact public version in a fresh consumer and compiles the worker. [Cargo publishing](https://doc.rust-lang.org/cargo/reference/publishing.html) · [crates.io trusted publishing](https://blog.rust-lang.org/2025/07/11/crates-io-development-update-2025-07/)
 
+A Python version that shares its promotion with a new TypeScript version uses the project release worker bundle made by the npm workflow. If TypeScript is unchanged, the release engine dispatches `publish-project-workers.yml` for the exact certified Python and project tags before dispatching PyPI. The project workflow runs the shared native worker build, attaches the same allowlisted bundle and uses it for the packaged Preview proof. Its attachment job has GitHub contents write permission and no registry credentials. The credential-free candidate waits for a verified manifest while the exact producer is active. If the producer ends without the required files, the candidate stops before building or authenticating to PyPI.
+
+After a Python upload, the publisher waits for the admitted files to appear in public release metadata. Before pip installation, the public consumer separately waits for the ordinary PyPI Simple index to show the same wheel and source hashes. Each wait is bounded. An inconsistent file fails immediately, while a later guarded run can verify an already matching upload without uploading it again.
+
 ### Go modules
 
 1. Use the [module path](../product/yampdf/bindings/go/go.mod) and the component version in the ledger. The release tag must be `product/yampdf/bindings/go/vVERSION` on the exact certified revision. Git is the distribution surface for this module.
@@ -235,6 +239,8 @@ See the [project publication policy](delendai/PROJECT-POLICY.md) for the authori
 1. Sign in to Central Portal, open **Namespaces → Add Namespace**, enter the group ID from the [Java coordinates](../product/yampdf/bindings/java/pom.xml), and complete the ownership challenge. The approved namespace is `io.github.cartagogit`. [Namespace ownership](https://central.sonatype.org/register/namespace/)
 2. Open **Account → Generate User Token**, choose a display name and save the username and password securely when the portal presents them. In GitHub **Settings → Environments → publish-maven**, configure the secrets `MAVEN_CENTRAL_USERNAME` and `MAVEN_CENTRAL_PASSWORD`. Import the dedicated approved OpenPGP private key as `MAVEN_GPG_PRIVATE_KEY` and its passphrase as `MAVEN_GPG_PASSPHRASE`. Add the public variable `MAVEN_GPG_FINGERPRINT` matching the independently verified fingerprint in the distribution catalog. Publish the corresponding public key to a Central-supported keyserver and independently retrieve and verify it before activation. [Portal token](https://central.sonatype.org/publish/generate-portal-token/) · [OpenPGP requirements](https://central.sonatype.org/publish/requirements/gpg/)
 3. The guarded `publish-maven.yml` workflow on certified main checks the exact Java component tag and historical promotion, verifies an ordinary installed private candidate from a fresh isolated Maven repository, signs only the four certified archive files using the approved key and submits the immutable bundle using the Portal API automatic publishing mode. The deployment journal preserves the accepted deployment ID across attempts. It verifies all four public archive digests and performs an ordinary Maven Central install, cold PDF operation/render and disconnected warm render before publication evidence can be recorded with `bun run release:record:maven --candidate=DIR --tag=java/vX.Y.Z --promotion=PR --workflow-promotion=PR --run=RUN --attempt=ATTEMPT --record`. [Portal API](https://central.sonatype.org/publish/publish-portal-api/) · [Central requirements](https://central.sonatype.org/publish/requirements/)
+
+The Java candidate uses the certified Git commit time for the Maven and JDK archive entries, orders source and documentation archive paths, and suppresses Javadoc generation timestamps. Publication recovery compares the original binary, sources, Javadoc, and POM digests. The disposable rehearsal signatures and signing key are separate evidence and may differ between builds.
 
 ## Add a distribution target
 
@@ -306,12 +312,6 @@ Higher wrong public versions otherwise prevent a meaningful unqualified check.
 These are distinct public observations; local candidate proof neither publishes
 nor declares Packagist availability. A clean actual npm default render remains
 required before proceeding to Python publication.
-
-The Java candidate uses the certified Git commit time for the Maven and JDK archive entries, orders source and documentation archive paths, and suppresses Javadoc generation timestamps. Publication recovery compares the original binary, sources, Javadoc, and POM digests. The disposable rehearsal signatures and signing key are separate evidence and may differ between builds.
-
-## Certified workers for Python releases
-
-A Python version that shares its promotion with a new TypeScript version uses the project release worker bundle made by the npm workflow. If TypeScript is unchanged, the release engine dispatches `publish-project-workers.yml` for the exact certified Python and project tags before dispatching PyPI. The project workflow runs the shared native worker build, attaches the same allowlisted bundle and uses it for the packaged Preview proof. Its attachment job has GitHub contents write permission and no registry credentials. The credential-free candidate waits for a verified manifest while the exact producer is active. If the producer ends without the required files, the candidate stops before building or authenticating to PyPI.
 
 ## Retire verified wrong Packagist listings
 

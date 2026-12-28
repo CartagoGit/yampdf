@@ -77,3 +77,19 @@ test('signer failure and missing or modified signing outputs fail before upload'
   expect(existsSync(join(f.root, 'scratch'))).toBe(false);
  }
 });
+
+test('publication observes delayed exact metadata without signing or uploading twice', async () => {
+ const f = fixture(true);
+ const observe = f.deps.observe;
+ let observations = 0;
+ f.deps.observe = async (...args) => {
+  const snapshot = await observe(...args);
+  observations++;
+  return observations < 6
+   ? { ...snapshot, status: 'absent', files: [], missing: (await f.deps.admit(f.request, f.root)).archives.map(archive => archive.file) }
+   : snapshot;
+ };
+ expect(await publishPythonCandidate(f.request, f.root, f.deps)).toHaveProperty('published', true);
+ expect(observations).toBe(6);
+ expect(f.calls).toEqual(['check', 'auth', 'attest', 'upload']);
+});
