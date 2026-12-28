@@ -24,6 +24,9 @@ test('project notes use the requested Git revision range and product paths', () 
 		commit('feat(preview): copy [source]', 'apps/preview/src/editor.ts');
 		commit('feat(preview): copy [source]', 'apps/preview/src/viewer.ts');
 		commit('fix(ci): adjust the test runtime', 'apps/preview/src/ci.ts');
+		commit('fix(release): bind the packaged SDK guide to its source', 'apps/preview/src/package.ts');
+		commit('chore(release): prepare the release bundle', 'apps/preview/src/version.ts');
+		commit('fix(release): fix internal planning documentation', 'docs/packaging.txt');
 		commit('fix(security): reject unsafe dependency', 'product/yampdf/core/Cargo.lock');
 		commit('fix(preview): mention a documentation-only change', 'docs/preview.txt');
 		commit('Preserve [effective] PDF versions', 'product/yampdf/core/src/merge.rs');
@@ -36,7 +39,7 @@ test('project notes use the requested Git revision range and product paths', () 
 		commit('feat(preview): exclude changes after target', 'apps/preview/src/future.ts');
 
 		const notes = projectChangeNotes(fixture.baseline, target, { productionPaths: ['apps/preview', 'product/yampdf/core'] }, fixture.root);
-		expect(notes).toBe('### Added\n\n- Copy \\[source\\]\n\n### Changed\n\n- Preserve \\[effective\\] PDF versions\n\n### Security\n\n- Reject unsafe dependency');
+		expect(notes).toBe('### Added\n\n- Copy \\[source\\]\n\n### Changed\n\n- Preserve \\[effective\\] PDF versions\n\n### Fixed\n\n- Bind the packaged SDK guide to its source\n\n### Security\n\n- Reject unsafe dependency');
 	} finally {
 		fixture.cleanup();
 	}

@@ -8,6 +8,7 @@ nothing here is typed by hand.
 
 ### Fixed
 
+- Bind Rust and Python package docs to certified source
 - Package SPDX license metadata on Python 3.8
 
 ## 0.17.2 - 2026-12-28

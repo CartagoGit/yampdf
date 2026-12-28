@@ -11,6 +11,8 @@ nothing here is typed by hand.
 
 ### Fixed
 
+- Pin the npm README to the certified TypeScript source
+- Bind Rust and Python package docs to certified source
 - Package SPDX license metadata on Python 3.8
 
 ## 0.18.2 - 2026-12-28

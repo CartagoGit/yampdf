@@ -2,7 +2,7 @@
 id: x-c342f462
 title: "Keep consumer packaging fixes in mechanical changelogs"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -29,13 +29,18 @@ The generated untagged 0.49.0 notes omit the source-link fixes and the Java SDK 
 - global_gate: none
 
 ### S1 — Keep consumer-facing release fixes and refresh the untagged candidate notes
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/release/engine/project-changelog.service.ts`, `tools/scripts/release/engine/tests/project-changelog.spec.ts`, `CHANGELOG.md`, `product/yampdf/core/CHANGELOG.md`, `product/yampdf/bindings/ts/CHANGELOG.md`, `product/yampdf/bindings/python/CHANGELOG.md`, `product/yampdf/bindings/java/CHANGELOG.md`, `product/yampdf/bindings/ruby/CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `apps/runner/CHANGELOG.md`, `apps/downloads/CHANGELOG.md`
 - **Gate**: type
 - **Decisions**: Rely on conventional commit type and exact production path membership for package fixes, while retaining exclusions for administrative types and other scopes. Refresh the untagged pre-alpha notes with the Release Engine only. Require byte-idempotent replay and preserve already published notes and receipts.
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/project-changelog.spec.ts` with a production-path fix(release) fixture and churn-only release commits."
   - "Run `bun tools/scripts/release/engine/prepare.script.ts --json` twice on the untagged candidate. The notes must include the exact SDK source-link and Java guide changes, and the second replay must write no changes. Run `bun run validate`."
+- shipped-in: `708fd6e5aeec`
+- ledger: {"activeMs":196941,"agent":"gpt-6.2-sol","at":"2026-12-28T05:38:39.941Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-c342f462-S1/keep-consumer-packaging-fixes-in-mechanical","wallMs":196941}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/project-changelog.spec.ts @708fd6e
 
 ## acceptance
 
