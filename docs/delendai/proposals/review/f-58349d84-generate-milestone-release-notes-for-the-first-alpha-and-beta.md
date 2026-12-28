@@ -42,6 +42,7 @@ Pass the same generated project body to the existing annotated-tag and GitHub Re
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 pass tools/scripts/release/engine/tests/release-notes.spec.ts @5277193
+- ledger: {"activeMs":621304,"agent":"gpt-6.2-sol","at":"2026-12-28T21:54:43.304Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-58349d84-S1/generate-milestone-release-notes-for-the-first","wallMs":1992304}
 
 ## acceptance
 
