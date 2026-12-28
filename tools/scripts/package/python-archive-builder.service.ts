@@ -1,6 +1,6 @@
 /** Reproducible provider archives using the toolbox's pinned Python build stack. */
 import { execFileSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** Necessity: Python's archive stdlib preserves exact provider payloads while canonicalizing container metadata. */
@@ -97,4 +97,11 @@ export function buildDeterministicPythonArchives(source: string, staged: string,
 	if (files.length !== 2 || !wheel || !sdist) throw new Error('Expected exactly a portable wheel and a source distribution');
 	run(['-c', normalizeArchives, join(staged, wheel), join(staged, sdist), String(sourceEpoch)]);
 	return [wheel, sdist];
+}
+
+/** Use the same metadata parser in the toolbox that admits the eventual registry upload. */
+export function checkPythonArchives(directory: string, files: readonly string[]): void {
+	const publisher = '/opt/yampdf-publisher/bin/python';
+	execFileSync(existsSync(publisher) ? publisher : 'python3', ['-m', 'twine', 'check', '--strict', ...files],
+		{ cwd: directory, timeout: 30_000, maxBuffer: 1024 * 1024 });
 }
