@@ -3,6 +3,8 @@ import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { composerAliasQualificationAt, qualifiedComposerTagAt } from '../release/engine/composer-alias-qualification.service.ts';
+import { adoptedCoreVersionAtRelease } from '../release/engine/php-worker-adoption.service.ts';
 import { git, readFile, tagRevision } from '../release/engine/git.helper.ts';
 import { componentVersionAt } from '../release/engine/planner.service.ts';
 import { compareVersions, tryParseVersion } from '../release/engine/version.helper.ts';
@@ -274,9 +276,12 @@ function releaseRecordingSnapshot(revision: string, root: string, annotatedTarge
 	const taggedVersions = jsonObject(readMetadataJson(source, RELEASE_LEDGER_PATH, root).versions);
 	if (!catalog) throw new Error('Tagged component catalog is unavailable');
 	const runtimeComponents = new Map<string, Record<string, unknown>>();
-	const released = new Map<string, { version: string; commit: string; lastPublishedVersion: unknown }>();
+	const released = new Map<string, {
+		version: string; commit: string; lastPublishedVersion: unknown;
+		adoptedCoreVersion: unknown; composerAlias: unknown; composerTag: unknown;
+	}>();
 	for (const [id, value] of Object.entries(jsonObject(components))) {
-		const { releasedVersion, releasedCommit, lastPublishedVersion, ...runtime } = jsonObject(value);
+		const { releasedVersion, releasedCommit, lastPublishedVersion, adoptedCoreVersion, composerAlias, composerTag, ...runtime } = jsonObject(value);
 		if (typeof releasedVersion !== 'string' || !tryParseVersion(releasedVersion) || recorded[id] !== releasedVersion
 			|| typeof releasedCommit !== 'string' || !SHA.test(releasedCommit)
 			|| (lastPublishedVersion !== undefined && (typeof lastPublishedVersion !== 'string' || !tryParseVersion(lastPublishedVersion)))) {
@@ -289,14 +294,37 @@ function releaseRecordingSnapshot(revision: string, root: string, annotatedTarge
 			throw new Error('Component release recording differs from its annotated tag');
 		}
 		runtimeComponents.set(id, runtime);
-		released.set(id, { version: releasedVersion, commit: releasedCommit, lastPublishedVersion });
+		released.set(id, { version: releasedVersion, commit: releasedCommit, lastPublishedVersion, adoptedCoreVersion, composerAlias, composerTag });
 	}
 	if (!isDeepStrictEqual(Object.keys(recorded).sort(), [...released.keys()].sort())) throw new Error('Incomplete Git release recording');
-	return { tag, source, release, carried, released, runtime: { ...ledger, components: runtimeComponents } };
+	return { tag, source, release, carried, released, catalog, runtime: { ...ledger, components: runtimeComponents } };
+}
+
+type GitRecordingSnapshot = ReturnType<typeof releaseRecordingSnapshot>;
+
+function verifiesRecordingProjection(
+	snapshot: GitRecordingSnapshot, id: string, verifyAdoption: boolean, verifyAlias: boolean,
+	root: string, annotatedTarget: (tag: string) => string,
+): boolean {
+	const row = snapshot.released.get(id)!;
+	const definition = snapshot.catalog.components[id]!;
+	if (verifyAdoption
+		&& row.adoptedCoreVersion !== (adoptedCoreVersionAtRelease(id, definition, row.commit, root) ?? undefined)) return false;
+	if (!verifyAlias) return true;
+	if (!definition.composerVersionAlias) return false;
+	const qualification = composerAliasQualificationAt(definition, row.version, snapshot.source, root);
+	const expectedQualification = definition.composerAliasQualification ? qualification : undefined;
+	if (!isDeepStrictEqual(row.composerAlias, expectedQualification)) return false;
+	if (row.composerTag === undefined) {
+		return qualification.status === 'deferred' || snapshot.release.registryAliasesDeferred === true;
+	}
+	return typeof row.composerTag === 'string'
+		&& row.composerTag === qualifiedComposerTagAt(definition, row.version, snapshot.source, root)
+		&& annotatedTarget(row.composerTag) === row.commit;
 }
 
 function isForwardGitRecording(
-	before: ReturnType<typeof releaseRecordingSnapshot>, after: ReturnType<typeof releaseRecordingSnapshot>, root: string,
+	before: GitRecordingSnapshot, after: GitRecordingSnapshot, root: string, annotatedTarget: (tag: string) => string,
 ): boolean {
 	if (!isDeepStrictEqual(before.runtime, after.runtime)) return false;
 	if (before.tag === after.tag) return isDeepStrictEqual(before.release, after.release) && isDeepStrictEqual(before.released, after.released);
@@ -304,10 +332,19 @@ function isForwardGitRecording(
 	git(['merge-base', '--is-ancestor', before.source, after.source], root);
 	return [...after.released].every(([id, next]) => {
 		const previous = before.released.get(id);
-		return previous && next.version === after.carried[id]
-			&& (next.version === previous.version ? next.commit === previous.commit : next.commit === after.source)
-			&& (next.lastPublishedVersion === previous.lastPublishedVersion
-				|| (typeof next.lastPublishedVersion === 'string' && next.lastPublishedVersion === after.runtime.components.get(id)?.publishedVersion));
+		if (!previous || next.version !== after.carried[id]
+			|| next.commit !== (next.version === previous.version ? previous.commit : after.source)
+			|| (next.lastPublishedVersion !== previous.lastPublishedVersion
+				&& (typeof next.lastPublishedVersion !== 'string' || next.lastPublishedVersion !== after.runtime.components.get(id)?.publishedVersion))) return false;
+		const newComponentRelease = previous.version !== next.version;
+		const definition = after.catalog.components[id]!;
+		const verifyAdoption = previous.adoptedCoreVersion !== next.adoptedCoreVersion
+			|| (newComponentRelease && definition.dependsOn.includes('core'));
+		const verifyAlias = previous.composerTag !== next.composerTag
+			|| !isDeepStrictEqual(previous.composerAlias, next.composerAlias)
+			|| (newComponentRelease && definition.composerVersionAlias === true);
+		return verifiesRecordingProjection(before, id, verifyAdoption, verifyAlias, root, annotatedTarget)
+			&& verifiesRecordingProjection(after, id, verifyAdoption, verifyAlias, root, annotatedTarget);
 	});
 }
 
@@ -340,11 +377,11 @@ function proveGitReleaseRecording(candidate: string, base: string, commits: read
 		git(['merge-base', '--is-ancestor', parent, base], root);
 		return before;
 	};
-	return before.tag !== after.tag && isForwardGitRecording(before, after, root)
+	return before.tag !== after.tag && isForwardGitRecording(before, after, root, annotatedTarget)
 		&& commits.every(commit => {
 			if (!commit.changedPaths.includes(RELEASE_LEDGER_PATH) && commit.parents.length === 1) return true;
 			return commit.parents.length > 0 && commit.parents.length <= 2
-				&& commit.parents.every(parent => isForwardGitRecording(parentSnapshot(parent), snapshot(commit.sha), root));
+				&& commit.parents.every(parent => isForwardGitRecording(parentSnapshot(parent), snapshot(commit.sha), root, annotatedTarget));
 		});
 }
 
