@@ -2,7 +2,7 @@
 id: x-47eb1a3a
 title: "Build the Ruby rehearsal target with the canonical locked toolbox inputs"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
