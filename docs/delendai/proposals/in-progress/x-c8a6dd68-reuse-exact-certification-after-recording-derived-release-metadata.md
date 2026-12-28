@@ -37,6 +37,8 @@ The 0.56.0 Git release recording selected Core, Bindings and Preview again after
   - "Run `bun test tools/scripts/ci/certification.spec.ts` with valid and forged derived release recording metadata."
   - "Run `bun test tools/scripts/ci/certification.spec.ts` and replay the historical 0.56.0 recording to retain runtime coverage while selecting Docs."
   - "Run `bun run validate` and `bun run typecheck`."
+- criterion-evidence: 1 pass tools/scripts/ci/certification.spec.ts @4623ac4
+- criterion-evidence: 2 pass tools/scripts/ci/certification.spec.ts @4623ac4
 
 ## acceptance
 
