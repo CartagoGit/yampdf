@@ -59,6 +59,7 @@ Render distinct input count and logical placements, separately measured timings 
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 pass apps/benchmarks/tests/studio.spec.ts,apps/benchmarks/src/components/studio-view.component.spec.ts @acfdd3e
+- ledger: {"activeMs":13724,"agent":"gpt-6.2-sol","at":"2026-12-28T18:22:41.724Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-3b9340a8-S2/show-certified-large-pdf-merge-capacity-in","wallMs":13724}
 
 ## acceptance
 
