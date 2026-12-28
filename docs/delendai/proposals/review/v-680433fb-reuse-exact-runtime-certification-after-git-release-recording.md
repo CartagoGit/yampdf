@@ -37,10 +37,10 @@ After v0.55.1 passed certification, record-only merge b17e51e38 changed three me
   - "Run `bun test tools/scripts/ci/certification.spec.ts` with an annotated release-record fixture, missing tag, version or worker changes, and unchanged recorded registry receipts."
   - "Run `bun tools/scripts/ci/workflows.script.ts`, `bun run typecheck`, `bun run validate` and `git diff --check`. Replay the proof against the exact v0.55.1 release-record range."
 - shipped-in: `e328bfd9420a`
+- ledger: {"activeMs":907256,"agent":"gpt-6.2-sol","at":"2026-12-28T22:33:19.256Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/v-680433fb-S1/reuse-exact-runtime-certification-after-git","wallMs":907256}
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
-- criterion-evidence: 1 pass tools/scripts/ci/certification.spec.ts @350446f
-- ledger: {"activeMs":907256,"agent":"gpt-6.2-sol","at":"2026-12-28T22:33:19.256Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/v-680433fb-S1/reuse-exact-runtime-certification-after-git","wallMs":907256}
+- criterion-evidence: 1 pass tools/scripts/ci/certification.spec.ts @3b45a3a
 
 ## acceptance
 
