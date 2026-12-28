@@ -37,6 +37,8 @@ The artifact SHA-256s from successful worker assembly in runs 52281923602 and 52
   - "Run `bun test tools/scripts/package/preview-sdk-proof-receipt.spec.ts` with exact reusable inputs, mismatched source, lockfile, toolchain, changed hashes, unrelated or failing attempts and expired artifacts."
   - "Run `bun run typecheck` and `bun run validate`."
 - criterion-evidence: 1 pass tools/scripts/package/preview-sdk-proof-receipt.spec.ts @fc0d120
+- shipped-in: `85d0f64b1a4f`
+- ledger: {"activeMs":499042,"agent":"gpt-6.2-sol","at":"2026-12-28T12:33:44.042Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-aafdc66a-S1/reuse-verified-native-workers-for-unchanged","wallMs":499042}
 
 ### S2 — Choose reuse or a full worker build before exact packaged Preview tests
 - **Status**: pending
