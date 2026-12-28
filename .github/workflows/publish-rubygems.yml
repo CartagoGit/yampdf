@@ -56,6 +56,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CANDIDATE_TAG: ${{ inputs.component_tag }}
           CANDIDATE_PR: ${{ inputs.promotion }}
+          WORKER_TAG: ${{ inputs.worker_tag }}
+          BOOTSTRAP: ${{ inputs.bootstrap }}
         run: |
           set -euo pipefail
           [[ -n "$CANDIDATE_TAG" && -n "$CANDIDATE_PR" ]]
@@ -185,6 +187,7 @@ jobs:
           CANDIDATE_TAG: ${{ inputs.component_tag }}
           CANDIDATE_PR: ${{ inputs.promotion }}
           EXPECTED_GEM_SHA: ${{ needs.rehearse.outputs.gem_sha256 }}
+          WORKER_TAG: ${{ inputs.worker_tag }}
           RUBYGEMS_OWNER_ID: ${{ vars.YAMPDF_RUBYGEMS_OWNER_ID }}
           BOOTSTRAP: ${{ inputs.bootstrap }}
         run: |
