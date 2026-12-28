@@ -2,6 +2,15 @@ name: docs
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Annotated release tag at the exact main commit
+        required: false
+        type: string
+      distribution_ledger_sha:
+        description: Reconciled develop commit for the release's public distribution
+        required: false
+        type: string
   workflow_run:
     workflows: [package downloads, Verified benchmark refresh]
     types: [completed]
@@ -37,6 +46,24 @@ jobs:
       - name: Require exact-revision Docs action support
         shell: bash
         run: grep -q '^  revision:' .github/actions/build-docs/action.yml
+      - name: Require paired release and distribution evidence
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          DISTRIBUTION_LEDGER_SHA: ${{ inputs.distribution_ledger_sha }}
+        shell: bash
+        run: |
+          if [[ -z "$RELEASE_TAG" && -z "$DISTRIBUTION_LEDGER_SHA" && "$GITHUB_REF" != refs/heads/main ]]; then
+            exit 0
+          fi
+          test "$GITHUB_REF" = refs/heads/main
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]
+          [[ "$DISTRIBUTION_LEDGER_SHA" =~ ^[a-f0-9]{40}$ ]]
+          test "$(git cat-file -t "refs/tags/$RELEASE_TAG")" = tag
+          test "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" = "$DOCS_REVISION"
+          git merge-base --is-ancestor "$DISTRIBUTION_LEDGER_SHA" refs/remotes/origin/develop
+          git merge-base --is-ancestor "$DOCS_REVISION" "$DISTRIBUTION_LEDGER_SHA"
       - uses: ./.github/actions/build-docs
         with:
           revision: ${{ env.DOCS_REVISION }}
+          distribution-ledger-sha: ${{ inputs.distribution_ledger_sha }}

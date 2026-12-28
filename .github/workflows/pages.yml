@@ -7,7 +7,7 @@ on:
         required: true
         type: string
       docs_run_id:
-        description: Successful docs.yml run built from the exact release commit
+        description: Successful docs.yml run built from the exact release and its reconciled distribution ledger
         required: true
         type: string
 permissions:
@@ -40,6 +40,7 @@ jobs:
           run=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/$DOCS_RUN_ID")
           test "$(jq -r .path <<<"$run")" = .github/workflows/docs.yml
           test "$(jq -r .head_branch <<<"$run")" = main
+          test "$(jq -r .event <<<"$run")" = workflow_dispatch
           test "$(jq -r .head_sha <<<"$run")" = "$tag_sha"
           test "$(jq -r .conclusion <<<"$run")" = success
           test "$(jq -r .repository.full_name <<<"$run")" = "$GITHUB_REPOSITORY"
@@ -54,6 +55,12 @@ jobs:
               and all(.[]; (.routes | keys == ["en","es"]
                 and (.en | type == "string") and (.es | type == "string"))))
           ' "$manifest" > /dev/null
+          ledger_sha=$(jq -er '.distributionLedgerRevision | select(test("^[a-f0-9]{40}$"))' "$manifest")
+          git merge-base --is-ancestor "$ledger_sha" refs/remotes/origin/develop
+          git merge-base --is-ancestor "$tag_sha" "$ledger_sha"
+          git show "${ledger_sha}:releases/state.json" | jq -e --arg tag "$RELEASE_TAG" --arg commit "$tag_sha" '
+            .lastRelease.tag == $tag and .lastRelease.revision == $commit
+          ' > /dev/null
           routes=$(jq -r '.applications[] | .routes[]' "$manifest")
           while IFS= read -r route; do
             [[ "$route" =~ ^[a-z0-9-]+(/[a-z0-9-]+)*$ || "$route" == "" ]]
