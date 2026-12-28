@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { git, readFile, tagRevision } from '../release/engine/git.helper.ts';
+import { componentVersionAt } from '../release/engine/planner.service.ts';
 import { compareVersions, tryParseVersion } from '../release/engine/version.helper.ts';
 import { decodeCertificationAuditJson, encodeCertificationAudit, evaluateCumulativeCertification } from './certification.service';
 import { loadRegistry, loadRegistryAt, productionInputPaths } from '../release/engine/registry.helper.ts';
@@ -262,7 +263,7 @@ function releaseRecordingSnapshot(revision: string, root: string, annotatedTarge
 		|| (registryAliasesDeferred !== undefined && registryAliasesDeferred !== true)) {
 		throw new Error('Invalid Git release recording');
 	}
-	if (annotatedTarget(tag) !== source) {
+	if (annotatedTarget(tag) !== source || readMetadataJson(source, 'package.json', root).version !== tag.slice(1)) {
 		throw new Error('Git release recording has no exact annotated tag');
 	}
 	git(['merge-base', '--is-ancestor', source, revision], root);
@@ -281,8 +282,10 @@ function releaseRecordingSnapshot(revision: string, root: string, annotatedTarge
 			|| (lastPublishedVersion !== undefined && (typeof lastPublishedVersion !== 'string' || !tryParseVersion(lastPublishedVersion)))) {
 			throw new Error('Invalid component Git release recording');
 		}
-		const prefix = catalog.components[id]?.tagPrefix;
-		if (!prefix || taggedVersions[id] !== releasedVersion || annotatedTarget(prefix + releasedVersion) !== releasedCommit) {
+		const component = catalog.components[id];
+		if (!component?.tagPrefix || taggedVersions[id] !== releasedVersion
+			|| (component.versionSource !== 'ledger' && componentVersionAt(source, id, component, root) !== releasedVersion)
+			|| annotatedTarget(component.tagPrefix + releasedVersion) !== releasedCommit) {
 			throw new Error('Component release recording differs from its annotated tag');
 		}
 		runtimeComponents.set(id, runtime);

@@ -295,8 +295,9 @@ test('an exact Git release recording retains independently certified runtime cov
 		git('config', 'commit.gpgsign', 'false');
 		mkdirSync(join(root, 'releases'));
 		writeFileSync(file, JSON.stringify({ versions: { ruby: '0.1.3' } }));
+		writeFileSync(join(root, 'package.json'), JSON.stringify({ version: '0.55.0' }));
 		writeFileSync(join(root, 'releases/components.json'), JSON.stringify({
-			components: { ruby: { path: 'bindings/ruby', kind: 'ruby', tagPrefix: 'ruby/v', dependsOn: [] } },
+			components: { ruby: { path: 'bindings/ruby', kind: 'ruby', tagPrefix: 'ruby/v', dependsOn: [], versionSource: 'ledger', manifest: null, versionField: null } },
 		}));
 		const previous = commit('Previous release');
 		git('tag', '-a', 'v0.55.0', '-m', 'previous release');
@@ -310,6 +311,7 @@ test('an exact Git release recording retains independently certified runtime cov
 		};
 		const write = (value: unknown) => writeFileSync(file, JSON.stringify(value));
 		write(before);
+		writeFileSync(join(root, 'package.json'), JSON.stringify({ version: '0.55.1' }));
 		const base = commit('Certified release candidate');
 		git('tag', '-a', 'v0.55.1', '-m', 'next release');
 		git('tag', '-a', 'ruby/v0.1.4', '-m', 'next component');
@@ -343,6 +345,10 @@ test('an exact Git release recording retains independently certified runtime cov
 		git('tag', '-fa', 'ruby/v0.1.4', '-m', 'wrong component source', previous);
 		expect(selected(recording)).toEqual(['bindings', 'core', 'docs', 'preview']);
 		git('tag', '-fa', 'ruby/v0.1.4', '-m', 'next component', base);
+		git('checkout', '--detach', base);
+		git('tag', '-a', 'v0.55.2', '-m', 'wrong project version', base);
+		write({ ...after, lastRelease: { ...after.lastRelease, tag: 'v0.55.2' } });
+		expect(selected(commit('Record a release tag that disagrees with its manifest'))).toEqual(['bindings', 'core', 'docs', 'preview']);
 
 		for (const changed of [
 			{ ...after, versions: { ruby: '0.1.5' } },
