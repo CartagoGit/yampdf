@@ -38,22 +38,27 @@ test('a versioned Ruby candidate accepts only the byte-identical admitted worker
 
 test('the RubyGems workflow prepares an unpublished artifact with read-only repository access', () => {
 	const workflow = readFileSync(resolve(import.meta.dir, '../../..', '.github/workflows', stagedRubyPublisher.workflow), 'utf8');
-	expect(workflow).toMatch(/^permissions:\n  contents: read\n  actions: read\n  checks: read\n  pull-requests: read$/mu);
-	expect(workflow).toContain('registry-candidate-provenance.script.ts ruby');
-	expect(workflow).toContain('steps.candidate.outputs.commit');
-	expect(workflow).toContain('cd "$CANDIDATE_SOURCE" && bun tools/scripts/package/ruby-registry-candidate.script.ts');
-	expect(workflow).toMatch(/cd "\$CANDIDATE_SOURCE"\n\s+bun run fetch-engine\n\s+bun run fetch-engine verify/u);
-	expect(workflow).toContain('cp "$provenance" "$directory/provenance.json"');
-	expect(workflow).toContain('== "$commit"');
-	expect(workflow).toContain('provenance.json');
-	expect(workflow).toContain('bun run toolbox build --target=ruby-qualification');
-	expect(workflow).toContain('persist-credentials: false');
-	expect(workflow).toContain('ruby-registry-candidate.script.ts');
-	expect(workflow).toContain('ruby-default-proof.script.ts');
-	expect(workflow).toMatch(/mkdir -p "\$\(dirname "\$proof"\)"\n\s+bun tools\/scripts\/package\/ruby-default-proof.script.ts/u);
-	expect(workflow).toContain('managed-consumer.json');
-	expect(workflow).toContain('actions/upload-artifact@');
-	expect(workflow).not.toMatch(/id-token:|contents: write|secrets\.|gem push|api[_-]?key|configure-rubygems-credentials/iu);
+	const [rehearsal, publishing] = workflow.split(/^  publish:\s*$/mu);
+	expect(publishing).toContain('environment: publish-rubygems');
+	expect(publishing).toContain('id-token: write');
+	expect(publishing).toContain('ruby-registry-admission.script.ts --authorize-publication');
+	expect(publishing).toContain('gem push');
+	expect(rehearsal).toMatch(/^permissions:\n  contents: read\n  actions: read\n  checks: read\n  pull-requests: read$/mu);
+	expect(rehearsal).toContain('registry-candidate-provenance.script.ts ruby');
+	expect(rehearsal).toContain('steps.candidate.outputs.commit');
+	expect(rehearsal).toContain('cd "$CANDIDATE_SOURCE" && bun tools/scripts/package/ruby-registry-candidate.script.ts');
+	expect(rehearsal).toMatch(/cd "\$CANDIDATE_SOURCE"\n\s+bun run fetch-engine\n\s+bun run fetch-engine verify/u);
+	expect(rehearsal).toContain('cp "$provenance" "$directory/provenance.json"');
+	expect(rehearsal).toContain('== "$commit"');
+	expect(rehearsal).toContain('provenance.json');
+	expect(rehearsal).toContain('bun run toolbox build --target=ruby-qualification');
+	expect(rehearsal).toContain('persist-credentials: false');
+	expect(rehearsal).toContain('ruby-registry-candidate.script.ts');
+	expect(rehearsal).toContain('ruby-default-proof.script.ts');
+	expect(rehearsal).toMatch(/mkdir -p "\$\(dirname "\$proof"\)"\n\s+bun tools\/scripts\/package\/ruby-default-proof.script.ts/u);
+	expect(rehearsal).toContain('managed-consumer.json');
+	expect(rehearsal).toContain('actions/upload-artifact@');
+	expect(rehearsal).not.toMatch(/id-token:|contents: write|secrets\.|gem push|api[_-]?key|configure-rubygems-credentials/iu);
 });
 
 test('the Ruby SBOM binds the gem digest to the selected external release worker', () => {
