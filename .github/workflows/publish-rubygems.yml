@@ -103,6 +103,7 @@ jobs:
           directory="$(jq -er '.directory' "$receipt")"
           archive="$(jq -er '.archive.name' "$receipt")"
           proof="$GITHUB_WORKSPACE/.cache/yampdf/checkpoints/ruby-managed-proof.json"
+          mkdir -p "$(dirname "$proof")"
           bun tools/scripts/package/ruby-default-proof.script.ts \
             "--version=$(jq -er '.version' "$receipt")" \
             "--commit=$(jq -er '.commit' "$receipt")" \
