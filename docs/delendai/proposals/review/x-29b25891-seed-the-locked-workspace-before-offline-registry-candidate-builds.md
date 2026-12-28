@@ -39,6 +39,7 @@ NuGet run 52410338436 and crates.io run 52410320468 stopped before OIDC because 
 - shipped-in: `c97c06161fc0`
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass tools/scripts/package/registry-candidate.spec.ts @156c2d2
 
 ## acceptance
 
