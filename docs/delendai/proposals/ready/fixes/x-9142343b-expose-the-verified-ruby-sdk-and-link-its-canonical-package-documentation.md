@@ -30,7 +30,7 @@ Ruby 0.1.3 is publicly installed and verified on two runtimes, but the release c
 
 ### S1 — Activate the Ruby distribution identity and fix the next gem documentation
 - **Status**: pending
-- **Files**: `releases/components.json`, `product/yampdf/bindings/ruby/README.md`, `product/yampdf/bindings/ruby/yampdf.gemspec`, `libs/package-downloads/downloads.registry.ts`, `libs/package-downloads/tests/downloads-cli.spec.ts`, `tools/scripts/package/registry-publication-plan.script.ts`, `tools/scripts/package/registry-publication-plan.spec.ts`, `tools/scripts/validate/validate.script.ts`
+- **Files**: `releases/components.json`, `product/yampdf/bindings/ruby/README.md`, `product/yampdf/bindings/ruby/yampdf.gemspec`, `libs/package-downloads/downloads.registry.ts`, `libs/package-downloads/tests/downloads-cli.spec.ts`, `tools/scripts/package/registry-publication-plan.script.ts`, `tools/scripts/package/registry-publication-plan.spec.ts`, `tools/scripts/validate/validate.script.ts`, `releases/compatibility.json`
 - **Gate**: type
 - **Decisions**: Reuse the existing Ruby packaging descriptor, exact public receipt checks, and shared SDK Downloads routes. Limit publisher authority to its catalog-scoped exact bootstrap tag and retain the independent Ruby component version.
 - acceptance:
