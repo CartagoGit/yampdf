@@ -1,0 +1,48 @@
+---
+id: c-a6ed5fe3
+title: "Record the exact public Java 0.3.6 Maven Central package"
+kind: chore
+status: ready
+type: proposal
+track: release
+date: 2026-12-28
+delendai-version: 0.4.49
+createdAt: 2026-12-28T02:05:09.135Z
+---
+
+# c-a6ed5fe3 — Record the exact public Java 0.3.6 Maven Central package
+
+## goal
+
+Verify and record the ordinary public Maven install from the certified YamPdf 0.47.0 promotion.
+
+## why
+
+Maven Central accepted the signed candidate and now serves all four certified files. The hosted consumer qualification and exact publication receipt must land before the public distribution matrix advances.
+
+## non-goals
+
+- No registry upload, artifact changes, or lifecycle transition from evidence recording.
+
+## slices
+
+- global_gate: none
+
+### S1 — Record exact public archive and installed Java PDF evidence
+- **Status**: pending
+- **Files**: `releases/state.json`, `new:docs/delendai/evidence/maven-public-0.3.6.md`
+- **Gate**: none
+- **Decisions**: Use byte-identical public releases, same-source candidate and a completed protected workflow with a matching public Maven consumer receipt.
+- acceptance:
+  - "Run `bun run release:record:maven --candidate=DIR --tag=java/v0.3.6 --promotion=90 --workflow-promotion=90 --run=52202729799 --attempt=3 --record` after exact signed public package and isolated cold and warm proof."
+  - "Run `bun run validate`."
+
+## acceptance
+
+- Run `bun run release:record:maven --candidate=DIR --tag=java/v0.3.6 --promotion=90 --workflow-promotion=90 --run=52202729799 --attempt=3 --record` after exact signed public package and isolated cold and warm proof.
+- Run `bun run validate`.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-28T02:05:16.913Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/c-a6ed5fe3-all/maven-public-record"}
