@@ -36,6 +36,7 @@ The exact historical 0.3.6 attempt ended with a submitted journal and did not pa
 - acceptance:
   - "Run `bun test tools/scripts/package/maven-diagnostic.spec.ts tools/scripts/package/maven-publication.spec.ts` to cover exact admitted submitted and failed journals, allowed provider states, matching coordinates, and status-only requests."
   - "Run `bun run typecheck` and `bun run validate`."
+- criterion-evidence: 1 pass tools/scripts/package/maven-diagnostic.spec.ts,tools/scripts/package/maven-publication.spec.ts @f01a721
 
 ## acceptance
 
