@@ -106,6 +106,7 @@ export interface SdkProofInput {
 	readonly output: string;
 	readonly repositoryRoot: string;
 	readonly projectRelease?: PreviewProjectRelease;
+	readonly retainedWorkerReceipt?: string;
 }
 export interface SdkProofServices {
 	readonly verifyEngine: (path: string) => VerifiedEngine | Promise<VerifiedEngine>;
@@ -398,6 +399,57 @@ export async function findPreviewWorkerReuse(
 	return undefined;
 }
 
+
+async function verifyRetainedWorkerProjection(
+	original: string, receiptFile: string, current: PreviewProjectRehearsal, repositoryRoot: string,
+) {
+	const receipt = record(await readJson(receiptFile, receiptLimit, 'retained worker receipt'), 'retained worker receipt');
+	const admitted = record(receipt.current, 'retained worker current release');
+	const previous = record(receipt.previous, 'retained worker previous release');
+	const artifact = record(receipt.artifact, 'retained worker artifact');
+	const manifest = parseWorkerAssetManifest(receipt.manifest);
+	if (receipt.schemaVersion !== 1 || receipt.kind !== 'verified-preview-worker-reuse'
+		|| admitted.tag !== current.tag || admitted.commit !== current.commit || admitted.pullRequest !== current.pullRequest
+		|| admitted.certifiedCandidate !== current.certifiedCandidate || previous.tag !== manifest.releaseTag
+		|| previous.commit !== manifest.revision || previous.commit === current.commit || !Number.isSafeInteger(previous.pullRequest)
+		|| !Number.isSafeInteger(receipt.workflowRun) || (receipt.workflowRun as number) <= 0
+		|| !Number.isSafeInteger(receipt.attempt) || (receipt.attempt as number) <= 0
+		|| artifact.name !== `certified-workers-${previous.tag}-${receipt.workflowRun}-${receipt.attempt}`
+		|| !Number.isSafeInteger(artifact.id) || (artifact.id as number) <= 0
+		|| typeof artifact.sha256 !== 'string' || !digestPattern.test(artifact.sha256)
+		|| manifest.coreVersion !== coreVersionAt(current.commit, repositoryRoot)) {
+		throw new Error('Retained worker receipt does not identify this certified Preview rehearsal');
+	}
+	const previousRef = `refs/tags/${manifest.releaseTag}`;
+	if (git(['cat-file', '-t', previousRef], repositoryRoot).trim() !== 'tag'
+		|| git(['rev-parse', '--verify', `${previousRef}^{commit}`], repositoryRoot).trim() !== manifest.revision) {
+		throw new Error('Retained worker receipt does not identify the original annotated tag');
+	}
+	git(['merge-base', '--is-ancestor', manifest.revision, current.commit], repositoryRoot);
+	if (receipt.buildInputs !== fingerprintPreviewWorkerBuild(current.commit, repositoryRoot)
+		|| receipt.buildInputs !== fingerprintPreviewWorkerBuild(manifest.revision, repositoryRoot)) {
+		throw new Error('Retained worker receipt has different native build inputs');
+	}
+	await verifyWorkerBundle(original, manifest, manifest.revision);
+	const distribution = parseWorkerAssetManifest({ ...manifest, releaseTag: current.tag, revision: current.commit });
+	return { distribution, receipt };
+}
+
+/** Prepare only the distribution manifest and original worker bytes for a private SDK rehearsal. */
+export async function projectRetainedPreviewWorkers(
+	original: string, receipt: string, current: PreviewProjectRehearsal, output: string, repositoryRoot: string,
+) {
+	const { distribution } = await verifyRetainedWorkerProjection(original, receipt, current, repositoryRoot);
+	await mkdir(output, { mode: 0o700 });
+	try {
+		for (const asset of distribution.assets) await copyFile(join(original, asset.filename), join(output, asset.filename));
+		await writeFile(join(output, 'worker-assets.json'), `${JSON.stringify(distribution, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
+	} catch (error) {
+		await rm(output, { recursive: true, force: true });
+		throw error;
+	}
+}
+
 function packageJson(bytes: Buffer): Record<string, unknown> {
 	try { return record(JSON.parse(bytes.toString('utf8')) as unknown, 'npm package manifest'); }
 	catch { throw new Error('Invalid npm package manifest'); }
@@ -649,7 +701,15 @@ export async function buildSdkProof(input: SdkProofInput, services: SdkProofServ
 	const coreVersion = coreVersionAt(commit, repositoryRoot);
 	if (npmManifest.coreVersion !== coreVersion) throw new Error('The npm worker manifest has a different core version from its source revision');
 	(services.verifyManifestIdentity ?? ((manifest, revision) => verifyNpmWorkerManifestIdentity(manifest, revision, coreVersion)))(npmManifest, commit);
-	const release = await verifyWorkerBundle(workerRoot, npmManifest, commit);
+	if (input.retainedWorkerReceipt && !rehearsal) throw new Error('Retained workers require a private project rehearsal');
+	const retained = input.retainedWorkerReceipt && rehearsal
+		? await verifyRetainedWorkerProjection(workerRoot, input.retainedWorkerReceipt, rehearsal, repositoryRoot)
+		: undefined;
+	if (retained && JSON.stringify(npmManifest) !== JSON.stringify(retained.distribution)) {
+		throw new Error('Packaged SDK worker distribution does not match the retained build assets');
+	}
+	const release = retained ? { manifest: retained.distribution, assets: retained.distribution.assets }
+		: await verifyWorkerBundle(workerRoot, npmManifest, commit);
 	if (rehearsal && release.manifest.releaseTag !== rehearsal.tag) throw new Error('The worker bundle does not belong to the certified project rehearsal tag');
 	const target = nativeTargetForCurrentRuntime();
 	if (!target || target.id !== 'linux-x64-glibc') throw new Error('The pinned Preview proof is qualified for Linux x64 glibc only');
@@ -669,7 +729,14 @@ export async function buildSdkProof(input: SdkProofInput, services: SdkProofServ
 		const stageRoot = join(temporary, 'stage');
 		const archives = join(temporary, 'archives');
 		const workers = join(temporary, 'worker-release');
-		await Promise.all([mkdir(stageRoot, { mode: 0o700 }), mkdir(archives, { mode: 0o700 }), syncTree(workerRoot, workers)]);
+		await Promise.all([mkdir(stageRoot, { mode: 0o700 }), mkdir(archives, { mode: 0o700 })]);
+		if (retained) {
+			await mkdir(workers, { mode: 0o700 });
+			await copyFile(join(workerRoot, selectedAsset.filename), join(workers, selectedAsset.filename));
+			await writeFile(join(workers, 'worker-assets.json'), `${JSON.stringify(retained.distribution, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
+		} else {
+			await syncTree(workerRoot, workers);
+		}
 		const finalStage = join(output, 'stage');
 		const finalArchives = join(output, 'archives');
 		const installationEntries = {} as SdkProofManifests['plan']['installations'];
@@ -726,6 +793,7 @@ export async function buildSdkProof(input: SdkProofInput, services: SdkProofServ
 		if (rehearsal) {
 			await writeFile(join(temporary, 'project-rehearsal.json'), `${JSON.stringify({
 				...rehearsal, worker, engine: preparedEngine, installations: planInstallations, observedRuntimes,
+				...(retained && { workerBuild: retained.receipt, originalBuildReceipts: await readJson(join(workerRoot, 'worker-builds.json'), 128 * 1024, 'original worker build receipts') }),
 			}, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
 		}
 		const manifests: SdkProofManifests = {

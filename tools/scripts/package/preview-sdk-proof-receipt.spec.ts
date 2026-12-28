@@ -8,7 +8,7 @@ import { dispatchPreviewProof, type CommandResult, type CommandRunner } from '..
 import { git } from '../release/engine/git.helper.ts';
 import { workerAssetFilename } from '../../../libs/native/worker-assets.service.ts';
 import { nativePlatformTargets } from '../../../libs/native/platform-package.service.ts';
-import { admitPreviewWorkerReuse, findPreviewWorkerReuse } from './preview-sdk-proof.service.ts';
+import { admitPreviewWorkerReuse, findPreviewWorkerReuse, projectRetainedPreviewWorkers } from './preview-sdk-proof.service.ts';
 import type { PreviewProjectRelease, PreviewProjectRehearsal } from './preview-project-rehearsal.service.ts';
 import { fingerprintPreviewSdkProof, type PreviewSdkProofInputs, type PreviewSdkProofReceipt } from './preview-sdk-proof-gate.service.ts';
 
@@ -352,6 +352,21 @@ test('admits only an exact earlier worker artifact with matching native build in
 		const result = await admitPreviewWorkerReuse(input, { read, verifyProjectRelease });
 		expect(result).toMatchObject({ current, previous: prior, manifest, artifact: { id: artifactId, sha256: digestOf(zip) } });
 		for (const [name, content] of files) expect(readFileSync(join(output, name)).equals(content)).toBe(true);
+		const receiptPath = join(directory, 'reuse-receipt.json');
+		writeFileSync(receiptPath, fromJson(result));
+		const projected = join(directory, 'sdk-distribution');
+		await projectRetainedPreviewWorkers(output, receiptPath, current, projected, root);
+		expect(JSON.parse(readFileSync(join(projected, 'worker-assets.json'), 'utf8'))).toEqual({
+			...manifest, releaseTag: current.tag, revision: current.commit,
+		});
+		for (const asset of assets) expect(readFileSync(join(projected, asset.filename)).equals(files.get(asset.filename)!)).toBe(true);
+		expect(existsSync(join(projected, 'worker-builds.json'))).toBeFalse();
+		expect(readFileSync(join(output, 'worker-builds.json')).equals(files.get('worker-builds.json')!)).toBe(true);
+		writeFileSync(receiptPath, fromJson({ ...result, current: { ...current, pullRequest: prior.pullRequest } }));
+		const rejectedProjection = join(directory, 'rejected-distribution');
+		await expect(projectRetainedPreviewWorkers(output, receiptPath, current, rejectedProjection, root)).rejects.toThrow('certified Preview rehearsal');
+		expect(existsSync(rejectedProjection)).toBeFalse();
+
 		const retry = { ...input, output: join(directory, 'rejected') };
 		const admit = () => admitPreviewWorkerReuse(retry, { read, verifyProjectRelease });
 		const discover = (destination: string) => findPreviewWorkerReuse(current, destination, root, { read, verifyProjectRelease });
@@ -389,4 +404,4 @@ test('admits only an exact earlier worker artifact with matching native build in
 	} finally {
 		rmSync(directory, { recursive: true, force: true });
 	}
-});
+}, 20_000);
