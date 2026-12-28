@@ -2,7 +2,7 @@
 id: x-9c3cf97a
 title: "Use the certified Docs ledger for native Benchmark freshness"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: benchmark
 date: 2026-12-28
