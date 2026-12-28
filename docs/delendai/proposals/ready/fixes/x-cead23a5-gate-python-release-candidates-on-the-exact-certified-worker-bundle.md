@@ -40,7 +40,7 @@ PyPI attempt 52190769009 failed before obtaining credentials because its certifi
 ### S2 — Route Python-only releases through the same certified worker producer
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `.github/workflows/publish-npm.yml`, `.github/workflows/preview-sdk-proof.yml`, `.github/workflows/worker-artifacts.yml`, `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/package/worker-release-readiness.service.ts`, `docs/distribution.md`
+- **Files**: `new:.github/workflows/publish-project-workers.yml`, `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/package/worker-release-readiness.service.ts`, `docs/distribution.md`
 - **Gate**: type
 - **Decisions**: Keep one exact project-scoped worker build and protected attachment for overlapping npm and Python events. Use the existing project-only promotion verifier for Python-only release events. Preserve the existing allowlisted GitHub Release assets, main-race protection, no registry work on hourly observers, and no secret access during candidate qualification.
 - acceptance:
