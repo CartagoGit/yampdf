@@ -10,7 +10,7 @@ import { prepareProjectionEngine } from '../../../apps/preview/src/server/projec
 import { DOTNET_SDK_FILES, type SdkRenderEnvironment } from '../../../apps/preview/src/server/sdk-execution.service.ts';
 import { DOTNET_SDK_LAUNCHER } from '../../../apps/preview/src/server/projection-resource.service.ts';
 import { verifyNpmWorkerManifestIdentity } from './npm-worker-input.service.ts';
-import { formatManifestVersion, parseVersion } from '../release/engine/version.helper.ts';
+import { formatManifestVersion, parseVersion, tryParseVersion } from '../release/engine/version.helper.ts';
 import { verifyRegistryReceipt } from './registry-candidate.script.ts';
 import { git } from '../release/engine/git.helper.ts';
 import { readRegistryGithub, readRegistryWorkflowArchive } from '../release/engine/registry-workflow-artifact.service.ts';
@@ -362,6 +362,40 @@ export async function admitPreviewWorkerReuse(input: PreviewWorkerReuseInput, se
 	} finally {
 		await rm(temporary, { recursive: true, force: true });
 	}
+}
+
+
+/** Search a bounded window. The selected run still has to pass full artifact admission. */
+export async function findPreviewWorkerReuse(
+	current: PreviewProjectRelease, output: string, repositoryRoot: string, services: PreviewWorkerReuseServices = {},
+) {
+	const verify = services.verifyProjectRelease ?? verifyPreviewProjectRehearsal;
+	const certified = verify(current, repositoryRoot);
+	const read = services.read ?? (path => path.endsWith('/zip') ? readRegistryGithub(path, archiveLimit) : readRegistryGithub(path));
+	const path = 'actions/workflows/preview-sdk-proof.yml/runs?branch=main&event=workflow_dispatch&status=success&per_page=8';
+	const { workflow_runs: runs } = JSON.parse(read(path).toString('utf8'));
+	if (!Array.isArray(runs) || runs.length > 8) throw new Error('Invalid previous Preview workflow run list');
+	for (const run of runs) {
+		if (!Number.isSafeInteger(run?.id) || run.id <= 0 || !Number.isSafeInteger(run.run_attempt) || run.run_attempt <= 0
+			|| typeof run.head_sha !== 'string' || !revisionPattern.test(run.head_sha) || run.head_sha === certified.commit) continue;
+		try {
+			git(['merge-base', '--is-ancestor', run.head_sha, certified.commit], repositoryRoot);
+			const { version } = JSON.parse(git(['show', `${run.head_sha}:package.json`], repositoryRoot));
+			if (typeof version !== 'string' || !tryParseVersion(version)) continue;
+			const promotions = JSON.parse(read(`commits/${run.head_sha}/pulls?per_page=100`).toString('utf8'));
+			if (!Array.isArray(promotions) || promotions.length >= 100) continue;
+			const matching = promotions.filter(pr => pr.base?.ref === 'main' && pr.head?.ref === 'develop'
+				&& pr.state === 'closed' && pr.merged_at && pr.merge_commit_sha === run.head_sha);
+			if (matching.length !== 1) continue;
+			return await admitPreviewWorkerReuse({
+				current, previous: { tag: `v${version}`, pullRequest: matching[0].number },
+				workflowRun: run.id, attempt: run.run_attempt, output, repositoryRoot,
+			}, { read, verifyProjectRelease: release => release === current ? certified : verify(release, repositoryRoot) });
+		} catch (error) {
+			console.error(`Preview worker reuse declined for run ${run.id}: ${error instanceof Error ? error.message : String(error)}`);
+		}
+	}
+	return undefined;
 }
 
 function packageJson(bytes: Buffer): Record<string, unknown> {

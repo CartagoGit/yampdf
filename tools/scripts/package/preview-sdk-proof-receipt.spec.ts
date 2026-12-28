@@ -8,7 +8,7 @@ import { dispatchPreviewProof, type CommandResult, type CommandRunner } from '..
 import { git } from '../release/engine/git.helper.ts';
 import { workerAssetFilename } from '../../../libs/native/worker-assets.service.ts';
 import { nativePlatformTargets } from '../../../libs/native/platform-package.service.ts';
-import { admitPreviewWorkerReuse } from './preview-sdk-proof.service.ts';
+import { admitPreviewWorkerReuse, findPreviewWorkerReuse } from './preview-sdk-proof.service.ts';
 import type { PreviewProjectRelease, PreviewProjectRehearsal } from './preview-project-rehearsal.service.ts';
 import { fingerprintPreviewSdkProof, type PreviewSdkProofInputs, type PreviewSdkProofReceipt } from './preview-sdk-proof-gate.service.ts';
 
@@ -335,7 +335,14 @@ test('admits only an exact earlier worker artifact with matching native build in
 			workflow_run: { id: run, head_sha: prior.commit },
 		};
 		const verifyProjectRelease = ({ tag }: PreviewProjectRelease) => tag === prior.tag ? prior : current;
+		const promotion = { state: 'closed', merged_at: '2026-12-01T00:00:00Z', number: prior.pullRequest,
+			base: { ref: 'main' }, head: { ref: 'develop' }, merge_commit_sha: prior.commit };
+		let promotions = [promotion];
 		const read = (path: string) => {
+			if (path.startsWith('actions/workflows/preview-sdk-proof.yml/runs?')) {
+				return fromJson({ workflow_runs: [{ ...workflow, head_sha: current.commit }, workflow] });
+			}
+			if (path === `commits/${prior.commit}/pulls?per_page=100`) return fromJson(promotions);
 			if (path === `actions/runs/${run}/attempts/${attempt}`) return fromJson(workflow);
 			if (path === `actions/runs/${run}/attempts/${attempt}/jobs?per_page=100`) return fromJson({ total_count: jobs.length, jobs });
 			if (path === `actions/runs/${run}/artifacts?per_page=100`) return fromJson({ total_count: 1, artifacts: [artifact] });
@@ -347,6 +354,12 @@ test('admits only an exact earlier worker artifact with matching native build in
 		for (const [name, content] of files) expect(readFileSync(join(output, name)).equals(content)).toBe(true);
 		const retry = { ...input, output: join(directory, 'rejected') };
 		const admit = () => admitPreviewWorkerReuse(retry, { read, verifyProjectRelease });
+		const discover = (destination: string) => findPreviewWorkerReuse(current, destination, root, { read, verifyProjectRelease });
+		await expect(discover(join(directory, 'discovered'))).resolves.toEqual(result);
+		promotions = [promotion, { ...promotion, number: 2 }];
+		await expect(discover(retry.output)).resolves.toBeUndefined();
+		promotions = [promotion];
+
 		workflow.conclusion = 'failure';
 		await expect(admit()).rejects.toThrow('successful workflow attempt');
 		workflow.conclusion = 'success';
@@ -358,6 +371,7 @@ test('admits only an exact earlier worker artifact with matching native build in
 		jobs.at(-1)!.conclusion = 'success';
 		artifact.expired = true;
 		await expect(admit()).rejects.toThrow('Artifact source differs');
+		await expect(discover(retry.output)).resolves.toBeUndefined();
 		artifact.expired = false;
 		artifact.digest = `sha256:${'0'.repeat(64)}`;
 		await expect(admit()).rejects.toThrow('Artifact digest differs');
