@@ -87,6 +87,21 @@ linuxTest('same-day inactive Cargo fingerprints are swept while current and newe
  expect(existsSync(join(cacheRoot(root, 'all-targets'), key(2)))).toBe(true);
 }));
 
+linuxTest('current-only retention needs an owned current fingerprint and preserves active targets', () => fixture(root => {
+ const now = Date.now();
+ const previous = markRepositoryCache(root, 'all-targets', key(1), false, now);
+ const current = markRepositoryCache(root, 'all-targets', key(2), false, now - 1);
+ const active = markRepositoryCache(root, 'all-targets', key(3), true, now);
+ const unmarked = join(cacheRoot(root, 'all-targets'), key(4));
+ mkdirSync(unmarked);
+
+ expect(pruneRepositoryCaches(root, script, key(4), now, 'current-only').some(entry => entry.removed)).toBe(false);
+ expect(pruneRepositoryCaches(root, script, key(2), now, 'current-only').filter(entry => entry.removed).map(entry => entry.path)).toEqual([previous]);
+ expect(existsSync(current)).toBe(true);
+ expect(existsSync(active)).toBe(true);
+ expect(existsSync(unmarked)).toBe(true);
+}));
+
 linuxTest('a held kernel lock protects an old Cargo target even with a dead owner record', async () => {
  const root = mkdtempSync(join(tmpdir(), 'yampdf-cache-lock-'));
  let child: ReturnType<typeof Bun.spawn> | undefined;

@@ -5,10 +5,15 @@ import { compactLockedReleaseCandidate, compactReleaseCandidates } from './relea
 import { rustTargetIdentity } from '../ci/rust-all-targets.script.ts';
 import { inventoryHistoricalCheckpoints, retryDefaultStressProofs, retryInterruptedStressProof, retryOwnedStressProofs } from './checkpoint-artifact.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
+import { updateLockedPromotionCache } from './promotion-cache.service.ts';
 const script = import.meta.path;
 const [action, ...args] = process.argv.slice(2);
 try {
- if (action === '--locked-compact-stress') {
+ if (action === '--locked-promotion') {
+  const [root, event] = args;
+  if (!root || !event || args.length !== 2) throw new Error('Invalid internal promotion cache invocation');
+  updateLockedPromotionCache(root, JSON.parse(event));
+ } else if (action === '--locked-compact-stress') {
   const [path] = args;
   if (!path || args.length !== 1) throw new Error('Invalid internal stress proof compaction invocation');
   console.log(await retryInterruptedStressProof(path) ? 'compacted' : 'preserved');
@@ -17,9 +22,10 @@ try {
   if (!root || !commit || !ledger || !current || args.length !== 4) throw new Error('Invalid candidate compaction invocation');
   console.log(await compactLockedReleaseCandidate(root, commit, ledger, current));
  } else if (action === '--locked-prune') {
-  const [root, kind, key, current, now] = args;
+  const [root, kind, key, current, now, retention = 'current-and-recent'] = args;
   if (!root || !['all-targets', 'generated-test-tmp'].includes(kind ?? '') || !key || !Number.isSafeInteger(Number(now))) throw new Error('Invalid internal prune invocation');
-  console.log(pruneLockedRepositoryEntry(root, kind as CacheKind, key, current || undefined, Number(now)) ? 'removed' : 'preserved');
+  if (retention !== 'current-and-recent' && retention !== 'current-only') throw new Error('Invalid Cargo target retention');
+  console.log(pruneLockedRepositoryEntry(root, kind as CacheKind, key, current || undefined, Number(now), retention) ? 'removed' : 'preserved');
  } else if (action === '--run-target' || action === '--locked-run-target') {
   const [root, key, separator, ...command] = args;
   if (!root || !key || separator !== '--' || !command.length) throw new Error('Invalid target invocation');

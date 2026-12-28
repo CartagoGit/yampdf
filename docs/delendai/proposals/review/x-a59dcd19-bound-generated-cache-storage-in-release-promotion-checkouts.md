@@ -2,7 +2,7 @@
 id: x-a59dcd19
 title: "Bound generated cache storage in release promotion checkouts"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -31,15 +31,18 @@ The bounded repository inventory reports about 7 GiB of local release checkpoint
 - global_gate: none
 
 ### S1 — Account for and retire owned generated promotion caches
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-e6aca777, r-8ca11248]
-- **Files**: `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/cache/repository-cache.script.ts`, `new:tools/scripts/cache/promotion-cache.service.ts`, `new:tools/scripts/cache/promotion-cache.spec.ts`, `docs/repository-cache-lifecycle.md`
+- **Files**: `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/cache/repository-cache.script.ts`, `new:tools/scripts/cache/promotion-cache.service.ts`, `new:tools/scripts/cache/promotion-cache.spec.ts`, `docs/repository-cache-lifecycle.md`, `libs/repository-cache/repository-cache.service.ts`, `tools/scripts/cache/repository-cache.spec.ts`
 - **Gate**: type
 - **Decisions**: Reuse repository-cache ownership, safe path and stable lock primitives. Add an exact promotion lifecycle witness for generated paths created by the supported control entry point. Roll the witness forward only after verifying the successful release and preserving its evidence. Keep active attempts resumable after a crash. Record old unmarked control copies in inventory and defer any adoption to a separately verified migration.
 Start from a measured directory inventory. The implementation must bound retained generated storage by automatically releasing provably superseded owned targets and reproducible caches, rather than only adding diagnostics. Preserve the active required runtime, tracked checkout, Git metadata and release receipts. Do not follow symlinks or share mutable cache across trust scopes.
 - acceptance:
   - "Run `bun test tools/scripts/cache/promotion-cache.spec.ts tools/scripts/release/engine/tests/release_gates.spec.ts`. Model two consecutive promotions, normal successful finalization, a failed and interrupted attempt, held locks, and unsafe or foreign paths. Assert that only inactive generated data from superseded owned attempts is reclaimed and that exact source and receipt evidence remains."
   - "Run `bun run typecheck` and `bun run validate`. Demonstrate a scratch control checkout before and after the normal release entry points without a registry write, showing bounded retained bytes, untouched repository state and an auditable disposal result. Compare real inventory without mutating unmarked historical checkouts."
+- shipped-in: `380d787fd002`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
