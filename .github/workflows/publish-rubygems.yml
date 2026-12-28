@@ -16,6 +16,14 @@ on:
         description: Merged develop-to-main promotion PR for the component tag
         required: false
         type: string
+      publish:
+        description: Publish through the protected job after certified owner authorization
+        type: boolean
+        default: false
+      bootstrap:
+        description: Use the configured RubyGems account owner ID for the first upload
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -31,6 +39,9 @@ jobs:
   rehearse:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      artifact_name: ruby-gem-candidate-${{ steps.candidate.outputs.commit }}-${{ github.run_attempt }}
+      gem_sha256: ${{ steps.admission.outputs.gem_sha256 }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -39,6 +50,16 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
+      - name: Require authorized publication before rehearsing for a push
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_TAG: ${{ inputs.component_tag }}
+          CANDIDATE_PR: ${{ inputs.promotion }}
+        run: |
+          set -euo pipefail
+          [[ -n "$CANDIDATE_TAG" && -n "$CANDIDATE_PR" ]]
+          bun tools/scripts/package/ruby-registry-admission.script.ts --authorize-publication
       - name: Admit the certified Ruby source when requested
         id: source
         env:
@@ -111,6 +132,7 @@ jobs:
             "--candidate=$directory/$archive" "--output=$proof"
           cp "$proof" "$directory/managed-consumer.json"
       - name: Admit the certified Ruby candidate bundle
+        id: admission
         if: inputs.component_tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
@@ -121,6 +143,7 @@ jobs:
           bun tools/scripts/package/ruby-registry-admission.script.ts \
             "--candidate=$CANDIDATE_DIR" "--tag=$CANDIDATE_TAG" "--promotion=$CANDIDATE_PR" \
             > "$CANDIDATE_DIR/admission.json"
+          printf 'gem_sha256=%s\n' "$(jq -er .archive.sha256 "$CANDIDATE_DIR/admission.json")" >> "$GITHUB_OUTPUT"
       - name: Store the unpublished gem and its local proof
         uses: actions/upload-artifact@v7
         with:
@@ -129,3 +152,74 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
+
+  publish:
+    needs: rehearse
+    if: inputs.publish && github.event_name == 'workflow_dispatch' && github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: publish-rubygems
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      pull-requests: read
+      attestations: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.rehearse.outputs.artifact_name }}
+          path: ${{ runner.temp }}/qualified-gem
+      - name: Verify the same-run gem and its publication authority
+        id: qualified
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_TAG: ${{ inputs.component_tag }}
+          CANDIDATE_PR: ${{ inputs.promotion }}
+          EXPECTED_GEM_SHA: ${{ needs.rehearse.outputs.gem_sha256 }}
+          RUBYGEMS_OWNER_ID: ${{ vars.YAMPDF_RUBYGEMS_OWNER_ID }}
+          BOOTSTRAP: ${{ inputs.bootstrap }}
+        run: |
+          set -euo pipefail
+          owner=
+          if [[ "$BOOTSTRAP" == true ]]; then
+            [[ "$RUBYGEMS_OWNER_ID" =~ ^[1-9][0-9]*$ ]]
+            owner="$RUBYGEMS_OWNER_ID"
+          fi
+          directory="$RUNNER_TEMP/qualified-gem"
+          admission="$RUNNER_TEMP/ruby-publication-admission.json"
+          bun tools/scripts/package/ruby-registry-admission.script.ts --authorize-publication \
+            "--candidate=$directory" "--tag=$CANDIDATE_TAG" "--promotion=$CANDIDATE_PR" > "$admission"
+          [[ "$EXPECTED_GEM_SHA" =~ ^[a-f0-9]{64}$ && "$(jq -er .archive.sha256 "$admission")" == "$EXPECTED_GEM_SHA" ]]
+          gem="$directory/$(jq -er .archive.name "$admission")"
+          sbom="$directory/$(jq -er .sbom.name "$admission")"
+          printf 'gem=%s\nsbom=%s\nowner=%s\n' "$gem" "$sbom" "$owner" >> "$GITHUB_OUTPUT"
+      - name: Attest the gem, its SBOM and its certified source admission
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: |
+            ${{ steps.qualified.outputs.gem }}
+            ${{ steps.qualified.outputs.sbom }}
+            ${{ runner.temp }}/ruby-publication-admission.json
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
+        with:
+          ruby-version: '4.1.0'
+      - uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
+        with:
+          owner: ${{ steps.qualified.outputs.owner }}
+      - name: Push the already qualified gem
+        env:
+          QUALIFIED_GEM: ${{ steps.qualified.outputs.gem }}
+          EXPECTED_GEM_SHA: ${{ needs.rehearse.outputs.gem_sha256 }}
+        run: |
+          set -euo pipefail
+          printf '%s  %s\n' "$EXPECTED_GEM_SHA" "$QUALIFIED_GEM" | sha256sum --strict --check
+          gem push "$QUALIFIED_GEM" --host https://rubygems.org

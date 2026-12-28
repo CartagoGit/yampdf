@@ -460,4 +460,18 @@ The proof records cold managed provisioning, disconnected warm reuse, the Ruby
 runtime versions, and independent page count, geometry and text verification. The
 read-only GitHub rehearsal runs this proof before retaining its gem artifact.
 
-When the public Ruby lane is authorized, configure **GitHub Actions** in RubyGems Trusted Publishing for the package `yampdf`, repository `CartagoGit/yampdf`, workflow `publish-rubygems.yml` and environment `publish-rubygems`. The current workflow only builds and verifies the candidate. Before enabling a registry write, recheck the pending publisher and use the exact immutable RubyGems account owner ID for the first upload. The current pending publisher must still be valid when the first push takes place. See the [RubyGems first upload guide](https://guides.rubygems.org/trusted-publishing/pushing-a-new-gem/).
+The protected publisher is disabled until a certified main revision carries an
+authorized Ruby entry in the publisher catalog. Ordinary workflow dispatches
+continue to produce read-only rehearsal evidence. An authorized publication
+uses the exact qualified gem and SBOM from the same run in the
+`publish-rubygems` environment.
+
+For the first authorized upload, use a pending **GitHub Actions** trusted
+publisher for gem `yampdf`, repository `CartagoGit/yampdf`, workflow
+`publish-rubygems.yml`, and environment `publish-rubygems`. Set the
+`YAMPDF_RUBYGEMS_OWNER_ID` variable in that GitHub environment to the immutable
+account ID shown on RubyGems, and verify that the pending publisher is still
+active. The first dispatch uses `publish=true` and `bootstrap=true` with the
+exact component tag, worker tag, and promotion. Subsequent authorized releases
+use the existing trusted publisher and leave `bootstrap` disabled.
+See the [RubyGems first upload guide](https://guides.rubygems.org/trusted-publishing/pushing-a-new-gem/).
