@@ -41,3 +41,8 @@ The archive, companion checksum and attestation are public under core/v0.18.0. T
 
 - Run `bun tools/scripts/release/engine/record-native-sdk.script.ts --tag=v0.56.0 --record` in the owned unit and verify that the only ledger change is the attested native receipt for 0.18.0.
 - Run `bun test tools/scripts/release/engine/tests/record-native-sdk.spec.ts` and `bun run validate`.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-28T23:58:51.389Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/c-5e304b82-all-G11/record-public-native-sdk-0180"}
