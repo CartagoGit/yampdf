@@ -33,7 +33,7 @@ The bounded repository inventory reports about 7 GiB of local release checkpoint
 ### S1 — Account for and retire owned generated promotion caches
 - **Status**: pending
 - **DependsOn**: [x-e6aca777, r-8ca11248]
-- **Files**: `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/cache/repository-cache.script.ts`, `new:tools/scripts/cache/promotion-cache.service.ts`, `new:tools/scripts/cache/promotion-cache.spec.ts`, `docs/repository-cache-lifecycle.md`
+- **Files**: `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/cache/repository-cache.script.ts`, `new:tools/scripts/cache/promotion-cache.service.ts`, `new:tools/scripts/cache/promotion-cache.spec.ts`, `docs/repository-cache-lifecycle.md`, `libs/repository-cache/repository-cache.service.ts`, `tools/scripts/cache/repository-cache.spec.ts`
 - **Gate**: type
 - **Decisions**: Reuse repository-cache ownership, safe path and stable lock primitives. Add an exact promotion lifecycle witness for generated paths created by the supported control entry point. Roll the witness forward only after verifying the successful release and preserving its evidence. Keep active attempts resumable after a crash. Record old unmarked control copies in inventory and defer any adoption to a separately verified migration.
 Start from a measured directory inventory. The implementation must bound retained generated storage by automatically releasing provably superseded owned targets and reproducible caches, rather than only adding diagnostics. Preserve the active required runtime, tracked checkout, Git metadata and release receipts. Do not follow symlinks or share mutable cache across trust scopes.
