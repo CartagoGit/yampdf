@@ -2,7 +2,7 @@
 id: x-26259903
 title: "Show certified public C and C++ archives in Downloads"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
