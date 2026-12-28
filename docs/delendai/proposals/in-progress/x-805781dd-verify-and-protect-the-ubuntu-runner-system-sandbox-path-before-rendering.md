@@ -2,7 +2,7 @@
 id: x-805781dd
 title: "Verify and protect the Ubuntu runner system sandbox path before rendering"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: runtime
 date: 2026-12-28
