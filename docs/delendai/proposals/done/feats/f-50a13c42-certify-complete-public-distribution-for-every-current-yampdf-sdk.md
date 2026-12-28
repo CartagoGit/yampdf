@@ -2,7 +2,7 @@
 id: f-50a13c42
 title: "Certify complete public distribution for every current YamPdf SDK"
 kind: feat
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-20
@@ -10,6 +10,7 @@ delendai-version: 0.4.36
 createdAt: 2026-12-20T21:48:58.997Z
 shipped-in:
   - "43130838d520"
+  - "dff237460ad3"
 ---
 
 # f-50a13c42 — Certify complete public distribution for every current YamPdf SDK
@@ -50,7 +51,7 @@ The owner requires a coherent project release in which all existing language com
 - review-log: approved by gpt-6-luna — verified at 43130838d520, validate exit 0 and tests 119/120 claimed, no recorded run cited; acceptance 3/3: (1) Combined focused suites: 119 passed, 1 skipped (core provider metadata parser), 0 failed; includes matrix, crates consumer, workflow rehearsal, downloads/docs,… (2) Ran inert v0.47.0 plan and live matrix. Seven currently public registry lanes produced exact source-bound fresh cold/warm proofs; complete remained false on un… (3) bun run typecheck and bun run validate passed in G83. — Independent review found no blocking defect. Matrix fails closed for missing evidence and unavailable lanes; public receipts bind exact tagged sources and cold/warm consumer proofs.
 
 ### S2 — Project verified public evidence and qualify the private native SDK
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `libs/package-downloads/downloads.model.ts`, `libs/package-downloads/downloads.registry.ts`, `libs/package-downloads/downloads-query.service.ts`, `libs/package-downloads/tests/downloads-cli.spec.ts`, `apps/downloads/src/components/downloads-view.component.tsx`, `apps/downloads/src/components/downloads-copy.constant.ts`, `apps/docs/tests/downloads.spec.ts`, `new:product/yampdf/core/tests/fixtures/native-sdk/render.c`, `new:tools/scripts/package/native-sdk-consumer.script.ts`, `docs/packaging.md`, `libs/native/qpdf.helper.ts`, `new:product/yampdf/core/cmake/YamPdfConfig.cmake`, `new:product/yampdf/core/cmake/YamPdfConfigVersion.cmake.in`, `new:product/yampdf/core/tests/fixtures/native-sdk/CMakeLists.txt`, `tools/scripts/package/build-package.script.ts`, `docker/toolbox/Dockerfile`, `tools/scripts/package/smoke-install.script.ts`, `tools/scripts/package/native-notices.service.ts`, `new:tools/scripts/package/native-sbom.service.ts`, `new:tools/scripts/package/native-sbom.spec.ts`, `new:libs/package-downloads/native-distribution.service.ts`, `tools/scripts/package/public-distribution-matrix.script.ts`, `apps/docs/src/server/build.script.ts`, `apps/downloads/src/client/downloads.ui.tsx`, `tools/scripts/release/engine/record-npm.script.ts`, `tools/scripts/release/engine/tests/record-npm.spec.ts`, `releases/state.json`
 - **Gate**: type
@@ -62,9 +63,11 @@ The owner requires a coherent project release in which all existing language com
   - "Run `bun run typecheck` and `bun run validate`."
 - shipped-in: `dff237460ad3`
 - ledger: {"activeMs":4927263,"agent":"gpt-6.2-sol","at":"2026-12-27T18:07:03.263Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-50a13c42-S2/downloads-public-consumer-evidence","wallMs":10163263}
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6-luna
 - criterion-evidence: 1 pass libs/package-downloads/tests/downloads-cli.spec.ts,apps/docs/tests/downloads.spec.ts,tools/scripts/release/engine/tests/record-npm.spec.ts @89cf1df
+- review-log: approved by gpt-6-luna — verified at dff237460ad3, validate exit 0 and tests 119/120 claimed, no recorded run cited; acceptance 4/4: (1) Combined focused suites: downloads CLI, docs browser and npm recorder coverage passed; matrix/download catalog carries exact package links, matched consumer pr… (2) Explicit v0.47.0 live matrix ran. Seven currently public registry lanes produced exact source-bound fresh cold/warm proofs; unavailable public C/C++ local engi… (3) bun run package -- --native-sdk built private 0.17.1 archive from source f6c7ac943fb0565c948071cf98f3767bb90a06b0. Extracted archive consumer proof passed C99 … (4) bun run typecheck and bun run validate passed in G83. — Independent review found no blocking defect. Evidence accurately distinguishes private C/C++ qualification from pending public availability; downloads project exact evidence and leave absent/refused lanes pending.
 
 ### S3 — Certify all current SDKs from their ordinary public distributors
 - **Status**: done
