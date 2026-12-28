@@ -22,9 +22,9 @@ jobs:
       matrix:
         include:
           - target: linux-x64-glibc
-            runner: ubuntu-24.04
+            runner: ubuntu-22.04
           - target: linux-arm64-glibc
-            runner: ubuntu-24.04-arm
+            runner: ubuntu-22.04-arm
           - target: macos-x64
             runner: macos-15-intel
           - target: macos-arm64
@@ -40,6 +40,24 @@ jobs:
         with:
           node-version-file: .github/.node-version
           package-manager-cache: false
+      - name: Record the consumer Node and npm executables
+        shell: bash
+        run: |
+          node --input-type=module -e '
+            import { appendFileSync, realpathSync } from "node:fs";
+            import { dirname, join } from "node:path";
+            const bundled = process.platform === "win32" ? "node_modules" : "../lib/node_modules";
+            const npm = realpathSync(join(dirname(process.execPath), bundled, "npm", "bin", "npm-cli.js"));
+            appendFileSync(process.env.GITHUB_ENV, `YAMPDF_NODE_RUNTIME=${process.execPath}\nYAMPDF_NPM_CLI=${npm}\n`);
+          '
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .github/.node-lts-version
+          package-manager-cache: false
+      - name: Require Linux user namespaces for the Chromium sandbox
+        if: runner.os == 'Linux'
+        shell: bash
+        run: unshare --user --map-root-user true
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.3
