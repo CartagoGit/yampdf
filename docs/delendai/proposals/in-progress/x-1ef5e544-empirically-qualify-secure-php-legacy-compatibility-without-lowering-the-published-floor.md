@@ -40,6 +40,8 @@ Remove conditional namespaced shim exports; use private/native-compatible helper
 - acceptance:
   - "Run `php product/yampdf/bindings/php/tests/php73-compatibility.php` on PHP 7.3 and 7.4 with the hosted probe. Record direct argv, protocol byte round-trip, SDK syntax, and the monotonic and JSON capabilities separately."
   - "Run `bun run validate` and preserve the ordinary package installation floor."
+- shipped-in: `8621604f56cf`
+- ledger: {"activeMs":137179,"agent":"gpt-6.2-sol","at":"2026-12-28T07:03:50.179Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-1ef5e544-S1/empirically-qualify-secure-php-legacy","wallMs":137179}
 
 ### S2 — Investigate PHP 7.2 through 5.6 fallback feasibility
 - **Status**: pending
