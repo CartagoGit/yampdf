@@ -78,3 +78,10 @@ test('rejects proof with the wrong source, a connected warm phase or duplicate P
 	data.write('managed-consumer.json', { ...data.proof, phases: [cold, { ...warm, documents: [warm!.documents[0], ...warm!.documents.slice(0, 3)] }] });
 	expect(data.verify).toThrow('consumer proof differs');
 });
+
+
+test('bundle admission uses the stipulated source descriptor and rejects a writer-enabled substitute', () => {
+	const data = fixture();
+	data.write('receipt.json', { ...data.receipt, publisher: { ...data.receipt.publisher, registryWriteAuthorized: true } });
+	expect(data.verify).toThrow('receipt identity differs');
+});
