@@ -39,6 +39,7 @@ After v0.55.1 passed certification, record-only merge b17e51e38 changed three me
 - shipped-in: `e328bfd9420a`
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass tools/scripts/ci/certification.spec.ts @350446f
 
 ## acceptance
 
