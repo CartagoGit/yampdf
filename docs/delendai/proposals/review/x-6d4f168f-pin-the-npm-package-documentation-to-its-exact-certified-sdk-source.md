@@ -2,7 +2,7 @@
 id: x-6d4f168f
 title: "Pin the npm package documentation to its exact certified SDK source"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -29,13 +29,16 @@ The public 0.18.2 README links to the repository landing page and the TypeScript
 - global_gate: none
 
 ### S1 — Project and verify the exact TypeScript source link in the registry archive
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/bindings/ts/README.md`, `tools/scripts/package/npm-native-pack.script.ts`, `tools/scripts/package/registry-candidate.script.ts`, `new:tools/scripts/package/npm-package-readme.service.ts`, `new:tools/scripts/package/npm-package-readme.spec.ts`
 - **Gate**: type
 - **Decisions**: Use an explicit SDK source link in the canonical README. Project only that link to the certified Git object ID when packing public inputs, and verify the staged README against its exact tagged source. Keep the existing location, registry identity and Pages links. Check current scheme and source without retroactively requiring the new link in historical immutable archives.
 - acceptance:
   - "Run `bun test tools/scripts/package/npm-package-readme.spec.ts` with a packaged exact source link, a malformed revision, duplicate marker and an altered packaged README. Check that the already published 0.18.2 documentary bytes remain admissible."
   - "Run `bun run typecheck` and `bun run validate`."
+- shipped-in: `90715f2541fb`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
@@ -45,4 +48,4 @@ The public 0.18.2 README links to the repository landing page and the TypeScript
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-28T04:18:54.931Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/x-6d4f168f-all/exact-npm-package-source-documentation"}
+- ledger: {"activeMs":135069,"agent":"gpt-6.2-sol","at":"2026-12-28T04:18:54.931Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/x-6d4f168f-all/exact-npm-package-source-documentation","wallMs":135069}
