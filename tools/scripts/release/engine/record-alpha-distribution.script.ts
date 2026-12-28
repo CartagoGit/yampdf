@@ -3,7 +3,7 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { openRepositoryFixture } from '../../cache/repository-cache.service.ts';
 import { checkRecordedPublicDistribution, planPublicDistribution, provePublicDistribution } from '../../package/public-distribution-matrix.script.ts';
-import { alphaDocumentationPath, alphaSourceDocumentation, missingAlphaBootstrapLanes, projectAlphaDistributionEvidence, type AlphaDistributionEvidence } from './alpha-distribution-gate.service.ts';
+import { alphaDocumentationPath, alphaSourceDocumentation, distributionEvidenceKey, missingAlphaBootstrapLanes, projectAlphaDistributionEvidence, type AlphaDistributionEvidence } from './alpha-distribution-gate.service.ts';
 import { observeAlphaPublicDocumentation } from './alpha-public-documentation.service.ts';
 import { git, readFile, resolveRevision, ROOT } from './git.helper.ts';
 import { lifecycleStageAt, versionStage } from './lifecycle.helper.ts';
@@ -14,7 +14,6 @@ const ledgerPath = 'releases/state.json';
 type Plan = ReturnType<typeof planPublicDistribution>;
 type DistributionRun = Awaited<ReturnType<typeof provePublicDistribution>>;
 type Ledger = {
-	alphaDistributionEvidence?: AlphaDistributionEvidence;
 	publicationReceipts?: Record<string, Record<string, unknown>>;
 };
 
@@ -25,13 +24,15 @@ function committedLedger(plan: Plan, root: string): { bytes: string; state: Ledg
 }
 
 /** Write only admission evidence after the exact committed ledger and all public checks agree. */
-export function updateAlphaEvidenceLedger(plan: Plan, evidence: AlphaDistributionEvidence, root = ROOT): boolean {
+export function updateDistributionEvidenceLedger(plan: Plan, evidence: AlphaDistributionEvidence, root = ROOT): boolean {
 	if (resolveRevision('HEAD', root) !== plan.ledgerCommit) throw new Error('Release ledger commit changed while observing public distribution');
 	if (evidence.releaseTag !== plan.release.tag || evidence.releaseCommit !== plan.release.commit) {
-		throw new Error('Alpha evidence identifies a different release');
+		throw new Error('Admission evidence identifies a different release');
 	}
+	const evidenceKey = distributionEvidenceKey(versionStage(plan.release.version));
+	if (!evidenceKey) throw new Error('Admission evidence requires a pre-alpha or beta release');
 	const { bytes, state } = committedLedger(plan, root);
-	const next = `${JSON.stringify({ ...state, alphaDistributionEvidence: evidence }, null, 2)}\n`;
+	const next = `${JSON.stringify({ ...state, [evidenceKey]: evidence }, null, 2)}\n`;
 	const path = join(root, ledgerPath);
 	const lockDirectory = join(root, '.cache', 'yampdf', 'locks');
 	mkdirSync(lockDirectory, { recursive: true });
@@ -111,15 +112,16 @@ export async function runAlphaEvidence(args: readonly string[], root = ROOT) {
 	if (values.live && (!values.output || !isAbsolute(values.output) || values['inspect-documentation'])
 		|| !values.live && (values.output || values.record || candidates.pythonCandidate || candidates.javaCandidate)) throw new Error(usage);
 	const plan = planPublicDistribution(values.tag, root);
-	if (versionStage(plan.release.version) !== 'pre-alpha' || lifecycleStageAt(plan.ledgerCommit, root) !== 'pre-alpha') {
-		throw new Error('Alpha admission evidence requires the current recorded pre-alpha release');
+	const stage = versionStage(plan.release.version);
+	if (!distributionEvidenceKey(stage) || lifecycleStageAt(plan.ledgerCommit, root) !== stage) {
+		throw new Error('Admission evidence requires the current recorded pre-alpha or beta release');
 	}
 	if (!values.live) return values['inspect-documentation']
 		? inspectAlphaDocumentation(plan, root)
 		: { kind: 'alpha-distribution-plan', release: plan.release, ledgerCommit: plan.ledgerCommit, pendingBootstrap: missingAlphaBootstrapLanes(plan), lanes: plan.lanes };
 	if (values.record) {
 		const branch = git(['branch', '--show-current'], root).trim();
-		if (!branch.startsWith('wip/')) throw new Error('Record alpha evidence in an owned DelendAI worktree');
+		if (!branch.startsWith('wip/')) throw new Error('Record admission evidence in an owned DelendAI worktree');
 	}
 	if (plan.lanes.some(lane => lane.availability === 'pending-publication') || missingAlphaBootstrapLanes(plan).length > 0) {
 		throw new Error('Current release lacks qualified registry receipts for all required ecosystems');
@@ -131,7 +133,7 @@ export async function runAlphaEvidence(args: readonly string[], root = ROOT) {
 	const observations = Object.fromEntries(documentation.lanes.flatMap(lane => lane.status === 'verified' ? [[lane.id, lane.observation]] : []));
 	const evidence = projectAlphaDistributionEvidence(plan, run, alphaSourceDocumentation(plan, plan.ledgerCommit, root), observations);
 	return { ...documentation, matrix: values.output, evidence,
-		ledgerUpdated: values.record === true && updateAlphaEvidenceLedger(plan, evidence, root) };
+		ledgerUpdated: values.record === true && updateDistributionEvidenceLedger(plan, evidence, root) };
 }
 
 if (import.meta.main) {

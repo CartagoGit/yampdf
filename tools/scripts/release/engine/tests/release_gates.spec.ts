@@ -778,7 +778,8 @@ test('tag writer refuses a supplied alpha version against the exact pre-alpha re
 	expect(calls).toEqual(['git fetch origin --tags', `git show ${revision}:releases/policy.json`]);
 });
 
-test('tag writer refuses alpha without evidence before hosted promotion or tag mutations', async () => {
+test.each([['alpha', '0.33.0-alpha.1'], ['production', '1.0.0']] as const)(
+	'tag writer refuses %s without evidence before hosted promotion or tag mutations', async (stage, version) => {
 	const revision = 'a'.repeat(40);
 	const candidate = 'b'.repeat(40);
 	const calls: string[] = [];
@@ -786,15 +787,15 @@ test('tag writer refuses alpha without evidence before hosted promotion or tag m
 		calls.push(`${command} ${args.join(' ')}`);
 		if (command === 'git' && args[0] === 'fetch') return { status: 0, stdout: '', stderr: '' };
 		if (command === 'git' && args[1] === `${revision}:releases/policy.json`) {
-			return { status: 0, stdout: JSON.stringify({ versioning: { lifecycleStage: 'alpha' } }), stderr: '' };
+			return { status: 0, stdout: JSON.stringify({ versioning: { lifecycleStage: stage } }), stderr: '' };
 		}
 		if (command === 'bun' && args[0] === 'tools/scripts/release/engine/alpha-distribution-check.script.ts') {
-			return { status: 1, stdout: '', stderr: 'Missing alpha distribution evidence' };
+			return { status: 1, stdout: '', stderr: 'Missing public distribution evidence' };
 		}
 		throw new Error('Tag writer passed the evidence boundary');
 	};
-	await expect(runTag([`--revision=${revision}`, `--candidate=${candidate}`, '--pr=42', '--version=0.33.0-alpha.1'], fake))
-		.rejects.toThrow('Missing alpha distribution evidence');
+	await expect(runTag([`--revision=${revision}`, `--candidate=${candidate}`, '--pr=42', `--version=${version}`], fake))
+		.rejects.toThrow('Missing public distribution evidence');
 	expect(calls).toEqual([
 		'git fetch origin --tags', `git show ${revision}:releases/policy.json`,
 		`bun tools/scripts/release/engine/alpha-distribution-check.script.ts ${revision}`,
@@ -808,6 +809,7 @@ test.each([
 	[true, '0.33.0-alpha.1', 'alpha', true, false],
 	[true, '0.33.0-beta.1', 'beta', true, true],
 	[true, '1.0.0', 'production', true, true],
+	[true, '1.0.0', 'production', true, false],
 	[true, '0.33.0-alpha.1', 'pre-alpha', false, true],
 	[true, '0.33.0-beta.1', 'alpha', false, true],
 ] as const)('opens only the stage-matched, eligible candidate (%s, %s, %s, %s, %s)', (configured, packageVersion, stage, allowed, evidenceReady) => {
@@ -882,7 +884,7 @@ test.each([
 		return;
 	}
 	runRelease(['open', ...options], fake);
-	expect(calls.includes(alphaCheck)).toBe(stage === 'alpha');
+	expect(calls.includes(alphaCheck)).toBe(stage === 'alpha' || stage === 'production');
 	expect(calls.some((call) => call === 'delendai release promote main')).toBe(true);
 	expect(calls.some((call) => call.startsWith('gh pr create'))).toBe(!configured);
 	expect(calls.some((call) => call.includes('yampdf-certification-v1-1'))).toBe(true);

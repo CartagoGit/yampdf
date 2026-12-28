@@ -206,6 +206,14 @@ produce evidence for review without writing the ledger. A missing registry
 receipt, changed source documentation, or failed public link blocks recording.
 Use the normal DelendAI delivery and independent review for the ledger change.
 
+### Enter production
+
+Before the first production release, use the same live command with the latest
+recorded beta tag. It verifies the public installs and documentation of all
+required channels and records `productionDistributionEvidence` independently
+of the original alpha receipt. A changed registry channel or candidate SDK
+README requires evidence from a beta that includes that change.
+
 Both promotion and tag creation check the evidence against the exact Git
 commit. The check is also available on its own.
 
