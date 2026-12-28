@@ -68,6 +68,8 @@ test("the reconciled post-publication ledger feeds Installation, Playground and 
     expect(installationRow.installation).toEqual(javaAfter.installation);
     expect(download.publicEvidence?.version).toBe("0.3.7");
     expect(after.ledgerRevision).toBe(fixture.ledgerRevision);
+    expect(before.releasedProject).toBeUndefined();
+    expect(after.releasedProject).toMatchObject({ tag: projectTag, revision: fixture.sourceRevision });
     expect((await readSiteAppVersions(fixture.root, fixture.sourceRevision, fixture.ledgerRevision)).distributionLedgerRevision)
       .toBe(fixture.ledgerRevision);
 

@@ -15,7 +15,7 @@ import { readDownloadSnapshot } from "../../../../libs/package-downloads/downloa
 import { resolveDownloadCatalog } from "../../../../libs/package-downloads/downloads.registry.ts";
 import { HomePage } from "../components/home-page.component";
 import { DistributionPage } from "../components/distribution-page.component";
-import { resolveDocsDistributionContext } from "../data/distribution-ledger.service";
+import { resolveDocsDistributionContext, type DocsDistributionContext } from "../data/distribution-ledger.service";
 import { readSiteAppVersions, verifyBuiltAppRoutes } from "../data/app-versions.service";
 import { playgroundOutputKey, playgroundWorkerSha256, verifyPlaygroundOutputs } from "../data/playground-output.service";
 import type { Locale } from "../i18n/site.constant";
@@ -111,10 +111,11 @@ export async function buildBenchmarksPages(
   output: string,
   base: string,
   themeBootstrap?: string,
+  releasedProject?: DocsDistributionContext["releasedProject"],
 ): Promise<number> {
   const themeScript = themeBootstrap ?? await buildThemeBootstrap();
   const [snapshot, native] = await Promise.all([
-    readStudioSnapshot(studioArtifactPath(repositoryRoot)), readStudioNativeCapacity(repositoryRoot),
+    readStudioSnapshot(studioArtifactPath(repositoryRoot)), readStudioNativeCapacity(repositoryRoot, releasedProject),
   ]);
   const data = { ...snapshot.data, nativeCapacity: native?.data };
   const assets = join(output, "assets/benchmarks");
@@ -311,7 +312,9 @@ ${studioStyles}`);
     await writePage(output, route.path, page, themeScript);
   }
   const downloadsRoutes = await buildDownloadsPages(repositoryRoot, output, base, undefined, themeScript, distributionContext.downloadCatalog);
-  const benchmarkRoutes = await buildBenchmarksPages(repositoryRoot, output, base, themeScript);
+  const benchmarkRoutes = await buildBenchmarksPages(
+    repositoryRoot, output, base, themeScript, distributionContext.releasedProject,
+  );
   await verifyBuiltAppRoutes(output, appVersions);
   await writeFile(join(output, "app-versions.json"), `${JSON.stringify(appVersions, null, 2)}\n`);
   console.log(`Built ${routes.length + downloadsRoutes + benchmarkRoutes} static routes at ${output} with base ${base}`);
