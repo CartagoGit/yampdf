@@ -1,0 +1,40 @@
+name: PHP legacy process capability
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  compare-runtime:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-2022]
+        php: ['7.3', '7.4']
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - name: Compare direct argv, protocol framing and SDK syntax
+        run: |
+          set -o pipefail
+          php product/yampdf/bindings/php/tests/php73-compatibility.php | tee php-runtime-evidence.json
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: php-legacy-${{ matrix.os }}-${{ matrix.php }}
+          path: php-runtime-evidence.json
+          if-no-files-found: warn
+          retention-days: 7
