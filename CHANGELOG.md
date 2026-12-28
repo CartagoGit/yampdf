@@ -6,6 +6,17 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.50.2] - 2026-12-28
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf package downloads 0.1.19. See [component changelog](apps/downloads/CHANGELOG.md).
+
+### Fixed
+
+- Record verified native SDK publication
+- Show verified public C and C++ archives
+
 ## [0.50.1] - 2026-12-28
 
 Lifecycle stage: pre-alpha.

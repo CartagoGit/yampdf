@@ -11,7 +11,7 @@
     "preview": "0.10.3",
     "java": "0.3.7",
     "runner": "0.1.27",
-    "downloads": "0.1.18",
+    "downloads": "0.1.19",
     "benchmarks": "0.1.8",
     "ruby": "0.1.2"
   },
@@ -25,8 +25,8 @@
     "java": "0.3.7"
   },
   "lastRelease": {
-    "tag": "v0.50.0",
-    "revision": "6f24eb742f43d17da7ddd072c6aa242896aa7d22",
+    "tag": "v0.50.1",
+    "revision": "ee5b21af20fd2a38301fbace69c60bbab2d8231a",
     "versions": {
       "core": "0.17.3",
       "ts": "0.18.3",
@@ -39,8 +39,9 @@
       "preview": "0.10.3",
       "runner": "0.1.27",
       "benchmarks": "0.1.8",
-      "downloads": "0.1.17"
-    }
+      "downloads": "0.1.18"
+    },
+    "registryAliasesDeferred": true
   },
   "publishedAt": "",
   "publishedBy": "",
@@ -49,7 +50,7 @@
       "releasedVersion": "0.17.3",
       "releasedCommit": "7015aa4ded4e1e710f0a0a6dbe1120a9f41fb54b",
       "publishedVersion": "0.17.3",
-      "lastPublishedVersion": "0.17.1"
+      "lastPublishedVersion": "0.17.3"
     },
     "ts": {
       "releasedVersion": "0.18.3",
@@ -63,7 +64,7 @@
       "releasedCommit": "7015aa4ded4e1e710f0a0a6dbe1120a9f41fb54b",
       "publishedVersion": "0.17.3",
       "adoptedCoreVersion": "0.17.3",
-      "lastPublishedVersion": "0.17.1"
+      "lastPublishedVersion": "0.17.3"
     },
     "php": {
       "composerTag": "0.16.1",
@@ -106,7 +107,7 @@
       "releasedCommit": "7015aa4ded4e1e710f0a0a6dbe1120a9f41fb54b",
       "publishedVersion": "0.3.7",
       "adoptedCoreVersion": "0.15.0",
-      "lastPublishedVersion": "0.3.6"
+      "lastPublishedVersion": "0.3.7"
     },
     "runner": {
       "releasedVersion": "0.1.27",
@@ -114,8 +115,8 @@
       "publishedVersion": null
     },
     "downloads": {
-      "releasedVersion": "0.1.17",
-      "releasedCommit": "7015aa4ded4e1e710f0a0a6dbe1120a9f41fb54b",
+      "releasedVersion": "0.1.18",
+      "releasedCommit": "ee5b21af20fd2a38301fbace69c60bbab2d8231a",
       "publishedVersion": null
     },
     "benchmarks": {
@@ -2755,6 +2756,34 @@
         "publicProofSha256": "eeda6ae13546bcd2934253fe8848f0f20d1b9801b5fbeeb5ef8eab2dcb20a646",
         "observedAt": "2026-12-28T09:41:38.263Z"
       }
+    }
+  },
+  "nativeSdkPublications": {
+    "0.17.3": {
+      "schemaVersion": 1,
+      "kind": "verified-native-sdk-publication",
+      "version": "0.17.3",
+      "commit": "7015aa4ded4e1e710f0a0a6dbe1120a9f41fb54b",
+      "componentTag": "core/v0.17.3",
+      "projectTag": "v0.49.0",
+      "promotion": 92,
+      "target": "linux-x64-glibc",
+      "archive": {
+        "name": "yampdf-native-sdk-linux-x64-glibc-0.17.3.tar.gz",
+        "bytes": 4395899,
+        "sha256": "1693242d0b6703a2b37d33dfffb759986a9e889955ffe5b5a32e873134465bf9"
+      },
+      "sbomSha256": "2e437f17188eb5a8a2594916bd466142da45f106fca015141884adfab1700d88",
+      "publicEvidenceSha256": "60b8f252603d835d5c023d75474e98fd6670db2dc7fa9aafaa908e7c4078f85a",
+      "attestationBundleSha256": {
+        "yampdf-native-sdk-linux-x64-glibc-0.17.3.tar.gz": "3e5eb085a1e80559a37bda5a35f139d08150ecb2fafb1498b75a9d8d1aa8365d",
+        "yampdf-native-sdk-linux-x64-glibc-0.17.3.tar.gz.sha256": "3e5eb085a1e80559a37bda5a35f139d08150ecb2fafb1498b75a9d8d1aa8365d",
+        "yampdf-native-sdk-linux-x64-glibc-0.17.3.tar.gz.evidence.json": "3e5eb085a1e80559a37bda5a35f139d08150ecb2fafb1498b75a9d8d1aa8365d"
+      },
+      "consumers": [
+        "c99",
+        "c++11"
+      ]
     }
   }
 }

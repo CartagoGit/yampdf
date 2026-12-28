@@ -50,7 +50,9 @@ function repositoryFromManifest(value: unknown): string | null {
 
 export interface DistributionInputs {
 	readonly components: typeof components;
-	readonly state: typeof state;
+	readonly state: Omit<typeof state, 'nativeSdkPublications'> & {
+		readonly nativeSdkPublications?: Readonly<Record<string, unknown>>;
+	};
 	readonly distribution: typeof distribution;
 	readonly manifests?: Readonly<Record<string, unknown>>;
 	readonly compatibility?: { readonly components: Readonly<Record<string, { readonly version: string; readonly coreVersion?: string | null }>> };
@@ -276,7 +278,9 @@ function npmPublicationIdentity(receipt: Record<string, unknown> | null) {
 	return null;
 }
 
-function projectReleaseIdentity(releaseState: typeof state): ProjectReleaseIdentity | null {
+function projectReleaseIdentity(
+	releaseState: Pick<DistributionInputs['state'], 'publicationReceipts' | 'components' | 'published' | 'lastRelease'>,
+): ProjectReleaseIdentity | null {
 	const receipt = releaseState.publicationReceipts?.ts as Record<string, unknown> | undefined;
 	const publishedVersion = releaseState.components.ts?.publishedVersion ?? releaseState.published.ts ?? null;
 	const publication = npmPublicationIdentity(npmReceipt(receipt, 'yampdf', publishedVersion));
@@ -471,7 +475,11 @@ export function resolveDownloadCatalog(
 	const prefix = inputs.components.components.core.tagPrefix;
 	const core = version && commit && PROJECT_TAG.test(`v${version}`)
 		? { version, componentTag: `${prefix}${version}`, componentCommit: commit } : null;
-	const nativeChannels = nativeDistributionLanes(support, core, catalog.map(({ componentId }) => componentId));
+	const nativeChannel = inputs.distribution.releaseAssets?.nativeSdk;
+	const publication = core && nativeChannel?.repository === CANONICAL_RELEASE_REPOSITORY
+		? { ...nativeChannel, receipt: inputs.state.nativeSdkPublications?.[core.version] }
+		: undefined;
+	const nativeChannels = nativeDistributionLanes(support, core, catalog.map(({ componentId }) => componentId), publication);
 	return { catalog, nativeChannels };
 }
 
