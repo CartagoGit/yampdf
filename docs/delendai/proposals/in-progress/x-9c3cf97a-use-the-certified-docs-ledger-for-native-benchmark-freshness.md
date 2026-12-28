@@ -37,6 +37,7 @@ The paired v0.54.0 GitHub Docs artifact from run 52365896496 includes the exact 
 - acceptance:
   - "Run `bun test apps/benchmarks/tests/studio.spec.ts apps/docs/tests/distribution-ledger.spec.ts apps/docs/tests/benchmarks.spec.ts` with the exact native and paired Benchmark evidence. Verify fresh, historical and unpaired behavior."
   - "Run `bun run typecheck` and `bun run validate`. Reproduce the original paired build against the retained v0.54.0 hosted receipts and check the matching released Docs projection."
+- criterion-evidence: 1 pass apps/benchmarks/tests/studio.spec.ts,apps/docs/tests/distribution-ledger.spec.ts,apps/docs/tests/benchmarks.spec.ts @d568943
 
 ## acceptance
 
