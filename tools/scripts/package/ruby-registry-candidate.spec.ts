@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parseRubyCandidateArguments, projectRubyVersion, rubyCandidateSbom, rubyVersionFromLedger, stagedRubyPublisher, verifyRubyCandidatePin } from './ruby-registry-candidate.script.ts';
+import { parseRubyCandidateArguments, projectRubyReadme, projectRubyVersion, rubyCandidateSbom, rubyVersionFromLedger, stagedRubyPublisher, verifyRubyCandidatePin } from './ruby-registry-candidate.script.ts';
 
 test('Ruby rehearsal admits preparation and read-only planning without a registry write mode', () => {
 	expect(parseRubyCandidateArguments(['--plan'])).toEqual({ mode: 'plan' });
@@ -64,4 +64,14 @@ test('the Ruby SBOM binds the gem digest to the selected external release worker
 	}]);
 	expect(sbom.dependencies[0]?.dependsOn).toEqual(['pkg:generic/yampdf-worker@0.17.0?target=linux-x64-glibc']);
 	expect(() => rubyCandidateSbom('0.2.0', digest, manifest, { ...worker, sha256: 'b'.repeat(64) })).toThrow();
+});
+
+test('the installed Ruby README projects the neutral job link to the exact candidate commit', () => {
+	const source = readFileSync(resolve(import.meta.dir, '../../..', 'product/yampdf/bindings/ruby/README.md'), 'utf8');
+	const commit = 'a'.repeat(40);
+	const installed = projectRubyReadme(source, commit);
+	expect(installed).toContain(`/blob/${commit}/product/yampdf/core/contract/job.schema.json`);
+	expect(installed).not.toContain('/blob/main/product/yampdf/core/contract/job.schema.json');
+	expect(() => projectRubyReadme(source, 'main')).toThrow('neutral job contract');
+	expect(() => projectRubyReadme(installed, commit)).toThrow('neutral job contract');
 });

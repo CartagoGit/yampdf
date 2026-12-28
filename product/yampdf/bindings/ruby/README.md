@@ -21,7 +21,7 @@ File.binwrite('merged.pdf', client.merge(%w[invoice.pdf copies.pdf]))
 puts client.inspect_pdf('merged.pdf').fetch('pages')
 ```
 
-Use `client.execute(job)` for a versioned [neutral job](../../core/contract/job.schema.json). Catch `YamPdf::Error` to handle the worker's stable `code` and `operation`. Pass `timeout:` in seconds when constructing a client.
+Use `client.execute(job)` for a versioned [neutral job](https://github.com/CartagoGit/yampdf/blob/main/product/yampdf/core/contract/job.schema.json). Catch `YamPdf::Error` to handle the worker's stable `code` and `operation`. Pass `timeout:` in seconds when constructing a client.
 
 Loading the gem does not provision native assets. On first use, a certified gem selects the worker listed in its packaged manifest and checks its byte length and SHA-256. A warm cache works with `YAMPDF_OFFLINE=1`. Set `YAMPDF_WORKER` or pass `worker:` to use an explicitly provisioned executable. Rendering also needs the native core's verified browser or an explicit `engine:` path. The lifecycle of those assets is described in the [distribution guide](https://cartagogit.github.io/yampdf/distribution/).
 
