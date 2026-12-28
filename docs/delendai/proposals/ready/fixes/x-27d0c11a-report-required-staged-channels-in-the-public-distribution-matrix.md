@@ -30,7 +30,7 @@ A public matrix can currently pass every emitted lane and report complete while 
 
 ### S1 — Bind completeness and replay to the tagged bootstrap requirements
 - **Status**: pending
-- **Files**: `new:tools/scripts/package/public-distribution-bootstrap.service.ts`, `tools/scripts/package/public-distribution-matrix.script.ts`, `tools/scripts/package/public-distribution-matrix.spec.ts`, `tools/scripts/release/engine/alpha-distribution-gate.service.ts`, `tools/scripts/release/engine/tests/alpha-distribution-gate.spec.ts`, `docs/distribution.md`
+- **Files**: `new:tools/scripts/package/public-distribution-bootstrap.service.ts`, `tools/scripts/package/public-distribution-matrix.script.ts`, `tools/scripts/package/public-distribution-matrix.spec.ts`, `tools/scripts/release/engine/alpha-distribution-gate.service.ts`, `tools/scripts/release/engine/tests/alpha-distribution-gate.spec.ts`, `tools/scripts/release/engine/tests/record-alpha-distribution.spec.ts`, `docs/distribution.md`
 - **Gate**: type
 - **Decisions**: Share the existing RubyGems bootstrap requirement. Derive matrix applicability from the exact tagged catalog and preserve lane-by-lane results and historical report replay when no staged channel applied.
 - acceptance:
