@@ -39,6 +39,7 @@ PR 101 promoted the exact certified candidate and the annotated project release 
 - shipped-in: `399dae606c4b`
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-28T20:42:08.102Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-6b6ffb9a-S1/record-the-yampdf-0-55-0-git-release"}
 
 ## acceptance
 
