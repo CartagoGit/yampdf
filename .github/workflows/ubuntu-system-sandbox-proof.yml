@@ -1,0 +1,114 @@
+name: Ubuntu system sandbox candidate proof
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency:
+  group: ubuntu-system-sandbox-proof-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package-consumer:
+    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/develop'
+    name: ${{ matrix.runtime_target }} Ubuntu 24.04 system sandbox
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Digests from Google's signed stable/main package index, 2026-12-28.
+          - runner: ubuntu-24.04
+            runtime_target: linux-x64-glibc
+            arch: amd64
+            bytes: 151773312
+            sha256: 41145cd1d7b45a1e6138cb5dd57af3ceadd500693c011638c9befc8be8cede84
+          - runner: ubuntu-24.04-arm
+            runtime_target: linux-arm64-glibc
+            arch: arm64
+            bytes: 141972020
+            sha256: 532edb79c34742f2c1a474581ac519c0bcb9fa0a9428e69aa581334e52646d5b
+    env:
+      CHROME_PACKAGE_VERSION: '159.0.8154.112-1'
+      YAMPDF_EXPECTED_TARGET: ${{ matrix.runtime_target }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Require the restricted Ubuntu host
+        shell: bash
+        env:
+          PACKAGE_ARCH: ${{ matrix.arch }}
+        run: |
+          printf 'PROOF_DIR=%s/yampdf-system-sandbox-proof\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+          test "$(dpkg --print-architecture)" = "$PACKAGE_ARCH"
+          test "$(id -u)" -ne 0
+          test ! -e /.dockerenv
+          test "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)" = 1
+          if unshare --user --map-root-user true; then
+            echo 'Expected the default host restriction on unprivileged user namespaces.' >&2
+            exit 1
+          fi
+      - name: Install and verify the vendor system helper
+        shell: bash
+        env:
+          PACKAGE_ARCH: ${{ matrix.arch }}
+          PACKAGE_SHA256: ${{ matrix.sha256 }}
+          PACKAGE_BYTES: ${{ matrix.bytes }}
+        run: |
+          package=$(mktemp --suffix=.deb)
+          trap 'unlink "$package"' EXIT
+          url="https://dl.google.com/linux/chrome/deb/pool/main/g/google-chrome-stable/google-chrome-stable_${CHROME_PACKAGE_VERSION}_${PACKAGE_ARCH}.deb"
+          curl --proto '=https' --fail --silent --show-error --retry 2 --max-time 120 \
+            --max-filesize "$PACKAGE_BYTES" --output "$package" "$url"
+          test "$(stat -c %s "$package")" = "$PACKAGE_BYTES"
+          printf '%s  %s\n' "$PACKAGE_SHA256" "$package" | sha256sum --check --status
+          test "$(dpkg-deb --field "$package" Package)" = google-chrome-stable
+          test "$(dpkg-deb --field "$package" Architecture)" = "$PACKAGE_ARCH"
+          test "$(dpkg-deb --field "$package" Version)" = "$CHROME_PACKAGE_VERSION"
+          helper=/opt/google/chrome/chrome-sandbox
+          expected=$(dpkg-deb --fsys-tarfile "$package" | tar -xO ".${helper}" | sha256sum | cut -d ' ' -f1)
+          chmod 0644 "$package"
+          sudo apt-get install --yes --no-install-recommends --reinstall "$package"
+          test -f "$helper"
+          test ! -L "$helper"
+          test "$(stat -c '%u:%g:%a' "$helper")" = 0:0:4755
+          test "$(sha256sum "$helper" | cut -d ' ' -f1)" = "$expected"
+          test "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)" = 1
+          mkdir -p "$PROOF_DIR"
+          jq -n --arg revision "$GITHUB_SHA" --arg target "$YAMPDF_EXPECTED_TARGET" \
+            --arg version "$CHROME_PACKAGE_VERSION" --arg packageSha256 "$PACKAGE_SHA256" \
+            --arg helperSha256 "$expected" \
+            '{revision: $revision, target: $target, version: $version, packageSha256: $packageSha256,
+              helperSha256: $helperSha256, confinementBeforeRender: "restricted"}' > "$PROOF_DIR/sandbox.json"
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .github/.node-lts-version
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: product/yampdf/core
+      - run: bun install --frozen-lockfile
+      - run: cargo build --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib --bin yampdf-worker --bin yampdf-engine
+      - run: bun run fetch-engine
+      - name: Render with the exact native npm candidate
+        shell: bash
+        env:
+          YAMPDF_CHROMIUM_SYSTEM_SANDBOX: '1'
+        run: |
+          test -z "${YAMPDF_NO_SANDBOX:-}"
+          bun tools/scripts/package/npm-native-smoke.script.ts > "$PROOF_DIR/npm.json"
+          bun tools/scripts/package/managed-renderer-smoke.script.ts "$PROOF_DIR/npm.json" > "$PROOF_DIR/render.json"
+          test "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)" = 1
+          test "$(sha256sum /opt/google/chrome/chrome-sandbox | cut -d ' ' -f1)" = "$(jq -er .helperSha256 "$PROOF_DIR/sandbox.json")"
+          printf '%s\n' restricted > "$PROOF_DIR/confinement-after-render.txt"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: ubuntu-system-sandbox-${{ matrix.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.PROOF_DIR }}/
+          if-no-files-found: warn
+          retention-days: 7

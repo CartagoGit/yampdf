@@ -350,17 +350,24 @@ pub struct RenderSession {
     pub engine_version: String,
 }
 
-/// Start the owned browser. Linux arms parent-death handling before exec.
 #[cfg(not(windows))]
-fn spawn_engine(binary: &Path, args: &[String], system_sandbox: Option<&Path>) -> std::io::Result<BrowserChild> {
-    let mut proc = Command::new(binary);
-    proc.args(args)
+fn engine_command(binary: &Path, args: &[String], system_sandbox: Option<&Path>) -> Command {
+    let mut command = Command::new(binary);
+    command.args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
-    if let Some(helper) = system_sandbox {
-        proc.env("CHROME_DEVEL_SANDBOX", helper);
-    }
+    match system_sandbox {
+        Some(helper) => command.env("CHROME_DEVEL_SANDBOX", helper),
+        None => command.env_remove("CHROME_DEVEL_SANDBOX"),
+    };
+    command
+}
+
+/// Start the owned browser. Linux arms parent-death handling before exec.
+#[cfg(not(windows))]
+fn spawn_engine(binary: &Path, args: &[String], system_sandbox: Option<&Path>) -> std::io::Result<BrowserChild> {
+    let mut proc = engine_command(binary, args, system_sandbox);
     #[cfg(target_os = "linux")]
     {
         use std::os::unix::process::CommandExt;
@@ -1590,6 +1597,24 @@ mod tests {
         assert_eq!(safe_image_mime(Some("image/png?token=hidden"), 128), None);
         assert_eq!(safe_image_mime(Some(&format!("image/{}", "a".repeat(128))), 128), None);
         assert_eq!(safe_image_mime(Some("image/png"), 8), None);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn engine_child_has_only_the_approved_sandbox_helper() {
+        let variable = "CHROME_DEVEL_SANDBOX";
+        let browser = std::path::Path::new("/example/browser");
+        let system_helper = std::path::Path::new("/opt/google/chrome/chrome-sandbox");
+        let default = super::engine_command(browser, &[], None);
+        let explicit = super::engine_command(browser, &[], Some(system_helper));
+        assert_eq!(
+            default.get_envs().find(|(key, _)| *key == variable).unwrap().1,
+            None,
+        );
+        assert_eq!(
+            explicit.get_envs().find(|(key, _)| *key == variable).unwrap().1,
+            Some(system_helper.as_os_str()),
+        );
     }
 
     #[cfg(target_os = "linux")]
