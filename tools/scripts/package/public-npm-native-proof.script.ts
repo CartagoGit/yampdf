@@ -8,7 +8,7 @@ import { dirname, join, relative, sep } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { nativeTargetForCurrentRuntime, type NativePlatformTarget } from '../../../libs/native/platform-package.service.ts';
 import { parseWorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
-import { windowsProcessIdsForExecutable } from '../../../libs/native/native.helper.ts';
+import { runNativeAuxiliaryAsync, windowsProcessIdsForExecutable } from '../../../libs/native/native.helper.ts';
 import { readPublicMetadata } from '../release/engine/composer-metadata.service.ts';
 import { git, ROOT } from '../release/engine/git.helper.ts';
 import { tryParseVersion } from '../release/engine/version.helper.ts';
@@ -127,6 +127,51 @@ async function checkOwnedProcesses(worker: string, engine: string, cwd: string, 
 	throw new Error('Public consumer left an owned worker or browser process');
 }
 
+function verifyActivatedBrowser(path: string, engine: string, version: string, pinSha256: string) {
+	const bytes = readFileSync(path);
+	const activation = JSON.parse(bytes.toString());
+	ensure(activation.version === version && activation.sha256 === pinSha256
+		&& lstatSync(engine).isFile() && activation.binarySha256 === hash(readFileSync(engine)),
+	'Activated browser differs from the exact release pin');
+	return { bytes, activation };
+}
+
+export function classifyChromiumStartup(stderr: string, exitedSuccessfully: boolean) {
+	if (exitedSuccessfully) return 'started';
+	if (/error while loading shared libraries:/iu.test(stderr)) return 'missing-shared-library';
+	if (/namespace[^\r\n]*(?:operation not permitted|permission denied)/iu.test(stderr)) return 'namespace-permission-denied';
+	if (/no usable sandbox/iu.test(stderr)) return 'no-usable-sandbox';
+	return 'unclassified-startup-failure';
+}
+
+function linuxUserNamespaceRestriction() {
+	try {
+		const value = readFileSync('/proc/sys/kernel/apparmor_restrict_unprivileged_userns', 'utf8').trim();
+		return value === '0' || value === '1' ? Number(value) : null;
+	} catch { return null; }
+}
+
+async function diagnoseLinuxChromium(engine: string, cwd: string, env: NodeJS.ProcessEnv,
+	verified: () => void) {
+	const appArmorUserNamespaceRestriction = linuxUserNamespaceRestriction();
+	try { verified(); } catch { return { category: 'verified-browser-unavailable', appArmorUserNamespaceRestriction }; }
+	try {
+		// Pass the exact executable as an argument and capture its status inside the owned monitor.
+		// Only the classified result is published, even when Chromium prints raw diagnostics.
+		const { stdout, stderr } = await runNativeAuxiliaryAsync('public npm browser diagnosis', '/bin/bash',
+			['-c', '"$@"; printf "\n%d\n" "$?"', 'chromium-diagnostics', engine,
+				'--headless', '--disable-background-networking', '--disable-component-update',
+				'--password-store=basic', '--use-mock-keychain', `--user-data-dir=${join(cwd, 'diagnostic-profile')}`,
+				'--dump-dom', 'about:blank'],
+			{ cwd, environment: env, timeoutMs: 12_000, outputBytes: 16 * 1024, stderrBytes: 64 * 1024 });
+		const exitCode = stdout.toString().match(/\n(\d+)\n$/u)?.[1];
+		return { category: classifyChromiumStartup(stderr.toString(), exitCode === '0'),
+			exitCode: exitCode === undefined ? null : Number(exitCode), appArmorUserNamespaceRestriction };
+	} catch {
+		return { category: 'bounded-browser-diagnostic-failed', appArmorUserNamespaceRestriction };
+	}
+}
+
 const probe = `
 const assert = require('node:assert/strict');
 const { writeFileSync } = require('node:fs');
@@ -231,14 +276,23 @@ export async function proveNativePublicNpm(projectTag: string, expectedTarget: s
 			ensure(isA5PageBox(inspection.box) && inspection.text.replace(/\s+/gu, '').includes(sentinel.replace(/\s+/gu, '')), 'Independent PDF oracle did not recover A5 and the text marker');
 			return { version, milliseconds, pages: 1, box: inspection.box, sha256: hash(readFileSync(join(consumer, out))) };
 		};
-		const cold = render('cold', env);
+		const verifyBrowser = () => verifyActivatedBrowser(activationPath, engine, pins.version, pin.sha256);
+		let cold: ReturnType<typeof render>;
+		try {
+			cold = render('cold', env);
+		} catch (error) {
+			await checkOwnedProcesses(worker, engine, consumer, env);
+			if (process.platform === 'linux' && error instanceof Error && /Chromium stderr|devtools url/iu.test(error.message)) {
+				const diagnostic = await diagnoseLinuxChromium(engine, consumer, env, verifyBrowser);
+				console.error(`Public npm Chromium startup: ${JSON.stringify(diagnostic)}`);
+				await checkOwnedProcesses(worker, engine, consumer, env);
+			}
+			throw error;
+		}
 		await checkOwnedProcesses(worker, engine, consumer, env);
 		const workerInfo = lstatSync(worker);
 		ensure(workerInfo.isFile() && workerInfo.size === asset.bytes && hash(readFileSync(worker)) === asset.sha256, 'Provisioned worker differs from the official manifest');
-		const activated = readFileSync(activationPath);
-		const activation = JSON.parse(activated.toString());
-		ensure(activation.version === pins.version && activation.sha256 === pin.sha256
-			&& lstatSync(engine).isFile() && activation.binarySha256 === hash(readFileSync(engine)), 'Activated browser differs from the exact release pin');
+		const { bytes: activated, activation } = verifyBrowser();
 		const warm = render('warm', { ...env, YAMPDF_OFFLINE: '1' });
 		await checkOwnedProcesses(worker, engine, consumer, env);
 		ensure(readFileSync(activationPath).equals(activated) && hash(readFileSync(worker)) === asset.sha256

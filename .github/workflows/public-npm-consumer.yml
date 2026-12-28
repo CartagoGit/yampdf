@@ -6,6 +6,12 @@ on:
         description: Annotated project release recorded on develop
         required: true
         type: string
+      linux_runner_release:
+        description: Ubuntu runner release for both Linux targets
+        required: true
+        type: choice
+        default: '22.04'
+        options: ['22.04', '24.04']
 permissions:
   contents: read
 concurrency:
@@ -22,9 +28,9 @@ jobs:
       matrix:
         include:
           - target: linux-x64-glibc
-            runner: ubuntu-22.04
+            runner: ${{ inputs.linux_runner_release == '24.04' && 'ubuntu-24.04' || 'ubuntu-22.04' }}
           - target: linux-arm64-glibc
-            runner: ubuntu-22.04-arm
+            runner: ${{ inputs.linux_runner_release == '24.04' && 'ubuntu-24.04-arm' || 'ubuntu-22.04-arm' }}
           - target: macos-x64
             runner: macos-15-intel
           - target: macos-arm64
@@ -56,6 +62,8 @@ jobs:
           package-manager-cache: false
       - name: Require Linux user namespaces for the Chromium sandbox
         if: runner.os == 'Linux'
+        # Still observe the real sandboxed launch on the alternate host.
+        continue-on-error: ${{ inputs.linux_runner_release == '24.04' }}
         shell: bash
         run: unshare --user --map-root-user true
       - uses: oven-sh/setup-bun@v2

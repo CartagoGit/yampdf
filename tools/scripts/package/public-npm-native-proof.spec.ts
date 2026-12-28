@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { join } from 'node:path';
-import { exactNpmReleaseIdentity, isA5PageBox, nativeConsumerEnvironment } from './public-npm-native-proof.script.ts';
+import { classifyChromiumStartup, exactNpmReleaseIdentity, isA5PageBox, nativeConsumerEnvironment } from './public-npm-native-proof.script.ts';
 
 const current = 'a'.repeat(40);
 const source = 'b'.repeat(40);
@@ -39,12 +39,20 @@ test('checks A5 independently of the page origin and rejects broken or different
 	expect(isA5PageBox([0, 0, 0, NaN])).toBe(false);
 });
 
+test('reports only fixed Chromium startup categories and separates an unknown cause from a sandbox denial', () => {
+	expect(classifyChromiumStartup('No usable sandbox! See AppArmor documentation.', false)).toBe('no-usable-sandbox');
+	expect(classifyChromiumStartup('Failed to move to new namespace: Operation not permitted', false)).toBe('namespace-permission-denied');
+	expect(classifyChromiumStartup('error while loading shared libraries: fixture.so', false)).toBe('missing-shared-library');
+	expect(classifyChromiumStartup('raw fixture paths or transient details', false)).toBe('unclassified-startup-failure');
+	expect(classifyChromiumStartup('non-fatal stderr', true)).toBe('started');
+});
+
 test('the read-only hosted matrix covers the checked-in managed browser targets', async () => {
 	const read = (file: string) => Bun.file(new URL(`../../../${file}`, import.meta.url)).text();
 	const workflow = Bun.YAML.parse(await read('.github/workflows/public-npm-consumer.yml')) as {
 		on: Record<string, unknown>;
 		permissions: Record<string, string>;
-		jobs: Record<string, { strategy: { matrix: { include: { target: string }[] } }; permissions?: unknown; steps: { uses?: string; with?: Record<string, string>; name?: string; if?: string; run?: string }[] }>;
+		jobs: Record<string, { strategy: { matrix: { include: { target: string; runner: string }[] } }; permissions?: unknown; steps: { uses?: string; with?: Record<string, string>; name?: string; if?: string; run?: string; 'continue-on-error'?: string }[] }>;
 	};
 	const pins = JSON.parse(await read('product/yampdf/core/toolchain/chrome-headless-shell.json')) as { targets: Record<string, unknown> };
 	const job = workflow.jobs['public-consumer'];
@@ -55,5 +63,14 @@ test('the read-only hosted matrix covers the checked-in managed browser targets'
 	expect(job?.steps.filter(step => step.uses === 'actions/setup-node@v7').map(step => step.with?.['node-version-file']))
 		.toEqual(['.github/.node-version', '.github/.node-lts-version']);
 	expect(job?.steps.find(step => step.name === 'Require Linux user namespaces for the Chromium sandbox'))
-		.toMatchObject({ if: "runner.os == 'Linux'", run: 'unshare --user --map-root-user true' });
+		.toMatchObject({ if: "runner.os == 'Linux'", run: 'unshare --user --map-root-user true',
+			'continue-on-error': "${{ inputs.linux_runner_release == '24.04' }}" });
+	expect(workflow.on.workflow_dispatch).toMatchObject({
+		inputs: { linux_runner_release: { type: 'choice', default: '22.04', options: ['22.04', '24.04'] } },
+	});
+	expect(job?.strategy.matrix.include.filter(({ target }) => target.startsWith('linux-')).map(({ runner }) => runner))
+		.toEqual([
+			"${{ inputs.linux_runner_release == '24.04' && 'ubuntu-24.04' || 'ubuntu-22.04' }}",
+			"${{ inputs.linux_runner_release == '24.04' && 'ubuntu-24.04-arm' || 'ubuntu-22.04-arm' }}",
+		]);
 });
