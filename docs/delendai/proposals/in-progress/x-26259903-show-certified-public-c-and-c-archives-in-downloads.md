@@ -37,6 +37,8 @@ The successful v0.50.1 Docs artifact 18045377415 renders C and C++ 0.17.3 as pen
   - "Run `bun test tools/scripts/release/engine/tests/record-native-sdk.spec.ts` with exact, mismatched and replayed inputs."
   - "Run `bun test tools/scripts/package/public-distribution-matrix.spec.ts` and record the ordinary public Linux x64 glibc evidence for core/v0.17.3 with both consumers."
   - "Run `bun run validate`."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/record-native-sdk.spec.ts @526ab70
+- criterion-evidence: 2 pass tools/scripts/package/public-distribution-matrix.spec.ts @526ab70
 
 ### S2 — Project the exact archive and installation into public Downloads
 - **Status**: pending
