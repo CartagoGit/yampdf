@@ -2,7 +2,7 @@
 id: x-ce09e0f2
 title: "Link the certified C and C++ SDK to its public documentation and exact source"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
