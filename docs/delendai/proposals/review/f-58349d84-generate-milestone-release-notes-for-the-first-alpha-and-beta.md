@@ -38,7 +38,7 @@ Pass the same generated project body to the existing annotated-tag and GitHub Re
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/release-notes.spec.ts` with first alpha, first beta, repeated prerelease, mixed-stage history and ordinary patch fixtures. Verify the versioned tags, previous-phase changelog links, pinned next-stage roadmap, and preservation of component notes."
   - "Run `bun run typecheck` and `bun run validate` and verify the current pre-alpha candidate remains unchanged."
-- shipped-in: `66cde131b1f4`
+- shipped-in: `d6cc6f415269`
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
 
