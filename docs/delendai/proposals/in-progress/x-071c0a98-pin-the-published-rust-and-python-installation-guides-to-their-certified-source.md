@@ -36,6 +36,7 @@ The certified v0.48.0 crate README links to the repository landing page and the 
 - acceptance:
   - "Run `bun test tools/scripts/package/registry-candidate.spec.ts tools/scripts/release/engine/tests/alpha-public-documentation.spec.ts` with exact and altered Rust and Python documentation artifacts."
   - "Build and inspect both Python distribution archives and a Cargo package in the shared toolbox. Verify the Release Engine independently versions changed package documentation using `bun run release:plan -- --json`. Run `bun run validate`."
+- criterion-evidence: 1 pass tools/scripts/package/registry-candidate.spec.ts,tools/scripts/release/engine/tests/alpha-public-documentation.spec.ts @fe1d856
 
 ## acceptance
 
