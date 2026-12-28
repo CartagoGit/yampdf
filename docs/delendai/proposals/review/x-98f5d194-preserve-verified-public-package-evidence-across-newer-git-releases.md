@@ -2,7 +2,7 @@
 id: x-98f5d194
 title: "Preserve verified public package evidence across newer Git releases"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: bindings
 date: 2026-12-28
@@ -29,13 +29,16 @@ Develop currently hides four recorded public packages when their component advan
 - global_gate: none
 
 ### S1 — Separate historical publication receipts from carried installation proof
-- **Status**: pending
+- **Status**: review
 - **Files**: `libs/package-downloads/downloads.registry.ts`, `libs/package-downloads/tests/downloads-cli.spec.ts`
 - **Gate**: type
 - **Decisions**: Validate previous public evidence for its own package, version, revision and proof. Validate an exact-version public receipt against the released component revision and the applicable PHP worker adoption. Keep exact carried installation and alpha release gates based on current-version proof. Reject unrecorded, mismatched and ahead-of-Git publication evidence.
 - acceptance:
   - "Run `bun test libs/package-downloads/tests/downloads-cli.spec.ts tools/scripts/package/public-distribution-matrix.spec.ts` with historical and exact receipt fixtures across the four registries."
   - "Run `bun run typecheck`, `bun run validate` and `git diff --check`. Resolve the actual checked-in catalog and verify historical public evidence appears without changing carried installation commands or publishing anything."
+- shipped-in: `f6f0466aae3f`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
