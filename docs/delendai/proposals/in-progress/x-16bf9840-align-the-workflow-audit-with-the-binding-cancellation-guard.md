@@ -2,7 +2,7 @@
 id: x-16bf9840
 title: "Align the workflow audit with the binding cancellation guard"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
