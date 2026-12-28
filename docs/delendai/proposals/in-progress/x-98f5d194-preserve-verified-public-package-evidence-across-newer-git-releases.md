@@ -2,7 +2,7 @@
 id: x-98f5d194
 title: "Preserve verified public package evidence across newer Git releases"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: bindings
 date: 2026-12-28
