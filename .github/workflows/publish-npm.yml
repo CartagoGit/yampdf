@@ -16,6 +16,11 @@ on:
         required: true
         type: string
 
+      retire_legacy_alpha:
+        description: Remove the exact historical alpha alias from a certified pre-alpha project
+        type: boolean
+        default: false
+
 permissions:
   contents: read
   actions: read
@@ -31,8 +36,60 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  retire-legacy-alpha:
+    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main' && inputs.retire_legacy_alpha
+    runs-on: ubuntu-24.04
+    environment: publish-npm
+    concurrency:
+      group: yampdf-npm-registry-write
+      queue: max
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      pull-requests: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.5.1
+          package-manager-cache: false
+          registry-url: https://registry.npmjs.org
+      - name: Install npm with trusted dist-tag support
+        run: npm install --global npm@11.21.0 --ignore-scripts
+      - name: Retire and verify the historical alpha alias
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROJECT_TAG: ${{ inputs.project_tag }}
+          TS_TAG: ${{ inputs.ts_tag }}
+          PROMOTION: ${{ inputs.promotion }}
+        run: |
+          check_alias() {
+            bun tools/scripts/package/npm-release.script.ts legacy-alpha-action "$PROJECT_TAG" "$GITHUB_SHA" "$PROMOTION" "$TS_TAG"
+          }
+          action=$(check_alias)
+          case "$action" in
+            absent) exit 0 ;;
+            remove) npm dist-tag rm yampdf alpha ;;
+            *) exit 1 ;;
+          esac
+          for retry in 1 2 3 4 5; do
+            action=$(check_alias)
+            if [[ "$action" == absent ]]; then exit 0; fi
+            sleep 10
+          done
+          echo 'The public npm registry still reports the historical alpha alias' >&2
+          exit 1
+
   build-worker-artifacts:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && !inputs.retire_legacy_alpha
     uses: ./.github/workflows/worker-artifacts.yml
     with:
       project_tag: ${{ inputs.project_tag }}
