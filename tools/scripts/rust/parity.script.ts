@@ -17,13 +17,14 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { dlopen, FFIType, CString, ptr, read } from 'bun:ffi';
+import { cargoLibraryName, runLocalCargo } from './cargo-cache.service.ts';
 import { qpdfInspect } from '../../../libs/native/qpdf.helper.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { orphanEnginePidsForScope } from './engine-process.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const CRATE = productPaths(ROOT).core;
-const LIB = join(CRATE, 'target/release/libyampdf.so');
+const LIB = join(CRATE, 'target', 'release', cargoLibraryName());
 const ENGINE_SCOPE = `native-parity-${process.pid}-${randomUUID()}`;
 process.env.YAMPDF_TEST_ENGINE_SCOPE = ENGINE_SCOPE;
 
@@ -35,11 +36,11 @@ function fail(msg: string): never { console.error(`PARITY FAIL: ${msg}`); proces
 
 // 1. Build + Rust tests (real renders; engine must be provisioned).
 console.log('· cargo build --release');
-if (sh('cargo', ['build', '--release'], CRATE).status !== 0) fail('cargo build');
+if (runLocalCargo(ROOT, 'build', 'release').status !== 0) fail('cargo build');
 const corpus = sh(process.execPath, ['run', 'fixtures:images']);
 if (corpus.status !== 0) fail(`shared image corpus:\n${corpus.out.slice(-1500)}`);
 console.log('· cargo test --release -- --test-threads=1');
-const rt = sh('cargo', ['test', '--release', '--', '--test-threads=1'], CRATE);
+const rt = runLocalCargo(ROOT, 'test', 'release', 'pipe');
 if (rt.status !== 0) fail(`cargo test:\n${rt.out.slice(-1500)}`);
 const rustPassed = [...rt.out.matchAll(/(\d+) passed/g)].reduce((a, m) => a + Number(m[1]), 0);
 
