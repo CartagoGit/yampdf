@@ -2,7 +2,7 @@
 id: x-1ef5e544
 title: "Empirically qualify secure PHP legacy compatibility without lowering the published floor"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-20
