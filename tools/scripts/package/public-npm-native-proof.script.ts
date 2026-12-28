@@ -187,6 +187,9 @@ export async function proveNativePublicNpm(projectTag: string, expectedTarget: s
 		const installMilliseconds = Math.round(performance.now() - installStart);
 		const sdk = join(consumer, 'node_modules', 'yampdf');
 		const metadata = json(join(sdk, 'package.json'));
+		const scripts = consumerRecord(metadata.scripts ?? {});
+		ensure(['preinstall', 'install', 'postinstall'].every(name => !Object.hasOwn(scripts, name)),
+			'The installed SDK declares lifecycle hooks outside the ordinary inert-install contract');
 		const lock = json(join(consumer, 'package-lock.json')).packages;
 		const locked = lock?.['node_modules/yampdf'];
 		ensure(metadata.name === 'yampdf' && metadata.version === identity.version && locked?.version === identity.version
