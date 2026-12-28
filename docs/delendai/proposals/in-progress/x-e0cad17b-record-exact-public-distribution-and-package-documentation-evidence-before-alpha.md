@@ -2,7 +2,7 @@
 id: x-e0cad17b
 title: "Record exact public distribution and package documentation evidence before alpha"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-27
