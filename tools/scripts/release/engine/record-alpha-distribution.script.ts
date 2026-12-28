@@ -1,0 +1,145 @@
+import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join } from 'node:path';
+import { parseArgs } from 'node:util';
+import { openRepositoryFixture } from '../../cache/repository-cache.service.ts';
+import { checkRecordedPublicDistribution, planPublicDistribution, provePublicDistribution } from '../../package/public-distribution-matrix.script.ts';
+import { alphaDocumentationPath, alphaSourceDocumentation, missingAlphaBootstrapLanes, projectAlphaDistributionEvidence, type AlphaDistributionEvidence } from './alpha-distribution-gate.service.ts';
+import { observeAlphaPublicDocumentation } from './alpha-public-documentation.service.ts';
+import { git, readFile, resolveRevision, ROOT } from './git.helper.ts';
+import { lifecycleStageAt, versionStage } from './lifecycle.helper.ts';
+import { loadTargetRegistry } from './registry.helper.ts';
+
+const usage = 'Usage: record-alpha-distribution.script.ts --tag=vPROJECT_VERSION [--inspect-documentation | --live --output=ABS_NEW_MATRIX_FILE [--python-candidate=DIR] [--java-candidate=DIR] [--record]]';
+const ledgerPath = 'releases/state.json';
+type Plan = ReturnType<typeof planPublicDistribution>;
+type DistributionRun = Awaited<ReturnType<typeof provePublicDistribution>>;
+type Ledger = {
+	alphaDistributionEvidence?: AlphaDistributionEvidence;
+	publicationReceipts?: Record<string, Record<string, unknown>>;
+};
+
+function committedLedger(plan: Plan, root: string): { bytes: string; state: Ledger } {
+	const bytes = readFile(plan.ledgerCommit, ledgerPath, root);
+	if (bytes === null) throw new Error('Committed release ledger is missing');
+	return { bytes, state: JSON.parse(bytes) };
+}
+
+/** Write only admission evidence after the exact committed ledger and all public checks agree. */
+export function updateAlphaEvidenceLedger(plan: Plan, evidence: AlphaDistributionEvidence, root = ROOT): boolean {
+	if (resolveRevision('HEAD', root) !== plan.ledgerCommit) throw new Error('Release ledger commit changed while observing public distribution');
+	if (evidence.releaseTag !== plan.release.tag || evidence.releaseCommit !== plan.release.commit) {
+		throw new Error('Alpha evidence identifies a different release');
+	}
+	const { bytes, state } = committedLedger(plan, root);
+	const next = `${JSON.stringify({ ...state, alphaDistributionEvidence: evidence }, null, 2)}\n`;
+	const path = join(root, ledgerPath);
+	const lockDirectory = join(root, '.cache', 'yampdf', 'locks');
+	mkdirSync(lockDirectory, { recursive: true });
+	const lock = join(lockDirectory, 'record-alpha-distribution.lock');
+	const descriptor = openSync(lock, 'wx', 0o600);
+	try {
+		writeFileSync(descriptor, `${process.pid}\n`);
+		const current = readFileSync(path, 'utf8');
+		if (current === next) return false;
+		if (current !== bytes) throw new Error('Working release ledger differs from the verified committed ledger');
+		const pending = mkdtempSync(join(dirname(path), '.record-alpha-'));
+		try {
+			const temporary = join(pending, 'state.json');
+			writeFileSync(temporary, next);
+			if (readFileSync(path, 'utf8') !== bytes || resolveRevision('HEAD', root) !== plan.ledgerCommit) {
+				throw new Error('Release ledger changed before the evidence could be recorded');
+			}
+			renameSync(temporary, path);
+		} finally { rmSync(pending, { recursive: true, force: true }); }
+		return true;
+	} finally {
+		closeSync(descriptor);
+		rmSync(lock);
+	}
+}
+
+type ObserveDocumentation = typeof observeAlphaPublicDocumentation;
+export async function inspectAlphaDocumentation(
+	plan: Plan, root = ROOT, run?: DistributionRun, observe: ObserveDocumentation = observeAlphaPublicDocumentation,
+) {
+	const { state } = committedLedger(plan, root);
+	const expected = alphaSourceDocumentation(plan, plan.ledgerCommit, root);
+	const scratch = openRepositoryFixture(root);
+	const pendingBootstrap = missingAlphaBootstrapLanes(plan);
+	const lanes = [];
+	try {
+		for (const lane of plan.lanes) {
+			const observedLane = run?.lanes.find(({ id }) => id === lane.id);
+			if (lane.availability !== 'verified-publication' && observedLane?.availability !== 'verified-publication') {
+				lanes.push({ id: lane.id, status: 'pending-publication' as const });
+				continue;
+			}
+			try {
+				const catalog = loadTargetRegistry(lane.componentCommit, root).components;
+				const definition = catalog[lane.registry === 'native-archive' ? 'core' : lane.id];
+				const documentationPath = alphaDocumentationPath(lane.id, catalog);
+				const sourceDocumentation = readFile(lane.componentCommit, documentationPath, root);
+				if (!definition || sourceDocumentation === null) throw new Error('Tagged SDK documentation is unavailable');
+				const proof = observedLane && 'proof' in observedLane ? observedLane.proof as Record<string, unknown> : undefined;
+				const observation = await observe({
+					...lane, documentationPath, sourceDocumentation, sdkPath: definition.path,
+					receipt: state.publicationReceipts?.[lane.id] ?? {},
+					nativeProof: typeof proof?.archiveUrl === 'string' ? { archiveUrl: proof.archiveUrl, archive: proof.archive } : undefined,
+				}, scratch.path);
+				if (observation.sourceSha256 !== expected[lane.id]) {
+					throw new Error('Published documentation identifies an older SDK README or packaging guide');
+				}
+				lanes.push({ id: lane.id, status: 'verified' as const, observation });
+			} catch (error) {
+				lanes.push({ id: lane.id, status: 'failed' as const,
+					reason: error instanceof Error ? error.message.split('\n')[0] : 'Public documentation observation failed' });
+			}
+		}
+	} finally { scratch.dispose(); }
+	return { kind: 'alpha-public-documentation-observation', release: plan.release, ledgerCommit: plan.ledgerCommit,
+		complete: pendingBootstrap.length === 0 && lanes.every(lane => lane.status === 'verified'), pendingBootstrap, lanes };
+}
+
+export async function runAlphaEvidence(args: readonly string[], root = ROOT) {
+	const { values, positionals } = parseArgs({ args: [...args], options: { tag: { type: 'string' }, help: { type: 'boolean' },
+		'inspect-documentation': { type: 'boolean' }, live: { type: 'boolean' }, output: { type: 'string' }, record: { type: 'boolean' },
+		'python-candidate': { type: 'string' }, 'java-candidate': { type: 'string' } } });
+	if (values.help && args.length === 1) return { help: usage };
+	if (values.help || positionals.length || !values.tag?.startsWith('v')) throw new Error(usage);
+	const candidates = { pythonCandidate: values['python-candidate'], javaCandidate: values['java-candidate'] };
+	if (values.live && (!values.output || !isAbsolute(values.output) || values['inspect-documentation'])
+		|| !values.live && (values.output || values.record || candidates.pythonCandidate || candidates.javaCandidate)) throw new Error(usage);
+	const plan = planPublicDistribution(values.tag, root);
+	if (versionStage(plan.release.version) !== 'pre-alpha' || lifecycleStageAt(plan.ledgerCommit, root) !== 'pre-alpha') {
+		throw new Error('Alpha admission evidence requires the current recorded pre-alpha release');
+	}
+	if (!values.live) return values['inspect-documentation']
+		? inspectAlphaDocumentation(plan, root)
+		: { kind: 'alpha-distribution-plan', release: plan.release, ledgerCommit: plan.ledgerCommit, pendingBootstrap: missingAlphaBootstrapLanes(plan), lanes: plan.lanes };
+	if (values.record) {
+		const branch = git(['branch', '--show-current'], root).trim();
+		if (!branch.startsWith('wip/')) throw new Error('Record alpha evidence in an owned DelendAI worktree');
+	}
+	if (plan.lanes.some(lane => lane.availability === 'pending-publication') || missingAlphaBootstrapLanes(plan).length > 0) {
+		throw new Error('Current release lacks qualified registry receipts for all required ecosystems');
+	}
+	const run = await provePublicDistribution(values.tag, { output: values.output!, ...candidates }, root);
+	checkRecordedPublicDistribution(run, root);
+	const documentation = await inspectAlphaDocumentation(plan, root, run);
+	if (!documentation.complete) return { ...documentation, matrix: values.output, ledgerUpdated: false };
+	const observations = Object.fromEntries(documentation.lanes.flatMap(lane => lane.status === 'verified' ? [[lane.id, lane.observation]] : []));
+	const evidence = projectAlphaDistributionEvidence(plan, run, alphaSourceDocumentation(plan, plan.ledgerCommit, root), observations);
+	return { ...documentation, matrix: values.output, evidence,
+		ledgerUpdated: values.record === true && updateAlphaEvidenceLedger(plan, evidence, root) };
+}
+
+if (import.meta.main) {
+	try {
+		const result = await runAlphaEvidence(process.argv.slice(2));
+		console.log(JSON.stringify(result, null, 2));
+		if ('complete' in result && !result.complete) process.exitCode = 1;
+	} catch (error) {
+		console.error(error instanceof Error ? error.message : usage);
+		process.exitCode = 1;
+	}
+}
