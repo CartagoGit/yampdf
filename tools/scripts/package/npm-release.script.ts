@@ -8,6 +8,7 @@ import { parseWorkerAssetManifest } from '../../../libs/native/worker-assets.ser
 import { assertLiveReleaseStage, lifecycleStageAt, LIFECYCLE_STAGES, versionStage, type LifecycleStage } from '../release/engine/lifecycle.helper.ts';
 import { ROOT } from '../release/engine/registry.helper.ts';
 import { git } from '../release/engine/git.helper.ts';
+import { verifyRegistryWorkflowSource } from '../release/release.script.ts';
 import { compareParsedVersions, tryParseVersion } from '../release/engine/version.helper.ts';
 import { npmCoreVersionAt, readNpmWorkerManifest, verifyNpmWorkerFile, verifyNpmWorkerManifestIdentity } from './npm-worker-input.service.ts';
 import { verifyRegistryReceipt } from './registry-candidate.script.ts';
@@ -15,6 +16,7 @@ import { githubReleaseRevisionPattern, releaseAssetChecksum, releaseAssetLimit, 
 
 const registry = 'https://registry.npmjs.org';
 const npmRequestTimeout = 20_000;
+const npmTagsUrl = registry + '/-/package/yampdf/dist-tags';
 const npmConfirmationWindow = 5 * 60_000;
 const npmConfirmationInterval = 20_000;
 const repository = 'CartagoGit/yampdf';
@@ -55,6 +57,56 @@ export function npmLatest(tags: Record<string, unknown>, version: string, channe
 	return selected?.text ?? null;
 }
 
+const historicalAlphaVersion = '0.14.0-alpha.1';
+
+export function historicAlphaAliasAction(
+	tags: Readonly<Record<string, unknown>>, version: string, stage: LifecycleStage,
+): 'remove' | 'absent' {
+	if (stage !== 'pre-alpha' || npmChannel('v' + version) !== 'prealpha') {
+		throw new Error('Legacy npm alpha alias repair requires a certified pre-alpha release');
+	}
+	if (tags.latest !== version || tags.prealpha !== version) {
+		throw new Error('The active pre-alpha and latest aliases do not match the certified npm package');
+	}
+	if (tags.alpha === undefined) return 'absent';
+	if (tags.alpha !== historicalAlphaVersion) throw new Error('The npm alpha alias changed since the historical observation');
+	return 'remove';
+}
+
+async function publicNpmTags(): Promise<Record<string, unknown>> {
+	const response = await fetch(npmTagsUrl, {
+		cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(npmRequestTimeout),
+	});
+	if (!response.ok) throw new Error('Could not read the public npm dist-tags (HTTP ' + response.status + ')');
+	return await response.json() as Record<string, unknown>;
+}
+
+async function certifiedAlphaAliasAction(projectTag: string, commit: string, promotion: string, tsTag: string) {
+	if (process.env.GITHUB_REPOSITORY !== repository || process.env.GITHUB_REF !== 'refs/heads/main'
+		|| process.env.GITHUB_SHA !== commit || !/^v[0-9]+\.[0-9]+\.[0-9]+$/u.test(projectTag)
+		|| !/^ts\/v[0-9]+\.[0-9]+\.[0-9]+$/u.test(tsTag) || !/^[1-9][0-9]*$/u.test(promotion)) {
+		throw new Error('Legacy npm alpha alias repair requires the canonical exact pre-alpha promotion');
+	}
+	const source = verifyRegistryWorkflowSource(commit, 'ts', 'publish-npm.yml', 'publish-npm');
+	if (!source.authorized || String(source.promotion) !== promotion) throw new Error('npm repair source is not authorized');
+	const version = tsTag.slice('ts/v'.length);
+	const manifest = JSON.parse(git(['show', commit + ':package.json'], ROOT)) as { version: string };
+	const ledger = JSON.parse(git(['show', commit + ':releases/state.json'], ROOT)) as {
+		versions: { ts: string };
+		components: { ts: { releasedCommit: string } };
+	};
+	const annotatedTagCommit = (tag: string): string => {
+		const ref = 'refs/tags/' + tag;
+		if (git(['cat-file', '-t', ref], ROOT).trim() !== 'tag') throw new Error('npm repair requires an annotated release tag');
+		return git(['rev-parse', ref + '^{commit}'], ROOT).trim();
+	};
+	if (projectTag !== 'v' + manifest.version || ledger.versions.ts !== version
+		|| annotatedTagCommit(projectTag) !== commit || annotatedTagCommit(tsTag) !== ledger.components.ts.releasedCommit) {
+		throw new Error('npm repair does not match the exact project and TypeScript release identities');
+	}
+	return historicAlphaAliasAction(await publicNpmTags(), version, lifecycleStageAt(commit, ROOT));
+}
+
 async function npmLatestUpdate(version: string, channel: string, commit: string): Promise<string> {
 	const certifiedChannel = npmChannels.find((entry) => entry === channel);
 	if (!certifiedChannel || !githubReleaseRevisionPattern.test(commit)) throw new Error('Expected the certified npm lifecycle channel and commit');
@@ -62,11 +114,7 @@ async function npmLatestUpdate(version: string, channel: string, commit: string)
 	if (channelForStage(stage) !== certifiedChannel || npmChannel(`v${version}`) !== certifiedChannel) {
 		throw new Error('npm channel does not match the certified version and configured lifecycle');
 	}
-	const response = await fetch(`${registry}/-/package/yampdf/dist-tags`, {
-		cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(20_000),
-	});
-	if (!response.ok) throw new Error(`Could not read the public npm dist-tags (HTTP ${response.status})`);
-	const tags = await response.json() as Record<string, unknown>;
+	const tags = await publicNpmTags();
 	const selected = npmLatest(tags, version, certifiedChannel, stage);
 	if (!selected) throw new Error('No eligible npm default for the configured lifecycle');
 	return selected === tags.latest ? '' : selected;
@@ -311,8 +359,10 @@ if (import.meta.main) {
 		console.log(JSON.stringify(await planNpmPublish(tag, revision, resolve(path))));
 	} else if (command === 'latest' && tag && revision && path && extra.length === 0) {
 		console.log(await npmLatestUpdate(tag, revision, path));
+	} else if (command === 'legacy-alpha-action' && tag && revision && path && extra.length === 1 && extra[0]) {
+		console.log(await certifiedAlphaAliasAction(tag, revision, path, extra[0]));
 	} else if (command === '--help') {
-		console.log('Usage: npm-release.script.ts attach PROJECT_TAG SHA WORKER_DIRECTORY | attach-npm TS_TAG SHA REGISTRY_CANDIDATE_DIRECTORY INTEGRITY | plan TS_TAG SHA REGISTRY_CANDIDATE_DIRECTORY | latest VERSION CHANNEL CERTIFIED_COMMIT');
+		console.log('Usage: npm-release.script.ts attach PROJECT_TAG SHA WORKER_DIRECTORY | attach-npm TS_TAG SHA REGISTRY_CANDIDATE_DIRECTORY INTEGRITY | plan TS_TAG SHA REGISTRY_CANDIDATE_DIRECTORY | latest VERSION CHANNEL CERTIFIED_COMMIT | legacy-alpha-action PROJECT_TAG CERTIFIED_COMMIT PROMOTION TS_TAG');
 	} else {
 		throw new Error('Pass --help for the certified npm release commands');
 	}

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, rm, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { attachNpmAssets, missingReleaseAssets, npmChannel, npmLatest, npmRegistryAction } from './npm-release.script.ts';
+import { attachNpmAssets, historicAlphaAliasAction, missingReleaseAssets, npmChannel, npmLatest, npmRegistryAction } from './npm-release.script.ts';
 
 test('assigns every release its lifecycle tag', () => {
 	expect(npmChannel('v0.21.0')).toBe('prealpha');
@@ -25,6 +25,19 @@ test('pre-alpha default ignores the published alpha channel and an alpha latest 
 	expect(npmLatest({ stable: '1.0.0', alpha }, candidate, 'prealpha', 'alpha')).toBe(alpha);
 	expect(npmLatest({ stable: '1.0.0', beta: '0.15.0-beta.1' }, alpha, 'alpha', 'beta')).toBe('0.15.0-beta.1');
 	expect(npmLatest({ stable: '1.0.0', beta: '0.15.0-beta.1' }, alpha, 'alpha', 'production')).toBe('1.0.0');
+});
+
+test('retires only the observed historical alpha alias during pre-alpha', () => {
+	const version = '0.18.4';
+	const defaults = { latest: version, prealpha: version };
+	const historic = { ...defaults, alpha: '0.14.0-alpha.1' };
+	expect(historicAlphaAliasAction(historic, version, 'pre-alpha')).toBe('remove');
+	expect(historicAlphaAliasAction(defaults, version, 'pre-alpha')).toBe('absent');
+	expect(() => historicAlphaAliasAction({ ...historic, alpha: '0.19.0-alpha.1' }, version, 'pre-alpha')).toThrow('changed');
+	expect(() => historicAlphaAliasAction({ ...historic, latest: historic.alpha }, version, 'pre-alpha')).toThrow('aliases');
+	for (const stage of ['alpha', 'beta', 'production'] as const) {
+		expect(() => historicAlphaAliasAction(historic, version, stage)).toThrow('certified pre-alpha');
+	}
 });
 
 test('latest ignores the bootstrap placeholder and selects the best available lifecycle', () => {
