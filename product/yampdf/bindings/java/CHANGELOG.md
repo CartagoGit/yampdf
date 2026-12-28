@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: maven-central);
 nothing here is typed by hand.
 
+## 0.3.6 - 2026-12-28
+
+### Fixed
+
+- Make Java release archives reproducible
+
 ## 0.3.5 - 2026-12-27
 
 ### Fixed
