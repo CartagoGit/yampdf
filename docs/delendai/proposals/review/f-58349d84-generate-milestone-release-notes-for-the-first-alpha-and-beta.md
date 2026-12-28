@@ -41,6 +41,7 @@ Pass the same generated project body to the existing annotated-tag and GitHub Re
 - shipped-in: `d6cc6f415269`
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/release-notes.spec.ts @5277193
 
 ## acceptance
 
