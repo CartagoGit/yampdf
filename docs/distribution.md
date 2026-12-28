@@ -440,7 +440,7 @@ bun tools/scripts/package/ruby-hosted-admission.script.ts \
   --tag=ruby/v0.1.0 --promotion=90 --run=52211344714 --attempt=1
 ```
 
-A successful verification documents a qualified candidate. Public installation requires its separately authorized registry workflow and consumer proof.
+A successful verification documents a qualified candidate. Public installation requires its separately authorized registry workflow and consumer proof. Add `--observe-public` to compare the exact gem with RubyGems metadata and downloaded bytes anonymously. An unavailable or partially indexed archive leaves publication unconfirmed.
 
 The installed Ruby proof uses the same toolbox and requires the exact source
 SHA, expected gem digest and version from the verified release candidate or

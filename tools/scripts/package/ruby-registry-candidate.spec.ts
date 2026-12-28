@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parseRubyCandidateArguments, projectRubyReadme, projectRubyVersion, rubyCandidateSbom, rubyVersionFromLedger, stagedRubyPublisher, verifyRubyCandidatePin } from './ruby-registry-candidate.script.ts';
+import { parseRubyCandidateArguments, projectRubyReadme, projectRubyVersion, rubyCandidateSbom, rubyRehearsalPublisher, rubyVersionFromLedger, stagedRubyPublisher, verifyRubyCandidatePin } from './ruby-registry-candidate.script.ts';
 
 test('Ruby rehearsal admits preparation and read-only planning without a registry write mode', () => {
 	expect(parseRubyCandidateArguments(['--plan'])).toEqual({ mode: 'plan' });
@@ -82,4 +82,12 @@ test('the installed Ruby README projects the neutral job link to the exact candi
 	expect(installed).not.toContain('/blob/main/product/yampdf/core/contract/job.schema.json');
 	expect(() => projectRubyReadme(source, 'main')).toThrow('neutral job contract');
 	expect(() => projectRubyReadme(installed, commit)).toThrow('neutral job contract');
+});
+
+
+test('projecting a configured Ruby publisher never gives the private rehearsal registry authority', () => {
+	const configured = { ...stagedRubyPublisher, mode: 'trusted-publisher', registryWriteAuthorized: true };
+	expect(rubyRehearsalPublisher({ publishers: { ruby: configured } })).toEqual(stagedRubyPublisher);
+	expect(rubyRehearsalPublisher({ stagedPublishers: { ruby: stagedRubyPublisher }, publishers: { ruby: configured } })).toEqual(stagedRubyPublisher);
+	expect(() => rubyRehearsalPublisher({ publishers: { ruby: { ...configured, registry: 'unrelated' } } })).toThrow('Invalid Ruby package descriptor');
 });
