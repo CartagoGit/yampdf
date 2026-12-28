@@ -37,10 +37,10 @@ NuGet run 52410338436 and crates.io run 52410320468 stopped before OIDC because 
   - "Run `bun test tools/scripts/package/registry-candidate.spec.ts` with a Bash fixture executing the exact dependency seed block for core, .NET, Python certified-worker, Java and TS."
   - "Run `bun tools/scripts/ci/workflows.script.ts`, `bun run validate`, `bun run typecheck` and `git diff --check`. Validate with the existing toolbox that a seeded locked workspace resolves TypeScript without network access."
 - shipped-in: `c97c06161fc0`
-- ledger: {"activeMs":128292,"agent":"gpt-6.2-sol","at":"2026-12-28T23:51:35.292Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-29b25891-S1/locked-workspace-offline-registry-candidates","wallMs":128292}
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 pass tools/scripts/package/registry-candidate.spec.ts @fe987f6
+- ledger: {"activeMs":201000,"agent":"gpt-6.2-sol","at":"2026-12-28T23:51:35.292Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-29b25891-S1/locked-workspace-offline-registry-candidates","wallMs":201000}
 
 ## acceptance
 
