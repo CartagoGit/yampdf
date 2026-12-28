@@ -2,7 +2,7 @@
 id: x-e0cad17b
 title: "Record exact public distribution and package documentation evidence before alpha"
 kind: fix
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-27
@@ -46,7 +46,7 @@ Expose the verifier through the existing public matrix command. The recorder con
 - review-log: approved by gpt-6-luna — verified at 04b8e7d76f10, validate exit 0 and tests 28/28 claimed, no recorded run cited; acceptance 1/1: (1) The 28 focused tests across S1/S2 passed locally; tests covered exact-tag and receipt validation, private and corrupt evidence rejection, report replay checks,…
 
 ### S2 — Record reviewed public documentation and consumer proof from exact source
-- **Status**: review
+- **Status**: done
 - **Files**: `new:tools/scripts/release/engine/record-alpha-distribution.script.ts`, `new:tools/scripts/release/engine/tests/record-alpha-distribution.spec.ts`, `new:tools/scripts/release/engine/alpha-public-documentation.service.ts`, `new:tools/scripts/release/engine/tests/alpha-public-documentation.spec.ts`, `tools/scripts/release/engine/alpha-distribution-gate.service.ts`, `docs/versioning.md`, `releases/state.json`
 - **Gate**: type
 - **Decisions**: Reuse the shared live public matrix and its matching source, publication and consumer proofs. Capture each public package README or registry metadata from its ordinary public destination, link it to the exact archived package bytes and tagged language source, and verify exact expected SDK documentation and repository links. Preserve a reviewable digest for provider-specific observations.
@@ -55,8 +55,10 @@ Resolve the current pre-alpha project tag and each advertised component from the
   - "Run `bun test tools/scripts/release/engine/tests/record-alpha-distribution.spec.ts tools/scripts/release/engine/tests/alpha-distribution-gate.spec.ts` with exact matrix and documentation observations, a private package source, a missing ecosystem, substituted hashes, partial evidence and an idempotent retry."
   - "Run `bun run validate` and check the actual current pre-alpha release without claiming alpha eligibility until every required channel is verified."
 - shipped-in: `c61114dfb7e0`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 04b8e7d76f10, validate exit 0 and tests 28/28 claimed, no recorded run cited; acceptance 2/2: (1) The 28 focused tests across S1/S2 passed locally; tests covered substituted archives, private/wrong source metadata, missing lanes, partial/mutated reports, id… (2) Parent reports bun run validate passed on the delivered commit. A fresh public docs inspection passed PHP, Go, and .NET, failed TS exact-source-link and Java s…
 
 ## acceptance
 
