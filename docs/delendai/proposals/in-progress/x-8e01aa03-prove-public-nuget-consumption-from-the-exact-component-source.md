@@ -2,7 +2,7 @@
 id: x-8e01aa03
 title: "Prove public NuGet consumption from the exact component source"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
