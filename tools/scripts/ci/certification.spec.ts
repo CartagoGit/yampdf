@@ -619,6 +619,9 @@ test.each([
 	['apps/runner/tests/host.spec.ts', ['bindings']],
 	['composer.json', ['bindings']],
 	['tools/scripts/package/composer-root-compatibility.spec.ts', ['bindings', 'core', 'preview']],
+	['.github/workflows/php-runtime-matrix.yml', ['bindings']],
+	['tools/scripts/package/php-runtime-matrix.script.ts', ['bindings']],
+	['tools/scripts/package/php-runtime-matrix.spec.ts', ['bindings']],
 	['apps/runner/CHANGELOG.md', []],
 	['apps/external-mcp/src/server.script.ts', ['mcp']],
 	['apps/external-mcp/tests/mcp.spec.ts', ['mcp']],
@@ -653,13 +656,42 @@ test.each([
 	expect(result.covered).toBe(expected.length === 0);
 });
 
-test('a mixed benchmark and native change still requires every impacted native test', () => {
+test('PHP matrix changes inherit unaffected evidence and require current binding evidence', () => {
+	const inputs = {
+		candidateSha: 'candidate',
+		sourceRun: 'candidate-run',
+		commits: [
+			{ sha: 'base', parents: [], changedPaths: [] },
+			{ sha: 'candidate', parents: ['base'], changedPaths: ['.github/workflows/php-runtime-matrix.yml'] },
+		],
+		surfaces: SURFACES,
+		retainedRecords: ALL_BASELINES,
+	};
+	const success = evaluateCumulativeCertification({
+		...inputs, jobResults: [job('bindings-tier1', 'candidate', 'success', 'candidate-run')],
+	});
+	expect(success.covered).toBeTrue();
+	expect(success.advancedRecords.map(({ surface }) => surface)).toEqual(['bindings']);
+	for (const name of ['core', 'preview']) {
+		expect(success.surfaces.find((surface) => surface.name === name)).toMatchObject({
+			selected: false, covered: true, evidence: { kind: 'inherited', certifiedSha: 'base', candidateSha: 'candidate' },
+		});
+	}
+	const skipped = evaluateCumulativeCertification({
+		...inputs, jobResults: [job('bindings-tier1', 'candidate', 'skipped', 'candidate-run')],
+	});
+	expect(skipped.covered).toBeFalse();
+	expect(skipped.surfaces.find(({ name }) => name === 'bindings')?.reasons)
+		.toContain('candidate-job-not-success:bindings-tier1:skipped');
+});
+
+test('a mixed qualification-tool and native change still requires every impacted native test', () => {
 	const result = evaluateCumulativeCertification({
 		candidateSha: 'candidate',
 		sourceRun: 'candidate-run',
 		commits: [
 			{ sha: 'base', parents: [], changedPaths: [] },
-			{ sha: 'candidate', parents: ['base'], changedPaths: ['tools/scripts/benchmark/run.script.ts', 'product/yampdf/core/src/lib.rs'] },
+			{ sha: 'candidate', parents: ['base'], changedPaths: ['tools/scripts/benchmark/run.script.ts', 'tools/scripts/package/php-runtime-matrix.spec.ts', 'product/yampdf/core/src/lib.rs'] },
 		],
 		surfaces: SURFACES,
 		jobResults: [],
