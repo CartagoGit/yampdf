@@ -2,7 +2,7 @@
 id: x-c2150bba
 title: "Diagnose admitted Maven deployments after observation timeouts"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -37,6 +37,8 @@ The exact historical 0.3.6 attempt ended with a submitted journal and did not pa
   - "Run `bun test tools/scripts/package/maven-diagnostic.spec.ts tools/scripts/package/maven-publication.spec.ts` to cover exact admitted submitted and failed journals, allowed provider states, matching coordinates, and status-only requests."
   - "Run `bun run typecheck` and `bun run validate`."
 - criterion-evidence: 1 pass tools/scripts/package/maven-diagnostic.spec.ts,tools/scripts/package/maven-publication.spec.ts @f01a721
+- shipped-in: `db4036925470`
+- ledger: {"activeMs":85469,"agent":"gpt-6.2-sol","at":"2026-12-28T08:54:33.469Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-c2150bba-S1/diagnose-admitted-maven-deployments-after","wallMs":85469}
 
 ## acceptance
 
