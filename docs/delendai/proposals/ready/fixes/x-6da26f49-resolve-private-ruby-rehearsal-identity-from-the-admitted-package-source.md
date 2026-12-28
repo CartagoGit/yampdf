@@ -1,0 +1,48 @@
+---
+id: x-6da26f49
+title: "Resolve private Ruby rehearsal identity from the admitted package source"
+kind: fix
+status: ready
+type: proposal
+track: release
+date: 2026-12-28
+delendai-version: 0.4.49
+createdAt: 2026-12-28T03:04:13.620Z
+---
+
+# x-6da26f49 — Resolve private Ruby rehearsal identity from the admitted package source
+
+## goal
+
+Preserve verification of already qualified Ruby gems when the current publisher catalog changes.
+
+## why
+
+The Ruby admission currently imports a mutable staged descriptor and stops loading when a Ruby publisher is added. A future authorized writer must still verify the private receipt from its original tagged source.
+
+## non-goals
+
+- No registry writes, credentials, publication authority, or changes to the current release candidate.
+
+## slices
+
+- global_gate: none
+
+### S1 — Use the source catalog for exact read-only Ruby receipt verification
+- **Status**: pending
+- **Files**: `tools/scripts/package/ruby-registry-candidate.script.ts`, `tools/scripts/package/ruby-registry-admission.script.ts`, `tools/scripts/package/ruby-registry-admission.spec.ts`, `tools/scripts/package/ruby-registry-candidate.spec.ts`
+- **Gate**: type
+- **Decisions**: Project stable, read-only Ruby rehearsal identity from the source catalog, independently of authorization in the current workflow. Reuse the same projection in preparation and admission.
+- acceptance:
+  - "Run `bun test tools/scripts/package/ruby-registry-candidate.spec.ts tools/scripts/package/ruby-registry-admission.spec.ts tools/scripts/package/ruby-hosted-admission.spec.ts` with staged and configured catalog metadata."
+  - "Run `bun tools/scripts/package/ruby-hosted-admission.script.ts --tag=ruby/v0.1.0 --promotion=90 --run=52211344714 --attempt=1` and `bun run validate`."
+
+## acceptance
+
+- Run `bun test tools/scripts/package/ruby-registry-candidate.spec.ts tools/scripts/package/ruby-registry-admission.spec.ts tools/scripts/package/ruby-hosted-admission.spec.ts` with staged and configured catalog metadata.
+- Run `bun tools/scripts/package/ruby-hosted-admission.script.ts --tag=ruby/v0.1.0 --promotion=90 --run=52211344714 --attempt=1` and `bun run validate`.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-28T03:04:21.274Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/x-6da26f49-all/pin-ruby-rehearsal-identity"}
