@@ -15,6 +15,8 @@ import { loadRegistryAt, ROOT } from '../release/engine/registry.helper.ts';
 import { npmReleaseVersionsAt, verifyNpmWorkerFile, verifyNpmWorkerManifestIdentity } from './npm-worker-input.service.ts';
 
 const rubyPath = 'product/yampdf/bindings/ruby';
+const repositoryUrl = `https://github.com/${CANONICAL_RELEASE_REPOSITORY}`;
+const contractPath = 'product/yampdf/core/contract/job.schema.json';
 const workerTarget = 'linux-x64-glibc';
 const hashPattern = /^[a-f0-9]{64}$/u;
 const gitRevisionPattern = /^[a-f0-9]{40}$/u;
@@ -74,6 +76,14 @@ export function projectRubyVersion(source: string, version: string): string {
 	return source.replace(declaration, `  VERSION = '${version}'`);
 }
 
+export function projectRubyReadme(source: string, commit: string): string {
+	const link = `${repositoryUrl}/blob/main/${contractPath}`;
+	if (!gitRevisionPattern.test(commit) || source.split(link).length !== 2) {
+		throw new Error('Ruby README must link once to the neutral job contract');
+	}
+	return source.replace(link, `${repositoryUrl}/blob/${commit}/${contractPath}`);
+}
+
 export function rubyCandidateSbom(version: string, archiveSha256: string, manifest: WorkerAssetManifest, worker: WorkerAsset) {
 	if (!hashPattern.test(archiveSha256) || !manifest.assets.some(({ target, sha256 }) => target === worker.target && sha256 === worker.sha256)) {
 		throw new Error('Ruby SBOM does not match the candidate archive or admitted worker');
@@ -127,6 +137,10 @@ mkdir -p /proof/rubygems /proof/consumers
 (
   export HOME=/proof/rubygems GEM_HOME=/proof/rubygems/gems YAMPDF_RUBY_INSTALLED_AT=/proof/rubygems/gems
   /usr/bin/ruby /usr/bin/gem install --local "/proof/result/$GEM_ARCHIVE" --no-document --install-dir "$GEM_HOME"
+  readme="$GEM_HOME/gems/yampdf-$GEM_VERSION/README.md"
+  cmp "$readme" /proof/source/product/yampdf/bindings/ruby/README.md
+  grep -Fx 'gem install yampdf' "$readme" >/dev/null
+  grep -Fx "require 'yampdf'" "$readme" >/dev/null
   cd /proof/rubygems
   YAMPDF_RUBY_IMPORT_ONLY=1 YAMPDF_WORKER_CACHE=/proof/rubygems/unused-cache /usr/bin/ruby /proof/source/product/yampdf/bindings/ruby/test/client_spec.rb
   /usr/bin/ruby /proof/source/product/yampdf/bindings/ruby/test/client_spec.rb
@@ -241,10 +255,11 @@ async function prepare(options: Extract<ReturnType<typeof parseRubyCandidateArgu
 		await writeFile(versionFile, projectRubyVersion(await readFile(versionFile, 'utf8'), version));
 		const manifestFile = join(binding, 'yampdf.gemspec');
 		const manifest = await readFile(manifestFile, 'utf8');
-		const projectUrl = `https://github.com/${CANONICAL_RELEASE_REPOSITORY}`;
+		const readmeFile = join(binding, 'README.md');
+		await writeFile(readmeFile, projectRubyReadme(await readFile(readmeFile, 'utf8'), commit));
 		await writeFile(manifestFile, manifest
-			.replace(`${projectUrl}/tree/main/`, `${projectUrl}/tree/${commit}/`)
-			.replace(`${projectUrl}/blob/main/`, `${projectUrl}/blob/${commit}/`));
+			.replace(`${repositoryUrl}/tree/main/`, `${repositoryUrl}/tree/${commit}/`)
+			.replace(`${repositoryUrl}/blob/main/`, `${repositoryUrl}/blob/${commit}/`));
 		const workerCache = join(workspace.path, 'cache', workerManifest.releaseTag, worker.sha256);
 		await mkdir(workerCache, { recursive: true, mode: 0o700 });
 		const cachedWorker = join(workerCache, worker.filename);
