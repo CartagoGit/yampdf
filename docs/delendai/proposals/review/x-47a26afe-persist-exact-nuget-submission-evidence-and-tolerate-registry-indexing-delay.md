@@ -41,6 +41,7 @@ NuGet 0.2.9 trusted upload succeeded in run 50699919096 attempt 1, but provider 
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 pass tools/scripts/package/nuget-publication.spec.ts,tools/scripts/package/registry-publication-workflows.spec.ts,tools/scripts/release/engine/tests/record-nuget.spec.ts @c363a0d
+- ledger: {"activeMs":687029,"agent":"gpt-6.2-sol","at":"2026-12-28T22:17:45.029Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-47a26afe-S1/persist-exact-nuget-submission-evidence-and","wallMs":687029}
 
 ## acceptance
 
