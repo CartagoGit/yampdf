@@ -2,7 +2,7 @@
 id: x-f1f33fde
 title: "Fingerprint target-qualified native compiler overrides"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-28
