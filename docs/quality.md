@@ -837,6 +837,73 @@ operating the viewer's page-jump control. The complete receipts, exported PDFs,
 ordered expectations, oracle outputs and gate logs are retained in
 `.cache/yampdf/checkpoints/release-0.35.0/v-1ce5b491-S2/{flat,balanced}/`.
 
+### Immutable source windows for annotated local merges
+
+Spike `s-81fc25cf` replayed the retained rich 1,000-page flat and bounded
+publications with the project viewer and sandboxed Chromium 158.0.8127.107.
+It regenerated the synthetic sources and checked their ordered framed and
+semantic digests against the retained receipts. The only supported admission
+was the known one-page source corpus. The probe used the existing native
+`mergeFiles` importer to derive at most seven selected source pages.
+The native worker SHA-256 was
+`a78bfe6cc44e7176f05963316ec3e0205587e1fb3b3893a4dcebad9a9ae5952e`.
+
+For the retained bounded original, `arrangePages` rejected `/AcroForm`.
+Selecting page 1 with `split` returned a 1,079-byte page with zero registered
+fields. Both APIs read the source as a full PDF. Neither qualifies as
+annotation-faithful, bounded extraction from the published original.
+The production upload flow deletes staged inputs before publishing, so a
+source-window route would need an optional, bounded, publication-owned lease
+and a digest-bound source page map from the native worker.
+
+| Global page | Source bytes read | Window response bytes | Cold original canvas (ms) | Window canvas (ms) |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 5,247 | 4,297 | 505.7 | 135.8 |
+| 500 | 9,183 | 7,153 | 444.5 | 137.3 |
+| 900 | 9,183 | 7,153 | 334.2 | 116.0 |
+
+Each cold original read transferred 991,456 body bytes. The local canvas
+harness reset the PDF.js document before each observation. These measurements
+do not establish a speedup for navigation in a warm original. Pack setup took
+28.9 ms and produced one 1,315,754-byte file and an 8,008-byte offset index.
+It read 23,613 selected source bytes across 18 pages. Source seeks took
+3.7–13.5 ms, native derivation took 10.0–45.2 ms, and sampled probe/browser
+RSS peaked at 489,533,440 bytes. RSS does not include the native worker peak.
+
+All three window RGBA hashes matched their originals. The independent small
+PDF oracle verified geometry, rotation, text, widget appearances and self-page
+links across all 18 selected pages. The receipt maps local widget names and
+self-page destinations to global pages. It also checks rejected cancellation,
+expired leases, wrong identity and oversized windows. The derived PDF has
+its own identity and cannot replace the original export. The original SHA-256
+stayed `42a1b65c9e8c4f312bee21568aae463f6bdc4d82eed7278ce879e2e1317b0f04`.
+The raw receipt is in `.cache/yampdf/checkpoints/s-81fc25cf-S1-current/summary.json`
+with SHA-256 `e209f0c0d7b87a8c8d635029a29462657d04b05041ac6379e3b9fb413ef59464`.
+
+Reproduce the 1,000-page case with an existing pinned browser and worker.
+Use a new output directory under an existing checkpoint directory.
+
+```sh
+bun tools/scripts/benchmark/page-window-probe.script.ts \
+  --publication=/path/to/bounded-receipt-directory \
+  --baseline=/path/to/flat-receipt-directory \
+  --engine-checkout=/path/to/verified-browser-checkout \
+  --output=.cache/yampdf/checkpoints/page-window-1k --packed
+```
+
+The historical 150,000-page packed run recorded a 197,362,504-byte source pack,
+matched first/deep rasters at pages 1 and 135,000, and used a semantic oracle
+for page 75,000 without a matched full raster there. Its source receipts remain
+under `.cache/yampdf/checkpoints/release-0.36.0/s-81fc25cf/`. The paired flat
+and bounded 150,000-page directories now hold their receipts and expectations,
+and both lack the original `merged.pdf`. A fresh run needs both exact
+publications restored and rehashed, or a separately scheduled paired run with
+new receipts for its outputs. Then run the probe with `--large --packed` under
+the declared limits, capture the complete first and deep canvases on the actual
+publication route, and measure native RSS and peak disk cost. Leave complex
+cross-page links, global forms, XFA, signatures, encryption and unproven graphs
+on the full reader path. The probe does not modify the production transport.
+
 ### Explicit above-cap local Preview merge
 
 Proposal `f-aa63255c` S2 qualified the actual advanced upload path at the
