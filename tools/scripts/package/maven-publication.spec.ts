@@ -83,6 +83,39 @@ test('automatic deployment writes durable journal before upload, resumes status 
 	expect(authenticated).toBe(2);
 });
 
+test('submitted deployment survives delayed indexing and remains bounded without another upload', async () => {
+	const item = fixture();
+	const identity = mavenPublicationIdentity(item.candidate, fingerprint);
+	const submitted: MavenJournal = { identity, bundleSha256: 'd'.repeat(64), state: 'submitted', deploymentId: deployment };
+	let journal = submitted;
+	let polls = 0;
+	let visibleAfter = 34;
+	const pauses: number[] = [];
+	const request = async (url: string) => {
+		expect(url).not.toContain('/upload?');
+		if (url.includes('/status?')) {
+			polls++;
+			return Response.json({ deploymentId: deployment, deploymentState: 'PUBLISHED', purls: ['pkg:maven/io.github.cartagogit/yampdf-java@0.99.0'] });
+		}
+		return polls >= visibleAfter ? new Response(new Uint8Array(item.bytes.get(url.split('/').at(-1)!)!)) : new Response(null, { status: 404 });
+	};
+	const deps = { request, sleep: async (ms: number) => { pauses.push(ms); }, readJournal: () => journal,
+		writeJournal: (value: MavenJournal) => { journal = value; }, signedBundle: () => { throw new Error('Already submitted'); },
+		authorization: () => 'Bearer fixture' };
+	expect(await publishCertifiedMaven(item.candidate, fingerprint, deps)).toEqual({ changed: true, deploymentId: deployment });
+	expect(polls).toBe(34);
+	expect(journal.state).toBe('verified');
+	journal = submitted;
+	polls = 0;
+	pauses.length = 0;
+	visibleAfter = Infinity;
+	await expect(publishCertifiedMaven(item.candidate, fingerprint, deps)).rejects.toThrow('remains pending');
+	expect(polls).toBe(60);
+	expect(pauses).toHaveLength(59);
+	expect(pauses.every(ms => ms > 0 && ms <= 10_000)).toBe(true);
+	expect(journal).toEqual(submitted);
+});
+
 test('ambiguous upload retains journal and redacts provider errors, never repeats an uncertain upload', async () => {
 	const item = fixture();
 	let journal: MavenJournal | null = null, uploads = 0;
