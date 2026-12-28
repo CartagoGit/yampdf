@@ -2,7 +2,7 @@
 id: v-c0dcf9fb
 title: "Reuse Core and Preview certification for isolated PHP runtime matrix changes"
 kind: perf
-status: in-progress
+status: review
 type: proposal
 track: quality
 date: 2026-12-28
@@ -30,13 +30,17 @@ The PHP runtime cleanup implementation (5a03c19bd9fa9a3178ee316a532c276794da40ee
 - global_gate: none
 
 ### S1 — Keep bindings and the PHP check while reusing unaffected surfaces
-- **Status**: pending
+- **Status**: review
 - **Files**: `.github/workflows/pr.yml`, `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.spec.ts`, `tools/scripts/ci/workflows.script.ts`
 - **Gate**: type
 - **Decisions**: Exclude exactly the standalone matrix workflow and its two dedicated tool files from Core and Preview selection using the existing path exclusion mechanism. Bindings still selects its gate and the always-run gate executes the standalone helper tests unconditionally. Mixed changes invalidate affected surfaces as before, and missing evidence remains fail-closed.
 - acceptance:
   - "Run `bun test tools/scripts/ci/` and verify a PHP-matrix-only candidate selects bindings, reuses exact Core and Preview evidence, and fails certification if the binding job is skipped; a mixed change still selects affected native suites."
   - "Run `bun tools/scripts/ci/workflows.script.ts`, `bun test tools/scripts/package/php-runtime-matrix.spec.ts`, and `bun run validate`; the workflow audit verifies the PHP helper test is unconditional in gate."
+- shipped-in: `c9e0c999ce03`
+- ledger: {"activeMs":64659,"agent":"gpt-6.2-sol","at":"2026-12-28T07:51:43.659Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/v-c0dcf9fb-S1/reuse-core-and-preview-certification-for","wallMs":64659}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 2 pass tools/scripts/package/php-runtime-matrix.spec.ts @a092af6
 
 ## acceptance
