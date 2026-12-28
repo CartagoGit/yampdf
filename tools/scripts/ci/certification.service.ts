@@ -288,6 +288,10 @@ export interface ICumulativeCertificationInput {
 	readonly retainedRecords?: readonly unknown[];
 	/** Exact retained-to-candidate tree delta, checked in production alongside history. */
 	readonly changedPathsSince?: (base: string) => readonly string[];
+	/** Application version fields proven irrelevant to this surface across the exact range. */
+	readonly applicationVersionPaths?: (
+		surface: string, base: string, paths: readonly string[], commits: readonly ICertificationCommit[],
+	) => readonly string[];
 }
 
 export interface ICoveredCertificationEvidence {
@@ -826,8 +830,14 @@ export function evaluateCumulativeCertification(
 		const history = classifyRange(graph, input.candidateSha, retained?.sha ?? null);
 		const endpointPaths = retained && input.changedPathsSince ? input.changedPathsSince(retained.sha) : [];
 		const range = { commits: history.commits, paths: unique([...history.paths, ...endpointPaths]).sort() };
-		const selected = !retained || range.paths.some((path) => pathMatchesSurface(path, surface));
+		const metadataPaths = retained && input.applicationVersionPaths
+			? new Set(input.applicationVersionPaths(surface.name, retained.sha, range.paths, range.commits.map(sha => graph.commits.get(sha)!)))
+			: new Set<string>();
+		const selected = !retained || range.paths.some(path => !metadataPaths.has(path) && pathMatchesSurface(path, surface));
 		const reasons = [...nearest.reasons];
+		if (range.paths.some(path => metadataPaths.has(path) && pathMatchesSurface(path, surface))) {
+			reasons.push('application-version-metadata-proven');
+		}
 		if (!nearest.parsed && inheritedBaseline?.parsed) reasons.push(`inherited-baseline:${surface.inheritFromSurface}`);
 		if (!retained) reasons.push('complete-ancestor-record-missing');
 		if (retained && !selected) {

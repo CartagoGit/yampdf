@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { decodeCertificationAudit, decodeCertificationAuditJson, encodeCertificationAudit, evaluateCumulativeCertification } from './certification.service.ts';
-import { boundedCommandOutput, compareCertificationTrees, extractAuditArchive, readCertificationHistory, reusableSurfaceBases, selectCertificationArtifact, SURFACES } from './certification.script.ts';
+import { boundedCommandOutput, compareCertificationTrees, extractAuditArchive, proveApplicationVersionPaths, readCertificationHistory, reusableSurfaceBases, selectCertificationArtifact, SURFACES } from './certification.script.ts';
 import type {
 	CertificationJobResult,
 	ICertificationCommit,
@@ -260,6 +260,96 @@ function record(
 		jobResults: surface.requiredJobNames.map((name) => job(name, sha, result, sourceRun)),
 	};
 }
+
+test('site application patch metadata preserves runtime evidence and still requires Docs and MCP', () => {
+	const root = mkdtempSync(join(tmpdir(), 'yampdf-ci-site-metadata-'));
+	const git = (...args: string[]) => {
+		const result = Bun.spawnSync(['git', ...args], { cwd: root });
+		if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+		return result.stdout.toString().trim();
+	};
+	const writeMetadata = (project: string, downloads: string, abiVersion = 0) => {
+		writeFileSync(join(root, 'package.json'), JSON.stringify({ version: project, scripts: { validate: 'bun validate' } }));
+		writeFileSync(join(root, 'releases/state.json'), JSON.stringify({
+			versions: { downloads, benchmarks: '0.1.8', core: '0.17.3' },
+			lastRelease: { tag: 'v0.50.1' },
+		}));
+		writeFileSync(join(root, 'releases/compatibility.json'), JSON.stringify({
+			abiVersion, components: { downloads: { version: downloads }, benchmarks: { version: '0.1.8' }, core: { version: '0.17.3' } },
+		}));
+	};
+	const commit = (title: string) => {
+		git('add', '.');
+		git('commit', '-m', title);
+		return git('rev-parse', 'HEAD');
+	};
+	try {
+		git('init', '-b', 'main');
+		git('config', 'user.name', 'CI fixture');
+		git('config', 'user.email', 'fixture@example.invalid');
+		git('config', 'core.hooksPath', '/dev/null');
+		git('config', 'commit.gpgsign', 'false');
+		mkdirSync(join(root, 'releases'));
+		writeMetadata('0.50.1', '0.1.18');
+		const base = commit('Certified baseline');
+		const surfaces = SURFACES.filter(({ name }) => name !== 'offlinePlatform');
+		const retainedRecords = surfaces.map(surface => record(surface, base));
+		const evaluate = (candidateSha: string, jobResults: ICertificationJobResult[] = [], retained = retainedRecords) =>
+			evaluateCumulativeCertification({
+				candidateSha, sourceRun: 'fixture-run', commits: readCertificationHistory(candidateSha, root),
+				surfaces, retainedRecords: retained, jobResults, changedPathsSince: compareCertificationTrees(candidateSha, root),
+				applicationVersionPaths: proveApplicationVersionPaths(candidateSha, root),
+			});
+		const selected = (candidate: string) => evaluate(candidate).surfaces.filter(surface => surface.selected).map(surface => surface.name);
+		mkdirSync(join(root, 'apps/downloads/src'), { recursive: true });
+		writeFileSync(join(root, 'apps/downloads/src/view.tsx'), '// public archive details');
+		expect(selected(commit('Change Downloads independently of version metadata'))).toEqual(['docs']);
+		writeMetadata('0.50.2', '0.1.19');
+		const patch = commit('Version the Docs application');
+		const selection = evaluate(patch);
+		expect(selected(patch)).toEqual(['docs', 'mcp']);
+		expect(selection.covered).toBeFalse();
+		for (const surface of selection.surfaces.filter(({ selected }) => !selected)) {
+			expect(surface).toMatchObject({ covered: true, retainedSha: base });
+			expect(surface.reasons).toContain('application-version-metadata-proven');
+			expect(surface.changedPaths).toContain('package.json');
+		}
+		expect(evaluate(patch, [], []).surfaces.every(({ selected }) => selected)).toBe(true);
+		const required = [job('docs-suite', patch, 'success', 'fixture-run'), job('mcp-suite', patch, 'success', 'fixture-run')];
+		const final = evaluate(patch, required);
+		expect(final.covered).toBeTrue();
+		expect(final.surfaces.map(({ selected }) => selected)).toEqual(selection.surfaces.map(({ selected }) => selected));
+		expect(evaluate(patch, required.slice(0, 1)).covered).toBeFalse();
+
+		writeMetadata('0.50.3', '0.1.20', 1);
+		const changedAbi = commit('Change ABI in the release metadata');
+		expect(selected(changedAbi)).toEqual(['bindings', 'core', 'docs', 'mcp', 'preview']);
+		writeMetadata('0.50.4', '0.1.21');
+		const restoredAbi = commit('Revert the ABI change');
+		expect(selected(restoredAbi)).toEqual(['bindings', 'core', 'docs', 'mcp', 'preview']);
+
+		git('checkout', '--detach', patch);
+		writeFileSync(join(root, 'releases/state.json'), '{');
+		const malformed = commit('Break the ledger');
+		expect(selected(malformed)).toEqual(['bindings', 'core', 'docs', 'mcp', 'preview']);
+
+		git('checkout', '--detach', patch);
+		mkdirSync(join(root, 'product/yampdf/core'), { recursive: true });
+		writeFileSync(join(root, 'product/yampdf/core/worker.rs'), '// production change');
+		const runtime = commit('Change the native runtime');
+		expect(selected(runtime)).toContain('core');
+		expect(selected(runtime)).toContain('bindings');
+		expect(selected(runtime)).toContain('preview');
+
+		git('checkout', '--detach', patch);
+		writeMetadata('0.50.1', '0.1.18');
+		commit('Roll back the published application versions');
+		writeMetadata('0.50.3', '0.1.20');
+		expect(selected(commit('Prepare after the rollback'))).toEqual(['bindings', 'core', 'docs', 'mcp', 'preview']);
+	} finally {
+		rmSync(root, { force: true, recursive: true });
+	}
+});
 
 test('a fast-forward-equivalent promotion introduces no extra changes and needs real ancestor coverage', () => {
 	const root = mkdtempSync(join(tmpdir(), 'yampdf-ci-promotion-'));
