@@ -2,7 +2,7 @@
 id: x-f724ac9d
 title: "Select certification suites from semantic release metadata changes"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-28
