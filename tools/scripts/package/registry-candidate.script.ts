@@ -16,6 +16,7 @@ import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { CONTRACT_VERSION } from '../../../product/yampdf/bindings/ts/src/version.constant.ts';
 import { parseFrames } from '../../../product/yampdf/bindings/ts/src/worker-frame.service.ts';
 import { git, readFile as readSourceFile, ROOT } from '../release/engine/git.helper.ts';
+import { loadRegistryAt } from '../release/engine/registry.helper.ts';
 import { formatManifestVersion, parseVersion } from '../release/engine/version.helper.ts';
 import { npmReadmePath, verifyNpmReadme } from './npm-package-readme.service.ts';
 import { npmCoreVersionAt, verifyNpmWorkerFile, verifyNpmWorkerManifestIdentity } from './npm-worker-input.service.ts';
@@ -307,7 +308,7 @@ export async function verifyRegistryReceipt(
 		if (!coveredPlatforms.has(platform)) throw new Error(`Missing consumer proof for ${platform}`);
 	}
 	if (coveredArchives.size !== consumerArtifacts.size) throw new Error('Missing consumer proof for one or more registry archives');
-	if (expected.component === 'java') await verifyMavenBundle(root, expected.version, receipt.artifacts);
+	if (expected.component === 'java') await verifyMavenBundle(root, expected, receipt.artifacts);
 	if (receipt.consumers.some(({ pythonWorker }) => pythonWorker)) await verifyPythonWorkerReceipt(root, receipt);
 	return receipt;
 }
@@ -580,13 +581,24 @@ export async function prepareMavenBundle(staged: string, scratch: string, versio
 	}
 }
 
-async function verifyMavenBundle(root: string, version: string, artifacts: readonly CandidateArchive[]): Promise<void> {
+async function verifyMavenBundle(root: string, identity: CandidateIdentity, artifacts: readonly CandidateArchive[]): Promise<void> {
+	const { version, commit } = identity;
 	const names = new Set(artifacts.map(({ file }) => file));
 	const { files, zip } = mavenBundleFiles(version);
 	const expected = [...files, zip, mavenRehearsalKey];
 	if (names.size !== expected.length || expected.some((file) => !names.has(file))) throw new Error('Missing or unexpected Maven Central rehearsal artifacts');
 	const pom = parseMavenPomCoordinates(await readFile(await archivePath(root, files[1]), 'utf8'));
 	if (pom.version !== version) throw new Error('Maven rehearsal POM version differs from the certified candidate');
+	const packageReadme = loadRegistryAt(commit, ROOT)?.components.java?.packageReadme;
+	if (packageReadme) {
+		const authored = readSourceFile(commit, packageReadme, ROOT);
+		const jar = await archivePath(root, files[0]);
+		const packed = runCandidateCommand('unzip', ['-p', jar, 'META-INF/README.md'], root);
+		if (authored === null || !packed.equals(Buffer.from(authored))) {
+			throw new Error('Maven archive README differs from the exact tagged Java SDK');
+		}
+	}
+
 	const { coordinate, entries } = mavenBundleLayout(version, pom.packageName);
 	const bundle = await archivePath(root, zip);
 	const keyring = await archivePath(root, mavenRehearsalKey);
@@ -1095,7 +1107,7 @@ const preparers = new Map<string, { component: string; prepare: CandidatePrepare
 	['--prepare-go', { component: 'go', prepare: (base, identity) =>
 		prepareSourceReceipt(base, identity, 'go', ['go.mod'], (candidate) => rehearseGo(candidate, identity)) }],
 	['--prepare-maven', { component: 'java', prepare: (base, identity) =>
-		prepareSourceReceipt(base, identity, 'java', ['src', 'pom.xml'], (candidate) => rehearseMaven(candidate, identity)) }],
+		prepareSourceReceipt(base, identity, 'java', ['src', 'pom.xml', 'README.md'], (candidate) => rehearseMaven(candidate, identity)) }],
 	['--prepare-nuget', { component: 'dotnet', prepare: (base, identity) =>
 		prepareSourceReceipt(base, identity, 'dotnet', ['src', 'smoke/Consumer.csproj'], rehearseNuGet) }],
 	['--prepare-crate', { component: 'core', prepare: (base, identity) =>
