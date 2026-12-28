@@ -30,7 +30,7 @@ The live alpha documentation audit found that Java 0.3.6 has correct POM identit
 
 ### S1 — Fingerprint, embed and verify the exact Java README
 - **Status**: pending
-- **Files**: `releases/components.json`, `tools/scripts/package/registry-candidate.script.ts`, `tools/scripts/release/engine/alpha-public-documentation.service.ts`, `tools/scripts/release/engine/record-alpha-distribution.script.ts`, `tools/scripts/release/engine/tests/alpha-public-documentation.spec.ts`
+- **Files**: `releases/components.json`, `product/yampdf/bindings/java/pom.xml`, `tools/scripts/package/registry-candidate.script.ts`, `tools/scripts/release/engine/alpha-public-documentation.service.ts`, `tools/scripts/release/engine/record-alpha-distribution.script.ts`, `tools/scripts/release/engine/tests/alpha-public-documentation.spec.ts`
 - **Gate**: type
 - **Decisions**: Declare the tagged Java README as a package-owned artifact. Reuse the staged Maven META-INF resource path, and compare the shipped README bytes to the exact public JAR receipt when the tag declares the packaged README. Preserve historical Maven identity and Java 0.3.6 compatibility when the tag predates this declaration. Keep the POM source and Pages link verification.
 - acceptance:
