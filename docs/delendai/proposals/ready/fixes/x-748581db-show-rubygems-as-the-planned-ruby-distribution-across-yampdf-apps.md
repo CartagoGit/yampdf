@@ -30,7 +30,7 @@ Ruby has a qualified first gem and an explicit staged provider, but Docs current
 
 ### S1 — Read staged package identity from the release catalog
 - **Status**: pending
-- **Files**: `libs/package-downloads/downloads.model.ts`, `libs/package-downloads/downloads.registry.ts`, `apps/docs/tests/distribution.spec.ts`, `apps/docs/tests/site-build.spec.ts`
+- **Files**: `libs/package-downloads/downloads.model.ts`, `libs/package-downloads/downloads.registry.ts`, `apps/docs/tests/distribution.spec.ts`, `apps/docs/tests/site-build.spec.ts`, `libs/package-downloads/tests/downloads-cli.spec.ts`
 - **Gate**: type
 - **Decisions**: Reuse the staged publisher catalog for the planned provider and package manifest. Keep provider URL and install commands unavailable until the registry is configured and a valid publication receipt exists.
 - acceptance:
