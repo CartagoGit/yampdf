@@ -33,7 +33,7 @@ on:
         required: false
         type: string
       diagnostic_deployment:
-        description: Exact failed Central deployment ID (diagnose only)
+        description: Exact accepted Central deployment ID from the failed run (diagnose only)
         required: false
         type: string
 
@@ -216,7 +216,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.3
-      - name: Admit exact failed Maven deployment before authentication
+      - name: Admit exact Maven deployment before authentication
         env:
           GH_TOKEN: ${{ github.token }}
           MAVEN_TAG: ${{ inputs.tag }}
@@ -226,7 +226,7 @@ jobs:
           FAILED_HEAD: ${{ inputs.diagnostic_head }}
           FAILED_DEPLOYMENT: ${{ inputs.diagnostic_deployment }}
         run: bun tools/scripts/package/maven-diagnostic.script.ts "--tag=$MAVEN_TAG" "--promotion=$MAVEN_PR" "--run=$FAILED_RUN" "--attempt=$FAILED_ATTEMPT" "--head=$FAILED_HEAD" "--deployment=$FAILED_DEPLOYMENT"
-      - name: Read exact failed Maven deployment status
+      - name: Read exact Maven deployment status
         env:
           GH_TOKEN: ${{ github.token }}
           MAVEN_TAG: ${{ inputs.tag }}

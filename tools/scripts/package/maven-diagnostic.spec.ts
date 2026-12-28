@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { admitMavenDiagnostic, inspectFailedMavenDeployment, type MavenDiagnosticRequest } from './maven-diagnostic.script.ts';
+import { admitMavenDiagnostic, inspectMavenDeployment, type MavenDiagnosticRequest } from './maven-diagnostic.script.ts';
 import { mavenPublicationIdentity } from './maven-publication.service.ts';
 import { mavenBundleLayout } from './registry-candidate.script.ts';
 import { registryEvidenceSha256 } from '../release/engine/registry-workflow-artifact.service.ts';
@@ -49,6 +49,7 @@ for (const [label, mutate] of [
 	['title', (f: ReturnType<typeof fixture>) => { f.run.display_title = 'Maven Central java/v0.3.4 (publish)'; }],
 	['deployment', (f: ReturnType<typeof fixture>) => { f.journal.deploymentId = 'a5237118-c07b-46fd-942e-d88c7b1587c1'; }],
 	['original namespace authority', (f: ReturnType<typeof fixture>) => { f.publisher.verifiedNamespace = 'io.github.cartagogit'; }],
+	['unaccepted upload', (f: ReturnType<typeof fixture>) => { f.journal.state = 'uploading'; }],
 	['journal identity', (f: ReturnType<typeof fixture>) => { f.journal.identity = '0'.repeat(64); }],
 	['promotion', (f: ReturnType<typeof fixture>) => { f.provenance.pullRequest++; }],
 	['archive bytes', (f: ReturnType<typeof fixture>) => { f.receipt.artifacts[0]!.bytes++; }],
@@ -59,12 +60,45 @@ for (const [label, mutate] of [
 	expect(() => admitMavenDiagnostic(request, f.deps)).toThrow();
 });
 
+test.each(['PENDING', 'VALIDATING', 'VALIDATED', 'PUBLISHING', 'PUBLISHED', 'FAILED'] as const)(
+	'can diagnose a submitted journal observed as %s without writing to Central', async state => {
+		const f = fixture('io.github.cartagogit');
+		f.journal.state = 'submitted';
+		const admitted = admitMavenDiagnostic(request, f.deps);
+		const observed = await inspectMavenDeployment(admitted, 'user', 'pass', async (url, options) => {
+			expect(url).toBe(`https://central.sonatype.com/api/v1/publisher/status?id=${request.deployment}`);
+			expect(options.method).toBe('POST');
+			expect(options.body).toBeUndefined();
+			return Response.json({
+				deploymentId: request.deployment, deploymentState: state,
+				purls: [`pkg:maven/${admitted.package.replace(':', '/')}@${admitted.version}`],
+				errors: { [admitted.package]: ['Invalid license'] },
+			});
+		});
+		expect(observed).toMatchObject({
+			state, journalState: 'submitted', registryWrites: 0,
+			validation: state === 'FAILED' ? [{ coordinate: admitted.package, messages: ['Invalid license'] }] : [],
+		});
+	},
+);
+
+test('rejects unknown status and mismatched published coordinates for a submitted journal', async () => {
+	const f = fixture();
+	f.journal.state = 'submitted';
+	const admitted = admitMavenDiagnostic(request, f.deps);
+	for (const [deploymentState, purls] of [['UNKNOWN', []], ['PUBLISHED', ['pkg:maven/other/yampdf-java@0.3.3']]]) {
+		await expect(inspectMavenDeployment(admitted, 'user', 'pass', async () => Response.json({
+			deploymentId: request.deployment, deploymentState, purls,
+		}))).rejects.toThrow();
+	}
+});
+
 test('requests only authenticated status and emits bounded sanitized validation messages', async () => {
 	const admitted = admitMavenDiagnostic(request, fixture().deps);
 	const username = 'fixture-user', password = 'fixture-password';
 	const encoded = Buffer.from(`${username}:${password}`).toString('base64');
 	let calls = 0;
-	const status = await inspectFailedMavenDeployment(admitted, username, password, async (url, options) => {
+	const status = await inspectMavenDeployment(admitted, username, password, async (url, options) => {
 		calls++;
 		expect(url).toBe(`https://central.sonatype.com/api/v1/publisher/status?id=${request.deployment}`);
 		expect(options?.method).toBe('POST');
@@ -81,9 +115,9 @@ test('requests only authenticated status and emits bounded sanitized validation 
 
 for (const value of [null, { deploymentId: 'wrong', deploymentState: 'FAILED', errors: {} }, { deploymentId: request.deployment, deploymentState: 'PUBLISHED' }, { deploymentId: request.deployment, deploymentState: 'FAILED', errors: { invalid: 123 } }]) test('rejects malformed or mismatched status', async () => {
 	const admitted = admitMavenDiagnostic(request, fixture().deps);
-	await expect(inspectFailedMavenDeployment(admitted, 'user', 'pass', async () => Response.json(value))).rejects.toThrow();
+	await expect(inspectMavenDeployment(admitted, 'user', 'pass', async () => Response.json(value))).rejects.toThrow();
 });
 test('rejects a provider response larger than the fixed bound', async () => {
 	const admitted = admitMavenDiagnostic(request, fixture().deps);
-	await expect(inspectFailedMavenDeployment(admitted, 'user', 'pass', async () => new Response('x'.repeat(65537)))).rejects.toThrow();
+	await expect(inspectMavenDeployment(admitted, 'user', 'pass', async () => new Response('x'.repeat(65537)))).rejects.toThrow();
 });
