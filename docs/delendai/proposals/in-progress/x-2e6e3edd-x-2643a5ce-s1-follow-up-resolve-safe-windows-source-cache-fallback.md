@@ -2,7 +2,7 @@
 id: x-2e6e3edd
 title: "x-2643a5ce S1 follow-up: Resolve safe Windows source cache fallback"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-28
