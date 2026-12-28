@@ -2,7 +2,7 @@
 id: c-0739c87c
 title: "Prepare YamPdf 0.52.0 with the verified Ubuntu system sandbox candidate"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
