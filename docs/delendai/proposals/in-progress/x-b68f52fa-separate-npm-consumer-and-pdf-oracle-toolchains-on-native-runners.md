@@ -2,7 +2,7 @@
 id: x-b68f52fa
 title: "Separate npm consumer and PDF oracle toolchains on native runners"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
