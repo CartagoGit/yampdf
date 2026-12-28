@@ -2,7 +2,7 @@
 id: c-2674c574
 title: "Adopt the certified v0.52.0 worker for the next Composer package"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
