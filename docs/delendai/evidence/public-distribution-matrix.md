@@ -101,3 +101,54 @@ report are in artifact `preview-sdk-proof-52267803620-1`. The proof receipt
 SHA-256 is `a5127b5066fcc813672c7ef469308e385e973414fc698938f079f5a3c6949919`
 and the JUnit report SHA-256 is
 `4f86da2a54845cbdf8bd1595dfcde5d6cd8d38e5eb93d2b0e93cb03d8ff67fb4`.
+
+## v0.50.0 partial public distribution qualification
+
+The [annotated pre-alpha release](https://github.com/CartagoGit/yampdf/releases/tag/v0.50.0)
+identifies commit `6f24eb742f43d17da7ddd072c6aa242896aa7d22`. The isolated public
+matrix used the ledger at `07c8ebff85a922899557b38219936e9be8e88d97`. The exact main release
+was [promoted through PR #93](https://github.com/CartagoGit/yampdf/pull/93)
+from its [certified candidate](https://github.com/CartagoGit/yampdf/actions/runs/52262036289).
+Each listed lane resolved its recorded version through the ordinary public
+distributor and passed its installed consumer and PDF oracle in the local
+Linux x64 glibc toolbox. The separate public documentation observation
+verified the registry package documentation and its exact SDK source links
+for these same nine lanes.
+
+| Consumer | Public distribution | Consumer proof SHA-256 |
+| --- | --- | --- |
+| Rust | [`0.17.3`](https://crates.io/crates/yampdf/0.17.3) | `1246f5e31959fb647baf318250c3782664e29ee824554a23fec8710865b1cf37` |
+| TypeScript and JavaScript | [`0.18.3`](https://www.npmjs.com/package/yampdf/v/0.18.3) | `d8ebcd418e75cd65c52a56512579f0007c6e59caf6e7268edc2edf45c5f65e2f` |
+| Python | [`0.17.3`](https://pypi.org/project/yampdf/0.17.3/) | `62198e5d936f385090bdee77c513f32db512f0384225651f30e9f2b6f0d28010` |
+| PHP | [`0.16.1`](https://packagist.org/packages/yampdf/yampdf) | `2696b09e43df99d4baedb7cdfe39a71d1a73041fe14262b65d0ea1b18310d728` |
+| Go | [`0.2.11`](https://pkg.go.dev/github.com/CartagoGit/yampdf/product/yampdf/bindings/go@v0.2.11) | `cda3236fc6d6e6a6a3f48ddc9c3eea13bdb94abdd49db369f12885373a2b41fb` |
+| .NET | [`0.2.11`](https://www.nuget.org/packages/YamPdf/0.2.11) | `e1773677c1de7fd1d6331fe0de3a4b5730b22537e3dc6acd69e7a8a28e98b013` |
+| Java | [`0.3.7`](https://central.sonatype.com/artifact/io.github.cartagogit/yampdf-java/0.3.7) | `36f1126fa208039a303c016fb3415be89071d00b17d55e4ef27a1217b9eaad0c` |
+| C99 | [`0.17.3`](https://github.com/CartagoGit/yampdf/releases/download/core/v0.17.3/yampdf-native-sdk-linux-x64-glibc-0.17.3.tar.gz) | `fb7e14276a8daa43f3316ac7b03ecbd08051f48bbdf73d637707db56cb8494ee` |
+| C++11 | [`0.17.3`](https://github.com/CartagoGit/yampdf/releases/download/core/v0.17.3/yampdf-native-sdk-linux-x64-glibc-0.17.3.tar.gz) | `f1c12eadaeef50308c11c4877b0b14a842f07f230282649a9d8435c2f03aef74` |
+
+The Python and Java consumers used the exact publication workflow archives to
+establish artifact identity while installing from the public registry.
+[PyPI receipt workflow](https://github.com/CartagoGit/yampdf/actions/runs/52263788286)
+· [Maven Central receipt workflow](https://github.com/CartagoGit/yampdf/actions/runs/52264021114).
+C99 and C++11 share the Linux x64 glibc archive and have separate installed
+consumer proofs.
+
+The report records `complete: false` and `pendingBootstrap: ["ruby"]`.
+The Ruby gem has private candidate evidence, while the public package
+endpoint returned HTTP 404. This qualification covers the scope above.
+Cross-platform compatibility and lifecycle admission require separate
+evidence. The [exact-release Docs build](https://github.com/CartagoGit/yampdf/actions/runs/52270808862)
+produced the app version manifest and all eight application routes in English
+and Spanish. Its Downloads catalog omits the verified public releases of
+Rust, Python and Java because it reads the older ledger at the project tag.
+Proposal `x-94328e03` covers the paired source and distribution revisions
+required for a release-ready Docs artifact.
+
+The files below are retained in the local release checkpoint
+`.cache/yampdf/checkpoints/release-0.50.0/`.
+
+| Evidence file | SHA-256 |
+| --- | --- |
+| `public-distribution-live-v0.50.0-with-bootstrap.json` | `84af4d85038d9338d8a04938d29691ca41546ebc670b0ebfca6ba03028369cc5` |
+| `public-documentation-v0.50.0-with-native.json` | `8330acd2d0ae5e62bd20a016934bfbf1f20b0cc9a5a35eba2be639907d6fe210` |
