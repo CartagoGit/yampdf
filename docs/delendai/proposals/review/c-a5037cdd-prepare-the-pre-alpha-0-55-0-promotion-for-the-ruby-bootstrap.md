@@ -2,7 +2,7 @@
 id: c-a5037cdd
 title: "Prepare the pre-alpha 0.55.0 promotion for the Ruby bootstrap"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -29,12 +29,15 @@ The protected RubyGems bootstrap is now integrated, and the engine computes a ne
 - global_gate: none
 
 ### S1 — Regenerate the project version and release notes
-- **Status**: pending
+- **Status**: review
 - **Files**: `package.json`, `CHANGELOG.md`
 - **Gate**: type
 - **Decisions**: Use the release engine supersede option, preserve the active pre-alpha policy and keep independent component versions and public receipts unchanged.
 - acceptance:
   - "Run `bun tools/scripts/release/engine/prepare.script.ts --supersede-untagged=0.54.1 --json` then confirm the ordinary `prepare.script.ts --json` is idempotent and run `bun run validate`."
+- shipped-in: `82177c343d76`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
