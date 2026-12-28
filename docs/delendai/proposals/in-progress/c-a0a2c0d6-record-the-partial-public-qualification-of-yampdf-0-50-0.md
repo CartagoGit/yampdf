@@ -36,6 +36,7 @@ The public distribution evidence used by the alpha entrance policy ends at 0.45.
 - acceptance:
   - "Run `bun tools/scripts/package/public-distribution-matrix.script.ts --tag=v0.50.0 --live --output=ABSOLUTE_CHECKPOINT_JSON` with the exact Python and Java candidates. Preserve the resulting incomplete report and its SHA-256."
   - "Run `bun test tools/scripts/package/public-distribution-matrix.spec.ts libs/package-downloads/tests/downloads-cli.spec.ts apps/docs/tests/downloads.spec.ts` and `bun run validate`."
+- criterion-evidence: 2 fail tools/scripts/package/public-distribution-matrix.spec.ts,libs/package-downloads/tests/downloads-cli.spec.ts,apps/docs/tests/downloads.spec.ts @d8f29c2
 
 ## acceptance
 
