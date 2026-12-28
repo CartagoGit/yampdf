@@ -44,6 +44,59 @@
     }
   },
   {
+    "name": "padded render lengths and explicit null inactive inline stylesheet source",
+    "valid": true,
+    "job": {
+      "contractVersion": 0,
+      "operation": "renderBatch",
+      "documents": [{
+        "html": "<p>options</p>",
+        "size": [" 210mm ", "297mm"],
+        "margin": " 10mm ",
+        "baseDir": null,
+        "waitForNetwork": null,
+        "js": false,
+        "network": false,
+        "styles": [{"type": "css", "content": "p { color: black; }", "file": null}],
+        "imageOptimization": {"mode": "lossy", "qualityPercent": 75}
+      }]
+    }
+  },
+  {
+    "name": "Unicode padding and explicit null inactive file stylesheet source",
+    "valid": true,
+    "job": {
+      "contractVersion": 0,
+      "operation": "renderBatch",
+      "documents": [{
+        "html": "",
+        "size": ["\u008510mm\u00a0", "20mm"],
+        "margin": "\t2mm\u3000",
+        "styles": [{"type": "css", "content": null, "file": "style.css"}]
+      }]
+    }
+  },
+  {
+    "name": "stylesheet requires a string source even when both fields are null",
+    "valid": false,
+    "job": {"contractVersion": 0, "operation": "renderBatch", "documents": [{"html": "", "styles": [{"type": "css", "content": null, "file": null}]}]}
+  },
+  {
+    "name": "padding does not allow spaces between the number and unit",
+    "valid": false,
+    "job": {"contractVersion": 0, "operation": "renderBatch", "documents": [{"html": "", "size": [" 10 mm ", "20mm"]}]}
+  },
+  {
+    "name": "padding does not allow a margin with an invalid unit",
+    "valid": false,
+    "job": {"contractVersion": 0, "operation": "renderBatch", "documents": [{"html": "", "margin": " 12px "}]}
+  },
+  {
+    "name": "a byte order mark is not Rust trim whitespace",
+    "valid": false,
+    "job": {"contractVersion": 0, "operation": "renderBatch", "documents": [{"html": "", "margin": "\ufeff2mm"}]}
+  },
+  {
     "name": "unknown engine policy",
     "valid": false,
     "job": {"contractVersion": 0, "operation": "renderBatch", "documents": [{"html": "", "enginePolicy": "bad"}]}
