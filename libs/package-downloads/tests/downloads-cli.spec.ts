@@ -47,6 +47,17 @@ function installationInputs(receipt: Record<string, unknown> | null = npmPublica
 const installDistribution = (component: string, inputs = installationInputs()) =>
 	resolvePackageDistributions('/fixture', inputs).find(({ identity }) => identity.componentId === component)!;
 
+test('RubyGems has an exact catalog identity without claiming an unverified install', () => {
+	const inputs = installationInputs();
+	const ruby = installDistribution('ruby', {
+		...inputs,
+		manifests: { ...inputs.manifests, [distribution.stagedPublishers.ruby.packageManifest]: { name: 'yampdf' } },
+	});
+	expect(ruby).toMatchObject({ configuredRegistry: 'rubygems', verifiedPublishedVersion: null,
+		identity: { registry: 'rubygems', registryUrl: 'https://rubygems.org/gems/yampdf', packageName: 'yampdf', published: false },
+	});
+});
+
 test('the native catalog admits only the paired exact public archive and generates language-specific CMake commands', () => {
 	const core = { version: '0.17.3', componentTag: 'core/v0.17.3', componentCommit: releaseCommit };
 	const channel = distribution.releaseAssets.nativeSdk;
