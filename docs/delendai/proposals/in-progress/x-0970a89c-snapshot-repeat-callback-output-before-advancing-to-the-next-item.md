@@ -36,6 +36,7 @@ Both bindings retain the callback results until the batch is assembled. With a r
 - acceptance:
   - "Run `python3 product/yampdf/bindings/python/tests/test_errors.py` and `bun test product/yampdf/bindings/ts/test/async-repeat.spec.ts product/yampdf/bindings/ts/test/repeat-validation.spec.ts` with captured-worker regression cases asserting distinct ordered rows and nested stylesheet values."
   - "Run `bun run typecheck` and `bun run validate`."
+- criterion-evidence: 1 pass product/yampdf/bindings/ts/test/async-repeat.spec.ts,product/yampdf/bindings/ts/test/repeat-validation.spec.ts @47a883d
 
 ## acceptance
 
