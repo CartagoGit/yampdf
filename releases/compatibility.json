@@ -46,8 +46,8 @@
       "version": "0.2.10",
       "registry": "nuget.org",
       "path": "product/yampdf/bindings/dotnet",
-      "coreVersion": "0.15.0",
-      "coreVersionRange": "=0.15.0",
+      "coreVersion": "0.17.1",
+      "coreVersionRange": "=0.17.1",
       "contractVersions": [
         0
       ],
@@ -82,8 +82,8 @@
       "version": "0.2.10",
       "registry": "go-modules",
       "path": "product/yampdf/bindings/go",
-      "coreVersion": "0.15.0",
-      "coreVersionRange": "=0.15.0",
+      "coreVersion": "0.17.1",
+      "coreVersionRange": "=0.17.1",
       "contractVersions": [
         0
       ],
