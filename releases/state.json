@@ -21,7 +21,8 @@
     "core": "0.17.1",
     "python": "0.17.1",
     "go": "0.2.11",
-    "dotnet": "0.2.11"
+    "dotnet": "0.2.11",
+    "java": "0.3.6"
   },
   "lastRelease": {
     "tag": "v0.47.0",
@@ -103,7 +104,7 @@
     "java": {
       "releasedVersion": "0.3.6",
       "releasedCommit": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
-      "publishedVersion": null,
+      "publishedVersion": "0.3.6",
       "adoptedCoreVersion": "0.15.0"
     },
     "runner": {
@@ -1041,6 +1042,100 @@
         "publicProofSha256": "f28a1d6e6f7feb034e87e9f62f97e9ef475ee69f746d348e48b20fe30367ef3d"
       },
       "observedAt": "2026-12-28T01:52:57.521Z"
+    },
+    "java": {
+      "schemaVersion": 1,
+      "kind": "verified-maven-publication",
+      "registry": "maven-central",
+      "package": "io.github.cartagogit:yampdf-java",
+      "version": "0.3.6",
+      "commit": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
+      "componentTag": "java/v0.3.6",
+      "projectTag": "v0.47.0",
+      "packagePromotion": 90,
+      "workflowCommit": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
+      "workflowPromotion": 90,
+      "run": 52202729799,
+      "attempt": 3,
+      "signingFingerprint": "1A9846B4EC6F0B3733136FD16C1A98D4F927F1ED",
+      "archives": [
+        {
+          "kind": "archive",
+          "name": "yampdf-java-0.3.6.jar",
+          "bytes": 44595,
+          "sha256": "04ac7d980719807031e35b5eb24b0df476dc5a2cc942011e69aca82a013ccd11"
+        },
+        {
+          "kind": "archive",
+          "name": "yampdf-java-0.3.6.pom",
+          "bytes": 2226,
+          "sha256": "9d749e1723aa1e70b330d8c930ddfd808def1fb0656a73182e23935d78f040a2"
+        },
+        {
+          "kind": "archive",
+          "name": "yampdf-java-0.3.6-sources.jar",
+          "bytes": 18634,
+          "sha256": "b9350caee19a2a13456f125b1ca0364c1e15d341c94cf787731a0475dc820f6f"
+        },
+        {
+          "kind": "archive",
+          "name": "yampdf-java-0.3.6-javadoc.jar",
+          "bytes": 99330,
+          "sha256": "37d32a65c02d5d99e7b6a28e8db7d4f42973039f14dd350e4ef5c18d20b39023"
+        }
+      ],
+      "deploymentId": null,
+      "privateProofSha256": "ca1dedf47c5da9bfa9b75ce1d4ca2b6409fb7e9b4e54c0911aafaedc32af06db",
+      "publicConsumer": {
+        "protocol": "maven-public-installed-default-render-v1",
+        "schemaVersion": 1,
+        "kind": "java",
+        "origin": "public",
+        "package": "io.github.cartagogit:yampdf-java",
+        "version": "0.3.6",
+        "commit": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
+        "promotion": 90,
+        "certifiedCandidate": "d417febcdf7110bbf45596745a5f0b44325841bf",
+        "jarSha256": "04ac7d980719807031e35b5eb24b0df476dc5a2cc942011e69aca82a013ccd11",
+        "pomSha256": "9d749e1723aa1e70b330d8c930ddfd808def1fb0656a73182e23935d78f040a2",
+        "workerManifestSha256": "38eba9b615705a63030b25bdaf23ee4829e0a683457bdfdd2fa6d5d56adf841d",
+        "workerSha256": "bb46a3c79b18df52d2c379a3abc6e291e056912017d123a3603d67d94fe1b639",
+        "engineVersion": "158.0.8127.107",
+        "engineArchiveSha256": "a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af",
+        "platform": "linux-x64-glibc",
+        "network": {
+          "cold": "bridge",
+          "warm": "none"
+        },
+        "archiveSource": "central",
+        "workflowCommit": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
+        "run": 52202729799,
+        "attempt": 3,
+        "runtime": "21.0.13.1+2-LTS",
+        "importInert": true,
+        "cold": {
+          "sha256": "228683db5683303bdb2f5cc47f6a44cbfed9a903565794f480379c0e0112e7d2",
+          "bytes": 10625,
+          "pages": 1,
+          "size": "A5",
+          "mergedPages": 2,
+          "noRuntimeProcessRemained": true,
+          "pdfOnlyBeforeBrowser": true
+        },
+        "engineSha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "warm": {
+          "sha256": "3dc1905f4413dfe7e7d7b1674a9bd5c9afa9d9f4a3c5787a6d9eca36311a1162",
+          "bytes": 10625,
+          "pages": 1,
+          "size": "A5",
+          "mergedPages": 2,
+          "noRuntimeProcessRemained": true
+        },
+        "result": "passed",
+        "scratchRemoved": true
+      },
+      "publicProofSha256": "69096b6147b639d77260170754c9f2c44b8ac04e47a73727f2249b3315a69737",
+      "observedAt": "2026-12-28T02:22:38.948Z"
     }
   },
   "registryObservations": {
@@ -2271,6 +2366,102 @@
           "publicProofSha256": "f28a1d6e6f7feb034e87e9f62f97e9ef475ee69f746d348e48b20fe30367ef3d"
         },
         "observedAt": "2026-12-28T01:52:57.521Z"
+      }
+    },
+    "java": {
+      "0.3.6": {
+        "schemaVersion": 1,
+        "kind": "verified-maven-publication",
+        "registry": "maven-central",
+        "package": "io.github.cartagogit:yampdf-java",
+        "version": "0.3.6",
+        "commit": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
+        "componentTag": "java/v0.3.6",
+        "projectTag": "v0.47.0",
+        "packagePromotion": 90,
+        "workflowCommit": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
+        "workflowPromotion": 90,
+        "run": 52202729799,
+        "attempt": 3,
+        "signingFingerprint": "1A9846B4EC6F0B3733136FD16C1A98D4F927F1ED",
+        "archives": [
+          {
+            "kind": "archive",
+            "name": "yampdf-java-0.3.6.jar",
+            "bytes": 44595,
+            "sha256": "04ac7d980719807031e35b5eb24b0df476dc5a2cc942011e69aca82a013ccd11"
+          },
+          {
+            "kind": "archive",
+            "name": "yampdf-java-0.3.6.pom",
+            "bytes": 2226,
+            "sha256": "9d749e1723aa1e70b330d8c930ddfd808def1fb0656a73182e23935d78f040a2"
+          },
+          {
+            "kind": "archive",
+            "name": "yampdf-java-0.3.6-sources.jar",
+            "bytes": 18634,
+            "sha256": "b9350caee19a2a13456f125b1ca0364c1e15d341c94cf787731a0475dc820f6f"
+          },
+          {
+            "kind": "archive",
+            "name": "yampdf-java-0.3.6-javadoc.jar",
+            "bytes": 99330,
+            "sha256": "37d32a65c02d5d99e7b6a28e8db7d4f42973039f14dd350e4ef5c18d20b39023"
+          }
+        ],
+        "deploymentId": null,
+        "privateProofSha256": "ca1dedf47c5da9bfa9b75ce1d4ca2b6409fb7e9b4e54c0911aafaedc32af06db",
+        "publicConsumer": {
+          "protocol": "maven-public-installed-default-render-v1",
+          "schemaVersion": 1,
+          "kind": "java",
+          "origin": "public",
+          "package": "io.github.cartagogit:yampdf-java",
+          "version": "0.3.6",
+          "commit": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
+          "promotion": 90,
+          "certifiedCandidate": "d417febcdf7110bbf45596745a5f0b44325841bf",
+          "jarSha256": "04ac7d980719807031e35b5eb24b0df476dc5a2cc942011e69aca82a013ccd11",
+          "pomSha256": "9d749e1723aa1e70b330d8c930ddfd808def1fb0656a73182e23935d78f040a2",
+          "workerManifestSha256": "38eba9b615705a63030b25bdaf23ee4829e0a683457bdfdd2fa6d5d56adf841d",
+          "workerSha256": "bb46a3c79b18df52d2c379a3abc6e291e056912017d123a3603d67d94fe1b639",
+          "engineVersion": "158.0.8127.107",
+          "engineArchiveSha256": "a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af",
+          "platform": "linux-x64-glibc",
+          "network": {
+            "cold": "bridge",
+            "warm": "none"
+          },
+          "archiveSource": "central",
+          "workflowCommit": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
+          "run": 52202729799,
+          "attempt": 3,
+          "runtime": "21.0.13.1+2-LTS",
+          "importInert": true,
+          "cold": {
+            "sha256": "228683db5683303bdb2f5cc47f6a44cbfed9a903565794f480379c0e0112e7d2",
+            "bytes": 10625,
+            "pages": 1,
+            "size": "A5",
+            "mergedPages": 2,
+            "noRuntimeProcessRemained": true,
+            "pdfOnlyBeforeBrowser": true
+          },
+          "engineSha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+          "warm": {
+            "sha256": "3dc1905f4413dfe7e7d7b1674a9bd5c9afa9d9f4a3c5787a6d9eca36311a1162",
+            "bytes": 10625,
+            "pages": 1,
+            "size": "A5",
+            "mergedPages": 2,
+            "noRuntimeProcessRemained": true
+          },
+          "result": "passed",
+          "scratchRemoved": true
+        },
+        "publicProofSha256": "69096b6147b639d77260170754c9f2c44b8ac04e47a73727f2249b3315a69737",
+        "observedAt": "2026-12-28T02:22:38.948Z"
       }
     }
   }
