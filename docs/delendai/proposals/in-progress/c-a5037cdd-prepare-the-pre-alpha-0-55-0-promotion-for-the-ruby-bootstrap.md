@@ -2,7 +2,7 @@
 id: c-a5037cdd
 title: "Prepare the pre-alpha 0.55.0 promotion for the Ruby bootstrap"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
