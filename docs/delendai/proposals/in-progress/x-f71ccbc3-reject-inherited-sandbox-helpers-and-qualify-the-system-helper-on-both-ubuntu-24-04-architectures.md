@@ -2,7 +2,7 @@
 id: x-f71ccbc3
 title: "Reject inherited sandbox helpers and qualify the system helper on both Ubuntu 24.04 architectures"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: runtime
 date: 2026-12-28
