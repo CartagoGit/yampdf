@@ -2,7 +2,7 @@
 id: x-439b452b
 title: "x-d5f14646 S2 follow-up: Match render length trimming and nullable inactive stylesheet sources"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: contract
 date: 2026-12-28
