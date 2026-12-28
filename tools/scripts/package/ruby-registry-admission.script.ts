@@ -4,6 +4,7 @@ import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { parseWorkerAssetManifest, type WorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
 import { ROOT, readFile } from '../release/engine/git.helper.ts';
 import { loadTargetRegistry } from '../release/engine/registry.helper.ts';
+import { verifyRegistryWorkflowSource } from '../release/release.script.ts';
 import { registryEvidenceSha256 } from '../release/engine/registry-workflow-artifact.service.ts';
 import { verifyRegistryCandidateProvenance } from './registry-candidate-provenance.script.ts';
 import { rubyCandidateSbom, rubyRehearsalPublisher, rubyVersionFromLedger, stagedRubyPublisher } from './ruby-registry-candidate.script.ts';
@@ -105,10 +106,25 @@ export function admitCertifiedRubyBundle(candidate: string, provenance: Provenan
 		rubyRehearsalPublisher(JSON.parse(sourceCatalog)));
 }
 
+export function authorizeRubyPublication(env = process.env, verify = verifyRegistryWorkflowSource) {
+	const { GITHUB_ACTIONS, GITHUB_REPOSITORY, GITHUB_REF, GITHUB_EVENT_NAME, GITHUB_WORKFLOW_REF, GITHUB_SHA } = env;
+	const { workflow, environment } = stagedRubyPublisher;
+	ensure(GITHUB_ACTIONS === 'true' && GITHUB_REPOSITORY === 'CartagoGit/yampdf' && GITHUB_REF === 'refs/heads/main'
+		&& GITHUB_EVENT_NAME === 'workflow_dispatch' && GITHUB_SHA
+		&& GITHUB_WORKFLOW_REF === `CartagoGit/yampdf/.github/workflows/${workflow}@refs/heads/main`,
+		'RubyGems publication requires the canonical main workflow dispatch');
+	const authority = verify(GITHUB_SHA, 'ruby', workflow, environment);
+	ensure(authority.authorized, 'RubyGems registry writes lack certified owner authorization');
+	return authority;
+}
+
 if (import.meta.main) {
 	try {
-		const { values } = parseArgs({ options: { candidate: { type: 'string' }, tag: { type: 'string' }, promotion: { type: 'string' } }, strict: true });
+		const { values } = parseArgs({ options: { candidate: { type: 'string' }, tag: { type: 'string' },
+			promotion: { type: 'string' }, 'authorize-publication': { type: 'boolean' } }, strict: true });
+		if (values['authorize-publication']) authorizeRubyPublication();
 		const { candidate, tag, promotion } = values;
+		if (values['authorize-publication'] && !candidate && !tag && !promotion) process.exit(0);
 		ensure(candidate && tag && promotion && /^[1-9]\d*$/u.test(promotion), 'Supply --candidate=ABS_DIR --tag=RUBY_TAG --promotion=MERGED_PR');
 		const provenance = verifyRegistryCandidateProvenance({ component: 'ruby', tag, pullRequest: Number(promotion) });
 		console.log(JSON.stringify(admitCertifiedRubyBundle(candidate, provenance), null, 2));

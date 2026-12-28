@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { parseWorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
 import { ROOT } from '../release/engine/git.helper.ts';
 import { registryEvidenceSha256 } from '../release/engine/registry-workflow-artifact.service.ts';
-import { admitRubyBundle } from './ruby-registry-admission.script.ts';
+import { admitRubyBundle, authorizeRubyPublication } from './ruby-registry-admission.script.ts';
 import { rubyCandidateSbom, stagedRubyPublisher } from './ruby-registry-candidate.script.ts';
 
 const directories: string[] = [];
@@ -84,4 +84,29 @@ test('bundle admission uses the stipulated source descriptor and rejects a write
 	const data = fixture();
 	data.write('receipt.json', { ...data.receipt, publisher: { ...data.receipt.publisher, registryWriteAuthorized: true } });
 	expect(data.verify).toThrow('receipt identity differs');
+});
+
+test('publishing scope requires the canonical main workflow and exact certified catalog authorization', () => {
+	const commit = 'a'.repeat(40);
+	const environment = {
+		GITHUB_ACTIONS: 'true', GITHUB_REPOSITORY: 'CartagoGit/yampdf', GITHUB_REF: 'refs/heads/main',
+		GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_SHA: commit,
+		GITHUB_WORKFLOW_REF: 'CartagoGit/yampdf/.github/workflows/publish-rubygems.yml@refs/heads/main',
+	};
+	const authority = { commit, promotion: 92, certifiedCandidate: 'b'.repeat(40), authorized: false };
+	const verify = (...identity: [string, string, string, string]) => {
+		expect(identity).toEqual([commit, 'ruby', 'publish-rubygems.yml', 'publish-rubygems']);
+		return authority;
+	};
+	const reject = () => { throw new Error('must reject before inspecting authorization'); };
+	expect(() => authorizeRubyPublication({}, reject)).toThrow('canonical main workflow dispatch');
+	expect(() => authorizeRubyPublication({ ...environment, GITHUB_REF: 'refs/heads/develop' }, reject))
+		.toThrow('canonical main workflow dispatch');
+	expect(() => authorizeRubyPublication({ ...environment, GITHUB_EVENT_NAME: 'schedule' }, reject))
+		.toThrow('canonical main workflow dispatch');
+	expect(() => authorizeRubyPublication({ ...environment, GITHUB_WORKFLOW_REF: 'another-workflow.yml' }, reject))
+		.toThrow('canonical main workflow dispatch');
+	expect(() => authorizeRubyPublication(environment, verify)).toThrow('lack certified owner authorization');
+	authority.authorized = true;
+	expect(authorizeRubyPublication(environment, verify)).toEqual(authority);
 });
