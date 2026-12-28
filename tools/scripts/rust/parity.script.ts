@@ -25,6 +25,7 @@ import { orphanEnginePidsForScope } from './engine-process.helper.ts';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const CRATE = productPaths(ROOT).core;
 const LIB = join(CRATE, 'target', 'release', cargoLibraryName());
+const BENCH = join(ROOT, '.cache/yampdf/bench');
 const ENGINE_SCOPE = `native-parity-${process.pid}-${randomUUID()}`;
 process.env.YAMPDF_TEST_ENGINE_SCOPE = ENGINE_SCOPE;
 
@@ -33,6 +34,8 @@ function sh(cmd: string, args: string[], cwd = ROOT): { status: number; out: str
 	return { status: r.status ?? 1, out: (r.stdout ?? '') + (r.stderr ?? '') };
 }
 function fail(msg: string): never { console.error(`PARITY FAIL: ${msg}`); process.exit(1); }
+
+mkdirSync(BENCH, { recursive: true });
 
 // 1. Build + Rust tests (real renders; engine must be provisioned).
 console.log('· cargo build --release');
@@ -122,8 +125,6 @@ if (leakedEngines.length > 0) fail(`orphan engines owned by this parity run: ${l
 console.log('· no orphan engines owned by this parity run');
 
 // 6. Record measurements (evidence, not promises).
-const benchDir = join(ROOT, '.cache/yampdf/bench');
-mkdirSync(benchDir, { recursive: true });
 const report = {
 	date: new Date().toISOString(),
 	engine: '158.0.8127.107 (pinned headless-shell)',
@@ -137,6 +138,6 @@ const report = {
 	},
 	note: 'Cold includes engine spawn per call (ABI renders one session per job); warm is a second back-to-back call. Baseline geometry is qpdf-measured; qpdf is the independent judge.',
 };
-writeFileSync(join(benchDir, 'rust-parity.json'), JSON.stringify(report, null, 2));
+writeFileSync(join(BENCH, 'rust-parity.json'), JSON.stringify(report, null, 2));
 console.log(`· timings: rust cold ${report.label100x50.rustFfiColdMs} ms / warm ${report.label100x50.rustFfiWarmMs} ms`);
 console.log(`PARITY PASS (${rustPassed} rust tests; report: .cache/yampdf/bench/rust-parity.json)`);
