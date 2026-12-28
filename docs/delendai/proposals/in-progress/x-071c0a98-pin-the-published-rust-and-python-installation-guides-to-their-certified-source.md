@@ -2,7 +2,7 @@
 id: x-071c0a98
 title: "Pin the published Rust and Python installation guides to their certified source"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
