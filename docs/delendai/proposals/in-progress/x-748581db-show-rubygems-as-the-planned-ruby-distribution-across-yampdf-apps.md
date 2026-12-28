@@ -2,7 +2,7 @@
 id: x-748581db
 title: "Show RubyGems as the planned Ruby distribution across YamPdf apps"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
