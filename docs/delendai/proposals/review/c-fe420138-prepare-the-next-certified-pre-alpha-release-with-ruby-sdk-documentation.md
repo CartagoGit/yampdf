@@ -2,7 +2,7 @@
 id: c-fe420138
 title: "Prepare the next certified pre-alpha release with Ruby SDK documentation"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -29,7 +29,7 @@ The first verified RubyGems publication 0.1.3 has public installation and proven
 - global_gate: none
 
 ### S1 — Generate only the engine-selected pre-alpha patch
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-9142343b]
 - **Files**: `package.json`, `CHANGELOG.md`, `releases/state.json`, `releases/compatibility.json`, `product/yampdf/bindings/ruby/CHANGELOG.md`, `apps/downloads/CHANGELOG.md`
 - **Gate**: type
@@ -37,6 +37,9 @@ The first verified RubyGems publication 0.1.3 has public installation and proven
 - acceptance:
   - "Run `bun tools/scripts/release/engine/prepare.script.ts --json` twice, compare the generated release diff, and run `bun run validate`."
   - "Run `git diff --stat` and inspect the release engine output to verify pre-alpha and the project, Ruby and Downloads bumps."
+- shipped-in: `cfaaf4c46317`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
