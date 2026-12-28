@@ -2,7 +2,7 @@
 id: c-a0a2c0d6
 title: "Record the partial public qualification of YamPdf 0.50.0"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
