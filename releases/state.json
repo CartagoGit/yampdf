@@ -25,8 +25,8 @@
     "java": "0.3.6"
   },
   "lastRelease": {
-    "tag": "v0.49.0",
-    "revision": "7015aa4ded4e1e710f0a0a6dbe1120a9f41fb54b",
+    "tag": "v0.50.0",
+    "revision": "6f24eb742f43d17da7ddd072c6aa242896aa7d22",
     "versions": {
       "core": "0.17.3",
       "ts": "0.18.3",
@@ -40,8 +40,7 @@
       "runner": "0.1.27",
       "benchmarks": "0.1.8",
       "downloads": "0.1.17"
-    },
-    "registryAliasesDeferred": true
+    }
   },
   "publishedAt": "",
   "publishedBy": "",
@@ -57,7 +56,7 @@
       "releasedCommit": "7015aa4ded4e1e710f0a0a6dbe1120a9f41fb54b",
       "publishedVersion": "0.18.3",
       "adoptedCoreVersion": "0.17.3",
-      "lastPublishedVersion": "0.18.2"
+      "lastPublishedVersion": "0.18.3"
     },
     "python": {
       "releasedVersion": "0.17.3",
