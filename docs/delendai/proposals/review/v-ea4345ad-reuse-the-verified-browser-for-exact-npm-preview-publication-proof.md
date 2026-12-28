@@ -36,9 +36,9 @@ In npm run 52322678962, worker builds, candidate qualification and Preview prove
 - acceptance:
   - "Run `bun test tools/scripts/ci/preview-sdk-workflow.spec.ts` with same-revision and historical supplied artifacts, no-artifact fallback, wrong checksum and occupied cache. Both paths retain the exact offline npm receipt check and the original packaged SDK test command."
   - "Run `bun tools/scripts/ci/workflows.script.ts`, `bun run typecheck`, `bun run validate`, and `git diff --check`. Compare hosted timing on the next ordinary same-revision release proof without dispatching publication for a benchmark."
-- criterion-evidence: 1 pass tools/scripts/ci/preview-sdk-workflow.spec.ts @4865ca0
 - shipped-in: `c7a18c5639fa`
 - ledger: {"activeMs":250613,"agent":"gpt-6.2-sol","at":"2026-12-28T23:04:04.613Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/v-ea4345ad-S1/reuse-the-verified-browser-for-exact-npm-preview","wallMs":250613}
+- criterion-evidence: 1 pass tools/scripts/ci/preview-sdk-workflow.spec.ts @2a601fd
 
 ## acceptance
 
