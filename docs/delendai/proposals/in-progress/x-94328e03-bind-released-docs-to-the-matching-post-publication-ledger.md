@@ -2,7 +2,7 @@
 id: x-94328e03
 title: "Bind released Docs to the matching post-publication ledger"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
