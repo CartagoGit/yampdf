@@ -2,7 +2,7 @@
 id: x-7dcfe62b
 title: "Provision the Ruby rehearsal browser from the admitted source"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
