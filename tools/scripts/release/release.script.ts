@@ -722,6 +722,46 @@ export function dispatchNativeSdkRelease(
 	return true;
 }
 
+/** Produce the exact project bundle for a Python release with no new npm owner. */
+export function dispatchPythonWorkers(runner: CommandRunner, mainSha: string, projectVersion: string, promotion: number): boolean {
+	assertVersion(projectVersion);
+	if (!SHA.test(mainSha) || !Number.isSafeInteger(promotion) || promotion < 1) throw new Error('Expected the exact project worker promotion');
+	const workflow = 'publish-project-workers.yml';
+	const paths = [`.github/workflows/${workflow}`, 'product/yampdf/bindings/python/src/yampdf/worker_assets.py'];
+	if (paths.some(path => invoke(runner, 'git', ['ls-tree', '--name-only', mainSha, '--', path]) !== path)) return false;
+	const ledger = parseJson<ReleaseLedgerAtMain>(invoke(runner, 'git', ['show', `${mainSha}:releases/state.json`]), 'Project worker ledger');
+	const version = ledger.versions?.python;
+	if (!version || version === ledger.lastRelease?.versions?.python || !ledger.versions?.ts
+		|| ledger.versions.ts !== ledger.lastRelease?.versions?.ts
+		|| (ledger.publicationReceipts?.python?.version === version && ledger.publicationReceipts.python.kind === 'verified-pypi-publication')) return false;
+	const catalog = parseJson<{ publishers?: { python?: { registryWriteAuthorized?: boolean; workflow?: string; environment?: string } } }>(
+		invoke(runner, 'git', ['show', `${mainSha}:releases/distribution.json`]), 'Project worker distribution policy',
+	);
+	const publisher = catalog.publishers?.python;
+	if (publisher?.registryWriteAuthorized !== true || publisher.workflow !== 'publish-pypi.yml' || publisher.environment !== 'publish-pypi') return false;
+	assertVersion(version);
+	if (invoke(runner, 'git', ['ls-remote', '--heads', 'origin', 'refs/heads/main']) !== `${mainSha}\trefs/heads/main`) {
+		throw new Error('Project worker dispatch requires exact live main');
+	}
+	const projectTag = `v${projectVersion}`;
+	const pythonTag = `python/v${version}`;
+	exactRemoteTagTarget(runner, projectTag, mainSha);
+	exactRemoteTagTarget(runner, pythonTag, mainSha);
+	const runs = parseJson<{ headSha: string; displayTitle: string; status: string; conclusion: string | null }[]>(
+		invoke(runner, 'gh', ['run', 'list', '--workflow', workflow, '--branch', 'main', '--commit', mainSha, '--event',
+			'workflow_dispatch', '--limit', '50', '--json', 'headSha,displayTitle,status,conclusion']),
+		'Project worker workflow history',
+	);
+	if (!Array.isArray(runs) || runs.length >= 50 || runs.some(run => run.headSha !== mainSha)) {
+		throw new Error('Expected bounded project worker workflow history');
+	}
+	if (!runs.some(run => run.displayTitle === `Project workers ${projectTag}` && (run.status !== 'completed' || run.conclusion === 'success'))) {
+		invoke(runner, 'gh', ['workflow', 'run', workflow, '--ref', 'main', '-f', `project_tag=${projectTag}`,
+			'-f', `python_tag=${pythonTag}`, '-f', `promotion=${promotion}`, '-f', `expected_main=${mainSha}`]);
+	}
+	return true;
+}
+
 function finish(runner: CommandRunner, requestedVersion: string, npmOnly: boolean): void {
 	assertVersion(requestedVersion);
 	fetchOriginTags(runner);
@@ -734,6 +774,8 @@ function finish(runner: CommandRunner, requestedVersion: string, npmOnly: boolea
 		`--candidate=${candidateSha}`, `--pr=${pr.number}`, `--version=${requestedVersion}`, ...(npmOnly ? ['--npm-only'] : [])]);
 	console.log(`Tagged v${requestedVersion} and published its GitHub release notes on validated main commit ${mainSha}.`);
 	const npmDispatched = dispatchNpmRelease(runner, mainSha, requestedVersion, pr.number);
+	const projectWorkerProof = !npmOnly && !npmDispatched
+		&& dispatchPythonWorkers(runner, mainSha, requestedVersion, pr.number);
 	if (!npmOnly) {
 		dispatchPythonRelease(runner, mainSha);
 		dispatchCratesRelease(runner, mainSha);
@@ -741,7 +783,7 @@ function finish(runner: CommandRunner, requestedVersion: string, npmOnly: boolea
 		dispatchMavenRelease(runner, mainSha);
 		dispatchNativeSdkRelease(runner, mainSha, requestedVersion, pr.number);
 	}
-	if (!npmDispatched) dispatchPreviewProof(runner, mainSha, requestedVersion, pr.number);
+	if (!npmDispatched && !projectWorkerProof) dispatchPreviewProof(runner, mainSha, requestedVersion, pr.number);
 	console.log('No certified release-follow route is configured. Reconcile main into develop in a separate certified Delendai work unit, then record the tag there with the Release Engine.');
 }
 
