@@ -30,7 +30,7 @@ PHP 0.16.2 retained the v0.45.0 worker and its Composer alias was deferred. A co
 
 ### S1 — Admit the exact public worker for PHP
 - **Status**: pending
-- **Files**: `product/yampdf/bindings/php/src/worker-assets.json`, `releases/compatibility.json`
+- **Files**: `product/yampdf/bindings/php/src/worker-assets.json`, `product/yampdf/bindings/php/src/VersionConstant.php`, `releases/compatibility.json`
 - **Gate**: type
 - **Decisions**: Use the canonical adoption and compatibility generators. Keep the existing PHP and project versions and every public receipt. Plan the independent PHP version from the adopted manifest.
 - acceptance:
