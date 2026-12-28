@@ -25,8 +25,8 @@
     "java": "0.3.7"
   },
   "lastRelease": {
-    "tag": "v0.50.2",
-    "revision": "c16c134bdd5e9822282848f78cc4b66c66c112c5",
+    "tag": "v0.51.0",
+    "revision": "d0028818bf7e16f94eac61f2e192e09f3a7fe780",
     "versions": {
       "core": "0.17.3",
       "ts": "0.18.3",
