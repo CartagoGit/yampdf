@@ -2,7 +2,7 @@
 id: x-52f71d9c
 title: "Ship Python SPDX package metadata while retaining Python 3.8 source installs"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -29,13 +29,17 @@ The exact-source archive rehearsal reproduced the setuptools deprecation of the 
 - global_gate: none
 
 ### S1 — Use a Python 3.8 compatible backend for SPDX metadata and certify both archives
-- **Status**: pending
+- **Status**: review
 - **Files**: `docker/toolbox/Dockerfile`, `product/yampdf/bindings/python/pyproject.toml`, `tools/scripts/package/python-archive-builder.service.ts`, `tools/scripts/package/python-archive-builder.spec.ts`, `tools/scripts/package/registry-candidate.script.ts`, `tools/scripts/package/package-source-link.service.ts`, `tools/scripts/package/registry-candidate.spec.ts`
 - **Gate**: type
 - **Decisions**: Pin flit-core 4.2.0 as the build-only dependency and verify its upstream wheel checksum in the shared toolbox. Retain the existing pin for historical setuptools-tagged packages. Publish the BSD-3-Clause expression and LICENSE bytes through PEP 639. Use the existing reproducible archive builder and certified README/worker manifests.
 - acceptance:
   - "Run `bun test tools/scripts/package/python-archive-builder.spec.ts` in the shared toolbox and verify byte-identical fresh builds, exact License-Expression and License-File metadata, canonical license bytes and the protected worker manifest."
   - "Build and install an ordinary wheel and a source distribution using the pinned Python 3.8 runtime and current toolbox Python, then run `bun run validate`. Confirm no changes to publication authority or consumer dependencies."
+- shipped-in: `dc534b32de97`
+- ledger: {"activeMs":321448,"agent":"gpt-6.2-sol","at":"2026-12-28T05:24:48.448Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-52f71d9c-S1/ship-python-spdx-package-metadata-while","wallMs":321448}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 pass tools/scripts/package/python-archive-builder.spec.ts @b875783
 
 ## acceptance
