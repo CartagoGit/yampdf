@@ -50,6 +50,8 @@ process.stdin.on('end', () => {
 	chmodSync(worker, 0o755);
 	process.env.YAMPDF_WORKER = worker;
 	const order: string[] = [];
+	const styles: [{ type: 'css'; content: string }] = [{ type: 'css', content: '' }];
+	const document = { html: '', styles };
 	let tickedDuringWorker = false;
 	const heartbeat = setInterval(() => {
 		if (existsSync(started) && !existsSync(finished)) tickedDuringWorker = true;
@@ -60,12 +62,17 @@ process.stdin.on('end', () => {
 			order.push(`start-${item}`);
 			if (item === 1) await new Promise((resolve) => setTimeout(resolve, 10));
 			order.push(`end-${item}`);
-			return { html: `<p>${item}</p>` };
+			document.html = `<p>${item}</p>`;
+			document.styles[0].content = `/* row ${item} */`;
+			return document;
 		} } });
 	} finally { clearInterval(heartbeat); }
 	expect(order).toEqual(['start-1', 'end-1', 'start-2', 'end-2']);
 	const request = JSON.parse(readFileSync(requestPath, 'utf8'));
-	expect(request.documents.map((document: { html: string }) => document.html)).toEqual(['<p>1</p>', '<p>2</p>']);
+	expect(request.documents.map((row: typeof document) => [row.html, row.styles[0].content])).toEqual([
+		['<p>1</p>', '/* row 1 */'],
+		['<p>2</p>', '/* row 2 */'],
+	]);
 	expect(tickedDuringWorker).toBe(true);
 	expect(Buffer.isBuffer(pdf)).toBe(true);
 	expect((pdf as Buffer).toString()).toBe('%PDF-');

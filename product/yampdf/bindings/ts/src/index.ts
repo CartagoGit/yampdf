@@ -79,7 +79,7 @@ export function renderBatch(documents: RenderFields[], opts?: ClientOptions): Bu
 }
 
 /** Repeat: identical source count times, or a HOST callback per data item.
- * The callback never crosses the transport — it runs in this runtime. */
+ * The callback runs in this runtime. Each result is copied before the next item. */
 export function repeat(
 	job: { repeat: { count: number; data?: never; template?: never } & RenderFields } | { repeat: { count?: never; data: unknown[]; template: (item: unknown, index: number) => RenderFields | Promise<RenderFields> } },
 	opts?: ClientOptions,
@@ -110,12 +110,14 @@ export function repeat(
 	return (async () => {
 		const docs: RenderFields[] = [];
 		for (let i = 0; i < data.length; i++) {
-			try { docs.push(await template(data[i], i)); }
+			let document: RenderFields;
+			try { document = await template(data[i], i); }
 			catch (e) {
 				let detail = 'unknown host callback failure';
 				try { detail = e instanceof Error && typeof e.message === 'string' ? e.message : String(e); } catch { /* hostile conversion */ }
 				throw new YamPdfBindingError({ code: 'CANCELLED', operation: 'repeat', message: `host callback failed at item ${i}: ${detail.slice(0, 200)}` });
 			}
+			docs.push(JSON.parse(JSON.stringify({ ...document })) as RenderFields);
 		}
 		return pdfResult((await callWorkerAsync([renderBatchJob(docs)], opts, 1, '.'))[0], 'renderBatch');
 	})();
