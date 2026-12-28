@@ -2,7 +2,7 @@
 id: c-bf3bfaca
 title: "Record NuGet 0.2.11 after exact signed public package qualification"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
