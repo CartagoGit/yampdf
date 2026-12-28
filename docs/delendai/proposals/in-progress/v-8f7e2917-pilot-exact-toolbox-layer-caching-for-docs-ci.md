@@ -38,6 +38,7 @@ The toolbox build consumed 177 seconds of 287 seconds in Docs job 162054595670. 
   - "Run `bun test tools/scripts/toolbox/toolbox-build.spec.ts`, `bun tools/scripts/ci/workflows.script.ts`, `bun run typecheck` and `bun run validate`."
   - "Scenario: the canonical Docs suite has exact cache keys, trusted successful writes, pinned Docker inputs, and a cold fallback before offline Playground verification."
   - "Scenario: hosted Docs logs show restore, Docker build, layer export and upload timings when those steps run. Compare cold and warm timings when both hosted runs exist."
+- criterion-evidence: 1 pass tools/scripts/toolbox/toolbox-build.spec.ts @14c0cfe
 
 ## acceptance
 
