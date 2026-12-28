@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { parseArgs } from 'node:util';
@@ -9,7 +9,7 @@ import { readPublicConsumerReceipt } from '../../package/public-consumer-receipt
 import { observePublicRubyGem, parseRubyProofArgs, proveRuby } from '../../package/ruby-default-proof.script.ts';
 import { readRubyWorkflowAttempt, verifyHostedRubyCandidate } from '../../package/ruby-hosted-admission.script.ts';
 import { verifyRegistryCandidateProvenance } from '../../package/registry-candidate-provenance.script.ts';
-import { readRegistryArchiveMember, readRegistryGithub, readRegistryWorkflowArchive, registryEvidenceSha256 } from './registry-workflow-artifact.service.ts';
+import { readRegistryGithub, readRegistryWorkflowArchive, registryEvidenceSha256 } from './registry-workflow-artifact.service.ts';
 import { ROOT, git } from './git.helper.ts';
 
 const repository = 'CartagoGit/yampdf';
@@ -18,6 +18,26 @@ const publisherWorkflow = 'publish-rubygems.yml';
 const publisherEnvironment = 'publish-rubygems';
 const projectCommit = /^[a-f0-9]{40}$/u;
 const digest = /^[a-f0-9]{64}$/u;
+
+function readRubyCandidateMembers(zip: Buffer, gemName: string, names: readonly string[]): Record<string, Buffer> {
+	ensure(gemName === 'yampdf-0.1.3.gem' && names.includes(gemName) && names.includes('yampdf-ruby.cdx.json')
+		&& names.includes('managed-consumer.json'), 'Unexpected Ruby candidate member request');
+	const expected = ['admission.json', 'managed-consumer.json', 'provenance.json', 'receipt.json', gemName,
+		'yampdf-ruby.cdx.json', 'consumer.log', 'gem-metadata.json'].sort();
+	const directory = mkdtempSync(join(tmpdir(), 'yampdf-rubygems-ledger-'));
+	try {
+		const path = join(directory, 'candidate.zip');
+		writeFileSync(path, zip, { flag: 'wx', mode: 0o600 });
+		const members = execFileSync('unzip', ['-Z1', path], { encoding: 'utf8', timeout: 10_000, maxBuffer: 8 * 1024 }).trimEnd().split('\n').sort();
+		ensure(members.length === expected.length && members.every((member, index) => member === expected[index]),
+			'Ruby candidate artifact inventory differs from its certified bundle');
+		return Object.fromEntries(names.map(name => {
+			ensure(expected.includes(name), 'Unexpected Ruby candidate member');
+			const bytes = execFileSync('unzip', ['-p', path, name], { timeout: 10_000, maxBuffer: name === gemName ? 8 * 1024 * 1024 : 64 * 1024 });
+			return [name, bytes];
+		}));
+	} finally { rmSync(directory, { recursive: true, force: true }); }
+}
 
 function ensure(value: unknown, detail: string): asserts value {
 	if (!value) throw new Error(detail);
@@ -372,11 +392,13 @@ async function main() {
 	const artifact = readRegistryWorkflowArchive(run, artifactName, workflowIdentity.commit);
 	ensure(artifact.sha256 === candidate.hosted.artifactSha256 && artifact.id === candidate.hosted.artifactId,
 		'Ruby publisher candidate artifact changed between admission and receipt');
-	const privateBytes = readRegistryArchiveMember(artifact.zip, 'managed-consumer.json', true);
+	const candidateMembers = readRubyCandidateMembers(artifact.zip, privateArchive.name,
+		['managed-consumer.json', privateArchive.name, sbom.name]);
+	const privateBytes = candidateMembers['managed-consumer.json']!;
 	const privateProof = object(JSON.parse(privateBytes.toString()));
 	ensure(registryEvidenceSha256(privateBytes) === candidate.proofSha256, 'Hosted Ruby private proof differs from candidate admission');
-	const gemBytes = readRegistryArchiveMember(artifact.zip, privateArchive.name, true);
-	const sbomBytes = readRegistryArchiveMember(artifact.zip, sbom.name, true);
+	const gemBytes = candidateMembers[privateArchive.name]!;
+	const sbomBytes = candidateMembers[sbom.name]!;
 	ensure(registryEvidenceSha256(gemBytes) === privateArchive.sha256 && registryEvidenceSha256(sbomBytes) === sbom.sha256,
 		'Hosted Ruby candidate or inventory differs from its admitted digest');
 

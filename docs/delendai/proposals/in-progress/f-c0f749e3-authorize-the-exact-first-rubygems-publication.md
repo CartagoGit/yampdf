@@ -41,9 +41,9 @@ The pending trusted publisher is active and the owner explicitly approved the ex
 
 ### S2 — Verify public registry installation of the first gem
 - **Status**: pending
-- **Files**: `releases/state.json`, `docs/delendai/evidence/public-distribution-matrix.md`
+- **Files**: `releases/state.json`, `docs/delendai/evidence/public-distribution-matrix.md`, `tools/scripts/release/engine/record-rubygems.script.ts`, `tools/scripts/release/engine/tests/record-rubygems.spec.ts`
 - **Gate**: none
-- **Decisions**: Wait for S1 on certified main, dispatch the guarded OIDC workflow once, and verify exact archive provenance and installed PDF behavior using the existing recorder.
+- **Decisions**: Wait for S1 on certified main, dispatch the guarded OIDC workflow once, and verify exact archive provenance and installed PDF behavior with a release-engine recorder that binds the public RubyGems gem, registry-native provenance, GitHub SBOM attestation, and isolated installed-consumer proof before recording the immutable receipt.
 - acceptance:
   - "Verify `gem install yampdf --version 0.1.3` in an isolated Ruby container and record the bound public receipt using the existing release tools."
 
