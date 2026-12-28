@@ -2,7 +2,7 @@
 id: f-55e15cb9
 title: "Verify the public npm package on Ubuntu 24.04 with the validated system sandbox"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
