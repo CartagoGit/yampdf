@@ -2,7 +2,7 @@
 id: f-dde7512d
 title: "Prepare the first independently versioned Ruby gem for certified release"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-27
