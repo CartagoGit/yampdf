@@ -38,3 +38,18 @@ test('checks A5 independently of the page origin and rejects broken or different
 	expect(isA5PageBox([0, 0, pt(210), pt(148)])).toBe(false);
 	expect(isA5PageBox([0, 0, 0, NaN])).toBe(false);
 });
+
+test('the read-only hosted matrix covers the checked-in managed browser targets', async () => {
+	const read = (file: string) => Bun.file(new URL(`../../../${file}`, import.meta.url)).text();
+	const workflow = Bun.YAML.parse(await read('.github/workflows/public-npm-consumer.yml')) as {
+		on: Record<string, unknown>;
+		permissions: Record<string, string>;
+		jobs: Record<string, { strategy: { matrix: { include: { target: string }[] } }; permissions?: unknown }>;
+	};
+	const pins = JSON.parse(await read('product/yampdf/core/toolchain/chrome-headless-shell.json')) as { targets: Record<string, unknown> };
+	const job = workflow.jobs['public-consumer'];
+	expect(Object.keys(workflow.on)).toEqual(['workflow_dispatch']);
+	expect(workflow.permissions).toEqual({ contents: 'read' });
+	expect(job?.permissions).toBeUndefined();
+	expect(job?.strategy.matrix.include.map(({ target }) => target).sort()).toEqual(Object.keys(pins.targets).sort());
+});
