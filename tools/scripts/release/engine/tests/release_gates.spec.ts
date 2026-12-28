@@ -509,6 +509,30 @@ test('npm-only finish never starts the native SDK attachment', () => {
 	expect(calls.some(call => call.includes('publish-native-sdk.yml'))).toBe(false);
 });
 
+test('finish advances promotion cache only after exact release tagging succeeds', () => {
+	const { runner, calls } = finishRunner(nativePromotion);
+	const observed: unknown[] = [];
+	const failTagging: CommandRunner = (command, args) => {
+		if (command === 'bun' && args[0] === 'tools/scripts/release/engine/tag.script.ts') {
+			return { status: 1, stdout: '', stderr: 'Certification does not match the candidate' };
+		}
+		return runner(command, args);
+	};
+	const args = ['finish', nativePromotion.projectVersion, '--npm-only'];
+	const observe = (event: unknown) => observed.push(event);
+	expect(() => runRelease(args, failTagging, fetch, observe)).toThrow('Certification does not match the candidate');
+	expect(observed).toEqual([]);
+
+	runRelease(args, runner, fetch, event => {
+		expect(calls).toContain(`bun tools/scripts/release/engine/tag.script.ts --revision=${nativePromotion.main} --candidate=${nativePromotion.candidate} --pr=42 --version=${nativePromotion.projectVersion} --npm-only`);
+		observe(event);
+	});
+	expect(observed).toEqual([{
+		action: 'finish', candidate: nativePromotion.candidate, revision: nativePromotion.main,
+		version: nativePromotion.projectVersion,
+	}]);
+});
+
 const trackingRefRace = `error: cannot lock ref 'refs/remotes/origin/main': is at ${'b'.repeat(40)} but expected ${'a'.repeat(40)}\nFrom example\n`;
 
 test('finish retries a concurrent tracking-ref advance before executing the release once', () => {

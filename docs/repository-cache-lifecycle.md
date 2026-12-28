@@ -116,3 +116,22 @@ preserved, including duplicate content whose ownership or durable replay
 reference cannot be established. `bun run cache:prune` retries eligible
 marked interrupted proofs in the checkpoint inventory and default benchmark
 directory; it does not infer deletion authority from duplicate bytes alone.
+
+## Release promotion control checkouts
+
+The normal release `open` command starts a cache witness in a fresh standalone
+control checkout at `.cache/yampdf/checkpoints/release-VERSION/promotion-control`.
+The witness binds the checkout pathname and filesystem identity to the exact
+candidate commit. Existing control checkouts with a generated target directory
+and no witness remain outside this policy.
+
+After the certified release `finish` command succeeds, the checkout records the
+exact project tag and keeps the current owned Cargo fingerprint warm. Older
+inactive owned targets are eligible for cleanup immediately. The promotion
+witness and target selection use a stable control lock. Every deletion still
+takes its individual Cargo lock and rechecks ownership, tree shape and live
+process use. A failed or interrupted attempt still has its cache for retry;
+an unknown current target or mismatched release tag preserves the targets.
+The cleanup does not traverse the managed browser, the checkout's tracked
+files, or the release receipts. Linux control checkouts opt into this behavior
+by their dedicated layout. Other checkouts keep ordinary cache retention.
