@@ -2,7 +2,7 @@
 id: c-7faa2ed5
 title: "Record the YamPdf 0.52.0 Git release"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -29,7 +29,7 @@ PR 97 merged the exact certified pre-alpha candidate and the annotated v0.52.0 t
 - global_gate: none
 
 ### S1 — Record the certified project tag and rehydrate develop
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [c-0739c87c]
 - **Files**: `releases/state.json`, `new:docs/delendai/evidence/git-release-0.52.0.md`
 - **Gate**: none
@@ -37,6 +37,9 @@ PR 97 merged the exact certified pre-alpha candidate and the annotated v0.52.0 t
 - acceptance:
   - "Run `bun tools/scripts/release/engine/record.script.ts --revision=930c0c8aa6f037129e071fd9f27c6decbb91e5e1 --tag=v0.52.0` twice and compare the resulting ledger bytes."
   - "Run `bun run validate` and `gh release view v0.52.0` to validate the ledger and the canonical release."
+- shipped-in: `6c8cc8db9e87`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
@@ -46,4 +49,4 @@ PR 97 merged the exact certified pre-alpha candidate and the annotated v0.52.0 t
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-28T15:11:38.029Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/c-7faa2ed5-all/record-v0-52-0"}
+- ledger: {"activeMs":333159,"agent":"gpt-6.2-sol","at":"2026-12-28T15:11:38.029Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/c-7faa2ed5-all/record-v0-52-0","wallMs":333159}
