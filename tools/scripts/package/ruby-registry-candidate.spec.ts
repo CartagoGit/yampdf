@@ -38,7 +38,13 @@ test('a versioned Ruby candidate accepts only the byte-identical admitted worker
 
 test('the RubyGems workflow prepares an unpublished artifact with read-only repository access', () => {
 	const workflow = readFileSync(resolve(import.meta.dir, '../../..', '.github/workflows', stagedRubyPublisher.workflow), 'utf8');
-	expect(workflow).toMatch(/^permissions:\n  contents: read$/mu);
+	expect(workflow).toMatch(/^permissions:\n  contents: read\n  actions: read\n  checks: read\n  pull-requests: read$/mu);
+	expect(workflow).toContain('registry-candidate-provenance.script.ts ruby');
+	expect(workflow).toContain('steps.candidate.outputs.commit');
+	expect(workflow).toContain('cd "$CANDIDATE_SOURCE" && bun tools/scripts/package/ruby-registry-candidate.script.ts');
+	expect(workflow).toContain('cp "$provenance" "$directory/provenance.json"');
+	expect(workflow).toContain('== "$commit"');
+	expect(workflow).toContain('provenance.json');
 	expect(workflow).toContain('bun run toolbox build --target=ruby-qualification');
 	expect(workflow).toContain('persist-credentials: false');
 	expect(workflow).toContain('ruby-registry-candidate.script.ts');
