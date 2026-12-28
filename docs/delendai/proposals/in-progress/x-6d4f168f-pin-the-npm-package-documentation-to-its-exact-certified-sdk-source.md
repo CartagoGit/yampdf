@@ -2,7 +2,7 @@
 id: x-6d4f168f
 title: "Pin the npm package documentation to its exact certified SDK source"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
