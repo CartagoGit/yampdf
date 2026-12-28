@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { git } from '../release/engine/git.helper.ts';
-import { matchesPublicConsumer, planPublicDistribution, provePublicDistribution, provePublicNativeSdk } from './public-distribution-matrix.script.ts';
+import { matchesPublicConsumer, planPublicDistribution, provePublicDistribution, provePublicNativeSdk, checkRecordedPublicDistribution } from './public-distribution-matrix.script.ts';
 
 import distributionCatalog from '../../../releases/distribution.json';
 import { nativeCoreSbom } from './native-sbom.service.ts';
@@ -18,7 +18,7 @@ afterEach(() => {
 	roots.clear();
 });
 
-function fixture(annotated = true, nativeEnabled = false) {
+function fixture(annotated = true, nativeEnabled = false, coverage: 'all' | 'npm' | 'native' = 'all') {
 	const root = mkdtempSync(join(tmpdir(), 'yampdf-distribution-plan-'));
 	roots.add(root);
 	const run = (...args: string[]) => git(args, root).trim();
@@ -40,12 +40,12 @@ function fixture(annotated = true, nativeEnabled = false) {
 	};
 	const versions = { core: '0.2.0', ts: '0.7.0', java: '0.1.0' };
 	put('package.json', { version: '0.11.0' });
-	put('releases/components.json', { components: definitions });
+	put('releases/components.json', { components: coverage === 'npm' ? { ts: definitions.ts } : coverage === 'native' ? { core: definitions.core } : definitions });
 	put('releases/distribution.json', { candidateFormats: { core: { format: 'crate' }, ts: { format: 'npm-tarball' }, java: { format: 'maven' } }, publishers: {},
 		...(nativeEnabled ? { releaseAssets: distributionCatalog.releaseAssets } : {}) });
 	if (nativeEnabled) put('.github/workflows/publish-native-sdk.yml', 'name: fixture');
 	put('releases/compatibility.json', { abiVersion: 0, components: Object.fromEntries(Object.entries(versions).map(([id, version]) => [id, { version }])) });
-	put('docs/planning/support-matrix.json', { bindings: [{ id: 'c', registry: 'native-archive' }, { id: 'cpp', registry: 'native-archive' }] });
+	put('docs/planning/support-matrix.json', { bindings: coverage === 'npm' ? [] : [{ id: 'c', registry: 'native-archive' }, { id: 'cpp', registry: 'native-archive' }] });
 	put('core/Cargo.toml', '[package]\nname = "yampdf"\n');
 	put('ts/package.json', { name: 'yampdf', repository: 'https://github.com/CartagoGit/yampdf.git' });
 	put('java/pom.xml', '<project><groupId>io.yampdf</groupId><artifactId>yampdf-java</artifactId></project>');
@@ -128,6 +128,44 @@ test('live matrix runs only admitted lanes, binds registry bytes and cleans inte
  expect(result.lanes.find(lane => lane.id === 'java')).toMatchObject({ consumerCertification: 'unavailable' });
  expect(JSON.parse(readFileSync(output, 'utf8'))).toEqual(result);
  expect(readdirSync(checkout)).toEqual(['matrix.json']);
+});
+
+test('replays complete public consumer report checks against the exact release and ledger', async () => {
+	const f = fixture(true, false, 'npm');
+	const checkpoint = join(f.root, '.cache/yampdf/checkpoints');
+	mkdirSync(checkpoint, { recursive: true });
+	const report = await provePublicDistribution('v0.12.0', { output: join(checkpoint, 'complete.json') }, f.root, async lane => ({
+		proof: { protocol: 'public-installed-default-render-v1', kind: 'npm', result: 'passed',
+			expectedVersion: lane.version, expectedCommit: lane.componentCommit, network: { cold: 'bridge', warm: 'none' },
+			scratchRemoved: true, cold: { qpdf: 'passed' }, warm: { qpdf: 'passed' }, registry: { installed: lane.version, integrity: 'sha512-exact' } },
+	}));
+	expect(report.complete).toBe(true);
+	const [lane] = report.lanes;
+	if (lane?.consumerCertification !== 'passed') throw new Error('Public consumer fixture must pass');
+	expect(checkRecordedPublicDistribution(report, f.root).release.commit).toBe(f.projectCommit);
+	const stale = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
+	const future = new Date(Date.now() + 120_000).toISOString();
+	for (const times of [{ startedAt: stale, finishedAt: stale }, { finishedAt: future }, { startedAt: undefined }, { finishedAt: stale }]) {
+		expect(() => checkRecordedPublicDistribution({ ...report, ...times }, f.root)).toThrow('observation timestamps');
+	}
+	expect(() => checkRecordedPublicDistribution({ ...report, complete: false }, f.root)).toThrow('complete public distribution');
+	expect(() => checkRecordedPublicDistribution({ ...report, lanes: [] }, f.root)).toThrow('coverage differs');
+	expect(() => checkRecordedPublicDistribution({ ...report, lanes: [lane, lane] }, f.root)).toThrow('coverage differs');
+	for (const change of [{ componentCommit: f.projectCommit }, { proofSha256: 'b'.repeat(64) }]) {
+		expect(() => checkRecordedPublicDistribution({ ...report, lanes: [{ ...lane, ...change }] }, f.root))
+			.toThrow('identity or proof digest differs');
+	}
+	const privateProof = { ...lane.proof, kind: 'candidate' };
+	const proofSha256 = createHash('sha256').update(JSON.stringify(privateProof)).digest('hex');
+	expect(() => checkRecordedPublicDistribution({ ...report, lanes: [{ ...lane, proof: privateProof, proofSha256 }] }, f.root))
+		.toThrow('differs from the committed registry receipt');
+	expect(() => checkRecordedPublicDistribution({ ...report, lanes: [{ ...lane, recordedReceiptSha256: 'b'.repeat(64) }] }, f.root))
+		.toThrow('differs from the committed registry receipt');
+
+	f.put('releases/state.json', f.state);
+	f.put('confirmation.txt', 'A different ledger commit');
+	f.commit('Advance the exact ledger commit');
+	expect(() => checkRecordedPublicDistribution(report, f.root)).toThrow('different project release or ledger commit');
 });
 
 test('live matrix rejects source substitutes, altered archives and a connected warm cache', async () => {
@@ -336,13 +374,27 @@ function nativeGitHub(source: Parameters<typeof provePublicNativeSdk>[0], files:
 }
 
 test('live native proof uses the carried annotated core release once and projects independent C99 and C++11 results', async () => {
-	const f = fixture(true, true);
+	const f = fixture(true, true, 'native');
+	const digest = 'a'.repeat(64);
+	const proof = { kind: 'crates-public-default-consumer', registry: 'crates.io', package: 'yampdf',
+		version: '0.2.0', commit: f.componentCommit, archiveSha256: digest, defaultRender: true,
+		inspectPages: 1, mergedPages: 2, save: true, geometry: 'A5', oracle: 'qpdf+pdftotext', cleanup: true, scratchRemoved: true,
+		cold: { network: 'bridge', sha256: digest, mergedSha256: digest },
+		warm: { network: 'none', sha256: digest, mergedSha256: digest }, warmNetwork: 'none',
+		cargoLockSha256: digest, engineRecordSha256: digest, engineBinarySha256: digest,
+		coldPdfSha256: digest, warmPdfSha256: digest, mergedPdfSha256: digest };
+	f.put('releases/state.json', { ...f.state, published: { core: proof.version }, publicationReceipts: {
+		core: { schemaVersion: 1, kind: 'verified-crates-publication', registry: 'crates.io',
+			package: 'yampdf', componentTag: 'core/v0.2.0', version: proof.version, commit: f.componentCommit,
+			archiveSha256: digest, publicConsumer: proof },
+	} });
+	f.commit('Record exact certified Rust consumer evidence');
 	const checkpoint = join(f.root, '.cache/yampdf/checkpoints');
 	mkdirSync(checkpoint, { recursive: true });
 	const fixtures = mkdtempSync(join(f.root, 'sdk-'));
 	let calls = 0;
 	const result = await provePublicDistribution('v0.12.0', { output: join(checkpoint, 'native.json') }, f.root,
-		async () => ({ unavailable: 'Fixture registry' }),
+		async () => ({ proof }),
 		async (source, scratch, root) => {
 			calls++;
 			expect(source.projectTag).toBe('v0.11.0');
@@ -370,7 +422,11 @@ test('live native proof uses the carried annotated core release once and project
 	expect(cpp).toMatchObject({ availability: 'verified-publication', consumerCertification: 'passed', proof: { standard: 'c++11' } });
 	expect(c.installation?.url).toBe(cpp.installation?.url);
 	expect(c.installation?.command).toContain('sha256sum --check');
-	expect(result.complete).toBe(false);
+	expect(result.complete).toBe(true);
+	expect(checkRecordedPublicDistribution(result, f.root).release.commit).toBe(f.projectCommit);
+	const mixed = { ...result, lanes: result.lanes.map(lane =>
+		lane.id === 'cpp' ? { ...lane, recordedReceiptSha256: 'b'.repeat(64) } : lane) };
+	expect(() => checkRecordedPublicDistribution(mixed, f.root)).toThrow('same certified archive');
 	expect(readdirSync(checkpoint)).toEqual(['native.json']);
 });
 

@@ -13,6 +13,11 @@ const sha256Pattern = /^[a-f0-9]{64}$/u;
 // Ruby is part of the alpha entry criteria while its initial registry channel is being added.
 const requiredBootstrapLanes = ['ruby'] as const;
 
+export function missingAlphaBootstrapLanes(plan: DistributionPlan): string[] {
+	const configured = new Set(plan.lanes.map(({ id }) => id));
+	return requiredBootstrapLanes.filter(id => !configured.has(id));
+}
+
 export interface AlphaLaneEvidence {
 	readonly id: string;
 	readonly version: string;
@@ -54,8 +59,8 @@ export function alphaDistributionBlockers(
 ): string[] {
 	const blockers: string[] = [];
 	const required = new Set(plan.lanes.map(({ id }) => id));
-	for (const id of requiredBootstrapLanes) {
-		if (!required.has(id)) blockers.push(`Missing public distribution lane for ${id}`);
+	for (const id of missingAlphaBootstrapLanes(plan)) {
+		blockers.push(`Missing public distribution lane for ${id}`);
 	}
 	for (const lane of plan.lanes) {
 		if (lane.availability === 'pending-publication') blockers.push(`No verified publication for ${lane.id} ${lane.version}`);
@@ -134,6 +139,23 @@ export function projectAlphaDistributionEvidence(
 	return receipt;
 }
 
+/** Resolve the authored documentation, including the shared native packaging guide. */
+export function alphaDocumentationPath(id: string, registry: ReturnType<typeof loadTargetRegistry>['components']): string {
+	const definition = registry[id];
+	return definition?.packageReadme ?? (definition ? `${definition.path}/README.md` : 'docs/packaging.md');
+}
+
+/** Hash the documentation shipped by the candidate using the release catalog. */
+export function alphaSourceDocumentation(plan: DistributionPlan, revision: string, root = ROOT): Record<string, string> {
+	const registry = loadTargetRegistry(revision, root).components;
+	const documentation: Record<string, string> = {};
+	for (const { id } of plan.lanes) {
+		const content = readFile(revision, alphaDocumentationPath(id, registry), root);
+		if (content !== null) documentation[id] = createHash('sha256').update(content).digest('hex');
+	}
+	return documentation;
+}
+
 export function assertAlphaPublicDistributionAt(revision: string, stage: LifecycleStage, root = ROOT): void {
 	if (stage !== 'alpha') return;
 	const stateText = readFile(revision, 'releases/state.json', root);
@@ -150,13 +172,7 @@ export function assertAlphaPublicDistributionAt(revision: string, stage: Lifecyc
 	const priorRegistries = new Map(plan.lanes.map(lane => [lane.id, lane.registry]));
 	const introduced = Object.entries(registry).filter(([id, definition]) =>
 		definition.publishable && definition.registry !== null && priorRegistries.get(id) !== definition.registry);
-	const documentation: Record<string, string> = {};
-	for (const { id } of plan.lanes) {
-		const definition = registry[id];
-		const path = definition?.packageReadme ?? (definition ? `${definition.path}/README.md` : 'docs/packaging.md');
-		const content = readFile(revision, path, root);
-		if (content !== null) documentation[id] = createHash('sha256').update(content).digest('hex');
-	}
+	const documentation = alphaSourceDocumentation(plan, revision, root);
 	const blockers = alphaDistributionBlockers(plan, documentation, state?.alphaDistributionEvidence);
 	for (const [id] of introduced) blockers.push(`No public consumer evidence for new distribution lane ${id}`);
 	if (blockers.length > 0) throw new Error(`Alpha distribution is not ready:\n- ${blockers.join('\n- ')}`);
