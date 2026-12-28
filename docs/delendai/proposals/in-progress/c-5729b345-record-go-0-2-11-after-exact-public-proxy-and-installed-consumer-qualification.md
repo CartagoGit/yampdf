@@ -2,7 +2,7 @@
 id: c-5729b345
 title: "Record Go 0.2.11 after exact public proxy and installed consumer qualification"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
