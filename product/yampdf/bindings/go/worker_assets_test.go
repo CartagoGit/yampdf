@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"os"
@@ -15,9 +16,15 @@ import (
 )
 
 func TestManagedWorkerManifest(t *testing.T) {
+	var embedded struct {
+		ReleaseTag string `json:"releaseTag"`
+	}
+	if err := json.Unmarshal(workerManifest, &embedded); err != nil || embedded.ReleaseTag == "" {
+		t.Fatalf("embedded release tag: %q, %v", embedded.ReleaseTag, err)
+	}
 	for _, target := range []string{"linux-x64-glibc", "linux-x64-musl", "linux-arm64-glibc", "linux-arm64-musl", "macos-x64", "macos-arm64", "windows-x64", "windows-arm64"} {
 		release, asset, err := selectWorker(workerManifest, target)
-		if err != nil || release != "v0.37.0" || asset.Target != target {
+		if err != nil || release != embedded.ReleaseTag || asset.Target != target {
 			t.Fatalf("%s: %v", target, err)
 		}
 	}

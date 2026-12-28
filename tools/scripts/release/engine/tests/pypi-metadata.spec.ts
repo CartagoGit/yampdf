@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { normalizedPythonRegistryVersion, observePypiVersion, parsePypiVersion, pythonRegistryVersion, readPypiArchive,
+import { awaitPypiSimpleIndex, normalizedPythonRegistryVersion, observePypiVersion, parsePypiVersion, pythonRegistryVersion, readPypiArchive,
 	readPypiProvenance, type PythonArchive, type PypiPublisherIdentity } from '../pypi-metadata.service.ts';
 
 const data = Buffer.from('synthetic archive bytes');
@@ -96,4 +96,31 @@ test('rejects absent, unbounded, malformed and wrong-publisher provenance', asyn
  for (const response of [new Response('', {status:404}), new Response('{'), new Response(' '.repeat(4 * 1024 * 1024 + 1))]) {
   await expect(readPypiProvenance(provenanceUrl, publisher, async () => response)).rejects.toThrow();
  }
+});
+
+test('waits for the ordinary PyPI index to expose both exact archives', async () => {
+	const expected = parsePypiVersion(metadata(), '0.1.0', archives);
+	const files = expected.map(file => ({ filename: file.file, url: file.url, size: file.bytes, hashes: { sha256: file.sha256 }, yanked: false }));
+	const index = { name: 'yampdf', meta: { 'api-version': '1.4' }, files };
+	let reads = 0;
+	const delays: number[] = [];
+	await awaitPypiSimpleIndex('0.1.0', expected, async (url, options) => {
+		expect(url).toBe('https://pypi.org/simple/yampdf/');
+		expect(new Headers(options.headers).get('accept')).toBe('application/vnd.pypi.simple.v1+json');
+		return reads++ === 0 ? new Response(null, { status: 404 }) : Response.json(reads < 3 ? { ...index, files: files.slice(0, 1) } : index);
+	}, async delay => { delays.push(delay); });
+	expect(delays).toEqual([5_000, 5_000]);
+});
+
+test('rejects a conflicting ordinary index immediately and bounds missing file retries', async () => {
+	const expected = parsePypiVersion(metadata(), '0.1.0', archives);
+	const wheel = expected[0]!;
+	const file = { filename: wheel.file, url: wheel.url, size: wheel.bytes, hashes: { sha256: 'x'.repeat(64) }, yanked: false };
+	const index = { name: 'yampdf', meta: { 'api-version': '1.4' }, files: [file] };
+	let pauses = 0;
+	const pause = async () => { pauses++; };
+	await expect(awaitPypiSimpleIndex('0.1.0', expected, async () => Response.json(index), pause)).rejects.toThrow('differs from the exact published archive');
+	expect(pauses).toBe(0);
+	await expect(awaitPypiSimpleIndex('0.1.0', expected, async () => Response.json({ ...index, files: [] }), pause)).rejects.toThrow('Timed out');
+	expect(pauses).toBe(19);
 });
