@@ -498,6 +498,28 @@ export async function provePublicNativeSdk(source: NativeSource, scratch: string
 	return result;
 }
 
+/** Qualify both native languages against the exact released core and shared archive. */
+export async function proveReleasedNativeSdk(tag: string, scratch: string, root = ROOT) {
+	const plan = planPublicDistribution(tag, root);
+	const lanes = plan.lanes.filter(lane => lane.registry === 'native-archive');
+	const [c, cpp] = ['c', 'cpp'].map(id => lanes.find(lane => lane.id === id));
+	if (!c || !cpp || lanes.length !== 2 || c.componentTag !== cpp.componentTag
+		|| c.componentCommit !== cpp.componentCommit || c.version !== cpp.version) {
+		throw new Error('Public native qualification requires both languages on the exact same released core');
+	}
+	const source = resolveNativeSource(c, plan.release, root);
+	if (!source) throw new Error('Exact core release has no native publication channel');
+	const result = await provePublicNativeSdk(source, scratch, root);
+	if (!result.evidence || !result.publicEvidenceSha256 || !result.attestationBundleSha256) {
+		throw new Error(result.unavailable ?? 'Verified public native SDK evidence is unavailable');
+	}
+	return {
+		evidence: result.evidence,
+		publicEvidenceSha256: result.publicEvidenceSha256,
+		attestationBundleSha256: result.attestationBundleSha256,
+	};
+}
+
 export async function provePublicDistribution(
 	tag: string, options: LiveOptions, root = ROOT, attempt = attemptPublicConsumer, attemptNative = provePublicNativeSdk,
 ) {
