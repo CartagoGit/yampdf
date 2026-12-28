@@ -2,7 +2,7 @@
 id: x-47a26afe
 title: "Persist exact NuGet submission evidence and tolerate registry indexing delay"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-21
@@ -29,7 +29,7 @@ NuGet 0.2.9 trusted upload succeeded in run 50699919096 attempt 1, but provider 
 - global_gate: none
 
 ### S1 — Journal trusted submission before observation and bound provider-aware polling
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-5166f8cf]
 - **Files**: `.github/workflows/publish-nuget.yml`, `tools/scripts/package/nuget-publication.script.ts`, `tools/scripts/package/nuget-publication.service.ts`, `tools/scripts/package/nuget-publication.spec.ts`, `tools/scripts/package/registry-publication-rehearsal.script.ts`, `tools/scripts/package/registry-publication-workflows.spec.ts`, `tools/scripts/release/engine/record-nuget.script.ts`, `tools/scripts/release/engine/tests/record-nuget.spec.ts`, `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`
 - **Gate**: type
@@ -37,6 +37,9 @@ NuGet 0.2.9 trusted upload succeeded in run 50699919096 attempt 1, but provider 
 - acceptance:
   - "Run `bun test tools/scripts/package/nuget-publication.spec.ts tools/scripts/package/registry-publication-workflows.spec.ts tools/scripts/release/engine/tests/record-nuget.spec.ts` with accepted/uncertain/rejected/pending/existing paths, durable journal ordering, exact receipt mutation and bounded polling without wall-clock delay."
   - "Run `bun run typecheck`, `bun run validate`, `bun tools/scripts/ci/workflows.script.ts` and `git diff --check`; retain read-only normal admission and secret-free diagnostics. No live publication during implementation."
+- shipped-in: `1f9d3bc720e0`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
