@@ -2,7 +2,7 @@
 id: c-2818889d
 title: "Record the YamPdf 0.53.1 Git release"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
