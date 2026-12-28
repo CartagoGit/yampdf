@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { buildDocs, buildDownloadsPages } from "../src/server/build.script.ts";
-import { resolvePackageIdentities } from "../../../libs/package-downloads/downloads.registry.ts";
+import { resolveDownloadCatalog } from "../../../libs/package-downloads/downloads.registry.ts";
 import { selectPackageDownloads } from "../../../libs/package-downloads/downloads-query.service.ts";
 import type { DownloadObservation, DownloadSnapshot } from "../../../libs/package-downloads/downloads.model.ts";
 import { DownloadsView } from "../../downloads/src/components/downloads-view.component.tsx";
@@ -13,7 +13,7 @@ import { ensureTestChrome } from "../../../libs/native/chrome-toolchain.helper.t
 import { openOwnedPreviewBrowser } from "../../preview/tests/devtools-browser.helper.ts";
 
 const root = resolve(import.meta.dir, "../../..");
-const catalog = resolvePackageIdentities(root);
+const { catalog, nativeChannels } = resolveDownloadCatalog(root);
 const npmPackage = catalog.find((item) => item.componentId === "ts")!;
 const npmPackageUrl = npmPackage.publicEvidence?.installUrl ?? npmPackage.registryUrl;
 const projectReleaseTag = npmPackage.projectReleaseTag;
@@ -95,7 +95,16 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
       const native = await readFile(join(output, ...parts, "index.html"), "utf8");
       expect(native).toContain(`data-native-sdk="${lane}"`);
       expect(native).toContain(heading);
-      expect(native).toContain(pending);
+      const channel = nativeChannels.find(({ id }) => id === lane);
+      expect(channel).toBeDefined();
+      if (channel?.availability === "verified-publication") {
+        expect(native).toContain(channel.installation.url);
+        expect(native).toContain(channel.sha256);
+        expect(native).toContain(`-DYAMPDF_CONSUMER_LANGUAGE=${lane === "cpp" ? "CXX" : "C"}`);
+        expect(native).not.toContain(pending);
+      } else {
+        expect(native).toContain(pending);
+      }
       expect(native).toContain(`/releases/tag/core%2Fv${coreVersion}`);
       expect(native).not.toContain('data-downloads-table="assets"');
       expect(native).not.toContain("yampdf-worker-linux-x64-glibc");

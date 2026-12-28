@@ -147,7 +147,7 @@ function PackageCards({ packages, nativeChannels, locale, prefix }: {
 							<p class="downloads__package-registry">{text.nativeArchive}</p>
 							<h3>{text.nativeLanguageNames[channel.id] ?? channel.id}</h3>
 							<p class="downloads__package-version">{text.nativeCoreVersion} <strong>{channel.version}</strong></p>
-							<p>{text.nativePending}</p>
+							<p>{channel.availability === 'verified-publication' ? text.publicConsumerVerified : text.nativePending}</p>
 						</div>
 						<div class="downloads__package-actions">
 							<AppActionLink className="downloads__detail-link" href={`${prefix}downloads/${channel.id}/`}>{text.viewNativeSdk}</AppActionLink>
@@ -167,17 +167,27 @@ function NativeSdkDetails({ channel, locale, prefix }: {
 	const text = downloadsCopy[locale];
 	const name = text.nativeLanguageNames[channel.id] ?? channel.id;
 	const release = `https://github.com/${CANONICAL_RELEASE_REPOSITORY}/releases/tag/${encodeURIComponent(channel.componentTag)}`;
+	const verified = channel.availability === 'verified-publication' ? channel : null;
 	return (
 		<section class="downloads" data-native-sdk={channel.id}>
 			<header class="downloads__heading">
 				<a class="downloads__back" href={`${prefix}downloads/`}>← {text.backToPackages}</a>
 				<h1>{name} · {text.nativeArchive}</h1>
-				<p>{text.nativeInstallPending}</p>
+				<p>{verified ? text.publicConsumerVerified : text.nativeInstallPending}</p>
 				<p class="downloads__release-identity">{text.nativeCoreVersion} <strong>{channel.version}</strong></p>
 				<div class="downloads__links">
+					{verified && <AppActionLink href={verified.installation.url}>{text.nativeDownload}</AppActionLink>}
 					<a href={release} target="_blank" rel="noopener noreferrer">{text.nativeCoreRelease}</a>
 				</div>
 			</header>
+			{verified && (
+				<AppPanel as="section" className="downloads__provenance" aria-labelledby="native-install-title">
+					<h2 id="native-install-title">{text.nativeInstallCommand}</h2>
+					<p>{verified.target}</p>
+					<p><code>{verified.installation.command}</code></p>
+					<p>{text.nativeChecksum} <code>{verified.sha256}</code></p>
+				</AppPanel>
+			)}
 		</section>
 	);
 }

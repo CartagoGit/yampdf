@@ -7,6 +7,7 @@ import type { DownloadObservation, DownloadSnapshot, PackageIdentity } from '../
 import { parseDownloadSnapshot, runDownloadsCommand } from '../downloads-cli.service.ts';
 import { collectDownloadSnapshot, mergeDownloadSnapshots } from '../downloads.service.ts';
 import { githubReleaseAssetsUrl, githubReleaseUrl, npmRangeUrl, npmVersionsUrl, resolvePackageDistributions, resolvePackageIdentities, type DistributionInputs } from '../downloads.registry.ts';
+import { nativeDistributionLanes, nativeSdkReleaseAsset } from '../native-distribution.service.ts';
 import { selectPackageDownloads } from '../downloads-query.service.ts';
 import components from '../../../releases/components.json';
 import distribution from '../../../releases/distribution.json';
@@ -45,6 +46,34 @@ function installationInputs(receipt: Record<string, unknown> | null = npmPublica
 
 const installDistribution = (component: string, inputs = installationInputs()) =>
 	resolvePackageDistributions('/fixture', inputs).find(({ identity }) => identity.componentId === component)!;
+
+test('the native catalog admits only the paired exact public archive and generates language-specific CMake commands', () => {
+	const core = { version: '0.17.3', componentTag: 'core/v0.17.3', componentCommit: releaseCommit };
+	const channel = distribution.releaseAssets.nativeSdk;
+	const asset = nativeSdkReleaseAsset(core, channel.repository, channel.target);
+	const support = { bindings: [{ id: 'c', registry: 'native-archive' }, { id: 'cpp', registry: 'native-archive' }] };
+	const receipt = {
+		schemaVersion: 1, kind: 'verified-native-sdk-publication', version: core.version,
+		componentTag: core.componentTag, commit: core.componentCommit, target: channel.target,
+		archive: { name: asset.filename, bytes: 42, sha256: packageDigest },
+		sbomSha256: packageDigest, publicEvidenceSha256: packageDigest,
+		attestationBundleSha256: Object.fromEntries(
+			[asset.filename, `${asset.filename}.sha256`, `${asset.filename}.evidence.json`].map(name => [name, packageDigest]),
+		),
+		consumers: ['c99', 'c++11'],
+	};
+	const [c, cpp] = nativeDistributionLanes(support, core, [], { ...channel, receipt });
+	expect(c).toMatchObject({ availability: 'verified-publication', sha256: packageDigest, installation: { url: asset.downloadUrl } });
+	expect(cpp).toMatchObject({ availability: 'verified-publication', sha256: packageDigest });
+	if (c?.availability !== 'verified-publication' || cpp?.availability !== 'verified-publication') throw new Error('Expected both native installations');
+	expect(c.installation.command).toEndWith('-DYAMPDF_CONSUMER_LANGUAGE=C');
+	expect(cpp.installation.command).toEndWith('-DYAMPDF_CONSUMER_LANGUAGE=CXX');
+	for (const invalid of [undefined, { ...receipt, commit: 'e'.repeat(40) }, { ...receipt, consumers: ['c99'] },
+		{ ...receipt, attestationBundleSha256: {} }, { ...receipt, archive: { ...receipt.archive, sha256: 'invalid' } }]) {
+		expect(nativeDistributionLanes(support, core, [], { ...channel, receipt: invalid }).map(({ availability }) => availability))
+			.toEqual(['pending-native-distribution', 'pending-native-distribution']);
+	}
+});
 
 test('verified PyPI and crates.io receipts expose only native ecosystem commands', () => {
 	const inputs = installationInputs();
