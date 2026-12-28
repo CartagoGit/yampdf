@@ -2,7 +2,7 @@
 id: x-c9328c9f
 title: "Derive slim archive SDK requirements and contents from the packaged inputs"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -30,13 +30,17 @@ The aggregate slim README repeats Node, Python and PHP constraints from package 
 - global_gate: none
 
 ### S1 — Project supported runtime ranges and actual staged bindings into the slim README
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/package/build-package.script.ts`, `tools/scripts/package/release-metadata.service.ts`, `tools/scripts/package/release-metadata.spec.ts`
 - **Gate**: type
 - **Decisions**: Read exact Node, Python and PHP runtime constraints from the copies inside the aggregate stage. Retain the package manifest range rather than translating or widening it. List optional Go, .NET, and Java entries only when staged, and require the Java JAR before claiming it is bundled. Preserve exact ledger-derived Java archive version and the existing managed-browser explanation; avoid registry availability claims in a portable archive.
 - acceptance:
   - "Run `bun test tools/scripts/package/release-metadata.spec.ts --bail` for current and synthetic changed ranges, optional SDK absence or presence, and fail-closed invalid or missing constraints."
   - "Run `bun run package` in the existing toolbox flow and inspect the generated README against its staged manifests and archive members. Run `bun run typecheck` and `bun run validate`."
+- shipped-in: `f470ec35a242`
+- ledger: {"activeMs":166612,"agent":"gpt-6.2-sol","at":"2026-12-28T08:34:59.612Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-c9328c9f-S1/derive-slim-archive-sdk-requirements-and","wallMs":166612}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
