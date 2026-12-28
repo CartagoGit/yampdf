@@ -91,14 +91,14 @@ test('submitted deployment survives delayed indexing and remains bounded without
 	let polls = 0;
 	let visibleAfter = 34;
 	const pauses: number[] = [];
-	const request = async (url: string) => {
+	const request = (async (url: string) => {
 		expect(url).not.toContain('/upload?');
 		if (url.includes('/status?')) {
 			polls++;
 			return Response.json({ deploymentId: deployment, deploymentState: 'PUBLISHED', purls: ['pkg:maven/io.github.cartagogit/yampdf-java@0.99.0'] });
 		}
 		return polls >= visibleAfter ? new Response(new Uint8Array(item.bytes.get(url.split('/').at(-1)!)!)) : new Response(null, { status: 404 });
-	};
+	}) as typeof fetch;
 	const deps = { request, sleep: async (ms: number) => { pauses.push(ms); }, readJournal: () => journal,
 		writeJournal: (value: MavenJournal) => { journal = value; }, signedBundle: () => { throw new Error('Already submitted'); },
 		authorization: () => 'Bearer fixture' };
