@@ -39,6 +39,7 @@ In GitHub run 52386980274 the bindings runner waited until the 470-second Rust s
 - shipped-in: `889cc9a38b0a`
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass tools/scripts/ci/certification.spec.ts @8a596c3
 
 ## acceptance
 
