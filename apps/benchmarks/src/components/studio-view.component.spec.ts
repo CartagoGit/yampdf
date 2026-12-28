@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { h } from 'preact';
 import { render } from 'preact-render-to-string';
 import { StudioView } from './studio-view.component.tsx';
-import type { StudioComparison, StudioData } from '../data/studio.model.ts';
+import type { StudioComparison, StudioData, StudioNativeCapacity } from '../data/studio.model.ts';
 
 function comparison(status: StudioComparison['status'] = 'comparable', visuals: StudioComparison['visuals'] = []): StudioComparison {
   return {
@@ -78,4 +78,37 @@ test('visual evidence stays lazy and uses the verified artifact-relative paths',
   expect(html).toContain('loading="lazy"');
   expect(html).toContain('/assets/benchmarks/evidence/runs/run-1/page-1-left.png');
   expect(html).toContain('Show reversible overlay');
+});
+
+test('native capacity remains visible without paired comparisons and keeps its local historical label', () => {
+  const revision = 'a'.repeat(40);
+  const worker = { projectTag: 'v0.52.0', revision, coreVersion: '0.17.4', sha256: `sha256:${'b'.repeat(64)}`, manifestDigest: 'c'.repeat(64) };
+  const workload = 'merge-150000-repeated-file';
+  const capacity: StudioNativeCapacity = {
+    producer: { kind: 'local', revision }, project: { tag: 'v0.53.1', revision }, worker, current: false,
+    records: [{
+      receipt: { path: `${workload}.json`, bytes: 42, sha256: `sha256:${'a'.repeat(64)}` },
+      evidence: {
+        worker, workload, platform: 'linux-x64-glibc', runId: '00000000-0000-0000-0000-000000000001',
+        createdAt: '2026-12-28T12:00:00.000Z', toolboxImage: `sha256:${'d'.repeat(64)}`,
+        corpusSha256: 'e'.repeat(64), outputSha256: 'f'.repeat(64), outputBytes: 123,
+        logicalInputs: 150_000, physicalInputs: 1, pagesVerified: 150_000,
+        setupMilliseconds: 10_000, workerMilliseconds: 12_500, oracleMilliseconds: 100_000,
+        workerPeakRssKiB: 54_272, oraclePeakCgroupBytes: 419_430_400,
+        resourcePolicy: { workerMemory: 2 ** 30, oracleMemory: 2 ** 31, workerDeadline: 600_000, oracleDeadline: 600_000, cpuCount: 1 },
+        oracles: ['page-geometry', 'page-order', 'text', 'links', 'forms'],
+      },
+    }],
+  };
+  const english = render(h(StudioView, { locale: 'en', assetBase: '/evidence/', data: { ...data(), nativeCapacity: capacity } }));
+  const spanish = render(h(StudioView, { locale: 'es', assetBase: '/evidence/', data: { ...data(), nativeCapacity: capacity } }));
+  expect(english).toContain('Historical release');
+  expect(english).toContain('Verified local run');
+  expect(english).not.toContain('Verified GitHub Actions run');
+  expect(english).toContain('12.5 s');
+  expect(english).toContain(`/evidence/native/${workload}.json`);
+  expect(english).toContain('No verified comparisons are available yet.');
+  expect(spanish).toContain('Fusiones nativas de gran volumen');
+  expect(spanish).toContain('Archivo PDF repetido');
+  expect(spanish).toContain('12,5 s');
 });

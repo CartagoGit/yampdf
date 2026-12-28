@@ -4,6 +4,7 @@ import { AppPanel } from '../../../../libs/app-shell/app-panel.component.tsx';
 import { AppActionButton, AppActionLink } from '../../../../libs/app-shell/app-action.component.tsx';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { StudioComparison, StudioData, StudioSample, StudioVisual } from '../data/studio.model.ts';
+import { NativeCapacityPanel } from './native-capacity-panel.component.tsx';
 
 type Locale = 'en' | 'es';
 type Props = { locale: Locale; assetBase: string; data: StudioData; loadError?: boolean };
@@ -483,6 +484,7 @@ export function StudioView({ locale, assetBase, data, loadError = false }: Props
           <VisualComparison visuals={selected.visuals} assetBase={assetBase} t={t} />
         </>
       )}
+      <NativeCapacityPanel locale={locale} assetBase={assetBase} capacity={data.nativeCapacity} />
     </div>
   );
 }

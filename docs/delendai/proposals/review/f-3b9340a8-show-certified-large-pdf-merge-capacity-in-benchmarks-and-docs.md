@@ -2,7 +2,7 @@
 id: f-3b9340a8
 title: "Show certified large PDF merge capacity in Benchmarks and Docs"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: benchmark
 date: 2026-12-28
@@ -30,7 +30,7 @@ The release v0.52.0 worker at 930c0c8aa6f037129e071fd9f27c6decbb91e5e1 carries c
 - global_gate: none
 
 ### S1 — Produce and verify bounded native capacity release evidence
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [f-6b87c664, f-a7a1d75d]
 - **Files**: `tools/scripts/benchmark/file-merge-stress.service.ts`, `tools/scripts/benchmark/tests/runner.spec.ts`, `new:libs/benchmark-contract/artifacts/native-capacity.service.ts`, `new:libs/benchmark-contract/artifacts/native-capacity.spec.ts`, `new:.github/workflows/native-capacity.yml`, `new:tools/scripts/benchmark-artifacts/native-capacity.script.ts`
 - **Gate**: type
@@ -39,20 +39,25 @@ Run the resource-bounded workloads sequentially in a read-only manually selected
 - acceptance:
   - "Run `bun test libs/benchmark-contract/artifacts/native-capacity.spec.ts tools/scripts/benchmark/tests/runner.spec.ts` with malformed, missing, stale, wrong-worker, incorrect-source-count and valid native receipts for distinct, repeated and optional 200000-file workloads."
   - "Run `bun run typecheck` and `bun run validate`; demonstrate a small isolated fixture using the same workflow admission and a read-only artifact plan, and verify an exact certified 150000-input pair without registry writes."
-- criterion-evidence: 1 pass libs/benchmark-contract/artifacts/native-capacity.spec.ts,tools/scripts/benchmark/tests/runner.spec.ts @0b439ad
 - shipped-in: `1d439b058fd3`
 - ledger: {"activeMs":632230,"agent":"gpt-6.2-sol","at":"2026-12-28T18:13:33.230Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-3b9340a8-S1/show-certified-large-pdf-merge-capacity-in","wallMs":632230}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass libs/benchmark-contract/artifacts/native-capacity.spec.ts,tools/scripts/benchmark/tests/runner.spec.ts @0b439ad
 
 ### S2 — Project validated native capacity in the shared Benchmarks experience
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
-- **Files**: `apps/benchmarks/src/data/studio-evidence.service.ts`, `apps/benchmarks/src/data/studio.model.ts`, `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/benchmarks/src/components/studio-view.component.spec.ts`, `apps/benchmarks/src/styles/studio.scss`, `apps/benchmarks/tests/studio.spec.ts`, `.github/actions/build-docs/action.yml`
+- **Files**: `apps/benchmarks/src/data/studio-evidence.service.ts`, `apps/benchmarks/src/data/studio.model.ts`, `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/benchmarks/src/components/studio-view.component.spec.ts`, `apps/benchmarks/src/styles/studio.scss`, `apps/benchmarks/tests/studio.spec.ts`, `.github/actions/build-docs/action.yml`, `new:apps/benchmarks/src/components/native-capacity-panel.component.tsx`, `apps/benchmarks/src/server/studio.script.ts`, `apps/docs/src/server/build.script.ts`
 - **Gate**: type
 - **Decisions**: Show native workload readings separately from paired comparison data, with exact release, worker, platform and verified receipt links. Use the existing shared theme, locale, accessibility and reduced-motion contract in the local CLI app and static Docs.
 Render distinct input count and logical placements, separately measured timings and resource budget. Display a missing or superseded receipt state without pretending the currently selected package is certified.
 - acceptance:
   - "Run `bun test apps/benchmarks/tests/studio.spec.ts apps/benchmarks/src/components/studio-view.component.spec.ts` for current, historical, missing and corrupt native results and unchanged paired-comparison behavior."
   - "Run `bun run docs:build`, `bun run typecheck` and `bun run validate`. Verify native metrics and receipt links agree in both supported locales and the layout remains accessible and responsive."
+- shipped-in: `1de54f0fde45`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
