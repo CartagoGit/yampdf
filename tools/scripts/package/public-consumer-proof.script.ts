@@ -15,6 +15,49 @@ export const PUBLIC_PROOF_USAGE = 'Use npm|php|python VERSION CERTIFIED_COMMIT -
 const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:alpha|beta)\.(0|[1-9]\d*))?$/u;
 const COMMIT = /^[a-f0-9]{40}$/u;
 const platform = 'linux-x64-glibc';
+const npmRegistry = 'https://registry.npmjs.org';
+const npmReadinessWindowMs = 5 * 60_000;
+const npmReadinessIntervalMs = 15_000;
+const npmTarballProbe = `
+	const [url, timeout] = process.argv.slice(1);
+	const response = await fetch(url, {
+		method: 'HEAD', redirect: 'manual', credentials: 'omit',
+		signal: AbortSignal.timeout(Number(timeout)),
+	});
+	console.log(response.status);
+`;
+
+class NpmTarballReadinessError extends Error {}
+
+async function waitForPublicNpmTarball(
+	url: string,
+	run: (command: string[], network: boolean) => string,
+	wait: (milliseconds: number) => Promise<void>,
+): Promise<void> {
+	const deadline = Date.now() + npmReadinessWindowMs;
+	const maximumAttempts = Math.ceil(npmReadinessWindowMs / npmReadinessIntervalMs) + 1;
+	for (let attempt = 0; attempt < maximumAttempts; attempt++) {
+		const remaining = deadline - Date.now();
+		if (remaining <= 0) break;
+		let status: string;
+		try {
+			status = run(['node', '--input-type=module', '-e', npmTarballProbe, url,
+				String(Math.min(remaining, npmReadinessIntervalMs))], true).trim();
+		} catch {
+			throw new NpmTarballReadinessError('Public npm tarball readiness probe failed');
+		}
+		if (status === '200') return;
+		if (status !== '404') {
+			const detail = /^[1-5]\d{2}$/u.test(status) ? ` (HTTP ${status})` : '';
+			throw new NpmTarballReadinessError(`Public npm tarball readiness probe failed${detail}`);
+		}
+		const delay = Math.min(deadline - Date.now(), npmReadinessIntervalMs);
+		if (delay <= 0 || attempt + 1 === maximumAttempts) break;
+		await wait(delay);
+	}
+	throw new NpmTarballReadinessError('Public npm tarball remained unavailable after the propagation window (HTTP 404)');
+}
+
 const sha = (data: Uint8Array | string) => createHash('sha256').update(data).digest('hex');
 export interface PublicProofOptions { kind: 'npm' | 'php' | 'python'; version: string; commit: string; exact: boolean; live: boolean; output: string; candidate?: string; promotion?: number }
 export interface PublicProofDependencies {
@@ -23,6 +66,7 @@ export interface PublicProofDependencies {
 	toolbox: typeof runPhpProofToolbox;
 	createFixture: typeof createRepositoryFixture;
 	removeFixture: (path: string) => void;
+	wait?: (milliseconds: number) => Promise<void>;
 }
 const defaultDependencies: PublicProofDependencies = {
 	read: fetch, git, toolbox: runPhpProofToolbox, createFixture: createRepositoryFixture,
@@ -183,12 +227,15 @@ export async function producePublicConsumerProof(options: PublicProofOptions, ro
 		if (kind === 'npm') {
 			const tagSha = dependencies.git(['rev-parse', `refs/tags/ts/v${expected}^{}`], root).trim();
 			ensure(tagSha === revision, 'TypeScript tag does not match certified release source');
-			const observed = (await readPublicMetadata(`https://registry.npmjs.org/yampdf/${expected}`, dependencies.read, true)).document;
-			const tags = (await readPublicMetadata('https://registry.npmjs.org/-/package/yampdf/dist-tags', dependencies.read, true)).document;
+			const observed = (await readPublicMetadata(`${npmRegistry}/yampdf/${expected}`, dependencies.read, true)).document;
+			const tags = (await readPublicMetadata(`${npmRegistry}/-/package/yampdf/dist-tags`, dependencies.read, true)).document;
 			const publicDist = consumerRecord(observed.dist);
-			ensure(tags.latest === expected && observed.version === expected && typeof publicDist.integrity === 'string'
+			const tarball = `${npmRegistry}/yampdf/-/yampdf-${expected}.tgz`;
+			ensure(tags.latest === expected && observed.name === 'yampdf' && observed.version === expected
+				&& publicDist.tarball === tarball && typeof publicDist.integrity === 'string'
 				&& /^sha512-[A-Za-z0-9+/]+={0,2}$/u.test(publicDist.integrity)
 				&& (observed.gitHead === undefined || observed.gitHead === revision), 'Public npm default source or integrity differs');
+			await waitForPublicNpmTarball(tarball, run, dependencies.wait ?? Bun.sleep);
 			writeFileSync(join(consumer, 'package.json'), JSON.stringify({name:'yampdf-public-proof',version:'0.0.0',private:true}));
 			run(['npm','install','yampdf','--no-audit','--no-fund'], true);
 			const installed = json(join(consumer,'node_modules/yampdf/package.json'));
@@ -324,8 +371,10 @@ export async function producePublicConsumerProof(options: PublicProofOptions, ro
 		result.engine={version:activation.version,archiveSha256:activation.sha256,binarySha256:activation.binarySha256,recordSha256:sha(recordBytes)};
 		result.result='passed';
 		validation = { kind, version: expected, commit: revision, worker: manifest, engine: { version: enginePin.version, archiveSha256: engineTarget.sha256 }, exactConstraint: Boolean(exact), ...(kind === 'npm' ? { npmIntegrity: consumerRecord(result.registry).integrity as string } : {}) };
-	} catch {
-		result.error = 'Public registry installation or managed default-render verification failed';
+	} catch (error) {
+		result.error = error instanceof NpmTarballReadinessError
+			? error.message
+			: 'Public registry installation or managed default-render verification failed';
 		result.result = 'failed';
 	} finally {
 		try {
