@@ -109,6 +109,17 @@ jobs:
             "--sha256=$(jq -er '.archive.sha256' "$receipt")" \
             "--candidate=$directory/$archive" "--output=$proof"
           cp "$proof" "$directory/managed-consumer.json"
+      - name: Admit the certified Ruby candidate bundle
+        if: inputs.component_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_DIR: ${{ steps.candidate.outputs.directory }}
+          CANDIDATE_TAG: ${{ inputs.component_tag }}
+          CANDIDATE_PR: ${{ inputs.promotion }}
+        run: |
+          bun tools/scripts/package/ruby-registry-admission.script.ts \
+            "--candidate=$CANDIDATE_DIR" "--tag=$CANDIDATE_TAG" "--promotion=$CANDIDATE_PR" \
+            > "$CANDIDATE_DIR/admission.json"
       - name: Store the unpublished gem and its local proof
         uses: actions/upload-artifact@v7
         with:
