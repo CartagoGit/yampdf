@@ -13,6 +13,7 @@ const platform = 'linux-x64-glibc';
 const MAX_MANIFEST_BYTES = 64 * 1024;
 const MAX_RECEIPT_BYTES = 64 * 1024;
 export const NATIVE_CAPACITY_WORKLOADS = ['merge-150000-distinct-file', 'merge-150000-repeated-file', 'merge-200000-distinct-file'] as const;
+export const NATIVE_CAPACITY_WORKFLOW = '.github/workflows/native-capacity.yml';
 
 /** Expected identity comes from the independently verified release worker manifest. */
 export interface NativeCapacityWorker {
@@ -26,6 +27,33 @@ export interface NativeCapacityWorker {
 export interface NativeCapacityProject {
 	tag: string;
 	revision: string;
+}
+
+export interface NativeCapacityHostedRun {
+	repository: string;
+	revision: string;
+	run: number;
+	attempt: number;
+}
+
+function verifyProducer(value: unknown, hosted: NativeCapacityHostedRun | undefined) {
+	const producer = object(value);
+	const revision = text(producer.revision, commitHash);
+	if (!hosted) {
+		exact(producer.kind, 'local', 'local producer without an independently verified hosted run');
+		return { kind: 'local' as const, revision };
+	}
+	exact(producer.kind, 'github-actions', 'hosted producer');
+	exact(producer.workflow, NATIVE_CAPACITY_WORKFLOW, 'hosted workflow');
+	exact(revision, hosted.revision, 'hosted source revision');
+	const repository = text(hosted.repository, /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/u);
+	exact(producer.repository, repository, 'hosted repository');
+	if (!Number.isSafeInteger(hosted.run) || hosted.run < 1 || !Number.isSafeInteger(hosted.attempt) || hosted.attempt < 1) {
+		throw new Error('Invalid independently verified native capacity run identity');
+	}
+	exact(producer.run, hosted.run, 'hosted run');
+	exact(producer.attempt, hosted.attempt, 'hosted attempt');
+	return { kind: 'github-actions' as const, workflow: NATIVE_CAPACITY_WORKFLOW, ...hosted, revision, repository };
 }
 
 export function selectNativeCapacityWorkloads(ids: readonly string[]) {
@@ -127,7 +155,11 @@ export function projectNativeCapacityReceipt(value: unknown, expected: NativeCap
 }
 
 /** Reproject raw receipts using an externally verified project and worker identity. */
-export async function readNativeCapacityArtifact(root: string, expected: { project: NativeCapacityProject; worker: NativeCapacityWorker }) {
+export async function readNativeCapacityArtifact(root: string, expected: {
+	project: NativeCapacityProject;
+	worker: NativeCapacityWorker;
+	hosted?: NativeCapacityHostedRun;
+}) {
 	const canonicalRoot = await realpath(root);
 	const manifestPath = join(canonicalRoot, 'manifest.json');
 	const metadata = await lstat(manifestPath);
@@ -142,6 +174,7 @@ export async function readNativeCapacityArtifact(root: string, expected: { proje
 	const project = object(manifest.project);
 	exact(project.tag, text(expected.project.tag, releaseTag), 'project tag');
 	exact(project.revision, text(expected.project.revision, commitHash), 'project revision');
+	const producer = verifyProducer(manifest.producer, expected.hosted);
 	const worker = object(manifest.worker);
 	for (const field of ['projectTag', 'revision', 'coreVersion', 'sha256', 'manifestDigest'] as const) {
 		exact(worker[field], expected.worker[field], `manifest worker ${field}`);
@@ -160,10 +193,11 @@ export async function readNativeCapacityArtifact(root: string, expected: { proje
 		return { workload, receipt: { path, bytes: size, sha256: text(receipt.sha256, namedSha256) as Sha256 } };
 	});
 	selectNativeCapacityWorkloads(rows.map(row => row.workload));
-	return Promise.all(rows.map(async ({ workload, receipt }) => {
+	const records = await Promise.all(rows.map(async ({ workload, receipt }) => {
 		const raw = await readBenchmarkFile(canonicalRoot, receipt);
 		const evidence = projectNativeCapacityReceipt(JSON.parse(raw.toString('utf8')), expected.worker);
 		exact(evidence.workload, workload, 'receipt workload');
 		return { evidence, receipt };
 	}));
+	return { producer, records };
 }

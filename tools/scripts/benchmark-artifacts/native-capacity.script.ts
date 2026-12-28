@@ -1,6 +1,6 @@
 import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { projectNativeCapacityReceipt, selectNativeCapacityWorkloads } from '../../../libs/benchmark-contract/artifacts/native-capacity.service.ts';
+import { NATIVE_CAPACITY_WORKFLOW, projectNativeCapacityReceipt, readNativeCapacityArtifact, selectNativeCapacityWorkloads } from '../../../libs/benchmark-contract/artifacts/native-capacity.service.ts';
 import { sha256 } from '../../../libs/benchmark-contract/artifacts/refresh.service.ts';
 import { CANONICAL_RELEASE_REPOSITORY } from '../../../libs/package-downloads/downloads.registry.ts';
 import { openRepositoryFixture } from '../cache/repository-cache.service.ts';
@@ -10,7 +10,6 @@ import { stageFileStressWorkerRelease } from './provenance.service.ts';
 
 const releasePattern = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:alpha|beta)\.(?:0|[1-9]\d*))?$/u;
 const MAX_SUMMARY_BYTES = 64 * 1024;
-const workflow = '.github/workflows/native-capacity.yml';
 
 function evidenceProducer(root: string) {
 	const revision = git(['rev-parse', '--verify', 'HEAD^{commit}'], root).trim();
@@ -19,11 +18,11 @@ function evidenceProducer(root: string) {
 	const run = Number(process.env.GITHUB_RUN_ID);
 	const attempt = Number(process.env.GITHUB_RUN_ATTEMPT);
 	if (process.env.GITHUB_REPOSITORY !== repository || process.env.GITHUB_SHA !== revision
-		|| process.env.GITHUB_WORKFLOW_REF !== `${repository}/${workflow}@refs/heads/main`
+		|| process.env.GITHUB_WORKFLOW_REF !== `${repository}/${NATIVE_CAPACITY_WORKFLOW}@refs/heads/main`
 		|| !Number.isSafeInteger(run) || run <= 0 || !Number.isSafeInteger(attempt) || attempt <= 0) {
 		throw new Error('Hosted native capacity evidence requires the exact canonical main workflow and run identity');
 	}
-	return { kind: 'github-actions' as const, repository, workflow, revision, run, attempt };
+	return { kind: 'github-actions' as const, repository, workflow: NATIVE_CAPACITY_WORKFLOW, revision, run, attempt };
 }
 
 function releaseRevision(tag: string, root: string): string {
@@ -93,7 +92,16 @@ async function main(args: readonly string[]) {
 		await packNativeCapacityEvidence(project, worker, input, output, ids);
 		return;
 	}
-	throw new Error('Usage: native-capacity.script.ts check PROJECT_TAG WORKER_TAG | pack PROJECT_TAG WORKER_TAG INPUT OUTPUT WORKLOAD...');
+	if (action === 'verify' && project && worker && input && (args.length === 4 || args.length === 7)) {
+		const [, , , , run, attempt, revision] = args;
+		if (args.length === 7 && !revision) throw new Error('Expected the independently verified hosted source SHA');
+		const hosted = revision ? { repository: CANONICAL_RELEASE_REPOSITORY, revision, run: Number(run), attempt: Number(attempt) } : undefined;
+		const identity = await resolveNativeCapacityRelease(project, worker);
+		const artifact = await readNativeCapacityArtifact(input, { ...identity, hosted });
+		console.log(JSON.stringify({ ...identity, ...artifact }));
+		return;
+	}
+	throw new Error('Usage: native-capacity.script.ts check PROJECT_TAG WORKER_TAG | pack PROJECT_TAG WORKER_TAG INPUT OUTPUT WORKLOAD... | verify PROJECT_TAG WORKER_TAG ARTIFACT [RUN ATTEMPT SOURCE_SHA]');
 }
 
 if (import.meta.main) {

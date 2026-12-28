@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { workloadIdentity } from '../corpus.service.ts';
 import { selectFileMergeStressWorkload } from '../pdf-corpus.service.ts';
-import { projectNativeCapacityReceipt, readNativeCapacityArtifact } from './native-capacity.service.ts';
+import { NATIVE_CAPACITY_WORKFLOW, projectNativeCapacityReceipt, readNativeCapacityArtifact } from './native-capacity.service.ts';
 import { sha256 } from './refresh.service.ts';
 
 const worker = {
@@ -73,19 +73,29 @@ test('reads only the exact complete pair and independently projects its raw rece
 			return { receipt: { path, bytes: bytes.byteLength, sha256: sha256(bytes) },
 				evidence: { workload, pagesVerified: 10, workerMilliseconds: 1 } };
 		}));
-		const manifest = { kind: 'verified-native-capacity', schemaVersion: 1, project, worker, records };
+		const producer = { kind: 'local' as const, revision: '6'.repeat(40) };
+		const manifest = { kind: 'verified-native-capacity', schemaVersion: 1, project, producer, worker, records };
 		const path = join(root, 'manifest.json');
 		await writeFile(path, JSON.stringify({ ...manifest, records: [records[0]] }));
 		await expect(readNativeCapacityArtifact(root, { project, worker })).rejects.toThrow('both 150000');
 
 		await writeFile(path, JSON.stringify(manifest));
-		const rows = await readNativeCapacityArtifact(root, { project, worker });
-		expect(rows.map(({ evidence }) => [evidence.pagesVerified, evidence.workerMilliseconds])).toEqual([[150000, 44805], [150000, 44805]]);
+		const loaded = await readNativeCapacityArtifact(root, { project, worker });
+		expect(loaded.producer).toEqual(producer);
+		expect(loaded.records.map(({ evidence }) => [evidence.pagesVerified, evidence.workerMilliseconds])).toEqual([[150000, 44805], [150000, 44805]]);
 		await expect(readNativeCapacityArtifact(root, { project: { ...project, revision: '5'.repeat(40) }, worker })).rejects.toThrow('project revision');
+
+		const hosted = { repository: 'CartagoGit/yampdf', revision: producer.revision, run: 42, attempt: 2 };
+		await expect(readNativeCapacityArtifact(root, { project, worker, hosted })).rejects.toThrow('hosted producer');
+		const claimed = { kind: 'github-actions' as const, workflow: NATIVE_CAPACITY_WORKFLOW, ...hosted };
+		await writeFile(path, JSON.stringify({ ...manifest, producer: claimed }));
+		await expect(readNativeCapacityArtifact(root, { project, worker })).rejects.toThrow('independently verified hosted run');
+		await expect(readNativeCapacityArtifact(root, { project, worker, hosted: { ...hosted, attempt: 1 } })).rejects.toThrow('hosted attempt');
+		expect((await readNativeCapacityArtifact(root, { project, worker, hosted })).producer).toEqual(claimed);
 
 		const raw = Buffer.from(JSON.stringify({ ...receipt(ids[0]), setupMs: 11111 }));
 		await writeFile(join(root, records[0]!.receipt.path), raw);
-		await expect(readNativeCapacityArtifact(root, { project, worker })).rejects.toThrow('digest');
+		await expect(readNativeCapacityArtifact(root, { project, worker, hosted })).rejects.toThrow('digest');
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}
