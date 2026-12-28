@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: nuget.org);
 nothing here is typed by hand.
 
+## 0.2.13 - 2026-12-28
+
+### Fixed
+
+- Support htmlFile with managed Go and .NET workers
+
 ## 0.2.12 - 2026-12-28
 
 ### Fixed
