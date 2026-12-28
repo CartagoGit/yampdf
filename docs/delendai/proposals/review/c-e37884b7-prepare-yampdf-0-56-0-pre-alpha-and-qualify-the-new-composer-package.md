@@ -2,7 +2,7 @@
 id: c-e37884b7
 title: "Prepare YamPdf 0.56.0 pre-alpha and qualify the new Composer package"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -37,6 +37,8 @@ The neutral schema, ordered Python and TypeScript render results, Go and .NET HT
   - "Run `bun run release:plan --json` and `bun tools/scripts/release/engine/prepare.script.ts --json` twice. Verify project pre-alpha 0.56.0, nine independently computed component changes, and byte-identical preparation on retry before recording evidence."
   - "Run `bun tools/scripts/package/php-default-render-proof.script.ts --allow-downloads --record` on the committed prepared tree. Confirm Composer installs PHP 0.16.3, uses the verified v0.52.0 worker and passes a cold default HTML render with no override."
   - "Run `bun run release:compatibility --check`, `bun run validate` and `git diff --check`. Confirm existing public receipts and versions remain unchanged and the generated compatibility and notes agree."
+- shipped-in: `17d3bd4e0b50`
+- ledger: {"activeMs":143750,"agent":"gpt-6.2-sol","at":"2026-12-28T23:13:07.750Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-e37884b7-S1/prepare-yampdf-0-56-0-pre-alpha-and-qualify-the","wallMs":143750}
 
 ## acceptance
 

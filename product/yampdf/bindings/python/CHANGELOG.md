@@ -4,6 +4,16 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: pypi);
 nothing here is typed by hand.
 
+## 0.17.5 - 2026-12-28
+
+### Compatibility
+- Updated YamPdf Core to 0.18.0.
+- Changed production dependency requirements or locked versions.
+
+### Fixed
+
+- Snapshot each ordered repeat callback result
+
 ## 0.17.4 - 2026-12-28
 
 ### Compatibility
