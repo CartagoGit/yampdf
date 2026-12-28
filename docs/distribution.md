@@ -70,6 +70,21 @@ The second command uses your existing GitHub CLI login to request **Registry can
 
 Open the successful run and download its registry candidate from **Artifacts** before the 30-day expiration. In the extracted directory, run `sha256sum --check SHA256SUMS`. Keep the provenance and consumer receipt together with the verified archives.
 
+## Prepare the release documentation artifact
+
+After the certified release has been reconciled on `develop`, run the
+read-only **docs** workflow from `main` with `release_tag` and
+`distribution_ledger_sha`. Supply the annotated tag for the live main
+commit and the exact integration commit recording its public package
+receipts. The artifact records both revisions in `app-versions.json`.
+Installation, Playground and Downloads use the same validated distribution
+view while the app code and versions remain pinned to the release tag.
+
+Use that successful run ID when preparing the separate **pages** workflow.
+Its gate checks the release, source, route files and ledger identity before
+the deployment job can run. An artifact from a source-only build or a ledger
+for a different release fails the gate.
+
 ## Inventory the recorded public distribution
 
 ```sh

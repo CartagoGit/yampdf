@@ -4,6 +4,9 @@ inputs:
   revision:
     description: Exact checked-out commit for the Docs and Playground build.
     default: ${{ github.sha }}
+  distribution-ledger-sha:
+    description: Optional exact develop commit carrying the release's public distribution receipts.
+    default: ""
 runs:
   using: composite
   steps:
@@ -115,6 +118,7 @@ runs:
       env:
         DOCS_BASE: /yampdf/
         DOCS_SOURCE_REVISION: ${{ inputs.revision }}
+        DOCS_DISTRIBUTION_LEDGER_SHA: ${{ inputs.distribution-ledger-sha }}
         DOCS_PLAYGROUND_REVISION: ${{ inputs.revision }}
     - name: Validate repository documentation and workflow
       shell: bash
