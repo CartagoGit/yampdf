@@ -2,7 +2,7 @@
 id: x-29b25891
 title: "Seed the locked workspace before offline registry candidate builds"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: quality
 date: 2026-12-28
@@ -29,13 +29,16 @@ NuGet run 52410338436 and crates.io run 52410320468 stopped before OIDC because 
 - global_gate: none
 
 ### S1 — Provision and verify the certified Bun workspace in the dependency seed phase
-- **Status**: pending
+- **Status**: review
 - **Files**: `.github/workflows/registry-candidate.yml`, `tools/scripts/ci/workflows.script.ts`, `tools/scripts/package/registry-candidate.spec.ts`
 - **Gate**: type
 - **Decisions**: Require the certified bun.lock before provisioning. In the existing credential-free toolbox dependency seed, install non-TS workspaces with the frozen lockfile even when Cargo is skipped. Keep the existing host npm preparation as the only TS install. Preserve clean tracked source and offline preparation and receipt verification.
 - acceptance:
   - "Run `bun test tools/scripts/package/registry-candidate.spec.ts` with a Bash fixture executing the exact dependency seed block for core, .NET, Python certified-worker, Java and TS."
   - "Run `bun tools/scripts/ci/workflows.script.ts`, `bun run validate`, `bun run typecheck` and `git diff --check`. Validate with the existing toolbox that a seeded locked workspace resolves TypeScript without network access."
+- shipped-in: `c97c06161fc0`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
