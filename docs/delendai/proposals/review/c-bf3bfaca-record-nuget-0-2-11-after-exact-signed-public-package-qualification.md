@@ -2,7 +2,7 @@
 id: c-bf3bfaca
 title: "Record NuGet 0.2.11 after exact signed public package qualification"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -29,13 +29,16 @@ The exact NuGet version became public after the protected publication workflow e
 - global_gate: none
 
 ### S1 — Record signed NuGet archive and ordinary consumer proof
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/state.json`, `new:docs/delendai/evidence/nuget-public-0.2.11.md`
 - **Gate**: none
 - **Decisions**: Use the original protected run, immutable candidate, repository signature verification and the isolated consumer. Never repeat the upload during recovery.
 - acceptance:
   - "Run `bun tools/scripts/release/engine/record-nuget.script.ts --recover-public-proof=CHECKPOINT_JSON --record` to verify candidate provenance, NuGet signatures and public consumer proof."
   - "Run `bun run validate` and verify the resulting public distribution entry."
+- shipped-in: `b772cbef7012`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
@@ -45,4 +48,4 @@ The exact NuGet version became public after the protected publication workflow e
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-28T01:51:08.281Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/c-bf3bfaca-all/nuget-public-record"}
+- ledger: {"activeMs":109000,"agent":"gpt-6.2-sol","at":"2026-12-28T01:51:08.281Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/c-bf3bfaca-all/nuget-public-record","wallMs":109000}
