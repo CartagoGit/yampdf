@@ -273,6 +273,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/build-docs
+        with:
+          toolbox-layer-cache: "true"
 
   # Always run so missing or cancelled prerequisites cannot produce green.
   ci:

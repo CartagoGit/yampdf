@@ -1,0 +1,109 @@
+import { expect, test } from 'bun:test';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { toolboxBuildArgs } from './toolbox.script.ts';
+
+const root = join(import.meta.dir, '../../..');
+
+test('local layer cache passes the standard build arguments and loads the image', () => {
+	const standard = toolboxBuildArgs(root, []);
+	expect(standard.slice(0, 3)).toEqual(['build', '-t', 'yampdf-toolbox']);
+	expect(standard.filter((arg) => arg === '--build-arg')).toHaveLength(4);
+	expect(standard.at(-1)).toBe(join(root, 'docker/toolbox'));
+	expect(toolboxBuildArgs(root, ['--local-cache-from=/tmp/layers with spaces'])).toEqual([
+		'buildx', 'build', '--builder', 'default', '--load', '--progress=plain',
+		'--cache-from', 'type=local,src=/tmp/layers with spaces', ...standard.slice(1),
+	]);
+	expect(toolboxBuildArgs(root, ['--local-cache-to=/tmp/layers'])).toEqual([
+		'buildx', 'build', '--builder', 'default', '--load', '--progress=plain',
+		'--cache-to', 'type=local,dest=/tmp/layers,mode=min', ...standard.slice(1),
+	]);
+});
+
+test('the Ruby qualification target retains its unmodified build', () => {
+	const standard = toolboxBuildArgs(root, []);
+	expect(toolboxBuildArgs(root, ['--target=ruby-qualification'])).toEqual([
+		'build', '-t', 'yampdf-toolbox:ruby-qualification',
+		'--target', 'ruby-qualification', ...standard.slice(3),
+	]);
+	expect(toolboxBuildArgs(root, [], 'custom-toolbox')[2]).toBe('custom-toolbox');
+});
+
+const invalidOptions = [
+	['--local-cache-from=relative'],
+	['--local-cache-to=/tmp/layers,mode=max'],
+	['--local-cache-to=/tmp/\nlayers'],
+	['--local-cache-to=/tmp/layers\n'],
+	['--local-cache-to=/tmp/"layers"'],
+	['--local-cache-from=/tmp/one', '--local-cache-from=/tmp/two'],
+	['--target=ruby-qualification', '--local-cache-to=/tmp/layers'],
+];
+test.each(invalidOptions.map((args) => ({ args })))('rejects invalid cache options $args', ({ args }) => {
+	expect(() => toolboxBuildArgs(root, args)).toThrow('Invalid toolbox build option');
+});
+
+const action = Bun.YAML.parse(readFileSync(join(root, '.github/actions/build-docs/action.yml'), 'utf8')) as {
+	runs: { steps: { id?: string; run?: string }[] };
+};
+const build = action.runs.steps.find(({ id }) => id === 'toolbox-build')!.run!;
+const mockBun = `
+du() {
+	if [[ $OVERSIZED_EXPORT == true ]]; then printf '%s\\t%s\\n' 3000000 "$2"; else command du "$@"; fi
+}
+bun() {
+	printf '%s\\n' "$4"
+	if [[ $4 == --local-cache-to=* ]]; then
+		mkdir -p "$TOOLBOX_CACHE_PATH"
+		touch "$TOOLBOX_CACHE_PATH/index.json"
+	fi
+	if [[ -n $4 && $CACHED_BUILD_FAIL == true ]]; then return 7; fi
+	if [[ -z $4 && $COLD_BUILD_FAIL == true ]]; then return 8; fi
+}
+`;
+
+test.each([
+	{ scenario: 'cold when unsupported', supported: false, hit: '', writer: false, index: false, calls: [''] },
+	{ scenario: 'cold on read-only miss', supported: true, hit: 'false', writer: false, index: false, calls: [''] },
+	{ scenario: 'import exact hit', supported: true, hit: 'true', writer: false, index: true, calls: ['from'] },
+	{ scenario: 'cold on missing index', supported: true, hit: 'true', writer: true, index: false, calls: [''] },
+	{ scenario: 'cold on partial restore', supported: true, hit: 'false', writer: true, index: true, calls: [''] },
+	{ scenario: 'export trusted miss', supported: true, hit: 'false', writer: true, index: false, calls: ['to'], exported: true },
+	{ scenario: 'oversized export is not saved', supported: true, hit: '', writer: true, index: false, calls: ['to'], oversized: true },
+	{ scenario: 'cold fallback on failed import', supported: true, hit: 'true', writer: false, index: true, calls: ['from', ''], cacheFailed: true },
+	{ scenario: 'cold fallback on failed export with a partial index', supported: true, hit: '', writer: true, index: false, calls: ['to', ''], cacheFailed: true },
+	{ scenario: 'cold failure fails Docs', supported: false, hit: '', writer: false, index: false, calls: [''], coldFailed: true },
+])('$scenario', ({ supported, hit, writer, index, calls, exported, oversized, cacheFailed, coldFailed }) => {
+	const temp = mkdtempSync(join(tmpdir(), 'docs-toolbox-'));
+	try {
+		const layers = join(temp, 'layers');
+		const output = join(temp, 'output');
+		writeFileSync(output, '');
+		if (index) {
+			mkdirSync(layers);
+			writeFileSync(join(layers, 'index.json'), '{}');
+		}
+		const shell = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', mockBun + build], {
+			env: {
+				...process.env,
+				GITHUB_OUTPUT: output,
+				TOOLBOX_CACHE_PATH: supported ? layers : '',
+				TOOLBOX_CACHE_HIT: hit,
+				TOOLBOX_CACHE_WRITER: String(writer),
+				OVERSIZED_EXPORT: String(oversized ?? false),
+				CACHED_BUILD_FAIL: String(cacheFailed ?? false),
+				COLD_BUILD_FAIL: String(coldFailed ?? false),
+			},
+			encoding: 'utf8',
+		});
+		expect(shell.stderr).toBe('');
+		expect(shell.status).toBe(coldFailed ? 8 : 0);
+		const invocations = shell.stdout.split('\n').slice(0, -1)
+			.filter((line) => line === '' || line.startsWith('--local-cache-'));
+		expect(invocations).toEqual(calls.map((direction) => direction ? `--local-cache-${direction}=${layers}` : ''));
+		expect(readFileSync(output, 'utf8')).toBe(exported ? 'exported=true\n' : '');
+	} finally {
+		rmSync(temp, { recursive: true, force: true });
+	}
+});
