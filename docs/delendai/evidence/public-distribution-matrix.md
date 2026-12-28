@@ -198,3 +198,31 @@ Linux with the Chromium sandbox active and separate Node toolchains.
 Ubuntu 24.04, Linux musl, Windows ARM64, physical network isolation in
 the hosted warm jobs, and native coverage for the other SDKs require
 separate evidence.
+
+## v0.55.0 RubyGems 0.1.3 publication proof
+
+The certified [RubyGems publish attempt](https://github.com/CartagoGit/yampdf/actions/runs/52380485801/attempts/1)
+completed successfully on canonical `main` at `0e20d6926cc7166170828bc75b01f6b4b8a74139`.
+It published the exact candidate from [Ruby component tag `ruby/v0.1.3`](https://github.com/CartagoGit/yampdf/releases/tag/ruby/v0.1.3),
+promoted by PR 97, with SHA-256
+`420d03ecb5e37632362e8d2237231ef91ad0fd0a6258904842ac732e062c93d3`.
+The package metadata identifies source project tag `v0.52.0`. The anonymous
+RubyGems attestation endpoint returned a Sigstore DSSE bundle which verified
+against the exact publish run and attempt. The matching SBOM attestation was
+verified from GitHub for that same invocation.
+
+The recorder independently installed the public gem in an isolated Ruby
+container. Ruby 4.1.0 completed the cold bridge-network phase and Ruby 3.1.2
+completed the warm no-network phase. Both checked `render`, `repeat`,
+`renderBatch`, and `merge` PDFs at 1, 3, 2, and 4 pages, plus inspection,
+malformed-job, timeout, and cleanup behavior. The immutable Ruby receipt and
+both proof phases are recorded in `releases/state.json`; Ruby remains staged
+for distribution catalog activation.
+
+The checkpoint is `.cache/yampdf/checkpoints/release-0.55.0/`.
+
+| Evidence file | SHA-256 |
+| --- | --- |
+| `rubygems-recorder-recorded.json` | `30b4f470fe95bfae6cdb382adb390753e2624a0ee271080f8d7eadfda4761ad2` |
+| `rubygems-native-provenance.json` | `5febf74c3d5f89969f1124acd60bb11021171d223b91ea95924707478f684087` |
+| `rubygems-ordinary-install.log` | `b0795145cac92cce58905b14b4bec5d6dba626605aa59db0ba1dfd9fd7745511` |
