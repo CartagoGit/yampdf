@@ -2,7 +2,7 @@
 id: v-a56c7f28
 title: "Run independent core and SDK certification jobs concurrently"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-28
