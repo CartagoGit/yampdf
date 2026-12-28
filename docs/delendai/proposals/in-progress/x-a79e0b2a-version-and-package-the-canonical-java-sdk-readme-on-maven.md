@@ -2,7 +2,7 @@
 id: x-a79e0b2a
 title: "Version and package the canonical Java SDK README on Maven"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
