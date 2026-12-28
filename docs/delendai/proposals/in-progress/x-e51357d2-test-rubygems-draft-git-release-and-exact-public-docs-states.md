@@ -2,7 +2,7 @@
 id: x-e51357d2
 title: "Test RubyGems draft, Git-release and exact-public Docs states"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: docs
 date: 2026-12-28
