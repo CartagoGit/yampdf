@@ -51,12 +51,13 @@ jobs:
           tools: composer
           coverage: none
           verbose: true
+      - name: Verify the host process evidence
+        run: bun test tools/scripts/package/php-runtime-matrix.spec.ts
       - name: Run Composer install and default render
         env:
           YAMPDF_RUNTIME_RECEIPT: ${{ runner.temp }}/yampdf-php-runtime-${{ matrix.php }}.json
         run: bun tools/scripts/package/php-runtime-matrix.script.ts
       - uses: actions/upload-artifact@v7
-        if: always()
         with:
           name: php-runtime-${{ matrix.os }}-${{ matrix.php }}-${{ github.run_id }}
           path: ${{ runner.temp }}/yampdf-php-runtime-${{ matrix.php }}.json

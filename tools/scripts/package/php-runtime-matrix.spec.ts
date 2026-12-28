@@ -1,6 +1,11 @@
 import { expect, test } from 'bun:test';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
+import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { finishPhpMatrixScratch, phpMatrixPosixProcessIds, scratchProcessIds } from './php-runtime-matrix.script.ts';
 
 const root = join(import.meta.dir, '../../..');
 
@@ -56,3 +61,76 @@ test('PHP 7.4 production sources avoid PHP 8-only shims and parameter commas', a
 	expect(workerSource).toContain("$normalized[1] === ':'");
 	expect(workerSource).toContain("$normalized[2] === DIRECTORY_SEPARATOR");
 });
+
+
+test('process evidence identifies only live commands under the lane scratch path', () => {
+	const scratch = '/tmp/php proof';
+	const snapshot = [
+		' 100 S /tmp/php proof/consumer/.cache/yampdf/worker',
+		' 101 S /usr/bin/php /tmp/php proof/default-render.php',
+		' 102 R /tmp/php proof-neighbor/worker',
+		' 103 Z /tmp/php proof/consumer/browser',
+		' 104 S /usr/bin/php /tmp/another/consumer.php',
+	].join('\n');
+	expect(phpMatrixPosixProcessIds(snapshot, scratch)).toEqual([100, 101]);
+});
+
+test('cleanup waits for an observed exit and removes the scratch before returning evidence', async () => {
+	const scratch = mkdtempSync(join(tmpdir(), 'php-matrix-test-'));
+	try {
+		const samples = [[100], []];
+		const evidence = await finishPhpMatrixScratch(scratch, () => {
+			expect(existsSync(scratch)).toBe(true);
+			return samples.shift()!;
+		});
+		expect(evidence).toMatchObject({ scratchRemoved: true, ownedLiveProcesses: 0, samples: 2 });
+		expect(existsSync(scratch)).toBe(false);
+	} finally {
+		rmSync(scratch, { recursive: true, force: true });
+	}
+});
+
+test('a failed observation cannot certify or remove the fixture', async () => {
+	const scratch = mkdtempSync(join(tmpdir(), 'php-matrix-test-'));
+	try {
+		await expect(finishPhpMatrixScratch(scratch, () => {
+			throw new Error('process observation unavailable');
+		})).rejects.toThrow('process observation unavailable');
+		expect(existsSync(scratch)).toBe(true);
+	} finally {
+		rmSync(scratch, { recursive: true, force: true });
+	}
+});
+
+
+test('the host process query observes a live fixture-owned child', async () => {
+	const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'php-matrix-host-test-')));
+	const entry = join(scratch, 'hold.js');
+	writeFileSync(entry, "console.log('owned process ready'); setInterval(() => {}, 1000);");
+	const child = spawn(process.execPath, [entry], { stdio: ['ignore', 'pipe', 'inherit'] });
+	const exited = once(child, 'close');
+	try {
+		try {
+			const ready = await Promise.race([
+				once(child.stdout!, 'data').then(([data]) => String(data)),
+				exited.then(([status]) => { throw new Error(`Fixture child exited before announcing readiness: ${status}`); }),
+			]);
+			expect(ready).toContain('owned process ready');
+			const pids = scratchProcessIds(scratch, 10_000);
+			if (process.platform === 'win32' && !pids.includes(child.pid!)) {
+				const command = `Get-CimInstance Win32_Process -Filter 'ProcessId = ${child.pid}' | Select-Object ProcessId, ExecutablePath, CommandLine | ConvertTo-Json -Compress`;
+				const encoded = Buffer.from(command, 'utf16le').toString('base64');
+				const actual = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
+					{ encoding: 'utf8', timeout: 10_000 });
+				throw new Error(`Fixture process absent from path filter for ${scratch}; exact child: ${actual.trim()}`);
+			}
+			expect(pids).toContain(child.pid!);
+		} finally {
+			child.kill();
+			await exited;
+		}
+		expect(await finishPhpMatrixScratch(scratch)).toMatchObject({ scratchRemoved: true, ownedLiveProcesses: 0 });
+	} finally {
+		rmSync(scratch, { recursive: true, force: true });
+	}
+}, 30_000);
