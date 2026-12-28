@@ -6,8 +6,9 @@ nothing here is typed by hand.
 
 ## 0.3.7 - 2026-12-28
 
-### Changed
-- implementation + package changed, public API and contract unchanged
+### Fixed
+
+- Version and package the exact Java SDK guide
 
 ## 0.3.6 - 2026-12-28
 

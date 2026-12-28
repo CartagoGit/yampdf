@@ -22,10 +22,18 @@ Lifecycle stage: pre-alpha.
 ### Added
 
 - Verify existing public gem bytes against certified evidence
+- Verify ordinary RubyGems consumers in the public matrix
 
 ### Fixed
 
+- Verify complete public consumer reports before alpha admission
+- Expire stale owner-held distribution reports
+- Distinguish report replay from live alpha evidence
 - Verify private candidate identity from its source catalog
+- Wait for the public npm tarball before qualification
+- Pin the npm README to the certified TypeScript source
+- Version and package the exact Java SDK guide
+- Bind Rust and Python package docs to certified source
 - Package SPDX license metadata on Python 3.8
 
 ## [0.48.0] - 2026-12-28
