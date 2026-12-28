@@ -2,7 +2,7 @@
 id: v-680433fb
 title: "Reuse exact runtime certification after Git release recording"
 kind: perf
-status: in-progress
+status: review
 type: proposal
 track: quality
 date: 2026-12-28
@@ -29,13 +29,16 @@ After v0.55.1 passed certification, record-only merge b17e51e38 changed three me
 - global_gate: none
 
 ### S1 — Prove the narrow Git recording change across exact ancestry
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.service.ts`, `tools/scripts/ci/certification.spec.ts`, `docs/planning/06-quality-ci.md`
 - **Gate**: type
 - **Decisions**: For Core, bindings and Preview only, allow the existing retained proof to cover a changed release ledger when each touching edge changes exclusively validated Git release recording metadata and the carried versions, publication fields, worker adoption and other state are completely equal. Require the exact annotated Git release and its ancestral source. Keep malformed, non-forward, mixed or incomplete metadata on the normal gate and retain Docs coverage.
 - acceptance:
   - "Run `bun test tools/scripts/ci/certification.spec.ts` with an annotated release-record fixture, missing tag, version or worker changes, and unchanged recorded registry receipts."
   - "Run `bun tools/scripts/ci/workflows.script.ts`, `bun run typecheck`, `bun run validate` and `git diff --check`. Replay the proof against the exact v0.55.1 release-record range."
+- shipped-in: `d94eac71be53`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
