@@ -2,7 +2,7 @@
 id: x-52f71d9c
 title: "Ship Python SPDX package metadata while retaining Python 3.8 source installs"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
