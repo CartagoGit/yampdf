@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { parseRubyCandidateArguments, projectRubyVersion, rubyCandidateSbom, rubyVersionFromLedger, stagedRubyPublisher, verifyRubyCandidatePin } from './ruby-registry-candidate.script.ts';
+import { parseRubyCandidateArguments, projectRubyReadme, projectRubyVersion, rubyCandidateSbom, rubyVersionFromLedger, stagedRubyPublisher, verifyRubyCandidatePin } from './ruby-registry-candidate.script.ts';
 
 test('Ruby rehearsal admits preparation and read-only planning without a registry write mode', () => {
 	expect(parseRubyCandidateArguments(['--plan'])).toEqual({ mode: 'plan' });
@@ -38,10 +38,20 @@ test('a versioned Ruby candidate accepts only the byte-identical admitted worker
 
 test('the RubyGems workflow prepares an unpublished artifact with read-only repository access', () => {
 	const workflow = readFileSync(resolve(import.meta.dir, '../../..', '.github/workflows', stagedRubyPublisher.workflow), 'utf8');
-	expect(workflow).toMatch(/^permissions:\n  contents: read$/mu);
-	expect(workflow).toContain('--target ruby-qualification');
+	expect(workflow).toMatch(/^permissions:\n  contents: read\n  actions: read\n  checks: read\n  pull-requests: read$/mu);
+	expect(workflow).toContain('registry-candidate-provenance.script.ts ruby');
+	expect(workflow).toContain('steps.candidate.outputs.commit');
+	expect(workflow).toContain('cd "$CANDIDATE_SOURCE" && bun tools/scripts/package/ruby-registry-candidate.script.ts');
+	expect(workflow).toMatch(/cd "\$CANDIDATE_SOURCE"\n\s+bun run fetch-engine\n\s+bun run fetch-engine verify/u);
+	expect(workflow).toContain('cp "$provenance" "$directory/provenance.json"');
+	expect(workflow).toContain('== "$commit"');
+	expect(workflow).toContain('provenance.json');
+	expect(workflow).toContain('bun run toolbox build --target=ruby-qualification');
 	expect(workflow).toContain('persist-credentials: false');
 	expect(workflow).toContain('ruby-registry-candidate.script.ts');
+	expect(workflow).toContain('ruby-default-proof.script.ts');
+	expect(workflow).toMatch(/mkdir -p "\$\(dirname "\$proof"\)"\n\s+bun tools\/scripts\/package\/ruby-default-proof.script.ts/u);
+	expect(workflow).toContain('managed-consumer.json');
 	expect(workflow).toContain('actions/upload-artifact@');
 	expect(workflow).not.toMatch(/id-token:|contents: write|secrets\.|gem push|api[_-]?key|configure-rubygems-credentials/iu);
 });
@@ -62,4 +72,14 @@ test('the Ruby SBOM binds the gem digest to the selected external release worker
 	}]);
 	expect(sbom.dependencies[0]?.dependsOn).toEqual(['pkg:generic/yampdf-worker@0.17.0?target=linux-x64-glibc']);
 	expect(() => rubyCandidateSbom('0.2.0', digest, manifest, { ...worker, sha256: 'b'.repeat(64) })).toThrow();
+});
+
+test('the installed Ruby README projects the neutral job link to the exact candidate commit', () => {
+	const source = readFileSync(resolve(import.meta.dir, '../../..', 'product/yampdf/bindings/ruby/README.md'), 'utf8');
+	const commit = 'a'.repeat(40);
+	const installed = projectRubyReadme(source, commit);
+	expect(installed).toContain(`/blob/${commit}/product/yampdf/core/contract/job.schema.json`);
+	expect(installed).not.toContain('/blob/main/product/yampdf/core/contract/job.schema.json');
+	expect(() => projectRubyReadme(source, 'main')).toThrow('neutral job contract');
+	expect(() => projectRubyReadme(installed, commit)).toThrow('neutral job contract');
 });

@@ -6,6 +6,39 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.48.0] - 2026-12-28
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.17.2. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.18.2. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.17.2. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf Ruby SDK 0.1.1. See [component changelog](product/yampdf/bindings/ruby/CHANGELOG.md).
+- YamPdf Preview 0.10.2. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.26. See [component changelog](apps/runner/CHANGELOG.md).
+- YamPdf package downloads 0.1.16. See [component changelog](apps/downloads/CHANGELOG.md).
+
+### Added
+
+- Add exact installed gem consumer qualification
+- Rehearse the exact certified registry candidate
+- Admit the exact private registry candidate bundle
+- Verify immutable hosted candidate evidence
+
+### Changed
+
+- Use the shared RubyGems registry origin
+
+### Fixed
+
+- Project the staged RubyGems identity
+- Pin the packaged contract documentation link
+- Link the archive to Pages and exact examples
+- Verify registry metadata and source version before consumer fetch
+- Allow bounded propagation of signed packages
+- Prove NuGet from the certified component source
+- Allow bounded propagation of signed deployments
+
 ## [0.47.0] - 2026-12-28
 
 Lifecycle stage: pre-alpha.

@@ -185,11 +185,12 @@ test('provider checks reject private .NET and Python archive substitutes', () =>
  const worker = {sha256,revision:lane.componentCommit};
  const engine = {archiveSha256:sha256,binarySha256:sha256,recordSha256:sha256,version:'engine'};
  const receipt = {publicArchive:{sha256},publicConsumer:{manifestSha256:sha256,worker,engine},repositorySignaturesVerified:true};
- const dotnetProof = {kind:'dotnet-public-installed-default-render-v1',status:'passed',version:lane.version,origin:'https://api.nuget.org/v3/index.json',
+ const dotnetProof = {kind:'dotnet-public-installed-default-render-v1',status:'passed',version:lane.version,source:lane.componentCommit,origin:'https://api.nuget.org/v3/index.json',
   packageSha256:sha256,manifestSha256:sha256,worker,engine,scratchRemoved:true,
   cold:{mergedPages:2,network:'bridge',bytes:100,sha256,mergedSha256:sha256,log:'managed cold passed: 100 bytes'},
   warm:{mergedPages:2,network:'none',bytes:100,sha256,mergedSha256:sha256,log:'managed warm passed: 100 bytes'}};
  expect(matchesPublicConsumer(nuget, receipt, dotnetProof)).toBe(true);
+ expect(matchesPublicConsumer(nuget, receipt, {...dotnetProof, source:'0'.repeat(40)})).toBe(false);
  expect(matchesPublicConsumer(nuget, receipt, {...dotnetProof, origin:'/proof/feed'})).toBe(false);
  expect(matchesPublicConsumer(nuget, receipt, {...dotnetProof, manifestSha256:'different'})).toBe(false);
  expect(matchesPublicConsumer(nuget, {...receipt, repositorySignaturesVerified:false}, dotnetProof)).toBe(false);

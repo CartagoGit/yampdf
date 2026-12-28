@@ -2,42 +2,44 @@
   "$comment": "Release ledger — the record of what YamPdf has released. `versions` is the version every component CARRIES right now (its own release line); `published` records verified public registry versions; `publicationReceipts` records the supporting registry and workflow evidence; `lastRelease` records the latest git release (tag + revision) the engine compares against. The Release Engine writes this file; a human editing versions by hand fails the validate gate.",
   "schemaVersion": 1,
   "versions": {
-    "core": "0.17.1",
-    "ts": "0.18.1",
-    "python": "0.17.1",
+    "core": "0.17.2",
+    "ts": "0.18.2",
+    "python": "0.17.2",
     "php": "0.16.1",
     "go": "0.2.11",
     "dotnet": "0.2.11",
-    "preview": "0.10.1",
+    "preview": "0.10.2",
     "java": "0.3.6",
-    "runner": "0.1.25",
-    "downloads": "0.1.15",
+    "runner": "0.1.26",
+    "downloads": "0.1.16",
     "benchmarks": "0.1.8",
-    "ruby": "0.1.0"
+    "ruby": "0.1.1"
   },
   "published": {
     "ts": "0.18.1",
     "php": "0.16.1",
     "core": "0.17.1",
     "python": "0.17.1",
-    "go": "0.2.9",
-    "dotnet": "0.2.9"
+    "go": "0.2.11",
+    "dotnet": "0.2.11",
+    "java": "0.3.6"
   },
   "lastRelease": {
-    "tag": "v0.46.0",
-    "revision": "c46c504f4eea9a9ed8dfa873420b91b5d715290f",
+    "tag": "v0.47.0",
+    "revision": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
     "versions": {
       "core": "0.17.1",
       "ts": "0.18.1",
       "python": "0.17.1",
       "php": "0.16.1",
-      "go": "0.2.10",
-      "dotnet": "0.2.10",
-      "java": "0.3.5",
+      "go": "0.2.11",
+      "dotnet": "0.2.11",
+      "java": "0.3.6",
+      "ruby": "0.1.0",
       "preview": "0.10.1",
       "runner": "0.1.25",
-      "benchmarks": "0.1.7",
-      "downloads": "0.1.14"
+      "benchmarks": "0.1.8",
+      "downloads": "0.1.15"
     }
   },
   "publishedAt": "",
@@ -47,21 +49,21 @@
       "releasedVersion": "0.17.1",
       "releasedCommit": "c46c504f4eea9a9ed8dfa873420b91b5d715290f",
       "publishedVersion": "0.17.1",
-      "lastPublishedVersion": "0.15.0"
+      "lastPublishedVersion": "0.17.1"
     },
     "ts": {
       "releasedVersion": "0.18.1",
       "releasedCommit": "c46c504f4eea9a9ed8dfa873420b91b5d715290f",
       "publishedVersion": "0.18.1",
       "adoptedCoreVersion": "0.17.1",
-      "lastPublishedVersion": "0.18.0"
+      "lastPublishedVersion": "0.18.1"
     },
     "python": {
       "releasedVersion": "0.17.1",
       "releasedCommit": "c46c504f4eea9a9ed8dfa873420b91b5d715290f",
       "publishedVersion": "0.17.1",
       "adoptedCoreVersion": "0.17.1",
-      "lastPublishedVersion": "0.15.0"
+      "lastPublishedVersion": "0.17.1"
     },
     "php": {
       "composerTag": "0.16.1",
@@ -77,20 +79,20 @@
       "releasedCommit": "c46c504f4eea9a9ed8dfa873420b91b5d715290f",
       "publishedVersion": "0.16.1",
       "adoptedCoreVersion": "0.17.0",
-      "lastPublishedVersion": "0.14.0"
+      "lastPublishedVersion": "0.16.1"
     },
     "go": {
-      "releasedVersion": "0.2.10",
-      "releasedCommit": "7249c22bc038ce36944724402e58e4f895307068",
-      "publishedVersion": "0.2.9",
-      "adoptedCoreVersion": "0.15.0",
+      "releasedVersion": "0.2.11",
+      "releasedCommit": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
+      "publishedVersion": "0.2.11",
+      "adoptedCoreVersion": "0.17.1",
       "lastPublishedVersion": "0.2.9"
     },
     "dotnet": {
-      "releasedVersion": "0.2.10",
-      "releasedCommit": "7249c22bc038ce36944724402e58e4f895307068",
-      "publishedVersion": "0.2.9",
-      "adoptedCoreVersion": "0.15.0",
+      "releasedVersion": "0.2.11",
+      "releasedCommit": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
+      "publishedVersion": "0.2.11",
+      "adoptedCoreVersion": "0.17.1",
       "lastPublishedVersion": "0.2.9"
     },
     "preview": {
@@ -100,9 +102,9 @@
       "adoptedCoreVersion": "0.17.1"
     },
     "java": {
-      "releasedVersion": "0.3.5",
-      "releasedCommit": "c46c504f4eea9a9ed8dfa873420b91b5d715290f",
-      "publishedVersion": null,
+      "releasedVersion": "0.3.6",
+      "releasedCommit": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
+      "publishedVersion": "0.3.6",
       "adoptedCoreVersion": "0.15.0"
     },
     "runner": {
@@ -111,14 +113,20 @@
       "publishedVersion": null
     },
     "downloads": {
-      "releasedVersion": "0.1.14",
-      "releasedCommit": "c46c504f4eea9a9ed8dfa873420b91b5d715290f",
+      "releasedVersion": "0.1.15",
+      "releasedCommit": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
       "publishedVersion": null
     },
     "benchmarks": {
-      "releasedVersion": "0.1.7",
-      "releasedCommit": "9658cd395e1e996a4b87408d46f6f6272aaeeec8",
+      "releasedVersion": "0.1.8",
+      "releasedCommit": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
       "publishedVersion": null
+    },
+    "ruby": {
+      "releasedVersion": "0.1.0",
+      "releasedCommit": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
+      "publishedVersion": null,
+      "adoptedCoreVersion": "0.17.0"
     }
   },
   "publicationReceipts": {
@@ -863,29 +871,29 @@
       "kind": "verified-go-publication",
       "registry": "go-modules",
       "package": "github.com/CartagoGit/yampdf/product/yampdf/bindings/go",
-      "version": "0.2.9",
-      "commit": "78de381dea3b2e63a6fdb1d856fa842405945b69",
-      "componentTag": "go/v0.2.9",
-      "projectTag": "v0.41.0",
-      "nestedTag": "product/yampdf/bindings/go/v0.2.9",
-      "promotion": 79,
-      "certifiedCandidate": "c50ea931dbc35b31ee69145c3dcf0caf5a640d7f",
+      "version": "0.2.11",
+      "commit": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
+      "componentTag": "go/v0.2.11",
+      "projectTag": "v0.47.0",
+      "nestedTag": "product/yampdf/bindings/go/v0.2.11",
+      "promotion": 90,
+      "certifiedCandidate": "d417febcdf7110bbf45596745a5f0b44325841bf",
       "publicArchive": {
-        "sha256": "6a3dd107e10f822f192999ce9cdc93a0d461e6b48edc5571a3611ee1492dda91",
-        "bytes": 25598,
-        "sum": "h1:3braKpWrE2Ylz0uImbFFL6tjQBU6QmSEaoxVHuAyWRg=",
+        "sha256": "e2a8b76991889f2411e253ac267c5840b541e6cc9a98570ddfb0f49e2f7444d0",
+        "bytes": 26090,
+        "sum": "h1:V00khaQNmacbG/40K40XWY8teBs9+cEgWirPcyvE58M=",
         "goModSum": "h1:oILZ+hEqKgAtWmebh89qp2w5RB4jEI0BQsVLXDzCkfE="
       },
       "publicConsumer": {
         "schemaVersion": 1,
         "protocol": "go-public-installed-default-render-v1",
         "kind": "go",
-        "expectedVersion": "0.2.9",
-        "expectedCommit": "78de381dea3b2e63a6fdb1d856fa842405945b69",
-        "promotion": 79,
-        "certifiedCandidate": "c50ea931dbc35b31ee69145c3dcf0caf5a640d7f",
-        "nestedTag": "product/yampdf/bindings/go/v0.2.9",
-        "startedAt": "2026-12-21T00:18:08.177Z",
+        "expectedVersion": "0.2.11",
+        "expectedCommit": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
+        "promotion": 90,
+        "certifiedCandidate": "d417febcdf7110bbf45596745a5f0b44325841bf",
+        "nestedTag": "product/yampdf/bindings/go/v0.2.11",
+        "startedAt": "2026-12-28T01:31:25.193Z",
         "platform": "linux-x64-glibc",
         "producerInputsSha256": "d66537a8bb2f3b81d54496d987cb8e282693d1216d4ff1e3f9deaee405eeef6d",
         "network": {
@@ -896,11 +904,11 @@
         "result": "passed",
         "registry": {
           "module": "github.com/CartagoGit/yampdf/product/yampdf/bindings/go",
-          "version": "v0.2.9",
-          "sum": "h1:3braKpWrE2Ylz0uImbFFL6tjQBU6QmSEaoxVHuAyWRg=",
+          "version": "v0.2.11",
+          "sum": "h1:V00khaQNmacbG/40K40XWY8teBs9+cEgWirPcyvE58M=",
           "goModSum": "h1:oILZ+hEqKgAtWmebh89qp2w5RB4jEI0BQsVLXDzCkfE=",
-          "archiveSha256": "6a3dd107e10f822f192999ce9cdc93a0d461e6b48edc5571a3611ee1492dda91",
-          "archiveBytes": 25598,
+          "archiveSha256": "e2a8b76991889f2411e253ac267c5840b541e6cc9a98570ddfb0f49e2f7444d0",
+          "archiveBytes": 26090,
           "runtime": "go1.27.5",
           "installTarget": "github.com/CartagoGit/yampdf/product/yampdf/bindings/go",
           "proxy": "https://proxy.golang.org",
@@ -909,131 +917,225 @@
         },
         "importInert": true,
         "cold": {
-          "milliseconds": 11068,
+          "milliseconds": 15088,
           "qpdf": "passed",
           "pages": 1,
           "mergedPages": 2,
           "size": "A5",
           "text": "YamPdf public Go installed default render",
           "bytes": 10312,
-          "sha256": "269ea5aea3f31a9a9025ae671bd9a41ac1f8d4dd598be7a8fbf92f922282628f",
+          "sha256": "fedd325a02c68266e849e1193caa64319b7488dbdda0aef0603488a8f0aed7d3",
           "mergedBytes": 18544,
           "mergedSha256": "52338936c811a2738dce6a8944c2c31ac54550459ea2cbcb2ce9a35a9748852b",
           "noWorkerProcessRemained": true
         },
         "pdfOnlyBeforeBrowser": true,
         "warm": {
-          "milliseconds": 3154,
+          "milliseconds": 5069,
           "qpdf": "passed",
           "pages": 1,
           "mergedPages": 2,
           "size": "A5",
           "text": "YamPdf public Go installed default render",
           "bytes": 10312,
-          "sha256": "baaa5d141d89c5e9f759e95dea1e7ea81883aba7f86521c363d0bbd6f9371f5a",
+          "sha256": "284b6070b5c54b492b7db3f1126fb650a0427a6a7f91405ca7d3c6e1b11dbcbd",
           "mergedBytes": 18544,
           "mergedSha256": "52338936c811a2738dce6a8944c2c31ac54550459ea2cbcb2ce9a35a9748852b",
           "noWorkerProcessRemained": true
         },
         "worker": {
-          "releaseTag": "v0.37.0",
-          "revision": "b72554881b4195fcd31a447a7d772cb56bccf6d9",
-          "coreVersion": "0.15.0",
-          "sha256": "bb46a3c79b18df52d2c379a3abc6e291e056912017d123a3603d67d94fe1b639",
-          "bytes": 6426152,
-          "manifestSha256": "38eba9b615705a63030b25bdaf23ee4829e0a683457bdfdd2fa6d5d56adf841d"
+          "releaseTag": "v0.46.0",
+          "revision": "c46c504f4eea9a9ed8dfa873420b91b5d715290f",
+          "coreVersion": "0.17.1",
+          "sha256": "80cbc897302e82dca7aed024678887bf976ab8769c030922115f82b98190520a",
+          "bytes": 6466072,
+          "manifestSha256": "f44fc16ad9e5347ac86c03c085b8684609aeceea5a1f77d01452cb3a2b6d889d"
         },
         "engine": {
           "version": "158.0.8127.107",
           "archiveSha256": "a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af",
           "binarySha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
-          "recordSha256": "9b6c8256b623d05650ea5c8547e7cf090d14d6ae9f4a4f8f43a22c4815878eeb"
+          "recordSha256": "69f2a5a64910d78da51bf68a573988b069858ba143abdd08e7014548f9aa49e7"
         },
         "scratchRemoved": true,
-        "finishedAt": "2026-12-21T00:18:57.878Z"
+        "finishedAt": "2026-12-28T01:32:27.227Z"
       },
-      "publicProofSha256": "eef8fba483bb7efaad513fb7ca32f27409b3f378d771146a476e018d4fe37a2f",
-      "proxyInfoSha256": "97b3faac56e445cca6b69e3e315b7519ddd297786a13ae9d4fdf965714f294ab",
-      "observedAt": "2026-12-21T00:24:48.668Z"
+      "publicProofSha256": "4b01b901d7b4489f301f074259b2b5f80dc42436746e5fd7f908f0dc69620d25",
+      "proxyInfoSha256": "ada59cf74051bf7a7486d1d2640242e1a229ca3e421b4e0ea549c4227d0f589f",
+      "observedAt": "2026-12-28T01:34:27.746Z"
     },
     "dotnet": {
       "schemaVersion": 1,
       "kind": "verified-nuget-publication",
       "registry": "nuget.org",
       "package": "YamPdf",
-      "version": "0.2.9",
-      "commit": "78de381dea3b2e63a6fdb1d856fa842405945b69",
-      "componentTag": "dotnet/v0.2.9",
-      "projectTag": "v0.41.0",
-      "packagePromotion": 79,
-      "workflowCommit": "78de381dea3b2e63a6fdb1d856fa842405945b69",
-      "workflowPromotion": 79,
-      "run": 50699919096,
+      "version": "0.2.11",
+      "commit": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
+      "componentTag": "dotnet/v0.2.11",
+      "projectTag": "v0.47.0",
+      "packagePromotion": 90,
+      "workflowCommit": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
+      "workflowPromotion": 90,
+      "run": 52202713818,
       "attempt": 1,
       "candidateArchive": {
-        "sha256": "4776e3e74c8daf5229e34d9b114c4f40ca4e0b00da80d350f1abe824697f3667",
-        "bytes": 33558,
-        "contentSha256": "275c4754619696ac0ebdfb55f14769fd59445a90505ff5e5598ecb02c8625828",
+        "sha256": "401b0bd83aa52fa1f1ca70f9721cd128f04d3c40e487372dfbcbcbd25134b3e7",
+        "bytes": 34132,
+        "contentSha256": "19afe1dc30cf8b9ec4c2d48a489add74d38405bf441f00d02aaa6adf097be347",
         "members": 7
       },
       "publicArchive": {
-        "sha256": "322e770777cfa3f3fa481279030d828a78c028bee0ba82d935b518e6df49c258",
-        "bytes": 46646,
-        "contentSha256": "275c4754619696ac0ebdfb55f14769fd59445a90505ff5e5598ecb02c8625828",
+        "sha256": "d1a0c45163df331cb07aad080e732dbe1838bd56318ec5851aa11b51e95964cb",
+        "bytes": 47221,
+        "contentSha256": "19afe1dc30cf8b9ec4c2d48a489add74d38405bf441f00d02aaa6adf097be347",
         "members": 7
       },
       "repositorySignaturesVerified": true,
       "publicConsumer": {
         "kind": "dotnet-public-installed-default-render-v1",
         "status": "passed",
-        "version": "0.2.9",
+        "version": "0.2.11",
         "runtime": "10.0.405",
-        "packageSha256": "322e770777cfa3f3fa481279030d828a78c028bee0ba82d935b518e6df49c258",
+        "packageSha256": "d1a0c45163df331cb07aad080e732dbe1838bd56318ec5851aa11b51e95964cb",
         "origin": "https://api.nuget.org/v3/index.json",
-        "manifestSha256": "4584407e82711f7c25b5b10bcbd8540b1f72457cae4db0cde11803ad6fc2bc78",
+        "manifestSha256": "f44fc16ad9e5347ac86c03c085b8684609aeceea5a1f77d01452cb3a2b6d889d",
         "worker": {
-          "release": "v0.37.0",
-          "revision": "b72554881b4195fcd31a447a7d772cb56bccf6d9",
-          "sha256": "bb46a3c79b18df52d2c379a3abc6e291e056912017d123a3603d67d94fe1b639",
-          "bytes": 6426152
+          "release": "v0.46.0",
+          "revision": "c46c504f4eea9a9ed8dfa873420b91b5d715290f",
+          "sha256": "80cbc897302e82dca7aed024678887bf976ab8769c030922115f82b98190520a",
+          "bytes": 6466072
         },
         "engine": {
           "version": "158.0.8127.107",
           "archiveSha256": "a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af",
           "binarySha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
-          "recordSha256": "068793b6b337c6d2a66479dac200bc253fdab9e9bd153989f61062cc5a3e7531"
+          "recordSha256": "4faf6a9e9f55d1947ee85052627b869b8af8b4a905c942b8f111b6d714229261"
         },
         "cold": {
           "bytes": 10223,
-          "sha256": "60831b8866478d1f3772bc48b91cbade95e28085530fd3275d17a735192fcde6",
+          "sha256": "ac0c346560e5ed15016950e539baf4c64f815132767e37bd5a4bef078f3f5db2",
           "mergedPages": 2,
           "mergedSha256": "c75d63f9ad2f3f5c33dac839cd39c4de19026ff45bf7b529f4868211d59cbb59",
-          "milliseconds": 10933,
+          "milliseconds": 10566,
           "network": "bridge",
           "log": "managed cold passed: 10223 bytes"
         },
         "warm": {
           "bytes": 10223,
-          "sha256": "52ca13a3990bc0776e21a06e7f1f640b8821a13620a3ab9a837b93096f4fd596",
+          "sha256": "354c59238b13cdc1cd8b727242c2dc3c6dd173572bcfdb88038a907e87adb020",
           "mergedPages": 2,
           "mergedSha256": "c75d63f9ad2f3f5c33dac839cd39c4de19026ff45bf7b529f4868211d59cbb59",
-          "milliseconds": 2602,
+          "milliseconds": 2525,
           "network": "none",
           "log": "managed warm passed: 10223 bytes"
         },
-        "source": "78de381dea3b2e63a6fdb1d856fa842405945b69",
+        "source": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
         "scratchRemoved": true
       },
-      "publicProofSha256": "b4403f8cce28d9d557ef013083d3491375a286cd46664f89c032567f7cab3f0c",
+      "publicProofSha256": "f28a1d6e6f7feb034e87e9f62f97e9ef475ee69f746d348e48b20fe30367ef3d",
       "recovery": {
         "kind": "original-nuget-indexing-timeout",
         "reason": "Exact public NuGet package did not become visible within the bounded observation window",
-        "artifactId": 17396038215,
-        "artifactSha256": "757894f6196bc2e0a4aabe3c751629ad61ff53d16b1fa13840e3f8359cae95c6",
-        "privateProofSha256": "0f998dfa9d8deefec4aefc1b6099dcb9a3f8e89d9c909a838ac99040e7cdb4aa",
-        "publicProofSha256": "b4403f8cce28d9d557ef013083d3491375a286cd46664f89c032567f7cab3f0c"
+        "artifactId": 18012897226,
+        "artifactSha256": "c9125338e06a1c8ec98dcd4f7663faa19211f861261d83bae1392b3f1c19ee59",
+        "privateProofSha256": "14dea294fc3240fe62a8bae42b8ad456c50bb57fdecd81a6bbfd570715e8358d",
+        "publicProofSha256": "f28a1d6e6f7feb034e87e9f62f97e9ef475ee69f746d348e48b20fe30367ef3d"
       },
-      "observedAt": "2026-12-21T00:38:18.812Z"
+      "observedAt": "2026-12-28T01:52:57.521Z"
+    },
+    "java": {
+      "schemaVersion": 1,
+      "kind": "verified-maven-publication",
+      "registry": "maven-central",
+      "package": "io.github.cartagogit:yampdf-java",
+      "version": "0.3.6",
+      "commit": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
+      "componentTag": "java/v0.3.6",
+      "projectTag": "v0.47.0",
+      "packagePromotion": 90,
+      "workflowCommit": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
+      "workflowPromotion": 90,
+      "run": 52202729799,
+      "attempt": 3,
+      "signingFingerprint": "1A9846B4EC6F0B3733136FD16C1A98D4F927F1ED",
+      "archives": [
+        {
+          "kind": "archive",
+          "name": "yampdf-java-0.3.6.jar",
+          "bytes": 44595,
+          "sha256": "04ac7d980719807031e35b5eb24b0df476dc5a2cc942011e69aca82a013ccd11"
+        },
+        {
+          "kind": "archive",
+          "name": "yampdf-java-0.3.6.pom",
+          "bytes": 2226,
+          "sha256": "9d749e1723aa1e70b330d8c930ddfd808def1fb0656a73182e23935d78f040a2"
+        },
+        {
+          "kind": "archive",
+          "name": "yampdf-java-0.3.6-sources.jar",
+          "bytes": 18634,
+          "sha256": "b9350caee19a2a13456f125b1ca0364c1e15d341c94cf787731a0475dc820f6f"
+        },
+        {
+          "kind": "archive",
+          "name": "yampdf-java-0.3.6-javadoc.jar",
+          "bytes": 99330,
+          "sha256": "37d32a65c02d5d99e7b6a28e8db7d4f42973039f14dd350e4ef5c18d20b39023"
+        }
+      ],
+      "deploymentId": null,
+      "privateProofSha256": "ca1dedf47c5da9bfa9b75ce1d4ca2b6409fb7e9b4e54c0911aafaedc32af06db",
+      "publicConsumer": {
+        "protocol": "maven-public-installed-default-render-v1",
+        "schemaVersion": 1,
+        "kind": "java",
+        "origin": "public",
+        "package": "io.github.cartagogit:yampdf-java",
+        "version": "0.3.6",
+        "commit": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
+        "promotion": 90,
+        "certifiedCandidate": "d417febcdf7110bbf45596745a5f0b44325841bf",
+        "jarSha256": "04ac7d980719807031e35b5eb24b0df476dc5a2cc942011e69aca82a013ccd11",
+        "pomSha256": "9d749e1723aa1e70b330d8c930ddfd808def1fb0656a73182e23935d78f040a2",
+        "workerManifestSha256": "38eba9b615705a63030b25bdaf23ee4829e0a683457bdfdd2fa6d5d56adf841d",
+        "workerSha256": "bb46a3c79b18df52d2c379a3abc6e291e056912017d123a3603d67d94fe1b639",
+        "engineVersion": "158.0.8127.107",
+        "engineArchiveSha256": "a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af",
+        "platform": "linux-x64-glibc",
+        "network": {
+          "cold": "bridge",
+          "warm": "none"
+        },
+        "archiveSource": "central",
+        "workflowCommit": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
+        "run": 52202729799,
+        "attempt": 3,
+        "runtime": "21.0.13.1+2-LTS",
+        "importInert": true,
+        "cold": {
+          "sha256": "228683db5683303bdb2f5cc47f6a44cbfed9a903565794f480379c0e0112e7d2",
+          "bytes": 10625,
+          "pages": 1,
+          "size": "A5",
+          "mergedPages": 2,
+          "noRuntimeProcessRemained": true,
+          "pdfOnlyBeforeBrowser": true
+        },
+        "engineSha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+        "warm": {
+          "sha256": "3dc1905f4413dfe7e7d7b1674a9bd5c9afa9d9f4a3c5787a6d9eca36311a1162",
+          "bytes": 10625,
+          "pages": 1,
+          "size": "A5",
+          "mergedPages": 2,
+          "noRuntimeProcessRemained": true
+        },
+        "result": "passed",
+        "scratchRemoved": true
+      },
+      "publicProofSha256": "69096b6147b639d77260170754c9f2c44b8ac04e47a73727f2249b3315a69737",
+      "observedAt": "2026-12-28T02:22:38.948Z"
     }
   },
   "registryObservations": {
@@ -2006,6 +2108,104 @@
         "publicProofSha256": "eef8fba483bb7efaad513fb7ca32f27409b3f378d771146a476e018d4fe37a2f",
         "proxyInfoSha256": "97b3faac56e445cca6b69e3e315b7519ddd297786a13ae9d4fdf965714f294ab",
         "observedAt": "2026-12-21T00:24:48.668Z"
+      },
+      "0.2.11": {
+        "schemaVersion": 1,
+        "kind": "verified-go-publication",
+        "registry": "go-modules",
+        "package": "github.com/CartagoGit/yampdf/product/yampdf/bindings/go",
+        "version": "0.2.11",
+        "commit": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
+        "componentTag": "go/v0.2.11",
+        "projectTag": "v0.47.0",
+        "nestedTag": "product/yampdf/bindings/go/v0.2.11",
+        "promotion": 90,
+        "certifiedCandidate": "d417febcdf7110bbf45596745a5f0b44325841bf",
+        "publicArchive": {
+          "sha256": "e2a8b76991889f2411e253ac267c5840b541e6cc9a98570ddfb0f49e2f7444d0",
+          "bytes": 26090,
+          "sum": "h1:V00khaQNmacbG/40K40XWY8teBs9+cEgWirPcyvE58M=",
+          "goModSum": "h1:oILZ+hEqKgAtWmebh89qp2w5RB4jEI0BQsVLXDzCkfE="
+        },
+        "publicConsumer": {
+          "schemaVersion": 1,
+          "protocol": "go-public-installed-default-render-v1",
+          "kind": "go",
+          "expectedVersion": "0.2.11",
+          "expectedCommit": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
+          "promotion": 90,
+          "certifiedCandidate": "d417febcdf7110bbf45596745a5f0b44325841bf",
+          "nestedTag": "product/yampdf/bindings/go/v0.2.11",
+          "startedAt": "2026-12-28T01:31:25.193Z",
+          "platform": "linux-x64-glibc",
+          "producerInputsSha256": "d66537a8bb2f3b81d54496d987cb8e282693d1216d4ff1e3f9deaee405eeef6d",
+          "network": {
+            "cold": "bridge",
+            "warm": "none"
+          },
+          "registryWrites": 0,
+          "result": "passed",
+          "registry": {
+            "module": "github.com/CartagoGit/yampdf/product/yampdf/bindings/go",
+            "version": "v0.2.11",
+            "sum": "h1:V00khaQNmacbG/40K40XWY8teBs9+cEgWirPcyvE58M=",
+            "goModSum": "h1:oILZ+hEqKgAtWmebh89qp2w5RB4jEI0BQsVLXDzCkfE=",
+            "archiveSha256": "e2a8b76991889f2411e253ac267c5840b541e6cc9a98570ddfb0f49e2f7444d0",
+            "archiveBytes": 26090,
+            "runtime": "go1.27.5",
+            "installTarget": "github.com/CartagoGit/yampdf/product/yampdf/bindings/go",
+            "proxy": "https://proxy.golang.org",
+            "sumdb": "sum.golang.org",
+            "exactSourceFiles": 18
+          },
+          "importInert": true,
+          "cold": {
+            "milliseconds": 15088,
+            "qpdf": "passed",
+            "pages": 1,
+            "mergedPages": 2,
+            "size": "A5",
+            "text": "YamPdf public Go installed default render",
+            "bytes": 10312,
+            "sha256": "fedd325a02c68266e849e1193caa64319b7488dbdda0aef0603488a8f0aed7d3",
+            "mergedBytes": 18544,
+            "mergedSha256": "52338936c811a2738dce6a8944c2c31ac54550459ea2cbcb2ce9a35a9748852b",
+            "noWorkerProcessRemained": true
+          },
+          "pdfOnlyBeforeBrowser": true,
+          "warm": {
+            "milliseconds": 5069,
+            "qpdf": "passed",
+            "pages": 1,
+            "mergedPages": 2,
+            "size": "A5",
+            "text": "YamPdf public Go installed default render",
+            "bytes": 10312,
+            "sha256": "284b6070b5c54b492b7db3f1126fb650a0427a6a7f91405ca7d3c6e1b11dbcbd",
+            "mergedBytes": 18544,
+            "mergedSha256": "52338936c811a2738dce6a8944c2c31ac54550459ea2cbcb2ce9a35a9748852b",
+            "noWorkerProcessRemained": true
+          },
+          "worker": {
+            "releaseTag": "v0.46.0",
+            "revision": "c46c504f4eea9a9ed8dfa873420b91b5d715290f",
+            "coreVersion": "0.17.1",
+            "sha256": "80cbc897302e82dca7aed024678887bf976ab8769c030922115f82b98190520a",
+            "bytes": 6466072,
+            "manifestSha256": "f44fc16ad9e5347ac86c03c085b8684609aeceea5a1f77d01452cb3a2b6d889d"
+          },
+          "engine": {
+            "version": "158.0.8127.107",
+            "archiveSha256": "a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af",
+            "binarySha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+            "recordSha256": "69f2a5a64910d78da51bf68a573988b069858ba143abdd08e7014548f9aa49e7"
+          },
+          "scratchRemoved": true,
+          "finishedAt": "2026-12-28T01:32:27.227Z"
+        },
+        "publicProofSha256": "4b01b901d7b4489f301f074259b2b5f80dc42436746e5fd7f908f0dc69620d25",
+        "proxyInfoSha256": "ada59cf74051bf7a7486d1d2640242e1a229ca3e421b4e0ea549c4227d0f589f",
+        "observedAt": "2026-12-28T01:34:27.746Z"
       }
     },
     "dotnet": {
@@ -2087,6 +2287,181 @@
           "publicProofSha256": "b4403f8cce28d9d557ef013083d3491375a286cd46664f89c032567f7cab3f0c"
         },
         "observedAt": "2026-12-21T00:38:18.812Z"
+      },
+      "0.2.11": {
+        "schemaVersion": 1,
+        "kind": "verified-nuget-publication",
+        "registry": "nuget.org",
+        "package": "YamPdf",
+        "version": "0.2.11",
+        "commit": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
+        "componentTag": "dotnet/v0.2.11",
+        "projectTag": "v0.47.0",
+        "packagePromotion": 90,
+        "workflowCommit": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
+        "workflowPromotion": 90,
+        "run": 52202713818,
+        "attempt": 1,
+        "candidateArchive": {
+          "sha256": "401b0bd83aa52fa1f1ca70f9721cd128f04d3c40e487372dfbcbcbd25134b3e7",
+          "bytes": 34132,
+          "contentSha256": "19afe1dc30cf8b9ec4c2d48a489add74d38405bf441f00d02aaa6adf097be347",
+          "members": 7
+        },
+        "publicArchive": {
+          "sha256": "d1a0c45163df331cb07aad080e732dbe1838bd56318ec5851aa11b51e95964cb",
+          "bytes": 47221,
+          "contentSha256": "19afe1dc30cf8b9ec4c2d48a489add74d38405bf441f00d02aaa6adf097be347",
+          "members": 7
+        },
+        "repositorySignaturesVerified": true,
+        "publicConsumer": {
+          "kind": "dotnet-public-installed-default-render-v1",
+          "status": "passed",
+          "version": "0.2.11",
+          "runtime": "10.0.405",
+          "packageSha256": "d1a0c45163df331cb07aad080e732dbe1838bd56318ec5851aa11b51e95964cb",
+          "origin": "https://api.nuget.org/v3/index.json",
+          "manifestSha256": "f44fc16ad9e5347ac86c03c085b8684609aeceea5a1f77d01452cb3a2b6d889d",
+          "worker": {
+            "release": "v0.46.0",
+            "revision": "c46c504f4eea9a9ed8dfa873420b91b5d715290f",
+            "sha256": "80cbc897302e82dca7aed024678887bf976ab8769c030922115f82b98190520a",
+            "bytes": 6466072
+          },
+          "engine": {
+            "version": "158.0.8127.107",
+            "archiveSha256": "a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af",
+            "binarySha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+            "recordSha256": "4faf6a9e9f55d1947ee85052627b869b8af8b4a905c942b8f111b6d714229261"
+          },
+          "cold": {
+            "bytes": 10223,
+            "sha256": "ac0c346560e5ed15016950e539baf4c64f815132767e37bd5a4bef078f3f5db2",
+            "mergedPages": 2,
+            "mergedSha256": "c75d63f9ad2f3f5c33dac839cd39c4de19026ff45bf7b529f4868211d59cbb59",
+            "milliseconds": 10566,
+            "network": "bridge",
+            "log": "managed cold passed: 10223 bytes"
+          },
+          "warm": {
+            "bytes": 10223,
+            "sha256": "354c59238b13cdc1cd8b727242c2dc3c6dd173572bcfdb88038a907e87adb020",
+            "mergedPages": 2,
+            "mergedSha256": "c75d63f9ad2f3f5c33dac839cd39c4de19026ff45bf7b529f4868211d59cbb59",
+            "milliseconds": 2525,
+            "network": "none",
+            "log": "managed warm passed: 10223 bytes"
+          },
+          "source": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
+          "scratchRemoved": true
+        },
+        "publicProofSha256": "f28a1d6e6f7feb034e87e9f62f97e9ef475ee69f746d348e48b20fe30367ef3d",
+        "recovery": {
+          "kind": "original-nuget-indexing-timeout",
+          "reason": "Exact public NuGet package did not become visible within the bounded observation window",
+          "artifactId": 18012897226,
+          "artifactSha256": "c9125338e06a1c8ec98dcd4f7663faa19211f861261d83bae1392b3f1c19ee59",
+          "privateProofSha256": "14dea294fc3240fe62a8bae42b8ad456c50bb57fdecd81a6bbfd570715e8358d",
+          "publicProofSha256": "f28a1d6e6f7feb034e87e9f62f97e9ef475ee69f746d348e48b20fe30367ef3d"
+        },
+        "observedAt": "2026-12-28T01:52:57.521Z"
+      }
+    },
+    "java": {
+      "0.3.6": {
+        "schemaVersion": 1,
+        "kind": "verified-maven-publication",
+        "registry": "maven-central",
+        "package": "io.github.cartagogit:yampdf-java",
+        "version": "0.3.6",
+        "commit": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
+        "componentTag": "java/v0.3.6",
+        "projectTag": "v0.47.0",
+        "packagePromotion": 90,
+        "workflowCommit": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
+        "workflowPromotion": 90,
+        "run": 52202729799,
+        "attempt": 3,
+        "signingFingerprint": "1A9846B4EC6F0B3733136FD16C1A98D4F927F1ED",
+        "archives": [
+          {
+            "kind": "archive",
+            "name": "yampdf-java-0.3.6.jar",
+            "bytes": 44595,
+            "sha256": "04ac7d980719807031e35b5eb24b0df476dc5a2cc942011e69aca82a013ccd11"
+          },
+          {
+            "kind": "archive",
+            "name": "yampdf-java-0.3.6.pom",
+            "bytes": 2226,
+            "sha256": "9d749e1723aa1e70b330d8c930ddfd808def1fb0656a73182e23935d78f040a2"
+          },
+          {
+            "kind": "archive",
+            "name": "yampdf-java-0.3.6-sources.jar",
+            "bytes": 18634,
+            "sha256": "b9350caee19a2a13456f125b1ca0364c1e15d341c94cf787731a0475dc820f6f"
+          },
+          {
+            "kind": "archive",
+            "name": "yampdf-java-0.3.6-javadoc.jar",
+            "bytes": 99330,
+            "sha256": "37d32a65c02d5d99e7b6a28e8db7d4f42973039f14dd350e4ef5c18d20b39023"
+          }
+        ],
+        "deploymentId": null,
+        "privateProofSha256": "ca1dedf47c5da9bfa9b75ce1d4ca2b6409fb7e9b4e54c0911aafaedc32af06db",
+        "publicConsumer": {
+          "protocol": "maven-public-installed-default-render-v1",
+          "schemaVersion": 1,
+          "kind": "java",
+          "origin": "public",
+          "package": "io.github.cartagogit:yampdf-java",
+          "version": "0.3.6",
+          "commit": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
+          "promotion": 90,
+          "certifiedCandidate": "d417febcdf7110bbf45596745a5f0b44325841bf",
+          "jarSha256": "04ac7d980719807031e35b5eb24b0df476dc5a2cc942011e69aca82a013ccd11",
+          "pomSha256": "9d749e1723aa1e70b330d8c930ddfd808def1fb0656a73182e23935d78f040a2",
+          "workerManifestSha256": "38eba9b615705a63030b25bdaf23ee4829e0a683457bdfdd2fa6d5d56adf841d",
+          "workerSha256": "bb46a3c79b18df52d2c379a3abc6e291e056912017d123a3603d67d94fe1b639",
+          "engineVersion": "158.0.8127.107",
+          "engineArchiveSha256": "a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af",
+          "platform": "linux-x64-glibc",
+          "network": {
+            "cold": "bridge",
+            "warm": "none"
+          },
+          "archiveSource": "central",
+          "workflowCommit": "8024d9e695b02b48be229be98fc05bcc8e4b5be9",
+          "run": 52202729799,
+          "attempt": 3,
+          "runtime": "21.0.13.1+2-LTS",
+          "importInert": true,
+          "cold": {
+            "sha256": "228683db5683303bdb2f5cc47f6a44cbfed9a903565794f480379c0e0112e7d2",
+            "bytes": 10625,
+            "pages": 1,
+            "size": "A5",
+            "mergedPages": 2,
+            "noRuntimeProcessRemained": true,
+            "pdfOnlyBeforeBrowser": true
+          },
+          "engineSha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+          "warm": {
+            "sha256": "3dc1905f4413dfe7e7d7b1674a9bd5c9afa9d9f4a3c5787a6d9eca36311a1162",
+            "bytes": 10625,
+            "pages": 1,
+            "size": "A5",
+            "mergedPages": 2,
+            "noRuntimeProcessRemained": true
+          },
+          "result": "passed",
+          "scratchRemoved": true
+        },
+        "publicProofSha256": "69096b6147b639d77260170754c9f2c44b8ac04e47a73727f2249b3315a69737",
+        "observedAt": "2026-12-28T02:22:38.948Z"
       }
     }
   }

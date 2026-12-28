@@ -12,6 +12,9 @@
       "versionField": "package.version",
       "tagPrefix": "core/v",
       "dependsOn": [],
+      "productionInputs": [
+        "tools/scripts/package/native-sdk-readme.service.ts"
+      ],
       "publishable": true,
       "publicApi": [
         "product/yampdf/core/src/lib.rs",

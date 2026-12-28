@@ -424,7 +424,7 @@ The Ruby gem is staged for its first release. Its compatibility floor is MRI 3.1
 From a clean checkout, build the opt-in target of the existing toolbox and provision the project-pinned browser. Put the certified worker manifest and its Linux x64 glibc executable together in a local directory.
 
 ```sh
-docker build --target ruby-qualification --tag yampdf-toolbox:ruby-qualification docker/toolbox
+bun run toolbox build --target=ruby-qualification
 bun run fetch-engine
 bun tools/scripts/package/ruby-registry-candidate.script.ts --plan
 bun tools/scripts/package/ruby-registry-candidate.script.ts \
@@ -432,5 +432,32 @@ bun tools/scripts/package/ruby-registry-candidate.script.ts \
 ```
 
 The command returns the local gem, its SHA-256 and a CycloneDX inventory that binds it to the external worker used for the rehearsal. Ruby takes its component version from the Release Engine ledger and uses its own `ruby/vVERSION` tag. The prepared gem projects that version into RubyGems syntax and retains the exact source revision and admitted worker. A local staged candidate has no public package receipt. GitHub Actions also offers **RubyGems candidate rehearsal** to build the unpublished artifact with read-only repository permissions. The rehearsal runs the same gem through RubyGems and Bundler in disconnected containers. It keeps Ruby outside the default toolbox and active registry release matrix.
+
+For a certified rehearsal, supply both `component_tag` and `promotion` to the read-only workflow. For example, `gh workflow run publish-rubygems.yml --ref develop -f worker_tag=v0.45.0 -f component_tag=ruby/v0.1.0 -f promotion=90` selects the exact component source from promotion 90 and retains its provenance with the gem, inventory, and isolated consumer proof. The read-only hosted verifier binds these files to the successful canonical workflow attempt and repeats the private admission checks.
+
+```sh
+bun tools/scripts/package/ruby-hosted-admission.script.ts \
+  --tag=ruby/v0.1.0 --promotion=90 --run=52211344714 --attempt=1
+```
+
+A successful verification documents a qualified candidate. Public installation requires its separately authorized registry workflow and consumer proof.
+
+The installed Ruby proof uses the same toolbox and requires the exact source
+SHA, expected gem digest and version from the verified release candidate or
+publication evidence. Pass `--candidate` for the private gem.
+Without it, the tool uses the ordinary RubyGems source to fetch the exact gem,
+verifies the fetched bytes, and then installs them in an isolated gem home.
+Neither mode writes to the registry. A private result cannot record a public
+installation.
+
+```sh
+bun tools/scripts/package/ruby-default-proof.script.ts --version="$GEM_VERSION" \
+  --commit="$COMPONENT_COMMIT" --sha256="$GEM_SHA256" \
+  --output="$CHECKPOINT_JSON" --candidate="$QUALIFIED_GEM"
+```
+
+The proof records cold managed provisioning, disconnected warm reuse, the Ruby
+runtime versions, and independent page count, geometry and text verification. The
+read-only GitHub rehearsal runs this proof before retaining its gem artifact.
 
 When the public Ruby lane is authorized, configure **GitHub Actions** in RubyGems Trusted Publishing for the package `yampdf`, repository `CartagoGit/yampdf`, workflow `publish-rubygems.yml` and environment `publish-rubygems`. The current workflow only builds and verifies the candidate. Before enabling a registry write, recheck the pending publisher and use the exact immutable RubyGems account owner ID for the first upload. The current pending publisher must still be valid when the first push takes place. See the [RubyGems first upload guide](https://guides.rubygems.org/trusted-publishing/pushing-a-new-gem/).

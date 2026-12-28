@@ -181,7 +181,11 @@ export async function publishCertifiedMaven(candidate: MavenCandidate, fingerpri
 	}
 	const deploymentId = journal.deploymentId;
 	if (!deploymentId) throw new Error('Maven deployment receipt lacks an accepted deployment identity');
-	for (let attempt = 0; attempt < 30; attempt++) {
+	const pollInterval = 10_000;
+	const observationWindow = 10 * 60_000;
+	const maxAttempts = observationWindow / pollInterval;
+	const deadline = performance.now() + observationWindow;
+	for (let attempt = 0; attempt < maxAttempts && performance.now() < deadline; attempt++) {
 		const response = await portalRequest(`${portal}status?id=${deploymentId}`, { method: 'POST',
 			headers: { Authorization: auth }, redirect: 'error', signal: AbortSignal.timeout(30_000) });
 		if (!response.ok) throw new Error('Maven Portal status unavailable; resume the existing deployment');
@@ -202,7 +206,8 @@ export async function publishCertifiedMaven(candidate: MavenCandidate, fingerpri
 			}
 		} else if (!['PENDING', 'VALIDATING', 'VALIDATED', 'PUBLISHING'].includes(status.deploymentState ?? ''))
 			throw new Error('Maven Portal returned an unknown deployment state');
-		await deps.sleep(10_000);
+		const remaining = deadline - performance.now();
+		if (remaining > 0 && attempt + 1 < maxAttempts) await deps.sleep(Math.min(pollInterval, remaining));
 	}
 	throw new Error('Maven deployment remains pending; resume the existing deployment');
 }

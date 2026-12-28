@@ -10,19 +10,27 @@ export function readRegistryGithub(path: string): Buffer {
 	return execFileSync('gh', ['api', '--method', 'GET', `repos/${repository}/${path}`],
 		{ timeout: 30_000, maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 }
-export function readRegistryWorkflowArtifact(run: number, attempt: number, prefix: string, file: string, commit: string, allowOtherMembers = false): Buffer {
-	if (!Number.isSafeInteger(run) || run <= 0 || !Number.isSafeInteger(attempt) || attempt <= 0 || !/^[a-z0-9-]+$/u.test(prefix)
-		|| !/^[a-z0-9-]+\.json$/u.test(file) || !/^[a-f0-9]{40}$/u.test(commit)) throw new Error('Invalid workflow evidence identity');
-	const name = `${prefix}-${run}-${attempt}`;
-	const list = JSON.parse(readRegistryGithub(`actions/runs/${run}/artifacts?per_page=100`).toString());
-	if (list.total_count > 100 || !Array.isArray(list.artifacts)) throw new Error('Unbounded artifact list');
+export function readRegistryWorkflowArchive(run: number, name: string, commit: string, read = readRegistryGithub) {
+	if (!Number.isSafeInteger(run) || run <= 0 || !/^[a-z0-9-]{1,120}$/u.test(name) || !/^[a-f0-9]{40}$/u.test(commit))
+		throw new Error('Invalid workflow evidence identity');
+	const list = JSON.parse(read(`actions/runs/${run}/artifacts?per_page=100`).toString());
+	if (!Number.isInteger(list.total_count) || list.total_count > 100 || !Array.isArray(list.artifacts) || list.artifacts.length > 100)
+		throw new Error('Unbounded artifact list');
 	const matches = list.artifacts.filter((item: any) => item.name === name);
 	if (matches.length !== 1) throw new Error('Expected one exact registry workflow artifact');
 	const item = matches[0];
-	if (item.expired || !Number.isSafeInteger(item.id) || item.id <= 0 || item.workflow_run?.id !== run || item.workflow_run.head_sha !== commit)
+	if (item.expired !== false || !Number.isSafeInteger(item.id) || item.id <= 0 || item.workflow_run?.id !== run || item.workflow_run.head_sha !== commit)
 		throw new Error('Artifact source differs');
-	const zip = readRegistryGithub(`actions/artifacts/${item.id}/zip`);
-	if (item.digest !== `sha256:${registryEvidenceSha256(zip)}`) throw new Error('Artifact digest differs');
+	const zip = read(`actions/artifacts/${item.id}/zip`);
+	const sha256 = registryEvidenceSha256(zip);
+	if (item.digest !== `sha256:${sha256}`) throw new Error('Artifact digest differs');
+	return { zip, id: item.id as number, sha256 };
+}
+
+export function readRegistryWorkflowArtifact(run: number, attempt: number, prefix: string, file: string, commit: string, allowOtherMembers = false): Buffer {
+	if (!Number.isSafeInteger(attempt) || attempt <= 0 || !/^[a-z0-9-]+$/u.test(prefix) || !/^[a-z0-9-]+\.json$/u.test(file))
+		throw new Error('Invalid workflow evidence identity');
+	const { zip } = readRegistryWorkflowArchive(run, `${prefix}-${run}-${attempt}`, commit);
 	const dir = mkdtempSync(join(tmpdir(), 'yampdf-registry-record-'));
 	try {
 		const path = join(dir, 'artifact.zip');
