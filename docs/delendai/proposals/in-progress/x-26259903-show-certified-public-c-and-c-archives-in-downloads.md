@@ -51,6 +51,7 @@ The successful v0.50.1 Docs artifact 18045377415 renders C and C++ 0.17.3 as pen
   - "Run `bun test libs/package-downloads/tests/downloads-cli.spec.ts apps/docs/tests/downloads.spec.ts apps/docs/tests/distribution-ledger.spec.ts` for current, missing and stale evidence and for both locales."
   - "Run `bun run docs:build` and verify the exported catalog and the two native installation pages against the reconciled ledger."
   - "Run `bun run typecheck` and `bun run validate`."
+- criterion-evidence: 1 fail libs/package-downloads/tests/downloads-cli.spec.ts,apps/docs/tests/downloads.spec.ts,apps/docs/tests/distribution-ledger.spec.ts @a2a8517
 
 ## acceptance
 
