@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -116,7 +116,15 @@ test('the host process query observes a live fixture-owned child', async () => {
 				exited.then(([status]) => { throw new Error(`Fixture child exited before announcing readiness: ${status}`); }),
 			]);
 			expect(ready).toContain('owned process ready');
-			expect(scratchProcessIds(scratch, 10_000)).toContain(child.pid!);
+			const pids = scratchProcessIds(scratch, 10_000);
+			if (process.platform === 'win32' && !pids.includes(child.pid!)) {
+				const command = `Get-CimInstance Win32_Process -Filter 'ProcessId = ${child.pid}' | Select-Object ProcessId, ExecutablePath, CommandLine | ConvertTo-Json -Compress`;
+				const encoded = Buffer.from(command, 'utf16le').toString('base64');
+				const actual = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
+					{ encoding: 'utf8', timeout: 10_000 });
+				throw new Error(`Fixture process absent from path filter for ${scratch}; exact child: ${actual.trim()}`);
+			}
+			expect(pids).toContain(child.pid!);
 		} finally {
 			child.kill();
 			await exited;

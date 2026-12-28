@@ -89,7 +89,8 @@ const windowsScratchProcesses = String.raw`
 
 export function scratchProcessIds(scratch: string, timeout: number): number[] {
 	if (process.platform === 'win32') {
-		const output = run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', windowsScratchProcesses],
+		const command = Buffer.from(windowsScratchProcesses, 'utf16le').toString('base64');
+		const output = run('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', command],
 			root, { ...process.env, YAMPDF_MATRIX_SCRATCH: scratch }, timeout);
 		if (output === '') return [];
 		return output.split(/\s+/u).map(value => {
