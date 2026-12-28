@@ -30,7 +30,7 @@ The artifact SHA-256s from successful worker assembly in runs 52281923602 and 52
 
 ### S1 — Admit reusable native workers using exact source and artifact evidence
 - **Status**: pending
-- **Files**: `tools/scripts/package/preview-sdk-proof.service.ts`, `tools/scripts/package/preview-sdk-proof-receipt.spec.ts`, `tools/scripts/package/preview-sdk-proof-gate.service.ts`
+- **Files**: `tools/scripts/package/preview-sdk-proof.service.ts`, `tools/scripts/package/preview-sdk-proof-receipt.spec.ts`, `tools/scripts/package/preview-sdk-proof-gate.service.ts`, `tools/scripts/release/engine/registry-workflow-artifact.service.ts`
 - **Gate**: type
 - **Decisions**: Bind a bounded prior successful workflow and attempt to the prior certified promotion and authenticated GitHub artifact digest. Require equal build-input identities for every target, including worker source, locked graph, toolchains, full target definitions and build flags. Check all assets, notices and original receipts; carry their original tag and build revision alongside current release admission. Fail closed on any unverifiable input, incomplete asset set or restored build from a different target or revision.
 - acceptance:
