@@ -44,7 +44,7 @@ export const SURFACES = [
 	{ name: 'core', pathPatterns: CORE_PATHS, excludedPathPatterns: CORE_PREVIEW_EXCLUDED_PATHS, requiredJobNames: ['core-suite'] },
 	{
 		name: 'offlinePlatform',
-		pathPatterns: ['product/yampdf/core/**', 'rust-toolchain*', '.github/workflows/pr.yml', 'tools/scripts/ci/**'],
+		pathPatterns: ['product/yampdf/core/**', 'rust-toolchain*', '.github/workflows/pr.yml', '.github/actions/verify-native-windows-cache/action.yml', 'tools/scripts/ci/**'],
 		requiredJobNames: ['offline-platform-suite'],
 		inheritFromSurface: 'core',
 		workflowJobNames: [
