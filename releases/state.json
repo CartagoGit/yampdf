@@ -11,9 +11,9 @@
     "preview": "0.10.5",
     "java": "0.3.8",
     "runner": "0.1.28",
-    "downloads": "0.1.21",
+    "downloads": "0.1.22",
     "benchmarks": "0.1.10",
-    "ruby": "0.1.3"
+    "ruby": "0.1.4"
   },
   "published": {
     "ts": "0.18.4",
@@ -22,11 +22,12 @@
     "python": "0.17.3",
     "go": "0.2.11",
     "dotnet": "0.2.11",
-    "java": "0.3.7"
+    "java": "0.3.7",
+    "ruby": "0.1.3"
   },
   "lastRelease": {
-    "tag": "v0.54.0",
-    "revision": "5b86e1dd6dbac76a6ae5f5e97605786ac88d9aed",
+    "tag": "v0.55.0",
+    "revision": "0e20d6926cc7166170828bc75b01f6b4b8a74139",
     "versions": {
       "core": "0.17.4",
       "ts": "0.18.4",
@@ -36,9 +37,9 @@
       "dotnet": "0.2.12",
       "java": "0.3.8",
       "ruby": "0.1.3",
-      "preview": "0.10.4",
+      "preview": "0.10.5",
       "runner": "0.1.28",
-      "benchmarks": "0.1.9",
+      "benchmarks": "0.1.10",
       "downloads": "0.1.21"
     },
     "registryAliasesDeferred": true
@@ -95,8 +96,8 @@
       "lastPublishedVersion": "0.2.11"
     },
     "preview": {
-      "releasedVersion": "0.10.4",
-      "releasedCommit": "930c0c8aa6f037129e071fd9f27c6decbb91e5e1",
+      "releasedVersion": "0.10.5",
+      "releasedCommit": "0e20d6926cc7166170828bc75b01f6b4b8a74139",
       "publishedVersion": null,
       "adoptedCoreVersion": "0.17.4"
     },
@@ -118,14 +119,14 @@
       "publishedVersion": null
     },
     "benchmarks": {
-      "releasedVersion": "0.1.9",
-      "releasedCommit": "5b86e1dd6dbac76a6ae5f5e97605786ac88d9aed",
+      "releasedVersion": "0.1.10",
+      "releasedCommit": "0e20d6926cc7166170828bc75b01f6b4b8a74139",
       "publishedVersion": null
     },
     "ruby": {
       "releasedVersion": "0.1.3",
       "releasedCommit": "930c0c8aa6f037129e071fd9f27c6decbb91e5e1",
-      "publishedVersion": null,
+      "publishedVersion": "0.1.3",
       "adoptedCoreVersion": "0.17.0"
     }
   },
@@ -1235,6 +1236,153 @@
       },
       "publicProofSha256": "eeda6ae13546bcd2934253fe8848f0f20d1b9801b5fbeeb5ef8eab2dcb20a646",
       "observedAt": "2026-12-28T09:41:38.263Z"
+    },
+    "ruby": {
+      "schemaVersion": 1,
+      "kind": "verified-rubygems-publication",
+      "registry": "rubygems",
+      "package": "yampdf",
+      "version": "0.1.3",
+      "commit": "930c0c8aa6f037129e071fd9f27c6decbb91e5e1",
+      "componentTag": "ruby/v0.1.3",
+      "projectTag": "v0.52.0",
+      "promotion": 97,
+      "workflowCommit": "0e20d6926cc7166170828bc75b01f6b4b8a74139",
+      "run": 52380485801,
+      "attempt": 1,
+      "candidateArtifact": {
+        "run": 52380485801,
+        "attempt": 1,
+        "id": 18086810684,
+        "sha256": "8771a085bd6e11693c7b7fef0c4f7bf1dc550c86354683246508b8e9ce1dd148"
+      },
+      "authorizedScope": {
+        "componentTag": "ruby/v0.1.3",
+        "promotion": 97,
+        "workerTag": "v0.45.0",
+        "gemSha256": "420d03ecb5e37632362e8d2237231ef91ad0fd0a6258904842ac732e062c93d3"
+      },
+      "privateArchive": {
+        "name": "yampdf-0.1.3.gem",
+        "bytes": 13824,
+        "sha256": "420d03ecb5e37632362e8d2237231ef91ad0fd0a6258904842ac732e062c93d3"
+      },
+      "publicArchive": {
+        "name": "yampdf-0.1.3.gem",
+        "bytes": 13824,
+        "sha256": "420d03ecb5e37632362e8d2237231ef91ad0fd0a6258904842ac732e062c93d3",
+        "url": "https://rubygems.org/gems/yampdf-0.1.3.gem"
+      },
+      "privateProofSha256": "1bdfca7a4be8ebe06d434b632e3e70ec72baafd4c34e0de260993291679945b1",
+      "publicProofSha256": "e1f16f58c510b3d876165bf35636017ede015c6c81b451dda72a520eb436f4b9",
+      "attestationBundleSha256": {
+        "gem": "d602c795b636c31f65cde72f72613dad4f33ad0e1e7153b0906fee0280e6bbbc",
+        "sbom": "b59b15a0bb4b6fdf0de1735b2d3f13201aa673af9beed42267a0b13072de2503"
+      },
+      "publicConsumer": {
+        "schemaVersion": 1,
+        "kind": "ruby-public-managed-consumer",
+        "version": "0.1.3",
+        "commit": "930c0c8aa6f037129e071fd9f27c6decbb91e5e1",
+        "packageSha256": "420d03ecb5e37632362e8d2237231ef91ad0fd0a6258904842ac732e062c93d3",
+        "origin": "https://rubygems.org",
+        "manifestSha256": "4de8180e71258b69b1a868a04f37f054816b7c9c7223b05016c192382c22d33a",
+        "worker": {
+          "target": "linux-x64-glibc",
+          "filename": "yampdf-worker-linux-x64-glibc",
+          "bytes": 6465944,
+          "sha256": "2c0f832dba9c30f2bdf284a1edc947a9b5a7eed94addd41ac93fa49e89522a13",
+          "revision": "c862e0576b63af9409e3904d8f2c87fba92885e7",
+          "releaseTag": "v0.45.0"
+        },
+        "browser": {
+          "version": "158.0.8127.107",
+          "archiveSha256": "a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af",
+          "binarySha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614"
+        },
+        "publicMetadata": {
+          "url": "https://rubygems.org/api/v2/rubygems/yampdf/versions/0.1.3.json?platform=ruby",
+          "sha256": "420d03ecb5e37632362e8d2237231ef91ad0fd0a6258904842ac732e062c93d3",
+          "source": "https://github.com/CartagoGit/yampdf/tree/930c0c8aa6f037129e071fd9f27c6decbb91e5e1/product/yampdf/bindings/ruby",
+          "metadataSha256": "ce245002ce2b019e7f6fab1f5e9c71251fee780d59fc25ed06f4b9dd8669914f"
+        },
+        "acquisition": {
+          "stdout": "Downloaded yampdf-0.1.3",
+          "milliseconds": 17340,
+          "network": "bridge"
+        },
+        "install": {
+          "stdout": "Successfully installed yampdf-0.1.3\n1 gem installed",
+          "milliseconds": 1408,
+          "network": "none"
+        },
+        "importProof": {
+          "stdout": "Import did not provision assets",
+          "milliseconds": 800,
+          "network": "none"
+        },
+        "phases": [
+          {
+            "phase": "cold",
+            "runtime": "4.1.0",
+            "stdout": "Installed YamPdf 0.1.3 passed render, repeat, renderBatch, merge, inspect, malformed jobs and timeout checks on Ruby 4.1.0",
+            "milliseconds": 14698,
+            "network": "bridge",
+            "documents": [
+              {
+                "file": "render.pdf",
+                "pages": 1,
+                "sha256": "fec9cefb88f77cffce1715b307c40102c4185d13d025ce81fab8216af1096b3a"
+              },
+              {
+                "file": "repeat.pdf",
+                "pages": 3,
+                "sha256": "b0cf0543f2826da7a7d5715920a2a2bb87db52e4771fd9f4e259f6204dd9e73e"
+              },
+              {
+                "file": "batch.pdf",
+                "pages": 2,
+                "sha256": "3c61b68dfc1220657b8b576073f98f1156ff032e810b337d049b7f9818b7def7"
+              },
+              {
+                "file": "merge.pdf",
+                "pages": 4,
+                "sha256": "833a7c10eabc3f3abd3c4a2b410f2e1897f4d001a169757695f404196f170f41"
+              }
+            ]
+          },
+          {
+            "phase": "warm",
+            "runtime": "3.1.2",
+            "stdout": "Installed YamPdf 0.1.3 passed render, repeat, renderBatch, merge, inspect, malformed jobs and timeout checks on Ruby 3.1.2",
+            "milliseconds": 7089,
+            "network": "none",
+            "documents": [
+              {
+                "file": "render.pdf",
+                "pages": 1,
+                "sha256": "e0e4ed5850f8320a806792bbe5cdce2d1f89d108a8db8d5fc5943c23cc4e747a"
+              },
+              {
+                "file": "repeat.pdf",
+                "pages": 3,
+                "sha256": "58bf00af22872823fc5cbffee26ae1d1ee164aa4a34a16ccd361923142955c96"
+              },
+              {
+                "file": "batch.pdf",
+                "pages": 2,
+                "sha256": "3c61b68dfc1220657b8b576073f98f1156ff032e810b337d049b7f9818b7def7"
+              },
+              {
+                "file": "merge.pdf",
+                "pages": 4,
+                "sha256": "833a7c10eabc3f3abd3c4a2b410f2e1897f4d001a169757695f404196f170f41"
+              }
+            ]
+          }
+        ],
+        "scratchRemoved": true
+      }
     }
   },
   "registryObservations": {
@@ -2786,6 +2934,155 @@
         },
         "publicProofSha256": "eeda6ae13546bcd2934253fe8848f0f20d1b9801b5fbeeb5ef8eab2dcb20a646",
         "observedAt": "2026-12-28T09:41:38.263Z"
+      }
+    },
+    "ruby": {
+      "0.1.3": {
+        "schemaVersion": 1,
+        "kind": "verified-rubygems-publication",
+        "registry": "rubygems",
+        "package": "yampdf",
+        "version": "0.1.3",
+        "commit": "930c0c8aa6f037129e071fd9f27c6decbb91e5e1",
+        "componentTag": "ruby/v0.1.3",
+        "projectTag": "v0.52.0",
+        "promotion": 97,
+        "workflowCommit": "0e20d6926cc7166170828bc75b01f6b4b8a74139",
+        "run": 52380485801,
+        "attempt": 1,
+        "candidateArtifact": {
+          "run": 52380485801,
+          "attempt": 1,
+          "id": 18086810684,
+          "sha256": "8771a085bd6e11693c7b7fef0c4f7bf1dc550c86354683246508b8e9ce1dd148"
+        },
+        "authorizedScope": {
+          "componentTag": "ruby/v0.1.3",
+          "promotion": 97,
+          "workerTag": "v0.45.0",
+          "gemSha256": "420d03ecb5e37632362e8d2237231ef91ad0fd0a6258904842ac732e062c93d3"
+        },
+        "privateArchive": {
+          "name": "yampdf-0.1.3.gem",
+          "bytes": 13824,
+          "sha256": "420d03ecb5e37632362e8d2237231ef91ad0fd0a6258904842ac732e062c93d3"
+        },
+        "publicArchive": {
+          "name": "yampdf-0.1.3.gem",
+          "bytes": 13824,
+          "sha256": "420d03ecb5e37632362e8d2237231ef91ad0fd0a6258904842ac732e062c93d3",
+          "url": "https://rubygems.org/gems/yampdf-0.1.3.gem"
+        },
+        "privateProofSha256": "1bdfca7a4be8ebe06d434b632e3e70ec72baafd4c34e0de260993291679945b1",
+        "publicProofSha256": "e1f16f58c510b3d876165bf35636017ede015c6c81b451dda72a520eb436f4b9",
+        "attestationBundleSha256": {
+          "gem": "d602c795b636c31f65cde72f72613dad4f33ad0e1e7153b0906fee0280e6bbbc",
+          "sbom": "b59b15a0bb4b6fdf0de1735b2d3f13201aa673af9beed42267a0b13072de2503"
+        },
+        "publicConsumer": {
+          "schemaVersion": 1,
+          "kind": "ruby-public-managed-consumer",
+          "version": "0.1.3",
+          "commit": "930c0c8aa6f037129e071fd9f27c6decbb91e5e1",
+          "packageSha256": "420d03ecb5e37632362e8d2237231ef91ad0fd0a6258904842ac732e062c93d3",
+          "origin": "https://rubygems.org",
+          "manifestSha256": "4de8180e71258b69b1a868a04f37f054816b7c9c7223b05016c192382c22d33a",
+          "worker": {
+            "target": "linux-x64-glibc",
+            "filename": "yampdf-worker-linux-x64-glibc",
+            "bytes": 6465944,
+            "sha256": "2c0f832dba9c30f2bdf284a1edc947a9b5a7eed94addd41ac93fa49e89522a13",
+            "revision": "c862e0576b63af9409e3904d8f2c87fba92885e7",
+            "releaseTag": "v0.45.0"
+          },
+          "browser": {
+            "version": "158.0.8127.107",
+            "archiveSha256": "a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af",
+            "binarySha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614"
+          },
+          "publicMetadata": {
+            "url": "https://rubygems.org/api/v2/rubygems/yampdf/versions/0.1.3.json?platform=ruby",
+            "sha256": "420d03ecb5e37632362e8d2237231ef91ad0fd0a6258904842ac732e062c93d3",
+            "source": "https://github.com/CartagoGit/yampdf/tree/930c0c8aa6f037129e071fd9f27c6decbb91e5e1/product/yampdf/bindings/ruby",
+            "metadataSha256": "ce245002ce2b019e7f6fab1f5e9c71251fee780d59fc25ed06f4b9dd8669914f"
+          },
+          "acquisition": {
+            "stdout": "Downloaded yampdf-0.1.3",
+            "milliseconds": 17340,
+            "network": "bridge"
+          },
+          "install": {
+            "stdout": "Successfully installed yampdf-0.1.3\n1 gem installed",
+            "milliseconds": 1408,
+            "network": "none"
+          },
+          "importProof": {
+            "stdout": "Import did not provision assets",
+            "milliseconds": 800,
+            "network": "none"
+          },
+          "phases": [
+            {
+              "phase": "cold",
+              "runtime": "4.1.0",
+              "stdout": "Installed YamPdf 0.1.3 passed render, repeat, renderBatch, merge, inspect, malformed jobs and timeout checks on Ruby 4.1.0",
+              "milliseconds": 14698,
+              "network": "bridge",
+              "documents": [
+                {
+                  "file": "render.pdf",
+                  "pages": 1,
+                  "sha256": "fec9cefb88f77cffce1715b307c40102c4185d13d025ce81fab8216af1096b3a"
+                },
+                {
+                  "file": "repeat.pdf",
+                  "pages": 3,
+                  "sha256": "b0cf0543f2826da7a7d5715920a2a2bb87db52e4771fd9f4e259f6204dd9e73e"
+                },
+                {
+                  "file": "batch.pdf",
+                  "pages": 2,
+                  "sha256": "3c61b68dfc1220657b8b576073f98f1156ff032e810b337d049b7f9818b7def7"
+                },
+                {
+                  "file": "merge.pdf",
+                  "pages": 4,
+                  "sha256": "833a7c10eabc3f3abd3c4a2b410f2e1897f4d001a169757695f404196f170f41"
+                }
+              ]
+            },
+            {
+              "phase": "warm",
+              "runtime": "3.1.2",
+              "stdout": "Installed YamPdf 0.1.3 passed render, repeat, renderBatch, merge, inspect, malformed jobs and timeout checks on Ruby 3.1.2",
+              "milliseconds": 7089,
+              "network": "none",
+              "documents": [
+                {
+                  "file": "render.pdf",
+                  "pages": 1,
+                  "sha256": "e0e4ed5850f8320a806792bbe5cdce2d1f89d108a8db8d5fc5943c23cc4e747a"
+                },
+                {
+                  "file": "repeat.pdf",
+                  "pages": 3,
+                  "sha256": "58bf00af22872823fc5cbffee26ae1d1ee164aa4a34a16ccd361923142955c96"
+                },
+                {
+                  "file": "batch.pdf",
+                  "pages": 2,
+                  "sha256": "3c61b68dfc1220657b8b576073f98f1156ff032e810b337d049b7f9818b7def7"
+                },
+                {
+                  "file": "merge.pdf",
+                  "pages": 4,
+                  "sha256": "833a7c10eabc3f3abd3c4a2b410f2e1897f4d001a169757695f404196f170f41"
+                }
+              ]
+            }
+          ],
+          "scratchRemoved": true
+        }
       }
     }
   },

@@ -93,8 +93,19 @@ test.each(["en", "es"] as const)("shows catalog runtime and configured or planne
   const matrix = readFileSync(join(dist, languageRoot, "distribution/index.html"), "utf8");
   expect(matrix).toContain(copy[locale].compatibility);
   const ruby = matrix.split("<tr>").find((fragment) => fragment.startsWith(`<th scope="row">${components.components.ruby.title}</th>`))?.split("</tr>")[0];
-  expect(ruby).toContain(`<td>${catalog.stagedPublishers.ruby.registry}<small>${copy[locale].plannedRegistry}</small></td>`);
-  expect(ruby).not.toContain("gem install");
+  const rubyInstallation = distribution.rows.find((entry) => entry.id === "ruby")?.installation;
+  const rubyPublishedVersion = distribution.rows.find((entry) => entry.id === "ruby")?.publishedVersion;
+  expect(rubyInstallation).toBeDefined();
+  expect(rubyPublishedVersion).not.toBeNull();
+  expect(ruby).toContain(`<small>${rubyPublishedVersion}</small>`);
+  if (rubyInstallation?.kind === "published") {
+    expect(ruby).toContain(`<a href="${rubyInstallation.url}">${catalog.stagedPublishers.ruby.registry}</a>`);
+    expect(ruby).toContain(`<small><code>${rubyInstallation.command}</code></small>`);
+    expect(ruby).not.toContain(`<small>${copy[locale].plannedRegistry}</small>`);
+  } else {
+    expect(ruby).toContain(`<td>${catalog.stagedPublishers.ruby.registry}</td>`);
+    expect(ruby).not.toContain("gem install");
+  }
   for (const id of ["go", "dotnet", "java"] as const) {
     const profile = support.runtimeVersions[id];
     const { minimum, tested } = profile;

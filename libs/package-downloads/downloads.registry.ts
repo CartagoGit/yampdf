@@ -413,7 +413,8 @@ export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = rea
 			? rubyPublicationIdentity(receipt, packageName, publishedVersion, componentState?.releasedVersion ?? null, componentState?.releasedCommit) : null;
 		const publication = matchedPackagist ?? matchedGo ?? matchedMaven ?? matchedRuby ?? npmPublicationIdentity(matchedNpmReceipt)
 			?? matchedPython ?? matchedCrates ?? (matchedNuget && receipt ? { version: receipt.version as string, tag: receipt.projectTag as string, commit: receipt.commit as string } : null);
-		const published = Boolean(candidate && definition.publishable && configuredRegistry && packageName && publishedVersion && publication);
+		const hasRegistryDescriptor = candidate !== undefined || staged?.registry === configuredRegistry;
+		const published = Boolean(hasRegistryDescriptor && definition.publishable && configuredRegistry && packageName && publishedVersion && publication);
 		if (componentId === 'ts' && repositoryFromManifest(manifest) !== CANONICAL_RELEASE_REPOSITORY) {
 			throw new Error(`TypeScript package repository must be ${CANONICAL_RELEASE_REPOSITORY}`);
 		}
@@ -426,7 +427,7 @@ export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = rea
 			releasedVersion: componentState?.releasedVersion ?? null,
 			knownVersions: published && publishedVersion ? [publishedVersion] : [],
 			published,
-			registryUrl: staged && !published ? null : registryUrl(registry, packageName),
+			registryUrl: staged && !configuredRegistry ? null : registryUrl(registry, packageName),
 			projectReleaseTag: releaseTag?.tag ?? null,
 			projectReleaseCommit: releaseTag?.commit ?? null,
 			projectReleaseIdentitySource: releaseTag?.source ?? null,
