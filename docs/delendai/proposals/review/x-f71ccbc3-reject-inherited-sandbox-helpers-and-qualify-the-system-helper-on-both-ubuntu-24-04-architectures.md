@@ -2,7 +2,7 @@
 id: x-f71ccbc3
 title: "Reject inherited sandbox helpers and qualify the system helper on both Ubuntu 24.04 architectures"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: runtime
 date: 2026-12-28
@@ -29,7 +29,7 @@ The first system-helper change sets a validated path on opt-in but the direct Ru
 - global_gate: none
 
 ### S1 — Control the browser child environment and run the verified Ubuntu candidate proof
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-62070184]
 - **Files**: `product/yampdf/core/src/render/render_service.rs`, `new:.github/workflows/ubuntu-system-sandbox-proof.yml`, `docs/engine-management.md`
 - **Gate**: type
@@ -37,6 +37,9 @@ The first system-helper change sets a validated path on opt-in but the direct Ru
 - acceptance:
   - "Run `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --lib render_service::tests`, `bun run validate` and `bun tools/scripts/ci/workflows.script.ts`."
   - "Run `gh workflow run ubuntu-system-sandbox-proof.yml --ref develop`. Verify both exact native job artifacts show their npm candidate and verified renderer produced the expected PDF, and confirm the host restrictions remained enabled."
+- shipped-in: `c14fbc2156e6`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
@@ -46,4 +49,4 @@ The first system-helper change sets a validated path on opt-in but the direct Ru
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-28T14:23:28.383Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/x-f71ccbc3-all/noble-sandbox-candidate-proof"}
+- ledger: {"activeMs":186617,"agent":"gpt-6.2-sol","at":"2026-12-28T14:23:28.383Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/x-f71ccbc3-all/noble-sandbox-candidate-proof","wallMs":186617}
