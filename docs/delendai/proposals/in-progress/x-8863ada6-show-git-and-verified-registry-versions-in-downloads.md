@@ -2,7 +2,7 @@
 id: x-8863ada6
 title: "Show Git and verified registry versions in Downloads"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: downloads
 date: 2026-12-28
