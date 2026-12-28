@@ -12,14 +12,18 @@ import { planRegistryPublication } from './registry-publication-plan.script.ts';
 const guide = readFileSync(join(ROOT, 'docs/distribution.md'), 'utf8');
 
 test('publisher catalog describes every candidate with exact owner-authorized registries', async () => {
-	expect(Object.keys(distribution.publishers).sort()).toEqual(Object.keys(distribution.candidateFormats).sort());
+	const declared = new Set([...Object.keys(distribution.candidateFormats), ...Object.keys(distribution.stagedPublishers)]);
+	expect(Object.keys(distribution.publishers).every(component => declared.has(component))).toBe(true);
 	for (const component of Object.keys(distribution.publishers)) {
 		const plan = await planRegistryPublication(component);
 		expect(plan.action).toBe('read-only-registry-publication-plan');
 		expect(plan.onboarding.owner).toBe('CartagoGit');
 		expect(plan.onboarding.repository).toBe('yampdf');
 		const definition = loadRegistry(ROOT).components[component]!;
-		expect(plan.onboarding.registryWriteAuthorized).toBe(distribution.publishers[component as keyof typeof distribution.publishers].registryWriteAuthorized && definition.publishable && plan.configuredRegistry === plan.registry);
+		const publisher = distribution.publishers[component as keyof typeof distribution.publishers];
+		const inScope = !('bootstrap' in publisher) || publisher.bootstrap.componentTag === plan.componentTag;
+		expect(plan.onboarding.registryWriteAuthorized).toBe(publisher.registryWriteAuthorized
+			&& definition.publishable && plan.configuredRegistry === plan.registry && inScope);
 		expect(plan.verifiedCandidate).toBeNull();
 		const { workflow, environment } = plan.onboarding;
 		if (workflow && environment) {
@@ -29,6 +33,16 @@ test('publisher catalog describes every candidate with exact owner-authorized re
 		}
 		for (const variable of [...plan.onboarding.environmentSecrets, ...plan.onboarding.environmentVariables]) expect(guide).toContain(variable);
 	}
+});
+
+test('Ruby uses the dedicated staged descriptor with a bounded publication scope', async () => {
+	const ruby = await planRegistryPublication('ruby');
+	expect(ruby.configuredRegistry).toBe('rubygems');
+	expect(ruby.onboarding).toMatchObject({
+		package: 'yampdf', packageManifest: 'product/yampdf/bindings/ruby/yampdf.gemspec',
+		workflow: 'publish-rubygems.yml', environment: 'publish-rubygems',
+		registryWriteAuthorized: ruby.componentTag === distribution.publishers.ruby.bootstrap.componentTag,
+	});
 });
 
 test('root Composer, Git Go module and prospective NuGet identities use actual manifests', async () => {
@@ -73,7 +87,7 @@ test('Composer publication planning accepts only the recorded numeric and compon
 	try {
 		const registry = loadRegistry(ROOT);
 		const manifests = Object.values(registry.components).flatMap(definition => definition.manifest ? [definition.manifest] : []);
-		for (const publisher of Object.values(distribution.publishers)) {
+		for (const publisher of [...Object.values(distribution.publishers), ...Object.values(distribution.stagedPublishers)]) {
 			if ('packageManifest' in publisher && publisher.packageManifest) manifests.push(publisher.packageManifest);
 		}
 		for (const path of new Set(['composer.json', 'releases/components.json', 'releases/state.json', 'releases/distribution.json', 'releases/compatibility.json', ...manifests])) {

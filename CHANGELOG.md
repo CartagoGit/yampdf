@@ -6,6 +6,17 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.55.1] - 2026-12-28
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Ruby SDK 0.1.4. See [component changelog](product/yampdf/bindings/ruby/CHANGELOG.md).
+- YamPdf package downloads 0.1.22. See [component changelog](apps/downloads/CHANGELOG.md).
+
+### Fixed
+
+- Expose the Ruby SDK and its package documentation
+
 ## [0.55.0] - 2026-12-28
 
 Lifecycle stage: pre-alpha.

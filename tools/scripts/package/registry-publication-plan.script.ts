@@ -58,8 +58,11 @@ export async function planRegistryPublication(componentValue: string, candidate?
 	const moduleTag = released?.releasedVersion && released.releasedCommit
 		? goModuleTagAt(definition, released.releasedVersion, released.releasedCommit, root) : null;
 	const workflowPresent = publisher.workflow !== null && existsSync(join(root, '.github/workflows', publisher.workflow));
-	const registryWriteAuthorized = publisher.registryWriteAuthorized === true && definition.publishable && configuredRegistry === identity.registry;
-	const packageManifest = 'packageManifest' in publisher ? publisher.packageManifest : definition.manifest;
+	const scopedTag = 'bootstrap' in publisher ? publisher.bootstrap.componentTag : componentTag;
+	const registryWriteAuthorized = publisher.registryWriteAuthorized === true && definition.publishable
+		&& configuredRegistry === identity.registry && scopedTag === componentTag;
+	const staged = catalog.stagedPublishers?.[component as keyof typeof catalog.stagedPublishers];
+	const packageManifest = ('packageManifest' in publisher ? publisher.packageManifest : definition.manifest) ?? staged?.packageManifest ?? null;
 	let composerTag: string | null = null;
 	let composerAliasDeferred = false;
 	let composerAliasQualification: ComposerAliasQualification | null = null;

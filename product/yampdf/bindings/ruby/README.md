@@ -27,4 +27,4 @@ Loading the gem does not provision native assets. On first use, a certified gem 
 
 The initial installed-package qualification covers MRI Ruby 3.1.2 and 4.1.0 on Linux x64 glibc. Additional runtime and platform claims require installed-package evidence.
 
-See the [YamPdf project](https://github.com/CartagoGit/yampdf) for the shared Rust core, examples and releases.
+See [Ruby package documentation](https://cartagogit.github.io/yampdf/downloads/ruby/) for exact package versions, verified installation evidence and source links. The [YamPdf project](https://github.com/CartagoGit/yampdf) documents the shared Rust core and other SDKs.

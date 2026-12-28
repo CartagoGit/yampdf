@@ -690,7 +690,7 @@ function checkReleaseEngine(): void {
 	const distribution = JSON.parse(readFileSync(join(root, 'releases/distribution.json'), 'utf8')) as {
 		candidateFormats: Record<string, { format: string; plannedRegistry?: string }>;
 		publishers: Record<string, { packageManifest?: string }>;
-		stagedPublishers?: Record<string, { format?: string; packageManifest?: string; registryWriteAuthorized?: boolean }>;
+		stagedPublishers?: Record<string, { format?: string; packageManifest?: string; registry?: string; registryWriteAuthorized?: boolean }>;
 	};
 	for (const [id, c] of Object.entries(componentRegistry.components)) {
 		if (c.versionSource === 'ledger') {
@@ -700,14 +700,16 @@ function checkReleaseEngine(): void {
 			}
 			const format = distribution.candidateFormats[id];
 			const staged = distribution.stagedPublishers?.[id];
-			const admittedStaging = !c.publishable && staged?.registryWriteAuthorized === false ? staged : undefined;
+			const admittedStaging = staged?.registryWriteAuthorized === false && (!c.publishable || staged.registry === c.registry)
+				? staged : undefined;
 			const packageManifest = distribution.publishers[id]?.packageManifest ?? admittedStaging?.packageManifest;
 			if (!(format?.format ?? admittedStaging?.format) || !packageManifest || !packageManifest.startsWith(`${c.path}/`)
 				|| packageManifest.includes('\\') || packageManifest.includes(':') || packageManifest.includes('\0')
 				|| packageManifest.split('/').some(part => !part || part === '.' || part === '..') || !existsSync(join(root, packageManifest))) {
 				fail('releases', `${id}: ledger-versioned SDK requires a declared candidate format and package manifest`);
 			}
-			if (c.publishable && (!format?.plannedRegistry || c.registry !== format.plannedRegistry
+			const plannedRegistry = format?.plannedRegistry ?? admittedStaging?.registry;
+			if (c.publishable && (!plannedRegistry || c.registry !== plannedRegistry
 				|| !c.workerManifest || !existsSync(join(root, c.workerManifest)))) {
 				fail('releases', `${id}: publishable staged SDK requires its planned registry and embedded worker manifest`);
 			}
