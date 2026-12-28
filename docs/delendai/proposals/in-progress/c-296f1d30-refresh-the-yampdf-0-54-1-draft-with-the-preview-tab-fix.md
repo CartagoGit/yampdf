@@ -31,7 +31,7 @@ Opening Styles on the shipping label returned its height to 50 mm and produced f
 ### S1 — Generate and verify the combined project and app patch metadata
 - **Status**: pending
 - **DependsOn**: [c-0b32f253, x-60e9522e]
-- **Files**: `CHANGELOG.md`, `apps/benchmarks/CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `package.json`, `releases/compatibility.json`, `releases/state.json`
+- **Files**: `CHANGELOG.md`, `apps/benchmarks/CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `apps/preview/src/server/version.constant.ts`, `package.json`, `releases/compatibility.json`, `releases/state.json`
 - **Gate**: type
 - **Decisions**: Refresh the existing unpublished project draft with the Release Engine. Require the exact plan to bump Preview and Benchmarks only. Preserve registry versions and receipts and retain pre-alpha.
 - acceptance:
