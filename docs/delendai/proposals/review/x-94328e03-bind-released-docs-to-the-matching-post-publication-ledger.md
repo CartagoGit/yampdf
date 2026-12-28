@@ -2,7 +2,7 @@
 id: x-94328e03
 title: "Bind released Docs to the matching post-publication ledger"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -46,6 +46,8 @@ The v0.50.0 tag still carries a v0.49.0 ledger and older Rust, Python and Java p
 - **Decisions**: Require the selected ledger commit to be reachable from origin/develop and contain the annotated release in its ancestry. Record the ledger SHA in the hosted artifact and validate it before deployment. Preserve source-only snapshot behavior for ordinary non-release Docs builds.
 - acceptance:
   - "Run `bun run validate` and verify a read-only Docs build on an exact promoted main commit with its paired reconciled ledger. Confirm the deployment gate rejects a missing, mismatched or untrusted ledger identity."
+- shipped-in: `828251dfc5df`
+- ledger: {"activeMs":35069,"agent":"gpt-6.2-sol","at":"2026-12-28T10:26:17.069Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-94328e03-S2/bind-released-docs-to-the-matching-post","wallMs":35069}
 
 ## acceptance
 
