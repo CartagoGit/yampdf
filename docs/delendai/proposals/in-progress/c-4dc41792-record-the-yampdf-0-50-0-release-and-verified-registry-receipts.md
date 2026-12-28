@@ -2,7 +2,7 @@
 id: c-4dc41792
 title: "Record the YamPdf 0.50.0 release and verified registry receipts"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
