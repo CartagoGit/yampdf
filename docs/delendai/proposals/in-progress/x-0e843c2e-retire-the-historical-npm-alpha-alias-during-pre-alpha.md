@@ -2,7 +2,7 @@
 id: x-0e843c2e
 title: "Retire the historical npm alpha alias during pre-alpha"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
