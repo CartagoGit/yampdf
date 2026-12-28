@@ -54,11 +54,25 @@ func TestManagedWorkerInertAndExplicitPrecedence(t *testing.T) {
 	if client.worker != "" {
 		t.Skip("adjacent worker takes precedence")
 	}
-	if _, err = client.Render(context.Background(), Job{"html": ""}); err == nil {
-		t.Fatal("accepted invalid render")
+	ctx := context.Background()
+	for _, invalid := range []Job{
+		{},
+		{"htmlFile": 42},
+		{"html": "<p>inline</p>", "htmlFile": "entry.html"},
+		{"html": "<p>inline</p>", "htmlFile": false},
+	} {
+		_, err = client.Render(ctx, invalid)
+		requireCode(t, err, "INVALID_INPUT")
 	}
-	if _, err = client.Render(context.Background(), Job{"html": "<p>offline</p>"}); err == nil {
-		t.Fatal("unexpected cold offline success")
+	path := "entry.html"
+	for _, valid := range []Job{
+		{"html": "<p>offline</p>"},
+		{"html": ""},
+		{"htmlFile": path, "baseDir": root, "js": false},
+		{"html": nil, "htmlFile": &path},
+	} {
+		_, err = client.Render(ctx, valid)
+		requireCode(t, err, "ENGINE_UNAVAILABLE")
 	}
 	entries, err := os.ReadDir(root)
 	if err != nil || len(entries) != 0 {
@@ -155,11 +169,31 @@ func TestManagedWorkerPublicAssets(t *testing.T) {
 		}
 		t.Log("cold inspect and merge succeeded without browser activation")
 	}
-	pdf, err := client.Render(ctx, Job{"html": "<p>YamPdf Go managed consumer</p>", "size": "A5"})
+	dir := t.TempDir()
+	const html = "<p>YamPdf Go managed consumer</p>"
+	fields := Job{"html": html, "size": "A5"}
+	if mode == "warm" {
+		if err := os.WriteFile(filepath.Join(dir, "entry.html"), []byte(html), 0600); err != nil {
+			t.Fatal(err)
+		}
+		fields = Job{"htmlFile": "entry.html", "baseDir": dir, "size": "A5", "js": false}
+		worker, err := managedWorker(ctx, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		explicit, err := New(Config{WorkerPath: worker})
+		if err != nil {
+			t.Fatal(err)
+		}
+		pdf, err := explicit.Render(ctx, fields)
+		if err != nil || !bytes.HasPrefix(pdf, []byte("%PDF-")) {
+			t.Fatal("explicit file render", err)
+		}
+	}
+	pdf, err := client.Render(ctx, fields)
 	if err != nil || !bytes.HasPrefix(pdf, []byte("%PDF-")) {
 		t.Fatal("managed render", err)
 	}
-	dir := t.TempDir()
 	output := filepath.Join(dir, "one.pdf")
 	if _, err := client.Save(ctx, pdf, output, false); err != nil {
 		t.Fatal(err)
