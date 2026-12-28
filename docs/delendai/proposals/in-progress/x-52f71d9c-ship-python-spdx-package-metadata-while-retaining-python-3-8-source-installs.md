@@ -36,6 +36,7 @@ The exact-source archive rehearsal reproduced the setuptools deprecation of the 
 - acceptance:
   - "Run `bun test tools/scripts/package/python-archive-builder.spec.ts` in the shared toolbox and verify byte-identical fresh builds, exact License-Expression and License-File metadata, canonical license bytes and the protected worker manifest."
   - "Build and install an ordinary wheel and a source distribution using the pinned Python 3.8 runtime and current toolbox Python, then run `bun run validate`. Confirm no changes to publication authority or consumer dependencies."
+- criterion-evidence: 1 pass tools/scripts/package/python-archive-builder.spec.ts @b875783
 
 ## acceptance
 
