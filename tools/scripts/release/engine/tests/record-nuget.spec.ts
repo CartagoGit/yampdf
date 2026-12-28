@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { updateNugetLedger, validateNugetPublicationEvidence, validateNugetPublicEvidence, validateNugetRecoveryJobs, verifyNugetRecoveryCandidate, type NugetWorkflowIdentity } from '../record-nuget.script.ts';
+import { updateNugetLedger, validateNugetPublicationEvidence, validateNugetPublicEvidence, validateNugetRecoveryJobs, verifyNugetRecoveryCandidate, validateNugetSubmissionEvidence, type NugetWorkflowIdentity } from '../record-nuget.script.ts';
 import { type AdmittedNugetCandidate } from '../../../package/nuget-publication.script.ts';
 import { nugetSha256 } from '../../../package/nuget-publication.service.ts';
 
@@ -88,4 +88,13 @@ test('indexing recovery rechecks exact original GitHub candidate ZIP identity an
 		expect(() => verifyNugetRecoveryCandidate(directory, archive, workflow, read)).toThrow('bytes differ');
 		expect(() => verifyNugetRecoveryCandidate(directory, archive, workflow, path => path.endsWith('/zip') ? zip : Buffer.from(JSON.stringify({ total_count: 1, artifacts: [{ ...artifact, digest: 'wrong' }] })))).toThrow('digest differs');
 	} finally { rmSync(directory, { recursive: true, force: true }); }
+});
+
+
+test('new NuGet recovery submission receipt requires original exact candidate, qualification and workflow attempt', () => {
+	const submission = { ...publication, kind: 'nuget-submission', schemaVersion: 1, status: 'accepted' };
+	expect(validateNugetSubmissionEvidence(submission, candidate, privateProofSha256, workflow)).toEqual(submission);
+	expect(validateNugetSubmissionEvidence({ ...submission, status: 'uncertain', diagnostic: 'timeout' }, candidate, privateProofSha256, workflow)).toMatchObject({ status: 'uncertain' });
+	for (const wrong of [{ ...submission, status: 'prepared' }, { ...submission, status: 'rejected' }, { ...submission, status: 'uncertain', diagnostic: 'http-403' }, { ...submission, attempt: 9 }, { ...submission, privateProofSha256: 'wrong' }])
+		expect(() => validateNugetSubmissionEvidence(wrong, candidate, privateProofSha256, workflow)).toThrow('differs');
 });

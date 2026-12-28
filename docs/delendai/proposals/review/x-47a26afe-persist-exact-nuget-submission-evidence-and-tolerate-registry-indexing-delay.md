@@ -2,7 +2,7 @@
 id: x-47a26afe
 title: "Persist exact NuGet submission evidence and tolerate registry indexing delay"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-21
@@ -29,14 +29,19 @@ NuGet 0.2.9 trusted upload succeeded in run 50699919096 attempt 1, but provider 
 - global_gate: none
 
 ### S1 — Journal trusted submission before observation and bound provider-aware polling
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-5166f8cf]
 - **Files**: `.github/workflows/publish-nuget.yml`, `tools/scripts/package/nuget-publication.script.ts`, `tools/scripts/package/nuget-publication.service.ts`, `tools/scripts/package/nuget-publication.spec.ts`, `tools/scripts/package/registry-publication-rehearsal.script.ts`, `tools/scripts/package/registry-publication-workflows.spec.ts`, `tools/scripts/release/engine/record-nuget.script.ts`, `tools/scripts/release/engine/tests/record-nuget.spec.ts`, `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`
 - **Gate**: type
-- **Decisions**: Keep the existing OIDC upload path and stdin-only secret. Persist a bounded prepared/accepted/uncertain/rejected/already-public submission receipt binding the original candidate archive, qualified private proof, exact workflow/promotion/run/attempt before and immediately after attempted upload; never write credentials or raw subprocess output. Classify only allowlisted HTTP status/timeout/unknown diagnostics. Upload this receipt even after the publication polling step fails, with same-run naming. Extend bounded visibility polling to cover typical provider 15-minute indexing, retaining explicit historical recovery for longer delays. A definitive rejection receives one exact public re-observation and fails safely without another write. Require same-run receipt for new workflow historical recovery when its source uses the submission artifact; preserve prior historical recovery and normal receipt. No new uploader.
+- **Decisions**: Keep the existing OIDC upload path and stdin-only secret. Persist a bounded prepared/accepted/uncertain/rejected/already-public submission receipt binding the original archive, private proof, exact workflow/promotion/run/attempt before and immediately after attempted upload. Never include credentials or raw subprocess output. Classify only allowlisted HTTP status, timeout and unknown diagnostics. Upload this receipt for the same attempt, including polling failures. Preserve the existing five-minute visibility poll and recover the original immutable upload read-only if indexing takes longer. A definitive rejection receives one exact public re-observation and fails safely without another write. Require same-run receipt for new workflow historical recovery when its source uses the submission artifact. Protect automatic dispatch against a prior possible submission while retaining historical read-only recovery for older workflow sources. No new uploader.
 - acceptance:
   - "Run `bun test tools/scripts/package/nuget-publication.spec.ts tools/scripts/package/registry-publication-workflows.spec.ts tools/scripts/release/engine/tests/record-nuget.spec.ts` with accepted/uncertain/rejected/pending/existing paths, durable journal ordering, exact receipt mutation and bounded polling without wall-clock delay."
   - "Run `bun run typecheck`, `bun run validate`, `bun tools/scripts/ci/workflows.script.ts` and `git diff --check`; retain read-only normal admission and secret-free diagnostics. No live publication during implementation."
+- shipped-in: `1f9d3bc720e0`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass tools/scripts/package/nuget-publication.spec.ts,tools/scripts/package/registry-publication-workflows.spec.ts,tools/scripts/release/engine/tests/record-nuget.spec.ts @c363a0d
+- ledger: {"activeMs":687029,"agent":"gpt-6.2-sol","at":"2026-12-28T22:17:45.029Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-47a26afe-S1/persist-exact-nuget-submission-evidence-and","wallMs":687029}
 
 ## acceptance
 
