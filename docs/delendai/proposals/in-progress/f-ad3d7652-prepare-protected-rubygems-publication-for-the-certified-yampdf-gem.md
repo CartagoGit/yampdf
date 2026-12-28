@@ -36,6 +36,7 @@ Ruby 0.1.2 passed exact hosted admission on promotion 92, but its workflow ends 
 - acceptance:
   - "Run `bun test tools/scripts/package/ruby-registry-admission.spec.ts` with producer identity, archive substitution, and publication-scope denial cases."
   - "Run `bun run validate` and show a read-only rehearsal and a denied publishing route without write authorization."
+- criterion-evidence: 1 pass tools/scripts/package/ruby-registry-admission.spec.ts @2ff02a4
 
 ## acceptance
 
