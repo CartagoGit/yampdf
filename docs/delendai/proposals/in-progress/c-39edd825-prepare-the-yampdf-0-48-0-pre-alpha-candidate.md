@@ -30,7 +30,7 @@ The next independently versioned bundle contains the Rust native SDK documentati
 
 ### S1 — Prepare and validate the mechanically versioned pre-alpha release candidate
 - **Status**: pending
-- **Files**: `CHANGELOG.md`, `package.json`, `releases/state.json`, `releases/compatibility.json`, `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`, `product/yampdf/core/CHANGELOG.md`, `product/yampdf/bindings/ts/package.json`, `product/yampdf/bindings/ts/CHANGELOG.md`, `product/yampdf/bindings/python/pyproject.toml`, `product/yampdf/bindings/python/CHANGELOG.md`, `product/yampdf/bindings/ruby/CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `apps/runner/CHANGELOG.md`, `apps/downloads/CHANGELOG.md`
+- **Files**: `CHANGELOG.md`, `package.json`, `releases/state.json`, `releases/compatibility.json`, `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`, `product/yampdf/core/CHANGELOG.md`, `product/yampdf/bindings/ts/package.json`, `product/yampdf/bindings/ts/CHANGELOG.md`, `product/yampdf/bindings/python/pyproject.toml`, `product/yampdf/bindings/python/CHANGELOG.md`, `product/yampdf/bindings/ruby/CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `apps/runner/CHANGELOG.md`, `apps/downloads/CHANGELOG.md`, `apps/preview/src/server/version.constant.ts`, `product/yampdf/bindings/python/src/yampdf/version_constant.py`, `product/yampdf/bindings/ts/src/version.constant.ts`
 - **Gate**: none
 - **Decisions**: Keep pre-alpha and all previous public receipts unchanged. Let the Release Engine compute the project and component versions. Keep RubyGems staged and certify the candidate separately from any tag, registry or deployment event.
 - acceptance:
