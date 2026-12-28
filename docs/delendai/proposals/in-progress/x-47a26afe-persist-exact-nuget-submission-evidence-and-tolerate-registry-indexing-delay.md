@@ -2,7 +2,7 @@
 id: x-47a26afe
 title: "Persist exact NuGet submission evidence and tolerate registry indexing delay"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-21
