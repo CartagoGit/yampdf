@@ -1,6 +1,7 @@
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { DOCS_PAGES, docsRoutePath } from "../../../../libs/app-shell/navigation.service.ts";
+import { verifyDocsDistributionLedger } from "./distribution-ledger.service";
 
 const applicationPages = {
   docs: DOCS_PAGES.home,
@@ -14,6 +15,7 @@ const versionPattern = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A
 export type SiteAppVersions = {
   schemaVersion: 1;
   revision: string;
+  distributionLedgerRevision?: string;
   projectVersion: string;
   applications: Record<keyof typeof applicationPages, {
     version: string;
@@ -25,8 +27,12 @@ export function describeSiteApps(
   revision: string,
   projectVersion: string,
   versions: Readonly<Record<"benchmarks" | "downloads", string>>,
+  distributionLedgerRevision?: string,
 ): SiteAppVersions {
   if (!/^[a-f0-9]{40}$/u.test(revision)) throw new Error("Docs build requires an exact source revision");
+  if (distributionLedgerRevision !== undefined && !/^[a-f0-9]{40}$/u.test(distributionLedgerRevision)) {
+    throw new Error("Docs build requires an exact distribution ledger revision");
+  }
   for (const [component, version] of Object.entries({ docs: projectVersion, ...versions })) {
     if (!versionPattern.test(version)) throw new Error(`Invalid Docs build version for ${component}`);
   }
@@ -40,6 +46,7 @@ export function describeSiteApps(
   return {
     schemaVersion: 1,
     revision,
+    ...(distributionLedgerRevision && { distributionLedgerRevision }),
     projectVersion,
     applications: {
       docs: application("docs", projectVersion),
@@ -50,19 +57,24 @@ export function describeSiteApps(
   };
 }
 
-export async function readSiteAppVersions(root: string, expectedRevision?: string): Promise<SiteAppVersions> {
+export async function readSiteAppVersions(
+  root: string,
+  expectedRevision?: string,
+  distributionLedgerRevision?: string,
+): Promise<SiteAppVersions> {
   const git = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: root });
   const revision = git.stdout.toString().trim();
   if (git.exitCode !== 0 || (expectedRevision !== undefined && expectedRevision !== revision)) {
     throw new Error("Docs source does not match the requested build revision");
   }
+  if (distributionLedgerRevision !== undefined) verifyDocsDistributionLedger(root, revision, distributionLedgerRevision);
   const [project, ledger] = await Promise.all([
     readFile(join(root, "package.json"), "utf8"),
     readFile(join(root, "releases/state.json"), "utf8"),
   ]);
   const { version } = JSON.parse(project);
   const { versions } = JSON.parse(ledger);
-  return describeSiteApps(revision, version, { benchmarks: versions.benchmarks, downloads: versions.downloads });
+  return describeSiteApps(revision, version, { benchmarks: versions.benchmarks, downloads: versions.downloads }, distributionLedgerRevision);
 }
 
 export async function verifyBuiltAppRoutes(output: string, manifest: SiteAppVersions): Promise<void> {
