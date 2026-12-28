@@ -2,7 +2,7 @@
 id: x-16195b12
 title: "Make certified Maven Central Java archives reproducible across publisher attempts"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
