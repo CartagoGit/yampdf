@@ -2,7 +2,7 @@
 id: x-26259903
 title: "Show certified public C and C++ archives in Downloads"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
@@ -37,6 +37,10 @@ The successful v0.50.1 Docs artifact 18045377415 renders C and C++ 0.17.3 as pen
   - "Run `bun test tools/scripts/release/engine/tests/record-native-sdk.spec.ts` with exact, mismatched and replayed inputs."
   - "Run `bun test tools/scripts/package/public-distribution-matrix.spec.ts` and record the ordinary public Linux x64 glibc evidence for core/v0.17.3 with both consumers."
   - "Run `bun run validate`."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/record-native-sdk.spec.ts @526ab70
+- criterion-evidence: 2 pass tools/scripts/package/public-distribution-matrix.spec.ts @526ab70
+- shipped-in: `d9f40d11c40e`
+- ledger: {"activeMs":69099,"agent":"gpt-6.2-sol","at":"2026-12-28T11:25:26.099Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-26259903-S1/show-certified-public-c-and-c-archives-in","wallMs":69099}
 
 ### S2 — Project the exact archive and installation into public Downloads
 - **Status**: pending
