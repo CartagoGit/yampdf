@@ -2,7 +2,7 @@
 id: x-cf054386
 title: "x-259ec732 S1 follow-up: Replace stale Java installation and add direct distribution links"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: sdk
 date: 2026-12-28
@@ -31,12 +31,16 @@ The review of x-259ec732 S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Replace stale Java installation and add direct distribution links
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/bindings/java/README.md`
 - **Gate**: none
 - **Decisions**: Use the actual published Maven coordinates, version listing and default constructor. Keep the offline archive as an explicitly optional path.
 - acceptance:
   - "Run `bun run validate` and cross-check Maven and Gradle examples with the public Maven Central POM and the documented Java baseline. — proven by a spec `delendai work deliver` runs"
+- shipped-in: `08a5a5893f96`
+- ledger: {"activeMs":54127,"agent":"gpt-6.2-sol","at":"2026-12-28T03:46:50.127Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-cf054386-S1/java-offline-archive-documentation","wallMs":54127}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
