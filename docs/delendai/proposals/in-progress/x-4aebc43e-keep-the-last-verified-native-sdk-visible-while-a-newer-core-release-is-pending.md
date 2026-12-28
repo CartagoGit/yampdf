@@ -2,7 +2,7 @@
 id: x-4aebc43e
 title: "Keep the last verified native SDK visible while a newer core release is pending"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: downloads
 date: 2026-12-28
