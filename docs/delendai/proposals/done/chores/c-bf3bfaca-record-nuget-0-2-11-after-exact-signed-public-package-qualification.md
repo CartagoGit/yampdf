@@ -2,12 +2,14 @@
 id: c-bf3bfaca
 title: "Record NuGet 0.2.11 after exact signed public package qualification"
 kind: chore
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-28
 delendai-version: 0.4.49
 createdAt: 2026-12-28T01:51:01.176Z
+shipped-in:
+  - "b772cbef7012"
 ---
 
 # c-bf3bfaca — Record NuGet 0.2.11 after exact signed public package qualification
@@ -29,7 +31,7 @@ The exact NuGet version became public after the protected publication workflow e
 - global_gate: none
 
 ### S1 — Record signed NuGet archive and ordinary consumer proof
-- **Status**: review
+- **Status**: done
 - **Files**: `releases/state.json`, `new:docs/delendai/evidence/nuget-public-0.2.11.md`
 - **Gate**: none
 - **Decisions**: Use the original protected run, immutable candidate, repository signature verification and the isolated consumer. Never repeat the upload during recovery.
@@ -37,8 +39,10 @@ The exact NuGet version became public after the protected publication workflow e
   - "Run `bun tools/scripts/release/engine/record-nuget.script.ts --recover-public-proof=CHECKPOINT_JSON --record` to verify candidate provenance, NuGet signatures and public consumer proof."
   - "Run `bun run validate` and verify the resulting public distribution entry."
 - shipped-in: `b772cbef7012`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at b772cbef7012, validate exit 0 and tests 5/5 claimed, no recorded run cited; acceptance 2/2: (1) Re-ran the exact recovery verifier read-only from the checkpoint candidate and public consumer proof; matched commit 8024d9e, promotion 90, original run 522027… (2) bun run validate passed and the resolved distribution entry reports YamPdf 0.2.11 published from nuget.org, with the exact install command, package URL, public… — Approved. The recovery path verifies the original signed candidate and exact public installed proof without another upload. Existing 0.2.9 publication history and unrelated registry receipts are preserved; the exact retry is inert per focused tests.
 
 ## acceptance
 
