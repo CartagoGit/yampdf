@@ -39,6 +39,7 @@ The release ledger drives component versions, public views and alpha entry. The 
 - shipped-in: `fee4eccba62c`
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-28T21:52:55.924Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-9139fb74-S1/record-the-yampdf-0-55-1-git-release-and-follow"}
 
 ## acceptance
 
