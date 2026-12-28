@@ -217,6 +217,9 @@ test('admits only intact native receipts and identifies the exact current releas
     expect(current?.data.records.map(({ evidence }) => [evidence.physicalInputs, evidence.pagesVerified])).toEqual([[150000, 150000], [1, 150000]]);
     await writeFile(ledger, JSON.stringify({ lastRelease: { ...project, revision: '7'.repeat(40) } }));
     expect(await readStudioNativeCapacity(root)).toMatchObject({ data: { current: false, project } });
+    expect(await readStudioNativeCapacity(root, project)).toMatchObject({ data: { current: true, project } });
+    expect(await readStudioNativeCapacity(root, { ...project, tag: 'v0.53.0' }))
+      .toMatchObject({ data: { current: false, project } });
 
     const receiptPath = join(artifact, records[0]!.receipt.path);
     const raw = await readFile(receiptPath, 'utf8');

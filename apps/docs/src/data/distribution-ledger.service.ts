@@ -14,6 +14,7 @@ type ReleaseState = DistributionInputs["state"];
 
 export type DocsDistributionContext = {
   ledgerRevision: string | null;
+  releasedProject?: Pick<ReleaseState["lastRelease"], "tag" | "revision">;
   packageDistributions: ReturnType<typeof resolvePackageDistributions>;
   downloadCatalog: ReturnType<typeof resolveDownloadCatalog>;
   distribution: ReturnType<typeof loadDistribution>;
@@ -107,6 +108,7 @@ export function resolveDocsDistributionContext(
   const packageDistributions = resolvePackageDistributions(root, inputs);
   return {
     ledgerRevision: ledgerRevision ?? null,
+    releasedProject: inputs?.state.lastRelease,
     packageDistributions,
     downloadCatalog: resolveDownloadCatalog(root, inputs, packageDistributions),
     distribution: loadDistribution(root, packageDistributions),
