@@ -8,13 +8,13 @@ import { assertOneA5Page, assertRenderedText } from './php-default-render-proof.
 import { parseWorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
 
 const root = resolve(import.meta.dir, '../../..');
-const binding = join(root, 'product/yampdf/bindings/dotnet');
+const binding = 'product/yampdf/bindings/dotnet';
 const common = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: root, encoding: 'utf8' }).trim();
 const repository = dirname(common);
 const checkpoints = join(repository, '.cache/yampdf/checkpoints');
 const hash = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex');
 
-export interface DotnetProofArgs { version: string; output: string; candidate?: string; }
+export interface DotnetProofArgs { version: string; output: string; candidate?: string; sourceCommit?: string; }
 export function parseDotnetProofArgs(args: string[]): DotnetProofArgs {
 	const option = (name: string) => args.find(value => value.startsWith(`--${name}=`))?.slice(name.length + 3);
 	const version = option('version'), output = option('output'), candidate = option('candidate');
@@ -55,14 +55,19 @@ function verifyPdf(scratch: string, mode: string) {
 }
 
 export function proveDotnet(args: DotnetProofArgs) {
+	if (args.sourceCommit !== undefined && !/^[a-f0-9]{40}$/u.test(args.sourceCommit)) throw new Error('Expected an exact NuGet component source commit.');
+	const sourceCommit = args.sourceCommit ?? execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+	const readSource = (path: string) => args.sourceCommit === undefined
+		? readFileSync(join(root, path))
+		: execFileSync('git', ['show', `${sourceCommit}:${path}`], { cwd: root });
 	const temporary = join(repository, '.cache/tmp');
 	mkdirSync(temporary, { recursive: true });
 	const scratch = mkdtempSync(join(temporary, 'dotnet-default-proof-'));
 	let result: Record<string, unknown> | undefined;
 	try {
 		for (const name of ['consumer', 'home', 'tmp', 'feed', 'packages']) mkdirSync(join(scratch, name), { mode: 0o700 });
-		copyFileSync(join(binding, 'tests/WorkerProvisionServiceTests.cs'), join(scratch, 'consumer/Program.cs'));
-		copyFileSync(join(root, 'product/yampdf/core/tests/fixtures/signatures/certification.pdf'), join(scratch, 'fixture.pdf'));
+		writeFileSync(join(scratch, 'consumer/Program.cs'), readSource(`${binding}/tests/WorkerProvisionServiceTests.cs`));
+		writeFileSync(join(scratch, 'fixture.pdf'), readSource('product/yampdf/core/tests/fixtures/signatures/certification.pdf'));
 		writeFileSync(join(scratch, 'consumer/consumer.csproj'), '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><NuGetAudit>false</NuGetAudit></PropertyGroup></Project>');
 		if (args.candidate) copyFileSync(args.candidate, join(scratch, 'feed', `YamPdf.${args.version}.nupkg`));
 		const source = args.candidate ? '/proof/feed' : 'https://api.nuget.org/v3/index.json';
@@ -79,12 +84,12 @@ export function proveDotnet(args: DotnetProofArgs) {
 		const warmStart = Date.now();
 		const warmLog = toolbox(scratch, ['env', 'YAMPDF_OFFLINE=true', ...command, 'warm'], false).toString().trim();
 		const warmMs = Date.now() - warmStart;
-		const manifestPath = join(binding, 'src/worker-assets.json');
-		const manifestSha256 = hash(manifestPath);
+		const manifestBytes = readSource(`${binding}/src/worker-assets.json`);
+		const manifestSha256 = createHash('sha256').update(manifestBytes).digest('hex');
 		for (const mode of ['cold', 'warm']) {
 			if (readFileSync(join(scratch, `${mode}-manifest.sha256`), 'utf8') !== manifestSha256) throw new Error('Installed assembly manifest differs from the admitted package source.');
 		}
-		const manifest = parseWorkerAssetManifest(JSON.parse(readFileSync(manifestPath, 'utf8')));
+		const manifest = parseWorkerAssetManifest(JSON.parse(manifestBytes.toString('utf8')));
 		const asset = manifest.assets.find(asset => asset.target === 'linux-x64-glibc');
 		if (!asset) throw new Error('No admitted Linux x64 glibc worker.');
 		const worker = join(scratch, 'cache/yampdf/workers', manifest.releaseTag, asset.sha256, asset.filename);
@@ -103,7 +108,7 @@ export function proveDotnet(args: DotnetProofArgs) {
 			engine: { version: engineVersion, archiveSha256: target.sha256, binarySha256: engineBinarySha256, recordSha256: hash(recordPath) },
 			cold: { ...verifyPdf(scratch, 'cold'), milliseconds: coldMs, network: 'bridge', log: coldLog },
 			warm: { ...verifyPdf(scratch, 'warm'), milliseconds: warmMs, network: 'none', log: warmLog },
-			source: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim() };
+			source: sourceCommit };
 	} finally { rmSync(scratch, { recursive: true, force: true }); }
 	if (!result) throw new Error('No measured proof.');
 	writeFileSync(args.output, JSON.stringify({ ...result, scratchRemoved: !existsSync(scratch) }, null, 2) + '\n', { flag: 'wx' });
