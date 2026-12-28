@@ -477,7 +477,11 @@ export function resolveDownloadCatalog(
 		? { version, componentTag: `${prefix}${version}`, componentCommit: commit } : null;
 	const nativeChannel = inputs.distribution.releaseAssets?.nativeSdk;
 	const publication = core && nativeChannel?.repository === CANONICAL_RELEASE_REPOSITORY
-		? { ...nativeChannel, receipt: inputs.state.nativeSdkPublications?.[core.version] }
+		? {
+			...nativeChannel,
+			receipt: inputs.state.nativeSdkPublications?.[core.version],
+			previousReceipts: inputs.state.nativeSdkPublications,
+		}
 		: undefined;
 	const nativeChannels = nativeDistributionLanes(support, core, catalog.map(({ componentId }) => componentId), publication);
 	return { catalog, nativeChannels };
