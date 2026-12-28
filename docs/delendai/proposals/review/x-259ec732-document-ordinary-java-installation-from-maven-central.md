@@ -2,7 +2,7 @@
 id: x-259ec732
 title: "Document ordinary Java installation from Maven Central"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: sdk
 date: 2026-12-28
@@ -29,12 +29,15 @@ Maven Central serves 0.3.6 but the SDK README still says publication is pending 
 - global_gate: none
 
 ### S1 — Replace stale Java installation and add direct distribution links
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/bindings/java/README.md`
 - **Gate**: none
 - **Decisions**: Use the actual published Maven coordinates, version listing and default constructor. Keep the offline archive as an explicitly optional path.
 - acceptance:
   - "Run `bun run validate` and cross-check Maven and Gradle examples with the public Maven Central POM and the documented Java baseline."
+- shipped-in: `ba330cb205ac`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
@@ -43,4 +46,4 @@ Maven Central serves 0.3.6 but the SDK README still says publication is pending 
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-28T03:39:37.876Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/x-259ec732-all/java-public-install-docs"}
+- ledger: {"activeMs":71124,"agent":"gpt-6.2-sol","at":"2026-12-28T03:39:37.876Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/x-259ec732-all/java-public-install-docs","wallMs":71124}
