@@ -11,6 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { SURFACES } from '../ci/certification.script.ts';
 import { decodeCertificationAudit } from '../ci/certification.service.ts';
 import { tryParseVersion } from './engine/version.helper.ts';
+import { updatePromotionCache } from '../cache/promotion-cache.service.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const SHA = /^[a-f0-9]{40}$/u;
@@ -289,6 +290,7 @@ function openPromotion(runner: CommandRunner, candidateSha: string, version: str
 function open(runner: CommandRunner, requestedVersion?: string, prerelease?: 'alpha' | 'beta'): void {
 	fetchOriginTags(runner);
 	const candidateSha = assertCleanDevelopCandidate(runner);
+	if (runner === systemRunner) updatePromotionCache(ROOT, { action: 'open', candidate: candidateSha });
 	invoke(runner, 'delendai', ['validate']);
 	const plan = releasePlan(runner, candidateSha, prerelease);
 	if (requestedVersion && requestedVersion !== plan.version) {
@@ -784,6 +786,7 @@ function finish(runner: CommandRunner, requestedVersion: string, npmOnly: boolea
 		dispatchNativeSdkRelease(runner, mainSha, requestedVersion, pr.number);
 	}
 	if (!npmDispatched && !projectWorkerProof) dispatchPreviewProof(runner, mainSha, requestedVersion, pr.number);
+	if (runner === systemRunner) updatePromotionCache(ROOT, { action: 'finish', candidate: candidateSha, revision: mainSha, version: requestedVersion });
 	console.log('No certified release-follow route is configured. Reconcile main into develop in a separate certified Delendai work unit, then record the tag there with the Release Engine.');
 }
 

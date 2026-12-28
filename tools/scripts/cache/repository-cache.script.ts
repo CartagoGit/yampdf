@@ -5,10 +5,15 @@ import { compactLockedReleaseCandidate, compactReleaseCandidates } from './relea
 import { rustTargetIdentity } from '../ci/rust-all-targets.script.ts';
 import { inventoryHistoricalCheckpoints, retryDefaultStressProofs, retryInterruptedStressProof, retryOwnedStressProofs } from './checkpoint-artifact.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
+import { updateLockedPromotionCache } from './promotion-cache.service.ts';
 const script = import.meta.path;
 const [action, ...args] = process.argv.slice(2);
 try {
- if (action === '--locked-compact-stress') {
+ if (action === '--locked-promotion') {
+  const [root, event] = args;
+  if (!root || !event || args.length !== 2) throw new Error('Invalid internal promotion cache invocation');
+  updateLockedPromotionCache(root, JSON.parse(event));
+ } else if (action === '--locked-compact-stress') {
   const [path] = args;
   if (!path || args.length !== 1) throw new Error('Invalid internal stress proof compaction invocation');
   console.log(await retryInterruptedStressProof(path) ? 'compacted' : 'preserved');
