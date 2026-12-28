@@ -36,6 +36,7 @@ The real browser replay resets the 150 mm custom height to 50 mm on the tab chan
 - acceptance:
   - "Run `bun test apps/preview/tests/browser.spec.ts -t shipping-label` to render the built-in shipping label in CSS, open the real Styles tab, select SCSS with the combobox and confirm one page with identical 100 by 150 mm geometry."
   - "Run `bun run typecheck` and `bun run validate`. Check editable repetition and live preview settings across an Options to Styles transition."
+- criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @6dad581
 
 ## acceptance
 
