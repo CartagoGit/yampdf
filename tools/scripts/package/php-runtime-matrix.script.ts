@@ -7,16 +7,16 @@
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const root = resolve(import.meta.dir, '../../..');
 const php = process.env.YAMPDF_PHP_RUNTIME ?? 'php';
 
-function run(command: string, args: readonly string[], cwd: string, env: NodeJS.ProcessEnv = process.env): string {
-	const result = spawnSync(command, [...args], { cwd, env, encoding: 'utf8', timeout: 180_000, maxBuffer: 1024 * 1024,
+function run(command: string, args: readonly string[], cwd: string, env: NodeJS.ProcessEnv = process.env, timeout = 180_000): string {
+	const result = spawnSync(command, [...args], { cwd, env, encoding: 'utf8', timeout, maxBuffer: 1024 * 1024,
 		shell: process.platform === 'win32' && /\.(?:bat|cmd)$/iu.test(command) });
 	if (result.status !== 0) throw new Error(`${command} ${args.join(' ')} failed: ${result.error ?? result.stderr.trim()}`);
 	return result.stdout.trim();
@@ -65,8 +65,61 @@ function optional(command: string, args: readonly string[], cwd: string, env: No
 	return { output: result.stdout.trim(), available: true };
 }
 
-const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'yampdf-php-runtime-')));
-try {
+export function phpMatrixPosixProcessIds(snapshot: string, scratch: string): number[] {
+	const prefix = scratch + '/';
+	return snapshot.split('\n').flatMap(line => {
+		const match = /^\s*(\d+)\s+(\S+)\s+(.*)$/u.exec(line);
+		if (!match || match[2]!.startsWith('Z') || !match[3]!.includes(prefix)) return [];
+		return [Number(match[1])];
+	});
+}
+
+const windowsScratchProcesses = String.raw`
+	$ErrorActionPreference = 'Stop'
+	$root = [IO.Path]::GetFullPath($env:YAMPDF_MATRIX_SCRATCH).Replace('/', '\') + '\'
+	Get-CimInstance -ClassName Win32_Process -Property ProcessId,ExecutablePath,CommandLine | ForEach-Object {
+		foreach ($candidate in @($_.ExecutablePath, $_.CommandLine)) {
+			if ($null -ne $candidate -and $candidate.Replace('/', '\').IndexOf($root, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+				$_.ProcessId
+				break
+			}
+		}
+	}
+`;
+
+export function scratchProcessIds(scratch: string, timeout: number): number[] {
+	if (process.platform === 'win32') {
+		const output = run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', windowsScratchProcesses],
+			root, { ...process.env, YAMPDF_MATRIX_SCRATCH: scratch }, timeout);
+		if (output === '') return [];
+		return output.split(/\s+/u).map(value => {
+			if (!/^\d+$/u.test(value)) throw new Error('Invalid Windows process observation');
+			return Number(value);
+		});
+	}
+	return phpMatrixPosixProcessIds(run('/bin/ps', ['-axww', '-o', 'pid=,state=,command='], root, process.env, timeout), scratch);
+}
+
+export async function finishPhpMatrixScratch(scratch: string, observe = scratchProcessIds) {
+	const deadline = performance.now() + 15_000;
+	let samples = 0;
+	let live: number[];
+	do {
+		const remaining = Math.ceil(deadline - performance.now());
+		if (remaining <= 0) throw new Error('Timed out observing PHP runtime processes');
+		live = observe(scratch, remaining);
+		samples++;
+		if (live.length === 0) break;
+		await Bun.sleep(100);
+	} while (performance.now() < deadline);
+	if (live.length !== 0) throw new Error(`PHP runtime left owned processes alive: ${live.join(', ')}`);
+	rmSync(scratch, { recursive: true, force: true });
+	if (lstatSync(scratch, { throwIfNoEntry: false })) throw new Error('PHP runtime scratch survived cleanup');
+	return { scratchRemoved: true as const, ownedLiveProcesses: 0 as const, samples,
+		scope: 'isolated executable paths and process command lines' };
+}
+
+function qualifyPhpRuntime(scratch: string) {
 	const sourceCommit = run('git', ['rev-parse', 'HEAD'], root);
 	const repository = root;
 	const consumer = join(scratch, 'consumer');
@@ -87,6 +140,8 @@ try {
 	const browserTarget = toolchain.targets[targetName];
 	if (!browserTarget) throw new Error(`Adopted browser pin has no target for ${targetName}`);
 	const cache = managedCacheRoot(consumer);
+	const temporary = join(scratch, 'tmp');
+	mkdirSync(temporary);
 	const archive = join(scratch, 'yampdf-composer.zip');
 	run('git', ['archive', '--format=zip', `--output=${archive}`, sourceCommit], repository);
 	if (readFileSync(archive).subarray(0, 4).toString('hex') !== '504b0304') throw new Error('Candidate is not a ZIP archive');
@@ -100,13 +155,20 @@ try {
 		...process.env,
 		HOME: consumer,
 		USERPROFILE: consumer,
-		...(process.platform === 'linux' ? { XDG_CACHE_HOME: cache } : {}),
+		TMPDIR: temporary,
+		TMP: temporary,
+		TEMP: temporary,
+		XDG_CACHE_HOME: cache,
 		...(process.platform === 'win32' ? { LOCALAPPDATA: cache } : {}),
 		COMPOSER_HOME: join(scratch, 'composer-home'),
+		COMPOSER_CACHE_DIR: join(scratch, 'composer-cache'),
 	};
 	delete env.YAMPDF_ENGINE;
 	delete env.YAMPDF_CHROME;
 	delete env.YAMPDF_WORKER;
+	delete env.YAMPDF_WORKER_CACHE;
+	delete env.YAMPDF_ENGINE_URL;
+	delete env.YAMPDF_ENGINE_SHA256;
 	delete env.YAMPDF_OFFLINE;
 	delete env.YAMPDF_HOME;
 	delete env.YAMPDF_NO_SANDBOX;
@@ -172,7 +234,7 @@ file_put_contents(${JSON.stringify(join(consumer, 'warm.pdf'))}, $pdf);
 	const pdftotext = optional('pdftotext', [pdf, '-'], consumer, env);
 	if (pdftotext.available && !pdftotext.output.includes('PHP RUNTIME MATRIX COLD')) throw new Error('pdftotext text oracle failed');
 	const runtime = run(php, ['-r', 'echo PHP_VERSION;'], consumer, env);
-	const receipt = {
+	return {
 		schemaVersion: 1,
 		kind: 'php-runtime-matrix',
 		runtime,
@@ -188,10 +250,25 @@ file_put_contents(${JSON.stringify(join(consumer, 'warm.pdf'))}, $pdf);
 		warmOffline: true,
 		warmIsolation: 'offline-policy-and-managed-cache-reuse; host network isolation not independently asserted',
 	};
-	writeFileSync(process.env.YAMPDF_RUNTIME_RECEIPT ?? join(root, '.cache/yampdf/php-runtime-matrix.json'), JSON.stringify(receipt, null, 2));
-	console.log(JSON.stringify(receipt, null, 2));
-} finally {
-	rmSync(scratch, { recursive: true, force: true });
+}
+
+if (import.meta.main) {
+	const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'yampdf-php-runtime-')));
+	let receipt: ReturnType<typeof qualifyPhpRuntime>;
+	try {
+		receipt = qualifyPhpRuntime(scratch);
+	} catch (error) {
+		await finishPhpMatrixScratch(scratch).catch(cleanupError => {
+			throw new AggregateError([error, cleanupError], 'PHP runtime qualification and cleanup both failed');
+		});
+		throw error;
+	}
+	const cleanup = await finishPhpMatrixScratch(scratch);
+	const output = JSON.stringify({ ...receipt, cleanup }, null, 2);
+	const destination = process.env.YAMPDF_RUNTIME_RECEIPT ?? join(root, '.cache/yampdf/php-runtime-matrix.json');
+	mkdirSync(dirname(destination), { recursive: true });
+	writeFileSync(destination, output);
+	console.log(output);
 }
 
 function statSize(path: string): number {
