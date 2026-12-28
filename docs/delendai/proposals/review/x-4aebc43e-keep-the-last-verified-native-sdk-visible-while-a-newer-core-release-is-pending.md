@@ -41,6 +41,8 @@ The exact v0.52.0 Docs artifact from run 52329349687 presents core 0.17.4 as pen
 - shipped-in: `9bb48a3fb0d1`
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass libs/package-downloads/tests/downloads-cli.spec.ts,apps/docs/tests/downloads.spec.ts @aac6e3e
+- criterion-evidence: 2 pass tools/scripts/package/public-distribution-matrix.spec.ts @aac6e3e
 
 ## acceptance
 
