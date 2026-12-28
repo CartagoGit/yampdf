@@ -36,6 +36,7 @@ Independent review of r-869cd491 identified target-qualified cc-rs variables use
 - acceptance:
   - "Run `bun test tools/scripts/rust/cargo-cache.spec.ts` to verify target-qualified compiler settings and unrelated metadata."
   - "Run `bun run typecheck` and `bun run validate`."
+- criterion-evidence: 1 pass tools/scripts/rust/cargo-cache.spec.ts @dbc6e6c
 
 ## acceptance
 
