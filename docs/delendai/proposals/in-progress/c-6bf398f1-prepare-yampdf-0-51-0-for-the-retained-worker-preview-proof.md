@@ -2,7 +2,7 @@
 id: c-6bf398f1
 title: "Prepare YamPdf 0.51.0 for the retained-worker Preview proof"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
