@@ -43,7 +43,7 @@ The artifact SHA-256s from successful worker assembly in runs 52281923602 and 52
 ### S2 — Choose reuse or a full worker build before exact packaged Preview tests
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `.github/workflows/preview-sdk-proof.yml`, `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/package/preview-sdk-proof.script.ts`, `tools/scripts/package/preview-sdk-proof-gate.service.ts`, `tools/scripts/package/preview-sdk-proof.service.ts`
+- **Files**: `.github/workflows/preview-sdk-proof.yml`, `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/package/preview-sdk-proof.script.ts`, `tools/scripts/package/preview-sdk-proof-gate.service.ts`, `tools/scripts/package/preview-sdk-proof.service.ts`, `tools/scripts/package/preview-sdk-proof-receipt.spec.ts`, `tools/scripts/package/registry-candidate.script.ts`
 - **Gate**: type
 - **Decisions**: Keep first-use and changed native inputs on the existing fresh-worker path. If an exact prior artifact is available and admitted, reuse the verified archive in the workflow and preserve its build provenance. Verify the current tag and promotion, SDK archives and Browser Preview run separately. Treat missing or rejected retained evidence as a fresh build, with no permissive shortcut.
 - acceptance:
