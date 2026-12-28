@@ -5,19 +5,20 @@ import { writeFile } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { git, readFile as readRevisionFile } from '../release/engine/git.helper.ts';
 import { tryParseVersion } from '../release/engine/version.helper.ts';
-import { previewSdkComponentsAt } from './preview-project-rehearsal.service.ts';
+import { previewSdkComponentsAt, verifyPreviewProjectRehearsal } from './preview-project-rehearsal.service.ts';
 import {
 	canRetainPreviewSdkProof, fingerprintPreviewSdkProof, isSuccessfulPreviewSdkProof, maxPreviewJUnitBytes, parsePreviewJUnit,
 	type PreviewSdkProofInputs, type PreviewSdkProofReceipt, type PreviewSdkProofResult,
 } from './preview-sdk-proof-gate.service.ts';
-import { buildSdkProof } from './preview-sdk-proof.service.ts';
+import { buildSdkProof, findPreviewWorkerReuse, projectRetainedPreviewWorkers } from './preview-sdk-proof.service.ts';
 
 const root = resolve(import.meta.dir, '../../..');
 const usage = 'Usage: bun tools/scripts/package/preview-sdk-proof.script.ts --receipts=<candidate-receipts-dir> --workers=<verified-project-release-assets-dir> --engine=<managed-engine-path> --output=<new-proof-directory> [--project-tag=<tag> --promotion-pr=<number>]';
 const localScope = 'local-package-rehearsal-no-hosted-run';
 const { values } = parseArgs({ options: {
 	receipts: { type: 'string' }, workers: { type: 'string' }, engine: { type: 'string' }, output: { type: 'string' }, help: { type: 'boolean' },
-	'project-tag': { type: 'string' }, 'promotion-pr': { type: 'string' },
+	'project-tag': { type: 'string' }, 'promotion-pr': { type: 'string' }, 'find-worker-reuse': { type: 'boolean' },
+	'project-retained-workers': { type: 'boolean' }, 'retained-worker-receipt': { type: 'string' },
 	'fingerprint-commit': { type: 'string' }, 'record-junit': { type: 'string' }, 'local-evidence': { type: 'boolean' },
 	'check-evidence': { type: 'string' }, 'expected-digest': { type: 'string' },
 	'expected-commit': { type: 'string' }, 'expected-run': { type: 'string' },
@@ -121,7 +122,19 @@ if (values['local-evidence'] && values['record-junit'] === undefined) {
 	throw new Error('Local evidence requires --record-junit');
 }
 if (values.help) {
-	console.log(`${usage}\nThe receipts directory must contain a receipt.json and its listed archives for every SDK required by the candidate revision. Registry-candidate mode also requires each provenance.json.\nThe worker directory must contain the exact project's worker-assets.json, worker-builds.json, SHA256SUMS, notices and native assets.\nThe optional project tag and promotion PR enable local rehearsal from verified receipts prepared on the exact project revision. This mode does not produce registry provenance.\nThe output must be new and live under .cache/yampdf.\nUse --fingerprint-commit=<sha> to identify the relevant inputs without preparing any packages.\nAdd --local-evidence to --record-junit to write local-proof-evidence.json without issuing a hosted receipt.`);
+	console.log(`${usage}\nThe receipts directory must contain a receipt.json and its listed archives for every SDK required by the candidate revision. Registry-candidate mode also requires each provenance.json.\nThe worker directory must contain the exact project's worker-assets.json, worker-builds.json, SHA256SUMS, notices and native assets.\nThe optional project tag and promotion PR enable local rehearsal from verified receipts prepared on the exact project revision. This mode does not produce registry provenance.\nThe output must be new and live under .cache/yampdf.\nUse --find-worker-reuse with a certified project tag and promotion to stage a retained worker bundle and print its original build identity, or null when no run qualifies.\nUse --fingerprint-commit=<sha> to identify the relevant inputs without preparing any packages.\nAdd --local-evidence to --record-junit to write local-proof-evidence.json without issuing a hosted receipt.`);
+} else if (values['find-worker-reuse']) {
+	const { 'project-tag': tag, 'promotion-pr': pullRequest, output } = values;
+	if (!tag || !pullRequest || !/^[1-9]\d*$/u.test(pullRequest) || !output) {
+		throw new Error('Finding retained workers requires a project tag, promotion number and new output directory');
+	}
+	const retained = await findPreviewWorkerReuse({ tag, pullRequest: Number(pullRequest) }, proofDirectory(output), root);
+	console.log(JSON.stringify(retained ?? null, null, 2));
+} else if (values['project-retained-workers']) {
+	const { 'project-tag': tag, 'promotion-pr': pullRequest, 'retained-worker-receipt': receipt, workers, output } = values;
+	if (!tag || !pullRequest || !/^[1-9]\d*$/u.test(pullRequest) || !receipt || !workers || !output) throw new Error(usage);
+	const current = verifyPreviewProjectRehearsal({ tag, pullRequest: Number(pullRequest) }, root);
+	await projectRetainedPreviewWorkers(resolve(workers), resolve(receipt), current, proofDirectory(output), root);
 } else if (values['check-evidence'] !== undefined) {
 	const receiptFile = Bun.file(values['check-evidence']);
 	if (!receiptFile.size || receiptFile.size > 64 * 1024) throw new Error('Expected a bounded Preview proof receipt');
@@ -179,6 +192,7 @@ if (values.help) {
 	const result = await buildSdkProof({
 		receipts: resolve(values.receipts), workerBundle: resolve(values.workers), enginePath: resolve(values.engine),
 		output, repositoryRoot: root,
+		...(values['retained-worker-receipt'] && { retainedWorkerReceipt: resolve(values['retained-worker-receipt']) }),
 		...(tag !== undefined && { projectRelease: { tag, pullRequest: Number(pullRequest) } }),
 	});
 	console.log(JSON.stringify({ plan: resolve(output, 'plan.json'), preview: resolve(output, 'preview-publication.json'),

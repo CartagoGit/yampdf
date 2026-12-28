@@ -6,6 +6,20 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.51.0] - 2026-12-28
+
+Lifecycle stage: pre-alpha.
+
+### Added
+
+- Admit verified retained native workers
+- Discover retained workers from a verified promotion
+- Reuse verified native builds in packaged SDK CI
+
+### Fixed
+
+- Keep worker fingerprint source textual
+
 ## [0.50.2] - 2026-12-28
 
 Lifecycle stage: pre-alpha.

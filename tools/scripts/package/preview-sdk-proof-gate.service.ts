@@ -77,6 +77,53 @@ export function fingerprintPreviewSdkProof({ commit, versions }: PreviewSdkProof
 	});
 }
 
+const nativeCore = 'product/yampdf/core';
+const workerBuildFiles = [
+	'.github/workflows/worker-artifacts.yml',
+	'LICENSE',
+	`${nativeCore}/Cargo.toml`,
+	`${nativeCore}/Cargo.lock`,
+	`${nativeCore}/build.rs`,
+	'libs/native/platform-package.service.ts',
+	'libs/native/worker-assets.service.ts',
+	'tools/scripts/package/native-notices.service.ts',
+	'tools/scripts/package/worker-artifacts.script.ts',
+	'tools/scripts/package/worker-assets.script.ts',
+	'product/yampdf/bindings/ts/src/version.constant.ts',
+	'product/yampdf/bindings/ts/src/worker-frame.service.ts',
+] as const;
+const cargoAncestors = ['', 'product/', 'product/yampdf/'];
+
+/** Use complete native source and the pinned repository recipe, independent of the project release tag. */
+export function fingerprintPreviewWorkerBuild(commit: string, root: string): string {
+	if (!commitPattern.test(commit)) throw new Error('Expected the exact worker build source');
+	const unexpectedCargoFiles = [
+		...cargoAncestors.flatMap(parent => [`${parent}Cargo.toml`, `${parent}.cargo/config`, `${parent}.cargo/config.toml`]),
+		`${nativeCore}/.cargo/config`, `${nativeCore}/.cargo/config.toml`,
+	];
+	if (unexpectedCargoFiles.some(path => readFile(commit, path, root) !== null)) {
+		throw new Error('Worker reuse requires the standalone locked Cargo graph and declared build recipe');
+	}
+	const manifest = readFile(commit, `${nativeCore}/Cargo.toml`, root);
+	const lock = readFile(commit, `${nativeCore}/Cargo.lock`, root);
+	if (!manifest || !lock) throw new Error('Worker source is missing its Cargo manifest or lock');
+	const cargo = Bun.TOML.parse(manifest) as { package?: { name?: string; version?: string } };
+	const dependencies = (Bun.TOML.parse(lock) as { package?: { name?: string; version?: string; source?: string; checksum?: string }[] }).package;
+	const local = Array.isArray(dependencies) ? dependencies.filter(entry => entry.source === undefined) : [];
+	if (!cargo.package || !Array.isArray(dependencies) || local.length !== 1 || local[0]?.name !== cargo.package.name
+		|| local[0]?.version !== cargo.package.version || dependencies.some(entry => entry.source !== undefined
+			&& (entry.source !== 'registry+https://github.com/rust-lang/crates.io-index' || !digestPattern.test(entry.checksum ?? '')))) {
+		throw new Error('Worker reuse cannot fingerprint an untracked or unpinned Cargo dependency');
+	}
+	const paths = [nativeCore, 'libs/native', ...workerBuildFiles, 'rust-toolchain', 'rust-toolchain.toml',
+		...cargoAncestors.slice(1).flatMap(parent => [`${parent}rust-toolchain`, `${parent}rust-toolchain.toml`])];
+	const entries = git(['ls-tree', '-r', '-z', commit, '--', ...paths], root).split('\0').filter(Boolean);
+	const names = new Set(entries.map(entry => entry.slice(entry.indexOf('	') + 1)));
+	if (entries.some(entry => !/^100(?:644|755) blob [a-f0-9]{40}	/u.test(entry))
+		|| workerBuildFiles.some(path => !names.has(path))) throw new Error('Incomplete worker build input tree');
+	return hashJson({ schema: 1, entries });
+}
+
 export interface PreviewSdkProofIdentity {
 	readonly inputDigest: string;
 	readonly archives: Readonly<PreviewSdkVersions>;

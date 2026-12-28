@@ -4,14 +4,17 @@ import { createReadStream } from 'node:fs';
 import { chmod, copyFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { nativePlatformTargets, nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
-import { parseWorkerAssetManifest, verifyWorkerBuildReceipts, type WorkerAsset, type WorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
+import { parseWorkerAssetManifest, verifyWorkerBuildReceipts, workerAssetFilename, type WorkerAsset, type WorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
 import { verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
 import { prepareProjectionEngine } from '../../../apps/preview/src/server/projection-engine.service.ts';
 import { DOTNET_SDK_FILES, type SdkRenderEnvironment } from '../../../apps/preview/src/server/sdk-execution.service.ts';
 import { DOTNET_SDK_LAUNCHER } from '../../../apps/preview/src/server/projection-resource.service.ts';
 import { verifyNpmWorkerManifestIdentity } from './npm-worker-input.service.ts';
-import { formatManifestVersion, parseVersion } from '../release/engine/version.helper.ts';
+import { formatManifestVersion, parseVersion, tryParseVersion } from '../release/engine/version.helper.ts';
 import { verifyRegistryReceipt } from './registry-candidate.script.ts';
+import { git } from '../release/engine/git.helper.ts';
+import { readRegistryGithub, readRegistryWorkflowArchive } from '../release/engine/registry-workflow-artifact.service.ts';
+import { fingerprintPreviewWorkerBuild } from './preview-sdk-proof-gate.service.ts';
 import {
 	previewSdkComponents,
 	previewSdkComponentsAt,
@@ -103,6 +106,7 @@ export interface SdkProofInput {
 	readonly output: string;
 	readonly repositoryRoot: string;
 	readonly projectRelease?: PreviewProjectRelease;
+	readonly retainedWorkerReceipt?: string;
 }
 export interface SdkProofServices {
 	readonly verifyEngine: (path: string) => VerifiedEngine | Promise<VerifiedEngine>;
@@ -259,6 +263,193 @@ async function verifyWorkerBundle(directory: string, npmManifest: WorkerAssetMan
 	}
 	return { manifest: workerManifest, assets };
 }
+export interface PreviewWorkerReuseInput {
+	readonly current: PreviewProjectRelease;
+	readonly previous: PreviewProjectRelease;
+	readonly workflowRun: number;
+	readonly attempt: number;
+	readonly output: string;
+	readonly repositoryRoot: string;
+}
+
+interface PreviewWorkerReuseServices {
+	readonly read?: (path: string) => Buffer;
+	readonly verifyProjectRelease?: typeof verifyPreviewProjectRehearsal;
+}
+
+const workerBundleLimit = 128 * 1024 * 1024;
+const canonicalWorkerRepository = 'CartagoGit/yampdf';
+
+function verifyPreviousWorkerWorkflow(
+	run: number, attempt: number, commit: string, read: (path: string) => Buffer,
+): void {
+	const path = `actions/runs/${run}/attempts/${attempt}`;
+	const workflow = JSON.parse(read(path).toString('utf8'));
+	if (workflow.id !== run || workflow.run_attempt !== attempt || workflow.status !== 'completed'
+		|| workflow.conclusion !== 'success' || workflow.head_sha !== commit || workflow.head_branch !== 'main'
+		|| workflow.path !== '.github/workflows/preview-sdk-proof.yml' || workflow.event !== 'workflow_dispatch'
+		|| workflow.repository?.full_name !== canonicalWorkerRepository || workflow.head_repository?.full_name !== canonicalWorkerRepository) {
+		throw new Error('Expected the successful workflow attempt for the original worker release');
+	}
+	const { total_count: totalCount, jobs } = JSON.parse(read(`${path}/jobs?per_page=100`).toString('utf8'));
+	if (!Number.isSafeInteger(totalCount) || !Array.isArray(jobs) || jobs.length !== totalCount || totalCount > 100) {
+		throw new Error('Invalid original worker workflow job list');
+	}
+	const successful = (match: (name: string) => boolean) => {
+		const matched = jobs.filter(job => typeof job?.name === 'string' && match(job.name));
+		return matched.length === 1 && matched[0].status === 'completed' && matched[0].conclusion === 'success';
+	};
+	if (!successful(name => name === 'prepare-workers / certify-source')
+		|| !successful(name => name === 'prepare-workers / assemble-artifacts')
+		|| !nativePlatformTargets().every(({ id }) => successful(name => name.startsWith(`prepare-workers / build-worker (${id},`)))) {
+		throw new Error('Original worker artifact lacks successful target and assembly evidence');
+	}
+}
+
+/** Stage verified original worker bytes and receipts without assigning them a new build revision. */
+export async function admitPreviewWorkerReuse(input: PreviewWorkerReuseInput, services: PreviewWorkerReuseServices = {}) {
+	const { workflowRun, attempt, repositoryRoot } = input;
+	if (![workflowRun, attempt].every(number => Number.isSafeInteger(number) && number > 0)) {
+		throw new Error('Expected an exact previous worker run and attempt');
+	}
+	const verify = services.verifyProjectRelease ?? verifyPreviewProjectRehearsal;
+	const current = verify(input.current, repositoryRoot);
+	const previous = verify(input.previous, repositoryRoot);
+	if (previous.commit === current.commit) throw new Error('Worker reuse requires an earlier certified release');
+	git(['merge-base', '--is-ancestor', previous.commit, current.commit], repositoryRoot);
+	const buildInputs = fingerprintPreviewWorkerBuild(current.commit, repositoryRoot);
+	if (fingerprintPreviewWorkerBuild(previous.commit, repositoryRoot) !== buildInputs) {
+		throw new Error('Native worker build inputs differ between the certified releases');
+	}
+
+	const read = services.read ?? (path => path.endsWith('/zip') ? readRegistryGithub(path, archiveLimit) : readRegistryGithub(path));
+	verifyPreviousWorkerWorkflow(workflowRun, attempt, previous.commit, read);
+	const artifactName = `certified-workers-${previous.tag}-${workflowRun}-${attempt}`;
+	const archive = readRegistryWorkflowArchive(workflowRun, artifactName, previous.commit, read);
+	if (archive.zip.length === 0 || archive.zip.length > archiveLimit) throw new Error('Original worker artifact exceeds the archive limit');
+	const output = resolve(input.output);
+	const directory = dirname(output);
+	await mkdir(directory, { recursive: true, mode: 0o700 });
+	if ((await readdir(directory)).includes(basename(output))) throw new Error('Choose a new retained worker output directory');
+	const temporary = await mkdtemp(join(directory, '.preview-worker-reuse-'));
+	try {
+		const zipPath = join(temporary, 'worker-bundle.zip');
+		const bundle = join(temporary, 'bundle');
+		await mkdir(bundle, { mode: 0o700 });
+		await writeFile(zipPath, archive.zip, { flag: 'wx', mode: 0o600 });
+		const expected = ['worker-assets.json', 'worker-builds.json', 'worker-notices.tar.gz', 'SHA256SUMS',
+			...nativePlatformTargets().map(({ id }) => workerAssetFilename(id))];
+		const members = execFileSync('unzip', ['-Z1', zipPath], { encoding: 'utf8', timeout: 10_000, maxBuffer: 64 * 1024 }).trimEnd().split('\n');
+		if (members.length !== expected.length || new Set(members).size !== expected.length || expected.some(name => !members.includes(name))) {
+			throw new Error('Unexpected original worker artifact inventory');
+		}
+		let bytes = 0;
+		for (const name of expected) {
+			const entry = execFileSync('unzip', ['-p', zipPath, name], { timeout: 25_000, maxBuffer: archiveLimit });
+			bytes += entry.length;
+			if (entry.length === 0 || bytes > workerBundleLimit) throw new Error('Expanded worker artifact exceeds its size limit');
+			await writeFile(join(bundle, name), entry, { flag: 'wx', mode: 0o600 });
+		}
+		const manifest = parseWorkerAssetManifest(await readJson(join(bundle, 'worker-assets.json'), 128 * 1024, 'original worker asset manifest'));
+		if (manifest.releaseTag !== previous.tag || manifest.coreVersion !== coreVersionAt(current.commit, repositoryRoot)) {
+			throw new Error('Original worker manifest disagrees with the verified release or current core version');
+		}
+		await verifyWorkerBundle(bundle, manifest, previous.commit);
+		await rename(bundle, output);
+		return {
+			schemaVersion: 1, kind: 'verified-preview-worker-reuse', buildInputs, current, previous,
+			workflowRun, attempt, artifact: { name: artifactName, id: archive.id, sha256: archive.sha256 }, manifest,
+		} as const;
+	} finally {
+		await rm(temporary, { recursive: true, force: true });
+	}
+}
+
+
+/** Search a bounded window. The selected run still has to pass full artifact admission. */
+export async function findPreviewWorkerReuse(
+	current: PreviewProjectRelease, output: string, repositoryRoot: string, services: PreviewWorkerReuseServices = {},
+) {
+	const verify = services.verifyProjectRelease ?? verifyPreviewProjectRehearsal;
+	const certified = verify(current, repositoryRoot);
+	const read = services.read ?? (path => path.endsWith('/zip') ? readRegistryGithub(path, archiveLimit) : readRegistryGithub(path));
+	const path = 'actions/workflows/preview-sdk-proof.yml/runs?branch=main&event=workflow_dispatch&status=success&per_page=8';
+	const { workflow_runs: runs } = JSON.parse(read(path).toString('utf8'));
+	if (!Array.isArray(runs) || runs.length > 8) throw new Error('Invalid previous Preview workflow run list');
+	for (const run of runs) {
+		if (!Number.isSafeInteger(run?.id) || run.id <= 0 || !Number.isSafeInteger(run.run_attempt) || run.run_attempt <= 0
+			|| typeof run.head_sha !== 'string' || !revisionPattern.test(run.head_sha) || run.head_sha === certified.commit) continue;
+		try {
+			git(['merge-base', '--is-ancestor', run.head_sha, certified.commit], repositoryRoot);
+			const { version } = JSON.parse(git(['show', `${run.head_sha}:package.json`], repositoryRoot));
+			if (typeof version !== 'string' || !tryParseVersion(version)) continue;
+			const promotions = JSON.parse(read(`commits/${run.head_sha}/pulls?per_page=100`).toString('utf8'));
+			if (!Array.isArray(promotions) || promotions.length >= 100) continue;
+			const matching = promotions.filter(pr => pr.base?.ref === 'main' && pr.head?.ref === 'develop'
+				&& pr.state === 'closed' && pr.merged_at && pr.merge_commit_sha === run.head_sha);
+			if (matching.length !== 1) continue;
+			return await admitPreviewWorkerReuse({
+				current, previous: { tag: `v${version}`, pullRequest: matching[0].number },
+				workflowRun: run.id, attempt: run.run_attempt, output, repositoryRoot,
+			}, { read, verifyProjectRelease: release => release === current ? certified : verify(release, repositoryRoot) });
+		} catch (error) {
+			console.error(`Preview worker reuse declined for run ${run.id}: ${error instanceof Error ? error.message : String(error)}`);
+		}
+	}
+	return undefined;
+}
+
+
+async function verifyRetainedWorkerProjection(
+	original: string, receiptFile: string, current: PreviewProjectRehearsal, repositoryRoot: string,
+) {
+	const receipt = record(await readJson(receiptFile, receiptLimit, 'retained worker receipt'), 'retained worker receipt');
+	const admitted = record(receipt.current, 'retained worker current release');
+	const previous = record(receipt.previous, 'retained worker previous release');
+	const artifact = record(receipt.artifact, 'retained worker artifact');
+	const manifest = parseWorkerAssetManifest(receipt.manifest);
+	if (receipt.schemaVersion !== 1 || receipt.kind !== 'verified-preview-worker-reuse'
+		|| admitted.tag !== current.tag || admitted.commit !== current.commit || admitted.pullRequest !== current.pullRequest
+		|| admitted.certifiedCandidate !== current.certifiedCandidate || previous.tag !== manifest.releaseTag
+		|| previous.commit !== manifest.revision || previous.commit === current.commit || !Number.isSafeInteger(previous.pullRequest)
+		|| !Number.isSafeInteger(receipt.workflowRun) || (receipt.workflowRun as number) <= 0
+		|| !Number.isSafeInteger(receipt.attempt) || (receipt.attempt as number) <= 0
+		|| artifact.name !== `certified-workers-${previous.tag}-${receipt.workflowRun}-${receipt.attempt}`
+		|| !Number.isSafeInteger(artifact.id) || (artifact.id as number) <= 0
+		|| typeof artifact.sha256 !== 'string' || !digestPattern.test(artifact.sha256)
+		|| manifest.coreVersion !== coreVersionAt(current.commit, repositoryRoot)) {
+		throw new Error('Retained worker receipt does not identify this certified Preview rehearsal');
+	}
+	const previousRef = `refs/tags/${manifest.releaseTag}`;
+	if (git(['cat-file', '-t', previousRef], repositoryRoot).trim() !== 'tag'
+		|| git(['rev-parse', '--verify', `${previousRef}^{commit}`], repositoryRoot).trim() !== manifest.revision) {
+		throw new Error('Retained worker receipt does not identify the original annotated tag');
+	}
+	git(['merge-base', '--is-ancestor', manifest.revision, current.commit], repositoryRoot);
+	if (receipt.buildInputs !== fingerprintPreviewWorkerBuild(current.commit, repositoryRoot)
+		|| receipt.buildInputs !== fingerprintPreviewWorkerBuild(manifest.revision, repositoryRoot)) {
+		throw new Error('Retained worker receipt has different native build inputs');
+	}
+	await verifyWorkerBundle(original, manifest, manifest.revision);
+	const distribution = parseWorkerAssetManifest({ ...manifest, releaseTag: current.tag, revision: current.commit });
+	return { distribution, receipt };
+}
+
+/** Prepare only the distribution manifest and original worker bytes for a private SDK rehearsal. */
+export async function projectRetainedPreviewWorkers(
+	original: string, receipt: string, current: PreviewProjectRehearsal, output: string, repositoryRoot: string,
+) {
+	const { distribution } = await verifyRetainedWorkerProjection(original, receipt, current, repositoryRoot);
+	await mkdir(output, { mode: 0o700 });
+	try {
+		for (const asset of distribution.assets) await copyFile(join(original, asset.filename), join(output, asset.filename));
+		await writeFile(join(output, 'worker-assets.json'), `${JSON.stringify(distribution, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
+	} catch (error) {
+		await rm(output, { recursive: true, force: true });
+		throw error;
+	}
+}
+
 function packageJson(bytes: Buffer): Record<string, unknown> {
 	try { return record(JSON.parse(bytes.toString('utf8')) as unknown, 'npm package manifest'); }
 	catch { throw new Error('Invalid npm package manifest'); }
@@ -510,7 +701,15 @@ export async function buildSdkProof(input: SdkProofInput, services: SdkProofServ
 	const coreVersion = coreVersionAt(commit, repositoryRoot);
 	if (npmManifest.coreVersion !== coreVersion) throw new Error('The npm worker manifest has a different core version from its source revision');
 	(services.verifyManifestIdentity ?? ((manifest, revision) => verifyNpmWorkerManifestIdentity(manifest, revision, coreVersion)))(npmManifest, commit);
-	const release = await verifyWorkerBundle(workerRoot, npmManifest, commit);
+	if (input.retainedWorkerReceipt && !rehearsal) throw new Error('Retained workers require a private project rehearsal');
+	const retained = input.retainedWorkerReceipt && rehearsal
+		? await verifyRetainedWorkerProjection(workerRoot, input.retainedWorkerReceipt, rehearsal, repositoryRoot)
+		: undefined;
+	if (retained && JSON.stringify(npmManifest) !== JSON.stringify(retained.distribution)) {
+		throw new Error('Packaged SDK worker distribution does not match the retained build assets');
+	}
+	const release = retained ? { manifest: retained.distribution, assets: retained.distribution.assets }
+		: await verifyWorkerBundle(workerRoot, npmManifest, commit);
 	if (rehearsal && release.manifest.releaseTag !== rehearsal.tag) throw new Error('The worker bundle does not belong to the certified project rehearsal tag');
 	const target = nativeTargetForCurrentRuntime();
 	if (!target || target.id !== 'linux-x64-glibc') throw new Error('The pinned Preview proof is qualified for Linux x64 glibc only');
@@ -530,7 +729,14 @@ export async function buildSdkProof(input: SdkProofInput, services: SdkProofServ
 		const stageRoot = join(temporary, 'stage');
 		const archives = join(temporary, 'archives');
 		const workers = join(temporary, 'worker-release');
-		await Promise.all([mkdir(stageRoot, { mode: 0o700 }), mkdir(archives, { mode: 0o700 }), syncTree(workerRoot, workers)]);
+		await Promise.all([mkdir(stageRoot, { mode: 0o700 }), mkdir(archives, { mode: 0o700 })]);
+		if (retained) {
+			await mkdir(workers, { mode: 0o700 });
+			await copyFile(join(workerRoot, selectedAsset.filename), join(workers, selectedAsset.filename));
+			await writeFile(join(workers, 'worker-assets.json'), `${JSON.stringify(retained.distribution, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
+		} else {
+			await syncTree(workerRoot, workers);
+		}
 		const finalStage = join(output, 'stage');
 		const finalArchives = join(output, 'archives');
 		const installationEntries = {} as SdkProofManifests['plan']['installations'];
@@ -587,6 +793,7 @@ export async function buildSdkProof(input: SdkProofInput, services: SdkProofServ
 		if (rehearsal) {
 			await writeFile(join(temporary, 'project-rehearsal.json'), `${JSON.stringify({
 				...rehearsal, worker, engine: preparedEngine, installations: planInstallations, observedRuntimes,
+				...(retained && { workerBuild: retained.receipt, originalBuildReceipts: await readJson(join(workerRoot, 'worker-builds.json'), 128 * 1024, 'original worker build receipts') }),
 			}, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
 		}
 		const manifests: SdkProofManifests = {

@@ -24,7 +24,7 @@ on:
         required: true
         type: string
       build_worker_proof:
-        description: Build the verified native worker bundle for a release with no new npm tag
+        description: Prepare verified native workers for a release with no new npm tag
         type: boolean
         default: false
 
@@ -43,8 +43,51 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  prepare-workers:
+  select-workers:
     if: inputs.build_worker_proof == true && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    outputs:
+      artifact_name: ${{ steps.reuse.outputs.artifact_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - name: Admit workers from an earlier certified build
+        id: reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROJECT_TAG: ${{ inputs.project_tag }}
+          PROMOTION_PR: ${{ inputs.promotion }}
+        run: |
+          retained=.cache/yampdf/preview-retained-workers
+          mkdir -p "$retained"
+          if [[ "$(git rev-parse --verify "refs/tags/${PROJECT_TAG}^{commit}")" == "$GITHUB_SHA" ]] \
+            && bun tools/scripts/package/preview-sdk-proof.script.ts --find-worker-reuse \
+            --project-tag "$PROJECT_TAG" --promotion-pr "$PROMOTION_PR" --output "$retained/original" > "$retained/receipt.json" \
+            && jq -e '.kind == "verified-preview-worker-reuse"' "$retained/receipt.json" > /dev/null; then
+            echo "artifact_name=preview-retained-workers-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          else
+            echo 'No reusable worker build admitted. Dispatching the complete native build.'
+          fi
+      - uses: actions/upload-artifact@v7
+        if: steps.reuse.outputs.artifact_name != ''
+        with:
+          name: ${{ steps.reuse.outputs.artifact_name }}
+          path: .cache/yampdf/preview-retained-workers/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  prepare-workers:
+    needs: select-workers
+    if: >-
+      ${{ !cancelled() && inputs.build_worker_proof == true && github.ref == 'refs/heads/main' &&
+          (needs.select-workers.result != 'success' || needs.select-workers.outputs.artifact_name == '') }}
     uses: ./.github/workflows/worker-artifacts.yml
     with:
       project_tag: ${{ inputs.project_tag }}
@@ -58,11 +101,13 @@ jobs:
       pull-requests: read
 
   package-execution:
-    needs: prepare-workers
+    needs: [select-workers, prepare-workers]
     if: >-
       ${{ !cancelled() &&
-          ((inputs.build_worker_proof == true && needs.prepare-workers.result == 'success') ||
-           (inputs.build_worker_proof != true && needs.prepare-workers.result == 'skipped')) }}
+          (needs.prepare-workers.result == 'success' ||
+           (needs.prepare-workers.result == 'skipped' &&
+            (inputs.build_worker_proof != true ||
+             (needs.select-workers.result == 'success' && needs.select-workers.outputs.artifact_name != '')))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -87,6 +132,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BUILT_WORKER_PROOF: ${{ needs.prepare-workers.outputs.artifact_name }}
+          RETAINED_WORKER_PROOF: ${{ needs.select-workers.result == 'success' && needs.select-workers.outputs.artifact_name || '' }}
         run: |
           bun -e '
             import { verifyPreviewProjectRehearsal } from "./tools/scripts/package/preview-project-rehearsal.service.ts";
@@ -99,7 +145,7 @@ jobs:
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
           gh release view "$PROJECT_TAG" --json isDraft --jq '.isDraft' | grep -Fx false
           mkdir -p "$RUNNER_TEMP/yampdf-proof-workers"
-          if [[ -z "$BUILT_WORKER_PROOF" ]]; then
+          if [[ -z "$BUILT_WORKER_PROOF" && -z "$RETAINED_WORKER_PROOF" ]]; then
             gh release download "$PROJECT_TAG" --dir "$RUNNER_TEMP/yampdf-proof-workers" \
               --pattern worker-assets.json --pattern worker-builds.json --pattern worker-notices.tar.gz \
               --pattern SHA256SUMS --pattern 'yampdf-worker-*'
@@ -109,6 +155,22 @@ jobs:
         with:
           name: ${{ needs.prepare-workers.outputs.artifact_name }}
           path: ${{ runner.temp }}/yampdf-proof-workers
+      - uses: actions/download-artifact@v8
+        if: needs.select-workers.result == 'success' && needs.select-workers.outputs.artifact_name != ''
+        with:
+          name: ${{ needs.select-workers.outputs.artifact_name }}
+          path: .cache/yampdf/preview-retained-workers
+      - name: Prepare the current SDK worker distribution from the retained build
+        if: needs.select-workers.result == 'success' && needs.select-workers.outputs.artifact_name != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          retained="$GITHUB_WORKSPACE/.cache/yampdf/preview-retained-workers"
+          projection="$GITHUB_WORKSPACE/.cache/yampdf/preview-worker-distribution"
+          bun tools/scripts/package/preview-sdk-proof.script.ts --project-retained-workers \
+            --workers "$retained/original" --retained-worker-receipt "$retained/receipt.json" \
+            --project-tag "$PROJECT_TAG" --promotion-pr "$PROMOTION_PR" --output "$projection"
+          printf 'YAMPDF_PREVIEW_RETAINED_DIR=%s\nYAMPDF_PREVIEW_WORKER_DISTRIBUTION=%s\n' "$retained" "$projection" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v8
         if: inputs.npm_candidate_artifact != ''
         with:
@@ -121,7 +183,11 @@ jobs:
         run: |
           source="$RUNNER_TEMP/yampdf-proof-source"
           seed="$RUNNER_TEMP/yampdf-proof-dependencies"
-          worker_inputs="$RUNNER_TEMP/yampdf-proof-workers"
+          worker_inputs="${YAMPDF_PREVIEW_WORKER_DISTRIBUTION:-$RUNNER_TEMP/yampdf-proof-workers}"
+          original_args=()
+          if [[ -n "${YAMPDF_PREVIEW_RETAINED_DIR:-}" ]]; then
+            original_args=(-v "$YAMPDF_PREVIEW_RETAINED_DIR/original:/original-workers:ro" -e YAMPDF_PREVIEW_ORIGINAL_WORKERS=/original-workers)
+          fi
           mkdir -p "$seed/cargo"
           git clone --no-hardlinks --no-checkout . "$source"
           git -C "$source" checkout --detach "$PROJECT_COMMIT"
@@ -159,7 +225,7 @@ jobs:
           if [[ -f "$dotnet_capability" ]]; then
             dotnet_enabled=$(jq -r 'any(.languages[]; .sdkExecution.runtime == "dotnet")' "$dotnet_capability")
           fi
-          docker run "${docker_args[@]}" --network none \
+          docker run "${docker_args[@]}" --network none "${original_args[@]}" \
             -e YAMPDF_RELEASE_WORKER_DIR=/release-workers -v "$worker_inputs:/release-workers:ro" \
             yampdf-toolbox bash -euc '
             bun tools/scripts/package/registry-candidate.script.ts --verify-component=ts
@@ -175,9 +241,13 @@ jobs:
           PROJECT_COMMIT: ${{ steps.project.outputs.commit }}
         run: |
           output="$GITHUB_WORKSPACE/.cache/yampdf/preview-sdk-release-proof"
+          proof_worker_args=(--workers "$RUNNER_TEMP/yampdf-proof-workers")
+          if [[ -n "${YAMPDF_PREVIEW_RETAINED_DIR:-}" ]]; then
+            proof_worker_args=(--workers "$YAMPDF_PREVIEW_RETAINED_DIR/original" --retained-worker-receipt "$YAMPDF_PREVIEW_RETAINED_DIR/receipt.json")
+          fi
           bun tools/scripts/package/preview-sdk-proof.script.ts \
             --receipts "$RUNNER_TEMP/yampdf-proof-source/.cache/yampdf/registry-candidates/$PROJECT_COMMIT" \
-            --workers "$RUNNER_TEMP/yampdf-proof-workers" \
+            "${proof_worker_args[@]}" \
             --engine "$YAMPDF_PROOF_ENGINE" \
             --output "$output" --project-tag "$PROJECT_TAG" --promotion-pr "$PROMOTION_PR"
           env -u GH_TOKEN YAMPDF_SDK_EXECUTION_PROOF=package \
