@@ -32,9 +32,15 @@ export function projectPythonPackageManifest(manifest: string, sdkPath: string, 
 export function verifyPythonPackageMetadata(metadata: string, readme: string, sdkPath: string, commit: string): void {
 	const normalized = metadata.replaceAll('\r\n', '\n');
 	const boundary = normalized.indexOf('\n\n');
-	const sdkLinks = normalized.slice(0, boundary).split('\n').filter(line => /^Project-URL: SDK source,/iu.test(line));
+	const headers = normalized.slice(0, boundary).split('\n');
+	const sdkLinks = headers.filter(line => /^Project-URL: SDK source,/iu.test(line));
+	const description = normalized.slice(boundary + 2);
+	const usesFlitMetadata = headers.includes('Metadata-Version: 2.5');
+	// Flit writes one framing newline after the unchanged Markdown body.
+	const expectedDescription = usesFlitMetadata ? `${readme}\n` : readme;
 	if (boundary < 0 || sdkLinks.length !== 1 || sdkLinks[0] !== `Project-URL: SDK source, ${packageSourceUrl(sdkPath, commit)}`
-		|| normalized.slice(boundary + 2) !== readme) {
+		|| description !== expectedDescription || (usesFlitMetadata
+			&& (!headers.includes('License-Expression: BSD-3-Clause') || !headers.includes('License-File: LICENSE')))) {
 		throw new Error('Python wheel metadata differs from the exact certified SDK README and source link');
 	}
 }
