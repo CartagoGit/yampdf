@@ -6,6 +6,16 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.54.1] - 2026-12-28
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Benchmarks Studio 0.1.10. See [component changelog](apps/benchmarks/CHANGELOG.md).
+
+### Fixed
+
+- Use the certified release ledger in paired Docs
+
 ## [0.54.0] - 2026-12-28
 
 Lifecycle stage: pre-alpha.

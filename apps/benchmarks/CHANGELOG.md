@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.10 - 2026-12-28
+
+### Fixed
+
+- Use the certified release ledger in paired Docs
+
 ## 0.1.9 - 2026-12-28
 
 ### Added
