@@ -58,6 +58,7 @@ Render distinct input count and logical placements, separately measured timings 
 - shipped-in: `1de54f0fde45`
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass apps/benchmarks/tests/studio.spec.ts,apps/benchmarks/src/components/studio-view.component.spec.ts @acfdd3e
 
 ## acceptance
 
