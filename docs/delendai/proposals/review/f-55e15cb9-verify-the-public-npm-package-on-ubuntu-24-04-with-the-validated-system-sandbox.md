@@ -2,7 +2,7 @@
 id: f-55e15cb9
 title: "Verify the public npm package on Ubuntu 24.04 with the validated system sandbox"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -29,7 +29,7 @@ The protected sandbox candidate has verified local package artifacts on both arc
 - global_gate: none
 
 ### S1 — Share the verified Ubuntu host setup and admit its exact public npm receipts
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-805781dd, f-5825ea7e]
 - **Files**: `.github/workflows/ubuntu-system-sandbox-proof.yml`, `tools/scripts/package/public-npm-native-proof.script.ts`, `tools/scripts/package/public-npm-hosted-proof.script.ts`, `tools/scripts/package/public-npm-native-proof.spec.ts`, `tools/scripts/package/public-npm-hosted-proof.spec.ts`, `new:tools/scripts/package/ubuntu-system-sandbox-evidence.service.ts`
 - **Gate**: type
@@ -37,6 +37,9 @@ The protected sandbox candidate has verified local package artifacts on both arc
 - acceptance:
   - "Run `bun test tools/scripts/package/public-npm-native-proof.spec.ts tools/scripts/package/public-npm-hosted-proof.spec.ts`, `bun run typecheck` and `bun run validate`."
   - "Once npm is certified, published and recorded, run `gh workflow run ubuntu-system-sandbox-proof.yml --ref develop -f public_project_tag=v0.52.0` and validate the captured exact Ubuntu public matrix."
+- shipped-in: `399796d83d3f`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
@@ -46,4 +49,4 @@ The protected sandbox candidate has verified local package artifacts on both arc
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-28T14:50:06.195Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/f-55e15cb9-all/public-npm-ubuntu-system-sandbox"}
+- ledger: {"activeMs":317090,"agent":"gpt-6.2-sol","at":"2026-12-28T14:50:06.195Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/f-55e15cb9-all/public-npm-ubuntu-system-sandbox","wallMs":1198090}
