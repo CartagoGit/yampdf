@@ -48,6 +48,30 @@ jobs:
             echo 'Expected the default host restriction on unprivileged user namespaces.' >&2
             exit 1
           fi
+      - name: Protect vendor directories on the disposable runner
+        shell: bash
+        run: |
+          mkdir -p "$PROOF_DIR"
+          # The published runner images make /opt recursively writable.
+          # Fix only the helper ancestry, top-down, and never follow a link.
+          test -d /
+          test "$(stat -c '%u' /)" = 0
+          root_mode=$(stat -c '%a' /)
+          (( (8#$root_mode & 8#022) == 0 ))
+          for directory in /opt /opt/google /opt/google/chrome; do
+            if [[ ! -e "$directory" && ! -L "$directory" ]]; then
+              echo "$directory absent" | tee -a "$PROOF_DIR/vendor-path-before.txt"
+              continue
+            fi
+            test ! -L "$directory"
+            test -d "$directory"
+            test "$(stat -c '%u' "$directory")" = 0
+            stat -c '%n %u:%g %a' "$directory" | tee -a "$PROOF_DIR/vendor-path-before.txt"
+            mode=$(stat -c '%a' "$directory")
+            if (( (8#$mode & 8#022) != 0 )); then
+              sudo chmod go-w -- "$directory"
+            fi
+          done
       - name: Install and verify the vendor system helper
         shell: bash
         env:
@@ -73,13 +97,25 @@ jobs:
           test ! -L "$helper"
           test "$(stat -c '%u:%g:%a' "$helper")" = 0:0:4755
           test "$(sha256sum "$helper" | cut -d ' ' -f1)" = "$expected"
+          for directory in / /opt /opt/google /opt/google/chrome; do
+            test ! -L "$directory"
+            test -d "$directory"
+            test "$(stat -c '%u' "$directory")" = 0
+            mode=$(stat -c '%a' "$directory")
+            (( (8#$mode & 8#022) == 0 ))
+            stat -c '%n %u:%g %a' "$directory"
+          done | tee "$PROOF_DIR/vendor-path-after.txt"
           test "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)" = 1
           mkdir -p "$PROOF_DIR"
           jq -n --arg revision "$GITHUB_SHA" --arg target "$YAMPDF_EXPECTED_TARGET" \
             --arg version "$CHROME_PACKAGE_VERSION" --arg packageSha256 "$PACKAGE_SHA256" \
             --arg helperSha256 "$expected" \
+            --rawfile vendorPathBefore "$PROOF_DIR/vendor-path-before.txt" \
+            --rawfile vendorPathAfter "$PROOF_DIR/vendor-path-after.txt" \
             '{revision: $revision, target: $target, version: $version, packageSha256: $packageSha256,
-              helperSha256: $helperSha256, confinementBeforeRender: "restricted"}' > "$PROOF_DIR/sandbox.json"
+              helperSha256: $helperSha256, confinementBeforeRender: "restricted",
+              vendorPathBefore: ($vendorPathBefore | split("\n") | map(select(length > 0))),
+              vendorPathAfter: ($vendorPathAfter | split("\n") | map(select(length > 0)))}' > "$PROOF_DIR/sandbox.json"
       - uses: actions/setup-node@v7
         with:
           node-version-file: .github/.node-lts-version

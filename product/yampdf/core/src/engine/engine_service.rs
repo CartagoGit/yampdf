@@ -275,13 +275,8 @@ pub(crate) fn system_chromium_sandbox(
     #[cfg(target_os = "linux")]
     {
         let path = Path::new("/opt/google/chrome/chrome-sandbox");
-        if system_sandbox_path_is_trusted(path) {
-            return Ok(Some(path));
-        }
-        Err(YamPdfError::new(
-            ENGINE_UNAVAILABLE, "render",
-            "The system Chrome sandbox helper is missing or has unexpected ownership or permissions",
-        ))
+        validate_system_sandbox_path(path)?;
+        Ok(Some(path))
     }
     #[cfg(not(target_os = "linux"))]
     Err(YamPdfError::new(
@@ -295,20 +290,37 @@ fn system_sandbox_file_is_trusted(uid: u32, gid: u32, mode: u32, is_file: bool) 
 }
 
 #[cfg(target_os = "linux")]
-fn system_sandbox_path_is_trusted(path: &Path) -> bool {
+fn validate_system_sandbox_path(path: &Path) -> Result<(), YamPdfError> {
     use std::{fs::symlink_metadata, os::unix::fs::MetadataExt};
-    // Check ancestry as well as the helper. A privileged or symlinked helper
-    // under a user-writable directory would not be an OS-owned trust anchor.
-    if !path.ancestors().skip(1).all(|parent| {
-        symlink_metadata(parent).is_ok_and(|metadata| {
-            metadata.is_dir() && metadata.uid() == 0 && metadata.mode() & 0o022 == 0
+    // Reject links and writable ancestry before admitting the fixed helper.
+    let metadata_at = |entry: &Path| {
+        symlink_metadata(entry).map_err(|error| {
+            YamPdfError::new(
+                ENGINE_UNAVAILABLE, "render",
+                format!("Cannot inspect system Chrome sandbox path {}: {error}", entry.display()),
+            )
         })
-    }) {
-        return false;
+    };
+    for parent in path.ancestors().skip(1) {
+        let metadata = metadata_at(parent)?;
+        if !metadata.is_dir() || metadata.uid() != 0 || metadata.mode() & 0o022 != 0 {
+            return Err(YamPdfError::new(
+                ENGINE_UNAVAILABLE, "render",
+                format!(
+                    "System Chrome sandbox path {} must be a root-owned directory without group or other write permission",
+                    parent.display(),
+                ),
+            ));
+        }
     }
-    symlink_metadata(path).is_ok_and(|metadata| {
-        system_sandbox_file_is_trusted(metadata.uid(), metadata.gid(), metadata.mode(), metadata.is_file())
-    })
+    let metadata = metadata_at(path)?;
+    if !system_sandbox_file_is_trusted(metadata.uid(), metadata.gid(), metadata.mode(), metadata.is_file()) {
+        return Err(YamPdfError::new(
+            ENGINE_UNAVAILABLE, "render",
+            format!("System Chrome sandbox helper {} must be a regular root:root file with mode 4755", path.display()),
+        ));
+    }
+    Ok(())
 }
 
 /// Sandbox exception identical to the TS session: container, root, or
@@ -344,7 +356,7 @@ mod system_sandbox_tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn system_sandbox_rejects_non_system_or_non_executable_helpers() {
-        use super::{system_sandbox_file_is_trusted, system_sandbox_path_is_trusted};
+        use super::{system_sandbox_file_is_trusted, validate_system_sandbox_path};
         use std::path::Path;
         assert!(system_sandbox_file_is_trusted(0, 0, 0o104755, true));
         for (uid, gid, mode, regular) in [
@@ -356,7 +368,9 @@ mod system_sandbox_tests {
         ] {
             assert!(!system_sandbox_file_is_trusted(uid, gid, mode, regular));
         }
-        assert!(!system_sandbox_path_is_trusted(Path::new("/proc/self/exe")));
+        let failure = validate_system_sandbox_path(Path::new("/proc/self/exe")).unwrap_err();
+        assert_eq!(failure.code, ENGINE_UNAVAILABLE);
+        assert!(failure.message.contains("/proc/self must be a root-owned directory"));
     }
 
     #[cfg(not(target_os = "linux"))]
