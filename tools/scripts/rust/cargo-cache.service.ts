@@ -1,13 +1,12 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { cacheLockPath, cacheRoot, isOwnedRepositoryCache, openRepositoryFixture, pruneRepositoryCaches } from '../cache/repository-cache.service.ts';
 import { rustTargetIdentity } from '../ci/rust-all-targets.script.ts';
 
-export type LocalCargoAction = 'build' | 'test';
+export type LocalCargoAction = 'build' | 'test' | 'image-corpus';
 export type LocalCargoProfile = 'debug' | 'release';
 type Output = 'inherit' | 'pipe';
 const BUILD_ENV = ['RUSTFLAGS', 'CARGO_ENCODED_RUSTFLAGS', 'CARGO_BUILD_TARGET', 'RUSTUP_TOOLCHAIN', 'RUSTC', 'RUSTC_WRAPPER', 'RUSTC_WORKSPACE_WRAPPER'] as const;
@@ -20,8 +19,11 @@ function fingerprint(data: unknown): string {
 export function cargoTargetKey(
 	source: string, profile: LocalCargoProfile, toolchain: readonly string[], environment = process.env,
 ): string {
+	const overrides = Object.keys(environment).sort()
+		.filter(key => /^(?:CARGO_PROFILE_.+|CARGO_TARGET_.+_(?:LINKER|RUSTFLAGS)|CC|CXX|AR|CFLAGS|CXXFLAGS|LDFLAGS)$/u.test(key))
+		.flatMap(key => environment[key] === undefined ? [] : [[key, environment[key]]]);
 	return fingerprint(['local-cargo-v1', source, process.platform, process.arch, profile, toolchain,
-		BUILD_ENV.map((key) => environment[key] ?? null)]);
+		BUILD_ENV.map((key) => environment[key] ?? null), ...overrides]);
 }
 
 function sharedCheckout(root: string): string | null {
@@ -29,9 +31,9 @@ function sharedCheckout(root: string): string | null {
 	return git.exitCode === 0 ? dirname(git.stdout.toString().trim()) : null;
 }
 
-function toolchainIdentity(crate: string): string[] | null {
+function toolchainIdentity(crate: string, env: NodeJS.ProcessEnv): string[] | null {
 	const commands = ['cargo', 'rustc'];
-	const versions = commands.map(command => Bun.spawnSync([command, '-vV'], { cwd: crate }));
+	const versions = commands.map(command => Bun.spawnSync([command, '-vV'], { cwd: crate, env }));
 	return versions.every(version => version.exitCode === 0)
 		? versions.map(version => version.stdout.toString().trim()) : null;
 }
@@ -46,18 +48,56 @@ export function cargoLibraryName(): string {
 }
 
 /** Check every declared output before replacing any canonical binary. */
-export function publishCargoArtifacts(target: string, destination: string, required: readonly string[], optional: readonly string[]): void {
+export function publishCargoArtifacts(
+	target: string, destination: string, required: readonly string[], optional: readonly string[],
+	replace: (from: string, to: string) => void = renameSync,
+): void {
 	const names = [...required, ...optional.filter((name) => existsSync(join(target, name)))];
 	for (const name of names) {
 		if (basename(name) !== name || !lstatSync(join(target, name)).isFile()) throw new Error(`Invalid Cargo artifact ${name}`);
 	}
 	mkdirSync(destination, { recursive: true });
 	const staging = mkdtempSync(join(destination, '.yampdf-artifacts-'));
+	const backups = join(staging, 'previous');
+	const replacements = join(staging, 'next');
+	const previous = new Set<string>();
+	const replaced: string[] = [];
+	let keepBackups = false;
 	try {
-		for (const name of names) copyFileSync(join(target, name), join(staging, name));
-		for (const name of names) renameSync(join(staging, name), join(destination, name));
+		mkdirSync(backups);
+		mkdirSync(replacements);
+		for (const name of names) {
+			const canonical = join(destination, name);
+			const original = lstatSync(canonical, { throwIfNoEntry: false });
+			if (original && !original.isFile()) throw new Error(`Invalid canonical Cargo artifact ${name}`);
+			if (original) {
+				copyFileSync(canonical, join(backups, name));
+				previous.add(name);
+			}
+			copyFileSync(join(target, name), join(replacements, name));
+		}
+		for (const name of names) {
+			replace(join(replacements, name), join(destination, name));
+			replaced.push(name);
+		}
+	} catch (error) {
+		const rollbackErrors: unknown[] = [];
+		for (const name of replaced.reverse()) {
+			try {
+				const canonical = join(destination, name);
+				if (previous.has(name)) renameSync(join(backups, name), canonical);
+				else rmSync(canonical);
+			} catch (rollbackError) {
+				rollbackErrors.push(rollbackError);
+			}
+		}
+		if (rollbackErrors.length) {
+			keepBackups = true;
+			throw new AggregateError([error, ...rollbackErrors], `Cargo artifact rollback incomplete; backups retained at ${backups}`);
+		}
+		throw error;
 	} finally {
-		rmSync(staging, { recursive: true, force: true });
+		if (!keepBackups) rmSync(staging, { recursive: true, force: true });
 	}
 }
 
@@ -70,11 +110,14 @@ function publishBuild(crate: string, target: string, profile: LocalCargoProfile)
 
 function executeCargo(root: string, action: LocalCargoAction, profile: LocalCargoProfile, target: string): number {
 	const crate = productPaths(root).core;
-	const args = [action, '--locked', ...(profile === 'release' ? ['--release'] : []), '--target-dir', target,
-		...(action === 'test' ? ['--', '--test-threads=1'] : [])];
+	const testArgs = action === 'image-corpus'
+		? ['--offline', '--test', 'image_corpus_spec', 'export_deterministic_jpeg_source', '--', '--exact']
+		: action === 'test' ? ['--', '--test-threads=1'] : [];
+	const args = [action === 'build' ? 'build' : 'test', '--locked', ...(profile === 'release' ? ['--release'] : []),
+		'--target-dir', target, ...testArgs];
 	const child = spawnSync('cargo', args, { cwd: crate, stdio: 'inherit' });
 	if (child.error) throw child.error;
-	if (child.status !== 0 || action === 'test') return child.status ?? 1;
+	if (child.status !== 0 || action !== 'build') return child.status ?? 1;
 	if (crossTarget(target, profile) === join(crate, 'target', profile)) return 0;
 
 	const shared = process.platform === 'linux' ? sharedCheckout(root) : null;
@@ -96,43 +139,31 @@ function executeCargo(root: string, action: LocalCargoAction, profile: LocalCarg
 }
 
 export function runLocalCargo(
-	root: string, action: LocalCargoAction, profile: LocalCargoProfile, output: Output = 'inherit',
+	root: string, action: LocalCargoAction, profile: LocalCargoProfile, output: Output = 'inherit', env = process.env,
 ): { status: number; out: string } {
 	const checkout = resolve(root);
 	const shared = process.platform === 'linux' ? sharedCheckout(checkout) : null;
 	const crate = productPaths(checkout).core;
 	// Hosted builds already have their own Cargo cache and documented target directory.
-	const override = process.env.CARGO_TARGET_DIR || (process.env.CI === 'true' ? join(crate, 'target') : undefined);
-	const locked = shared && !override && Bun.spawnSync(['flock', '--version']).exitCode === 0;
-	const source = locked ? rustTargetIdentity(checkout, crate) : null;
-	const versions = source ? toolchainIdentity(crate) : null;
-	const key = source && versions ? cargoTargetKey(source, profile, versions) : null;
+	const lockAvailable = shared !== null && Bun.spawnSync(['flock', '--version'], { env }).exitCode === 0;
+	const override = env.CARGO_TARGET_DIR || (env.CI === 'true' || !lockAvailable ? join(crate, 'target') : undefined);
+	const source = lockAvailable && !override ? rustTargetIdentity(checkout, crate) : null;
+	const versions = source ? toolchainIdentity(crate, env) : null;
+	const key = source && versions ? cargoTargetKey(source, profile, versions, env) : null;
 	const cachePath = shared && key ? join(cacheRoot(shared, 'all-targets'), key) : null;
 	const lifecycle = join(import.meta.dir, '../cache/repository-cache.script.ts');
-	let scratch: string | null = null;
-	let dispose: (() => void) | null = null;
 	const owned = shared && key && cachePath && (!existsSync(cachePath) || isOwnedRepositoryCache(shared, 'all-targets', key));
-	if (!owned && !override) {
-		if (process.platform === 'linux') {
-			const fixture = openRepositoryFixture(shared ?? checkout);
-			scratch = fixture.path;
-			dispose = fixture.dispose;
-		} else {
-			const temp = mkdtempSync(join(tmpdir(), 'yampdf-local-cargo-'));
-			scratch = temp;
-			dispose = () => rmSync(temp, { recursive: true, force: true });
-		}
-	}
-	const target = owned ? cachePath! : override ? resolve(crate, override) : scratch!;
+	const fixture = !owned && !override ? openRepositoryFixture(shared ?? checkout) : undefined;
+	const target = owned ? cachePath! : override ? resolve(crate, override) : fixture!.path;
 	const invoke = [process.execPath, import.meta.path, '--execute', checkout, action, profile, target];
 	try {
 		const command = owned ? [process.execPath, lifecycle, '--run-target', shared!, key!, '--', ...invoke] : invoke;
 		const [executable, ...args] = command;
-		const result = spawnSync(executable!, args, { cwd: checkout, encoding: 'utf8', stdio: output, maxBuffer: OUTPUT_LIMIT });
+		const result = spawnSync(executable!, args, { cwd: checkout, encoding: 'utf8', env, stdio: output, maxBuffer: OUTPUT_LIMIT });
 		if (result.error) throw result.error;
 		return { status: result.status ?? 1, out: (result.stdout ?? '') + (result.stderr ?? '') };
 	} finally {
-		dispose?.();
+		fixture?.dispose();
 		if (owned) {
 			try { pruneRepositoryCaches(shared!, lifecycle, key!); }
 			catch (error) { console.error('Owned cache cleanup deferred:', String(error)); }
@@ -149,7 +180,7 @@ if (import.meta.main) {
 	if (!root) throw new Error('Missing local Cargo checkout');
 	if (mode === '--execute') {
 		const [action, profile, target] = options;
-		if ((action !== 'build' && action !== 'test') || !isProfile(profile) || !target) throw new Error('Invalid local Cargo command');
+		if ((action !== 'build' && action !== 'test' && action !== 'image-corpus') || !isProfile(profile) || !target) throw new Error('Invalid local Cargo command');
 		process.exitCode = executeCargo(root, action, profile, target);
 	} else if (mode === '--publish') {
 		const [profile, target] = options;

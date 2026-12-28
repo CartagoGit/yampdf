@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { cacheRoot, CACHE_OWNER_FILE, markRepositoryCache } from '../cache/repository-cache.service.ts';
@@ -13,6 +13,8 @@ test('local Cargo target identities distinguish inputs, compilers, profiles and 
 	expect(cargoTargetKey('tree-one', 'release', ['cargo', 'rustc-next'], {})).not.toBe(key);
 	expect(cargoTargetKey('tree-one', 'debug', ['cargo', 'rustc'], {})).not.toBe(key);
 	expect(cargoTargetKey('tree-one', 'release', ['cargo', 'rustc'], { RUSTFLAGS: '-C debuginfo=2' })).not.toBe(key);
+	expect(cargoTargetKey('tree-one', 'release', ['cargo', 'rustc'], { CARGO_PROFILE_RELEASE_LTO: 'false' })).not.toBe(key);
+	expect(cargoTargetKey('tree-one', 'release', ['cargo', 'rustc'], { CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: 'aarch64-linux-gnu-gcc' })).not.toBe(key);
 });
 
 test('missing build outputs do not replace any canonical artifacts', () => {
@@ -23,6 +25,15 @@ test('missing build outputs do not replace any canonical artifacts', () => {
 		writeFileSync(join(source, 'libyampdf.so'), 'new');
 		writeFileSync(join(destination, 'libyampdf.so'), 'old');
 		expect(() => publishCargoArtifacts(source, destination, ['libyampdf.so', 'yampdf-worker'], [])).toThrow();
+		expect(readFileSync(join(destination, 'libyampdf.so'), 'utf8')).toBe('old');
+		expect(existsSync(join(destination, 'yampdf-worker'))).toBe(false);
+		writeFileSync(join(source, 'yampdf-worker'), 'worker');
+		const rejectWorker = (from: string, to: string) => {
+			if (to.endsWith('yampdf-worker')) throw new Error('injected rename failure');
+			renameSync(from, to);
+		};
+		expect(() => publishCargoArtifacts(source, destination, ['libyampdf.so', 'yampdf-worker'], [], rejectWorker))
+			.toThrow('injected rename failure');
 		expect(readFileSync(join(destination, 'libyampdf.so'), 'utf8')).toBe('old');
 		expect(existsSync(join(destination, 'yampdf-worker'))).toBe(false);
 	} finally { rmSync(root, { recursive: true, force: true }); }

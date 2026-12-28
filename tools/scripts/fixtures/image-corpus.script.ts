@@ -3,7 +3,7 @@
 // and merge tests. The ICC file is an unmodified official source profile;
 // every raster and PDF is generated deterministically below.
 import { createHash } from 'node:crypto';
-import { spawnSync } from 'node:child_process';
+import { runLocalCargo } from '../rust/cargo-cache.service.ts';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -280,10 +280,9 @@ function generate(stage: string) {
 	const softRgb = Buffer.alloc(alpha.length * 3);
 	for (let i = 0; i < alpha.length; i++) softRgb.set([20 + i % 200, 80, 220 - i % 100], i * 3);
 	const jpegPath = join(stage, 'photo-source.jpg');
-	const core = join(ROOT, 'product/yampdf/core');
 	const env = { ...process.env, YAMPDF_CORPUS_JPEG_OUT: jpegPath };
-	const encoded = spawnSync('cargo', ['test', '--locked', '--offline', '--release', '--test', 'image_corpus_spec', 'export_deterministic_jpeg_source', '--', '--exact'], { cwd: core, env, encoding: 'utf8', stdio: 'pipe' });
-	if (encoded.status !== 0) throw new Error(`locked jpeg source helper failed (exit ${encoded.status}): ${(encoded.stderr || encoded.stdout).trim().slice(-1200)}`);
+	const encoded = runLocalCargo(ROOT, 'image-corpus', 'release', 'pipe', env);
+	if (encoded.status !== 0) throw new Error(`locked jpeg source helper failed (exit ${encoded.status}): ${encoded.out.trim().slice(-1200)}`);
 	const jpeg = readFileSync(jpegPath);
 
 	const flate = makePdf('1.4', [
