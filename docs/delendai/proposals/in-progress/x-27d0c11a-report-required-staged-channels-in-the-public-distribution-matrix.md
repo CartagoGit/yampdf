@@ -2,7 +2,7 @@
 id: x-27d0c11a
 title: "Report required staged channels in the public distribution matrix"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
