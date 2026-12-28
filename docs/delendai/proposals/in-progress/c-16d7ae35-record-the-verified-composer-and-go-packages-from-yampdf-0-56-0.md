@@ -2,7 +2,7 @@
 id: c-16d7ae35
 title: "Record the verified Composer and Go packages from YamPdf 0.56.0"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
