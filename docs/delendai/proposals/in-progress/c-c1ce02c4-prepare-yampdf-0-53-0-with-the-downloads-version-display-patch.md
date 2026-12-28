@@ -2,7 +2,7 @@
 id: c-c1ce02c4
 title: "Prepare YamPdf 0.53.0 with the Downloads version display patch"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
