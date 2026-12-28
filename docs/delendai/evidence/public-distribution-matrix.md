@@ -83,3 +83,21 @@ incomplete because the other providers were outside this run. The report
 `.cache/yampdf/checkpoints/release-0.45.0/native-sdk-s3-rehydrated-34acb489/`.
 The report SHA-256 is
 `4d604b576caec178a2cd7a0a9915ffc5a27247fefdb2a71836ba651affafe754`.
+
+## v0.50.0 packaged Preview qualification
+
+[Preview packaged SDK proof](https://github.com/CartagoGit/yampdf/actions/runs/52267803620)
+passed 92 tests on Linux x64 glibc. It executed installed TypeScript and
+JavaScript `0.18.3`, Python `0.17.3`, PHP `0.16.1`, and .NET `0.2.11`
+archives built from the exact published project commit
+`6f24eb742f43d17da7ddd072c6aa242896aa7d22`. The rehearsal covered
+selected SDK render execution and browser behavior, including the final PDF
+response. The SDK inputs are certified rehearsal archives. Public registry
+installs have separate consumer receipts.
+
+The workflow compiled and assembled the worker for all eight targets. The
+packaged Preview execution ran on Linux x64 glibc. The receipts and JUnit
+report are in artifact `preview-sdk-proof-52267803620-1`. The proof receipt
+SHA-256 is `a5127b5066fcc813672c7ef469308e385e973414fc698938f079f5a3c6949919`
+and the JUnit report SHA-256 is
+`4f86da2a54845cbdf8bd1595dfcde5d6cd8d38e5eb93d2b0e93cb03d8ff67fb4`.
