@@ -40,6 +40,7 @@ After v0.55.1 passed certification, record-only merge b17e51e38 changed three me
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 pass tools/scripts/ci/certification.spec.ts @350446f
+- ledger: {"activeMs":907256,"agent":"gpt-6.2-sol","at":"2026-12-28T22:33:19.256Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/v-680433fb-S1/reuse-exact-runtime-certification-after-git","wallMs":907256}
 
 ## acceptance
 
