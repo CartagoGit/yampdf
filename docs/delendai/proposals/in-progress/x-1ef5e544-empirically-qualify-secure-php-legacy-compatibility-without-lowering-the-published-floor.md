@@ -45,9 +45,10 @@ Remove conditional namespaced shim exports; use private/native-compatible helper
 
 ### S2 — Investigate PHP 7.2 through 5.6 fallback feasibility
 - **Status**: pending
-- **Files**: `new:product/yampdf/bindings/php/tests/php-legacy-feasibility.php`, `new:docs/delendai/proposals/review/php-legacy-feasibility.md`
+- **DependsOn**: [S1]
+- **Files**: `new:product/yampdf/bindings/php/tests/php-legacy-feasibility.php`, `product/yampdf/bindings/php/tests/php73-compatibility.php`, `.github/workflows/php-legacy-compatibility.yml`, `new:docs/delendai/evidence/php-legacy-feasibility.md`
 - **Gate**: none
-- **Decisions**: Do not promise EOL runtime support from static syntax scans; require real runtime and platform evidence.
+- **Decisions**: Reuse the S1 comparison and capture native CLI lint evidence even on PHP 5.6. Measure PHP 5.6 and each 7.x minor below the floor with unmodified SDK code. Keep the existing floor unless equivalent cross-platform transport and public installation can be proven.
 Do not lower the published compatibility floor as part of this investigation.
 - acceptance:
   - "`php product/yampdf/bindings/php/tests/php-legacy-feasibility.php` records available monotonic clock, JSON error, process and syntax capabilities for each candidate runtime."
