@@ -2,7 +2,7 @@
 id: x-e9a16b82
 title: "Observe accepted Maven deployments long enough for public index propagation"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
