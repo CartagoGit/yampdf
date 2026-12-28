@@ -96,7 +96,7 @@ jobs:
           provenance="$RUNNER_TEMP/yampdf-registry-artifact/provenance.json"
           commit=$(jq -er '.commit' "$provenance")
           component=$(jq -er '.component' "$provenance")
-          required=(package.json tools/scripts/package/registry-candidate.script.ts)
+          required=(package.json bun.lock tools/scripts/package/registry-candidate.script.ts)
           python_worker_release=false
           if [[ "$component" == python ]] && git cat-file -e "$commit:product/yampdf/bindings/python/src/yampdf/worker_assets.py" 2>/dev/null; then
             python_worker_release=true
@@ -152,16 +152,20 @@ jobs:
           docker_args=(--rm --user "$(id -u):$(id -g)" -e HOME=/tmp
             -e CARGO_HOME=/dependency-seed/cargo -e YAMPDF_MAVEN_LOCAL_REPOSITORY=/dependency-seed/maven
             -v "$candidate:/work" -v "$seed:/dependency-seed" -w /work)
-          if [[ "$python_worker_release" != true ]]; then
-            docker run "${docker_args[@]}" yampdf-toolbox bash -euc '
+          docker run "${docker_args[@]}" yampdf-toolbox bash -euc '
+            if [[ "$1" != ts ]]; then
+              bun install --frozen-lockfile
+            fi
+            if [[ "$2" != true ]]; then
               cargo fetch --locked --manifest-path product/yampdf/core/Cargo.toml
               if [[ "$1" == java ]]; then
                 mvn --batch-mode --strict-checksums --no-transfer-progress \
                   "-Dmaven.repo.local=$YAMPDF_MAVEN_LOCAL_REPOSITORY" -DskipTests \
                   --file product/yampdf/bindings/java/pom.xml install
               fi
-            ' seed "$component"
-          fi
+            fi
+          ' seed "$component" "$python_worker_release"
+          git -C "$candidate" diff --quiet HEAD --
           if [[ "$python_worker_release" == true ]]; then
             tag="${PYTHON_WORKER_TAG:?Missing certified Python worker tag}"
             worker_inputs="$RUNNER_TEMP/yampdf-release-worker-assets"
