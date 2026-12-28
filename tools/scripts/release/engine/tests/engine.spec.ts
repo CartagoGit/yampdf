@@ -13,11 +13,12 @@ import { normalizeSource, pythonSymbols, rustSymbols, tsSymbols, phpSymbols } fr
 import { loadRegistry, loadRegistryAt, parseReleaseTag, topoOrder, dependentsOf } from '../registry.helper.ts';
 import { extractSurface } from '../surface.analyzer.ts';
 import { buildInputHash, contractHash, dependenciesHash, implementationHash, packageHash, stripVersion } from '../fingerprint.service.ts';
-import { resolveRevision, readFile, listFiles } from '../git.helper.ts';
+import { git, resolveRevision, readFile, listFiles } from '../git.helper.ts';
 import { createFixture } from './fixture.helper.ts';
 import { hashFiles } from '../hash.helper.ts';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { loadPublishedState, planRelease } from '../planner.service.ts';
 
 const noDelta = {
 	implementationChanged: false,
@@ -323,4 +324,51 @@ test('fingerprint: immutable reads preserve current and historical decisions byt
 		expect(readFile('not-a-revision', 'package.json', fixture.root)).toBeNull();
 		expect(() => listFiles('not-a-revision', 'product', fixture.root)).toThrow('git ls-tree');
 	} finally { fixture.cleanup(); }
+});
+
+test('a staged Ruby SDK derives its first independent Git version and keeps it after tagging', () => {
+	const fixture = createFixture();
+	const { root, baseline } = fixture;
+	try {
+		const policy = { preReleaseBumpAsMinor: false, adoptDependencyAs: 'patch', propagateBreakingToDependents: true } as const;
+		const plan = () => planRelease(loadRegistry(root), loadPublishedState(root), baseline, 'HEAD', policy, root);
+		const before = plan();
+		const path = 'bindings/ruby';
+		const snapshot = `${path}/api.snapshot.json`;
+		const commit = (subject: string) => {
+			git(['add', '-A'], root);
+			git(['commit', '-qm', subject], root);
+		};
+		mkdirSync(join(root, path), { recursive: true });
+		writeFileSync(join(root, snapshot), JSON.stringify([
+			{ name: 'function:YamPdf.render', signature: 'YamPdf.render(req document)', deprecated: false },
+		]));
+		const registry = loadRegistry(root);
+		registry.components.ruby = {
+			title: 'Fixture Ruby', path, kind: 'ruby', versionSource: 'ledger',
+			workerManifest: `${path}/worker-assets.json`,
+			manifest: null, versionField: null, registry: null, tagPrefix: 'ruby/v',
+			dependsOn: ['core'], publishable: false, publicApi: [snapshot], validations: [],
+		};
+		writeFileSync(join(root, 'releases/components.json'), JSON.stringify(registry));
+		commit('fixture: stage Ruby for its first release');
+		const first = plan();
+		expect(first.blockers).toEqual([]);
+		expect(first.components.filter(({ component }) => component !== 'ruby')).toEqual(before.components);
+		const ruby = first.components.find(({ component }) => component === 'ruby')!;
+		expect(ruby).toMatchObject({
+			currentVersion: '0.0.0', nextVersion: '0.1.0', rule: 'first-git-release', publish: true, registry: null,
+		});
+		expect(ruby.apiChange.added).toEqual([`${snapshot}::function:YamPdf.render`]);
+
+		writeFileSync(join(root, 'releases/state.json'), JSON.stringify({ versions: { ruby: ruby.nextVersion }, published: {} }));
+		commit('fixture: prepare the independent Ruby version');
+		expect(plan().components.find(({ component }) => component === 'ruby')?.nextVersion).toBe(ruby.nextVersion);
+		git(['tag', '-a', 'ruby/v0.1.0', '-m', 'Fixture Ruby release'], root);
+		expect(plan().components.find(({ component }) => component === 'ruby')).toMatchObject({
+			baselineTag: 'ruby/v0.1.0', nextVersion: '0.1.0', publish: false,
+		});
+	} finally {
+		fixture.cleanup();
+	}
 });

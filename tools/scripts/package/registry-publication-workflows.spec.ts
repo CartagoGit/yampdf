@@ -43,6 +43,21 @@ test('release event checks reject a main race and preserve intentional historica
 	}
 });
 
+test('Python verifies the exact attached worker bundle before building the registry candidate', () => {
+	const workflow = Bun.YAML.parse(workflows['registry-candidate.yml']!) as {
+		jobs: { 'stage-candidate': { steps: { id?: string; if?: string; env?: Record<string, string>; run?: string }[] } };
+	};
+	const steps = workflow.jobs['stage-candidate'].steps;
+	const readiness = steps.find(step => step.id === 'python-worker-release');
+	const build = steps.find(step => step.env?.PYTHON_WORKER_TAG);
+	expect(readiness?.if).toBe("steps.tooling.outputs.python_worker_release == 'true'");
+	expect(readiness?.env?.CERTIFIED_COMMIT).toBe('${{ steps.provenance.outputs.commit }}');
+	expect(readiness?.run).toContain('worker-release-readiness.service.ts "$CERTIFIED_COMMIT"');
+	expect(build?.env?.PYTHON_WORKER_TAG).toBe('${{ steps.python-worker-release.outputs.tag }}');
+	expect(build?.run).toContain('Missing certified Python worker tag');
+	expect(steps.indexOf(readiness!)).toBeLessThan(steps.indexOf(build!));
+});
+
 for (const [description, name, before, after] of [
 	['optional event binding', 'publish-pypi.yml', '      expected_main: ${{ inputs.expected_main }}', '      expected_main: ignored'],
 	['early main race rejection', 'registry-candidate.yml', '!= "$GITHUB_SHA"', '== "$GITHUB_SHA"'],
