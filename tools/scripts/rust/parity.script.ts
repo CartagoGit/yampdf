@@ -25,6 +25,7 @@ import { orphanEnginePidsForScope } from './engine-process.helper.ts';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const CRATE = productPaths(ROOT).core;
 const LIB = join(CRATE, 'target', 'release', cargoLibraryName());
+const BENCH = join(ROOT, '.cache/yampdf/bench');
 const ENGINE_SCOPE = `native-parity-${process.pid}-${randomUUID()}`;
 process.env.YAMPDF_TEST_ENGINE_SCOPE = ENGINE_SCOPE;
 
@@ -33,6 +34,8 @@ function sh(cmd: string, args: string[], cwd = ROOT): { status: number; out: str
 	return { status: r.status ?? 1, out: (r.stdout ?? '') + (r.stderr ?? '') };
 }
 function fail(msg: string): never { console.error(`PARITY FAIL: ${msg}`); process.exit(1); }
+
+mkdirSync(BENCH, { recursive: true });
 
 // 1. Build + Rust tests (real renders; engine must be provisioned).
 console.log('· cargo build --release');

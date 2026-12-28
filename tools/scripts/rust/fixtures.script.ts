@@ -6,7 +6,7 @@
 // Usage: bun tools/scripts/rust/fixtures.script.ts
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { nativeExecute } from '../../../libs/native/native.helper.ts';
 import { qpdfInspect } from '../../../libs/native/qpdf.helper.ts';
@@ -21,6 +21,7 @@ function fail(msg: string): never { console.error(`FIXTURES FAIL: ${msg}`); proc
 
 if (runLocalCargo(ROOT, 'build', 'release').status !== 0) fail('cargo build');
 ensureTestChrome(ROOT);
+mkdirSync(join(ROOT, '.cache/yampdf'), { recursive: true });
 
 interface Case {
 	id: string;
