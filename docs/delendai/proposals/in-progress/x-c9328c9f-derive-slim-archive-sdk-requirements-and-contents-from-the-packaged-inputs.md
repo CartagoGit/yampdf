@@ -2,7 +2,7 @@
 id: x-c9328c9f
 title: "Derive slim archive SDK requirements and contents from the packaged inputs"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
