@@ -2,7 +2,7 @@
 id: x-60e9522e
 title: "Preserve Preview form settings when changing editor tabs"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-28
