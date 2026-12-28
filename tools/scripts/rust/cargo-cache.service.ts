@@ -10,6 +10,9 @@ export type LocalCargoAction = 'build' | 'test' | 'image-corpus';
 export type LocalCargoProfile = 'debug' | 'release';
 type Output = 'inherit' | 'pipe';
 const BUILD_ENV = ['RUSTFLAGS', 'CARGO_ENCODED_RUSTFLAGS', 'CARGO_BUILD_TARGET', 'RUSTUP_TOOLCHAIN', 'RUSTC', 'RUSTC_WRAPPER', 'RUSTC_WORKSPACE_WRAPPER'] as const;
+const CARGO_OVERRIDE = /^(?:CARGO_PROFILE_.+|CARGO_TARGET_.+_(?:LINKER|RUSTFLAGS))$/u;
+// cc-rs accepts plain, target-suffixed and HOST_/TARGET_ compiler settings.
+const NATIVE_OVERRIDE = /^(?:(?:HOST|TARGET)_)?(?:CC_MASM_ASM|CC|CXXSTDLIB_STATIC|CXXSTDLIB|CXX|AR|RANLIB|NVCC|CFLAGS|CPPFLAGS|CXXFLAGS|ARFLAGS|RANLIBFLAGS|LDFLAGS)(?:_[a-z0-9][a-z0-9_.-]*)?$/u;
 const OUTPUT_LIMIT = 64 * 1024 * 1024;
 
 function fingerprint(data: unknown): string {
@@ -20,7 +23,7 @@ export function cargoTargetKey(
 	source: string, profile: LocalCargoProfile, toolchain: readonly string[], environment = process.env,
 ): string {
 	const overrides = Object.keys(environment).sort()
-		.filter(key => /^(?:CARGO_PROFILE_.+|CARGO_TARGET_.+_(?:LINKER|RUSTFLAGS)|CC|CXX|AR|CFLAGS|CXXFLAGS|LDFLAGS)$/u.test(key))
+		.filter(key => CARGO_OVERRIDE.test(key) || NATIVE_OVERRIDE.test(key))
 		.flatMap(key => environment[key] === undefined ? [] : [[key, environment[key]]]);
 	return fingerprint(['local-cargo-v1', source, process.platform, process.arch, profile, toolchain,
 		BUILD_ENV.map((key) => environment[key] ?? null), ...overrides]);
