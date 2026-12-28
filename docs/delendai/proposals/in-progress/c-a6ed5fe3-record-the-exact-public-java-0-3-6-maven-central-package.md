@@ -2,7 +2,7 @@
 id: c-a6ed5fe3
 title: "Record the exact public Java 0.3.6 Maven Central package"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
