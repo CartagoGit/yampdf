@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { CANONICAL_RELEASE_REPOSITORY } from '../../../../libs/package-downloads/downloads.model.ts';
 import { nativeSdkReleaseAsset } from '../../../../libs/package-downloads/native-distribution.service.ts';
 import { mavenRepositoryPath, parseMavenPomCoordinates } from '../../../../libs/native/maven-coordinates.helper.ts';
-import { projectNpmReadme, verifyNpmReadme } from '../../package/npm-package-readme.service.ts';
+import { hasPackageSourceLink, projectPackageReadme, verifyPythonPackageMetadata } from '../../package/package-source-link.service.ts';
+import { verifyNpmReadme } from '../../package/npm-package-readme.service.ts';
 import { inspectPublicRubyGem } from '../../package/ruby-default-proof.script.ts';
 import { projectRubyReadme, rubyVersionFromLedger } from '../../package/ruby-registry-candidate.script.ts';
 import { normalizedPhpVersion, readComposerMetadata, readPublicMetadata } from './composer-metadata.service.ts';
@@ -137,16 +138,31 @@ async function document(input: PackageDocumentationInput, directory: string, rea
 			return fromArchive(`https://static.crates.io/crates/yampdf/yampdf-${version}.crate`,
 				identity({ sha256: receipt.archiveSha256, bytes: receipt.archiveBytes }), 'tar', `yampdf-${version}/README.md`);
 		case 'pypi': {
+			const { pep440Version } = receipt;
+			if (typeof pep440Version !== 'string' || !/^[0-9]+\.[0-9]+\.[0-9]+(?:(?:a|b)[0-9]+)?$/u.test(pep440Version)) {
+				throw new Error('Public PyPI receipt is missing the exact package version');
+			}
+			const name = `yampdf-${pep440Version}`;
 			const files = Array.isArray(receipt.files) ? receipt.files.map(record) : [];
-			const sdist = files.find(item => item.format === 'sdist');
-			const name = `yampdf-${receipt.pep440Version}.tar.gz`;
-			if (typeof receipt.pep440Version !== 'string' || !/^[0-9]+\.[0-9]+\.[0-9]+(?:(?:a|b)[0-9]+)?$/u.test(receipt.pep440Version)
-				|| sdist?.file !== name || typeof sdist.url !== 'string') throw new Error('Public PyPI receipt is missing the exact source distribution');
-			const url = new URL(sdist.url);
-			if (url.origin !== 'https://files.pythonhosted.org' || url.search || url.hash || url.username || url.password
-				|| !/^\/packages\/[a-f0-9]{2}\/[a-f0-9]{2}\/[a-f0-9]+\/[^/]+$/u.test(url.pathname)
-				|| url.pathname.split('/').at(-1) !== name) throw new Error('Unexpected public PyPI source archive URL');
-			return fromArchive(url.href, identity(sdist), 'tar', `yampdf-${receipt.pep440Version}/README.md`);
+			const artifact = (format: 'sdist' | 'wheel', file: string) => {
+				const matches = files.filter(item => item.format === format);
+				const entry = matches[0];
+				if (matches.length !== 1 || entry?.file !== file || typeof entry.url !== 'string') {
+					throw new Error(`Public PyPI receipt is missing the exact ${format}`);
+				}
+				const url = new URL(entry.url);
+				if (url.origin !== 'https://files.pythonhosted.org' || url.search || url.hash || url.username || url.password
+					|| !/^\/packages\/[a-f0-9]{2}\/[a-f0-9]{2}\/[a-f0-9]+\/[^/]+$/u.test(url.pathname)
+					|| url.pathname.split('/').at(-1) !== file) throw new Error('Unexpected public PyPI archive URL');
+				return { url: url.href, identity: identity(entry) };
+			};
+			const sdist = artifact('sdist', `${name}.tar.gz`);
+			const source = await fromArchive(sdist.url, sdist.identity, 'tar', `${name}/README.md`);
+			if (!hasPackageSourceLink(sourceDocumentation, input.sdkPath)) return source;
+			const wheel = artifact('wheel', `${name}-py3-none-any.whl`);
+			const metadata = archiveMember(directory, await checkedArchive(wheel.url, wheel.identity, read), 'zip', `${name}.dist-info/METADATA`);
+			verifyPythonPackageMetadata(metadata, projectPackageReadme(sourceDocumentation, input.sdkPath, componentCommit), input.sdkPath, componentCommit);
+			return { ...source, registryMetadataSha256: digest(metadata) };
 		}
 		case 'go-modules': {
 			const module = `github.com/${CANONICAL_RELEASE_REPOSITORY}/${input.sdkPath}`;
@@ -270,8 +286,8 @@ export async function observeAlphaPublicDocumentation(
 	if (content.text.length > maximumDocument) throw new Error('Public package documentation exceeds its bound');
 	if (!content.sourceFromMetadata && registry !== 'native-archive') {
 		let expected = sourceDocumentation;
-		if (registry === 'npm' && sourceDocumentation.includes(`${repository}/tree/main/${sdkPath}`)) {
-			expected = projectNpmReadme(sourceDocumentation, componentCommit);
+		if (['npm', 'crates.io', 'pypi'].includes(registry) && hasPackageSourceLink(sourceDocumentation, sdkPath)) {
+			expected = projectPackageReadme(sourceDocumentation, sdkPath, componentCommit);
 		}
 		if (registry === 'rubygems') expected = projectRubyReadme(sourceDocumentation, componentCommit);
 		if (content.text !== expected) throw new Error('Public README differs from its tagged SDK documentation');

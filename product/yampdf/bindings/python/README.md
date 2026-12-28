@@ -82,4 +82,4 @@ encrypted PDFs return `PDF_INVALID` with the zero-based input index.
 
 ## Project and distribution
 
-[YamPdf project](https://github.com/CartagoGit/yampdf#readme) · [SDK distribution and compatibility](https://cartagogit.github.io/yampdf/downloads/python/) · [PyPI](https://pypi.org/project/yampdf/)
+[YamPdf project](https://github.com/CartagoGit/yampdf#readme) · [Python SDK source](https://github.com/CartagoGit/yampdf/tree/main/product/yampdf/bindings/python) · [SDK distribution and compatibility](https://cartagogit.github.io/yampdf/downloads/python/) · [PyPI](https://pypi.org/project/yampdf/)

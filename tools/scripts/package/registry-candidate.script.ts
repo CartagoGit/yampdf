@@ -18,6 +18,7 @@ import { parseFrames } from '../../../product/yampdf/bindings/ts/src/worker-fram
 import { git, readFile as readSourceFile, ROOT } from '../release/engine/git.helper.ts';
 import { loadRegistryAt } from '../release/engine/registry.helper.ts';
 import { formatManifestVersion, parseVersion } from '../release/engine/version.helper.ts';
+import { hasPackageSourceLink, projectPackageReadme, projectPythonPackageManifest, verifyPythonPackageMetadata } from './package-source-link.service.ts';
 import { npmReadmePath, verifyNpmReadme } from './npm-package-readme.service.ts';
 import { npmCoreVersionAt, verifyNpmWorkerFile, verifyNpmWorkerManifestIdentity } from './npm-worker-input.service.ts';
 import { parseWorkerAssetManifest, verifyWorkerBuildReceipts, type WorkerAsset } from '../../../libs/native/worker-assets.service.ts';
@@ -309,6 +310,7 @@ export async function verifyRegistryReceipt(
 	}
 	if (coveredArchives.size !== consumerArtifacts.size) throw new Error('Missing consumer proof for one or more registry archives');
 	if (expected.component === 'java') await verifyMavenBundle(root, expected, receipt.artifacts);
+	if (expected.component === 'core' || expected.component === 'python') await verifySourcePackageDocumentation(root, receipt, expected.component);
 	if (receipt.consumers.some(({ pythonWorker }) => pythonWorker)) await verifyPythonWorkerReceipt(root, receipt);
 	return receipt;
 }
@@ -447,6 +449,29 @@ export async function planRegistryReleaseAssets(
 	const verified = await verifyRegistryReceipt(directory, expected, receipt);
 	if (expected.component === 'ts') await verifyNativeNpmReceipt(directory, verified);
 	return { commit, certifiedCandidate, assets, status: 'awaiting-registry-verification' as const };
+}
+
+async function verifySourcePackageDocumentation(directory: string, receipt: CandidateReceipt, component: 'core' | 'python'): Promise<void> {
+	const { path: sdkPath, packageReadme } = catalog.components[component];
+	const authored = readSourceFile(receipt.commit, packageReadme);
+	if (!hasPackageSourceLink(authored, sdkPath)) return;
+	const projected = projectPackageReadme(authored, sdkPath, receipt.commit);
+	const version = component === 'python' ? formatManifestVersion(parseVersion(receipt.version), 'python') : receipt.version;
+	const name = `yampdf-${version}`;
+	const sourceFile = name + (component === 'python' ? '.tar.gz' : '.crate');
+	const readMember = async (file: string, member: string, zip = false) => {
+		if (!receipt.artifacts.some(entry => entry.file === file)) throw new Error(`Missing certified package archive ${file}`);
+		const archive = await archivePath(directory, file);
+		return execFileSync(zip ? 'unzip' : 'tar', zip ? ['-p', archive, member] : ['-xOzf', archive, '--', member],
+			{ maxBuffer: receiptByteLimit, timeout: 15_000 }).toString('utf8');
+	};
+	if (await readMember(sourceFile, `${name}/README.md`) !== projected) {
+		throw new Error('Source archive README differs from the exact certified SDK source');
+	}
+	if (component === 'python') {
+		const metadata = await readMember(`${name}-py3-none-any.whl`, `${name}.dist-info/METADATA`, true);
+		verifyPythonPackageMetadata(metadata, projected, sdkPath, receipt.commit);
+	}
 }
 
 const pythonWorkerManifest = 'worker-assets.json';
@@ -680,6 +705,18 @@ async function prepareSourceReceipt(
 		const committedSource = runCandidateCommand('git', ['archive', '--format=tar', identity.commit, '--', ...trackedFiles], ROOT);
 		execFileSync('tar', ['-x', '-C', source, '--strip-components', String(sourceRoot.split(sep).length)], { input: committedSource });
 		await copyFile(license, join(source, 'LICENSE'));
+		if (component === 'core' || component === 'python') {
+			const sdkPath = catalog.components[component].path;
+			const readmePath = join(source, 'README.md');
+			const readme = await readFile(readmePath, 'utf8');
+			if (hasPackageSourceLink(readme, sdkPath)) {
+				await writeFile(readmePath, projectPackageReadme(readme, sdkPath, identity.commit));
+				if (component === 'python') {
+					const manifest = join(source, 'pyproject.toml');
+					await writeFile(manifest, projectPythonPackageManifest(await readFile(manifest, 'utf8'), sdkPath, identity.commit));
+				}
+			}
+		}
 		const { files: archiveNames, runtimeArchives, pythonWorker } = await rehearse({ source, staged, scratch, license, core: product.core }, identity.version);
 		const artifacts = await Promise.all(archiveNames.map(async (file) => {
 			const path = join(staged, file);
