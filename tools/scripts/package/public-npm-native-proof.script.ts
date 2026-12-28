@@ -3,7 +3,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { release as osRelease, tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { nativeTargetForCurrentRuntime, type NativePlatformTarget } from '../../../libs/native/platform-package.service.ts';
@@ -178,9 +178,15 @@ export async function proveNativePublicNpm(projectTag: string, expectedTarget: s
 		mkdirSync(consumer, { mode: 0o700 });
 		const env = nativeConsumerEnvironment(home);
 		const node = resolveConsumerNode();
-		const npm = process.platform === 'win32' ? node : 'npm';
-		const npmArgs = process.platform === 'win32' ? [join(dirname(node), 'node_modules', 'npm', 'bin', 'npm-cli.js')] : [];
+		const oracleNode = run('node', ['-p', 'process.execPath'], consumer, env);
+		const npmCli = process.env.YAMPDF_NPM_CLI ?? (process.platform === 'win32'
+			? join(dirname(node), 'node_modules', 'npm', 'bin', 'npm-cli.js') : undefined);
+		const npm = npmCli ? node : 'npm';
+		const npmArgs = npmCli ? [npmCli] : [];
 		ensure(run(node, ['-p', 'process.platform + "/" + process.arch'], consumer, env) === `${target.npmOs}/${target.cpu}`, 'Node runtime does not match the native target');
+		const oracleRuntime = run(oracleNode, ['-p', 'JSON.stringify({ version: process.version, available: typeof Promise.withResolvers === "function" && typeof process.getBuiltinModule === "function" })'], consumer, env);
+		const tooling = JSON.parse(oracleRuntime) as { version: string; available: boolean };
+		ensure(tooling.available, 'PDF.js requires the repository Node LTS above the SDK consumer floor');
 		writeFileSync(join(consumer, 'package.json'), JSON.stringify({ name: 'yampdf-public-native-proof', version: '0.0.0', private: true }));
 		const installStart = performance.now();
 		run(npm, [...npmArgs, 'install', `yampdf@${identity.version}`, '--save-exact', '--ignore-scripts', '--no-audit', '--no-fund', `--registry=${registry}`], consumer, env, 120_000);
@@ -221,7 +227,7 @@ export async function proveNativePublicNpm(projectTag: string, expectedTarget: s
 			const version = JSON.parse(run(node, ['probe.cjs', out, sentinel], consumer, runtimeEnv, 240_000));
 			const milliseconds = Math.round(performance.now() - start);
 			ensure(version.bindingVersion === identity.version && version.coreVersion === manifest.coreVersion, 'Installed runtime reported a different version');
-			const inspection = JSON.parse(run(node, ['oracle.mjs', join(ROOT, 'apps', 'preview', 'package.json'), out], consumer, env));
+			const inspection = JSON.parse(run(oracleNode, ['oracle.mjs', join(ROOT, 'apps', 'preview', 'package.json'), out], consumer, env));
 			ensure(isA5PageBox(inspection.box) && inspection.text.replace(/\s+/gu, '').includes(sentinel.replace(/\s+/gu, '')), 'Independent PDF oracle did not recover A5 and the text marker');
 			return { version, milliseconds, pages: 1, box: inspection.box, sha256: hash(readFileSync(join(consumer, out))) };
 		};
@@ -239,6 +245,7 @@ export async function proveNativePublicNpm(projectTag: string, expectedTarget: s
 			&& hash(readFileSync(engine)) === activation.binarySha256, 'Warm run changed the verified runtime assets');
 		report = { schemaVersion: 1, kind: 'public-npm-native-consumer', result: 'passed', projectTag, projectCommit, target: expectedTarget,
 			registry, sdk: identity, node: run(node, ['--version'], consumer, env), npm: run(npm, [...npmArgs, '--version'], consumer, env),
+			oracleNode: tooling.version, runtimeHost: { platform: process.platform, arch: process.arch, kernelVersion: osRelease(), runnerImage: process.env.ImageOS ?? null },
 			installMilliseconds, importInert: true, worker: asset, browser: { ...activation, recordSha256: hash(activated) },
 			network: { cold: 'host-connected', warm: 'host-connected-sdk-offline-policy' }, cold, warm, ownedProcessesStopped: true };
 	} finally { rmSync(scratch, { recursive: true, force: true, maxRetries: 3 }); }

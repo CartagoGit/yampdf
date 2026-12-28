@@ -44,7 +44,7 @@ test('the read-only hosted matrix covers the checked-in managed browser targets'
 	const workflow = Bun.YAML.parse(await read('.github/workflows/public-npm-consumer.yml')) as {
 		on: Record<string, unknown>;
 		permissions: Record<string, string>;
-		jobs: Record<string, { strategy: { matrix: { include: { target: string }[] } }; permissions?: unknown }>;
+		jobs: Record<string, { strategy: { matrix: { include: { target: string }[] } }; permissions?: unknown; steps: { uses?: string; with?: Record<string, string>; name?: string; if?: string; run?: string }[] }>;
 	};
 	const pins = JSON.parse(await read('product/yampdf/core/toolchain/chrome-headless-shell.json')) as { targets: Record<string, unknown> };
 	const job = workflow.jobs['public-consumer'];
@@ -52,4 +52,8 @@ test('the read-only hosted matrix covers the checked-in managed browser targets'
 	expect(workflow.permissions).toEqual({ contents: 'read' });
 	expect(job?.permissions).toBeUndefined();
 	expect(job?.strategy.matrix.include.map(({ target }) => target).sort()).toEqual(Object.keys(pins.targets).sort());
+	expect(job?.steps.filter(step => step.uses === 'actions/setup-node@v7').map(step => step.with?.['node-version-file']))
+		.toEqual(['.github/.node-version', '.github/.node-lts-version']);
+	expect(job?.steps.find(step => step.name === 'Require Linux user namespaces for the Chromium sandbox'))
+		.toMatchObject({ if: "runner.os == 'Linux'", run: 'unshare --user --map-root-user true' });
 });
