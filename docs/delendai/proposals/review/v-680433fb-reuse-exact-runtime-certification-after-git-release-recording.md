@@ -36,7 +36,7 @@ After v0.55.1 passed certification, record-only merge b17e51e38 changed three me
 - acceptance:
   - "Run `bun test tools/scripts/ci/certification.spec.ts` with an annotated release-record fixture, missing tag, version or worker changes, and unchanged recorded registry receipts."
   - "Run `bun tools/scripts/ci/workflows.script.ts`, `bun run typecheck`, `bun run validate` and `git diff --check`. Replay the proof against the exact v0.55.1 release-record range."
-- shipped-in: `d94eac71be53`
+- shipped-in: `e328bfd9420a`
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
 
