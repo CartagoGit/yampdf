@@ -2,7 +2,7 @@
 id: x-c342f462
 title: "Keep consumer packaging fixes in mechanical changelogs"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
