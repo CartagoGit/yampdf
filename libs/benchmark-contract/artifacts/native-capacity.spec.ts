@@ -1,7 +1,11 @@
 import { expect, test } from 'bun:test';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { workloadIdentity } from '../corpus.service.ts';
 import { selectFileMergeStressWorkload } from '../pdf-corpus.service.ts';
-import { projectNativeCapacityReceipt } from './native-capacity.service.ts';
+import { projectNativeCapacityReceipt, readNativeCapacityArtifact } from './native-capacity.service.ts';
+import { sha256 } from './refresh.service.ts';
 
 const worker = {
 	projectTag: 'v0.52.0',
@@ -55,4 +59,34 @@ test('rejects incomplete cleanup, invalid counts and corrupt measurements', () =
 	expect(() => projectNativeCapacityReceipt({ ...value, oracle: { ...value.oracle, qpdfOutput: '149999\n' } }, worker)).toThrow('qpdf page count');
 	expect(() => projectNativeCapacityReceipt({ ...value, corpus: { ...value.corpus, physicalFileCount: 1 } }, worker)).toThrow('physical source count');
 	expect(() => projectNativeCapacityReceipt({ ...value, workerTiming: { ...value.workerTiming, workerMs: Infinity } }, worker)).toThrow('measurement');
+});
+
+test('reads only the exact complete pair and independently projects its raw receipts', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'yampdf-native-capacity-reader-'));
+	const project = { tag: 'v0.53.1', revision: '4'.repeat(40) };
+	try {
+		const ids = ['merge-150000-distinct-file', 'merge-150000-repeated-file'];
+		const records = await Promise.all(ids.map(async workload => {
+			const path = `${workload}.json`;
+			const bytes = Buffer.from(JSON.stringify(receipt(workload)));
+			await writeFile(join(root, path), bytes);
+			return { receipt: { path, bytes: bytes.byteLength, sha256: sha256(bytes) },
+				evidence: { workload, pagesVerified: 10, workerMilliseconds: 1 } };
+		}));
+		const manifest = { kind: 'verified-native-capacity', schemaVersion: 1, project, worker, records };
+		const path = join(root, 'manifest.json');
+		await writeFile(path, JSON.stringify({ ...manifest, records: [records[0]] }));
+		await expect(readNativeCapacityArtifact(root, { project, worker })).rejects.toThrow('both 150000');
+
+		await writeFile(path, JSON.stringify(manifest));
+		const rows = await readNativeCapacityArtifact(root, { project, worker });
+		expect(rows.map(({ evidence }) => [evidence.pagesVerified, evidence.workerMilliseconds])).toEqual([[150000, 44805], [150000, 44805]]);
+		await expect(readNativeCapacityArtifact(root, { project: { ...project, revision: '5'.repeat(40) }, worker })).rejects.toThrow('project revision');
+
+		const raw = Buffer.from(JSON.stringify({ ...receipt(ids[0]), setupMs: 11111 }));
+		await writeFile(join(root, records[0]!.receipt.path), raw);
+		await expect(readNativeCapacityArtifact(root, { project, worker })).rejects.toThrow('digest');
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
 });

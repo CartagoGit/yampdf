@@ -1,6 +1,6 @@
 import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { projectNativeCapacityReceipt } from '../../../libs/benchmark-contract/artifacts/native-capacity.service.ts';
+import { projectNativeCapacityReceipt, selectNativeCapacityWorkloads } from '../../../libs/benchmark-contract/artifacts/native-capacity.service.ts';
 import { sha256 } from '../../../libs/benchmark-contract/artifacts/refresh.service.ts';
 import { CANONICAL_RELEASE_REPOSITORY } from '../../../libs/package-downloads/downloads.registry.ts';
 import { openRepositoryFixture } from '../cache/repository-cache.service.ts';
@@ -10,7 +10,6 @@ import { stageFileStressWorkerRelease } from './provenance.service.ts';
 
 const releasePattern = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:alpha|beta)\.(?:0|[1-9]\d*))?$/u;
 const MAX_SUMMARY_BYTES = 64 * 1024;
-const capacityWorkloads = ['merge-150000-distinct-file', 'merge-150000-repeated-file', 'merge-200000-distinct-file'] as const;
 const workflow = '.github/workflows/native-capacity.yml';
 
 function evidenceProducer(root: string) {
@@ -53,15 +52,6 @@ export async function resolveNativeCapacityRelease(projectTag: string, workerTag
 	}
 }
 
-function selectWorkloads(ids: readonly string[]) {
-	const selected = capacityWorkloads.filter(id => ids.includes(id));
-	const required = capacityWorkloads.slice(0, 2);
-	if (selected.length !== ids.length || required.some(id => !selected.includes(id))) {
-		throw new Error('Expected both 150000 native capacity workloads and, optionally, the 200000 distinct file workload');
-	}
-	return selected;
-}
-
 async function readSummary(input: string, workload: string): Promise<Buffer> {
 	const path = join(input, workload, 'summary.json');
 	const stat = await lstat(path);
@@ -74,7 +64,7 @@ async function readSummary(input: string, workload: string): Promise<Buffer> {
 }
 
 export async function packNativeCapacityEvidence(projectTag: string, workerTag: string, input: string, output: string, ids: readonly string[], root = ROOT) {
-	const selected = selectWorkloads(ids);
+	const selected = selectNativeCapacityWorkloads(ids);
 	const producer = evidenceProducer(root);
 	const source = await resolveNativeCapacityRelease(projectTag, workerTag, root);
 	const files = await Promise.all(selected.map(async id => {

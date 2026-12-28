@@ -1,11 +1,18 @@
+import { lstat, readFile, realpath } from 'node:fs/promises';
+import { join } from 'node:path';
 import { workloadIdentity } from '../corpus.service.ts';
 import { fileStressSourceCount, selectFileMergeStressWorkload } from '../pdf-corpus.service.ts';
+import type { Sha256 } from './benchmark-artifacts.model.ts';
+import { readBenchmarkFile } from './verify.service.ts';
 
 const releaseTag = /^v\d+\.\d+\.\d+(?:-(?:alpha|beta)\.\d+)?$/u;
 const commitHash = /^[a-f0-9]{40}$/u;
 const sha256Hex = /^[a-f0-9]{64}$/u;
 const namedSha256 = /^sha256:[a-f0-9]{64}$/u;
 const platform = 'linux-x64-glibc';
+const MAX_MANIFEST_BYTES = 64 * 1024;
+const MAX_RECEIPT_BYTES = 64 * 1024;
+export const NATIVE_CAPACITY_WORKLOADS = ['merge-150000-distinct-file', 'merge-150000-repeated-file', 'merge-200000-distinct-file'] as const;
 
 /** Expected identity comes from the independently verified release worker manifest. */
 export interface NativeCapacityWorker {
@@ -14,6 +21,20 @@ export interface NativeCapacityWorker {
 	coreVersion: string;
 	sha256: string;
 	manifestDigest: string;
+}
+
+export interface NativeCapacityProject {
+	tag: string;
+	revision: string;
+}
+
+export function selectNativeCapacityWorkloads(ids: readonly string[]) {
+	const selected = NATIVE_CAPACITY_WORKLOADS.filter(id => ids.includes(id));
+	const required = NATIVE_CAPACITY_WORKLOADS.slice(0, 2);
+	if (selected.length !== ids.length || required.some(id => !selected.includes(id))) {
+		throw new Error('Expected both 150000 native capacity workloads and, optionally, the 200000 distinct file workload');
+	}
+	return selected;
 }
 
 function object(value: unknown): Readonly<Record<string, unknown>> {
@@ -103,4 +124,46 @@ export function projectNativeCapacityReceipt(value: unknown, expected: NativeCap
 		resourcePolicy: { workerMemory, oracleMemory, workerDeadline, oracleDeadline, cpuCount: measurement(resourcePolicy.cpuCount, 64) },
 		oracles: workload.semantics.oracles,
 	};
+}
+
+/** Reproject raw receipts using an externally verified project and worker identity. */
+export async function readNativeCapacityArtifact(root: string, expected: { project: NativeCapacityProject; worker: NativeCapacityWorker }) {
+	const canonicalRoot = await realpath(root);
+	const manifestPath = join(canonicalRoot, 'manifest.json');
+	const metadata = await lstat(manifestPath);
+	if (!metadata.isFile() || await realpath(manifestPath) !== manifestPath || metadata.size > MAX_MANIFEST_BYTES) {
+		throw new Error('Invalid native capacity manifest file');
+	}
+	const bytes = await readFile(manifestPath);
+	if (bytes.byteLength !== metadata.size) throw new Error('Native capacity manifest changed during verification');
+	const manifest = object(JSON.parse(bytes.toString('utf8')));
+	exact(manifest.schemaVersion, 1, 'manifest schema');
+	exact(manifest.kind, 'verified-native-capacity', 'manifest type');
+	const project = object(manifest.project);
+	exact(project.tag, text(expected.project.tag, releaseTag), 'project tag');
+	exact(project.revision, text(expected.project.revision, commitHash), 'project revision');
+	const worker = object(manifest.worker);
+	for (const field of ['projectTag', 'revision', 'coreVersion', 'sha256', 'manifestDigest'] as const) {
+		exact(worker[field], expected.worker[field], `manifest worker ${field}`);
+	}
+	if (!Array.isArray(manifest.records) || manifest.records.length > NATIVE_CAPACITY_WORKLOADS.length) {
+		throw new Error('Invalid native capacity record inventory');
+	}
+	const rows = manifest.records.map(value => {
+		const row = object(value);
+		const receipt = object(row.receipt);
+		const workload = text(object(row.evidence).workload, /^merge-\d+-(?:distinct|repeated)-file$/u);
+		const path = `${workload}.json`;
+		exact(receipt.path, path, 'receipt path');
+		const size = measurement(receipt.bytes, MAX_RECEIPT_BYTES);
+		if (!Number.isSafeInteger(size)) throw new Error('Invalid native capacity receipt size');
+		return { workload, receipt: { path, bytes: size, sha256: text(receipt.sha256, namedSha256) as Sha256 } };
+	});
+	selectNativeCapacityWorkloads(rows.map(row => row.workload));
+	return Promise.all(rows.map(async ({ workload, receipt }) => {
+		const raw = await readBenchmarkFile(canonicalRoot, receipt);
+		const evidence = projectNativeCapacityReceipt(JSON.parse(raw.toString('utf8')), expected.worker);
+		exact(evidence.workload, workload, 'receipt workload');
+		return { evidence, receipt };
+	}));
 }
