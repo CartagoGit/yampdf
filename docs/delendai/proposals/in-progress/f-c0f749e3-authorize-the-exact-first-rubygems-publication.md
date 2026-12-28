@@ -35,6 +35,7 @@ The pending trusted publisher is active and the owner explicitly approved the ex
 - **Decisions**: Preserve staged rehearsal metadata. Authorize only the selected Ruby tag, original promotion and worker asset tag in canonical main with bootstrap enabled. Reuse existing candidate admission and protected GitHub Actions identity.
 - acceptance:
   - "Run `bun test tools/scripts/package/ruby-registry-admission.spec.ts` and `bun run validate` with enforcement for mismatched tag, promotion, worker and bootstrap mode."
+- criterion-evidence: 1 pass tools/scripts/package/ruby-registry-admission.spec.ts @81b298c
 
 ### S2 — Verify public registry installation of the first gem
 - **Status**: pending
