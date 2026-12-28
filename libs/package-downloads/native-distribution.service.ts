@@ -1,3 +1,5 @@
+import { compareParsedVersions, tryParseVersion } from '../../tools/scripts/release/engine/version.helper.ts';
+
 export const NATIVE_DISTRIBUTION_SUPPORT_PATH = 'docs/planning/support-matrix.json';
 
 export interface DistributionSupportInventory {
@@ -15,14 +17,15 @@ interface NativeDistributionIdentity extends ReleasedCore {
 	readonly registry: 'native-archive';
 }
 
+interface NativePublicInstallation extends ReleasedCore {
+	readonly target: string;
+	readonly sha256: string;
+	readonly installation: { readonly url: string; readonly command: string };
+}
+
 export type NativeDistributionLane = NativeDistributionIdentity & (
-	| { readonly availability: 'pending-native-distribution' }
-	| {
-		readonly availability: 'verified-publication';
-		readonly target: string;
-		readonly sha256: string;
-		readonly installation: { readonly url: string; readonly command: string };
-	}
+	| { readonly availability: 'pending-native-distribution'; readonly previousPublication?: NativePublicInstallation }
+	| ({ readonly availability: 'verified-publication' } & NativePublicInstallation)
 );
 
 interface NativePublicationInput {
@@ -30,6 +33,7 @@ interface NativePublicationInput {
 	readonly target: string;
 	readonly maximumArchiveBytes: number;
 	readonly receipt: unknown;
+	readonly previousReceipts?: Readonly<Record<string, unknown>>;
 }
 
 const sha256Pattern = /^[a-f0-9]{64}$/u;
@@ -57,7 +61,30 @@ function verifiedNativeArchive(core: ReleasedCore, publication: NativePublicatio
 			.every(name => isDigest(receipt.attestationBundleSha256?.[name]))
 		|| !Array.isArray(consumers) || consumers.length !== 2
 		|| !['c99', 'c++11'].every(standard => consumers.includes(standard))) return null;
-	return { asset, target, sha256: archive.sha256 };
+	return { ...core, asset, target, sha256: archive.sha256 };
+}
+
+function previousNativeArchive(current: ReleasedCore, publication: NativePublicationInput) {
+	const currentVersion = tryParseVersion(current.version);
+	if (!currentVersion || !publication.previousReceipts) return null;
+	const earlier = Object.entries(publication.previousReceipts).flatMap(([version, receipt]) => {
+		const parsed = tryParseVersion(version);
+		if (!parsed || compareParsedVersions(parsed, currentVersion) >= 0) return [];
+		if (typeof receipt !== 'object' || receipt === null || !('commit' in receipt)
+			|| typeof receipt.commit !== 'string' || !/^[a-f0-9]{40}$/u.test(receipt.commit)) return [];
+		const archive = verifiedNativeArchive(
+			{ version, componentTag: `core/v${version}`, componentCommit: receipt.commit },
+			{ ...publication, receipt },
+		);
+		return archive ? [{ parsed, archive }] : [];
+	});
+	return earlier.sort((left, right) => compareParsedVersions(right.parsed, left.parsed))[0]?.archive ?? null;
+}
+
+function installationFromArchive(
+	{ asset, ...identity }: NonNullable<ReturnType<typeof verifiedNativeArchive>>, id: 'c' | 'cpp',
+): NativePublicInstallation {
+	return { ...identity, installation: nativeSdkInstallation(asset, id, identity.sha256) };
 }
 
 export function nativeDistributionLanes(
@@ -72,18 +99,14 @@ export function nativeDistributionLanes(
 	const { version, componentTag, componentCommit } = core;
 	const ids = new Set(registeredIds);
 	const archive = publication && verifiedNativeArchive(core, publication);
+	const previous = publication && !archive ? previousNativeArchive(core, publication) : null;
 	return bindings.map(({ id }) => {
 		if (!/^[a-z][a-z0-9-]{0,62}$/u.test(id) || ids.has(id)) throw new Error(`Conflicting native binding identity: ${id}`);
 		ids.add(id);
 		const identity = { id, version, componentTag, componentCommit, registry: 'native-archive' } as const;
-		if (archive && (id === 'c' || id === 'cpp')) {
-			return {
-				...identity,
-				availability: 'verified-publication',
-				target: archive.target,
-				sha256: archive.sha256,
-				installation: nativeSdkInstallation(archive.asset, id, archive.sha256),
-			};
+		if (id === 'c' || id === 'cpp') {
+			if (archive) return { ...identity, ...installationFromArchive(archive, id), availability: 'verified-publication' };
+			if (previous) return { ...identity, availability: 'pending-native-distribution', previousPublication: installationFromArchive(previous, id) };
 		}
 		return { ...identity, availability: 'pending-native-distribution' };
 	});
