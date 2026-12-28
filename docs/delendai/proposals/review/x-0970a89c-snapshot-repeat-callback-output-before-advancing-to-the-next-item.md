@@ -2,7 +2,7 @@
 id: x-0970a89c
 title: "Snapshot repeat callback output before advancing to the next item"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: bindings
 date: 2026-12-28
@@ -37,6 +37,8 @@ Both bindings retain the callback results until the batch is assembled. With a r
   - "Run `python3 product/yampdf/bindings/python/tests/test_errors.py` and `bun test product/yampdf/bindings/ts/test/async-repeat.spec.ts product/yampdf/bindings/ts/test/repeat-validation.spec.ts` with captured-worker regression cases asserting distinct ordered rows and nested stylesheet values."
   - "Run `bun run typecheck` and `bun run validate`."
 - criterion-evidence: 1 pass product/yampdf/bindings/ts/test/async-repeat.spec.ts,product/yampdf/bindings/ts/test/repeat-validation.spec.ts @47a883d
+- shipped-in: `b00857471460`
+- ledger: {"activeMs":81269,"agent":"gpt-6.2-sol","at":"2026-12-28T22:42:52.269Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-0970a89c-S1/snapshot-repeat-callback-output-before-advancing","wallMs":81269}
 
 ## acceptance
 
