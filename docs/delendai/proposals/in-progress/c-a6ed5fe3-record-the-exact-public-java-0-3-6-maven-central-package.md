@@ -30,7 +30,7 @@ Maven Central accepted the signed candidate and now serves all four certified fi
 
 ### S1 — Record exact public archive and installed Java PDF evidence
 - **Status**: pending
-- **Files**: `releases/state.json`, `new:docs/delendai/evidence/maven-public-0.3.6.md`
+- **Files**: `releases/state.json`, `new:docs/delendai/evidence/maven-public-0.3.6.md`, `tools/scripts/release/engine/record-maven.script.ts`
 - **Gate**: none
 - **Decisions**: Use byte-identical public releases, same-source candidate and a completed protected workflow with a matching public Maven consumer receipt.
 - acceptance:
