@@ -31,7 +31,7 @@ export function verifyRegistryCandidateProvenance(
 	root = ROOT,
 	run = commandRunner,
 ): RegistryCandidateProvenance {
-	if (!Object.hasOwn(distribution.candidateFormats, component)) throw new Error(`Unknown registry component: ${component}`);
+	if (!Object.hasOwn(distribution.candidateFormats, component) && !Object.hasOwn(distribution.stagedPublishers, component)) throw new Error(`Unknown registry component: ${component}`);
 	if (!Number.isSafeInteger(pullRequest) || pullRequest < 1) throw new Error('Supply the merged promotion PR number');
 	const runner: CommandRunner = (command, args) => run(command, args, root);
 	const execute = (command: string, args: readonly string[]): string => {

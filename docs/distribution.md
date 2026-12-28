@@ -433,6 +433,8 @@ bun tools/scripts/package/ruby-registry-candidate.script.ts \
 
 The command returns the local gem, its SHA-256 and a CycloneDX inventory that binds it to the external worker used for the rehearsal. Ruby takes its component version from the Release Engine ledger and uses its own `ruby/vVERSION` tag. The prepared gem projects that version into RubyGems syntax and retains the exact source revision and admitted worker. A local staged candidate has no public package receipt. GitHub Actions also offers **RubyGems candidate rehearsal** to build the unpublished artifact with read-only repository permissions. The rehearsal runs the same gem through RubyGems and Bundler in disconnected containers. It keeps Ruby outside the default toolbox and active registry release matrix.
 
+For a certified rehearsal, supply both `component_tag` and `promotion` to the read-only workflow. For example, `gh workflow run publish-rubygems.yml --ref develop -f worker_tag=v0.45.0 -f component_tag=ruby/v0.1.0 -f promotion=90` selects the exact component source from promotion 90 and retains its provenance with the gem, inventory, and isolated consumer proof.
+
 The installed Ruby proof uses the same toolbox and requires the exact source
 SHA, expected gem digest and version from the verified release candidate or
 publication evidence. Pass `--candidate` for the private gem.

@@ -8,8 +8,20 @@ on:
         required: true
         type: string
 
+      component_tag:
+        description: Annotated Ruby component tag for a certified candidate
+        required: false
+        type: string
+      promotion:
+        description: Merged develop-to-main promotion PR for the component tag
+        required: false
+        type: string
+
 permissions:
   contents: read
+  actions: read
+  checks: read
+  pull-requests: read
 
 concurrency:
   group: ruby-gem-candidate-${{ github.sha }}
@@ -27,11 +39,29 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
+      - name: Admit the certified Ruby source when requested
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_TAG: ${{ inputs.component_tag }}
+          CANDIDATE_PR: ${{ inputs.promotion }}
+        run: |
+          set -euo pipefail
+          source="$GITHUB_WORKSPACE"
+          if [[ -n "$CANDIDATE_TAG" || -n "$CANDIDATE_PR" ]]; then
+            [[ "$GITHUB_REPOSITORY" == CartagoGit/yampdf && -n "$CANDIDATE_TAG" && -n "$CANDIDATE_PR" ]]
+            provenance="$RUNNER_TEMP/yampdf-ruby-provenance.json"
+            bun tools/scripts/package/registry-candidate-provenance.script.ts ruby "$CANDIDATE_TAG" "$CANDIDATE_PR" > "$provenance"
+            source="$RUNNER_TEMP/yampdf-ruby-source"
+            git worktree add --detach "$source" "$(jq -er '.commit' "$provenance")"
+          fi
+          printf 'directory=%s\n' "$source" >> "$GITHUB_OUTPUT"
       - name: Build the Ruby qualification target
         run: bun run toolbox build --target=ruby-qualification
       - name: Acquire the certified worker and pinned browser
         env:
           WORKER_TAG: ${{ inputs.worker_tag }}
+          CANDIDATE_SOURCE: ${{ steps.source.outputs.directory }}
         run: |
           set -euo pipefail
           [[ "$WORKER_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta)\.[0-9]+)?$ ]]
@@ -42,17 +72,30 @@ jobs:
               --max-time 120 "https://github.com/CartagoGit/yampdf/releases/download/$WORKER_TAG/$name" \
               --output "$worker_dir/$name"
           done
-          bun run fetch-engine
-          bun run fetch-engine verify >"$RUNNER_TEMP/yampdf-engine-verified.json"
+          (
+            cd "$CANDIDATE_SOURCE"
+            bun run fetch-engine
+            bun run fetch-engine verify > "$RUNNER_TEMP/yampdf-engine-verified.json"
+          )
       - name: Build and verify the same gem in disconnected consumers
         id: candidate
+        env:
+          CANDIDATE_SOURCE: ${{ steps.source.outputs.directory }}
         run: |
           set -euo pipefail
           worker_dir="$RUNNER_TEMP/yampdf-ruby-workers"
           engine="$(jq -er .path "$RUNNER_TEMP/yampdf-engine-verified.json")"
-          bun tools/scripts/package/ruby-registry-candidate.script.ts \
-            --prepare --workers="$worker_dir" --browser="$engine" >"$RUNNER_TEMP/yampdf-ruby-candidate.json"
-          printf 'directory=%s\n' "$(jq -er .directory "$RUNNER_TEMP/yampdf-ruby-candidate.json")" >>"$GITHUB_OUTPUT"
+          receipt="$RUNNER_TEMP/yampdf-ruby-candidate.json"
+          (cd "$CANDIDATE_SOURCE" && bun tools/scripts/package/ruby-registry-candidate.script.ts \
+            --prepare --workers="$worker_dir" --browser="$engine") > "$receipt"
+          directory="$(jq -er '.directory' "$receipt")"
+          commit="$(jq -er '.commit' "$receipt")"
+          provenance="$RUNNER_TEMP/yampdf-ruby-provenance.json"
+          if [[ -f "$provenance" ]]; then
+            [[ "$(jq -er '.commit' "$provenance")" == "$commit" ]]
+            cp "$provenance" "$directory/provenance.json"
+          fi
+          printf 'directory=%s\ncommit=%s\n' "$directory" "$commit" >> "$GITHUB_OUTPUT"
       - name: Qualify cold and disconnected warm rendering with the exact gem
         run: |
           set -euo pipefail
@@ -66,10 +109,21 @@ jobs:
             "--sha256=$(jq -er '.archive.sha256' "$receipt")" \
             "--candidate=$directory/$archive" "--output=$proof"
           cp "$proof" "$directory/managed-consumer.json"
+      - name: Admit the certified Ruby candidate bundle
+        if: inputs.component_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_DIR: ${{ steps.candidate.outputs.directory }}
+          CANDIDATE_TAG: ${{ inputs.component_tag }}
+          CANDIDATE_PR: ${{ inputs.promotion }}
+        run: |
+          bun tools/scripts/package/ruby-registry-admission.script.ts \
+            "--candidate=$CANDIDATE_DIR" "--tag=$CANDIDATE_TAG" "--promotion=$CANDIDATE_PR" \
+            > "$CANDIDATE_DIR/admission.json"
       - name: Store the unpublished gem and its local proof
         uses: actions/upload-artifact@v7
         with:
-          name: ruby-gem-candidate-${{ github.sha }}
+          name: ruby-gem-candidate-${{ steps.candidate.outputs.commit }}-${{ github.run_attempt }}
           path: ${{ steps.candidate.outputs.directory }}
           include-hidden-files: true
           if-no-files-found: error
