@@ -32,7 +32,7 @@ The review of x-475e70ac S2 delegated these criteria here (follow-up), so the re
 
 ### S1 — Run an empirical Composer render matrix across PHP 7.4 through current 8.x
 - **Status**: pending
-- **Files**: `.github/workflows/php-runtime-matrix.yml`, `tools/scripts/package/php-runtime-matrix.script.ts`, `new:tools/scripts/package/php-runtime-matrix.spec.ts`
+- **Files**: `.github/workflows/php-runtime-matrix.yml`, `tools/scripts/package/php-runtime-matrix.script.ts`, `tools/scripts/package/php-runtime-matrix.spec.ts`
 - **Gate**: type
 - **Decisions**: Use a manually dispatched and reusable workflow with shivammathur/setup-php pinned to an immutable commit, Linux PHP 7.4 through current 8.x, and feasible macOS/Windows current lanes. Each lane uses the local VCS Composer fixture, the exact built worker, isolated per-user cache, and the pinned browser; it records runtime, lock source revision, worker digest, default render PDF signature and cleanup. Do not download runtimes locally; hosted setup provisions them. PHP 7.3 remains an explicit non-support probe unless a future lane proves an equivalent secure shim.
 - acceptance:
