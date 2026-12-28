@@ -37,6 +37,7 @@ The review of f-3b9340a8 S2 delegated these criteria here (follow-up), so the re
 - **Decisions**: Show native workload readings separately from paired comparison data, with exact release, worker, platform and verified receipt links. Use the existing shared theme, locale, accessibility and reduced-motion contract in the local CLI app and static Docs.
 - acceptance:
   - "Run `bun test apps/benchmarks/tests/studio.spec.ts apps/benchmarks/src/components/studio-view.component.spec.ts` for current, historical, missing and corrupt native results and unchanged paired-comparison behavior. — proven by apps/benchmarks/src/components/studio-view.component.spec.ts, apps/benchmarks/tests/studio.spec.ts"
+- criterion-evidence: 1 pass apps/benchmarks/tests/studio.spec.ts,apps/benchmarks/src/components/studio-view.component.spec.ts @0046f25
 
 ## acceptance
 
