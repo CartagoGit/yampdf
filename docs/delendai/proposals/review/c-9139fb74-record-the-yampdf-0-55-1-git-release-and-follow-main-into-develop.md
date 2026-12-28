@@ -2,7 +2,7 @@
 id: c-9139fb74
 title: "Record the YamPdf 0.55.1 Git release and follow main into develop"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -29,13 +29,16 @@ The release ledger drives component versions, public views and alpha entry. The 
 - global_gate: none
 
 ### S1 — Record the certified tag and rehydrate develop
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/state.json`, `new:docs/delendai/evidence/git-release-0.55.1.md`
 - **Gate**: type
 - **Decisions**: Use the Release Engine and exact annotated project and component tags. Preserve the published versions and receipt ledger.
 - acceptance:
   - "Run `bun tools/scripts/release/engine/record.script.ts --tag=v0.55.1 --revision=EXACT_MAIN` twice, compare the ledger bytes, and verify recorded Ruby and Downloads Git releases with the previous public receipts preserved."
   - "Run `bun run validate` and `gh release view v0.55.1`."
+- shipped-in: `fee4eccba62c`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
