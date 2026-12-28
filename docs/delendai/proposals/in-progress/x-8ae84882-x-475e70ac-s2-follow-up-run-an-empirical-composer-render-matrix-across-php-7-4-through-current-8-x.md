@@ -2,7 +2,7 @@
 id: x-8ae84882
 title: "x-475e70ac S2 follow-up: Run an empirical Composer render matrix across PHP 7.4 through current 8.x"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: php
 date: 2026-12-28
