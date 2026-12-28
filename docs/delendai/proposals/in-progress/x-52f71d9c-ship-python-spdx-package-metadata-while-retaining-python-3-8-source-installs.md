@@ -30,7 +30,7 @@ The exact-source archive rehearsal reproduced the setuptools deprecation of the 
 
 ### S1 — Use a Python 3.8 compatible backend for SPDX metadata and certify both archives
 - **Status**: pending
-- **Files**: `docker/toolbox/Dockerfile`, `product/yampdf/bindings/python/pyproject.toml`, `tools/scripts/package/python-archive-builder.spec.ts`, `tools/scripts/package/registry-candidate.script.ts`
+- **Files**: `docker/toolbox/Dockerfile`, `product/yampdf/bindings/python/pyproject.toml`, `tools/scripts/package/python-archive-builder.service.ts`, `tools/scripts/package/python-archive-builder.spec.ts`, `tools/scripts/package/registry-candidate.script.ts`, `tools/scripts/package/package-source-link.service.ts`, `tools/scripts/package/registry-candidate.spec.ts`
 - **Gate**: type
 - **Decisions**: Pin flit-core 4.2.0 as the build-only dependency and verify its upstream wheel checksum in the shared toolbox. Retain the existing pin for historical setuptools-tagged packages. Publish the BSD-3-Clause expression and LICENSE bytes through PEP 639. Use the existing reproducible archive builder and certified README/worker manifests.
 - acceptance:
