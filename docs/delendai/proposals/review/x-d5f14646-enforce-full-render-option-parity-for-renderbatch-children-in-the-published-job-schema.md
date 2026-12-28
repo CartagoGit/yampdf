@@ -44,6 +44,18 @@ Audit against fa130e9e9 identified accepted malformed batch entries with engineP
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
 
+### S2 — Match render length trimming and nullable inactive stylesheet sources
+- **Status**: done
+- **DependsOn**: [S1]
+- **Files**: `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/contract/fixtures/render-batch-parity.json`
+- **Gate**: none
+- **Decisions**: Use one shared render length definition with the Rust trim whitespace set. Require exactly one string stylesheet source and permit an explicit null for the unused source. Retain the batch fixture and its Rust validator as the shared corpus.
+- acceptance:
+  - "Run the existing Python Draft 7 validator (`python3 -c "from jsonschema import Draft7Validator"`) on every render-batch-parity fixture and verify the recovered valid fixture and existing invalid cases."
+  - "Run `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test job_contract_spec` and `bun run validate`."
+- review-state: delegated
+- follow-up: x-439b452b
+
 ## acceptance
 
 - Run `cargo test --manifest-path product/yampdf/core/Cargo.toml --test job_contract_spec` with the shared valid/invalid corpus and stable INVALID_INPUT refusals.
