@@ -13,7 +13,8 @@
       "tagPrefix": "core/v",
       "dependsOn": [],
       "productionInputs": [
-        "tools/scripts/package/native-sdk-readme.service.ts"
+        "tools/scripts/package/native-sdk-readme.service.ts",
+        "tools/scripts/package/package-source-link.service.ts"
       ],
       "publishable": true,
       "publicApi": [
@@ -53,7 +54,9 @@
       "productionInputs": [
         "libs/native/platform-package.service.ts",
         "product/yampdf/core/contract/job.schema.json",
-        "tools/scripts/package/prepare-npm-candidate.script.ts"
+        "tools/scripts/package/prepare-npm-candidate.script.ts",
+        "tools/scripts/package/npm-package-readme.service.ts",
+        "tools/scripts/package/package-source-link.service.ts"
       ],
       "validations": [
         "ts-suite",
@@ -81,6 +84,9 @@
       "publishable": true,
       "publicApi": [
         "product/yampdf/bindings/python/src/yampdf/client.py"
+      ],
+      "productionInputs": [
+        "tools/scripts/package/package-source-link.service.ts"
       ],
       "validations": [
         "python-suite",

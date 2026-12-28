@@ -213,3 +213,48 @@ test('declared Java package documentation must be present in the exact Maven JAR
 			.resolves.toMatchObject({ origin: `${base}.pom`, artifactSha256: digest(pom) });
 	} finally { owned.dispose(); }
 });
+
+test.each([
+	{ id: 'core', registry: 'crates.io', path: 'product/yampdf/core' },
+	{ id: 'python', registry: 'pypi', path: 'product/yampdf/bindings/python' },
+])('public $id documentation requires exact source archive content and any wheel metadata', async ({ id, registry, path }) => {
+	const owned = openRepositoryFixture(ROOT);
+	try {
+		const page = `https://cartagogit.github.io/yampdf/downloads/${id}/`;
+		const source = `[SDK](${repo}/tree/main/${path})\n[Install](${page})\n`;
+		const projected = source.replace('/tree/main/', `/tree/${commit}/`);
+		const name = 'yampdf-0.17.2';
+		const sourceFile = name + (id === 'core' ? '.crate' : '.tar.gz');
+		const wheelFile = `${name}-py3-none-any.whl`;
+		const host = 'https://files.pythonhosted.org/packages/aa/bb/abcd/';
+		const sourceUrl = id === 'core' ? `https://static.crates.io/crates/yampdf/${sourceFile}` : host + sourceFile;
+		mkdirSync(join(owned.path, name));
+		mkdirSync(join(owned.path, `${name}.dist-info`));
+		const verify = (readme: string, metadataSource = commit) => {
+			writeFileSync(join(owned.path, name, 'README.md'), readme);
+			const archive = execFileSync('tar', ['-czf', '-', name], { cwd: owned.path });
+			writeFileSync(join(owned.path, `${name}.dist-info/METADATA`),
+				`Project-URL: SDK source, ${repo}/tree/${metadataSource}/${path}\n\n${projected}`);
+			const wheel = id === 'python' ? execFileSync('zip', ['-q', '-', `${name}.dist-info/METADATA`], { cwd: owned.path }) : undefined;
+			const receipt = id === 'core' ? { archiveBytes: archive.length, archiveSha256: digest(archive) } : {
+				pep440Version: '0.17.2', files: [
+					{ format: 'sdist', file: sourceFile, url: sourceUrl, bytes: archive.length, sha256: digest(archive) },
+					{ format: 'wheel', file: wheelFile, url: host + wheelFile, bytes: wheel!.length, sha256: digest(wheel!) },
+				],
+			};
+			const read = (async (url: string) => {
+				if (url === sourceUrl) return new Response(archive);
+				if (url === host + wheelFile && wheel) return new Response(wheel);
+				if (url === page) return new Response(null);
+				throw new Error(`Unexpected package URL ${url}`);
+			}) as typeof fetch;
+			return observeAlphaPublicDocumentation({
+				id, registry, packageName: 'yampdf', version: '0.17.2', componentTag: `${id}/v0.17.2`, componentCommit: commit,
+				sdkPath: path, documentationPath: `${path}/README.md`, sourceDocumentation: source, receipt,
+			}, owned.path, read);
+		};
+		expect(await verify(projected)).toMatchObject({ origin: sourceUrl, pagesUrl: page, sourceUrl: `${repo}/tree/${commit}/${path}` });
+		await expect(verify(projected + 'changed')).rejects.toThrow('README differs');
+		if (id === 'python') await expect(verify(projected, 'main')).rejects.toThrow('metadata differs');
+	} finally { owned.dispose(); }
+});
