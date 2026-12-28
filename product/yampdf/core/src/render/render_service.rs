@@ -24,7 +24,7 @@ use crate::contract::job_contract::{
     enforce_render_source_bytes, enforce_render_stylesheet_count, image_evidence_limits,
     render_source_limits, ImageEvidenceLimits,
 };
-use crate::engine::engine_service::{ensure_engine, no_sandbox, ApprovedEngine};
+use crate::engine::engine_service::{ensure_engine, no_sandbox, system_chromium_sandbox, ApprovedEngine};
 use crate::io::process_guard::{create_private_file, TempDir};
 use crate::io::source_reader_service::read_source;
 use crate::contract::errors_constant::{classify_engine_failure, YamPdfError, CANCELLED, ENGINE_UNAVAILABLE, IO_ERROR, RENDER_TIMEOUT, RESOURCE_MISSING};
@@ -352,12 +352,15 @@ pub struct RenderSession {
 
 /// Start the owned browser. Linux arms parent-death handling before exec.
 #[cfg(not(windows))]
-fn spawn_engine(binary: &std::path::Path, args: &[String]) -> std::io::Result<BrowserChild> {
+fn spawn_engine(binary: &Path, args: &[String], system_sandbox: Option<&Path>) -> std::io::Result<BrowserChild> {
     let mut proc = Command::new(binary);
     proc.args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
+    if let Some(helper) = system_sandbox {
+        proc.env("CHROME_DEVEL_SANDBOX", helper);
+    }
     #[cfg(target_os = "linux")]
     {
         use std::os::unix::process::CommandExt;
@@ -374,7 +377,7 @@ fn spawn_engine(binary: &std::path::Path, args: &[String]) -> std::io::Result<Br
 }
 
 #[cfg(windows)]
-fn spawn_engine(binary: &std::path::Path, args: &[String]) -> std::io::Result<BrowserChild> {
+fn spawn_engine(binary: &Path, args: &[String], _system_sandbox: Option<&Path>) -> std::io::Result<BrowserChild> {
     let args: Vec<_> = args.iter().map(std::ffi::OsStr::new).collect();
     BrowserChild::spawn(binary, &args, false)
 }
@@ -532,6 +535,11 @@ impl RenderSession {
 
     pub(crate) fn start_controlled(chrome_override: Option<&ApprovedEngine>, timeout_ms: u64, cancel: &AtomicBool) -> Result<Self, YamPdfError> {
         startup_checkpoint(cancel)?;
+        let sandbox_disabled = no_sandbox();
+        let sandbox_helper = system_chromium_sandbox(
+            std::env::var("YAMPDF_CHROMIUM_SYSTEM_SANDBOX").as_deref() == Ok("1"),
+            sandbox_disabled,
+        )?;
         let chrome = match chrome_override {
             Some(engine) => engine.path().to_path_buf(),
             None => ensure_engine("pinned")?,
@@ -555,12 +563,12 @@ impl RenderSession {
             "--password-store=basic".into(),
             "--use-mock-keychain".into(),
         ];
-        if no_sandbox() {
+        if sandbox_disabled {
             args.extend(["--no-sandbox".into(), "--disable-setuid-sandbox".into(), "--disable-dev-shm-usage".into()]);
         }
         args.push("about:blank".into());
         let mut guard = EngineGuard::new(profile_dir);
-        let proc = match spawn_engine(&chrome, &args) {
+        let proc = match spawn_engine(&chrome, &args, sandbox_helper) {
             Ok(proc) => proc,
             Err(e) => {
                 // The guard is dropped here: the directory goes with it.
@@ -1590,7 +1598,7 @@ mod tests {
         if std::env::var("YAMPDF_PDEATHSIG_CHILD").is_ok() {
             // The PRODUCTION spawn: the engine is started by the same helper
             // the render session uses.
-            let child = spawn_engine(std::path::Path::new("sleep"), &["30".to_string()])
+            let child = spawn_engine(std::path::Path::new("sleep"), &["30".to_string()], None)
                 .expect("the sleeper must start");
             let pid = child.id();
             assert!(alive(pid), "the sleeper must be alive before its parent dies");

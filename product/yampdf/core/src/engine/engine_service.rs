@@ -258,6 +258,59 @@ pub(crate) fn resolve_validated_engine(policy: EnginePolicy, deadline: Instant, 
     }
 }
 
+/// The operator may opt into the sandbox helper installed by the system's
+/// Chrome package. This never approves a different renderer executable.
+pub(crate) fn system_chromium_sandbox(
+    requested: bool,
+    sandbox_disabled: bool,
+) -> Result<Option<&'static Path>, YamPdfError> {
+    if !requested {
+        return Ok(None);
+    }
+    if sandbox_disabled {
+        return Err(YamPdfError::new(
+            ENGINE_UNAVAILABLE, "render", "YAMPDF_CHROMIUM_SYSTEM_SANDBOX requires browser sandboxing",
+        ));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let path = Path::new("/opt/google/chrome/chrome-sandbox");
+        if system_sandbox_path_is_trusted(path) {
+            return Ok(Some(path));
+        }
+        Err(YamPdfError::new(
+            ENGINE_UNAVAILABLE, "render",
+            "The system Chrome sandbox helper is missing or has unexpected ownership or permissions",
+        ))
+    }
+    #[cfg(not(target_os = "linux"))]
+    Err(YamPdfError::new(
+        ENGINE_UNAVAILABLE, "render", "YAMPDF_CHROMIUM_SYSTEM_SANDBOX requires Linux",
+    ))
+}
+
+#[cfg(target_os = "linux")]
+fn system_sandbox_file_is_trusted(uid: u32, gid: u32, mode: u32, is_file: bool) -> bool {
+    is_file && uid == 0 && gid == 0 && mode & 0o7777 == 0o4755
+}
+
+#[cfg(target_os = "linux")]
+fn system_sandbox_path_is_trusted(path: &Path) -> bool {
+    use std::{fs::symlink_metadata, os::unix::fs::MetadataExt};
+    // Check ancestry as well as the helper. A privileged or symlinked helper
+    // under a user-writable directory would not be an OS-owned trust anchor.
+    if !path.ancestors().skip(1).all(|parent| {
+        symlink_metadata(parent).is_ok_and(|metadata| {
+            metadata.is_dir() && metadata.uid() == 0 && metadata.mode() & 0o022 == 0
+        })
+    }) {
+        return false;
+    }
+    symlink_metadata(path).is_ok_and(|metadata| {
+        system_sandbox_file_is_trusted(metadata.uid(), metadata.gid(), metadata.mode(), metadata.is_file())
+    })
+}
+
 /// Sandbox exception identical to the TS session: container, root, or
 /// explicit operator opt-in — never on a normal host user session.
 pub fn no_sandbox() -> bool {
@@ -273,6 +326,47 @@ unsafe fn libc_geteuid() -> u32 {
 }
 #[cfg(not(target_os = "linux"))]
 unsafe fn libc_geteuid() -> u32 { 1000 }
+
+#[cfg(test)]
+mod system_sandbox_tests {
+    use super::system_chromium_sandbox;
+    use crate::contract::errors_constant::ENGINE_UNAVAILABLE;
+
+    #[test]
+    fn system_sandbox_is_opt_in_and_refuses_a_disabled_browser_sandbox() {
+        assert_eq!(system_chromium_sandbox(false, false).unwrap(), None);
+        assert_eq!(system_chromium_sandbox(false, true).unwrap(), None);
+        let failure = system_chromium_sandbox(true, true).unwrap_err();
+        assert_eq!(failure.code, ENGINE_UNAVAILABLE);
+        assert!(failure.message.contains("requires browser sandboxing"));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn system_sandbox_rejects_non_system_or_non_executable_helpers() {
+        use super::{system_sandbox_file_is_trusted, system_sandbox_path_is_trusted};
+        use std::path::Path;
+        assert!(system_sandbox_file_is_trusted(0, 0, 0o104755, true));
+        for (uid, gid, mode, regular) in [
+            (1000, 0, 0o4755, true),
+            (0, 1000, 0o4755, true),
+            (0, 0, 0o4775, true),
+            (0, 0, 0o0755, true),
+            (0, 0, 0o4755, false),
+        ] {
+            assert!(!system_sandbox_file_is_trusted(uid, gid, mode, regular));
+        }
+        assert!(!system_sandbox_path_is_trusted(Path::new("/proc/self/exe")));
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    #[test]
+    fn system_sandbox_refuses_non_linux_platforms() {
+        let failure = system_chromium_sandbox(true, false).unwrap_err();
+        assert_eq!(failure.code, ENGINE_UNAVAILABLE);
+        assert!(failure.message.contains("requires Linux"));
+    }
+}
 
 #[cfg(test)]
 mod package_home_tests {
