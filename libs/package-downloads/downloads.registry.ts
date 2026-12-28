@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import components from '../../releases/components.json';
 import distribution from '../../releases/distribution.json';
 import state from '../../releases/state.json';
+import { compareParsedVersions, tryParseVersion } from '../../tools/scripts/release/engine/version.helper.ts';
 import { CANONICAL_RELEASE_REPOSITORY, PACKAGE_REGISTRY_ORIGINS, type InstallArchiveReceipt, type PackageDistribution, type PackageIdentity, type PackageInstallation, type PackageRegistry } from './downloads.model.ts';
 
 import { NATIVE_DISTRIBUTION_SUPPORT_PATH, nativeDistributionLanes, type DistributionSupportInventory } from './native-distribution.service.ts';
@@ -122,11 +123,24 @@ function npmReceipt(receipt: Record<string, unknown> | undefined, packageName: s
 		? receipt : null;
 }
 
+function recordedPublicationCommit(
+	receipt: Record<string, unknown> | undefined, version: string | null,
+	released: { releasedVersion: string; releasedCommit: string } | undefined,
+): string | undefined {
+	if (!released || !version) return undefined;
+	if (version === released.releasedVersion) return released.releasedCommit;
+	const published = tryParseVersion(version);
+	const latest = tryParseVersion(released.releasedVersion);
+	if (!published || !latest || compareParsedVersions(published, latest) >= 0) return undefined;
+	// Each registry validator still binds the historical receipt's package, version, revision and proof.
+	return typeof receipt?.commit === 'string' ? receipt.commit : undefined;
+}
+
 function packagistPublicationIdentity(receipt: Record<string, unknown> | undefined, packageName: string | null,
-	version: string | null, releasedVersion: string | null, commit: string | undefined, coreVersion: string | null) {
+	version: string | null, commit: string | undefined, expectedCoreVersion: string | null | undefined) {
 	const match = version && /^(\d+\.\d+\.\d+)(?:-(alpha|beta)\.(\d+))?$/.exec(version);
 	const normalized = match ? `${match[1]}.0${match[2] ? `-${match[2]}${match[3]}` : ''}` : null;
-	if (!receipt || !version || !normalized || version !== releasedVersion || packageName !== 'yampdf/yampdf'
+	if (!receipt || !version || !normalized || packageName !== 'yampdf/yampdf'
 		|| receipt.schemaVersion !== 1 || !((receipt.kind === 'verified-packagist-publication' && receipt.endpoint === 'https://packagist.org/packages/yampdf/yampdf.json')
 			|| (receipt.kind === 'verified-composer-p2-publication' && receipt.endpoint === 'https://repo.packagist.org/p2/yampdf/yampdf.json')) || receipt.registry !== 'packagist'
 		|| receipt.package !== packageName || receipt.version !== version || receipt.versionNormalized !== normalized
@@ -135,7 +149,8 @@ function packagistPublicationIdentity(receipt: Record<string, unknown> | undefin
 		|| typeof receipt.projectTag !== 'string' || !PROJECT_TAG.test(receipt.projectTag)
 		|| typeof receipt.componentProjectTag !== 'string' || !PROJECT_TAG.test(receipt.componentProjectTag)
 		|| typeof receipt.projectCommit !== 'string' || !COMMIT.test(receipt.projectCommit)
-		|| receipt.coreVersion !== coreVersion || !coreVersion
+		|| typeof receipt.coreVersion !== 'string' || !tryParseVersion(receipt.coreVersion)
+		|| (expectedCoreVersion !== undefined && receipt.coreVersion !== expectedCoreVersion)
 		|| typeof receipt.workerReleaseTag !== 'string' || !PROJECT_TAG.test(receipt.workerReleaseTag)
 		|| typeof receipt.workerRevision !== 'string' || !COMMIT.test(receipt.workerRevision)
 		|| typeof receipt.bodySha256 !== 'string' || !SHA256.test(receipt.bodySha256)
@@ -402,17 +417,27 @@ export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = rea
 		const receipt = inputs.state.publicationReceipts?.[componentId as keyof typeof inputs.state.publicationReceipts] as Record<string, unknown> | undefined;
 		const matchedNpmReceipt = registry === 'npm' && componentId === 'ts' ? npmReceipt(receipt, packageName, publishedVersion) : null;
 		const compatibility = inputs.compatibility?.components[id];
+		const publicationCommit = recordedPublicationCommit(receipt, publishedVersion, componentState);
+		const releasedCoreVersion = componentState && 'adoptedCoreVersion' in componentState
+			? componentState.adoptedCoreVersion
+			: compatibility?.version === componentState?.releasedVersion ? compatibility?.coreVersion ?? null : null;
 		const matchedPackagist = registry === 'packagist' && componentId === 'php'
-			? packagistPublicationIdentity(receipt, packageName, publishedVersion, componentState?.releasedVersion ?? null, componentState?.releasedCommit, compatibility?.coreVersion ?? null) : null;
+			? packagistPublicationIdentity(receipt, packageName, publishedVersion, publicationCommit,
+				publishedVersion === componentState?.releasedVersion ? releasedCoreVersion : undefined) : null;
 		const matchedNuget = registry === 'nuget.org' && nugetReceipt(receipt, packageName, publishedVersion, componentState?.releasedVersion ?? null, componentState?.releasedCommit);
 		const matchedGo = registry === 'go-modules' && componentId === 'go' ? goReceipt(receipt, packageName, publishedVersion, componentState?.releasedVersion ?? null, componentState?.releasedCommit, inputs.components.components.go, inputs.state.lastRelease) : null;
-		const matchedMaven = registry === 'maven-central' && componentId === 'java' ? mavenReceipt(receipt, packageName, publishedVersion, componentState?.releasedCommit) : null;
-		const matchedPython = registry === 'pypi' && componentId === 'python' ? pypiPublicationIdentity(receipt, packageName, publishedVersion, componentState?.releasedCommit) : null;
-		const matchedCrates = registry === 'crates.io' && componentId === 'core' ? cratesPublicationIdentity(receipt, packageName, publishedVersion, componentState?.releasedCommit) : null;
+		const matchedMaven = registry === 'maven-central' && componentId === 'java' ? mavenReceipt(receipt, packageName, publishedVersion, publicationCommit) : null;
+		const matchedPython = registry === 'pypi' && componentId === 'python' ? pypiPublicationIdentity(receipt, packageName, publishedVersion, publicationCommit) : null;
+		const matchedCrates = registry === 'crates.io' && componentId === 'core' ? cratesPublicationIdentity(receipt, packageName, publishedVersion, publicationCommit) : null;
 		const matchedRuby = configuredRegistry === 'rubygems' && componentId === 'ruby'
 			? rubyPublicationIdentity(receipt, packageName, publishedVersion, componentState?.releasedVersion ?? null, componentState?.releasedCommit) : null;
-		const publication = matchedPackagist ?? matchedGo ?? matchedMaven ?? matchedRuby ?? npmPublicationIdentity(matchedNpmReceipt)
+		const matchedPublication = matchedPackagist ?? matchedGo ?? matchedMaven ?? matchedRuby ?? npmPublicationIdentity(matchedNpmReceipt)
 			?? matchedPython ?? matchedCrates ?? (matchedNuget && receipt ? { version: receipt.version as string, tag: receipt.projectTag as string, commit: receipt.commit as string } : null);
+		const lastRelease = inputs.state.lastRelease;
+		const publication: { version: string; commit: string; registryVersion?: string } | null = matchedPublication
+			&& (matchedPublication.version !== componentState?.releasedVersion || matchedPublication.commit === componentState?.releasedCommit)
+			&& (!('tag' in matchedPublication) || matchedPublication.commit !== lastRelease.revision || matchedPublication.tag === lastRelease.tag)
+			? matchedPublication : null;
 		const hasRegistryDescriptor = candidate !== undefined || staged?.registry === configuredRegistry;
 		const published = Boolean(hasRegistryDescriptor && definition.publishable && configuredRegistry && packageName && publishedVersion && publication);
 		if (componentId === 'ts' && repositoryFromManifest(manifest) !== CANONICAL_RELEASE_REPOSITORY) {
@@ -435,25 +460,19 @@ export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = rea
 		};
 		const carriedVersion = compatibility?.version ?? versions[componentId] ?? null;
 
-		const lastRelease = inputs.state.lastRelease;
-		const exactPublication: { version: string; commit: string; registryVersion?: string } | null = publication
-			&& (publication.version !== identity.releasedVersion || publication.commit === componentState?.releasedCommit)
-			&& (!('tag' in publication) || publication.commit !== lastRelease.revision || publication.tag === lastRelease.tag)
-			? publication : null;
-		const installation = installationForRelease(identity, carriedVersion, definition.tagPrefix, componentState?.releasedCommit, exactPublication, inputs.archiveReceipts?.[id]);
-		const publicInstall = identity.published && identity.currentVersion && exactPublication?.version === identity.currentVersion
-			? publicRegistryInstallation(identity, identity.currentVersion, exactPublication.registryVersion) : null;
-		const publicEvidence = publicInstall && receipt && exactPublication
+		const installation = installationForRelease(identity, carriedVersion, definition.tagPrefix, componentState?.releasedCommit, publication, inputs.archiveReceipts?.[id]);
+		const publicInstall = published && publication ? publicRegistryInstallation(identity, publication.version, publication.registryVersion) : null;
+		const publicEvidence = publicInstall && receipt && publication
 			? {
 				version: publicInstall.version,
 				installUrl: publicInstall.url,
 				componentReleaseUrl: `${RELEASES_URL}/tag/${encodeURIComponent(`${definition.tagPrefix}${publicInstall.version}`)}`,
-				consumer: recordedPublicConsumer(componentId, receipt, exactPublication.version, exactPublication.commit),
+				consumer: recordedPublicConsumer(componentId, receipt, publication.version, publication.commit),
 			} : undefined;
 		return {
 			identity: publicEvidence ? { ...identity, publicEvidence } : identity,
 			configuredRegistry, plannedRegistry, carriedVersion, coreVersion: compatibility?.coreVersion ?? null,
-			verifiedPublishedVersion: exactPublication?.version ?? null,
+			verifiedPublishedVersion: publication?.version ?? null,
 			installation,
 		};
 	});
