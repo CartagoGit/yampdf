@@ -2,7 +2,7 @@
 id: x-2dd9ea1d
 title: "Diagnose public npm renderer startup on Ubuntu 24.04 with the sandbox active"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
