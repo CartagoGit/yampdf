@@ -1,0 +1,49 @@
+---
+id: c-7faa2ed5
+title: "Record the YamPdf 0.52.0 Git release"
+kind: chore
+status: ready
+type: proposal
+track: release
+date: 2026-12-28
+delendai-version: 0.4.51
+createdAt: 2026-12-28T15:11:32.276Z
+---
+
+# c-7faa2ed5 — Record the YamPdf 0.52.0 Git release
+
+## goal
+
+Import the certified main promotion and record the exact pre-alpha project release in the develop ledger.
+
+## why
+
+PR 97 merged the exact certified pre-alpha candidate and the annotated v0.52.0 tag points to its main merge. Record the Git release while the protected npm workflow verifies and publishes the independent npm version.
+
+## non-goals
+
+- Recording an unverified registry upload, deploying Pages, or changing the lifecycle stage.
+
+## slices
+
+- global_gate: none
+
+### S1 — Record the certified project tag and rehydrate develop
+- **Status**: pending
+- **DependsOn**: [c-0739c87c]
+- **Files**: `releases/state.json`, `new:docs/delendai/evidence/git-release-0.52.0.md`
+- **Gate**: none
+- **Decisions**: Import the exact certified main merge. Preserve observed independent registry versions and receipts until the npm publication gate and public install have been independently verified.
+- acceptance:
+  - "Run `bun tools/scripts/release/engine/record.script.ts --revision=930c0c8aa6f037129e071fd9f27c6decbb91e5e1 --tag=v0.52.0` twice and compare the resulting ledger bytes."
+  - "Run `bun run validate` and `gh release view v0.52.0` to validate the ledger and the canonical release."
+
+## acceptance
+
+- Run `bun tools/scripts/release/engine/record.script.ts --revision=930c0c8aa6f037129e071fd9f27c6decbb91e5e1 --tag=v0.52.0` twice and compare the resulting ledger bytes.
+- Run `bun run validate` and `gh release view v0.52.0` to validate the ledger and the canonical release.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-28T15:11:38.029Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/c-7faa2ed5-all/record-v0-52-0"}
