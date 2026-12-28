@@ -2,7 +2,7 @@
 id: f-3b9340a8
 title: "Show certified large PDF merge capacity in Benchmarks and Docs"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: benchmark
 date: 2026-12-28
