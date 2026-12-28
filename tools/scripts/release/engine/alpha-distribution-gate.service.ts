@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { missingDistributionBootstrapLanes } from '../../package/public-distribution-bootstrap.service.ts';
 import { planPublicDistribution, type provePublicDistribution } from '../../package/public-distribution-matrix.script.ts';
 import { ROOT, readFile } from './git.helper.ts';
 import { versionStage, type LifecycleStage } from './lifecycle.helper.ts';
@@ -23,11 +24,8 @@ export function distributionEvidenceKey(stage: LifecycleStage): DistributionEvid
 const sha256Pattern = /^[a-f0-9]{64}$/u;
 
 // Ruby is part of the alpha entry criteria while its initial registry channel is being added.
-const requiredBootstrapLanes = ['ruby'] as const;
-
-export function missingAlphaBootstrapLanes(plan: DistributionPlan): string[] {
-	const configured = new Set(plan.lanes.map(({ id }) => id));
-	return requiredBootstrapLanes.filter(id => !configured.has(id));
+export function missingAlphaBootstrapLanes(plan: DistributionPlan): readonly string[] {
+	return missingDistributionBootstrapLanes(plan.lanes);
 }
 
 export interface AlphaLaneEvidence {

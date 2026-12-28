@@ -26,7 +26,7 @@ function fixture(projectRelease = release) {
 	git('add', 'releases/state.json');
 	git('-c', 'user.name=Evidence fixture', '-c', 'user.email=evidence@example.test', 'commit', '--quiet', '-m', 'Initial ledger');
 	const plan = { schemaVersion: 1 as const, kind: 'public-distribution-plan' as const, release: projectRelease,
-		ledgerCommit: git('rev-parse', 'HEAD'), complete: false as const, lanes: [] };
+		ledgerCommit: git('rev-parse', 'HEAD'), complete: false as const, pendingBootstrap: [], lanes: [] };
 	return { ...owned, plan, ledger, initial };
 }
 

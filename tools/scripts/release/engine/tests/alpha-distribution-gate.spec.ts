@@ -16,6 +16,7 @@ const plan = {
 	release: { tag: 'v0.46.0', commit, version: '0.46.0', abiVersion: 0 },
 	ledgerCommit: commit,
 	complete: false,
+	pendingBootstrap: [],
 	lanes: laneIds.map(id => ({
 		id,
 		version: '0.3.0',

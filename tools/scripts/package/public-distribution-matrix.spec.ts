@@ -18,7 +18,7 @@ afterEach(() => {
 	roots.clear();
 });
 
-function fixture(annotated = true, nativeEnabled = false, coverage: 'all' | 'npm' | 'native' | 'ruby' = 'all') {
+function fixture(annotated = true, nativeEnabled = false, coverage: 'all' | 'npm' | 'native' | 'ruby' = 'all', stagedRuby = false) {
 	const root = mkdtempSync(join(tmpdir(), 'yampdf-distribution-plan-'));
 	roots.add(root);
 	const run = (...args: string[]) => git(args, root).trim();
@@ -43,7 +43,8 @@ function fixture(annotated = true, nativeEnabled = false, coverage: 'all' | 'npm
 	put('package.json', { version: '0.11.0' });
 	put('releases/components.json', { components: coverage === 'npm' ? { ts: definitions.ts } : coverage === 'native' ? { core: definitions.core } : coverage === 'ruby' ? { ruby } : definitions });
 	put('releases/distribution.json', { candidateFormats: { core: { format: 'crate' }, ts: { format: 'npm-tarball' }, java: { format: 'maven' }, ...(coverage === 'ruby' ? { ruby: { format: 'rubygems-gem' } } : {}) }, publishers: {},
-		...(nativeEnabled ? { releaseAssets: distributionCatalog.releaseAssets } : {}) });
+		...(nativeEnabled ? { releaseAssets: distributionCatalog.releaseAssets } : {}),
+		...(stagedRuby ? { stagedPublishers: distributionCatalog.stagedPublishers } : {}) });
 	if (nativeEnabled) put('.github/workflows/publish-native-sdk.yml', 'name: fixture');
 	put('releases/compatibility.json', { abiVersion: 0, components: Object.fromEntries(Object.entries(versions).map(([id, version]) => [id, { version }])) });
 	put('docs/planning/support-matrix.json', { bindings: coverage === 'npm' || coverage === 'ruby' ? [] : [{ id: 'c', registry: 'native-archive' }, { id: 'cpp', registry: 'native-archive' }] });
@@ -132,6 +133,21 @@ test('live matrix runs only admitted lanes, binds registry bytes and cleans inte
  expect(readdirSync(checkout)).toEqual(['matrix.json']);
 });
 
+test('reports required staged channels even when every enrolled lane passes', async () => {
+	const f = fixture(true, false, 'npm', true);
+	const checkpoint = join(f.root, '.cache/yampdf/checkpoints');
+	mkdirSync(checkpoint, { recursive: true });
+	const report = await provePublicDistribution('v0.12.0', { output: join(checkpoint, 'matrix.json') }, f.root, async lane => ({
+		proof: { protocol: 'public-installed-default-render-v1', kind: 'npm', result: 'passed',
+			expectedVersion: lane.version, expectedCommit: lane.componentCommit, network: { cold: 'bridge', warm: 'none' },
+			scratchRemoved: true, cold: { qpdf: 'passed' }, warm: { qpdf: 'passed' }, registry: { installed: lane.version, integrity: 'sha512-exact' } },
+	}));
+	expect(planPublicDistribution('v0.12.0', f.root).pendingBootstrap).toEqual(['ruby']);
+	expect(report).toMatchObject({ complete: false, pendingBootstrap: ['ruby'], lanes: [{ consumerCertification: 'passed' }] });
+	expect(() => checkRecordedPublicDistribution({ ...report, complete: true, pendingBootstrap: undefined }, f.root))
+		.toThrow('requires staged channels: ruby');
+});
+
 test('replays complete public consumer report checks against the exact release and ledger', async () => {
 	const f = fixture(true, false, 'npm');
 	const checkpoint = join(f.root, '.cache/yampdf/checkpoints');
@@ -145,6 +161,8 @@ test('replays complete public consumer report checks against the exact release a
 	const [lane] = report.lanes;
 	if (lane?.consumerCertification !== 'passed') throw new Error('Public consumer fixture must pass');
 	expect(checkRecordedPublicDistribution(report, f.root).release.commit).toBe(f.projectCommit);
+	expect(checkRecordedPublicDistribution({ ...report, pendingBootstrap: undefined }, f.root).release.commit).toBe(f.projectCommit);
+	expect(() => checkRecordedPublicDistribution({ ...report, pendingBootstrap: ['ruby'] }, f.root)).toThrow('bootstrap coverage differs');
 	const stale = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
 	const future = new Date(Date.now() + 120_000).toISOString();
 	for (const times of [{ startedAt: stale, finishedAt: stale }, { finishedAt: future }, { startedAt: undefined }, { finishedAt: stale }]) {
