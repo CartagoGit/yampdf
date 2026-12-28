@@ -2,7 +2,7 @@
 id: c-c1dda117
 title: "Record the verified public npm 0.18.3 consumer"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -29,13 +29,17 @@ The pre-alpha Git release advances Node to 0.18.3, while the public ledger must 
 - global_gate: none
 
 ### S1 — Record exact npm package bytes and ordinary consumer proof
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/state.json`, `new:docs/delendai/evidence/npm-public-0.18.3.md`
 - **Gate**: none
 - **Decisions**: Reuse the protected npm registrar and the isolated public consumer. Keep the main promotion authority, preserve every other registry receipt, and report only verified public versions.
 - acceptance:
   - "Run `bun tools/scripts/release/engine/record-npm.script.ts v0.49.0 ts/v0.18.3 52237479435 1 --consumer-proof=CHECKPOINT_JSON` after exact OIDC publication and qualified public proof."
   - "Run `bun run validate` and verify the ordinary installation in the public matrix."
+- shipped-in: `c59abe8cccb0`
+- ledger: {"activeMs":57970,"agent":"gpt-6.2-sol","at":"2026-12-28T06:46:24.970Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-c1dda117-S1/record-the-verified-public-npm-0-18-3-consumer","wallMs":57970}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
