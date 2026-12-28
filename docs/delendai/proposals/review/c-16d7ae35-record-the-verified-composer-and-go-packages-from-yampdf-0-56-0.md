@@ -2,7 +2,7 @@
 id: c-16d7ae35
 title: "Record the verified Composer and Go packages from YamPdf 0.56.0"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -37,6 +37,8 @@ Packagist and the Go proxy published their certified aliases from promotion 103.
   - "Run `bun tools/scripts/release/engine/record-packagist.script.ts --live --tag=v0.56.0 --consumer-proof=FILE --record` and verify normal Composer installation, exact tagged source and cold and disconnected warm output."
   - "Run `bun tools/scripts/release/engine/record-go.script.ts --version=0.2.13 --commit=df526d1c6727a533f7cf857d016b438c41f05f39 --promotion=103 --public-proof=FILE --record` and verify exact Go module origin, content sums and cold and disconnected warm PDF evidence."
   - "Run `bun run validate` and `git diff --check`. Confirm only the PHP and Go public versions advanced and that other registry receipts and Git release metadata are unchanged."
+- shipped-in: `27013d479a91`
+- ledger: {"activeMs":38298,"agent":"gpt-6.2-sol","at":"2026-12-28T23:49:53.298Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-16d7ae35-S1/record-the-verified-composer-and-go-packages","wallMs":38298}
 
 ## acceptance
 
