@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: crates.io);
 nothing here is typed by hand.
 
+## 0.18.0 - 2026-12-28
+
+### Fixed
+
+- Align render length and stylesheet schema with Rust parsing
+
 ## 0.17.4 - 2026-12-28
 
 ### Fixed

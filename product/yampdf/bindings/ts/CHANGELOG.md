@@ -4,6 +4,17 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: npm);
 nothing here is typed by hand.
 
+## 0.18.5 - 2026-12-28
+
+### Compatibility
+- Updated YamPdf Core to 0.18.0.
+- Changed production dependency requirements or locked versions.
+
+### Fixed
+
+- Align render length and stylesheet schema with Rust parsing
+- Snapshot each ordered repeat callback result
+
 ## 0.18.4 - 2026-12-28
 
 ### Changed
