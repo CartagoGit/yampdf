@@ -1,56 +1,56 @@
 {
   "schemaVersion": 1,
-  "releaseTag": "v0.37.0",
-  "revision": "b72554881b4195fcd31a447a7d772cb56bccf6d9",
-  "coreVersion": "0.15.0",
+  "releaseTag": "v0.46.0",
+  "revision": "c46c504f4eea9a9ed8dfa873420b91b5d715290f",
+  "coreVersion": "0.17.1",
   "assets": [
     {
       "target": "linux-x64-glibc",
       "filename": "yampdf-worker-linux-x64-glibc",
-      "bytes": 6426152,
-      "sha256": "bb46a3c79b18df52d2c379a3abc6e291e056912017d123a3603d67d94fe1b639"
+      "bytes": 6466072,
+      "sha256": "80cbc897302e82dca7aed024678887bf976ab8769c030922115f82b98190520a"
     },
     {
       "target": "linux-arm64-glibc",
       "filename": "yampdf-worker-linux-arm64-glibc",
-      "bytes": 5629488,
-      "sha256": "5dc73076f6ff00464e4e64274f2af903b0f9b5dfdda3810f421a552973ccff3a"
+      "bytes": 5637680,
+      "sha256": "6a3d51a885926555f83e862f4017bfd6a9af553c5cef1d8bc44a873ded9c06e7"
     },
     {
       "target": "linux-x64-musl",
       "filename": "yampdf-worker-linux-x64-musl",
-      "bytes": 6477360,
-      "sha256": "ec723a0757b3374e134101b093c9aaf0cbfab200f7c182303a636b9290051ec4"
+      "bytes": 6501936,
+      "sha256": "da3cee38591ff807e4059c03f1b204ed5e954cf75077390e3ed974879535175a"
     },
     {
       "target": "linux-arm64-musl",
       "filename": "yampdf-worker-linux-arm64-musl",
-      "bytes": 5526472,
-      "sha256": "e4c517d7aa074c3cb7a5692c6588e095009b3395424e31e4f59610a57f7aeb0b"
+      "bytes": 5551048,
+      "sha256": "6f32ec0389f3d35d8802cc9b635b755ecc91bc2da6c56e2398e4d251e01dd454"
     },
     {
       "target": "macos-x64",
       "filename": "yampdf-worker-macos-x64",
-      "bytes": 5963904,
-      "sha256": "7572ec14a3413bd2f11d350cb960863609180b98f1a812c259475bdc1c3eb547"
+      "bytes": 5997208,
+      "sha256": "c2351ed40a385e28d84a3af48ffd95f00b154bc1635f20cd5873dfc20edfa9e4"
     },
     {
       "target": "macos-arm64",
       "filename": "yampdf-worker-macos-arm64",
-      "bytes": 5505840,
-      "sha256": "5d04ff7ea23946535ef52562aed664da9dc001604d4d8720727449ad9e68dc1f"
+      "bytes": 5556112,
+      "sha256": "318f47da9251e1aa06c89df012190303d3ad12a252f20ef97f00ded69c0b22d7"
     },
     {
       "target": "windows-x64",
       "filename": "yampdf-worker-windows-x64.exe",
-      "bytes": 6364672,
-      "sha256": "2f098a7ab98d29b074a2cf4a0090a271bde0cbad082734cc57b5e1c7af8c6162"
+      "bytes": 6390784,
+      "sha256": "b2a6c342e075f5f28596b97142338b03d30f0a81a4a8ca4564a81fce4d7d3639"
     },
     {
       "target": "windows-arm64",
       "filename": "yampdf-worker-windows-arm64.exe",
-      "bytes": 5389312,
-      "sha256": "d4ea3cdfe77135e81b8704e8b29000800f21ff0d9476db9a77dbbf39300e6f25"
+      "bytes": 5442048,
+      "sha256": "cd18c6215da97a56d909e0e3745c6e851bbf664ae65000b8c7788b93a1952ff4"
     }
   ]
 }
