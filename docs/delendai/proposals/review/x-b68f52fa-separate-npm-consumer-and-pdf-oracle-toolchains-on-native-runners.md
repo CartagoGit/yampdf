@@ -2,7 +2,7 @@
 id: x-b68f52fa
 title: "Separate npm consumer and PDF oracle toolchains on native runners"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -29,7 +29,7 @@ Run 52307962301 exposed two independent fixture failures: current PDF.js require
 - global_gate: none
 
 ### S1 — Keep Node 18 for the SDK and pin the independent oracle to Node LTS
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [f-e276985b]
 - **Files**: `.github/workflows/public-npm-consumer.yml`, `tools/scripts/package/public-npm-native-proof.script.ts`, `tools/scripts/package/public-npm-native-proof.spec.ts`
 - **Gate**: type
@@ -37,6 +37,9 @@ Run 52307962301 exposed two independent fixture failures: current PDF.js require
 - acceptance:
   - "Run `bun test tools/scripts/package/public-npm-native-proof.spec.ts`, `bun run typecheck`, `bun run validate`, and `bun tools/scripts/ci/workflows.script.ts`."
   - "Run `bun tools/scripts/package/public-npm-native-proof.script.ts v0.51.0 linux-x64-glibc --live` with a separate Node 18 executable and its matching npm against an LTS oracle, then verify the hosted matrix for the same package."
+- shipped-in: `6d3de3d0134f`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
@@ -46,4 +49,4 @@ Run 52307962301 exposed two independent fixture failures: current PDF.js require
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-28T13:48:56.669Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/x-b68f52fa-all/public-npm-runner-toolchains"}
+- ledger: {"activeMs":139000,"agent":"gpt-6.2-sol","at":"2026-12-28T13:48:56.669Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/x-b68f52fa-all/public-npm-runner-toolchains","wallMs":139000}
