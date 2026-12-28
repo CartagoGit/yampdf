@@ -6,12 +6,16 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
-## [0.54.1] - 2026-12-28
+## [0.55.0] - 2026-12-28
 
 Lifecycle stage: pre-alpha.
 
 - YamPdf Preview 0.10.5. See [component changelog](apps/preview/CHANGELOG.md).
 - YamPdf Benchmarks Studio 0.1.10. See [component changelog](apps/benchmarks/CHANGELOG.md).
+
+### Added
+
+- Authorize the exact first RubyGems publication
 
 ### Fixed
 

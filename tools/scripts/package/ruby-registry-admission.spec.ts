@@ -92,6 +92,14 @@ test('publishing scope requires the canonical main workflow and exact certified 
 		GITHUB_ACTIONS: 'true', GITHUB_REPOSITORY: 'CartagoGit/yampdf', GITHUB_REF: 'refs/heads/main',
 		GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_SHA: commit,
 		GITHUB_WORKFLOW_REF: 'CartagoGit/yampdf/.github/workflows/publish-rubygems.yml@refs/heads/main',
+		CANDIDATE_TAG: 'ruby/v0.1.3', CANDIDATE_PR: '97', WORKER_TAG: 'v0.45.0', BOOTSTRAP: 'true',
+	};
+	const gemSha256 = 'c'.repeat(64);
+	const read = (revision: string, file: string) => {
+		expect([revision, file]).toEqual([commit, 'releases/distribution.json']);
+		return JSON.stringify({ publishers: { ruby: { bootstrap: {
+			componentTag: 'ruby/v0.1.3', promotion: 97, workerTag: 'v0.45.0', gemSha256,
+		} } } });
 	};
 	const authority = { commit, promotion: 92, certifiedCandidate: 'b'.repeat(40), authorized: false };
 	const verify = (...identity: [string, string, string, string]) => {
@@ -108,5 +116,12 @@ test('publishing scope requires the canonical main workflow and exact certified 
 		.toThrow('canonical main workflow dispatch');
 	expect(() => authorizeRubyPublication(environment, verify)).toThrow('lack certified owner authorization');
 	authority.authorized = true;
-	expect(authorizeRubyPublication(environment, verify)).toEqual(authority);
+	expect(authorizeRubyPublication(environment, verify, read)).toEqual({ ...authority, gemSha256 });
+	for (const mismatch of [{ CANDIDATE_TAG: 'ruby/v0.1.4' }, { CANDIDATE_PR: '98' },
+		{ WORKER_TAG: 'v0.52.0' }, { BOOTSTRAP: 'false' }]) {
+		expect(() => authorizeRubyPublication({ ...environment, ...mismatch }, verify, read))
+			.toThrow('differs from the authorized first upload');
+	}
+	expect(() => authorizeRubyPublication(environment, verify, () => '{}'))
+		.toThrow('differs from the authorized first upload');
 });
