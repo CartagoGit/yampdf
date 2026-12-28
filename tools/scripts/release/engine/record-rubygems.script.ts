@@ -286,6 +286,21 @@ function verifyGithubAttestation(path: string, expected: RubyAttestationExpectat
 	validateRubyAttestationOutput(JSON.parse(output), expected);
 }
 
+export function validateRubyGemsRegistryBundles(value: unknown): Record<string, unknown>[] {
+	ensure(Array.isArray(value) && value.length > 0 && value.length <= 20, 'RubyGems returned no bounded attestation bundle set');
+	const bundles = value.map(object);
+	ensure(bundles.every(bundle => {
+		if (bundle.mediaType !== 'application/vnd.dev.sigstore.bundle.v0.3+json') return false;
+		const envelope = object(bundle.dsseEnvelope);
+		const material = object(bundle.verificationMaterial);
+		return typeof envelope.payload === 'string' && envelope.payload.length > 0 && envelope.payload.length <= 2 * 1024 * 1024
+			&& typeof envelope.payloadType === 'string' && envelope.payloadType.length > 0
+			&& Array.isArray(envelope.signatures) && envelope.signatures.length > 0 && envelope.signatures.length <= 20
+			&& Object.keys(material).length > 0;
+	}), 'RubyGems returned an invalid Sigstore DSSE bundle');
+	return bundles;
+}
+
 async function readRubyGemsAttestationBundles(version: string): Promise<Record<string, unknown>[]> {
 	const url = `https://rubygems.org/api/v1/attestations/yampdf-${encodeURIComponent(version)}.json`;
 	const response = await fetch(url, { signal: AbortSignal.timeout(20_000), redirect: 'error', credentials: 'omit',
@@ -307,12 +322,7 @@ async function readRubyGemsAttestationBundles(version: string): Promise<Record<s
 		}
 	} finally { await reader.cancel().catch(() => undefined); }
 	const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-	ensure(Array.isArray(value) && value.length > 0 && value.length <= 20, 'RubyGems returned no bounded attestation bundle set');
-	const bundles = value.map(object);
-	ensure(bundles.every(bundle => bundle.mediaType === 'application/vnd.dev.sigstore.bundle.v0.3+json'
-		&& object(bundle.messageSignature) !== undefined && object(bundle.verificationMaterial) !== undefined),
-		'RubyGems returned an invalid Sigstore bundle');
-	return bundles;
+	return validateRubyGemsRegistryBundles(value);
 }
 
 async function attestPublishedFiles(run: number, attempt: number, workflowCommit: string,

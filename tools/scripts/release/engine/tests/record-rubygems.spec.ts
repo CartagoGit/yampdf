@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import {
 	buildRubyPublicationReceipt, updateRubyLedger, validateRubyAttestationOutput, validateRubyBootstrapScope,
 	validateRubyPrivatePublicMatch, validateRubyPublicationRun, validateRubyPublishJobs, parseRubyRecorderArgs,
+	validateRubyGemsRegistryBundles,
 } from '../record-rubygems.script.ts';
 
 const commit = 'a'.repeat(40);
@@ -146,6 +147,16 @@ test('binds both signed workflow run identities to exact gem and SBOM subjects',
 	expect(() => validateRubyAttestationOutput(attestation({ predicateInvocation: `${invocation}/3` }), expected)).toThrow();
 	expect(() => validateRubyAttestationOutput(attestation({ filename: 'different.gem' }), expected)).toThrow();
 	expect(() => validateRubyAttestationOutput(attestation({ sha256: sha('0') }), expected)).toThrow();
+});
+
+test('accepts the registry native Sigstore DSSE bundle shape and refuses incomplete bundles', () => {
+	const bundle = { mediaType: 'application/vnd.dev.sigstore.bundle.v0.3+json',
+		dsseEnvelope: { payloadType: 'application/vnd.in-toto+json', payload: 'eyJzdWJqZWN0IjpbXX0=', signatures: [{ sig: 'AQ==' }] },
+		verificationMaterial: { tlogEntries: [{ logIndex: '1' }] } };
+	expect(validateRubyGemsRegistryBundles([bundle])).toEqual([bundle]);
+	expect(() => validateRubyGemsRegistryBundles([{ ...bundle, dsseEnvelope: undefined }])).toThrow();
+	expect(() => validateRubyGemsRegistryBundles([{ ...bundle, mediaType: 'application/json' }])).toThrow();
+	expect(() => validateRubyGemsRegistryBundles([])).toThrow();
 });
 
 test('matches public Ruby installed proof to the private archive and provenance', () => {
