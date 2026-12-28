@@ -2,7 +2,7 @@
 id: f-c0f749e3
 title: "Authorize the exact first RubyGems publication"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
@@ -30,11 +30,14 @@ The pending trusted publisher is active and the owner explicitly approved the ex
 
 ### S1 — Bind owner authorization to the exact protected bootstrap
 - **Status**: pending
-- **Files**: `releases/distribution.json`, `docs/delendai/PROJECT-POLICY.md`, `docs/distribution.md`, `.github/workflows/publish-rubygems.yml`, `tools/scripts/package/ruby-registry-admission.script.ts`, `tools/scripts/package/ruby-registry-admission.spec.ts`
+- **Files**: `releases/distribution.json`, `docs/delendai/PROJECT-POLICY.md`, `docs/distribution.md`, `.github/workflows/publish-rubygems.yml`, `tools/scripts/package/ruby-registry-admission.script.ts`, `tools/scripts/package/ruby-registry-admission.spec.ts`, `tools/scripts/package/ruby-registry-candidate.spec.ts`
 - **Gate**: type
 - **Decisions**: Preserve staged rehearsal metadata. Authorize only the selected Ruby tag, original promotion and worker asset tag in canonical main with bootstrap enabled. Reuse existing candidate admission and protected GitHub Actions identity.
 - acceptance:
   - "Run `bun test tools/scripts/package/ruby-registry-admission.spec.ts` and `bun run validate` with enforcement for mismatched tag, promotion, worker and bootstrap mode."
+- criterion-evidence: 1 pass tools/scripts/package/ruby-registry-admission.spec.ts @81b298c
+- shipped-in: `446e47cad1ac`
+- ledger: {"activeMs":134403,"agent":"gpt-6.2-sol","at":"2026-12-28T20:09:15.403Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-c0f749e3-S1/authorize-the-exact-first-rubygems-publication","wallMs":134403}
 
 ### S2 — Verify public registry installation of the first gem
 - **Status**: pending

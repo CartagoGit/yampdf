@@ -60,7 +60,8 @@ export function admitRubyBundle(directory: string, provenance: Provenance, manif
 	const archiveName = `yampdf-${version}.gem`;
 	const archive = readEvidence(directory, archiveName, 8 * 1024 * 1024);
 	const archiveSha256 = registryEvidenceSha256(archive);
-	ensure(isDeepStrictEqual(receipt.archive, { name: archiveName, bytes: archive.length, sha256: archiveSha256 }), 'Ruby candidate archive differs');
+	const archiveIdentity = { name: archiveName, bytes: archive.length, sha256: archiveSha256 };
+	ensure(isDeepStrictEqual(receipt.archive, archiveIdentity), 'Ruby candidate archive differs');
 
 	const manifest: WorkerAssetManifest = parseWorkerAssetManifest(JSON.parse(manifestRaw));
 	const worker = manifest.assets.find(asset => asset.target === target);
@@ -87,7 +88,7 @@ export function admitRubyBundle(directory: string, provenance: Provenance, manif
 		&& object(proof.install).network === 'none' && object(proof.importProof).network === 'none'
 		&& Array.isArray(proof.phases) && proof.phases.length === 2
 		&& verifiedPhase(proof.phases[0], 'cold', 'bridge') && verifiedPhase(proof.phases[1], 'warm', 'none'), 'Ruby managed consumer proof differs');
-	return { kind: 'verified-private-ruby-candidate', provenance, version, archive: receipt.archive, sbom: receipt.sbom,
+	return { kind: 'verified-private-ruby-candidate', provenance, version, archive: archiveIdentity, sbom: receipt.sbom,
 		receiptSha256: registryEvidenceSha256(receiptBytes), proofSha256: registryEvidenceSha256(proofBytes), registryWrites: 0 };
 }
 
@@ -106,7 +107,7 @@ export function admitCertifiedRubyBundle(candidate: string, provenance: Provenan
 		rubyRehearsalPublisher(JSON.parse(sourceCatalog)));
 }
 
-export function authorizeRubyPublication(env = process.env, verify = verifyRegistryWorkflowSource) {
+export function authorizeRubyPublication(env = process.env, verify = verifyRegistryWorkflowSource, read = readFile) {
 	const { GITHUB_ACTIONS, GITHUB_REPOSITORY, GITHUB_REF, GITHUB_EVENT_NAME, GITHUB_WORKFLOW_REF, GITHUB_SHA } = env;
 	const { workflow, environment } = stagedRubyPublisher;
 	ensure(GITHUB_ACTIONS === 'true' && GITHUB_REPOSITORY === 'CartagoGit/yampdf' && GITHUB_REF === 'refs/heads/main'
@@ -115,19 +116,31 @@ export function authorizeRubyPublication(env = process.env, verify = verifyRegis
 		'RubyGems publication requires the canonical main workflow dispatch');
 	const authority = verify(GITHUB_SHA, 'ruby', workflow, environment);
 	ensure(authority.authorized, 'RubyGems registry writes lack certified owner authorization');
-	return authority;
+	const raw = read(GITHUB_SHA, 'releases/distribution.json');
+	ensure(raw, 'Missing the certified Ruby publication scope');
+	const scope = JSON.parse(raw).publishers?.ruby?.bootstrap;
+	const gemSha256: unknown = scope?.gemSha256;
+	ensure(scope && env.BOOTSTRAP === 'true'
+		&& env.CANDIDATE_TAG === scope.componentTag && env.CANDIDATE_PR === String(scope.promotion)
+		&& env.WORKER_TAG === scope.workerTag && typeof gemSha256 === 'string' && digest.test(gemSha256),
+		'RubyGems publication differs from the authorized first upload');
+	return { ...authority, gemSha256 };
 }
 
 if (import.meta.main) {
 	try {
 		const { values } = parseArgs({ options: { candidate: { type: 'string' }, tag: { type: 'string' },
 			promotion: { type: 'string' }, 'authorize-publication': { type: 'boolean' } }, strict: true });
-		if (values['authorize-publication']) authorizeRubyPublication();
+		const authority = values['authorize-publication'] ? authorizeRubyPublication() : null;
 		const { candidate, tag, promotion } = values;
-		if (values['authorize-publication'] && !candidate && !tag && !promotion) process.exit(0);
+		if (authority && !candidate && !tag && !promotion) process.exit(0);
 		ensure(candidate && tag && promotion && /^[1-9]\d*$/u.test(promotion), 'Supply --candidate=ABS_DIR --tag=RUBY_TAG --promotion=MERGED_PR');
+		ensure(!authority || (tag === process.env.CANDIDATE_TAG && promotion === process.env.CANDIDATE_PR),
+			'Ruby bundle arguments differ from the authorized dispatch');
 		const provenance = verifyRegistryCandidateProvenance({ component: 'ruby', tag, pullRequest: Number(promotion) });
-		console.log(JSON.stringify(admitCertifiedRubyBundle(candidate, provenance), null, 2));
+		const admission = admitCertifiedRubyBundle(candidate, provenance);
+		ensure(!authority || admission.archive.sha256 === authority.gemSha256, 'Ruby gem bytes differ from the authorized archive');
+		console.log(JSON.stringify(admission, null, 2));
 	} catch (error) {
 		console.error(error instanceof Error ? error.message : 'Ruby candidate admission failed');
 		process.exitCode = 1;

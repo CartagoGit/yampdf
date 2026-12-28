@@ -475,9 +475,10 @@ The proof records cold managed provisioning, disconnected warm reuse, the Ruby
 runtime versions, and independent page count, geometry and text verification. The
 read-only GitHub rehearsal runs this proof before retaining its gem artifact.
 
-The protected publisher is disabled until a certified main revision carries an
-authorized Ruby entry in the publisher catalog. Ordinary workflow dispatches
-continue to produce read-only rehearsal evidence. An authorized publication
+The protected publisher requires a certified main revision with the exact
+owner-authorized Ruby bootstrap scope in the publisher catalog. The scope binds
+the component tag, original promotion, worker tag and approved gem SHA-256.
+Ordinary workflow dispatches continue to produce read-only rehearsal evidence. An authorized publication
 uses the exact qualified gem and SBOM from the same run in the
 `publish-rubygems` environment.
 
@@ -487,6 +488,8 @@ publisher for gem `yampdf`, repository `CartagoGit/yampdf`, workflow
 `YAMPDF_RUBYGEMS_OWNER_ID` variable in that GitHub environment to the immutable
 account ID shown on RubyGems, and verify that the pending publisher is still
 active. The first dispatch uses `publish=true` and `bootstrap=true` with the
-exact component tag, worker tag, and promotion. Subsequent authorized releases
-use the existing trusted publisher and leave `bootstrap` disabled.
+exact component tag, worker tag, and promotion from the authorized catalog
+scope. After the first successful upload, RubyGems converts the pending
+publisher into a trusted publisher for the gem. Later uploads require
+separate owner authorization.
 See the [RubyGems first upload guide](https://guides.rubygems.org/trusted-publishing/pushing-a-new-gem/).
