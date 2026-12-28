@@ -2,7 +2,7 @@
 id: x-7ed8e5fc
 title: "Update Docs distribution tests for the verified RubyGems receipt"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: docs
 date: 2026-12-28
