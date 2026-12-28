@@ -40,6 +40,7 @@ NuGet 0.2.9 trusted upload succeeded in run 50699919096 attempt 1, but provider 
 - shipped-in: `1f9d3bc720e0`
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass tools/scripts/package/nuget-publication.spec.ts,tools/scripts/package/registry-publication-workflows.spec.ts,tools/scripts/release/engine/tests/record-nuget.spec.ts @c363a0d
 
 ## acceptance
 
