@@ -2,7 +2,7 @@
 id: f-ad3d7652
 title: "Prepare protected RubyGems publication for the certified YamPdf gem"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
