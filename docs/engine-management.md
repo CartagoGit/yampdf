@@ -48,6 +48,23 @@ PDF in Alpine 3.25.0 with the x64 musl worker and Chromium 159.0.8154.58
 installed through Alpine. This example used the explicit path above.
 Alpine is outside the managed browser target list.
 
+## System Chromium sandbox helper on Linux
+
+On a Linux host where a managed headless browser cannot start its sandbox,
+a process can opt into the helper supplied by its system's Google Chrome
+package with `YAMPDF_CHROMIUM_SYSTEM_SANDBOX=1`. The worker still uses
+the verified managed headless renderer. It accepts only the system helper at
+`/opt/google/chrome/chrome-sandbox` with root ownership, protected parent
+directories and executable mode `4755`. The option requires Chromium
+sandboxing and does not change host security policy.
+
+The managed start failed on both Ubuntu 24.04 runner architectures with
+a denied user namespace probe and no usable Chromium sandbox.
+The optional system helper configuration requires its own hosted
+qualification before Ubuntu 24.04 support can be claimed.
+[Chromium sandbox documentation](https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md)
+· [Ubuntu 24.04 diagnostic](https://github.com/CartagoGit/yampdf/actions/runs/52312355462).
+
 ## Managed provisioning policies
 
 The render contract applies these policies. The selected worker owns the

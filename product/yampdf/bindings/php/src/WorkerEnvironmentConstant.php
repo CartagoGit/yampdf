@@ -24,6 +24,7 @@ final class WorkerEnvironmentConstant
         'YAMPDF_ENGINE',
         'YAMPDF_CHROME',
         'YAMPDF_NO_SANDBOX',
+        'YAMPDF_CHROMIUM_SYSTEM_SANDBOX',
         'YAMPDF_SASS_COMPILER',
         'YAMPDF_SASS_TIMEOUT_MS',
         'YAMPDF_ENGINE_URL',
