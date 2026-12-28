@@ -39,6 +39,8 @@ The successful v0.50.1 Docs artifact 18045377415 renders C and C++ 0.17.3 as pen
   - "Run `bun run validate`."
 - criterion-evidence: 1 pass tools/scripts/release/engine/tests/record-native-sdk.spec.ts @526ab70
 - criterion-evidence: 2 pass tools/scripts/package/public-distribution-matrix.spec.ts @526ab70
+- shipped-in: `d9f40d11c40e`
+- ledger: {"activeMs":69099,"agent":"gpt-6.2-sol","at":"2026-12-28T11:25:26.099Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-26259903-S1/show-certified-public-c-and-c-archives-in","wallMs":69099}
 
 ### S2 — Project the exact archive and installation into public Downloads
 - **Status**: pending
