@@ -24,6 +24,7 @@ function installationInputs(receipt: Record<string, unknown> | null = npmPublica
 		components,
 		distribution,
 		state: {
+			versions: { ts: tsVersion, python: '0.12.3', php: '0.11.2' },
 			published: { ts: '0.14.0' },
 			components: {
 				ts: { releasedVersion: '0.14.0', releasedCommit: releaseCommit, publishedVersion: '0.14.0' },
@@ -450,7 +451,7 @@ test('rejects invalid filters and preserves setup help without starting a worker
 		cwd: root, encoding: 'utf8', timeout: 15_000,
 	});
 	expect(help.status, help.stderr).toBe(0);
-	expect(help.stdout.trim()).toBe('Usage: yampdf setup');
+	expect(help.stdout.trim()).toBe('Usage: yampdf setup | version | downloads');
 });
 
 const phpPublication = {

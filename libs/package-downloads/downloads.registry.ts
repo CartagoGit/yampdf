@@ -57,6 +57,7 @@ export interface DistributionInputs {
 
 function parseManifestText(path: string, text: string): unknown {
 	if (path.endsWith('.json')) return JSON.parse(text) as unknown;
+	if (path.endsWith('.gemspec')) return { name: text.match(/^\s*spec\.name\s*=\s*(['"])([a-zA-Z0-9_-]+)\1\s*$/mu)?.[2] };
 	if (path.endsWith('Cargo.toml')) return { name: text.match(/^\s*name\s*=\s*["']([^"']+)["']/mu)?.[1] };
 	if (path.endsWith('pyproject.toml')) return { project: { name: text.match(/^\s*name\s*=\s*["']([^"']+)["']/mu)?.[1] } };
 	if (path.endsWith('go.mod')) return { name: text.match(/^\s*module\s+([^\s]+)/mu)?.[1] };
@@ -71,7 +72,8 @@ function parseManifestText(path: string, text: string): unknown {
 
 function packageManifestPath(id: string, releaseManifest: string | null, catalog: typeof distribution): string | null {
 	const publisher = catalog.publishers?.[id as keyof typeof catalog.publishers];
-	return releaseManifest ?? (publisher && 'packageManifest' in publisher ? publisher.packageManifest : null);
+	const staged = catalog.stagedPublishers?.[id as keyof typeof catalog.stagedPublishers];
+	return releaseManifest ?? (publisher && 'packageManifest' in publisher ? publisher.packageManifest : staged?.packageManifest ?? null);
 }
 
 export function loadPackageManifests(
@@ -95,6 +97,7 @@ function registryUrl(registry: PackageRegistry | null, packageName: string | nul
 	if (registry === 'pypi') return `${origin}/project/${packageName}/`;
 	if (registry === 'packagist') return `${origin}/packages/${packageName}`;
 	if (registry === 'crates.io') return `${origin}/crates/${name}`;
+	if (registry === 'rubygems') return `${origin}/gems/${name}`;
 	if (registry === 'nuget.org') return `${origin}/packages/${name}`;
 	if (registry === 'maven-central') {
 		const [group, artifact] = packageName.split(':');
@@ -363,7 +366,8 @@ export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = rea
 		const componentId = id as ComponentId;
 		const candidate = inputs.distribution.candidateFormats[componentId as keyof typeof inputs.distribution.candidateFormats];
 		const configuredRegistry = packageRegistry(definition.registry);
-		const plannedRegistry = packageRegistry((candidate as { plannedRegistry?: string } | undefined)?.plannedRegistry);
+		const staged = inputs.distribution.stagedPublishers?.[id as keyof typeof inputs.distribution.stagedPublishers];
+		const plannedRegistry = packageRegistry((candidate as { plannedRegistry?: string } | undefined)?.plannedRegistry ?? staged?.registry);
 		const registry = configuredRegistry ?? plannedRegistry;
 		const manifest = manifests[packageManifestPath(id, definition.manifest, inputs.distribution) ?? ''];
 		const packageName = manifestName(manifest);
@@ -394,7 +398,7 @@ export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = rea
 			releasedVersion: componentState?.releasedVersion ?? null,
 			knownVersions: published && publishedVersion ? [publishedVersion] : [],
 			published,
-			registryUrl: registryUrl(registry, packageName),
+			registryUrl: staged && !published ? null : registryUrl(registry, packageName),
 			projectReleaseTag: releaseTag?.tag ?? null,
 			projectReleaseCommit: releaseTag?.commit ?? null,
 			projectReleaseIdentitySource: releaseTag?.source ?? null,
