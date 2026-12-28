@@ -2,7 +2,7 @@
 id: f-aafdc66a
 title: "Reuse verified native workers for unchanged Preview build inputs"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
