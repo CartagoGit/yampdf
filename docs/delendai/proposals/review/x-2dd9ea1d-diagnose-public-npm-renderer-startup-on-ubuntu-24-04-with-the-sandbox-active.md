@@ -2,7 +2,7 @@
 id: x-2dd9ea1d
 title: "Diagnose public npm renderer startup on Ubuntu 24.04 with the sandbox active"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -29,7 +29,7 @@ On both Ubuntu 24.04 runners the exact npm package stopped before Chromium annou
 - global_gate: none
 
 ### S1 — Select the Ubuntu runner and classify bounded diagnostics from the exact activated browser
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-b68f52fa]
 - **Files**: `.github/workflows/public-npm-consumer.yml`, `tools/scripts/package/public-npm-native-proof.script.ts`, `tools/scripts/package/public-npm-native-proof.spec.ts`
 - **Gate**: type
@@ -37,6 +37,9 @@ On both Ubuntu 24.04 runners the exact npm package stopped before Chromium annou
 - acceptance:
   - "Run `bun test tools/scripts/package/public-npm-native-proof.spec.ts tools/scripts/package/public-npm-hosted-proof.spec.ts`, `bun run typecheck`, `bun run validate`, and `bun tools/scripts/ci/workflows.script.ts`."
   - "Run `gh workflow run public-npm-consumer.yml --ref develop -f release_tag=v0.51.0 -f linux_runner_release=24.04` and inspect the two Ubuntu lanes independently."
+- shipped-in: `33e7344dd7d8`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
@@ -46,4 +49,4 @@ On both Ubuntu 24.04 runners the exact npm package stopped before Chromium annou
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-28T14:07:43.621Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/x-2dd9ea1d-all/noble-renderer-diagnostics"}
+- ledger: {"activeMs":160715,"agent":"gpt-6.2-sol","at":"2026-12-28T14:07:43.621Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/x-2dd9ea1d-all/noble-renderer-diagnostics","wallMs":160715}
