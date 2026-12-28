@@ -2,7 +2,7 @@
 id: x-9142343b
 title: "Expose the verified Ruby SDK and link its canonical package documentation"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
