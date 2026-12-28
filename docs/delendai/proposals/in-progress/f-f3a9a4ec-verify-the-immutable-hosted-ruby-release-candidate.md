@@ -2,7 +2,7 @@
 id: f-f3a9a4ec
 title: "Verify the immutable hosted Ruby release candidate"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
