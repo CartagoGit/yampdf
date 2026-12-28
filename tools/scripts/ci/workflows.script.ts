@@ -257,7 +257,7 @@ if (pr) {
 			}
 			const selection = `needs.changes.outputs.${name} == 'true'`;
 			const expected = name === 'bindings'
-				? `always() && ${selection} && (needs.core-suite.result == 'success' || needs.core-suite.result == 'skipped')`
+				? `\${{ !cancelled() && ${selection} && (needs.core-suite.result == 'success' || needs.core-suite.result == 'skipped') }}`
 				: selection;
 			if (workflow.jobs[job]?.if !== expected) {
 				fail(`pr.yml: ${job} must consume the cumulative ${name} selection`);
