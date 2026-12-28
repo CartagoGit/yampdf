@@ -1094,6 +1094,7 @@ test('NuGet dispatch carries independently versioned managed .NET source and ref
 			if (args[0] === 'merge-base') return ok('');
 			if (args[0] === 'pr') return ok(JSON.stringify([{number:79,mergeCommit:{oid:mode==='historical'?source:main}}]));
 			if (args[0] === 'run') {
+				expect(args[args.indexOf('--commit') + 1]).toBe(main);
 				if (!['duplicate', 'active', 'failure', 'cancelled', 'journal', 'submission', 'missing-steps', 'unknown'].includes(mode)) return ok('[]');
 				return ok(JSON.stringify([{ databaseId: 42, displayTitle: `NuGet ${tag} (publish)`, status: mode === 'active' ? 'in_progress' : 'completed',
 					conclusion: mode === 'duplicate' ? 'success' : mode === 'active' ? null : mode === 'cancelled' ? 'cancelled' : 'failure' }]));

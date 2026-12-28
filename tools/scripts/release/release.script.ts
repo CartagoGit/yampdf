@@ -664,7 +664,7 @@ function dispatchRegistryRelease(runner: CommandRunner, mainSha: string, registr
 	const matches = allPromotions(runner).filter(pr => pr.mergeCommit?.oid === mainSha);
 	if (matches.length !== 1) throw new Error(`${label} component requires one exact merged promotion`);
 	const mode = registry.mode(verified);
-	const runs = parseJson<{ databaseId: number; displayTitle: string; status: string; conclusion: string | null }[]>(invoke(runner, 'gh', ['run', 'list', '--workflow', workflow, '--branch', 'main', '--event', 'workflow_dispatch', '--limit', '100', '--json', 'databaseId,displayTitle,status,conclusion']), 'Registry workflow history');
+	const runs = parseJson<{ databaseId: number; displayTitle: string; status: string; conclusion: string | null }[]>(invoke(runner, 'gh', ['run', 'list', '--workflow', workflow, '--branch', 'main', '--event', 'workflow_dispatch', ...(component === 'dotnet' ? ['--commit', mainSha] : []), '--limit', '100', '--json', 'databaseId,displayTitle,status,conclusion']), 'Registry workflow history');
 	const prior = runs.filter(run => run.displayTitle === `${label} ${tag} (${mode})`);
 	if (prior.some(run => run.status !== 'completed' || !['failure', 'cancelled'].includes(run.conclusion ?? ''))) return false;
 	if (component === 'dotnet') {
