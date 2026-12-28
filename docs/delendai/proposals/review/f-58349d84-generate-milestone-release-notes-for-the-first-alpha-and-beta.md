@@ -2,7 +2,7 @@
 id: f-58349d84
 title: "Generate milestone release notes for the first alpha and beta"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -29,7 +29,7 @@ The owner wants the real first alpha marked by its versioned alpha tag and a Git
 - global_gate: none
 
 ### S1 — Build deterministic first-alpha and first-beta notes from the certified source
-- **Status**: pending
+- **Status**: review
 - **Files**: `docs/planning/ROADMAP.md`, `docs/planning/es/ROADMAP.md`, `tools/scripts/release/engine/changelog-section.service.ts`, `tools/scripts/release/engine/release-notes.service.ts`, `tools/scripts/release/engine/tests/release-notes.spec.ts`
 - **Gate**: type
 - **Decisions**: Keep the existing minor bump and annotated vX.Y.Z-alpha.1 or vX.Y.Z-beta.1 naming. Detect the real lifecycle transition from the candidate and the verified reachable project release baseline, so neither ordinary prerelease updates nor pre-alpha patches gain milestone text.
@@ -38,6 +38,9 @@ Pass the same generated project body to the existing annotated-tag and GitHub Re
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/release-notes.spec.ts` with first alpha, first beta, repeated prerelease, mixed-stage history and ordinary patch fixtures. Verify the versioned tags, previous-phase changelog links, pinned next-stage roadmap, and preservation of component notes."
   - "Run `bun run typecheck` and `bun run validate` and verify the current pre-alpha candidate remains unchanged."
+- shipped-in: `66cde131b1f4`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
