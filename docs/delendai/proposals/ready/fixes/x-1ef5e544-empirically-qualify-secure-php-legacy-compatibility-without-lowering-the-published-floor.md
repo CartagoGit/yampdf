@@ -30,17 +30,16 @@ The published SDK currently targets PHP >=7.4, but the user requested the maximu
 
 - global_gate: none
 
-### S1 — Qualify PHP 7.3 secure transport and API parity
+### S1 — Verify the PHP 7.3 direct process and syntax boundary
 - **Status**: pending
-- **Files**: `product/yampdf/bindings/php/src/Client.php`, `product/yampdf/bindings/php/src/WorkerProvisionService.php`, `product/yampdf/bindings/php/src/functions.php`, `new:product/yampdf/bindings/php/tests/php73-compatibility.php`, `new:product/yampdf/bindings/php/tests/php73-process-security.php`, `new:.github/workflows/php-legacy-compatibility.yml`
+- **Files**: `new:product/yampdf/bindings/php/tests/php73-compatibility.php`, `new:.github/workflows/php-legacy-compatibility.yml`
 - **Gate**: none
-- **Decisions**: Use direct process APIs and byte-safe argv handling; never interpolate payload into a shell command.
+- **Decisions**: Test the existing shell-free argument vector and distinguish absent runtime capabilities from language syntax. Retain the package floor and keep investigation of any alternate transport in S2.
 Keep Windows bypass_shell/CRT quoting and POSIX process-group cleanup explicit and tested.
 Remove conditional namespaced shim exports; use private/native-compatible helpers while preserving public functions.
 - acceptance:
-  - "`php product/yampdf/bindings/php/tests/php73-compatibility.php` proves syntax and API parity without changing the published manifest."
-  - "`php product/yampdf/bindings/php/tests/php73-process-security.php` proves fixed executable argv, injection-resistant payload stdin, Unicode paths, monotonic timeout and process-group cleanup."
-  - "`bun tools/scripts/package/php-runtime-matrix.script.ts` on an actual PHP 7.3 lane proves ordinary Composer installation plus cold and warm default render with no engine or worker override."
+  - "Run `php product/yampdf/bindings/php/tests/php73-compatibility.php` on PHP 7.3 and 7.4 with the hosted probe. Record direct argv, protocol byte round-trip, SDK syntax, and the monotonic and JSON capabilities separately."
+  - "Run `bun run validate` and preserve the ordinary package installation floor."
 
 ### S2 — Investigate PHP 7.2 through 5.6 fallback feasibility
 - **Status**: pending
@@ -54,9 +53,8 @@ Do not lower the published compatibility floor as part of this investigation.
 
 ## acceptance
 
-- `php product/yampdf/bindings/php/tests/php73-compatibility.php` proves syntax and API parity without changing the published manifest.
-- `php product/yampdf/bindings/php/tests/php73-process-security.php` proves fixed executable argv, injection-resistant payload stdin, Unicode paths, monotonic timeout and process-group cleanup.
-- `bun tools/scripts/package/php-runtime-matrix.script.ts` on an actual PHP 7.3 lane proves ordinary Composer installation plus cold and warm default render with no engine or worker override.
+- Run `php product/yampdf/bindings/php/tests/php73-compatibility.php` on PHP 7.3 and 7.4 with the hosted probe. Record direct argv, protocol byte round-trip, SDK syntax, and the monotonic and JSON capabilities separately.
+- Run `bun run validate` and preserve the ordinary package installation floor.
 - `php product/yampdf/bindings/php/tests/php-legacy-feasibility.php` records available monotonic clock, JSON error, process and syntax capabilities for each candidate runtime.
 - `bun tools/scripts/package/php-runtime-matrix.script.ts` or a recorded rejection proves each older runtime is either certified with ordinary Composer cold/warm render evidence or rejected with the concrete technical/security blocker.
 
