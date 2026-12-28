@@ -2,7 +2,7 @@
 id: x-0eccd289
 title: "x-4aebc43e S1 follow-up: Project an independently verified prior native installer in the bilingual Downloads views"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: downloads
 date: 2026-12-28
