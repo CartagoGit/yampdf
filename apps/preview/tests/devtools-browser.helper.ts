@@ -1,4 +1,5 @@
-import { closeSync, openSync } from 'node:fs';
+import { closeSync, lstatSync, mkdtempSync, openSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { observeScopedEngineExit } from '../../../libs/native/engine-process.helper.ts';
 import { openRepositoryFixture } from '../../../libs/repository-cache/repository-cache.service.ts';
@@ -218,8 +219,30 @@ interface BrowserProcessOptions {
 	readonly startupStderr?: 'capture' | 'ignore';
 }
 
+function openPreviewBrowserFixture(root: string) {
+	if (process.platform !== 'win32') return openRepositoryFixture(root);
+
+	// The shared repository cache depends on POSIX ownership and mode checks.
+	// Windows profiles use an exclusively created directory in the OS temp root.
+	const path = mkdtempSync(join(realpathSync(tmpdir()), 'yampdf-preview-'));
+	const identity = lstatSync(path, { bigint: true });
+	let disposed = false;
+	return {
+		path,
+		dispose() {
+			if (disposed) return;
+			const current = lstatSync(path, { bigint: true });
+			if (!current.isDirectory() || current.isSymbolicLink() || current.dev !== identity.dev || current.ino !== identity.ino) {
+				throw new Error('Refusing to remove a replaced Preview browser fixture');
+			}
+			rmSync(path, { recursive: true, maxRetries: 3 });
+			disposed = true;
+		},
+	};
+}
+
 export function spawnOwnedPreviewBrowserProcess(options: BrowserProcessOptions) {
-	const workspace = openRepositoryFixture(options.root);
+	const workspace = openPreviewBrowserFixture(options.root);
 	const profile = join(workspace.path, options.profilePrefix);
 	const startupLog = join(workspace.path, 'headless-shell.stderr');
 	const scope = basename(workspace.path);
