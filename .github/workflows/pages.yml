@@ -95,6 +95,7 @@ jobs:
           cp -a "$RUNNER_TEMP/docs-site/." apps-docs-dist
           echo 'eligible=true' >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v5
+        if: steps.identity.outputs.eligible == 'true'
         with: { path: apps-docs-dist }
   deploy:
     needs: build

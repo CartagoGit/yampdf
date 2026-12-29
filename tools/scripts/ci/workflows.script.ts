@@ -300,6 +300,7 @@ if (pr) {
 			jobs?: { build?: { outputs?: Record<string, string>; steps?: DocsStep[] }; deploy?: { if?: string } };
 		};
 		const latestLedgerCheck = parsedPages.jobs?.build?.steps?.find(({ name }) => name === 'Verify release and docs artifact identity')?.run;
+		const pagesArtifact = parsedPages.jobs?.build?.steps?.find(({ uses }) => uses?.startsWith('actions/upload-pages-artifact@'));
 		const plannerStep = handoffSteps.find(({ run }) => run?.includes('pages-release.script.ts'))?.run;
 		if (docsDefinition['run-name'] !== "docs ${{ inputs.release_tag || 'refresh' }} ${{ inputs.distribution_ledger_sha || github.sha }}"
 			|| parsedPages['run-name'] !== 'pages ${{ inputs.release_tag }} ${{ inputs.docs_run_id }}'
@@ -319,6 +320,7 @@ if (pr) {
 			|| !latestLedgerCheck.includes('git log -1 --format=%H refs/remotes/origin/develop -- releases/state.json')
 			|| !latestLedgerCheck.includes('previous_success')
 			|| parsedPages.jobs?.build?.outputs?.eligible !== '${{ steps.identity.outputs.eligible }}'
+			|| pagesArtifact?.if !== "steps.identity.outputs.eligible == 'true'"
 			|| parsedPages.jobs?.deploy?.if !== "needs.build.outputs.eligible == 'true'") {
 			fail('Pages release handoff must be event-driven from certified ledger changes, identity-keyed, and dispatch Pages only after the exact Docs run succeeds');
 		} else ok('Pages handoff dispatches only a new ledger release, verifies Docs success, and rejects stale manual Pages identities');
