@@ -4,13 +4,15 @@ import { lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, wr
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { parseArgs } from 'node:util';
-import { matchesRubyPublicConsumer } from '../../../../libs/package-downloads/ruby-public-evidence.service.ts';
+import { matchesRubyPublicConsumer, rubyRegistryVersion } from '../../../../libs/package-downloads/ruby-public-evidence.service.ts';
 import { readPublicConsumerReceipt } from '../../package/public-consumer-receipt.service.ts';
 import { observePublicRubyGem, parseRubyProofArgs, proveRuby } from '../../package/ruby-default-proof.script.ts';
 import { readRubyWorkflowAttempt, verifyHostedRubyCandidate } from '../../package/ruby-hosted-admission.script.ts';
 import { verifyRegistryCandidateProvenance } from '../../package/registry-candidate-provenance.script.ts';
 import { readRegistryGithub, readRegistryWorkflowArchive, registryEvidenceSha256 } from './registry-workflow-artifact.service.ts';
 import { ROOT, git } from './git.helper.ts';
+import { compareVersions, tryParseVersion } from './version.helper.ts';
+import { isRubyPublicationScope, readRubyPublicationScope, RUBY_BOOTSTRAP_TAG, rubyVersionAtComponentTag, type RubyPublicationScope } from '../../package/ruby-publication-scope.service.ts';
 
 const repository = 'CartagoGit/yampdf';
 const workflow = '.github/workflows/publish-rubygems.yml';
@@ -20,7 +22,7 @@ const projectCommit = /^[a-f0-9]{40}$/u;
 const digest = /^[a-f0-9]{64}$/u;
 
 function readRubyCandidateMembers(zip: Buffer, gemName: string, names: readonly string[]): Record<string, Buffer> {
-	ensure(gemName === 'yampdf-0.1.3.gem' && names.includes(gemName) && names.includes('yampdf-ruby.cdx.json')
+	ensure(names.includes(gemName) && names.includes('yampdf-ruby.cdx.json')
 		&& names.includes('managed-consumer.json'), 'Unexpected Ruby candidate member request');
 	const expected = ['admission.json', 'managed-consumer.json', 'provenance.json', 'receipt.json', gemName,
 		'yampdf-ruby.cdx.json', 'consumer.log', 'gem-metadata.json'].sort();
@@ -84,26 +86,6 @@ export function validateRubyPublishJobs(value: unknown): void {
 		'Missing successful exact RubyGems authority, attestation or push step');
 }
 
-export interface RubyBootstrapScope {
-	readonly componentTag: string;
-	readonly promotion: number;
-	readonly workerTag: string;
-	readonly gemSha256: string;
-}
-
-export function validateRubyBootstrapScope(catalog: unknown, expected: RubyBootstrapScope): void {
-	const publishers = object(object(catalog).publishers);
-	const publisher = object(publishers.ruby);
-	const scope = object(publisher.bootstrap);
-	ensure(publisher.mode === 'trusted-publisher' && publisher.registryWriteAuthorized === true
-		&& publisher.workflow === publisherWorkflow && publisher.environment === publisherEnvironment
-		&& scope.componentTag === 'ruby/v0.1.3' && expected.componentTag === 'ruby/v0.1.3'
-		&& scope.promotion === 97 && expected.promotion === 97
-		&& scope.workerTag === 'v0.45.0' && expected.workerTag === 'v0.45.0'
-		&& typeof scope.gemSha256 === 'string' && digest.test(scope.gemSha256) && scope.gemSha256 === expected.gemSha256,
-	'RubyGems catalog does not authorize the exact first 0.1.3 package');
-}
-
 export interface RubyAttestationExpectation {
 	readonly file: string;
 	readonly sha256: string;
@@ -142,16 +124,16 @@ export interface RubyPublicationReceipt extends Record<string, unknown> {
 	readonly kind: 'verified-rubygems-publication';
 	readonly registry: 'rubygems';
 	readonly package: 'yampdf';
-	readonly version: '0.1.3';
+	readonly version: string;
 	readonly commit: string;
-	readonly componentTag: 'ruby/v0.1.3';
+	readonly componentTag: string;
 	readonly projectTag: string;
-	readonly promotion: 97;
+	readonly promotion: number;
 	readonly workflowCommit: string;
 	readonly run: number;
 	readonly attempt: number;
 	readonly candidateArtifact: { readonly run: number; readonly attempt: number; readonly id: number; readonly sha256: string };
-	readonly authorizedScope: RubyBootstrapScope;
+	readonly authorizedScope: RubyPublicationScope;
 	readonly privateArchive: { readonly name: string; readonly bytes: number; readonly sha256: string };
 	readonly publicArchive: { readonly name: string; readonly bytes: number; readonly sha256: string; readonly url: string };
 	readonly privateProofSha256: string;
@@ -161,25 +143,28 @@ export interface RubyPublicationReceipt extends Record<string, unknown> {
 }
 
 export function validateRubyPrivatePublicMatch(input: {
+	version: string;
 	componentCommit: string;
 	privateArchive: RubyPublicationReceipt['privateArchive'];
 	publicArchive: RubyPublicationReceipt['publicArchive'];
 	privateConsumer: Record<string, unknown>;
 	publicConsumer: Record<string, unknown>;
 }): void {
+	const { version } = input;
+	const gemVersion = rubyRegistryVersion(version);
 	const privateConsumer = input.privateConsumer;
 	const publicConsumer = input.publicConsumer;
 	ensure(privateConsumer.kind === 'ruby-private-managed-consumer' && privateConsumer.origin === 'private-qualified-gem'
-		&& privateConsumer.version === '0.1.3' && privateConsumer.commit === input.componentCommit
+		&& privateConsumer.version === gemVersion && privateConsumer.commit === input.componentCommit
 		&& privateConsumer.packageSha256 === input.privateArchive.sha256
 		&& publicConsumer.kind === 'ruby-public-managed-consumer' && publicConsumer.origin === 'https://rubygems.org'
-		&& publicConsumer.version === '0.1.3' && publicConsumer.commit === input.componentCommit
+		&& publicConsumer.version === gemVersion && publicConsumer.commit === input.componentCommit
 		&& publicConsumer.packageSha256 === input.privateArchive.sha256
 		&& publicConsumer.manifestSha256 === privateConsumer.manifestSha256
 		&& JSON.stringify(publicConsumer.worker) === JSON.stringify(privateConsumer.worker)
 		&& JSON.stringify(publicConsumer.browser) === JSON.stringify(privateConsumer.browser),
 	'Public Ruby installed-consumer proof differs from the exact private candidate');
-	ensure(matchesRubyPublicConsumer({ packageName: 'yampdf', registry: 'rubygems', version: '0.1.3', componentCommit: input.componentCommit },
+	ensure(matchesRubyPublicConsumer({ packageName: 'yampdf', registry: 'rubygems', version, componentCommit: input.componentCommit },
 		{ publicArchive: input.publicArchive, publicConsumer: input.privateConsumer }, input.publicConsumer),
 		'Public Ruby installed-consumer proof does not match the candidate receipt');
 }
@@ -192,7 +177,7 @@ export function buildRubyPublicationReceipt(input: {
 	run: number;
 	attempt: number;
 	candidateArtifact: RubyPublicationReceipt['candidateArtifact'];
-	authorizedScope: RubyBootstrapScope;
+	authorizedScope: RubyPublicationScope;
 	privateArchive: RubyPublicationReceipt['privateArchive'];
 	publicArchive: RubyPublicationReceipt['publicArchive'];
 	privateProofSha256: string;
@@ -200,29 +185,35 @@ export function buildRubyPublicationReceipt(input: {
 	publicConsumer: Record<string, unknown>;
 	attestationBundleSha256: RubyPublicationReceipt['attestationBundleSha256'];
 }): RubyPublicationReceipt {
+	const version = rubyVersionAtComponentTag(input.authorizedScope.componentTag);
+	const gemVersion = version && rubyRegistryVersion(version);
+	const bootstrap = input.authorizedScope.componentTag === RUBY_BOOTSTRAP_TAG;
+	ensure(version && gemVersion && isRubyPublicationScope(input.authorizedScope, bootstrap)
+		&& input.authorizedScope.promotion === input.promotion, 'Ruby publication receipt has an invalid release scope');
 	ensure(projectCommit.test(input.componentCommit) && projectCommit.test(input.workflowCommit)
 		&& /^v\d+\.\d+\.\d+(?:-(?:alpha|beta)\.\d+)?$/u.test(input.projectTag)
-		&& input.promotion === 97 && Number.isSafeInteger(input.run) && input.run > 0
+		&& Number.isSafeInteger(input.run) && input.run > 0
 		&& Number.isSafeInteger(input.attempt) && input.attempt > 0
 		&& input.candidateArtifact.run === input.run && input.candidateArtifact.attempt === input.attempt
 		&& Number.isSafeInteger(input.candidateArtifact.id) && input.candidateArtifact.id > 0 && digest.test(input.candidateArtifact.sha256)
-		&& input.authorizedScope.componentTag === 'ruby/v0.1.3' && input.authorizedScope.promotion === 97
-		&& input.authorizedScope.workerTag === 'v0.45.0' && input.authorizedScope.gemSha256 === input.privateArchive.sha256,
+		&& input.authorizedScope.gemSha256 === input.privateArchive.sha256,
 	'Ruby publication receipt has an invalid source, promotion or workflow identity');
-	ensure(input.privateArchive.name === 'yampdf-0.1.3.gem' && input.publicArchive.name === input.privateArchive.name
+	ensure(input.privateArchive.name === `yampdf-${gemVersion}.gem` && input.publicArchive.name === input.privateArchive.name
 		&& Number.isSafeInteger(input.privateArchive.bytes) && input.privateArchive.bytes > 0 && input.privateArchive.bytes <= 8 * 1024 * 1024
 		&& input.publicArchive.bytes === input.privateArchive.bytes && digest.test(input.privateArchive.sha256)
 		&& input.publicArchive.sha256 === input.privateArchive.sha256
-		&& input.publicArchive.url === 'https://rubygems.org/gems/yampdf-0.1.3.gem',
+		&& input.publicArchive.url === `https://rubygems.org/gems/yampdf-${gemVersion}.gem`,
 	'Ruby public archive differs from the exact private candidate');
 	ensure(digest.test(input.privateProofSha256) && digest.test(input.attestationBundleSha256.gem)
 		&& digest.test(input.attestationBundleSha256.sbom), 'Ruby private proof or attestation digest is invalid');
-	validateRubyPrivatePublicMatch(input);
+	ensure(object(input.privateConsumer.worker).releaseTag === input.authorizedScope.workerTag,
+		'Ruby consumer worker differs from its publication scope');
+	validateRubyPrivatePublicMatch({ ...input, version });
 	const publicProofSha256 = registryEvidenceSha256(JSON.stringify(input.publicConsumer));
 	return {
 		schemaVersion: 1, kind: 'verified-rubygems-publication', registry: 'rubygems', package: 'yampdf',
-		version: '0.1.3', commit: input.componentCommit, componentTag: 'ruby/v0.1.3', projectTag: input.projectTag,
-		promotion: 97, workflowCommit: input.workflowCommit, run: input.run, attempt: input.attempt,
+		version, commit: input.componentCommit, componentTag: input.authorizedScope.componentTag, projectTag: input.projectTag,
+		promotion: input.promotion, workflowCommit: input.workflowCommit, run: input.run, attempt: input.attempt,
 		candidateArtifact: input.candidateArtifact, authorizedScope: input.authorizedScope,
 		privateArchive: input.privateArchive, publicArchive: input.publicArchive,
 		privateProofSha256: input.privateProofSha256, publicProofSha256,
@@ -233,22 +224,25 @@ export function buildRubyPublicationReceipt(input: {
 export function updateRubyLedger(raw: string, receipt: RubyPublicationReceipt): string {
 	const ledger = JSON.parse(raw);
 	const component = ledger.components?.ruby;
-	ensure(receipt.version === '0.1.3' && component?.releasedVersion === receipt.version && component.releasedCommit === receipt.commit,
+	const gemVersion = rubyRegistryVersion(receipt.version);
+	ensure(gemVersion && component?.releasedVersion === receipt.version && component.releasedCommit === receipt.commit,
 		'Ruby public receipt must match the exact independently released component');
 	ensure(receipt.kind === 'verified-rubygems-publication' && receipt.registry === 'rubygems' && receipt.package === 'yampdf'
-		&& receipt.componentTag === 'ruby/v0.1.3' && receipt.promotion === 97
+		&& receipt.componentTag === `ruby/v${receipt.version}`
 		&& /^v\d+\.\d+\.\d+(?:-(?:alpha|beta)\.\d+)?$/u.test(receipt.projectTag)
 		&& projectCommit.test(receipt.workflowCommit) && Number.isSafeInteger(receipt.run) && receipt.run > 0
 		&& Number.isSafeInteger(receipt.attempt) && receipt.attempt > 0
 		&& receipt.candidateArtifact?.run === receipt.run && receipt.candidateArtifact?.attempt === receipt.attempt
 		&& Number.isSafeInteger(receipt.candidateArtifact?.id) && receipt.candidateArtifact.id > 0
 		&& digest.test(receipt.candidateArtifact?.sha256)
-		&& receipt.authorizedScope?.componentTag === 'ruby/v0.1.3' && receipt.authorizedScope?.promotion === 97
-		&& receipt.authorizedScope?.workerTag === 'v0.45.0' && receipt.authorizedScope?.gemSha256 === receipt.privateArchive?.sha256
-		&& receipt.privateArchive?.name === 'yampdf-0.1.3.gem' && receipt.publicArchive?.name === receipt.privateArchive.name
+		&& receipt.authorizedScope?.componentTag === receipt.componentTag && receipt.authorizedScope.promotion === receipt.promotion
+		&& isRubyPublicationScope(receipt.authorizedScope, receipt.componentTag === RUBY_BOOTSTRAP_TAG)
+		&& receipt.authorizedScope.gemSha256 === receipt.privateArchive?.sha256
+		&& receipt.authorizedScope.workerTag === object(receipt.publicConsumer?.worker).releaseTag
+		&& receipt.privateArchive?.name === `yampdf-${gemVersion}.gem` && receipt.publicArchive?.name === receipt.privateArchive.name
 		&& Number.isSafeInteger(receipt.privateArchive.bytes) && receipt.privateArchive.bytes > 0 && receipt.privateArchive.bytes <= 8 * 1024 * 1024
 		&& receipt.publicArchive.bytes === receipt.privateArchive.bytes && digest.test(receipt.privateArchive.sha256)
-		&& receipt.publicArchive.sha256 === receipt.privateArchive.sha256 && receipt.publicArchive.url === 'https://rubygems.org/gems/yampdf-0.1.3.gem'
+		&& receipt.publicArchive.sha256 === receipt.privateArchive.sha256 && receipt.publicArchive.url === `https://rubygems.org/gems/yampdf-${gemVersion}.gem`
 		&& receipt.publicConsumer?.kind === 'ruby-public-managed-consumer' && receipt.publicConsumer.packageSha256 === receipt.privateArchive.sha256
 		&& digest.test(receipt.privateProofSha256) && digest.test(receipt.publicProofSha256)
 		&& registryEvidenceSha256(JSON.stringify(receipt.publicConsumer)) === receipt.publicProofSha256
@@ -257,15 +251,26 @@ export function updateRubyLedger(raw: string, receipt: RubyPublicationReceipt): 
 	ensure(matchesRubyPublicConsumer({ packageName: 'yampdf', registry: 'rubygems', version: receipt.version, componentCommit: receipt.commit }, receipt, receipt.publicConsumer),
 		'Ruby public receipt does not contain a matching public installed-consumer proof');
 	const existing = ledger.publicationReceipts?.ruby;
-	if (existing?.version) {
-		ensure(existing.version === receipt.version && existing.commit === receipt.commit,
-			'Cannot regress or replace the immutable RubyGems receipt');
+	const archived = ledger.publicationHistory?.ruby?.[receipt.version];
+	if (archived !== undefined) ensure(JSON.stringify(archived) === JSON.stringify(receipt), 'Immutable RubyGems receipt conflict');
+	if (existing?.version === receipt.version) {
 		ensure(JSON.stringify(existing) === JSON.stringify(receipt), 'Immutable RubyGems receipt conflict');
 		return raw;
 	}
-	ensure(component.publishedVersion === null || component.publishedVersion === undefined,
-		'Ruby published version is already recorded without its immutable receipt');
+	if (existing) {
+		ensure(typeof existing.version === 'string' && tryParseVersion(existing.version)
+			&& compareVersions(receipt.version, existing.version) > 0, 'Cannot regress the verified RubyGems version');
+		ensure(component.publishedVersion === existing.version && (!ledger.published?.ruby || ledger.published.ruby === existing.version)
+			&& JSON.stringify(ledger.publicationHistory?.ruby?.[existing.version]) === JSON.stringify(existing),
+		'Prior RubyGems receipt differs from the publication history');
+	} else {
+		ensure(receipt.componentTag === RUBY_BOOTSTRAP_TAG, 'A later RubyGems version requires the verified first receipt');
+		ensure(component.publishedVersion == null && ledger.published?.ruby == null,
+			'Ruby published version is already recorded without its immutable receipt');
+	}
 	component.publishedVersion = receipt.version;
+	ledger.published ??= {};
+	ledger.published.ruby = receipt.version;
 	ledger.publicationReceipts ??= {};
 	ledger.publicationReceipts.ruby = receipt;
 	ledger.publicationHistory ??= {};
@@ -323,7 +328,7 @@ async function readRubyGemsAttestationBundles(version: string): Promise<Record<s
 	return validateRubyGemsRegistryBundles(value);
 }
 
-async function attestPublishedFiles(run: number, attempt: number, workflowCommit: string,
+async function attestPublishedFiles(gemVersion: string, run: number, attempt: number, workflowCommit: string,
 	files: readonly { name: string; sha256: string; bytes: Buffer; source: 'rubygems' | 'github' }[], scratch: string) {
 	const ghConfig = join(scratch, 'github-config');
 	mkdirSync(ghConfig, { mode: 0o700 });
@@ -338,7 +343,7 @@ async function attestPublishedFiles(run: number, attempt: number, workflowCommit
 		writeFileSync(path, file.bytes, { flag: 'wx', mode: 0o600 });
 		ensure(registryEvidenceSha256(readFileSync(path)) === file.sha256, `Exact Ruby publisher subject changed: ${file.name}`);
 		const attestations = file.source === 'rubygems'
-			? await readRubyGemsAttestationBundles('0.1.3')
+			? await readRubyGemsAttestationBundles(gemVersion)
 			: (() => {
 				const payload = object(JSON.parse(readRegistryGithub(`attestations/sha256:${file.sha256}`, 8 * 1024 * 1024).toString()));
 				const value = payload.attestations;
@@ -360,8 +365,8 @@ export function parseRubyRecorderArgs(args: readonly string[]) {
 		tag: { type: 'string' }, promotion: { type: 'string' }, run: { type: 'string' }, attempt: { type: 'string' }, record: { type: 'boolean', default: false },
 	}, strict: true });
 	const positive = (value: string | undefined) => /^[1-9]\d*$/u.test(value ?? '') && Number.isSafeInteger(Number(value));
-	ensure(!positionals.length && values.tag === 'ruby/v0.1.3' && values.promotion === '97' && positive(values.run) && positive(values.attempt),
-		'Usage: record-rubygems.script.ts --tag=ruby/v0.1.3 --promotion=97 --run=MAIN_PUBLISH_RUN --attempt=ATTEMPT [--record]');
+	ensure(!positionals.length && values.tag && rubyVersionAtComponentTag(values.tag) && positive(values.promotion) && positive(values.run) && positive(values.attempt),
+		'Usage: record-rubygems.script.ts --tag=ruby/vVERSION --promotion=PACKAGE_PR --run=MAIN_PUBLISH_RUN --attempt=ATTEMPT [--record]');
 	return { tag: values.tag as string, promotion: values.promotion as string, run: values.run as string,
 		attempt: values.attempt as string, record: values.record };
 }
@@ -377,12 +382,14 @@ async function main() {
 	validateRubyPublishJobs(jobs);
 	git(['merge-base', '--is-ancestor', workflowIdentity.commit, 'refs/remotes/origin/main'], ROOT);
 	const candidate = await verifyHostedRubyCandidate(values.tag, promotion, run, attempt);
-	ensure(candidate.provenance.version === '0.1.3' && candidate.version === '0.1.3'
+	const version = rubyVersionAtComponentTag(values.tag);
+	const gemVersion = version && rubyRegistryVersion(version);
+	ensure(version && gemVersion && candidate.provenance.version === version && candidate.version === gemVersion
 		&& candidate.provenance.tag === values.tag && candidate.provenance.pullRequest === promotion,
-	'Hosted Ruby candidate differs from the exact first-release promotion');
+	'Hosted Ruby candidate differs from the exact component promotion');
 	const privateArchive = object(candidate.archive) as RubyPublicationReceipt['privateArchive'];
 	const sbom = object(candidate.sbom) as { name: string; bytes: number; sha256: string };
-	ensure(privateArchive.name === 'yampdf-0.1.3.gem' && digest.test(privateArchive.sha256)
+	ensure(privateArchive.name === `yampdf-${gemVersion}.gem` && digest.test(privateArchive.sha256)
 		&& Number.isSafeInteger(privateArchive.bytes) && privateArchive.bytes > 0
 		&& sbom.name === 'yampdf-ruby.cdx.json' && digest.test(sbom.sha256)
 		&& Number.isSafeInteger(sbom.bytes) && sbom.bytes > 0, 'Hosted Ruby artifact identity is incomplete');
@@ -395,7 +402,6 @@ async function main() {
 		&& git(['rev-parse', `refs/tags/${projectTag}^{commit}`], ROOT).trim() === candidate.provenance.commit,
 		'Ruby project tag does not identify the original promoted component source');
 	const catalog = JSON.parse(git(['show', `${workflowIdentity.commit}:releases/distribution.json`], ROOT));
-	validateRubyBootstrapScope(catalog, { componentTag: values.tag, promotion, workerTag: 'v0.45.0', gemSha256: privateArchive.sha256 });
 	const artifactName = `ruby-gem-candidate-${candidate.provenance.commit}-${attempt}`;
 	const artifact = readRegistryWorkflowArchive(run, artifactName, workflowIdentity.commit);
 	ensure(artifact.sha256 === candidate.hosted.artifactSha256 && artifact.id === candidate.hosted.artifactId,
@@ -403,8 +409,12 @@ async function main() {
 	const candidateMembers = readRubyCandidateMembers(artifact.zip, privateArchive.name,
 		['managed-consumer.json', privateArchive.name, sbom.name]);
 	const privateBytes = candidateMembers['managed-consumer.json']!;
-	const privateProof = object(JSON.parse(privateBytes.toString()));
 	ensure(registryEvidenceSha256(privateBytes) === candidate.proofSha256, 'Hosted Ruby private proof differs from candidate admission');
+	const privateProof = object(JSON.parse(privateBytes.toString()));
+	const workerTag = object(privateProof.worker).releaseTag;
+	ensure(typeof workerTag === 'string', 'Ruby private proof has no worker tag');
+	const authorizedScope = readRubyPublicationScope(catalog, { componentTag: values.tag, promotion, workerTag }, values.tag === RUBY_BOOTSTRAP_TAG);
+	ensure(authorizedScope.gemSha256 === privateArchive.sha256, 'Ruby public receipt archive lacks exact authorization');
 	const gemBytes = candidateMembers[privateArchive.name]!;
 	const sbomBytes = candidateMembers[sbom.name]!;
 	ensure(registryEvidenceSha256(gemBytes) === privateArchive.sha256 && registryEvidenceSha256(sbomBytes) === sbom.sha256,
@@ -427,16 +437,16 @@ async function main() {
 		ensure(observedArchive, 'Exact public RubyGems archive identity is missing');
 		const publicArchive: RubyPublicationReceipt['publicArchive'] = { name: privateArchive.name,
 			bytes: observedArchive.bytes, sha256: observedArchive.sha256, url: observedArchive.url };
-		validateRubyPrivatePublicMatch({ componentCommit: candidate.provenance.commit, privateArchive, publicArchive,
+		validateRubyPrivatePublicMatch({ version, componentCommit: candidate.provenance.commit, privateArchive, publicArchive,
 			privateConsumer: privateProof, publicConsumer: publicProof });
-		const attestations = await attestPublishedFiles(run, attempt, workflowIdentity.commit, [
+		const attestations = await attestPublishedFiles(gemVersion, run, attempt, workflowIdentity.commit, [
 			{ name: privateArchive.name, sha256: privateArchive.sha256, bytes: gemBytes, source: 'rubygems' },
 			{ name: sbom.name, sha256: sbom.sha256, bytes: sbomBytes, source: 'github' },
 		], scratch);
 		const receipt = buildRubyPublicationReceipt({
 			componentCommit: candidate.provenance.commit, projectTag, promotion, workflowCommit: workflowIdentity.commit,
 			run, attempt, candidateArtifact: { run, attempt, id: candidate.hosted.artifactId, sha256: candidate.hosted.artifactSha256 },
-			authorizedScope: { componentTag: values.tag, promotion, workerTag: 'v0.45.0', gemSha256: privateArchive.sha256 },
+			authorizedScope,
 			privateArchive, publicArchive,
 			privateProofSha256: candidate.proofSha256, privateConsumer: privateProof, publicConsumer: publicProof,
 			attestationBundleSha256: { gem: attestations[privateArchive.name]!, sbom: attestations[sbom.name]! },
