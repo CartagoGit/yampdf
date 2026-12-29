@@ -54,12 +54,22 @@ The dashboard promotes a loopback dependency, narrow screens lose usable space a
 - acceptance:
   - "Run the invoice pairs against locked WeasyPrint, verify raw artifacts and reject tampering. Keep verified merge results during render outages."
 
+### S4 — Expand single-page comparison coverage with independently verified render workloads
+- **Status**: pending
+- **DependsOn**: [S3, S1]
+- **Files**: `libs/benchmark-contract/workload.registry.ts`, `libs/benchmark-contract/tests/workloads.spec.ts`, `tools/scripts/benchmark/benchmark.service.ts`, `tools/scripts/benchmark/run.script.ts`, `tools/scripts/benchmark/tests/runner.spec.ts`, `tools/scripts/benchmark/README.md`, `tools/scripts/benchmark-artifacts/refresh.script.ts`, `tools/scripts/benchmark-artifacts/tests/render-plan.spec.ts`, `tools/scripts/benchmark-artifacts/README.md`, `.github/workflows/benchmarks.yml`, `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/docs/tests/benchmarks.spec.ts`
+- **Gate**: type
+- **Decisions**: Use existing deterministic media and shipping fixtures, preserve the declared geometric, text and pixel thresholds and retain successful results if a different workload fails.
+- acceptance:
+  - "Run `bun test tools/scripts/benchmark/tests tools/scripts/benchmark-artifacts/tests libs/benchmark-contract`, execute each admitted render pair and exercise the comparison selector against a real artifact."
+
 ## acceptance
 
 - Run `bun test libs/app-shell/tests apps/docs/tests apps/preview/tests/preview-ui.unit.spec.ts` with route, translation, contrast and mobile checks. Inspect the built site in pinned Chromium.
 - Run `bun run typecheck` and `bun run validate`. Preserve all existing language URLs and the current package when switching locale.
 - Run `bun test tools/scripts/benchmark-artifacts/tests/` to cover separate workload slots, idempotency, failed refreshes and current versions. Verify live locally when certified inputs are available.
 - Run the invoice pairs against locked WeasyPrint, verify raw artifacts and reject tampering. Keep verified merge results during render outages.
+- Run `bun test tools/scripts/benchmark/tests tools/scripts/benchmark-artifacts/tests libs/benchmark-contract`, execute each admitted render pair and exercise the comparison selector against a real artifact.
 
 ## Ledger
 
