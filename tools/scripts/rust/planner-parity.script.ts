@@ -6,14 +6,15 @@
 import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { writeFileSync, readFileSync } from 'node:fs';
 import { qpdfInspect } from '../../../libs/native/qpdf.helper.ts';
 import { ensureWorker, workerCall } from '../../../libs/native/worker.helper.ts';
+import { openRepositoryFixture } from '../../../libs/repository-cache/repository-cache.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const CRATE = productPaths(ROOT).core;
-function fail(msg: string): never { console.error(`PLANNER PARITY FAIL: ${msg}`); process.exit(1); }
+function fail(msg: string): never { throw new Error(`PLANNER PARITY FAIL: ${msg}`); }
 const sh = (cmd: string, args: string[], cwd = ROOT) => spawnSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 
 console.log('· cargo build + planner tests');
@@ -26,7 +27,8 @@ const rustTests = [...(t.stdout + t.stderr).matchAll(/(\d+) passed/g)].reduce((a
 // v0 — the surface bindings consume), qpdf judges the outputs. No ad-hoc
 // rustc harness (E0463 on fresh runners: cargo test/build dep-hash split).
 ensureWorker();
-const dir = mkdtempSync(join(ROOT, '.cache/yampdf/planner-parity-'));
+const workspace = openRepositoryFixture(ROOT);
+const dir = workspace.path;
 try {
 	// worker resolves the engine itself (YAMPDF_ENGINE/cache walk-up).
 	const H = (jobPath: string, outPath: string) => {
@@ -91,4 +93,4 @@ try {
 	}
 	console.log('· stable error codes match before engine spawn');
 	console.log(`PLANNER PARITY PASS (${rustTests} rust planner tests + qpdf-judged baseline)`);
-} finally { rmSync(dir, { recursive: true, force: true }); }
+} finally { workspace.dispose(); }
