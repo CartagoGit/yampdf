@@ -2,7 +2,7 @@
 id: c-457be1d1
 title: "Reconcile verified public receipts for YamPdf 0.60.0"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-29
@@ -38,8 +38,10 @@ The exact v0.60.0 publication workflows have completed. The release ledger needs
 - acceptance:
   - "Run `bun run validate` after recording the exact successful workflow evidence in releases/state.json and verify that prior receipts remain unchanged."
   - "Run `bun run validate` and verify the evidence index identifies the exact main commit, workflow runs, attempts, and artifact digests."
+- shipped-in: `ad19a11b9de8`
 - review-state: in_review
 - review-implementer: gpt-6-luna
+- ledger: {"activeMs":803671,"agent":"gpt-6-luna","at":"2026-12-29T21:35:02.671Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/c-457be1d1-S1-G2/reconcile-verified-public-receipts-for-yampdf-0","wallMs":803671}
 
 ## acceptance
 
