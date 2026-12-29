@@ -8,13 +8,23 @@ import { createPreviewLinkQuery, parsePreviewLinkQuery } from "../../../libs/cap
 import { resolvePackageDistributions } from "../../../libs/package-downloads/downloads.registry.ts";
 import { buildSdkOperationExample } from "../../../libs/capabilities/sdk-operation-examples.service.ts";
 import { PlaygroundPage, type PlaygroundExample } from "../src/components/playground-page.component";
+import { BROWSER_PREVIEW_COPY } from "../src/components/browser-preview-copy.constant.ts";
+import { BROWSER_PREVIEW_TEMPLATE } from "../../preview/src/browser/browser-preview.model.ts";
+import { SiteVersions } from "../src/components/site-layout.component.tsx";
+import type { SiteAppVersions } from "../src/data/app-versions.service.ts";
 import { buildDocs } from "../src/server/build.script";
-import { ensureTestChrome } from "../../../libs/native/chrome-toolchain.helper.ts";
+import { docsBrowser } from "./browser-fixture.helper.ts";
 import { openOwnedPreviewBrowser } from "../../preview/tests/devtools-browser.helper.ts";
 
 const root = resolve(import.meta.dir, "../../..");
+const browserPath = docsBrowser(root);
 const catalog = await compileCapabilityCatalog(root);
 const dist = resolve(import.meta.dir, "../dist");
+
+function renderPlayground(props: Parameters<typeof PlaygroundPage>[0]): string {
+  const manifest = JSON.parse(readFileSync(resolve(dist, "app-versions.json"), "utf8")) as SiteAppVersions;
+  return render(h(SiteVersions.Provider, { value: manifest }, h(PlaygroundPage, props)));
+}
 
 beforeAll(async () => {
   await buildDocs("/yampdf");
@@ -90,14 +100,14 @@ test("the optional execution target is independent from the displayed SDK exampl
   expect(createPreviewLinkQuery({ ...selection, operation: merge.id, example: merge.examples[0]!.id }, catalog)).toBeNull();
 });
 
-test("static playground routes carry generated samples and link only to local Preview", () => {
+test("static playground routes carry generated samples without a loopback dependency", () => {
   for (const route of ["playground", "es/playground"]) {
     const html = readFileSync(resolve(dist, route, "index.html"), "utf8");
     expect(html).toContain("data-playground-record");
-    expect(html).toContain("http://127.0.0.1:4780/");
+    expect(html).not.toContain("127.0.0.1:4780");
     expect(html).toContain("/yampdf/assets/site.css");
-    expect(html).toContain("data-playground-execution");
-    expect(html).toContain('data-execution-targets="');
+    expect(html).not.toContain("data-playground-execution");
+    expect(html).not.toContain('data-execution-targets="');
     expect(html).not.toContain("&amp;execution=");
     expect(html).not.toContain("fetch(\"http://127.0.0.1");
   }
@@ -115,6 +125,20 @@ test("static playground routes carry generated samples and link only to local Pr
   expect(spanish).toContain("Consultar las medidas de página");
   expect(english).toContain("/yampdf/playground/");
   expect(spanish).toContain('lang="es"');
+});
+
+test("the browser Preview panel uses localized UI and the reusable Preview sample in all Docs locales", () => {
+  for (const locale of ["en", "es", "fr", "pt"] as const) {
+    const route = locale === "en" ? "playground" : `${locale}/playground`;
+    const html = readFileSync(resolve(dist, route, "index.html"), "utf8");
+    expect(html).toContain(BROWSER_PREVIEW_COPY[locale].title);
+    expect(html).toContain(BROWSER_PREVIEW_COPY[locale].staticNote);
+    expect(html).toContain(BROWSER_PREVIEW_TEMPLATE.name[locale]);
+    expect(html).toContain('sandbox="allow-same-origin allow-modals"');
+    expect(html).toContain('data-browser-preview-html');
+    expect(html).toContain('data-browser-preview-css');
+    expect(html).not.toContain('src="http://127.0.0.1:4780');
+  }
 });
 
 
@@ -158,35 +182,125 @@ function serveBuiltDocs() {
   });
 }
 
-test.each([["en", 1360], ["es", 390]] as const)("dashboard routes distinguish examples and local Preview in %s", async (locale, width) => {
+test("the Pages browser edition previews safe edits without executing, requesting, or navigating", async () => {
+  const base = "/yampdf/";
+  let blockedRequests = 0;
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(request) {
+      const path = new URL(request.url).pathname;
+      if (path === "/__blocked") {
+        blockedRequests++;
+        return new Response("blocked probe");
+      }
+      if (!path.startsWith(base)) return new Response(null, { status: 404 });
+      const file = Bun.file(resolve(dist, path.slice(base.length), path.endsWith("/") ? "index.html" : ""));
+      return await file.exists() ? new Response(file) : new Response(null, { status: 404 });
+    },
+  });
+  const browser = await openOwnedPreviewBrowser({
+    root, enginePath: browserPath(), url: new URL(`${base}playground/`, server.url).href,
+    profilePrefix: "docs-browser-edition-", width: 1440, height: 900, noSandbox: process.platform === "linux",
+    defaultEvaluateTimeoutMs: 5_000,
+    evaluateTimeoutMessage: () => "Browser edition evaluation timed out",
+    startupStderr: "capture",
+    startupError: (error, width, height, diagnostics) => `Browser edition at ${width}x${height}: ${error} ${diagnostics}`,
+    readyExpression: 'document.querySelector("[data-browser-preview-frame]")?.contentDocument?.body !== undefined && document.querySelector("[data-browser-preview-frame]")?.contentDocument?.body !== null',
+  });
+  try {
+    const target = new URL("/__blocked", server.url).href;
+    const updated = await browser.client.evaluate(`(() => {
+      const root = document.querySelector('[data-browser-preview]');
+      const html = root.querySelector('[data-browser-preview-html]');
+      const css = root.querySelector('[data-browser-preview-css]');
+      const frame = root.querySelector('[data-browser-preview-frame]');
+      const malicious = '<main><h1>Safe edit</h1><a href="${target}">external link</a><form action="${target}"><input name="x"></form><img src="${target}"><script>window.__browserPreviewRan = true</script><meta http-equiv="refresh" content="0;url=${target}"></main>';
+      html.value = malicious;
+      css.value = '@import url("${target}"); h1{background-image:url("${target}")}';
+      html.dispatchEvent(new Event('input', { bubbles: true }));
+      css.dispatchEvent(new Event('input', { bubbles: true }));
+      return new Promise(resolve => setTimeout(() => {
+        const doc = frame.contentDocument;
+        return resolve({
+          title: doc.body.textContent.includes('Safe edit'),
+          dangerousElements: ['a','form','input','img','script','meta'].some(tag => doc.body.querySelector(tag) !== null),
+          scriptRan: frame.contentWindow.__browserPreviewRan === true,
+          sandbox: frame.getAttribute('sandbox'),
+          csp: doc.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content,
+          src: frame.getAttribute('src'),
+          frameLocation: frame.contentWindow.location.href,
+          printButton: document.querySelector('[data-browser-preview-print]').disabled,
+        });
+      }, 350));
+    })()`) as {
+      title: boolean; dangerousElements: boolean; scriptRan: boolean; sandbox: string; csp: string;
+      src: string | null; frameLocation: string; printButton: boolean;
+    };
+    expect(updated.title).toBe(true);
+    expect(updated.dangerousElements).toBe(false);
+    expect(updated.scriptRan).toBe(false);
+    expect(updated.sandbox.split(" ")).not.toContain("allow-scripts");
+    expect(updated.sandbox.split(" ")).not.toContain("allow-forms");
+    expect(updated.sandbox.split(" ")).not.toContain("allow-top-navigation");
+    expect(updated.csp).toContain("connect-src 'none'");
+    expect(updated.csp).toContain("frame-src 'none'");
+    expect(updated.src).toBeNull();
+    expect(updated.frameLocation).toBe("about:srcdoc");
+    expect(updated.printButton).toBe(false);
+    expect(blockedRequests).toBe(0);
+
+    const printSpyInstalled = await browser.client.evaluate(`(() => {
+      const frame = document.querySelector('[data-browser-preview-frame]');
+      frame.contentWindow.print = () => { frame.dataset.printInvoked = 'true'; };
+      const button = document.querySelector('[data-browser-preview-print]');
+      button.scrollIntoView({ block: 'center' });
+      const rect = button.getBoundingClientRect();
+      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    })()`) as { x: number; y: number };
+    await browser.client.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: printSpyInstalled.x, y: printSpyInstalled.y });
+    await browser.client.send("Input.dispatchMouseEvent", { type: "mousePressed", x: printSpyInstalled.x, y: printSpyInstalled.y, button: "left", buttons: 1, clickCount: 1 });
+    await browser.client.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: printSpyInstalled.x, y: printSpyInstalled.y, button: "left", buttons: 0, clickCount: 1 });
+    expect(await browser.client.evaluate(`({
+      printInvoked: document.querySelector('[data-browser-preview-frame]').dataset.printInvoked === 'true',
+      status: document.querySelector('[data-browser-preview-status]').textContent,
+    })`)).toMatchObject({ printInvoked: true, status: "Print dialog requested. Choose Save as PDF in your browser." });
+    expect(blockedRequests).toBe(0);
+  } finally {
+    await browser.close();
+    server.stop();
+  }
+}, 30_000);
+
+test.each([["en", 1360], ["es", 390]] as const)("dashboard opens hosted examples without starting the local studio in %s", async (locale, width) => {
   const base = "/yampdf/";
   const localizedBase = locale === "es" ? `${base}es/` : base;
   const server = serveBuiltDocs();
   try {
     const browser = await openOwnedPreviewBrowser({
-      root, enginePath: ensureTestChrome(root), url: new URL(localizedBase, server.url).href,
+      root, enginePath: browserPath(), url: new URL(localizedBase, server.url).href,
       profilePrefix: "docs-dashboard-", width, height: 900, noSandbox: process.platform === "linux",
       defaultEvaluateTimeoutMs: 5_000,
       evaluateTimeoutMessage: () => "Dashboard evaluation timed out",
       startupStderr: "capture",
       startupError: (error, width, height, diagnostics) => `Dashboard at ${width}x${height}: ${error} ${diagnostics}`,
-      readyExpression: 'new URL(document.querySelector("[data-local-preview]").href).searchParams.has("theme")',
+      readyExpression: 'document.querySelector("#theme + [role=combobox]") !== null',
     });
     try {
       const result = await browser.client.evaluate(`(() => {
-        const studio = document.querySelector('[data-local-preview]');
+        const studio = document.querySelector('.dashboard__actions a');
         const theme = document.querySelector('#theme');
         theme.value = 'dark';
         theme.dispatchEvent(new Event('change', { bubbles: true }));
         studio.focus();
         const url = new URL(studio.href);
         return {
-          origin: url.origin, locale: url.searchParams.get('locale'), theme: url.searchParams.get('theme'),
+          path: url.pathname, theme: document.documentElement.dataset.theme,
           active: studio === document.activeElement, projects: Array.from(document.querySelectorAll('.dashboard__destination'), link => new URL(link.href).pathname),
           fits: document.documentElement.scrollWidth === document.documentElement.clientWidth,
         };
       })()`);
-      expect(result).toEqual({ origin: "http://127.0.0.1:4780", locale, theme: "dark", active: true, fits: true,
+      expect(result).toEqual({ path: localizedBase + "playground/", theme: "dark", active: true, fits: true,
         projects: ["playground", "distribution", "benchmarks", "downloads"].map((project) => `${localizedBase}${project}/`) });
     } finally {
       await browser.close();
@@ -201,7 +315,7 @@ test("switching SDK examples replaces the live setup, links and copied code", as
   const server = serveBuiltDocs();
   try {
     const browser = await openOwnedPreviewBrowser({
-      root, enginePath: ensureTestChrome(root), url: new URL(base + "es/playground/", server.url).href,
+      root, enginePath: browserPath(), url: new URL(base + "es/playground/", server.url).href,
       profilePrefix: "docs-playground-setup-", width: 900, height: 900, noSandbox: process.platform === "linux",
       defaultEvaluateTimeoutMs: 5_000,
       evaluateTimeoutMessage: () => "Docs Playground setup evaluation timed out",
@@ -228,7 +342,7 @@ test("switching SDK examples replaces the live setup, links and copied code", as
           const row = document.querySelector('[data-playground-setup] [data-sdk-setup]');
           const link = row?.querySelector('a');
           result.push({
-            language: new URL(document.querySelector('[data-playground-preview]').href).searchParams.get('language'),
+            language: new URL(location.href).searchParams.get('language'),
             setup: row?.dataset.sdkSetup,
             href: link?.getAttribute('href') ?? null,
             copied: copied === source && source.length > 0,
@@ -244,6 +358,25 @@ test("switching SDK examples replaces the live setup, links and copied code", as
           href: "url" in channel ? channel.url : null,
         });
       }
+      const target = await browser.client.evaluate(`(() => {
+        const sdk = document.querySelector('[data-playground-language]');
+        sdk.value = 'python';
+        sdk.dispatchEvent(new Event('change'));
+        const destination = new URL(document.querySelector('#lang option[value=fr]').dataset.href, location.href);
+        destination.search = location.search;
+        const locale = document.querySelector('#lang');
+        locale.value = 'fr';
+        locale.dispatchEvent(new Event('change'));
+        return destination.href;
+      })()`) as string;
+      await browser.client.trackNavigation(Date.now() + 15_000, 5_000);
+      expect(await browser.client.evaluate(`({
+        url: location.href,
+        lang: document.documentElement.lang,
+        sdk: document.querySelector('[data-playground-language]').value,
+        selected: document.querySelector('[data-playground-operation]').value,
+        local: Boolean(document.querySelector('[data-playground-preview]'))
+      })`)).toEqual({ url: target, lang: 'fr', sdk: 'python', selected: 'render', local: false });
     } finally {
       await browser.close();
     }
@@ -271,7 +404,7 @@ test("maps verified result fragments, source and local handoff to the same selec
     previewQuery: "?operation=inspect&language=php&example=inspect-pages&theme=brand",
     result: { kind: "json", sdkVersion: "1.2.3", runtime: "PHP 8.2.36", report: '{"pages":1}' },
   };
-  const html = render(h(PlaygroundPage, { locale: "es", base: "/yampdf/", routePath: "es/playground", examples: [merge, inspect] }));
+  const html = renderPlayground({ locale: "es", base: "/yampdf/", routePath: "es/playground", examples: [merge, inspect] });
   for (const command of ["npm install", "pip install", "composer require"]) expect(html).not.toContain(command);
   expect(html).toContain("Resultado del ejemplo");
   expect(html).toContain('<a href="https://example.com/yampdf.zip">Archivo de release verificado 1.2.3</a>');
@@ -284,7 +417,7 @@ test("maps verified result fragments, source and local handoff to the same selec
   expect(html).toContain("data-playground-report");
   expect(html).toContain("data-playground-record-source");
   expect(html).toContain("data-example=\"inspect-pages\"");
-  expect(html).toContain("operation=merge&amp;language=ts&amp;example=merge-documents&amp;theme=brand&amp;locale=es");
+  expect(html).not.toContain("127.0.0.1:4780");
 });
 
 
@@ -298,7 +431,7 @@ test("published SDK recipes retain exact commands in both locales without leakin
       setup: { installation: { kind: "published", version: "1.2.3", url, command }, prerequisites: [], needsWorker: false, needsBrowser: false },
       previewQuery: `?operation=merge&language=${language}&example=merge-documents&theme=brand`, executionTargets: [],
     };
-    const html = render(h(PlaygroundPage, { locale, base: "/yampdf/", routePath: locale === "es" ? "es/playground" : "playground", examples: [example] }));
+    const html = renderPlayground({ locale, base: "/yampdf/", routePath: locale === "es" ? "es/playground" : "playground", examples: [example] });
     expect(html).toContain('data-sdk-setup="published"');
     expect(html).toContain(`<code>${command}</code>`);
     expect(html).toContain(`<a href="${url}">${locale === "en" ? "Published package" : "Paquete publicado"} 1.2.3</a>`);

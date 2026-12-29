@@ -8,7 +8,9 @@
       "builtin": true,
       "name": {
         "en": "One-column resume",
-        "es": "Currículum de una columna"
+        "es": "Currículum de una columna",
+        "fr": "CV sur une colonne",
+        "pt": "Currículo de uma coluna"
       },
       "html": "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <title data-resume-field=\"name\">Mara Example</title>\n</head>\n<body>\n<main data-yampdf-resume=\"true\">\n  <header>\n    <h1 data-resume-field=\"name\">Mara Example</h1>\n    <p data-resume-field=\"contact\"><a href=\"mailto:mara@example.com\">mara@example.com</a></p>\n  </header>\n  <section>\n    <h2 data-resume-field=\"experienceHeading\">Experience</h2>\n    <h3 data-resume-field=\"role\">Operations Coordinator</h3>\n    <p data-resume-field=\"employerAndDates\">Example Civic Lab · 2022–2026</p>\n    <ul>\n      <li data-resume-field=\"achievement\">Coordinated weekly service requests and tracked delivery dates.</li>\n      <li data-resume-field=\"contribution\">Published clear handover notes for operations and support teams.</li>\n    </ul>\n  </section>\n  <section>\n    <h2 data-resume-field=\"educationHeading\">Education</h2>\n    <p data-resume-field=\"education\">Diploma in Business Administration · Example Training Centre · 2021</p>\n  </section>\n  <section>\n    <h2 data-resume-field=\"skillsHeading\">Skills</h2>\n    <ul>\n      <li data-resume-field=\"skills\">Documentation, scheduling and issue tracking</li>\n    </ul>\n  </section>\n</main>\n</body>\n</html>",
       "css": "@page { size: A4; margin: 18mm; }\n* { box-sizing: border-box; }\nbody { margin: 0; font: 11pt/1.45 Arial, \"Liberation Sans\", sans-serif; color: #17213a; }\nheader { padding-bottom: 4mm; border-bottom: 0.4mm solid #2e6fd8; }\nheader p { margin: 1mm 0 0; }\nsection { margin-top: 5mm; break-inside: avoid; }\nh1, h2, h3, p { margin: 0; }\nh1, h2 { color: #0a1e5e; }\nh1 { font-size: 24pt; line-height: 1.15; }\nh2 { margin-bottom: 1.5mm; font-size: 14pt; }\nh3 { font-size: 11pt; }\nul { margin: 1mm 0 0; padding-left: 6mm; }",

@@ -1,0 +1,144 @@
+@use "../../../preview/src/browser/browser-preview";
+
+.dashboard {
+  padding: var(--section-gap) var(--page-gutter) var(--space-8);
+
+  &__intro {
+    display: grid;
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+    gap: var(--section-gap);
+    align-items: center;
+    margin-block-end: var(--section-gap);
+
+    h1 { margin: var(--space-3) 0; font-size: clamp(2rem, 4.5vw, 3.5rem); }
+    .lede { margin-block: 0 var(--space-4); max-width: 38ch; }
+    .app-shell__banner-image {
+      border-radius: var(--radius-xl) var(--radius-xl) var(--radius-sm) var(--radius-sm);
+      outline: 1px solid var(--line);
+      outline-offset: 4px;
+    }
+  }
+
+  &__version {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    &::before {
+      content: "";
+      width: 12px;
+      height: 21px;
+      flex-shrink: 0;
+      background: var(--brand-red);
+      clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%);
+    }
+    font-size: .9rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--accent-text);
+    text-underline-offset: .22em;
+    text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+    transition: text-decoration-color var(--speed) var(--motion-standard);
+
+    &:hover { text-decoration-color: currentColor; }
+  }
+
+
+  // The open book in the masthead continues into a two-page contents spread.
+  &__destinations {
+    --sheet: var(--panel);
+    --print: var(--ink);
+    --caption: var(--muted);
+    --stamp: var(--accent-text);
+    --rule: color-mix(in srgb, var(--print) 24%, transparent);
+    :root[data-theme='brand'] & {
+      --sheet: var(--brand-cream);
+      --print: var(--brand-navy);
+      --caption: #374768;
+      --stamp: #006961;
+    }
+
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    counter-reset: chapter;
+    margin: var(--space-8) 0;
+    padding: var(--space-3) 0;
+    border-radius: var(--radius-sm) var(--radius-xl);
+    background: linear-gradient(90deg, transparent 47%, color-mix(in srgb, var(--print) 9%, transparent) 49.8%, var(--rule) 50%, color-mix(in srgb, var(--print) 7%, transparent) 50.2%, transparent 53%), var(--sheet);
+    box-shadow: 0 3px var(--sheet), 0 5px var(--line), 0 9px var(--panel-soft), 0 14px 28px var(--shadow);
+    list-style: none;
+
+    li {
+      counter-increment: chapter;
+      margin-inline: clamp(.8rem, 2vw, 2rem);
+      &:nth-child(n + 3) { border-top: 1px solid var(--rule); }
+    }
+  }
+
+  &__destinations &__destination {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    grid-template-areas: "number label arrow" "number body body" "number meta meta";
+    gap: .45rem var(--space-4);
+    height: 100%;
+    padding: var(--space-5) var(--space-2);
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-sm);
+    color: var(--print);
+    overflow-wrap: anywhere;
+
+    &::before {
+      content: counter(chapter, decimal-leading-zero);
+      grid-area: number;
+      font: 800 clamp(1.7rem, 3vw, 2.7rem)/1 var(--font-display);
+      color: var(--stamp);
+      font-variant-numeric: tabular-nums;
+    }
+    &::after {
+      content: "↗";
+      grid-area: arrow;
+      font-size: 1.3rem;
+      transition: transform var(--speed) var(--motion-standard);
+    }
+    &:hover, &:focus-visible {
+      background: color-mix(in srgb, var(--stamp) 9%, transparent);
+      transform: none;
+      &::after { transform: translate(2px, -2px); }
+    }
+    &:focus-visible { outline: 3px solid var(--stamp); outline-offset: -2px; }
+    h2 { grid-area: label; margin: 0; font-size: 1.28rem; line-height: 1.25; }
+    p { grid-area: body; margin: 0; color: var(--caption); line-height: 1.42; font-size: .96rem; }
+  }
+
+  &__meta {
+    grid-area: meta;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--stamp);
+    font-family: var(--font-code);
+    small { color: inherit; font-size: .82rem; }
+  }
+
+  &__icon { width: 18px; height: 18px; }
+  &__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+  @media (width <= 760px) {
+    &__intro { grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
+    &__intro .app-shell__banner-image { max-width: 32rem; margin-inline: auto; }
+    &__destinations {
+      grid-template-columns: minmax(0, 1fr);
+      background: var(--sheet);
+      li + li { border-top: 1px solid var(--rule); }
+    }
+    &__destinations &__destination {
+      column-gap: var(--space-3);
+      padding-block: var(--space-4);
+      h2 { font-size: 1.1rem; }
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &__destination::after { transition: none; }
+  }
+}

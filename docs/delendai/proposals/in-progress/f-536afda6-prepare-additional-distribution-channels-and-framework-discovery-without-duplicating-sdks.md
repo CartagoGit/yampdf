@@ -2,7 +2,7 @@
 id: f-536afda6
 title: "Prepare additional distribution channels and framework discovery without duplicating SDKs"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
@@ -47,6 +47,8 @@ The owner explicitly requests wider distribution and practical future automation
 - **Decisions**: Use the one existing toolbox image. Add Deno and micromamba/conda-build-compatible recipe tooling only if missing, with pinned versions, official source URLs, archive SHA256, reviewed licenses and cache-preserving final layers; never install on WSL host or add another Docker image. The Dockerfile is the pin source of truth; tests inspect/project those pins instead of maintaining another version list. Do not run network package installation during ordinary unit tests. Implementation records exact distro/tool versions and runs bounded --version/offline synthetic probes in the actual existing image. Existing PHP/Composer/Bun/Node tools are reused. Community conda CI infrastructure is external service infrastructure, not another locally maintained project toolbox. This slice enables local proof, not registry OIDC/auth or publication.
 - acceptance:
   - "Run `bun test tools/scripts/toolbox/channel-toolchains.spec.ts --bail`, `bun run toolbox build` and `bun run validate`; verify exact pinned tool versions in that one image with `docker run --rm --network none yampdf-toolbox deno --version` and `docker run --rm --network none yampdf-toolbox micromamba --version`. Capture image/distro/tool versions, checksum checks and unchanged existing tool entry points; no new image/host install/credentials."
+- shipped-in: `773df5c237b3`
+- ledger: {"activeMs":85389,"agent":"gpt-6.3-astra","at":"2026-12-29T21:56:56.389Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.3-astra/f-536afda6-S2/channel-toolchains","wallMs":14785389}
 
 ### S3 — Stage and rehearse the same TS SDK for JSR and three actual runtimes
 - **Status**: pending

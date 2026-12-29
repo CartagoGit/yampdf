@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { h } from 'preact';
 import { render } from 'preact-render-to-string';
 import { StudioView } from './studio-view.component.tsx';
+import { CoverageOverview } from './coverage.component.tsx';
 import type { StudioComparison, StudioData, StudioNativeCapacity } from '../data/studio.model.ts';
 
 function comparison(status: StudioComparison['status'] = 'comparable', visuals: StudioComparison['visuals'] = []): StudioComparison {
@@ -28,16 +29,25 @@ function data(record?: StudioComparison): StudioData {
 test('server view shows language-first paired evidence and translated headings', () => {
   const english = render(h(StudioView, { locale: 'en', assetBase: '/assets/benchmarks/evidence/', data: data(comparison()) }));
   const spanish = render(h(StudioView, { locale: 'es', assetBase: '/assets/benchmarks/evidence/', data: data(comparison()) }));
+  const french = render(h(StudioView, { locale: 'fr', assetBase: '/assets/benchmarks/evidence/', data: data(comparison()) }));
+  const portuguese = render(h(StudioView, { locale: 'pt', assetBase: '/assets/benchmarks/evidence/', data: data(comparison()) }));
   expect(english).toContain('SDK language');
   expect(english).toContain('javascript');
   expect(english).toContain('Paired sample measurements');
+  expect(english).toContain('Invoice rendering');
   expect(english).toContain('120 ms');
   expect(english).toContain('90 ms');
+  expect(english).toContain('8 KiB');
+  expect(english).toContain('4 KiB');
+  expect(english).not.toContain('>0 MiB<');
+  expect(english).toContain('bench-studio__scale');
   expect(english).toContain('class="app-panel bench-studio__metrics"');
   expect(english).toContain('class="app-panel bench-studio__metric-card"');
   expect(english).toContain('class="app-action bench-studio__button"');
   expect(spanish).toContain('Lenguaje del SDK');
   expect(spanish).toContain('Mediciones por pareja');
+  expect(french).toContain('Rendu de facture');
+  expect(portuguese).toContain('Renderização de fatura');
 });
 
 test('keeps JavaScript as the initial comparison when Python is the only current record', () => {
@@ -111,4 +121,44 @@ test('native capacity remains visible without paired comparisons and keeps its l
   expect(spanish).toContain('Fusiones nativas de gran volumen');
   expect(spanish).toContain('Archivo PDF repetido');
   expect(spanish).toContain('12,5 s');
+});
+
+test('coverage overview keeps current runs separate from dated history and shows paired medians with units', () => {
+  const current = {
+    ...comparison(),
+    workloadId: 'merge-10-ordered-memory',
+    language: 'javascript',
+    left: { ...comparison().left, library: 'yampdf', version: '0.19.0', observations: [
+      { pair: 1, wallMs: 120, cpuMs: 95, peakProcessTreeBytes: 2_097_152, scratchBytes: null, outputBytes: 10 },
+      { pair: 2, wallMs: 200, cpuMs: 85, peakProcessTreeBytes: 4_194_304, scratchBytes: null, outputBytes: 10 },
+      { pair: 3, wallMs: 140, cpuMs: 90, peakProcessTreeBytes: 3_145_728, scratchBytes: null, outputBytes: 10 },
+    ] },
+    right: { ...comparison().right, library: 'pdf-lib', version: '1.17.1', observations: [
+      { pair: 1, wallMs: 90, cpuMs: 70, peakProcessTreeBytes: 1_048_576, scratchBytes: null, outputBytes: 8 },
+      { pair: 2, wallMs: 100, cpuMs: 80, peakProcessTreeBytes: 2_097_152, scratchBytes: null, outputBytes: 8 },
+      { pair: 3, wallMs: 80, cpuMs: 75, peakProcessTreeBytes: 1_572_864, scratchBytes: null, outputBytes: 8 },
+    ] },
+  } satisfies StudioComparison;
+  const historical = { ...current, key: `${current.key.slice(0, -1)}0`, current: false, createdAt: '2026-12-01T10:00:00.000Z' };
+  const html = render(h(CoverageOverview, { comparisons: [historical, current], locale: 'en', selectedKey: current.key, onSelect: () => {}, workloadName: (id) => id, languageName: (id) => id }));
+  expect(html).toContain('Current comparisons');
+  expect(html).toContain('Dated history');
+  expect(html).toContain('yampdf <b>0.19.0</b>');
+  expect(html).toContain('pdf-lib <b>1.17.1</b>');
+  expect(html).toContain('140 ms');
+  expect(html).toContain('90 ms');
+  expect(html).toContain('3 MiB');
+  expect(html).toContain('1.5 MiB');
+  expect(html).toContain('n = 3');
+  expect(html).toContain('Dec 1, 2026');
+  expect(html).toContain('aria-pressed="true">Selected</button>');
+  expect(html).toContain('class="bench-coverage__row bench-coverage__row--selected"');
+});
+
+test('coverage overview localizes section labels and omits itself for empty evidence', () => {
+  const html = render(h(CoverageOverview, { comparisons: [comparison()], locale: 'pt', selectedKey: '', onSelect: () => {}, workloadName: (id) => id, languageName: (id) => id }));
+  expect(html).toContain('Visão geral dos benchmarks');
+  expect(html).toContain('Comparações atuais');
+  expect(html).toContain('Mediana do tempo de CPU');
+  expect(render(h(CoverageOverview, { comparisons: [], locale: 'fr', selectedKey: '', onSelect: () => {}, workloadName: (id) => id, languageName: (id) => id }))).toBe('');
 });

@@ -1,5 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { PREVIEW_LINK_LOCALES, type PreviewLinkLocale } from "../../../../libs/capabilities/preview-link-preferences.constant.ts";
 import { DOCS_PAGES, docsRoutePath } from "../../../../libs/app-shell/navigation.service.ts";
 import { verifyDocsDistributionLedger } from "./distribution-ledger.service";
 
@@ -18,15 +19,16 @@ export type SiteAppVersions = {
   distributionLedgerRevision?: string;
   projectVersion: string;
   applications: Record<keyof typeof applicationPages, {
+    component: "docs" | "preview" | "benchmarks" | "downloads";
     version: string;
-    routes: { en: string; es: string };
+    routes: Record<PreviewLinkLocale, string>;
   }>;
 };
 
 export function describeSiteApps(
   revision: string,
   projectVersion: string,
-  versions: Readonly<{ docs?: string; benchmarks: string; downloads: string }>,
+  versions: Readonly<{ docs?: string; preview?: string; benchmarks: string; downloads: string }>,
   distributionLedgerRevision?: string,
 ): SiteAppVersions {
   if (!/^[a-f0-9]{40}$/u.test(revision)) throw new Error("Docs build requires an exact source revision");
@@ -34,16 +36,16 @@ export function describeSiteApps(
     throw new Error("Docs build requires an exact distribution ledger revision");
   }
   // Before the first independent Docs release the site carried the project version.
-  const { docs = projectVersion, benchmarks, downloads } = versions;
-  for (const [component, version] of Object.entries({ project: projectVersion, docs, benchmarks, downloads })) {
+  const { docs = projectVersion, preview = docs, benchmarks, downloads } = versions;
+  for (const [component, version] of Object.entries({ project: projectVersion, docs, preview, benchmarks, downloads })) {
     if (!versionPattern.test(version)) throw new Error(`Invalid Docs build version for ${component}`);
   }
-  const application = (id: keyof typeof applicationPages, version: string) => ({
-    version,
-    routes: {
-      en: docsRoutePath("en", applicationPages[id]),
-      es: docsRoutePath("es", applicationPages[id]),
-    },
+  const releases = { docs, preview, benchmarks, downloads };
+  const application = (id: keyof typeof applicationPages, component: keyof typeof releases) => ({
+    component,
+    version: releases[component],
+    routes: Object.fromEntries(PREVIEW_LINK_LOCALES.map((locale) =>
+      [locale, docsRoutePath(locale, applicationPages[id])])) as Record<PreviewLinkLocale, string>,
   });
   return {
     schemaVersion: 1,
@@ -51,10 +53,10 @@ export function describeSiteApps(
     ...(distributionLedgerRevision && { distributionLedgerRevision }),
     projectVersion,
     applications: {
-      docs: application("docs", docs),
-      playground: application("playground", docs),
-      benchmarks: application("benchmarks", versions.benchmarks),
-      downloads: application("downloads", versions.downloads),
+      docs: application("docs", "docs"),
+      playground: application("playground", versions.preview === undefined ? "docs" : "preview"),
+      benchmarks: application("benchmarks", "benchmarks"),
+      downloads: application("downloads", "downloads"),
     },
   };
 }

@@ -6,6 +6,29 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.61.0] - 2026-12-29
+
+Lifecycle stage: alpha.
+
+- YamPdf Preview 0.11.2. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf Benchmarks Studio 0.1.12. See [component changelog](apps/benchmarks/CHANGELOG.md).
+- YamPdf package downloads 0.1.26. See [component changelog](apps/downloads/CHANGELOG.md).
+- YamPdf Documentation dashboard 0.1.1. See [component changelog](apps/docs/CHANGELOG.md).
+
+### Added
+
+- Share themed controls, localize four languages and read PDFs in the browser
+- Verify invoice text geometry and raster pairs against WeasyPrint
+- Verify seven PDF workloads and compare individual runs and pages
+- Carry the masthead palette and book typography into the shared shell and chapter index
+- Compare Python merge scales within the file and memory contracts
+- Mirror verified releases to repository-linked GitHub Packages
+
+### Fixed
+
+- Translate channel evidence and verify status labels across locales
+- Identify the rendered comparison across shared workloads
+
 ## [0.60.0] - 2026-12-29
 
 Lifecycle stage: alpha.

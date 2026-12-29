@@ -11,10 +11,11 @@ import { selectPackageDownloads } from "../../../libs/package-downloads/download
 import { statisticsIdentity, registryCounterUrl, type DownloadObservation, type DownloadSnapshot, type PackageIdentity, type SecondaryChannel } from "../../../libs/package-downloads/downloads.model.ts";
 import { DownloadsView } from "../../downloads/src/components/downloads-view.component.tsx";
 import { PREVIEW_LINK_THEMES } from "../../../libs/capabilities/preview-link.model.ts";
-import { ensureTestChrome } from "../../../libs/native/chrome-toolchain.helper.ts";
+import { docsBrowser } from "./browser-fixture.helper.ts";
 import { openOwnedPreviewBrowser } from "../../preview/tests/devtools-browser.helper.ts";
 
 const root = resolve(import.meta.dir, "../../..");
+const browserPath = docsBrowser(root);
 const { catalog, nativeChannels } = resolveDownloadCatalog(root);
 const npmPackage = catalog.find((item) => item.componentId === "ts")!;
 const npmPackageUrl = npmPackage.publicEvidence?.installUrl ?? npmPackage.registryUrl;
@@ -229,7 +230,7 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
       },
     });
     try {
-      const enginePath = ensureTestChrome(root);
+      const enginePath = browserPath();
       for (const [width, route, locale] of [[1440, "downloads/", "en"], [390, "es/downloads/", "es"], [390, "es/downloads/ts/", "es"], [1440, "downloads/ts/", "en"]] as const) {
         const browser = await openOwnedPreviewBrowser({
           root, enginePath, url: new URL(`/yampdf/${route}`, server.url).href, profilePrefix: "docs-downloads-",
@@ -274,6 +275,30 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
             expect(results).toEqual(PREVIEW_LINK_THEMES.map(theme => ({
               theme, expanded: true, fits: true, channels: ["JSR", "GitHub Packages"], links: 0,
             })));
+          }
+          if (route.endsWith("downloads/")) {
+            expect(await browser.client.evaluate(`(async () => {
+              const toggle = async id => {
+                document.querySelector('[data-sdk="' + id + '"]').click();
+                await new Promise(requestAnimationFrame);
+              };
+              const counts = () => [...document.querySelectorAll('[data-registry-total]')].map(el => el.textContent).sort();
+              const initial = counts();
+              await toggle('php');
+              const php = counts();
+              await toggle('ruby');
+              const both = counts();
+              const select = [...document.querySelectorAll('.downloads__filters select')].find(el =>
+                [...el.options].some(option => option.value === '${ruby.currentVersion}'));
+              select.value = '${ruby.currentVersion}';
+              select.dispatchEvent(new Event('change', { bubbles: true }));
+              await new Promise(requestAnimationFrame);
+              const version = counts();
+              await toggle('ruby');
+              const reset = counts();
+              await toggle('php');
+              return { initial, php, both, version, reset };
+            })()`)).toEqual({ initial: ['25','33'], php: ['25'], both: ['25','33'], version: ['12'], reset: ['25'] });
           }
           const changeProvider = (provider: string) => browser.client.evaluate(`(async () => {
             const select = [...document.querySelectorAll('.downloads__filters select')]

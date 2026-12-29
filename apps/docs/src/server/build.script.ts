@@ -1,9 +1,9 @@
-import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { render } from "preact-render-to-string";
 import { h, type ComponentChildren } from "preact";
 import { compile } from "sass";
-import { DocsThemeBootstrap, SiteLayout } from "../components/site-layout.component";
+import { DocsThemeBootstrap, SiteLayout, SiteVersions } from "../components/site-layout.component";
 import { BRAND_ASSET_DIRECTORY, BRAND_ASSETS } from "../../../../libs/app-shell/brand-assets.constant.ts";
 import { buildBrandLogoVariants } from "../../../../libs/app-shell/brand-variants.service.ts";
 import { StudioView } from "../../../benchmarks/src/components/studio-view.component";
@@ -15,10 +15,12 @@ import { readDownloadSnapshot } from "../../../../libs/package-downloads/downloa
 import { resolveDownloadCatalog } from "../../../../libs/package-downloads/downloads.registry.ts";
 import { HomePage } from "../components/home-page.component";
 import { DistributionPage } from "../components/distribution-page.component";
+import { sdkIcons } from "../components/install-guides.component";
 import { resolveDocsDistributionContext, type DocsDistributionContext } from "../data/distribution-ledger.service";
-import { readSiteAppVersions, verifyBuiltAppRoutes } from "../data/app-versions.service";
+import { type SiteAppVersions, readSiteAppVersions, verifyBuiltAppRoutes } from "../data/app-versions.service";
 import { playgroundOutputKey, playgroundWorkerSha256, verifyPlaygroundOutputs } from "../data/playground-output.service";
-import type { Locale } from "../i18n/site.constant";
+import { PREVIEW_LINK_LOCALES } from "../../../../libs/capabilities/preview-link-preferences.constant.ts";
+import { copy, type Locale } from "../i18n/site.constant";
 import { resolvePackageDistributions } from "../../../../libs/package-downloads/downloads.registry.ts";
 import { compileCapabilityCatalog } from "../../../../libs/capabilities/capability-compiler.service.ts";
 import { buildSdkOperationExample } from "../../../../libs/capabilities/sdk-operation-examples.service.ts";
@@ -44,8 +46,8 @@ async function buildThemeBootstrap(): Promise<string> {
   return (await bootstrap.text()).replace(/<\/script/giu, "<\\/script");
 }
 
-async function writePage(output: string, route: string, page: ComponentChildren, themeBootstrap: string): Promise<void> {
-  const html = render(h(DocsThemeBootstrap.Provider, { value: themeBootstrap }, page));
+async function writePage(output: string, route: string, page: ComponentChildren, themeBootstrap: string, versions: SiteAppVersions): Promise<void> {
+  const html = render(h(SiteVersions.Provider, { value: versions }, h(DocsThemeBootstrap.Provider, { value: themeBootstrap }, page)));
   const directory = join(output, route);
   await mkdir(directory, { recursive: true });
   await writeFile(join(directory, "index.html"), `<!doctype html>${html}`);
@@ -58,7 +60,9 @@ export async function buildDownloadsPages(
   snapshotPath = resolve(repositoryRoot, process.env.YAMPDF_DOWNLOADS_SNAPSHOT ?? "data/package-downloads/latest.json"),
   themeBootstrap?: string,
   resolvedCatalog?: ReturnType<typeof resolveDocsDistributionContext>["downloadCatalog"],
+  versions?: SiteAppVersions,
 ): Promise<number> {
+  const appVersions = versions ?? await readSiteAppVersions(repositoryRoot);
   const themeScript = themeBootstrap ?? await buildThemeBootstrap();
   const { catalog, nativeChannels } = resolvedCatalog ?? resolveDownloadCatalog(repositoryRoot);
   const snapshot = await readDownloadSnapshot(snapshotPath).catch((error: NodeJS.ErrnoException) => {
@@ -79,7 +83,7 @@ export async function buildDownloadsPages(
 
   const packageIds = catalog.filter((item) => item.registry && downloadsPackageId(item.componentId)).map(({ componentId }) => componentId);
   let routes = 0;
-  for (const locale of ["en", "es"] as const) {
+  for (const locale of PREVIEW_LINK_LOCALES) {
     const prefix = docsHref(base, locale);
     const route = docsRoutePath(locale, DOCS_PAGES.downloads);
     for (const packageId of [undefined, ...packageIds, ...nativeChannels.map(({ id }) => id)]) {
@@ -99,7 +103,7 @@ export async function buildDownloadsPages(
           h("script", { src: `${base}assets/downloads.ui.js`, type: "module" }),
         ],
       });
-      await writePage(siteOutput, routePath, page, themeScript);
+      await writePage(siteOutput, routePath, page, themeScript, appVersions);
       routes += 1;
     }
   }
@@ -112,7 +116,9 @@ export async function buildBenchmarksPages(
   base: string,
   themeBootstrap?: string,
   releasedProject?: DocsDistributionContext["releasedProject"],
+  versions?: SiteAppVersions,
 ): Promise<number> {
+  const appVersions = versions ?? await readSiteAppVersions(repositoryRoot);
   const themeScript = themeBootstrap ?? await buildThemeBootstrap();
   const [snapshot, native] = await Promise.all([
     readStudioSnapshot(studioArtifactPath(repositoryRoot)), readStudioNativeCapacity(repositoryRoot, releasedProject),
@@ -155,10 +161,10 @@ export async function buildBenchmarksPages(
     minify: true,
   });
   if (!client.success) throw new Error("Could not build benchmark controls");
-  for (const locale of ["en", "es"] as const) {
+  for (const locale of PREVIEW_LINK_LOCALES) {
     const routePath = docsRoutePath(locale, DOCS_PAGES.benchmarks);
     const page = h(SiteLayout, {
-      locale, base, routePath, title: `YamPdf · ${locale === "es" ? "Comparativas" : "Benchmarks"}`,
+      locale, base, routePath, title: `YamPdf · ${copy[locale].navBenchmarks}`,
       children: [
         h("div", {
           id: "benchmark-studio",
@@ -168,14 +174,35 @@ export async function buildBenchmarksPages(
         h("script", { src: `${assetUrl}studio.ui.js`, type: "module" }),
       ],
     });
-    await writePage(output, routePath, page, themeScript);
+    await writePage(output, routePath, page, themeScript, appVersions);
   }
-  return 2;
+  return PREVIEW_LINK_LOCALES.length;
+}
+
+async function buildReader(repositoryRoot: string, assets: string): Promise<void> {
+  const preview = join(repositoryRoot, "apps/preview");
+  const pdfjs = join(preview, "node_modules/pdfjs-dist");
+  const bundle = await Bun.build({
+    entrypoints: [join(appRoot, "src/client/reader.ui.ts"), join(preview, "src/client/pdfview.ui.ts")],
+    naming: "[name].[ext]",
+    outdir: assets,
+    target: "browser",
+    minify: true,
+  });
+  if (!bundle.success) throw new Error("Could not bundle the shared PDF reader");
+  await mkdir(join(assets, "pdfjs"), { recursive: true });
+  await Promise.all([
+    copyFile(join(pdfjs, "build/pdf.worker.min.mjs"), join(assets, "pdf.worker.js")),
+    copyFile(join(pdfjs, "LICENSE"), join(assets, "pdfjs/LICENSE")),
+    ...["cmaps", "standard_fonts", "iccs", "wasm"].map((directory) =>
+      cp(join(pdfjs, directory), join(assets, "pdfjs", directory), { recursive: true })),
+  ]);
 }
 
 export async function buildDocs(
   docsBase = process.env.DOCS_BASE ?? "/",
   output = defaultOutput,
+  { localStudio = false }: { localStudio?: boolean } = {},
 ): Promise<void> {
   const base = docsBasePath(docsBase);
   const repositoryRoot = resolve(appRoot, "../..");
@@ -207,9 +234,12 @@ export async function buildDocs(
   await Promise.all(Object.values(BRAND_ASSETS).map(({ filename }) =>
     copyFile(join(repositoryRoot, BRAND_ASSET_DIRECTORY, filename), join(brandingOutput, filename))));
   await Promise.all(logoVariants.map(({ filename, bytes }) => writeFile(join(brandingOutput, filename), bytes)));
+  const icons = "assets/preview/icons";
+  await mkdir(join(output, icons), { recursive: true });
+  await Promise.all(Object.values(sdkIcons).map(icon => copyFile(join(repositoryRoot, icons, icon + ".svg"), join(output, icons, icon + ".svg"))));
   const flagOutput = join(output, "assets/preview/flags");
   await mkdir(flagOutput, { recursive: true });
-  for (const locale of ["en", "es"] as const) {
+  for (const locale of PREVIEW_LINK_LOCALES) {
     await copyFile(join(repositoryRoot, "assets/preview/flags", `${locale}.svg`), join(flagOutput, `${locale}.svg`));
   }
   const downloadsStyles = compile(join(repositoryRoot, "apps/downloads/src/styles/downloads.scss")).css;
@@ -231,6 +261,7 @@ ${studioStyles}`);
       if (entry.thumbnail && thumbnail) await writeFile(join(directory, entry.thumbnail.name), thumbnail);
     }
   }
+  await buildReader(repositoryRoot, join(output, "assets"));
   const controls = await Bun.build({
     entrypoints: [join(appRoot, "src/client/site-controls.ui.ts")],
     outdir: join(output, "assets"),
@@ -285,8 +316,10 @@ ${studioStyles}`);
     }
   }
 
+  // Lead with a reproducible PDF when one exists. Never substitute output for another SDK.
+  playgroundExamples.sort((a, b) => Number(b.result?.kind === "pdf") - Number(a.result?.kind === "pdf"));
   const routes: Array<{ locale: Locale; path: string; page: string }> = [
-    ...(["en", "es"] as const).flatMap((locale) =>
+    ...PREVIEW_LINK_LOCALES.flatMap((locale) =>
       (["home", "distribution", "playground"] as const).map((page) => ({
         locale, path: docsRoutePath(locale, DOCS_PAGES[page]), page,
       })),
@@ -308,12 +341,13 @@ ${studioStyles}`);
             base,
             routePath: route.path,
             examples: playgroundExamples,
+            localStudio,
           });
-    await writePage(output, route.path, page, themeScript);
+    await writePage(output, route.path, page, themeScript, appVersions);
   }
-  const downloadsRoutes = await buildDownloadsPages(repositoryRoot, output, base, undefined, themeScript, distributionContext.downloadCatalog);
+  const downloadsRoutes = await buildDownloadsPages(repositoryRoot, output, base, undefined, themeScript, distributionContext.downloadCatalog, appVersions);
   const benchmarkRoutes = await buildBenchmarksPages(
-    repositoryRoot, output, base, themeScript, distributionContext.releasedProject,
+    repositoryRoot, output, base, themeScript, distributionContext.releasedProject, appVersions,
   );
   await verifyBuiltAppRoutes(output, appVersions);
   await writeFile(join(output, "app-versions.json"), `${JSON.stringify(appVersions, null, 2)}\n`);

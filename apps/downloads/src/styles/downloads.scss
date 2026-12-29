@@ -4,7 +4,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: clamp(var(--space-4), 3vw, var(--space-8));
-  padding: clamp(var(--space-5), 5vw, var(--space-8)) clamp(var(--space-4), 3vw, var(--space-6));
+  padding: var(--section-gap) var(--page-gutter);
 
   &__heading,
   &__section-heading {
@@ -20,9 +20,7 @@
     }
 
     h1 {
-      font-size: clamp(2.2rem, 5vw, 4rem);
-      overflow-wrap: anywhere;
-      line-height: 1.06;
+      @include primitives.page-title;
     }
 
     h2 {
@@ -99,6 +97,40 @@
 
   &__detail-link {
     font-weight: 700;
+  }
+
+  &__languages,
+  &__totals {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+
+    legend, h2 {
+      margin: 0 0 var(--space-2);
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .app-action {
+      min-height: 2.75rem;
+      border: 0;
+      background: var(--panel-soft);
+      color: var(--ink);
+
+      &[aria-pressed='true'] {
+        background: var(--accent);
+        color: var(--accent-ink);
+      }
+    }
+  }
+
+  &__totals {
+    column-gap: var(--space-6);
   }
 
   &__filters {
@@ -200,30 +232,66 @@
   &__table {
     min-inline-size: 0;
     overflow-x: auto;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    background: var(--panel);
-
     table {
       width: 100%;
+      table-layout: fixed;
       border-collapse: collapse;
       text-align: left;
       font-variant-numeric: tabular-nums;
     }
 
-    th,
-    td {
-      padding: var(--space-3) var(--space-4);
-      border-bottom: 1px solid var(--line);
+    th, td {
+      padding: var(--space-3) clamp(.4rem, 1vw, 1rem);
+      overflow-wrap: anywhere;
       vertical-align: top;
     }
 
     thead th {
-      background: var(--panel-soft);
+      color: var(--muted);
+      font-size: .875rem;
+
+      &:first-child { width: 23%; }
+      &:nth-child(4) { width: 12%; }
     }
 
-    tbody tr:last-child > * {
-      border-bottom: 0;
+    tr > :nth-child(4) {
+      text-align: end;
+      font-weight: 700;
+    }
+
+    tbody tr {
+      transition: background var(--speed) var(--motion-standard);
+
+      &:nth-child(odd) { background: var(--panel-soft); }
+      &:is(:hover, :focus-within) { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+    }
+
+    @media (width <= 900px) {
+      thead {
+        position: absolute;
+        clip-path: inset(50%);
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+      }
+
+      table, tbody, tr, th { display: block; }
+
+      td {
+        display: grid;
+        grid-template-columns: minmax(0, 35%) minmax(0, 1fr);
+        gap: var(--space-1) var(--space-2);
+        padding-block: var(--space-2);
+
+        &::before {
+          content: attr(data-label);
+          color: var(--muted);
+          font-weight: 500;
+          text-align: start;
+        }
+
+        > * { grid-column: 2; }
+      }
     }
 
     small {

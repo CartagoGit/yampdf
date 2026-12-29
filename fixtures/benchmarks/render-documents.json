@@ -50,6 +50,74 @@
 			"widthMm": 210,
 			"heightMm": 297,
 			"rows": 16
+		},
+		"resume": {
+			"language": "es",
+			"direction": "ltr",
+			"title": "Andrea Martín",
+			"style": "resume",
+			"widthMm": 210,
+			"heightMm": 297,
+			"sections": [
+				["Ingeniería de software", "andrea@example.org · Madrid · +34 000 000 000"],
+				["Perfil", "Desarrollo de servicios de datos y aplicaciones accesibles."],
+				["Experiencia", "2022 a 2026 · Responsable de plataforma en Ladera"],
+				["Proyectos", "Reducción del tiempo de procesamiento de informes en un 35 %."],
+				["Formación", "Grado en Ingeniería Informática · 2021"],
+				["Tecnologías", "Rust · Python · PostgreSQL · Docker"],
+				["Idiomas", "Español · Inglés · Portugués"]
+			]
+		},
+		"ticket": {
+			"language": "fr",
+			"direction": "ltr",
+			"title": "Forum des métiers",
+			"style": "ticket",
+			"widthMm": 210,
+			"heightMm": 148.5,
+			"sections": [
+				["Entrée du matin", "Pass individuel · A-0417"],
+				["Date", "18 septembre 2026 · 09 h 30"],
+				["Lieu", "Salle principale · Porte B"],
+				["Place", "Rang 08 · Siège 24"]
+			]
+		},
+		"receipt": {
+			"language": "pt",
+			"direction": "ltr",
+			"title": "Mercado Central",
+			"style": "receipt",
+			"widthMm": 80,
+			"heightMm": 150,
+			"sections": [
+				["Recibo", "FT 2026/105"],
+				["Data", "18-05-2026 12:48"],
+				["2 x Café", "2,40 EUR"],
+				["3 x Pão", "1,50 EUR"],
+				["Leite", "1,10 EUR"],
+				["Total", "5,00 EUR"],
+				["Pagamento", "Cartão"]
+			]
+		},
+		"statement": {
+			"language": "en",
+			"direction": "ltr",
+			"title": "Account statement",
+			"style": "statement",
+			"widthMm": 210,
+			"heightMm": 297,
+			"sections": [
+				["Period", "1–30 June 2026"],
+				["Opening balance", "1,000.00 EUR"],
+				["02 Jun · Subscription", "-12.00 EUR"],
+				["05 Jun · Invoice 109", "+480.00 EUR"],
+				["09 Jun · Rail fare", "-36.40 EUR"],
+				["12 Jun · Equipment", "-125.60 EUR"],
+				["16 Jun · Refund", "+24.00 EUR"],
+				["21 Jun · Office supplies", "-45.00 EUR"],
+				["24 Jun · Invoice 112", "+215.00 EUR"],
+				["Closing balance", "1,500.00 EUR"]
+			]
 		}
 	}
 }

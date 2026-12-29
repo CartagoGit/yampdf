@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
-import { BENCHMARK_WORKLOADS, type BenchmarkWorkload } from '../../../libs/benchmark-contract/workload.registry.ts';
+import { BENCHMARK_WORKLOADS, orderedMergeWorkloads, type BenchmarkWorkload } from '../../../libs/benchmark-contract/workload.registry.ts';
 import { createDocument, createDocumentExpectedText, evidenceDigest, workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
 import { syntheticPdf } from '../../../libs/benchmark-contract/pdf-corpus.service.ts';
 
@@ -21,8 +21,13 @@ export function sampleWallRange(values: number[]) {
 	};
 }
 
-export const smokeWorkloads = BENCHMARK_WORKLOADS.filter(({ id }) => id === 'merge-10-ordered-file' || id === 'merge-10-ordered-memory' || id === 'merge-10-ordered-memory-warm' || id === 'render-invoice');
-if (smokeWorkloads.length !== 4) throw new Error('The benchmark contract is missing a bounded cold, warm, or render smoke workload');
+export const pairedRenderWorkloads = BENCHMARK_WORKLOADS.filter(({ operation, semantics }) =>
+	operation === 'render' && semantics.outputPageCount === 1 && semantics.rasterTolerance !== undefined);
+export const smokeWorkloads = [
+	...orderedMergeWorkloads,
+	...BENCHMARK_WORKLOADS.filter(({ id }) => id === 'merge-10-ordered-memory-warm'),
+	...pairedRenderWorkloads,
+];
 export const smokeWorkload = smokeWorkloads.find(({ id }) => id === 'merge-10-ordered-file')!;
 export const renderSmokeWorkload = smokeWorkloads.find(({ id }) => id === 'render-invoice')!;
 export function selectWorkload(id: string): BenchmarkWorkload {
@@ -31,8 +36,8 @@ export function selectWorkload(id: string): BenchmarkWorkload {
 	return workload;
 }
 
-export function pdfPageFixture(pageIndex: number): Uint8Array {
-	if (!Number.isSafeInteger(pageIndex) || pageIndex < 0 || pageIndex >= smokeWorkload.corpus.sourceCount) {
+export function pdfPageFixture(pageIndex: number, workload = smokeWorkload): Uint8Array {
+	if (!Number.isSafeInteger(pageIndex) || pageIndex < 0 || pageIndex >= workload.corpus.sourceCount) {
 		throw new RangeError('PDF fixture page index is outside the declared workload');
 	}
 	const pageNumber = String(pageIndex + 1).padStart(2, '0');
@@ -110,7 +115,7 @@ export function parseQpdfPageEvidence(jsonText: string): { boxes: number[][]; ma
 			: Array.isArray(rawContents) && rawContents.every((part) => typeof part === 'string') ? rawContents as string[] : [];
 		const resources = value?.['/Resources'];
 		const decoded = references.map((reference) => readStream(reference, resources, new Set<string>())).join('\n');
-		const marker = decoded.match(/YAMPDF_BENCH_PAGE_[0-9]{2}/u)?.[0];
+		const marker = decoded.match(/YAMPDF_BENCH_PAGE_[0-9]{2,}\b/u)?.[0];
 		if (!marker) throw new Error(`qpdf page ${index + 1} has no expected text marker`);
 		markers.push(marker);
 	}
@@ -135,7 +140,10 @@ export interface BenchmarkRenderInput {
 	expectedText: string[];
 }
 
+export const MEDIA_BOX_TOLERANCE_PT = 0.5;
+
 export interface RenderOutputEvidence {
+	expectedBox: number[];
 	pageCount: number;
 	boxes: number[][];
 	textFound: string[];
@@ -165,11 +173,11 @@ export function verifyRenderOutputEvidence(qpdfJson: string, extractedText: stri
 	});
 	const expectedBox = [0, 0, input.widthMm * 72 / 25.4, input.heightMm * 72 / 25.4];
 	const boxesMatch = boxes.length === workload.semantics.outputPageCount
-		&& boxes.every((box) => box.every((dimension, index) => Math.abs(dimension - expectedBox[index]!) <= 0.5));
+		&& boxes.every((box) => box.every((dimension, index) => Math.abs(dimension - expectedBox[index]!) <= MEDIA_BOX_TOLERANCE_PT));
 	const normalizedText = extractedText.normalize('NFKC').replace(/\s+/gu, ' ').toLocaleLowerCase('en');
 	const missingText = input.expectedText.filter((text) => !normalizedText.includes(text.normalize('NFKC').toLocaleLowerCase('en')));
 	const textFound = input.expectedText.filter((text) => !missingText.includes(text));
-	return { pageCount: boxes.length, boxes, textFound, missingText, passed: boxesMatch && missingText.length === 0 };
+	return { expectedBox, pageCount: boxes.length, boxes, textFound, missingText, passed: boxesMatch && missingText.length === 0 };
 }
 
 export interface RenderSemanticOracleReceiptInput {
@@ -264,7 +272,7 @@ export async function writeInputs(directory: string, workload: BenchmarkWorkload
 	const sourceDigests: string[] = [];
 	const sourcesBase64: string[] = [];
 	for (let index = 0; index < workload.corpus.sourceCount; index += 1) {
-		const bytes = pdfPageFixture(index);
+		const bytes = pdfPageFixture(index, workload);
 		if (workload.profile.input === 'file') {
 			const path = `${directory}/source-${String(index + 1).padStart(2, '0')}.pdf`;
 			await writeFile(path, bytes, { flag: 'wx' });
