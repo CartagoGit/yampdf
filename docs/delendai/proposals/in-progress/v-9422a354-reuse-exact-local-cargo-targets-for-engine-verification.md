@@ -2,7 +2,7 @@
 id: v-9422a354
 title: "Reuse exact local Cargo targets for engine verification"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-29
