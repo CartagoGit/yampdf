@@ -202,15 +202,20 @@ try {
 } finally { await task.destroy(); }
 `;
 
-export async function proveNativePublicNpm(projectTag: string, expectedTarget: string, sandboxReceiptPath?: string) {
+export function verifyRecordedNpmProject(projectTag: string, ledger: unknown) {
 	ensure(projectTag.startsWith('v') && tryParseVersion(projectTag.slice(1)), 'Expected a canonical project release tag');
-	const target = nativeTargetForCurrentRuntime();
-	ensure(target?.id === expectedTarget, 'Native host does not match the requested proof target');
 	const projectCommit = git(['rev-parse', '--verify', `refs/tags/${projectTag}^{commit}`]).trim();
 	requireExactTag(projectTag, projectCommit);
 	git(['merge-base', '--is-ancestor', projectCommit, 'HEAD']);
-	const identity = exactNpmReleaseIdentity(json(join(ROOT, 'releases/state.json')), projectTag, projectCommit);
+	const identity = exactNpmReleaseIdentity(ledger, projectTag, projectCommit);
 	requireExactTag(identity.tag, identity.commit);
+	return { projectCommit, identity };
+}
+
+export async function proveNativePublicNpm(projectTag: string, expectedTarget: string, sandboxReceiptPath?: string) {
+	const target = nativeTargetForCurrentRuntime();
+	ensure(target?.id === expectedTarget, 'Native host does not match the requested proof target');
+	const { projectCommit, identity } = verifyRecordedNpmProject(projectTag, json(join(ROOT, 'releases/state.json')));
 	const hostExpectation = { revision: git(['rev-parse', 'HEAD']).trim(), target: expectedTarget };
 	const sandbox = sandboxReceiptPath === undefined ? undefined : verifyCurrentUbuntuSandbox(sandboxReceiptPath, hostExpectation);
 	if (sandbox) {

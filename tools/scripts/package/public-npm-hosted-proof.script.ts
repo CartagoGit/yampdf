@@ -16,6 +16,7 @@ const commitPattern = /^[a-f0-9]{40}$/u;
 const digestPattern = /^[a-f0-9]{64}$/u;
 const warmPolicy = 'host-connected-sdk-offline-policy';
 const ordinaryWorkflow = '.github/workflows/public-npm-consumer.yml';
+const admissionJob = 'admit-public-receipt';
 const sandboxWorkflow = '.github/workflows/ubuntu-system-sandbox-proof.yml';
 
 interface HostedAttempt {
@@ -27,32 +28,48 @@ interface HostedAttempt {
 type NpmIdentity = ReturnType<typeof exactNpmReleaseIdentity>;
 type WorkerManifest = ReturnType<typeof parseWorkerAssetManifest>;
 
-export function readPublicNpmJobs({ run, attempt, head }: HostedAttempt, targets: readonly string[], read = readRegistryGithub, ubuntuSystemSandbox = false) {
+type NpmWorkflowShape = 'legacy' | 'receipt-admission' | 'ubuntu-system-sandbox';
+
+export function readPublicNpmJobs({ run, attempt, head }: HostedAttempt, targets: readonly string[], read = readRegistryGithub, shape: NpmWorkflowShape = 'legacy') {
+	const ubuntuSystemSandbox = shape === 'ubuntu-system-sandbox';
+	const receiptAdmission = shape === 'receipt-admission';
 	if (![run, attempt].every(value => Number.isSafeInteger(value) && value > 0) || !commitPattern.test(head)) {
 		throw new Error('Invalid npm workflow attempt identity');
 	}
 	const endpoint = `actions/runs/${run}/attempts/${attempt}`;
 	const workflow = JSON.parse(read(endpoint).toString());
 	if (workflow?.id !== run || workflow.run_attempt !== attempt || workflow.head_sha !== head
-		|| workflow.path !== (ubuntuSystemSandbox ? sandboxWorkflow : ordinaryWorkflow) || workflow.event !== 'workflow_dispatch'
+		|| workflow.path !== (ubuntuSystemSandbox ? sandboxWorkflow : ordinaryWorkflow)
+		|| (workflow.event !== 'workflow_dispatch' && !(receiptAdmission && workflow.event === 'push'))
 		|| workflow.head_branch !== 'develop' || workflow.status !== 'completed' || workflow.conclusion !== 'success'
 		|| workflow.repository?.full_name !== CANONICAL_RELEASE_REPOSITORY
 		|| workflow.head_repository?.full_name !== CANONICAL_RELEASE_REPOSITORY) {
 		throw new Error('Expected the successful canonical public npm workflow attempt');
 	}
 	const { total_count: totalCount, jobs } = JSON.parse(read(`${endpoint}/jobs?per_page=20`).toString());
-	if (targets.length < 1 || targets.length > 20 || new Set(targets).size !== targets.length || !Array.isArray(jobs) || jobs.length !== targets.length || totalCount !== targets.length) {
+	const expectedJobs = targets.length + Number(receiptAdmission);
+	if (targets.length < 1 || expectedJobs > 20 || new Set(targets).size !== targets.length
+		|| !Array.isArray(jobs) || jobs.length !== expectedJobs || totalCount !== expectedJobs) {
 		throw new Error('Unexpected public npm workflow job inventory');
 	}
+
+	function successfulJobId(name: string, label: string): number {
+		const matches = jobs.filter((job: unknown) => job && typeof job === 'object' && 'name' in job && job.name === name);
+		const detail = `Missing exact successful public npm job for ${label}`;
+		if (matches.length !== 1) throw new Error(detail);
+		const job = consumerRecord(matches[0]);
+		if (typeof job.id !== 'number' || !Number.isSafeInteger(job.id) || job.id <= 0
+			|| job.status !== 'completed' || job.conclusion !== 'success' || job.head_sha !== head) {
+			throw new Error(detail);
+		}
+		return job.id;
+	}
+
+	if (receiptAdmission) successfulJobId(admissionJob, 'receipt admission');
 	return targets.map(target => {
 		const name = ubuntuSystemSandbox ? `${target} Ubuntu 24.04 public npm sandbox` : `${target} ordinary npm consumer`;
-		const matches = jobs.filter(job => job?.name === name);
-		const job = matches[0];
-		if (matches.length !== 1 || !Number.isSafeInteger(job.id) || job.id <= 0
-			|| job.status !== 'completed' || job.conclusion !== 'success' || job.head_sha !== head) {
-			throw new Error(`Missing exact successful public npm job for ${target}`);
-		}
-		return { target, url: `https://github.com/${CANONICAL_RELEASE_REPOSITORY}/actions/runs/${run}/job/${job.id}` };
+		const id = successfulJobId(name, target);
+		return { target, url: `https://github.com/${CANONICAL_RELEASE_REPOSITORY}/actions/runs/${run}/job/${id}` };
 	});
 }
 
@@ -144,6 +161,11 @@ function ubuntuSandboxWorkflowPins(head: string) {
 	});
 }
 
+function ordinaryWorkflowShape(head: string): NpmWorkflowShape {
+	const document = consumerRecord(Bun.YAML.parse(git(['show', `${head}:${ordinaryWorkflow}`])));
+	return Object.hasOwn(consumerRecord(document.jobs), admissionJob) ? 'receipt-admission' : 'legacy';
+}
+
 async function verifyPublicNpmAttempt(tag: string, attempt: HostedAttempt, ubuntuSystemSandbox = false) {
 	const { run, head } = attempt;
 	if (!tag.startsWith('v') || !tryParseVersion(tag.slice(1)) || !commitPattern.test(head)) throw new Error('Invalid release tag or workflow head');
@@ -157,8 +179,9 @@ async function verifyPublicNpmAttempt(tag: string, attempt: HostedAttempt, ubunt
 	const pins = JSON.parse(git(['show', `${identity.commit}:product/yampdf/core/toolchain/chrome-headless-shell.json`]));
 	if (!pins.version || pins.revoked?.includes(pins.version)) throw new Error('The npm release lacks an active renderer pin');
 	const sandboxPins = ubuntuSystemSandbox ? ubuntuSandboxWorkflowPins(head) : [];
+	const workflowShape = ubuntuSystemSandbox ? 'ubuntu-system-sandbox' : ordinaryWorkflowShape(head);
 	const jobs = readPublicNpmJobs(attempt, ubuntuSystemSandbox ? sandboxPins.map(({ target }) => target) : Object.keys(pins.targets).sort(),
-		readRegistryGithub, ubuntuSystemSandbox);
+		readRegistryGithub, workflowShape);
 	const manifest = parseWorkerAssetManifest(JSON.parse((await readOfficialManifest(identity.workerTag, fetch)).toString()));
 	if (manifest.revision !== identity.commit || manifest.releaseTag !== identity.workerTag) throw new Error('The official worker manifest identifies a different release');
 	const node = `v${git(['show', `${head}:.github/.node-version`]).trim()}`;
