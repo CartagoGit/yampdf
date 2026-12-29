@@ -40,6 +40,7 @@ The live collector artifact 18121004782 only measures npm and GitHub. Packagist 
 - ledger: {"activeMs":677677,"agent":"gpt-6.2-sol","at":"2026-12-29T07:27:16.677Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-3782c00a-S1/show-verified-packagist-and-rubygems-download","wallMs":677677}
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 fail tools/scripts/package/downloads-collect.spec.ts,libs/package-downloads/tests/downloads-cli.spec.ts,apps/docs/tests/downloads.spec.ts @445574e
 - criterion-evidence: 1 pass tools/scripts/package/downloads-collect.spec.ts,libs/package-downloads/tests/downloads-cli.spec.ts,apps/docs/tests/downloads.spec.ts @d1728c7
 
 ## acceptance
