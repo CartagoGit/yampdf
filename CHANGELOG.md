@@ -6,6 +6,20 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.56.1] - 2026-12-29
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Preview 0.10.7. See [component changelog](apps/preview/CHANGELOG.md).
+
+### Changed
+
+- Report Preview projection timeout phase and elapsed time
+
+### Fixed
+
+- Project verified native SDK availability from the ledger
+
 ## [0.56.0] - 2026-12-28
 
 Lifecycle stage: pre-alpha.
