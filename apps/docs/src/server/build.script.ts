@@ -15,6 +15,7 @@ import { readDownloadSnapshot } from "../../../../libs/package-downloads/downloa
 import { resolveDownloadCatalog } from "../../../../libs/package-downloads/downloads.registry.ts";
 import { HomePage } from "../components/home-page.component";
 import { DistributionPage } from "../components/distribution-page.component";
+import { sdkIcons } from "../components/install-guides.component";
 import { resolveDocsDistributionContext, type DocsDistributionContext } from "../data/distribution-ledger.service";
 import { type SiteAppVersions, readSiteAppVersions, verifyBuiltAppRoutes } from "../data/app-versions.service";
 import { playgroundOutputKey, playgroundWorkerSha256, verifyPlaygroundOutputs } from "../data/playground-output.service";
@@ -233,6 +234,9 @@ export async function buildDocs(
   await Promise.all(Object.values(BRAND_ASSETS).map(({ filename }) =>
     copyFile(join(repositoryRoot, BRAND_ASSET_DIRECTORY, filename), join(brandingOutput, filename))));
   await Promise.all(logoVariants.map(({ filename, bytes }) => writeFile(join(brandingOutput, filename), bytes)));
+  const icons = "assets/preview/icons";
+  await mkdir(join(output, icons), { recursive: true });
+  await Promise.all(Object.values(sdkIcons).map(icon => copyFile(join(repositoryRoot, icons, icon + ".svg"), join(output, icons, icon + ".svg"))));
   const flagOutput = join(output, "assets/preview/flags");
   await mkdir(flagOutput, { recursive: true });
   for (const locale of PREVIEW_LINK_LOCALES) {
