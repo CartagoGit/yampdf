@@ -203,6 +203,12 @@ function spawnFailure(error: unknown, operation: string): YamPdfBindingError {
         return classifyFailure(message, operation);
 }
 
+// Deno's spawnSync returns only stdin/stdout/stderr, even if a fourth
+// pipe is requested. Negotiate the owner-only status channel before a job.
+const standardStreamsOnly = Boolean(process.versions.deno);
+const supervisorProbe = standardStreamsOnly ? ['--sdk-supervisor-version', '--stdio'] : ['--sdk-supervisor-version'];
+const supervisorVersion = standardStreamsOnly ? 'stdio-v1\n' : '1\n';
+const supervisorMode = standardStreamsOnly ? '--sdk-supervise-stdio-v1' : '--sdk-supervise-v1';
 const supervisorVersions = new Map<string, boolean>();
 
 function workerTimeout(timeout: number): YamPdfBindingError {
@@ -224,14 +230,21 @@ function linuxSupervisor(deadline: number, timeout: number, worker: WorkerComman
 		let available = supervisorVersions.get(path);
 		if (available === undefined) {
 			const env = workerEnvironment('probe');
-			const probe = spawnSync(path, ['--sdk-supervisor-version'], {
+			const probe = spawnSync(path, supervisorProbe, {
 				stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8', env, maxBuffer: 64,
 				timeout: Math.min(500, remainingWorkerTimeout(deadline, timeout)), killSignal: 'SIGKILL',
 			});
-			available = probe.status === 0 && probe.stdout === '1\n';
-			if (!probe.error && probe.status !== null) supervisorVersions.set(path, available);
+			if (standardStreamsOnly && (probe.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT') {
+				throw workerTimeout(timeout);
+			}
+			available = probe.status === 0 && probe.stdout === supervisorVersion;
+			if (!probe.error && typeof probe.status === 'number') supervisorVersions.set(path, available);
 		}
 		if (available) return path;
+	}
+	if (standardStreamsOnly && worker.provisioned) {
+		remainingWorkerTimeout(deadline, timeout);
+		throw unavailableWorker('Managed worker lacks an accessible three-stream supervisor');
 	}
 	return undefined;
 }
@@ -250,8 +263,8 @@ function synchronousWorker(input: string, opts: ClientOptions, operation: string
 	if (supervisor) {
 		// The outer watchdog shares the remaining caller budget. Its SIGTERM
 		// requests bounded group cleanup from the supervisor before Node returns.
-		const response = spawnSync(supervisor, ['--sdk-supervise-v1', String(remaining), worker.cmd], {
-			...options, timeout: remaining, stdio: ['pipe', 'pipe', 'pipe', 'pipe'],
+		const response = spawnSync(supervisor, [supervisorMode, String(remaining), worker.cmd], {
+			...options, timeout: remaining, stdio: standardStreamsOnly ? 'pipe' : ['pipe', 'pipe', 'pipe', 'pipe'],
 		});
 		const errorCode = (response.error as NodeJS.ErrnoException | undefined)?.code;
 		if (errorCode === 'ETIMEDOUT') throw workerTimeout(timeout);
@@ -259,7 +272,8 @@ function synchronousWorker(input: string, opts: ClientOptions, operation: string
 		// Closing an unread worker input may make Node report EPIPE even when
 		// the owner delivered a valid timeout or startup diagnostic.
 		let status: { exit?: number | null; code?: string; message?: string } | null = null;
-		try { status = JSON.parse(response.output[3]?.toString() ?? ''); } catch { /* handled below */ }
+		const control = standardStreamsOnly ? response.stderr : response.output[3];
+		try { status = JSON.parse(control?.toString() ?? ''); } catch { /* handled below */ }
 		if (status?.code === 'RENDER_TIMEOUT') throw workerTimeout(timeout);
 		if ((status?.code === 'ENGINE_UNAVAILABLE' || status?.code === 'IO_ERROR') && typeof status.message === 'string') {
 			throw new YamPdfBindingError({ code: status.code, operation, message: status.message.slice(0, 300) });
@@ -268,9 +282,10 @@ function synchronousWorker(input: string, opts: ClientOptions, operation: string
 			if (response.error) throw spawnFailure(response.error, operation);
 			return response.stdout;
 		}
-		if (response.status !== 0) throw workerExitFailure(response.status, response.stderr, operation);
+		const diagnostics = standardStreamsOnly ? null : response.stderr;
+		if (response.status !== 0) throw workerExitFailure(response.status, diagnostics, operation);
 		if (typeof status?.exit === 'number' || status?.exit === null) {
-			throw workerExitFailure(status.exit, response.stderr, operation);
+			throw workerExitFailure(status.exit, diagnostics, operation);
 		}
 		throw new YamPdfBindingError({ code: 'IO_ERROR', operation, message: 'invalid native supervisor status' });
 	}
