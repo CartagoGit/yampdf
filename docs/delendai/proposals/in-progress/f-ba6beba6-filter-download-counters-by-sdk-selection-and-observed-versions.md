@@ -2,7 +2,7 @@
 id: f-ba6beba6
 title: "Filter download counters by SDK selection and observed versions"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-29
