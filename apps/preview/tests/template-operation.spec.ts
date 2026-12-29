@@ -88,7 +88,11 @@ test('the portable resume registers compatible bilingual presets with ordered ed
 		for (const [index, headings] of [['Experience', 'Education', 'Skills'], ['Experiencia', 'Formación', 'Competencias']].entries()) {
 			const html = job.documents[index]?.html;
 			if (html === undefined) throw new Error('Expected projected resume HTML');
-			expect(html).toContain(`<main lang="${index === 0 ? 'en' : 'es'}" data-yampdf-resume="true">`);
+			expect(html).toContain(`<html lang="${index === 0 ? 'en' : 'es'}">`);
+			expect(html).toContain('<main data-yampdf-resume="true">');
+			const { name, contact } = preset.data[index] as { name: string; contact: string };
+			expect(html).toContain(`<title data-resume-field="name">${name}</title>`);
+			expect(html).toContain(`<a href="mailto:${contact}">${contact}</a>`);
 			const ordered = ['<h1 ', 'data-resume-field="contact"', ...headings.map(heading => `>${heading}</h2>`)];
 			const offsets = ordered.map(marker => html.indexOf(marker));
 			expect(offsets.every((offset, index) => offset > (offsets[index - 1] ?? -1))).toBe(true);
@@ -97,8 +101,20 @@ test('the portable resume registers compatible bilingual presets with ordered ed
 	}
 	const preset = compatible[0]!;
 	const job = resolveBrowserProjection('browser-ts', {
-		data: [{ ...preset.data[0] as Record<string, unknown>, name: 'Synthetic <Name> & Co.' }], code: preset.callback, baseDocument,
+		data: [{ ...preset.data[0] as Record<string, unknown>, name: 'Synthetic <Name> & Co.', contact: 'Reception <front@example.com>' }], code: preset.callback, baseDocument,
 	});
-	expect(job.documents[0]!.html).toContain('Synthetic &lt;Name&gt; &amp; Co.');
+	expect(job.documents[0]!.html).toContain('<title data-resume-field="name">Synthetic &lt;Name&gt; &amp; Co.</title>');
+	expect(job.documents[0]!.html).toContain('<p data-resume-field="contact">Reception &lt;front@example.com&gt;</p>');
+	expect(job.documents[0]!.html).not.toContain('mailto:');
+
+	const savedFragment = {
+		...baseDocument,
+		html: '<main lang="en" data-yampdf-resume="true"><p data-resume-field="contact">Person</p></main>',
+	};
+	const [saved] = resolveBrowserProjection('browser-ts', {
+		data: [{ ...preset.data[1] as Record<string, unknown>, contact: 'mara+jobs@example.com' }], code: preset.callback, baseDocument: savedFragment,
+	}).documents;
+	expect(saved!.html).toContain('<main lang="es" data-yampdf-resume="true">');
+	expect(saved!.html).toContain('<a href="mailto:mara%2Bjobs@example.com">mara+jobs@example.com</a>');
 	expect(resume.html).toContain('Mara Example');
 });
