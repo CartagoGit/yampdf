@@ -2,7 +2,7 @@
 id: x-a35c9263
 title: "Recognize recorded C and C++ publication in the distribution plan"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-29
@@ -37,6 +37,8 @@ The ledger records public 0.18.0 after independent attestation and installation,
   - "Run `bun test tools/scripts/package/public-distribution-matrix.spec.ts tools/scripts/release/engine/tests/record-alpha-distribution.spec.ts` with exact receipts and forged identity or digest fixtures."
   - "Run `bun run validate` and `bun run typecheck`. The current public 0.18.0 archive is observable from both native lanes while the fresh milestone consumer requirement remains unchanged."
 - criterion-evidence: 1 pass tools/scripts/package/public-distribution-matrix.spec.ts,tools/scripts/release/engine/tests/record-alpha-distribution.spec.ts @e8b80db
+- shipped-in: `3dc2b4486c26`
+- ledger: {"activeMs":98040,"agent":"gpt-6.2-sol","at":"2026-12-29T00:16:29.040Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-a35c9263-S1/recognize-recorded-c-and-c-publication-in-the","wallMs":98040}
 
 ## acceptance
 
