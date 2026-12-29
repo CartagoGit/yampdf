@@ -25,16 +25,28 @@ if (!existsSync(BIN)) {
 }
 const cmd = ['status', 'pin', 'verify'].includes(process.argv[2] ?? '') ? (process.argv[2] as string) : 'ensure';
 const policy = process.env.YAMPDF_ENGINE_POLICY === 'offline' ? 'offline' : 'pinned';
-const r = spawnSync(BIN, [cmd, policy], { cwd: ROOT, encoding: 'utf8' });
+function engineOutput(command: string): string {
+	const result = spawnSync(BIN, [command, policy], { cwd: ROOT, encoding: 'utf8' });
+	if (result.error || result.status === null) {
+		console.error(`Engine manager ${command} could not run: ${result.error?.message ?? result.signal ?? 'no exit status'}`);
+		process.exit(1);
+	}
+	if (result.status !== 0) {
+		if (cmd === 'ensure') process.stderr.write(result.stderr || result.stdout);
+		else {
+			process.stdout.write(result.stdout);
+			process.stderr.write(result.stderr);
+		}
+		process.exit(result.status);
+	}
+	return result.stdout;
+}
+const output = engineOutput(cmd);
 if (cmd === 'ensure') {
-	if (r.status !== 0) { console.error(r.stderr || r.stdout); process.exit(r.status ?? 1); }
-	const j = JSON.parse(r.stdout) as { path: string };
-	const st = spawnSync(BIN, ['status', policy], { cwd: ROOT, encoding: 'utf8' });
-	const s = JSON.parse(st.stdout) as { version: string | null };
+	const j = JSON.parse(output) as { path: string };
+	const s = JSON.parse(engineOutput('status')) as { version: string | null };
 	console.log(`engine ready: ${s.version ?? 'unknown'}`);
 	console.log(j.path);
 } else {
-	process.stdout.write(r.stdout ?? '');
-	if (r.status !== 0 && r.stderr) process.stderr.write(r.stderr);
-	process.exit(r.status ?? 0);
+	process.stdout.write(output);
 }
