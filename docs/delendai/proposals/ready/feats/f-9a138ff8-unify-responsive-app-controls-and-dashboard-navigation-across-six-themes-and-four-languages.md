@@ -99,6 +99,15 @@ The dashboard promotes a loopback dependency, narrow screens lose usable space a
 - acceptance:
   - "Run `bun test tools/scripts/benchmark/tests tools/scripts/benchmark-artifacts/tests` and verify paired Python merge receipts and browser selection."
 
+### S9 — Compare the public npm SDK and pdf-lib across all admissible cold memory merge sizes
+- **Status**: pending
+- **DependsOn**: [S8]
+- **Files**: `tools/scripts/benchmark/run.script.ts`, `tools/scripts/benchmark/js-participant-helper.script.mjs`, `tools/scripts/benchmark-artifacts/refresh.script.ts`, `tools/scripts/benchmark-artifacts/README.md`, `tools/scripts/benchmark-artifacts/tests/refresh.spec.ts`
+- **Gate**: type
+- **Decisions**: Select cold memory profiles from the same ordered merge registry as Python and enforce declared counts in the JS participant.
+- acceptance:
+  - "Run benchmark tests, verify real paired npm measurements and check unchanged artifact reuse."
+
 ## acceptance
 
 - Run `bun test libs/app-shell/tests apps/docs/tests apps/preview/tests/preview-ui.unit.spec.ts` with route, translation, contrast and mobile checks. Inspect the built site in pinned Chromium.
@@ -110,6 +119,7 @@ The dashboard promotes a loopback dependency, narrow screens lose usable space a
 - Run `bun test apps/docs/tests` with managed Chrome and verify cold checkout setup separately.
 - Run `bun test apps/docs/tests libs/app-shell/tests` and inspect narrow and wide screenshots.
 - Run `bun test tools/scripts/benchmark/tests tools/scripts/benchmark-artifacts/tests` and verify paired Python merge receipts and browser selection.
+- Run benchmark tests, verify real paired npm measurements and check unchanged artifact reuse.
 
 ## Ledger
 
