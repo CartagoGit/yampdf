@@ -199,6 +199,86 @@ offline check so it can resolve the worker manifest's release identity.
 The plan stays pending until an authorized
 publisher verifies the exact bytes distributed by its registry.
 
+### Fixed promotion design (not active)
+
+The current release rule remains authoritative: promotion is a validated PR
+from `develop` to `main`, and release tags point only at the validated main
+merge. Existing release and package recorders require the exact merged
+`develop` candidate, the same source tree at the main merge, successful PR
+checks, and the original successful candidate certification. This section
+records a design for avoiding moving-head replacement; it does not change the
+workflow, branch protections, release policy, or publication permissions.
+
+The December 29 rehearsal confirmed the failure mode and the fixture behavior.
+Read-only `gh run view` showed cancelled `pr` workflow push runs on `develop`:
+52484621968 at `4a21d8b43d241e9f2cb00c5867249f9ab09d60c6`, 52484716578 at
+`2af335172b49f7ca1f202814e3747e960f3ee073`, and 52484902852 at
+`7b61e0f1a722dcd4f25527366535063c3fad05ee`. A disposable local Git fixture
+recorded that a fixed candidate ref stayed on its candidate while `develop`
+moved; its merge parents matched the recorded base and candidate, the merge
+tree equaled the candidate tree, and the temporary branch and scratch area
+were removed. The fixture is at
+`.cache/yampdf/checkpoints/release-0.58.0/fixed-promotion-rehearsal.json`;
+it is rehearsal evidence, not a hosted promotion. DelendAI's existing
+`shared-checkout-merge` work publication lands work on `develop`; no existing
+DelendAI release-candidate promotion mechanism was found to reuse.
+
+A future migration can use one fixed candidate ref per promotion, only after
+separate review of workflow, Release Engine, branch-protection, and policy
+changes. Its evidence record should bind these full identities before a PR is
+opened: promotion identifier; candidate commit and tree; the successful
+`develop` push certification run ID and attempt for that exact candidate;
+the recorded `main` predecessor; the deterministic release plan and exact
+component scope; and the planned artifact identities and digests. Preserve
+the successful `develop`-push certification as the source certification.
+Creating a candidate ref must not claim that a different run, a branch name,
+or a later descendant certified that commit. The candidate ref must remain at
+the recorded commit; any observed change invalidates the promotion.
+
+The candidate must descend from the recorded `main` predecessor. At PR
+creation and again immediately before merge, require that `main` is still at
+that predecessor, the candidate ref still resolves to its recorded full SHA,
+and only one open promotion uses that predecessor. A changed `main`, changed
+candidate, missing or cancelled check, or duplicate open promotion stops the
+attempt; do not rebase or move the candidate in place. Start a newly
+identified promotion from a newly certified candidate instead. Require the
+existing candidate certification plus all normal protected PR checks for the
+exact merge result. The accepted merge must have the recorded predecessor as
+its first parent, the exact candidate as its second parent, and a tree
+identical to the candidate tree. Keep review, required status checks, and
+merge protection at least as strict as today. If existing rules do not
+protect the candidate ref equivalently, do not activate this design until a
+separately approved ruleset change covers it; never bypass or weaken main
+protection.
+
+After the protected merge, tag only the exact main merge commit. Each
+authorized registry workflow must keep the original promotion number and
+candidate SHA, exact component scope, immutable archive digests, and its
+certified run ID and attempt in the receipt. A cancelled, retried, or
+replacement job must not silently switch source SHA or reuse a receipt for a
+different archive. No direct registry write is part of candidate rehearsal.
+
+Before migration, validate archived evidence for existing releases with the
+current legacy rules: exact successful `develop` push run and candidate SHA;
+merged `develop` to `main` PR with matching head and merge commit; identical
+candidate and merge trees; exact main tag target; and any recorded registry
+archive digest, receipt, run, and attempt. Missing, cancelled, conflicting,
+or unverifiable historical fields fail closed and remain reported as such;
+do not manufacture new proof for an old release. Keep an explicit legacy
+evidence reader for already-issued receipts while introducing a separately
+versioned fixed-promotion record. Do not reinterpret older evidence as the
+new protocol.
+
+On successful completion, first preserve the merged promotion record and
+verified artifact receipts, then delete only that promotion's temporary
+remote ref, local ref, and control worktree. On safe abort, require a closed,
+unmerged PR, no tags, no publication, and completed or cancelled checks before
+the same scoped cleanup. Keep the archived evidence. A failed cleanup leaves
+the promotion visibly open for repair; never delete another promotion's refs,
+release tags, or evidence. The current direct `develop` PR remains the
+supported path until an independently reviewed migration changes the policy
+and all consumers together.
+
 ### Enter alpha
 
 Before changing the lifecycle from pre-alpha to alpha, qualify each required
