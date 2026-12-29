@@ -555,15 +555,26 @@ if (pr) {
 	} else ok('gate-failure records diagnostics but cannot upload/reuse any surface');
 }
 
+// The certified release dispatcher selects changed components. A provider
+// must never subscribe directly to a push or an unverified Release event.
+for (const name of readdirSync(WF).filter((file) => /\.ya?ml$/u.test(file))) {
+	const source = read(name);
+	if (!source) continue;
+	const workflow = Bun.YAML.parse(source) as { on?: unknown };
+	const trigger = workflow.on;
+	const events = typeof trigger === 'string' ? [trigger]
+		: Array.isArray(trigger) ? trigger : Object.keys(trigger ?? {});
+	if (events.includes('schedule')) fail(name + ' must use a release, input change or manual recovery event');
+	if (name.startsWith('publish-') && (events.length !== 1 || events[0] !== 'workflow_dispatch')) {
+		fail(name + ' must only accept workflow_dispatch from the release dispatcher or exact recovery');
+	}
+}
+
 // 2. Extended checks: release + declared matrix + package smoke + bench.
 const nightly = read('nightly.yml');
 if (nightly) {
 	if (!/release:\s*\n\s*types: \[published\]/u.test(nightly) || !nightly.includes("startsWith(github.event.release.tag_name, 'v')")) {
 		fail('nightly.yml must follow numeric project releases');
-	}
-	for (const name of readdirSync(WF).filter((file) => /\.ya?ml$/u.test(file))) {
-		const workflow = Bun.YAML.parse(readFileSync(join(WF, name), 'utf8')) as { on?: Record<string, unknown> };
-		if (workflow.on?.schedule !== undefined) fail(name + ' must use a release, input change or manual recovery event');
 	}
 	const support = JSON.parse(readFileSync(join(ROOT, 'docs/planning/support-matrix.json'), 'utf8')) as {
 		ciTiers?: { nightly?: { platform?: string; runner?: string; runtimes?: string[] } };
