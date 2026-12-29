@@ -19,7 +19,8 @@ import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { chromeToolchain } from '../../../libs/native/chrome-toolchain.helper.ts';
 import { parseJavaToolchainPin } from '../../../libs/native/java-toolchain.helper.ts';
 import { NATIVE_NOTICE_PATHS, nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
-import { cargoHostTarget, nativeNoticeMembers, readLockedCargoGraph, stageNativeNoticeMembers, verifyNativeNoticeArchive } from './native-notices.service.ts';
+import { nativeNoticeMembers, stageNativeNoticeMembers, verifyNativeNoticeArchive } from './native-notices.service.ts';
+import { buildPackageCargo } from './native-package-cargo.service.ts';
 import { nativeSdkReadme } from './native-sdk-readme.service.ts';
 import { NATIVE_CORE_SBOM_FILE, nativeCoreSbom } from './native-sbom.service.ts';
 import { assertSdkVersionsMatchLedger, requireArchiveReleaseVersion, slimArchiveSdkMetadata } from './release-metadata.service.ts';
@@ -116,18 +117,9 @@ rmSync(STAGE, { recursive: true, force: true });
 mkdirSync(STAGE, { recursive: true });
 
 // 1. Native Rust core: worker binary + engine manager + C ABI library + header.
-// Nothing is compiled with bun here — the core is Rust.
-console.log('building native Rust core (cargo --release)…');
-run('cargo', ['build', '--locked', '--release', ...(nativeSdk ? ['--lib', '--bin', 'yampdf-engine'] : [])], CORE);
-const REL = join(CORE, 'target/release');
-let worker = join(REL, 'yampdf-worker');
-if (signing) {
-	const signingTarget = join(CORE, 'target', 'package-signing');
-	run('cargo', ['build', '--locked', '--release', '--features', 'pdf-signatures',
-		'--bin', 'yampdf-worker', '--target-dir', signingTarget], CORE);
-	worker = join(signingTarget, 'release', 'yampdf-worker');
-}
-if (!nativeSdk) copyFileSync(worker, join(STAGE, 'yampdf-worker'));
+const cargoManifest = join(CORE, 'Cargo.toml');
+const { release: REL, worker, cargoTarget, cargo, signingCargo } = buildPackageCargo(cargoManifest, nativeSdk ? 'native-sdk' : variant);
+if (worker) copyFileSync(worker, join(STAGE, 'yampdf-worker'));
 copyFileSync(join(REL, 'yampdf-engine'), join(STAGE, 'yampdf-engine'));
 copyFileSync(join(REL, 'libyampdf.so'), join(STAGE, 'libyampdf.so'));
 mkdirSync(join(STAGE, 'include'), { recursive: true });
@@ -272,15 +264,11 @@ if (source) {
 
 // 5. License + third-party inventory + checksums + README.
 copyFileSync(join(ROOT, 'LICENSE'), join(STAGE, 'LICENSE'));
-const cargoManifest = join(CORE, 'Cargo.toml');
-const cargoTarget = cargoHostTarget();
-const cargo = readLockedCargoGraph(cargoManifest, cargoTarget);
 const coreSbom = nativeCoreSbom(cargoManifest, cargo, {
 	version: coreVersion, target: cargoTarget,
 	librarySha256: createHash('sha256').update(readFileSync(join(STAGE, 'libyampdf.so'))).digest('hex'),
 });
 writeFileSync(join(STAGE, NATIVE_CORE_SBOM_FILE), JSON.stringify(coreSbom, null, 2) + '\n');
-const signingCargo = signing ? readLockedCargoGraph(cargoManifest, cargoTarget, ['pdf-signatures']) : null;
 const nativeNotices = nativeNoticeMembers(cargoManifest, signingCargo ?? cargo);
 stageNativeNoticeMembers(STAGE, nativeNotices);
 const coreDeps = cargo.resolve.nodes.find((node) => node.id === cargo.resolve.root)?.deps;
