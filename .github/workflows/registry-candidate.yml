@@ -131,9 +131,35 @@ jobs:
           package-manager-cache: false
       - uses: dtolnay/rust-toolchain@1.99.0
         if: inputs.component == 'ts'
+      - name: Check out the exact certified candidate
+        id: source
+        env:
+          CANDIDATE_COMMIT: ${{ steps.provenance.outputs.commit }}
+          MANUAL_CACHE: ${{ github.event_name == 'workflow_dispatch' && inputs.release_orchestrated != true && github.workflow_ref == format('{0}/.github/workflows/registry-candidate.yml@{1}', github.repository, github.ref) }}
+        run: |
+          candidate="$RUNNER_TEMP/yampdf-registry-source"
+          if [[ "$MANUAL_CACHE" == true ]]; then
+            candidate="$GITHUB_WORKSPACE/.cache/yampdf/registry-source"
+            mkdir -p "$(dirname "$candidate")"
+          fi
+          git clone --no-hardlinks --no-checkout . "$candidate"
+          git -C "$candidate" checkout --detach "$CANDIDATE_COMMIT"
+          echo "path=$candidate" >> "$GITHUB_OUTPUT"
+          echo "manual_cache=$MANUAL_CACHE" >> "$GITHUB_OUTPUT"
+      - name: Build the exact toolbox for manual preparation
+        if: steps.source.outputs.manual_cache == 'true'
+        uses: ./.github/actions/build-toolbox
+        with:
+          cache-mode: read
+          source-prefix: .cache/yampdf/registry-source/
+      - name: Build the exact toolbox for release orchestration
+        if: steps.source.outputs.manual_cache != 'true'
+        working-directory: ${{ steps.source.outputs.path }}
+        run: bun run toolbox build
       - name: Build and verify the exact registry candidate
         env:
           GH_TOKEN: ${{ github.token }}
+          CANDIDATE_PATH: ${{ steps.source.outputs.path }}
           PYTHON_WORKER_RELEASE: ${{ steps.tooling.outputs.python_worker_release }}
           PYTHON_WORKER_TAG: ${{ steps.python-worker-release.outputs.tag }}
         run: |
@@ -141,12 +167,9 @@ jobs:
           commit=$(jq -er '.commit' "$staged/provenance.json")
           component=$(jq -er '.component' "$staged/provenance.json")
           version=$(jq -er '.version' "$staged/provenance.json")
-          candidate="$RUNNER_TEMP/yampdf-registry-source"
+          candidate="$CANDIDATE_PATH"
           seed="$RUNNER_TEMP/yampdf-registry-dependencies"
           mkdir -p "$seed/cargo" "$seed/maven"
-          git clone --no-hardlinks --no-checkout . "$candidate"
-          git -C "$candidate" checkout --detach "$commit"
-          (cd "$candidate" && bun run toolbox build)
           python_worker_release="$PYTHON_WORKER_RELEASE"
 
           docker_args=(--rm --user "$(id -u):$(id -g)" -e HOME=/tmp

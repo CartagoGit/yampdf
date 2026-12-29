@@ -418,7 +418,7 @@ if (pr) {
 		|| cacheSave <= artifact || artifact <= (orderedDocsSteps.at(-1) ?? -1)
 		|| sharedSteps[cacheSupport]?.['continue-on-error'] !== true
 		|| sharedSteps[cacheSupport]?.if !== `(inputs.cache-mode == 'read' || inputs.cache-mode == 'export') && ${host}`
-		|| sharedSteps[cacheSupport]?.env?.TOOLBOX_CACHE_WRITER !== `\${{ inputs.cache-mode == 'export' && ${writer} }}`
+		|| sharedSteps[cacheSupport]?.env?.TOOLBOX_CACHE_WRITER !== `\${{ inputs.cache-mode == 'export' && inputs.source-prefix == '' && ${writer} }}`
 		|| !restore?.uses?.startsWith('actions/cache/restore@')
 		|| restore.if !== "steps.toolbox-cache.outputs.key != ''" || restore['continue-on-error'] !== true
 		|| sharedSteps.some(({ uses }) => uses?.startsWith('actions/cache/save@'))
@@ -919,6 +919,7 @@ if (registryCandidate) {
 	const workflow = Bun.YAML.parse(registryCandidate) as {
 		jobs?: Record<string, { steps?: Array<{
 			id?: string; uses?: string; run?: string; if?: string; env?: Record<string, string>;
+			with?: Record<string, string>; 'working-directory'?: string;
 			'continue-on-error'?: boolean | string;
 		}> }>;
 	};
@@ -927,7 +928,24 @@ if (registryCandidate) {
 	const tooling = steps.findIndex(({ id }) => id === 'tooling');
 	const nativeSetup = steps.findIndex(({ uses }) => uses?.startsWith('actions/setup-node@'));
 	const rustSetup = steps.findIndex(({ uses }) => uses?.startsWith('dtolnay/rust-toolchain@'));
-	const build = steps.findIndex(({ run }) => run?.includes('bun run toolbox build'));
+	const source = steps.findIndex(({ id }) => id === 'source');
+	const cachedToolbox = steps.findIndex(({ uses }) => uses === toolboxAction);
+	const coldToolbox = steps.findIndex(({ run }) => run === 'bun run toolbox build');
+	const build = steps.findIndex(({ env }) => env?.CANDIDATE_PATH !== undefined);
+	const manualRoute = "${{ github.event_name == 'workflow_dispatch' && inputs.release_orchestrated != true && github.workflow_ref == format('{0}/.github/workflows/registry-candidate.yml@{1}', github.repository, github.ref) }}";
+	if (source <= tooling || cachedToolbox <= source || coldToolbox <= source || build <= Math.max(cachedToolbox, coldToolbox)
+		|| steps[source]?.if || steps[source]?.['continue-on-error']
+		|| steps[source]?.env?.CANDIDATE_COMMIT !== '${{ steps.provenance.outputs.commit }}'
+		|| steps[source]?.env?.MANUAL_CACHE !== manualRoute
+		|| !steps[source]?.run?.includes('git -C "$candidate" checkout --detach "$CANDIDATE_COMMIT"')
+		|| steps[cachedToolbox]?.if !== "steps.source.outputs.manual_cache == 'true'"
+		|| steps[cachedToolbox]?.with?.['cache-mode'] !== 'read'
+		|| steps[cachedToolbox]?.with?.['source-prefix'] !== '.cache/yampdf/registry-source/'
+		|| steps[coldToolbox]?.if !== "steps.source.outputs.manual_cache != 'true'"
+		|| steps[coldToolbox]?.['working-directory'] !== '${{ steps.source.outputs.path }}'
+		|| steps[build]?.env?.CANDIDATE_PATH !== '${{ steps.source.outputs.path }}') {
+		fail('registry-candidate.yml: build the exact candidate toolbox and confine layer restoration to manual read-only staging');
+	} else ok('registry-candidate.yml uses read-only toolbox layers for direct dispatch and a cold build for workflow calls');
 	const preflight = steps[tooling];
 	const requiredPreflight = [
 		`commit=$(jq -er '.commit' "$provenance")`,
