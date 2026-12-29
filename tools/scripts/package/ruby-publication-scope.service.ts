@@ -31,6 +31,17 @@ export function isRubyPublicationScope(scope: RubyPublicationScope, bootstrap: b
 		: compareVersions(version, RUBY_BOOTSTRAP_TAG.slice('ruby/v'.length)) > 0;
 }
 
+/** Inspect the selected catalog entry without granting a different tag its permissions. */
+export function configuredRubyPublicationScope(catalog: unknown, tag: string): RubyPublicationScope | null {
+	const publisher = fields(fields(fields(catalog).publishers).ruby);
+	const bootstrap = tag === RUBY_BOOTSTRAP_TAG;
+	const configured = bootstrap ? publisher.bootstrap : fields(publisher.updates)[tag];
+	if (!configured || publisher.registryWriteAuthorized !== true) return null;
+	const { promotion, workerTag } = fields(configured);
+	if (typeof promotion !== 'number' || typeof workerTag !== 'string') throw new Error('Invalid configured Ruby publication scope');
+	return readRubyPublicationScope(catalog, { componentTag: tag, promotion, workerTag }, bootstrap);
+}
+
 /** Read one explicit authorization from the certified workflow commit's catalog. */
 export function readRubyPublicationScope(
 	catalog: unknown,

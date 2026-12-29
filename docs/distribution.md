@@ -490,8 +490,7 @@ account ID shown on RubyGems, and verify that the pending publisher is still
 active. The first dispatch uses `publish=true` and `bootstrap=true` with the
 exact component tag, worker tag, and promotion from the authorized catalog
 scope. After the first successful upload, RubyGems converts the pending
-publisher into a trusted publisher for the gem. Later uploads require
-separate owner authorization.
+publisher into a trusted publisher for the gem. Later uploads use that trusted publisher with the certified update scope.
 For an approved update, the certified catalog must contain an entry under
 `publishers.ruby.updates` keyed by the exact Ruby component tag. Each entry
 binds `componentTag`, `promotion`, `workerTag` and `gemSha256`. The update

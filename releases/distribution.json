@@ -60,6 +60,14 @@
         "promotion": 97,
         "workerTag": "v0.45.0",
         "gemSha256": "420d03ecb5e37632362e8d2237231ef91ad0fd0a6258904842ac732e062c93d3"
+      },
+      "updates": {
+        "ruby/v0.1.4": {
+          "componentTag": "ruby/v0.1.4",
+          "promotion": 102,
+          "workerTag": "v0.45.0",
+          "gemSha256": "74bd6da2e60cad77a9addb85af9f06fcd24a18c71ce32c7cab43cc7bd16041f8"
+        }
       }
     },
     "core": {

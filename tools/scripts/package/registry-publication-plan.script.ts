@@ -11,6 +11,7 @@ import { projectTagDefersRegistryAliases } from '../release/engine/release-regis
 import { tryParseVersion } from '../release/engine/version.helper.ts';
 import { verifyRegistryCandidateProvenance } from './registry-candidate-provenance.script.ts';
 import { planRegistryReleaseAssets } from './registry-candidate.script.ts';
+import { configuredRubyPublicationScope } from './ruby-publication-scope.service.ts';
 import { admitCertifiedRubyBundle } from './ruby-registry-admission.script.ts';
 
 const usage = 'Usage: bun run release:publisher-plan --component=<id> [--candidate=<verified-directory> --tag=<component-tag> --promotion=<merged-pr>]\n'
@@ -35,10 +36,11 @@ async function verifyCandidateArchives(
 	candidate: CandidateRequest,
 	root: string,
 	verify: CandidateVerification,
+	expectedWorkerTag?: string,
 ) {
 	const provenance = verify.provenance({ component, tag: candidate.tag, pullRequest: candidate.promotion }, root);
 	if (component === 'ruby') {
-		const admission = (verify.ruby ?? admitCertifiedRubyBundle)(resolve(root, candidate.directory), provenance, root);
+		const admission = (verify.ruby ?? admitCertifiedRubyBundle)(resolve(root, candidate.directory), provenance, root, expectedWorkerTag);
 		return { provenance, status: 'awaiting-registry-verification' as const, archives: [{ kind: 'archive' as const, ...admission.archive }] };
 	}
 	const verified = await verify.assets(candidate.directory, {
@@ -81,9 +83,9 @@ export async function planRegistryPublication(componentValue: string, candidate?
 	const moduleTag = released?.releasedVersion && released.releasedCommit
 		? goModuleTagAt(definition, released.releasedVersion, released.releasedCommit, root) : null;
 	const workflowPresent = publisher.workflow !== null && existsSync(join(root, '.github/workflows', publisher.workflow));
-	const scopedTag = 'bootstrap' in publisher ? publisher.bootstrap.componentTag : componentTag;
+	const rubyScope = component === 'ruby' && componentTag ? configuredRubyPublicationScope(catalog, componentTag) : null;
 	const registryWriteAuthorized = publisher.registryWriteAuthorized === true && definition.publishable
-		&& configuredRegistry === identity.registry && scopedTag === componentTag;
+		&& configuredRegistry === identity.registry && (component !== 'ruby' || rubyScope !== null);
 	const staged = catalog.stagedPublishers?.[component as keyof typeof catalog.stagedPublishers];
 	const packageManifest = ('packageManifest' in publisher ? publisher.packageManifest : definition.manifest) ?? staged?.packageManifest ?? null;
 	let composerTag: string | null = null;
@@ -126,7 +128,13 @@ export async function planRegistryPublication(componentValue: string, candidate?
 	};
 	let verifiedCandidate = null;
 	if (candidate) {
-		const { provenance, status, archives } = await verifyCandidateArchives(component, candidate, root, verify);
+		const { provenance, status, archives } = await verifyCandidateArchives(component, candidate, root, verify,
+			rubyScope?.componentTag === candidate.tag ? rubyScope.workerTag : undefined);
+		if (rubyScope) {
+			onboarding.registryWriteAuthorized &&= provenance.tag === rubyScope.componentTag
+				&& provenance.commit === released.releasedCommit && provenance.pullRequest === rubyScope.promotion
+				&& archives.length === 1 && archives[0]?.sha256 === rubyScope.gemSha256;
+		}
 		verifiedCandidate = {
 			version: provenance.version, tag: provenance.tag, commit: provenance.commit,
 			promotion: provenance.pullRequest, certifiedCandidate: provenance.certifiedCandidate,
