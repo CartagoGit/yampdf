@@ -41,6 +41,9 @@ A proposal in review never returns to work: f-50a13c42 S3 is delegated here (fol
   - "Run `bun tools/scripts/package/public-distribution-matrix.script.ts --tag=vPROJECT_VERSION --live --output=ABSOLUTE_CHECKPOINT_JSON` on the next coherent release once all current SDK distributors are ready. Each required channel must install from its actual public registry in an independently isolated consumer and pass the real PDF oracle. Record reproducible receipts, and require complete true with no unavailable or failed lanes. — proven by tools/scripts/package/public-distribution-matrix.spec.ts, libs/package-downloads/tests/downloads-cli.spec.ts, apps/docs/tests/downloads.spec.ts"
   - "Run `bun test tools/scripts/package/public-distribution-matrix.spec.ts libs/package-downloads/tests/downloads-cli.spec.ts apps/docs/tests/downloads.spec.ts` and validate the Downloads links and receipts from the same complete matrix. — proven by tools/scripts/package/public-distribution-matrix.spec.ts, libs/package-downloads/tests/downloads-cli.spec.ts, apps/docs/tests/downloads.spec.ts"
   - "Run `bun run typecheck` and `bun run validate`. — proven by tools/scripts/package/public-distribution-matrix.spec.ts, libs/package-downloads/tests/downloads-cli.spec.ts, apps/docs/tests/downloads.spec.ts"
+- criterion-evidence: 1 pass tools/scripts/package/public-distribution-matrix.spec.ts,libs/package-downloads/tests/downloads-cli.spec.ts,apps/docs/tests/downloads.spec.ts @7199693
+- criterion-evidence: 3 pass tools/scripts/package/public-distribution-matrix.spec.ts,libs/package-downloads/tests/downloads-cli.spec.ts,apps/docs/tests/downloads.spec.ts @7199693
+- criterion-evidence: 2 pass tools/scripts/package/public-distribution-matrix.spec.ts,libs/package-downloads/tests/downloads-cli.spec.ts,apps/docs/tests/downloads.spec.ts @7199693
 
 ## acceptance
 
