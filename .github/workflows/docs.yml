@@ -24,16 +24,52 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
+  benchmark-input:
     if: >-
-      github.event_name != 'workflow_run' ||
-      ((github.event.workflow_run.conclusion == 'success' ||
-        (github.event.workflow_run.name == 'Verified benchmark refresh' && github.event.workflow_run.conclusion == 'failure')) &&
-       (github.event.workflow_run.head_branch == github.event.repository.default_branch ||
-        (github.event.workflow_run.name == 'Verified benchmark refresh' &&
-         (github.event.workflow_run.head_branch == 'main' ||
-          startsWith(github.event.workflow_run.head_branch, 'v')))) &&
-       github.event.workflow_run.head_repository.full_name == github.repository)
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.name == 'Verified benchmark refresh' &&
+      (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure') &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    outputs:
+      available: ${{ steps.artifact.outputs.available }}
+    steps:
+      - name: Require evidence from the exact benchmark attempt
+        id: artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BENCHMARK_RUN: ${{ github.event.workflow_run.id }}
+          BENCHMARK_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          BENCHMARK_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+        run: |
+          set -euo pipefail
+          [[ $BENCHMARK_RUN =~ ^[1-9][0-9]*$ && $BENCHMARK_ATTEMPT =~ ^[1-9][0-9]*$ ]]
+          case "$BENCHMARK_CONCLUSION" in
+            success) name=benchmark-evidence ;;
+            failure) name="benchmark-attempt-$BENCHMARK_RUN-$BENCHMARK_ATTEMPT" ;;
+            *) exit 1 ;;
+          esac
+          inventory=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BENCHMARK_RUN/artifacts?per_page=100&name=$name")
+          available=$(jq -er --arg name "$name" '
+            if (.total_count == (.artifacts | length)) and .total_count <= 100
+            then [.artifacts[] | select(.name == $name and .expired == false and .size_in_bytes > 0)] | length == 1
+            else error("Incomplete benchmark artifact inventory")
+            end | tostring' <<< "$inventory")
+          echo "available=$available" >> "$GITHUB_OUTPUT"
+  build:
+    needs: benchmark-input
+    if: >-
+      ${{ !cancelled() &&
+      (github.event_name != 'workflow_run' ||
+       ((github.event.workflow_run.conclusion == 'success' ||
+         (github.event.workflow_run.name == 'Verified benchmark refresh' && github.event.workflow_run.conclusion == 'failure')) &&
+        (github.event.workflow_run.head_branch == github.event.repository.default_branch ||
+         (github.event.workflow_run.name == 'Verified benchmark refresh' &&
+          (github.event.workflow_run.head_branch == 'main' ||
+           startsWith(github.event.workflow_run.head_branch, 'v')))) &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        (github.event.workflow_run.name != 'Verified benchmark refresh' ||
+         needs.benchmark-input.outputs.available == 'true'))) }}
     runs-on: ubuntu-latest
     env:
       DOCS_REVISION: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
