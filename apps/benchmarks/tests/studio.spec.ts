@@ -33,10 +33,10 @@ const record: VerifiedBenchmarkRecord = {
 };
 const manifest: BenchmarkManifest = { schemaVersion: 1, generatedAt: record.createdAt, current: { [record.workloadId]: digest }, records: [record] };
 
-function fixture(participant: BenchmarkPlan['participants'][number], pair: number, inputs = identity): BenchmarkEvidence {
+function fixture(participant: BenchmarkPlan['participants'][number], pair: number, inputs = identity, language = 'javascript'): BenchmarkEvidence {
   return {
     schemaVersion: 1, identity: inputs,
-    participant: { language: 'javascript', library: participant.id, version: participant.version,
+    participant: { language, library: participant.id, version: participant.version,
       packageDigest: participant.sha256, runtime: 'synthetic', engine: null, source: 'public-release' },
     result: { status: 'measured', failedAttempts: 0, observations: [{
       sample: { pair, wallMs: 1, peakProcessTreeBytes: null, cpuMs: null, scratchBytes: null,
@@ -89,6 +89,44 @@ test('keeps the existing JavaScript comparison as the default when current langu
     current: { [benchmarkComparisonSlotKey(javascriptPlan)]: javascriptRecord.key, [benchmarkComparisonSlotKey(pythonPlan)]: pythonRecord.key },
     records: [pythonRecord, javascriptRecord] };
   expect(orderStudioRecords(combined).map(({ key }) => key)).toEqual([javascriptRecord.key, pythonRecord.key]);
+});
+
+test('groups multi-package charts only when verified inputs, environment and YamPdf identity match', () => {
+  const project = (comparator: 'pypdf' | 'weasyprint', input = digest, baselineVersion = '0.11.6') => {
+    const planValue: BenchmarkPlan = {
+      ...plan, schemaVersion: 2, inputDigest: input,
+      participants: [
+        { id: 'yampdf', language: 'python', version: baselineVersion, source: 'public-release', artifact: 'worker.whl', sha256: digest },
+        { id: comparator, language: 'python', version: '7.3.1', source: 'public-release', artifact: `${comparator}.whl`, sha256: other },
+      ],
+    };
+    const key = benchmarkPlanKey(planValue);
+    const currentRecord: VerifiedBenchmarkRecord = {
+      key, slotKey: benchmarkComparisonSlotKey(planValue), profile: planValue.profile,
+      workloadId: planValue.workload.id, createdAt: record.createdAt, runId: comparator,
+      plan: planValue, summary, files: [summary],
+    };
+    const currentManifest: BenchmarkManifest = {
+      schemaVersion: 2, generatedAt: record.createdAt, current: { [currentRecord.slotKey!]: key }, records: [currentRecord],
+    };
+    const inputs = { ...identity, inputDigest: input };
+    return projectBenchmarkComparison(currentManifest, currentRecord, {
+      identity: { inputDigest: input },
+      participants: {
+        yampdf: { evidence: fixture(planValue.participants[0]!, 1, inputs, 'python') },
+        [comparator]: { evidence: fixture(planValue.participants[1]!, 1, inputs, 'python') },
+      },
+    });
+  };
+
+  const pypdf = project('pypdf');
+  const weasyprint = project('weasyprint');
+  expect(pypdf.status).toBe('comparable');
+  expect(weasyprint.status).toBe('comparable');
+  expect(pypdf.comparisonSetKey).toBeTruthy();
+  expect(pypdf.comparisonSetKey).toBe(weasyprint.comparisonSetKey);
+  expect(project('weasyprint', other).comparisonSetKey).not.toBe(pypdf.comparisonSetKey);
+  expect(project('weasyprint', digest, '0.11.7').comparisonSetKey).not.toBe(pypdf.comparisonSetKey);
 });
 
 test('distinguishes an absent artifact from a malformed artifact', async () => {
