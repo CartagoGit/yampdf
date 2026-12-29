@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
-	isRegistryCounterSource, matchesRegistryCounterPackage, registryCounterUrl, snapshotObservations,
+	isRegistryCounterSource, matchesRegistryCounterPackage, registryCounterUrl, snapshotObservations, statisticsIdentity,
 	type DownloadObservation, type DownloadSnapshot, type DownloadWindow, type PackageIdentity,
 } from './downloads.model.ts';
 import { CANONICAL_RELEASE_REPOSITORY, githubReleaseAssetsUrl, githubReleaseUrl, npmRangeUrl, npmVersionsUrl, type ProjectReleaseIdentity } from './downloads.registry.ts';
@@ -405,7 +405,9 @@ export async function collectDownloadSnapshot(
 		}
 	}
 	return {
-		schemaVersion: 1, generatedAt, requestedWindow: window, packages, observations,
+		schemaVersion: 1, generatedAt, requestedWindow: window, observations,
+		// Channel availability is evaluated from current release evidence, never cached in a statistics snapshot.
+		packages: packages.map(statisticsIdentity),
 		...(registryCounters.length ? { registryCounters } : {}),
 	};
 }

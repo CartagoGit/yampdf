@@ -5,7 +5,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { AppSelect } from '../../../../libs/app-shell/app-select.component.tsx';
 import { AppPanel } from '../../../../libs/app-shell/app-panel.component.tsx';
 import { AppActionButton, AppActionLink } from '../../../../libs/app-shell/app-action.component.tsx';
-import { CANONICAL_RELEASE_REPOSITORY, STATISTICS_SOURCES, isStatisticsSource, snapshotObservations, type DownloadObservation, type DownloadRegistry, type DownloadSnapshot, type PackageIdentity } from '../../../../libs/package-downloads/downloads.model.ts';
+import { CANONICAL_RELEASE_REPOSITORY, STATISTICS_SOURCES, isStatisticsSource, snapshotObservations, type DownloadObservation, type DownloadRegistry, type DownloadSnapshot, type PackageIdentity, type SecondaryChannel } from '../../../../libs/package-downloads/downloads.model.ts';
 import type { NativeDistributionLane } from '../../../../libs/package-downloads/native-distribution.service.ts';
 import { selectPackageDownloads } from '../../../../libs/package-downloads/downloads-query.service.ts';
 import { downloadsCopy, type DownloadsLocale } from './downloads-copy.constant.ts';
@@ -117,6 +117,42 @@ function PackageVersions({ item, locale }: { readonly item: PackageIdentity; rea
 	);
 }
 
+function utcDateTime(locale: DownloadsLocale) {
+	return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+}
+
+export function SecondaryChannelsSection({ channels, locale }: {
+	readonly channels?: readonly SecondaryChannel[];
+	readonly locale: DownloadsLocale;
+}) {
+	if (!channels?.length) return null;
+	const dateTime = utcDateTime(locale);
+	const text = downloadsCopy[locale];
+	return (
+		<dl class="runtime-matrix__profile">
+			{channels.map((channel) => {
+				const url = channel.status === 'verified' ? safeHttpsUrl(channel.url) : undefined;
+				const docsUrl = channel.status === 'verified' ? safeHttpsUrl(channel.docsUrl) : undefined;
+				return (
+					<div key={channel.id}>
+						<dt>{channel.title}</dt>
+						<dd>
+							<strong>{text.secondaryChannelStatuses[channel.status]}</strong>
+							{channel.status === 'unknown' && <> · {text.secondaryMissingProof}</>}
+							{channel.retrievedAt && <> · {text.latestObservation} <time dateTime={channel.retrievedAt}>{dateTime.format(new Date(channel.retrievedAt))} UTC</time></>}
+							{channel.version && <> · {text.secondaryObservedVersion} <code>{channel.version}</code></>}
+							{channel.targetVersion && channel.version !== channel.targetVersion &&
+								<> · {text.secondaryTargetVersion} <code>{channel.targetVersion}</code></>}
+							{url && <> · <a href={url} target="_blank" rel="noopener noreferrer">{text.secondaryChannelDetails}</a></>}
+							{docsUrl && <> · <a href={docsUrl} target="_blank" rel="noopener noreferrer">{text.secondaryChannelDocs}</a></>}
+						</dd>
+					</div>
+				);
+			})}
+		</dl>
+	);
+}
+
 function PackageCards({ packages, nativeChannels, locale, prefix }: {
 	readonly packages: readonly PackageIdentity[];
 	readonly nativeChannels: readonly NativeDistributionLane[];
@@ -217,7 +253,7 @@ function ObservationTable({
 }) {
 	const text = downloadsCopy[locale];
 	const number = new Intl.NumberFormat(locale);
-	const dateTime = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+	const dateTime = utcDateTime(locale);
 	if (observations.length === 0) return <p class="downloads__notice" role="status">{emptyMessage}</p>;
 	return (
 		<div class="downloads__table" role="region" aria-label={tableName === 'assets' ? text.releaseAssets : text.registryActivity} tabIndex={0}>
@@ -290,7 +326,7 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 	const totals = registryObservations.filter(item => item.interval === 'cumulative'
 		&& item.level === (version ? 'version' : 'package') && item.downloads !== null
 		&& (item.status === 'measured' || item.status === 'reportable-zero'));
-	const snapshotTime = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+	const snapshotTime = utcDateTime(locale);
 	const freshnessTime = (value: string | null) => value === null ? null : snapshotTime.format(new Date(value));
 	const registryLinks = selected ? packageLinks(selected) : [];
 	const releaseLink = selected ? safeHttpsUrl(selected.releaseUrl) : undefined;
@@ -322,6 +358,10 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 			{report && report.packages.filter((item) => item.registry === 'npm' && (!packageId || item.componentId === packageId))
 				.map((item) => <DownloadChart key={item.componentId} locale={locale}
 					observations={report.observations.filter(({ componentId, level }) => componentId === item.componentId && level === 'package')} />)}
+			{!!selected?.secondaryChannels?.length && <details class="downloads__provenance" data-secondary-channels={selected.componentId}>
+				<summary>{text.secondaryChannels}</summary>
+				<SecondaryChannelsSection channels={selected.secondaryChannels} locale={locale} />
+			</details>}
 			{report && !packageId && <fieldset class="downloads__languages" disabled={!interactive}>
 				<legend>{text.languages}</legend>
 				<AppActionButton type="button" aria-pressed={!languages.length} onClick={() => {
