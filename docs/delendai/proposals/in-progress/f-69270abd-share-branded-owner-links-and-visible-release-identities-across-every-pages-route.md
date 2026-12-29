@@ -2,7 +2,7 @@
 id: f-69270abd
 title: "Share branded owner links and visible release identities across every Pages route"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-29
