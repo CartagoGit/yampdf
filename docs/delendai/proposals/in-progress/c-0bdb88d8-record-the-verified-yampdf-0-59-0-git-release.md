@@ -2,7 +2,7 @@
 id: c-0bdb88d8
 title: "Record the verified YamPdf 0.59.0 Git release"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
