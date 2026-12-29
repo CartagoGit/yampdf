@@ -35,6 +35,7 @@ export function treeRevision(revision: string, root: Root = ROOT): string {
 // and retained string memory. Symbolic refs and unsuccessful reads stay live.
 const immutableRevision = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u;
 const cacheLimits = { entries: 2048, bytes: 32 * 1024 * 1024 } as const;
+const batchObjectLimit = 256;
 const immutableReads = new Map<string, { output: string; bytes: number }>();
 let retainedBytes = 0;
 let hits = 0;
@@ -57,10 +58,18 @@ function immutableRead(revision: string, args: string[], root: Root): string {
 	}
 	misses++;
 	const output = git(args, root);
-	// UTF-16 upper bound for both the key and output; large individual reads
-	// retain their old behaviour without entering the cache.
+	rememberImmutableRead(key, output);
+	return output;
+}
+
+function rememberImmutableRead(key: string, output: string): void {
 	const bytes = 2 * (key.length + output.length);
-	if (bytes > cacheLimits.bytes) return output;
+	if (bytes > cacheLimits.bytes) return;
+	const previous = immutableReads.get(key);
+	if (previous) {
+		immutableReads.delete(key);
+		retainedBytes -= previous.bytes;
+	}
 	while (immutableReads.size >= cacheLimits.entries || retainedBytes + bytes > cacheLimits.bytes) {
 		const oldest = immutableReads.entries().next().value!;
 		immutableReads.delete(oldest[0]);
@@ -69,6 +78,95 @@ function immutableRead(revision: string, args: string[], root: Root): string {
 	}
 	immutableReads.set(key, { output, bytes });
 	retainedBytes += bytes;
+}
+
+function immutableFileKey(revision: string, path: string, root: Root): string {
+	return JSON.stringify([resolve(root), 'show', `${revision}:${path}`]);
+}
+
+type BatchedFile = { content: string | null; fallback: boolean };
+
+function batchFileContents(revision: string, paths: readonly string[], root: Root): Map<string, BatchedFile> | null {
+	const contents = new Map<string, BatchedFile>();
+	for (let start = 0; start < paths.length; start += batchObjectLimit) {
+		const batch = paths.slice(start, start + batchObjectLimit);
+		const requests = batch.map((path) => `${revision}:${path}`);
+		const result = spawnSync('git', ['cat-file', '--batch'], {
+			cwd: root,
+			input: Buffer.from(`${requests.join('\n')}\n`, 'utf8'),
+			maxBuffer: 256 * 1024 * 1024,
+		});
+		if (result.status !== 0 || !Buffer.isBuffer(result.stdout)) return null;
+		let offset = 0;
+		for (let index = 0; index < batch.length; index++) {
+			const path = batch[index]!;
+			const request = requests[index]!;
+			const headerEnd = result.stdout.indexOf(10, offset);
+			if (headerEnd < 0) return null;
+			const header = result.stdout.subarray(offset, headerEnd).toString('utf8').split(' ');
+			if (header.length === 2 && header[0] === request && header[1] === 'missing') {
+				contents.set(path, { content: null, fallback: false });
+				offset = headerEnd + 1;
+				continue;
+			}
+			if (header.length !== 3 || !/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u.test(header[0]!)
+				|| !/^[a-z]+$/u.test(header[1]!) || !/^\d+$/u.test(header[2]!)) return null;
+			const size = Number(header[2]);
+			const contentStart = headerEnd + 1;
+			const contentEnd = contentStart + size;
+			if (!Number.isSafeInteger(size) || contentEnd >= result.stdout.length || result.stdout[contentEnd] !== 10) return null;
+			contents.set(path, {
+				content: header[1] === 'blob' ? result.stdout.subarray(contentStart, contentEnd).toString('utf8') : null,
+				fallback: header[1] !== 'blob',
+			});
+			offset = contentEnd + 1;
+		}
+		if (offset !== result.stdout.length) return null;
+	}
+	return contents;
+}
+
+/** Read several exact files at an immutable revision with one bounded Git batch. */
+export function readFiles(revision: string, paths: readonly string[], root: Root = ROOT): Map<string, string | null> {
+	const unique = [...new Set(paths)];
+	const output = new Map<string, string | null>(unique.map((path) => [path, null]));
+	if (!immutableRevision.test(revision) || unique.length < 2) {
+		for (const path of unique) output.set(path, readFile(revision, path, root));
+		return output;
+	}
+
+	const pending: string[] = [];
+	const safe: string[] = [];
+	for (const path of unique) {
+		const key = immutableFileKey(revision, path, root);
+		const cached = immutableReads.get(key);
+		if (cached) {
+			hits++;
+			immutableReads.delete(key);
+			immutableReads.set(key, cached);
+			output.set(path, cached.output);
+		} else if (/[\s\0]/u.test(path)) pending.push(path);
+		else safe.push(path);
+	}
+	if (safe.length > 0) {
+		const batched = batchFileContents(revision, safe, root);
+		if (batched) {
+			for (const path of safe) {
+				const result = batched.get(path);
+				if (result === undefined || result.fallback) {
+					pending.push(path);
+					continue;
+				}
+				const content = result.content;
+				if (content !== null) {
+					misses++;
+					rememberImmutableRead(immutableFileKey(revision, path, root), content);
+				} else misses++;
+				output.set(path, content);
+			}
+		} else pending.push(...safe);
+	}
+	for (const path of pending) output.set(path, readFile(revision, path, root));
 	return output;
 }
 

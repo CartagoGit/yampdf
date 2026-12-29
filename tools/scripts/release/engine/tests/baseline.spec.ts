@@ -21,7 +21,7 @@ import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { loadRegistry, loadRegistryAt, topoOrder, type ComponentDef, type Registry } from '../registry.helper.ts';
 import { planRelease, resolveBaseline, compareVersions, loadPublishedState, manifestVersion, readManifestVersion, publishedVersion, nextPublishedVersion, type PolicyOptions, type ReleasePlan } from '../planner.service.ts';
-import { componentBaseline, versionFromTag, resolveRevision, git } from '../git.helper.ts';
+import { componentBaseline, versionFromTag, resolveRevision, git, readFile, readFiles } from '../git.helper.ts';
 import { formatPep440Version, parseVersion } from '../version.helper.ts';
 import { buildInputHash, dependenciesHash, implementationHash, packageHash } from '../fingerprint.service.ts';
 import { ROOT } from '../registry.helper.ts';
@@ -146,6 +146,43 @@ test('a component tag carries a plain version', () => {
 	expect(versionFromTag('core/v0.1.1')).toBe('0.1.1');
 	expect(versionFromTag('ts/v0.2.1')).toBe('0.2.1');
 	expect(versionFromTag('v0.6.1')).toBe('');
+});
+
+test('immutable Git batches preserve ordinary, empty, missing and unusual paths', () => {
+	const fixture = createFixture();
+	try {
+		const files: Record<string, string> = {
+			'odd paths/space name.txt': 'spaces stay exact\n',
+			'odd paths/naïve—file.txt': 'unicode stays exact\n',
+			'odd paths/line\nbreak.txt': 'newline stays exact\n',
+			'odd paths/empty blob': '',
+			'nested/child.txt': 'tree paths fall back exactly\n',
+		};
+		for (const [path, content] of Object.entries(files)) {
+			const absolute = join(fixture.root, path);
+			mkdirSync(dirname(absolute), { recursive: true });
+			writeFileSync(absolute, content);
+		}
+		git(['add', '-A'], fixture.root);
+		git(['commit', '-qm', 'fixture: add unusual batch paths'], fixture.root);
+		const revision = git(['rev-parse', 'HEAD'], fixture.root).trim();
+		const paths = [...Object.keys(files), 'nested', 'missing-blob', 'odd paths/missing blob'];
+		const expected = new Map<string, string | null>();
+		for (const path of paths) {
+			try {
+				expected.set(path, git(['show', `${revision}:${path}`], fixture.root));
+			} catch {
+				expected.set(path, null);
+			}
+		}
+		expect(readFile(revision, paths[1]!, fixture.root)).toBe(expected.get(paths[1]!) ?? null);
+		const batched = readFiles(revision, paths, fixture.root);
+		expect([...batched.keys()]).toEqual(paths);
+		expect(batched).toEqual(expected);
+		for (const path of paths) expect(readFile(revision, path, fixture.root)).toBe(expected.get(path) ?? null);
+	} finally {
+		fixture.cleanup();
+	}
 });
 
 test('an unknown binding baseline does not produce a claimed core update', () => {
