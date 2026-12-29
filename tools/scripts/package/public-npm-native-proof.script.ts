@@ -9,7 +9,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { nativeTargetForCurrentRuntime, type NativePlatformTarget } from '../../../libs/native/platform-package.service.ts';
 import { parseWorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
 import { runNativeAuxiliaryAsync, windowsProcessIdsForExecutable } from '../../../libs/native/native.helper.ts';
-import { readPublicMetadata } from '../release/engine/composer-metadata.service.ts';
+import { readPublicMetadata, type RegistryRead } from '../release/engine/composer-metadata.service.ts';
 import { git, ROOT } from '../release/engine/git.helper.ts';
 import { tryParseVersion } from '../release/engine/version.helper.ts';
 import { resolveConsumerNode } from './consumer-runtime-smoke.script.ts';
@@ -72,6 +72,19 @@ function run(command: string, args: string[], cwd: string, env: NodeJS.ProcessEn
 	const child = spawnSync(command, args, { cwd, env, timeout, encoding: 'utf8', maxBuffer: 1024 * 1024 });
 	if (child.status !== 0 || child.error) throw new Error(`Native consumer ${args[0]} failed: ${String(child.error?.message ?? child.stderr).trim().slice(0, 1000)}`);
 	return child.stdout.trim();
+}
+
+export async function verifyOfficialNpmWorkerManifest(
+	projectTag: string, identity: Pick<ReturnType<typeof exactNpmReleaseIdentity>, 'workerTag' | 'commit'>, read: RegistryRead = fetch,
+) {
+	if (projectTag !== identity.workerTag) {
+		const { document: release } = await readPublicMetadata(`https://api.github.com/repos/CartagoGit/yampdf/releases/tags/${projectTag}`, read);
+		ensure(release.tag_name === projectTag && release.draft === false, 'The project release is not publicly visible');
+	}
+	const manifest = parseWorkerAssetManifest(JSON.parse((await readOfficialManifest(identity.workerTag, read)).toString()));
+	ensure(manifest.releaseTag === identity.workerTag && manifest.revision === identity.commit,
+		'The official worker manifest identifies a different release');
+	return manifest;
 }
 
 async function verifyPublicTarball(identity: ReturnType<typeof exactNpmReleaseIdentity>) {
@@ -222,8 +235,7 @@ export async function proveNativePublicNpm(projectTag: string, expectedTarget: s
 		const workerEnvironment = JSON.parse(git(['show', `${identity.commit}:product/yampdf/core/toolchain/worker-environment.json`]));
 		ensure(workerEnvironment.worker?.includes('YAMPDF_CHROMIUM_SYSTEM_SANDBOX'), 'The exact npm release predates the system sandbox opt-in');
 	}
-	const { document: release } = await readPublicMetadata(`https://api.github.com/repos/CartagoGit/yampdf/releases/tags/${projectTag}`, fetch);
-	ensure(release.tag_name === projectTag && release.draft === false, 'The project release is not publicly visible');
+	const officialManifest = await verifyOfficialNpmWorkerManifest(projectTag, identity);
 	await verifyPublicTarball(identity);
 
 	const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'yampdf-public-npm-native-')));
@@ -262,7 +274,6 @@ export async function proveNativePublicNpm(projectTag: string, expectedTarget: s
 		const manifest = parseWorkerAssetManifest(json(join(sdk, 'dist', 'worker-assets.json')));
 		ensure(manifest.releaseTag === identity.workerTag && manifest.revision === identity.commit, 'Installed manifest identifies another worker release');
 		requireExactTag(manifest.releaseTag, manifest.revision);
-		const officialManifest = parseWorkerAssetManifest(JSON.parse((await readOfficialManifest(manifest.releaseTag, fetch)).toString()));
 		ensure(isDeepStrictEqual(manifest, officialManifest), 'Installed manifest differs from the official worker release');
 		const asset = manifest.assets.find(item => item.target === expectedTarget);
 		ensure(asset, 'The official worker manifest lacks this target');
