@@ -1,9 +1,12 @@
 import { expect, test } from 'bun:test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { LockedCargoGraph } from './native-notices.service.ts';
 import { nativeCoreSbom, verifyNativeCoreSbom } from './native-sbom.service.ts';
+import { buildPackageCargo, mapPackageCargoPaths, verifyInstalledSigningWorker } from './native-package-cargo.service.ts';
 
 const digest = 'a'.repeat(64);
 const dependencyDigest = 'b'.repeat(64);
@@ -64,3 +67,86 @@ test('native core SBOM refuses mismatched output, unlocked sources and incomplet
 	const duplicate = { ...bom, components: [...bom.components, bom.components[0]] };
 	expect(() => verifyNativeCoreSbom(JSON.stringify(duplicate), identity)).toThrow('repeated package identity');
 }));
+
+test('host and mounted Cargo graphs produce byte-identical SBOM evidence', () => fixture(manifest => {
+	const workspace = join(dirname(manifest), 'build');
+	const packages = graph.packages.map(pkg => {
+		if (pkg.id === graph.resolve.root) return { ...pkg, manifest_path: '/work/Cargo.toml' };
+		const suffix = `cargo/registry/src/cache-id/${pkg.name}-${pkg.version}`;
+		mkdirSync(join(workspace, suffix), { recursive: true });
+		writeFileSync(join(workspace, suffix, 'Cargo.toml'), '[package]\n');
+		return { ...pkg, manifest_path: `/build/${suffix}/Cargo.toml` };
+	});
+	const mapped = mapPackageCargoPaths({ ...graph, packages }, manifest, workspace);
+	const actual = JSON.stringify(nativeCoreSbom(manifest, mapped, identity));
+	expect(actual).toBe(JSON.stringify(nativeCoreSbom(manifest, graph, identity)));
+	expect(actual).not.toContain(workspace);
+	expect(actual).not.toContain('/build/');
+}));
+
+test('a certified package cannot switch to a local toolbox compiler', () => {
+	const helper = join(import.meta.dir, 'native-package-cargo.service.ts');
+	const probe = spawnSync(process.execPath, ['-e',
+		`import { buildPackageCargo } from ${JSON.stringify(helper)}; buildPackageCargo('Cargo.toml', 'native-sdk');`],
+	{ encoding: 'utf8', env: { CI: 'true', YAMPDF_TOOLCHAIN: 'toolbox' } });
+	expect(probe.status).toBe(1);
+	expect(probe.stderr).toContain('Certified package builds require the host Cargo toolchain');
+});
+
+test.skipIf(process.env.YAMPDF_TEST_CARGO_TOOLBOX !== '1' || process.env.CI === 'true' || process.env.GITHUB_ACTIONS === 'true')(
+	'package routes keep standard, signing and SDK binaries separate with offline matching Cargo metadata', () => {
+		const folder = mkdtempSync(join(tmpdir(), 'yampdf-package-cargo-'));
+		const manifest = join(folder, 'Cargo.toml');
+		const original = { toolchain: process.env.YAMPDF_TOOLCHAIN, target: process.env.CARGO_TARGET_DIR, offline: process.env.CARGO_NET_OFFLINE };
+		try {
+			mkdirSync(join(folder, 'src/bin'), { recursive: true });
+			writeFileSync(manifest, '[package]\nname = "yampdf"\nversion = "1.0.0"\nedition = "2021"\n[lib]\ncrate-type = ["cdylib"]\n[features]\npdf-signatures = []\n');
+			writeFileSync(join(folder, 'Cargo.lock'), 'version = 4\n\n[[package]]\nname = "yampdf"\nversion = "1.0.0"\n');
+			writeFileSync(join(folder, 'src/lib.rs'), '#[no_mangle] pub extern "C" fn fixture() -> u32 { 42 }\n');
+			writeFileSync(join(folder, 'src/bin/yampdf-engine.rs'), 'fn main(){println!("engine");}\n');
+			writeFileSync(join(folder, 'src/bin/yampdf-worker.rs'), 'fn main(){println!("{}", cfg!(feature="pdf-signatures"));}\n');
+			process.env.CARGO_NET_OFFLINE = 'true';
+			mkdirSync(join(folder, 'tests'));
+			for (const route of ['host', 'toolbox']) {
+				process.env.YAMPDF_TOOLCHAIN = route;
+				process.env.CARGO_TARGET_DIR = join(folder, route);
+				const sdk = buildPackageCargo(manifest, 'native-sdk');
+				expect(sdk.worker).toBeNull();
+				expect(existsSync(join(sdk.release, 'yampdf-worker'))).toBe(false);
+				expect(execFileSync(join(sdk.release, 'yampdf-engine'), [], { encoding: 'utf8' }).trim()).toBe('engine');
+				const normal = buildPackageCargo(manifest, 'slim');
+				const signing = buildPackageCargo(manifest, 'slim-signing');
+				expect(signing.worker).not.toBe(normal.worker);
+				expect(execFileSync(signing.worker!, [], { encoding: 'utf8' }).trim()).toBe('true');
+				expect(execFileSync(normal.worker!, [], { encoding: 'utf8' }).trim()).toBe('false');
+				expect(signing.signingCargo?.resolve.nodes[0]).toMatchObject({ features: ['pdf-signatures'] });
+				expect(signing.cargo.resolve.nodes[0]).toMatchObject({ features: [] });
+				const testFile = join(folder, 'tests/worker_signing_spec.rs');
+				writeFileSync(testFile, `
+					#[test] fn launched_worker_loads_owner_only_config_and_performs_certification_then_distinct_approval() {
+						assert!(std::env::var_os("YAMPDF_SIGNER_CONFIG").is_none());
+						let worker = std::env::var_os("YAMPDF_SIGNING_TEST_WORKER").unwrap();
+						let output = std::process::Command::new(worker).output().unwrap();
+						assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "true");
+					}
+				`);
+				verifyInstalledSigningWorker(folder, signing.worker!, folder);
+				writeFileSync(testFile, '#[test] fn unrelated_test() {}\n');
+				expect(() => verifyInstalledSigningWorker(folder, signing.worker!, folder)).toThrow('did not run');
+				for (const result of [normal, signing, sdk]) {
+					expect(result.cargoTarget).toBe(identity.target);
+					expect(result.cargo.packages[0]?.manifest_path).toBe(manifest);
+					const librarySha256 = createHash('sha256').update(readFileSync(join(result.release, 'libyampdf.so'))).digest('hex');
+					const subject = { version: '1.0.0', target: result.cargoTarget, librarySha256 };
+					expect(verifyNativeCoreSbom(JSON.stringify(nativeCoreSbom(manifest, result.cargo, subject)), subject)).toBe(0);
+				}
+			}
+		} finally {
+			for (const [key, value] of Object.entries({ YAMPDF_TOOLCHAIN: original.toolchain, CARGO_TARGET_DIR: original.target, CARGO_NET_OFFLINE: original.offline })) {
+				if (value === undefined) delete process.env[key];
+				else process.env[key] = value;
+			}
+			rmSync(folder, { recursive: true, force: true });
+		}
+	}, 90_000,
+);

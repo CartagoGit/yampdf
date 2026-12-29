@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { verifyInstalledSigningWorker } from './native-package-cargo.service.ts';
 import { parseCoreCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import { parseFrames } from '../../../product/yampdf/bindings/ts/src/worker-frame.service.ts';
 
@@ -49,17 +50,7 @@ try {
 	const signing = unpack(temporary, 'slim-signing');
 	verifyUnconfiguredCapabilities(standard, false);
 	verifyUnconfiguredCapabilities(signing, true);
-	const result = spawnSync('cargo', [
-		'test', '--locked', '--offline', '--release', '--manifest-path', join(CORE, 'Cargo.toml'),
-		'--target-dir', join(CORE, 'target/package-signing'), '--features', 'pdf-signatures', '--test', 'worker_signing_spec',
-		'launched_worker_loads_owner_only_config_and_performs_certification_then_distinct_approval', '--', '--exact',
-	], {
-		cwd: temporary,
-		env: { ...process.env, YAMPDF_SIGNING_TEST_WORKER: join(signing, 'yampdf-worker') },
-		stdio: 'inherit',
-		timeout: 240_000,
-	});
-	if (result.status !== 0) throw new Error('Configured installed signing worker smoke failed');
+	verifyInstalledSigningWorker(CORE, join(signing, 'yampdf-worker'), temporary);
 	console.log('Optional signing archive smoke passed with synthetic authorities');
 } finally {
 	rmSync(temporary, { recursive: true, force: true });
