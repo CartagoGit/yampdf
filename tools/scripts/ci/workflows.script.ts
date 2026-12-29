@@ -954,17 +954,28 @@ if (registryCandidate) {
 const npmPublisher = read('publish-npm.yml');
 const packagedPreview = read('preview-sdk-proof.yml');
 if (npmPublisher && packagedPreview) {
-	type Job = { needs?: readonly string[]; uses?: string; with?: Record<string, string>; permissions?: Record<string, string> };
+	type Job = {
+		needs?: readonly string[] | string;
+		uses?: string; if?: string;
+		with?: Record<string, string>; permissions?: Record<string, string>;
+	};
 	const { jobs } = Bun.YAML.parse(npmPublisher) as { jobs: Record<string, Job> };
 	const proof = jobs['packaged-preview-proof'];
 	const publisher = jobs['publish-npm'];
+	const admission = jobs['admitted-candidate'];
+	const recovery = jobs['recover-candidate'];
 	const { permissions } = Bun.YAML.parse(packagedPreview) as { permissions: Record<string, string> };
 	const usesExactCandidate = proof?.uses === './.github/workflows/preview-sdk-proof.yml'
-		&& proof.needs?.includes('attach-worker-assets') && proof.needs.includes('registry-candidate')
-		&& proof.with?.npm_candidate_artifact === '${{ needs.registry-candidate.outputs.artifact_name }}';
+		&& proof.needs === 'admitted-candidate' && admission?.needs?.includes('registry-candidate')
+		&& admission.needs.includes('recover-candidate')
+		&& jobs['registry-candidate']?.needs?.includes('attach-worker-assets')
+		&& proof.with?.npm_candidate_artifact === '${{ needs.admitted-candidate.outputs.artifact_name }}';
 	const readOnly = [permissions, proof?.permissions].every((grants) => grants
 		&& Object.values(grants).every((grant) => grant === 'read'));
-	if (!usesExactCandidate || !readOnly || !publisher?.needs?.includes('packaged-preview-proof')) {
+	if (!usesExactCandidate || !readOnly || recovery?.permissions
+		|| !recovery?.if?.includes("github.ref == 'refs/heads/main' && inputs.recover_unpublished")
+		|| !publisher?.needs?.includes('packaged-preview-proof')
+		|| !publisher.if?.includes("needs.packaged-preview-proof.result == 'success'")) {
 		fail('publish-npm.yml: require a read-only packaged Preview proof using the exact candidate before publishing');
 	} else ok('publish-npm.yml gates registry writes on the packaged Preview proof of the same candidate');
 }
