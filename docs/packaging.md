@@ -234,6 +234,15 @@ second archive replaces the worker with a feature-enabled build and
 contains its additional Rust dependency notices. Its platform requires
 OpenSSL 3 shared libraries.
 
+Building the signing worker requires `pkg-config` and OpenSSL 3 development
+headers. The shared toolbox pins `libssl-dev` and `libssl3` to the same
+Debian Bookworm runtime revision at build time and checks the OpenSSL major
+version. On a Linux x64 glibc development host, run
+`bun run toolbox build` and then
+`YAMPDF_TOOLCHAIN=toolbox bun run package:signing` to use that toolchain.
+Consumers need only the shared libraries. The standard worker keeps signing
+disabled.
+
 Signature verification uses the feature-enabled worker's installed
 capabilities. Signing becomes available when the operator sets
 `YAMPDF_SIGNER_CONFIG` to an owner-only local configuration before worker
