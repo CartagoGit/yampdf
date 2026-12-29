@@ -2,7 +2,7 @@
 id: x-55f0a336
 title: "Recover native consumer receipts and safe stress proof cleanup"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
