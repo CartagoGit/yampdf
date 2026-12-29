@@ -2,7 +2,7 @@
 id: x-e9f3a435
 title: "Keep PHP compatibility tests valid during worker adoption"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
