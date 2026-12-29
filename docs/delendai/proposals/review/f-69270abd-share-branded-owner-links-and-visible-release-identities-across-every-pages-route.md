@@ -2,7 +2,7 @@
 id: f-69270abd
 title: "Share branded owner links and visible release identities across every Pages route"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-29
@@ -29,12 +29,15 @@ Users cannot tell which site build they are reading and the public footer lacks 
 - global_gate: none
 
 ### S1 — Reuse owner links and icon styles and derive current application from the build manifest
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:libs/app-shell/owner-profiles.ui.ts`, `libs/app-shell/_chrome.scss`, `libs/app-shell/brand-assets.constant.ts`, `apps/preview/src/client/footer.ui.ts`, `apps/preview/src/client/icons.ui.ts`, `apps/preview/src/client/styles/components/_footer.scss`, `apps/docs/src/components/site-layout.component.tsx`, `apps/docs/src/server/build.script.ts`, `apps/docs/src/styles/base.scss`, `apps/docs/tests/app-versions.spec.ts`
 - **Gate**: type
 - **Decisions**: Share static links and icon markup with the local Preview. Render the owning app version and separate project version for every locale and detail route.
 - acceptance:
   - "Run `bun test apps/docs/tests/app-versions.spec.ts` and check visible versions and owner links in every locale."
+- shipped-in: `cf6d2e67f64f`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -43,4 +46,4 @@ Users cannot tell which site build they are reading and the public footer lacks 
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-29T22:28:42.606Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/f-69270abd-all/shared-version-footer"}
+- ledger: {"activeMs":603498,"agent":"gpt-6.3-astra","at":"2026-12-29T22:28:42.606Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"},{"model":"gpt-6.2-sol","role":"subagent"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/f-69270abd-all/shared-version-footer","wallMs":603498}
