@@ -2,7 +2,7 @@
 id: x-911e754c
 title: "Recover an exact npm release after a protected workflow repair"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
