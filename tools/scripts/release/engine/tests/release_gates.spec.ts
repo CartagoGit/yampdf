@@ -1364,15 +1364,18 @@ test('a pinned pre-alpha successor requires a one-use Composer repair intent and
 	}
 });
 
-test('only an inactive public npm matrix with its own successful admission may skip', () => {
+for (const [workflow, selector, consumer] of [
+	['Public npm native consumer', 'admit-public-receipt', '${{ matrix.target }} ordinary npm consumer'],
+	['GitHub Packages', 'select', 'mirror'],
+	['package downloads', 'versions', 'collect'],
+] as const) test(`only inactive ${workflow} jobs with their own successful admission may skip`, () => {
 	const required = ['ci', 'gate'].map((name) => ({ name, state: 'SUCCESS' }));
-	const workflow = 'Public npm native consumer';
 	const url = 'https://github.com/CartagoGit/yampdf/actions/runs/43/job/';
-	const admission = { workflow, name: 'admit-public-receipt', link: url + '1', state: 'SUCCESS' };
-	const matrix = { workflow, name: '${{ matrix.target }} ordinary npm consumer', link: url + '2', state: 'SKIPPED' };
+	const admission = { workflow, name: selector, link: url + '1', state: 'SUCCESS' };
+	const matrix = { workflow, name: consumer, link: url + '2', state: 'SKIPPED' };
 	assertGreenChecks([...required, admission, matrix]);
 	expect(() => assertGreenChecks([...required, matrix])).toThrow('SKIPPED');
-	for (const change of [{ link: url.replace('/43/', '/44/') + '1' }, { workflow: 'other' }, { state: 'FAILURE' }]) {
+	for (const change of [{ link: matrix.link }, { name: 'other' }, { link: url.replace('/43/', '/44/') + '1' }, { workflow: 'other' }, { state: 'FAILURE' }]) {
 		expect(() => assertGreenChecks([...required, { ...admission, ...change }, matrix])).toThrow();
 	}
 	for (const change of [{ state: 'FAILURE' }, { state: 'CANCELLED' }, { name: 'linux-x64 ordinary npm consumer' }, { workflow: 'other' }]) {

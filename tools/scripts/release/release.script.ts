@@ -89,18 +89,27 @@ export interface CheckRecord {
 	readonly link?: string;
 }
 
+const consumerAdmissions = [
+	['public-npm-consumer.yml', 'public-consumer', 'admit-public-receipt', "needs.admit-public-receipt.outputs.release_tag != ''"],
+	['github-packages.yml', 'mirror', 'select', "needs.select.outputs.channels != '[]'"],
+	['package-downloads.yml', 'collect', 'versions', "needs.versions.outputs.changed == 'true'"],
+] as const;
+
 function admittedConsumerSkip(check: CheckRecord, checks: readonly CheckRecord[]): boolean {
-	const workflow = Bun.YAML.parse(readFileSync(join(ROOT, '.github/workflows/public-npm-consumer.yml'), 'utf8')) as {
-		name: string;
-		jobs: Record<string, { name?: string; needs?: string; if?: string }>;
-	};
-	const matrix = workflow.jobs['public-consumer'];
-	if (!matrix?.name || check.name !== matrix.name || check.workflow !== workflow.name
-		|| matrix.needs !== 'admit-public-receipt' || matrix.if !== "needs.admit-public-receipt.outputs.release_tag != ''") return false;
 	const run = (item: CheckRecord) => item.link?.match(/^https:\/\/github\.com\/CartagoGit\/yampdf\/actions\/runs\/([0-9]+)\/job\/[0-9]+$/u)?.[1];
 	const runId = run(check);
-	return !!runId && checks.some((item) => item.workflow === workflow.name && item.name === matrix.needs
-		&& item.state === 'SUCCESS' && item.link !== check.link && run(item) === runId);
+	if (!runId) return false;
+	return consumerAdmissions.some(([file, jobId, admission, condition]) => {
+		const workflow = Bun.YAML.parse(readFileSync(join(ROOT, '.github/workflows', file), 'utf8')) as {
+			name: string;
+			jobs: Record<string, { name?: string; needs?: string; if?: string }>;
+		};
+		const job = workflow.jobs[jobId];
+		if (!job || !workflow.jobs[admission] || check.workflow !== workflow.name || check.name !== (job.name ?? jobId)
+			|| job.needs !== admission || job.if !== condition) return false;
+		return checks.some((item) => item.workflow === workflow.name && item.name === admission
+			&& item.state === 'SUCCESS' && item.link !== check.link && run(item) === runId);
+	});
 }
 
 function conditionalCertificationCheckNames(): ReadonlySet<string> {
