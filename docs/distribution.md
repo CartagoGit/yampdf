@@ -476,7 +476,7 @@ runtime versions, and independent page count, geometry and text verification. Th
 read-only GitHub rehearsal runs this proof before retaining its gem artifact.
 
 The protected publisher requires a certified main revision with the exact
-owner-authorized Ruby bootstrap scope in the publisher catalog. The scope binds
+owner-authorized Ruby scope in the publisher catalog. The scope binds
 the component tag, original promotion, worker tag and approved gem SHA-256.
 Ordinary workflow dispatches continue to produce read-only rehearsal evidence. An authorized publication
 uses the exact qualified gem and SBOM from the same run in the
@@ -490,6 +490,12 @@ account ID shown on RubyGems, and verify that the pending publisher is still
 active. The first dispatch uses `publish=true` and `bootstrap=true` with the
 exact component tag, worker tag, and promotion from the authorized catalog
 scope. After the first successful upload, RubyGems converts the pending
-publisher into a trusted publisher for the gem. Later uploads require
-separate owner authorization.
+publisher into a trusted publisher for the gem. Later uploads use that trusted publisher with the certified update scope.
+For an approved update, the certified catalog must contain an entry under
+`publishers.ruby.updates` keyed by the exact Ruby component tag. Each entry
+binds `componentTag`, `promotion`, `workerTag` and `gemSha256`. The update
+dispatch uses `bootstrap=false`. The public recorder verifies the original
+candidate and successful publishing attempt, attestation and public consumer
+before advancing the current Ruby receipt and preserving earlier receipts.
+Use the canonical component tag and original package promotion when recording.
 See the [RubyGems first upload guide](https://guides.rubygems.org/trusted-publishing/pushing-a-new-gem/).

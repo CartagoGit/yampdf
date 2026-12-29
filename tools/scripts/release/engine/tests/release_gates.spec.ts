@@ -322,7 +322,7 @@ test('release tool never writes develop directly or invokes registry commands', 
 	expect(source).not.toContain("['push', 'origin', 'develop']");
 	expect(source).not.toContain("['merge', 'origin/main'");
 	expect(tagSource).toContain("['push', '--atomic', 'origin', ...refs]");
-	expect(tagSource).toContain("['ls-remote', '--tags', 'origin'");
+	expect(tagSource).toContain('readRemoteReleaseTagObjects(runCommand, ROOT, tags.map');
 });
 
 test('release plan forwards explicit prerelease selection to the canonical planner', () => {

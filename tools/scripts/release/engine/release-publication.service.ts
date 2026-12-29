@@ -58,10 +58,12 @@ interface RemoteReleaseTag {
 }
 
 /** Preserve the advertised object identity as well as the peeled commit. */
-export function readRemoteReleaseTagObjects(runner: CommandRunner, root: string, selectedTag?: string): Map<string, RemoteReleaseTag> {
+export function readRemoteReleaseTagObjects(runner: CommandRunner, root: string, selectedTag?: string | readonly string[]): Map<string, RemoteReleaseTag> {
 	const objects = new Map<string, string>();
 	const peeled = new Map<string, string>();
-	const refs = selectedTag ? [`refs/tags/${selectedTag}`, `refs/tags/${selectedTag}^{}`] : [];
+	const selection = typeof selectedTag === 'string' ? [selectedTag] : selectedTag;
+	if (selection?.length === 0) return new Map();
+	const refs = selection?.flatMap(tag => [`refs/tags/${tag}`, `refs/tags/${tag}^{}`]) ?? [];
 	for (const line of run(runner, 'git', ['ls-remote', '--tags', 'origin', ...refs], root).split('\n')) {
 		if (!line) continue;
 		const [sha, ref] = line.split('\t');
