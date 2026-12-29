@@ -37,6 +37,7 @@ The release-wide v0.58.0 report remains incomplete. The exact Linux npm and Go c
 - acceptance:
   - "Run `sha256sum .cache/yampdf/checkpoints/release-0.58.0/alpha-exact-live-c97eee94f.json .cache/yampdf/checkpoints/release-0.58.0/alpha-exact-public-registry-observations.json` and compare both output digests to the recorded evidence."
   - "Run `bun test apps/docs/tests/distribution.spec.ts apps/docs/tests/downloads.spec.ts`, `bun run validate` and `git diff --check`. The shipped diff only updates the public distribution evidence document and retains the incomplete alpha qualification status."
+- criterion-evidence: 2 pass apps/docs/tests/distribution.spec.ts,apps/docs/tests/downloads.spec.ts @9143e2a
 
 ## acceptance
 
