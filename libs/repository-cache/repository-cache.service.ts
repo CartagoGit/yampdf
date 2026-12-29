@@ -51,17 +51,36 @@ export function repositoryProcessIdentity(pid: number): string {
 	}
 }
 
+/** Every direct ancestor must be controlled by the account or root; sticky directories protect trusted child entries. */
+export function assertTrustedCacheAncestry(path: string): void {
+	const account = uid();
+	if (account < 0) throw new Error('Cache ancestry ownership cannot be verified on this platform');
+	const ancestors = [resolve(path)];
+	while (dirname(ancestors[ancestors.length - 1]!) !== ancestors[ancestors.length - 1]) {
+		ancestors.push(dirname(ancestors[ancestors.length - 1]!));
+	}
+	for (const ancestor of ancestors.reverse()) {
+		const info = lstatSync(ancestor);
+		if (!info.isDirectory() || info.isSymbolicLink() || (info.uid !== account && info.uid !== 0)
+			|| ((info.mode & 0o022) !== 0 && (info.mode & 0o1000) === 0)) {
+			throw new Error(`Unsafe or replaceable cache ancestor ${ancestor}`);
+		}
+	}
+}
+
 function directory(path: string, create = false): void {
 	if (!existsSync(path)) {
 		if (!create) throw new Error(`Missing directory ${path}`);
 		directory(dirname(path), true);
-		mkdirSync(path, { mode: 0o700 });
+		try { mkdirSync(path, { mode: 0o700 }); }
+		catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+		}
 	}
-	const info = lstatSync(path);
-	if (!info.isDirectory() || info.isSymbolicLink() || realpathSync(path) !== resolve(path)) throw new Error(`Unsafe directory ${path}`);
+	assertTrustedCacheAncestry(path);
 }
 
-function ownedDirectory(path: string, create = false): void {
+export function assertOwnedCacheDirectory(path: string, create = false): void {
 	directory(path, create);
 	const info = lstatSync(path);
 	if (info.uid !== uid() || (info.mode & 0o022) !== 0) throw new Error(`Foreign or writable cache directory ${path}`);
@@ -70,7 +89,7 @@ function ownedDirectory(path: string, create = false): void {
 function marker(root: string, kind: CacheKind, key: string): Owner | null {
 	try {
 		const path = join(cacheRoot(root, kind), key);
-		ownedDirectory(path);
+		assertOwnedCacheDirectory(path);
 		if ((lstatSync(path).mode & 0o077) !== 0) return null;
 		const file = join(path, CACHE_OWNER_FILE);
 		const info = lstatSync(file);
@@ -250,11 +269,11 @@ function treeBytes(path: string): number {
 export function markRepositoryCache(root: string, kind: CacheKind, key: string, isActive: boolean, now = Date.now(), requiresTeardown = false): string {
 	if (!keyValid(kind, key)) throw new Error('Invalid owned cache identity');
 	const parent = cacheRoot(root, kind);
-	ownedDirectory(parent, true);
+	assertOwnedCacheDirectory(parent, true);
 	const path = join(parent, key);
 	const previous = existsSync(path) ? marker(root, kind, key) : null;
 	if (existsSync(path) && !previous) throw new Error('Refusing to adopt an unmarked or foreign cache');
-	ownedDirectory(path, true);
+	assertOwnedCacheDirectory(path, true);
 	const owner: Owner = {
 		schema: 1,
 		owner: 'yampdf-repository-cache',
@@ -325,7 +344,7 @@ export function inventoryRepositoryCaches(root: string, current?: string, now = 
 	for (const kind of ['all-targets', 'generated-test-tmp'] as const) {
 		const parent = cacheRoot(root, kind);
 		if (!existsSync(parent)) continue;
-		ownedDirectory(parent);
+		assertOwnedCacheDirectory(parent);
 		const names = readdirSync(parent).sort();
 		if (names.length > 4096) throw new Error('Cache root exceeds inventory bound');
 		for (const key of names) {
@@ -370,7 +389,7 @@ export function inventoryRepositoryCaches(root: string, current?: string, now = 
 export function cacheLockPath(root: string, kind: CacheKind, key: string): string {
 	if (!keyValid(kind, key)) throw new Error('Invalid lock identity');
 	const locks = join(resolve(root), '.cache/yampdf/repository-cache-locks');
-	ownedDirectory(locks, true);
+	assertOwnedCacheDirectory(locks, true);
 	const path = join(locks, `${kind}-${key}.lock`);
 	if (existsSync(path)) {
 		const info = lstatSync(path);

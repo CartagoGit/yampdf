@@ -46,6 +46,7 @@ export const NATIVE_PDF_CSS_SCALE = 96 / 72;
 export const PDF_ZOOM_MIN = 0.0001;
 export const PDF_ZOOM_MAX = 8;
 export const MAX_PDF_RENDER_PAGES = 9;
+export const MAX_PDF_VIEWER_WINDOW_PAGES = 128;
 export const MAX_CACHED_PDF_PAGES = 18;
 export const MAX_PDF_RASTER_PIXELS_PER_PAGE = 16_000_000;
 export const MAX_PDF_RASTER_PIXELS_TOTAL = 48_000_000;
@@ -127,6 +128,8 @@ export interface PdfWindowRenderOptions {
 	/** Known SHA-256 for these exact bytes; omitted callers take the hashing fallback. */
 	knownPdfSha256?: string;
 	rasterBudget?: PdfRasterBudget;
+	/** Enable a bounded overview when the viewer can show the complete document. */
+	fittedDocument?: boolean;
 }
 
 export class BoundedLruPageCache<T> {
@@ -574,7 +577,7 @@ export async function renderPdfPageWindow(
 			fitMode: normalized.fitMode,
 			pageGapPx: normalized.pageGapPx,
 			pageLabelHeightPx: normalized.pageLabelHeightPx,
-		}), normalized.signal, MAX_PDF_RENDER_PAGES, normalized.rasterBudget);
+		}), normalized.signal, normalized.fittedDocument ? MAX_PDF_VIEWER_WINDOW_PAGES : MAX_PDF_RENDER_PAGES, normalized.rasterBudget);
 }
 
 /** Render every page while retaining the legacy all-pages result contract. */

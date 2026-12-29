@@ -1404,8 +1404,9 @@ fn stage_document(job: &RenderJob, staging: &Path, preserve_stylesheet_origins: 
         Some(base) => inject_base(&html, base),
         None => html,
     };
-    // Explicit contract geometry is injected after every user style, so a
-    // template @page rule cannot rotate or resize a page the job declared.
+    // Explicit geometry overrides ordinary @page size declarations without
+    // changing their margins. The planner checks the emitted size in case
+    // a more specific or layered rule still wins.
     let html = match page_size_rule(job)? {
         Some(rule) => inject_last_style(&html, &rule),
         None => html,
@@ -1457,9 +1458,9 @@ fn resolve_relative(base_dir: Option<&str>, p: &str) -> PathBuf {
     }
 }
 
-/// Effective render options for a staged job. The planner appends an explicit
-/// last-wins @page rule for contract sizes, so Page.printToPDF always uses one
-/// CSS geometry source for both explicit and CSS-sized documents.
+/// Effective render options for a staged job. Explicit sizes are staged as
+/// generic @page declarations, while CSS-sized documents keep authored
+/// geometry. Both are printed using CSS page sizing.
 pub fn render_options(job: &RenderJob) -> Result<RenderOptions, YamPdfError> {
     let mm = size_mm(job)?;
     let margin = margin_mm(job)?;
