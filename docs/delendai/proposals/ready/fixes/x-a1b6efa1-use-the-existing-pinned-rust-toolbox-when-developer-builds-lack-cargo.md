@@ -71,8 +71,8 @@ Retired proposal x-8a66f90a and commit 3f17dbd9ef84c17e6e493f5c9ff4e321a466bc1b 
 
 ### S5 — Provide the OpenSSL development files required by the optional signing worker in the existing toolbox
 - **Status**: pending
-- **DependsOn**: [S3]
-- **Files**: `docker/toolbox/Dockerfile`, `tools/scripts/toolbox/toolbox-build.spec.ts`, `docs/packaging.md`
+- **DependsOn**: [S3, S1]
+- **Files**: `docker/toolbox/Dockerfile`, `tools/scripts/toolbox/toolbox-build.spec.ts`, `docs/packaging.md`, `tools/scripts/package/smoke-signing.script.ts`, `tools/scripts/package/native-package-cargo.service.ts`, `tools/scripts/package/native-sbom.spec.ts`, `tools/scripts/rust/cargo-route.service.ts`, `tools/scripts/rust/cargo-route.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Cargo.lock resolves openssl-sys 0.9.119 without openssl-src. The pdf-signatures graph enables no vendored feature. The installed Debian toolbox provides libssl3 and pkg-config but lacks openssl.pc and openssl/ssl.h. Add the matching pinned libssl-dev package to the existing shared image and document the distinction between build headers and runtime libraries. Keep the standard worker free of signing dependencies and preserve the package checksum and notice checks. Qualify through a coordinated rebuild in isolation.
 - acceptance:
