@@ -83,6 +83,7 @@ interface ProjectionContainerOptions extends ServerProjectionOptions {
 	readonly containedWorker?: boolean;
 	readonly engineBundle?: boolean;
 	readonly enginePath?: string;
+	readonly phase?: string;
 	readonly preserveStdoutBytes?: boolean;
 }
 
@@ -203,7 +204,8 @@ async function runProjectionWorker(
 	if (input.byteLength > stdinLimitBytes) {
 		throw projectionError('RUNTIME_OUTPUT_LIMIT', `Projection ${operation} worker request exceeds its finite ${stdinLimitBytes} byte limit`);
 	}
-	remainingProjectionTime(options.deadline, `${operation} worker preparation`);
+	const phase = operation === 'render' ? 'PDF render' : 'PDF inspection';
+	remainingProjectionTime(options.deadline, `${phase.toLowerCase()} preparation`);
 	const inputPath = join(runDirectory, 'input.json');
 	const scriptPath = join(runDirectory, 'projection.js');
 	writeRunFile(inputPath, input.toString('utf8'));
@@ -212,6 +214,7 @@ async function runProjectionWorker(
 		...options,
 		deadline: options.deadline,
 		containedWorker: true,
+		phase,
 		enginePath: engineSelection?.hostPath,
 		engineBundle: engineSelection?.bundle,
 		preserveStdoutBytes: true,
@@ -415,7 +418,9 @@ export async function executeServerProjection(
 			const scriptPath = projectionScriptPath(request.runtime, runDirectory);
 			writeRunFile(inputPath, serializedInput);
 			writeRunFile(scriptPath, scriptForRuntime(request.runtime));
-			const { stdout } = await runProjectionRuntime(request.runtime, runDirectory, scriptPath, { ...options, deadline });
+			const { stdout } = await runProjectionRuntime(request.runtime, runDirectory, scriptPath, {
+				...options, deadline, phase: 'projection callback',
+			});
 			const encoded = Buffer.from(stdout, 'utf8');
 			assertDecodedOutputBytes(encoded);
 			const parsed = JSON.parse(stdout) as { job?: unknown };
@@ -520,7 +525,9 @@ export async function validateServerProjectionSource(
 			const scriptPath = projectionScriptPath(runtime, runDirectory);
 			writeRunFile(inputPath, serializedInput);
 			writeRunFile(scriptPath, validationScript(runtime));
-			await runProjectionRuntime(runtime, runDirectory, scriptPath, { ...options, deadline });
+			await runProjectionRuntime(runtime, runDirectory, scriptPath, {
+				...options, deadline, phase: 'contained validation',
+			});
 		}, deadline);
 	} catch (error) {
 		if (error instanceof ProjectionRuntimeError) {

@@ -683,7 +683,12 @@ describe('projection adapter', () => {
 			data: [{}],
 			assets: {},
 			baseDocument,
-		}, { timeoutMs: 3_000 })).rejects.toMatchObject({ diagnostic: { code: 'RUNTIME_TIMEOUT' } });
+		}, { timeoutMs: 3_000 })).rejects.toMatchObject({
+			diagnostic: {
+				code: 'RUNTIME_TIMEOUT',
+				message: expect.stringMatching(/^Projection deadline expired during projection callback after \d+ ms$/u),
+			},
+		});
 		expect(projectionRunDirectories()).toEqual(beforeRuns);
 		expect(await projectionContainers()).toEqual(beforeContainers);
 	});
