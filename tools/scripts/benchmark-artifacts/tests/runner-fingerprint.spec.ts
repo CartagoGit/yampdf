@@ -35,6 +35,8 @@ describe('benchmark runner input fingerprint', () => {
 			}
 			expect(BENCHMARK_RUNNER_INPUT_FILES).toContain('tools/scripts/benchmark/participant_helper.py');
 			expect(BENCHMARK_RUNNER_INPUT_FILES).toContain('tools/scripts/benchmark/raster_oracle_helper.py');
+			expect(BENCHMARK_RUNNER_INPUT_FILES).toContain('tools/scripts/benchmark-artifacts/render-plan.service.ts');
+			expect(BENCHMARK_RUNNER_INPUT_FILES).toContain('libs/benchmark-contract/artifacts/render-verification.service.ts');
 
 			const initialDigest = await benchmarkRunnerInputDigest(root);
 			const initialPlanKey = benchmarkPlanKey(plan(initialDigest));

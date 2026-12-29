@@ -31,6 +31,7 @@ export interface BenchmarkPlan {
 	readonly packageClosure: readonly PackagePin[];
 	readonly toolbox: { readonly imageId: Sha256; readonly dockerfileSha256: Sha256; readonly platform: string };
 	readonly runnerDigest: Sha256;
+	readonly renderEngine?: { readonly version: string; readonly archiveSha256: Sha256; readonly executableSha256: Sha256 };
 }
 
 export interface BenchmarkFileReceipt {

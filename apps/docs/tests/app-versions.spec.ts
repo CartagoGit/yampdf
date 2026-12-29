@@ -16,10 +16,10 @@ test("the built site describes each application at its own version and excludes 
     revision,
     projectVersion: "0.45.0",
     applications: {
-      docs: { version: "0.1.1", routes: { en: "", es: "es" } },
-      playground: { version: "0.1.1", routes: { en: "playground", es: "es/playground" } },
-      benchmarks: { version: "0.1.7", routes: { en: "benchmarks", es: "es/benchmarks" } },
-      downloads: { version: "0.1.13", routes: { en: "downloads", es: "es/downloads" } },
+      docs: { version: "0.1.1", routes: { en: "", es: "es", fr: "fr", pt: "pt" } },
+      playground: { version: "0.1.1", routes: { en: "playground", es: "es/playground", fr: "fr/playground", pt: "pt/playground" } },
+      benchmarks: { version: "0.1.7", routes: { en: "benchmarks", es: "es/benchmarks", fr: "fr/benchmarks", pt: "pt/benchmarks" } },
+      downloads: { version: "0.1.13", routes: { en: "downloads", es: "es/downloads", fr: "fr/downloads", pt: "pt/downloads" } },
     },
   });
 });

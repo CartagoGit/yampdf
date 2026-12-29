@@ -988,6 +988,7 @@ test.each([
 	['libs/app-shell/app-header.component.tsx', ['docs', 'preview']],
 	['libs/app-shell/tests/navigation.spec.ts', ['docs']],
 	['libs/capabilities/capability-compiler.service.ts', ['docs', 'mcp', 'preview']],
+	['libs/capabilities/preview-link-preferences.constant.ts', ['docs', 'preview']],
 	['libs/capabilities/operation-field-metadata.service.spec.ts', []],
 	['libs/native/docs/resolver.md', []],
 	['docs/quality.md', []],

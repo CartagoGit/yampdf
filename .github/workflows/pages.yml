@@ -1,4 +1,5 @@
 name: pages
+run-name: pages ${{ inputs.release_tag }} ${{ inputs.docs_run_id }}
 on:
   workflow_dispatch:
     inputs:
@@ -20,10 +21,13 @@ jobs:
   build:
     if: github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
+    outputs:
+      eligible: ${{ steps.identity.outputs.eligible }}
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0, persist-credentials: false }
       - name: Verify release and docs artifact identity
+        id: identity
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
@@ -31,10 +35,14 @@ jobs:
         run: |
           [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]
           [[ "$DOCS_RUN_ID" =~ ^[0-9]+$ ]]
-          git fetch --tags origin main
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+          git -c "http.extraheader=AUTHORIZATION: basic $auth" fetch --tags origin main develop
           test "$(git cat-file -t "refs/tags/$RELEASE_TAG")" = tag
           tag_sha=$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")
           git merge-base --is-ancestor "$tag_sha" refs/remotes/origin/main
+          git show refs/remotes/origin/develop:releases/state.json | jq -e --arg tag "$RELEASE_TAG" --arg commit "$tag_sha" '
+            .lastRelease.tag == $tag and .lastRelease.revision == $commit
+          ' > /dev/null
           release=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/$RELEASE_TAG")
           test "$(jq -r .draft <<<"$release")" = false
           run=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/$DOCS_RUN_ID")
@@ -51,28 +59,47 @@ jobs:
           manifest="$RUNNER_TEMP/docs-site/app-versions.json"
           jq -e --arg revision "$tag_sha" --arg version "${RELEASE_TAG#v}" '
             .schemaVersion == 1 and .revision == $revision and .projectVersion == $version
-            and (.applications | (type == "object" and length > 0)
-              and all(.[]; (.routes | keys == ["en","es"]
-                and (.en | type == "string") and (.es | type == "string"))))
+            and (.applications | (.docs.routes | keys) as $locales
+              | (type == "object" and length > 0)
+                and ($locales | contains(["en","es"]))
+                and all($locales[]; test("^[a-z]{2}(-[a-z0-9]+)*$"))
+                and all(.[]; (.routes | keys) == $locales
+                  and all(.routes[]; type == "string")))
           ' "$manifest" > /dev/null
           ledger_sha=$(jq -er '.distributionLedgerRevision | select(test("^[a-f0-9]{40}$"))' "$manifest")
+          test "$ledger_sha" = "$(git log -1 --format=%H refs/remotes/origin/develop -- releases/state.json)"
           git merge-base --is-ancestor "$ledger_sha" refs/remotes/origin/develop
           git merge-base --is-ancestor "$tag_sha" "$ledger_sha"
           git show "${ledger_sha}:releases/state.json" | jq -e --arg tag "$RELEASE_TAG" --arg commit "$tag_sha" '
             .lastRelease.tag == $tag and .lastRelease.revision == $commit
           ' > /dev/null
+          history=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/pages.yml/runs?branch=develop&event=workflow_dispatch&per_page=100")
+          previous_success=$(jq -er --arg title "pages $RELEASE_TAG $DOCS_RUN_ID" --argjson current "$GITHUB_RUN_ID" \
+            '[.workflow_runs[] | select(.display_title == $title and .id < $current and .conclusion == "success")] | length' <<< "$history")
+          if (( previous_success > 0 )); then
+            echo 'This exact Docs artifact was already deployed successfully; skip duplicate deployment.'
+            echo 'eligible=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           routes=$(jq -r '.applications[] | .routes[]' "$manifest")
           while IFS= read -r route; do
             [[ "$route" =~ ^[a-z0-9-]+(/[a-z0-9-]+)*$ || "$route" == "" ]]
             test -s "$RUNNER_TEMP/docs-site/${route:+$route/}index.html"
           done <<< "$routes"
           test -s "$RUNNER_TEMP/docs-site/index.html"
-          for route in es/index.html downloads/ts/index.html benchmarks/index.html es/benchmarks/index.html; do test -s "$RUNNER_TEMP/docs-site/$route"; done
+          while IFS= read -r prefix; do
+            for route in index.html downloads/ts/index.html benchmarks/index.html playground/index.html; do
+              test -s "$RUNNER_TEMP/docs-site/${prefix:+$prefix/}$route"
+            done
+          done < <(jq -r '.applications.docs.routes[]' "$manifest")
           cp -a "$RUNNER_TEMP/docs-site/." apps-docs-dist
+          echo 'eligible=true' >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v5
+        if: steps.identity.outputs.eligible == 'true'
         with: { path: apps-docs-dist }
   deploy:
     needs: build
+    if: needs.build.outputs.eligible == 'true'
     runs-on: ubuntu-latest
     permissions: { pages: write, id-token: write }
     environment:

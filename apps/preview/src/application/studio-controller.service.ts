@@ -1,3 +1,5 @@
+import { operationTitle, operationGroupTitle } from '../../../../libs/app-shell/operation-titles.constant.ts';
+import { resolveAppLocale } from '../../../../libs/capabilities/preview-link-preferences.constant.ts';
 // YamPdf preview UI (TS per tools convention §3.1; Bun.build bundles it).
 // i18n en/es · 3 token themes · transitions · editor highlight + Prettier
 // format + examples gallery · friendly errors (never raw TypeError).
@@ -119,7 +121,7 @@ function setExpectedPublicationIdentity(identity: PublicationIdentity): void {
 setExpectedPublicationIdentity(expectedPublicationIdentity);
 
 const linkParams = new URLSearchParams(location.search);
-let lang: Lang = requestedAppLocale(linkParams) ?? readAppLocale(navigator.language.startsWith('es') ? 'es' : 'en');
+let lang: Lang = requestedAppLocale(linkParams) ?? readAppLocale(resolveAppLocale(navigator.language));
 let theme = requestedAppTheme(linkParams) ?? readAppTheme();
 let lastMeasures: PdfSessionInfo | null = null;
 let lastImageEvidence: PublishedImageEvidence | null = null;
@@ -327,7 +329,7 @@ function populateCapabilityLanguages(
 			: projectionLanguages[0]?.id ?? '';
 }
 
-function populateCapabilityOperations(catalog: CompiledCapabilityCatalog): void {
+function populateCapabilityOperations(catalog: CompiledCapabilityCatalog, selection = operationType.value): void {
 	operationType.replaceChildren();
 	templateOperationGroups.replaceChildren();
 	const groups = new Map<string, HTMLOptGroupElement>();
@@ -336,25 +338,25 @@ function populateCapabilityOperations(catalog: CompiledCapabilityCatalog): void 
 		let group = groups.get(record.operation.group);
 		if (!group) {
 			group = document.createElement('optgroup');
-			group.label = record.operation.group;
+			group.label = operationGroupTitle(lang, record.operation.group);
 			groups.set(record.operation.group, group);
 			operationType.append(group);
 		}
 		const option = document.createElement('option');
 		option.value = record.operation.id;
-		option.textContent = record.operation.title;
+		option.textContent = operationTitle(lang, record.operation.id, record.operation.title);
 		option.dataset.group = record.operation.group;
 		group.append(option);
 		const button = document.createElement('button');
 		button.type = 'button';
 		button.className = 'template-operations__chip';
 		button.dataset.operationId = record.operation.id;
-		button.textContent = record.operation.title;
+		button.textContent = option.textContent;
 		button.addEventListener('click', () => selectCapabilityOperation(record.operation.id));
 		templateOperationGroups.append(button);
 	}
 	operationType.disabled = operations.length === 0;
-	const stored = localStorage.getItem('yampdf-operation');
+	const stored = selection || localStorage.getItem('yampdf-operation');
 	selectCapabilityOperation(operations.some(({ operation }) => operation.id === stored) ? stored! : 'render', false);
 }
 
@@ -423,7 +425,7 @@ function applyI18n(): void {
 	dataFeature.fillDataPresets();
 	summaryFeature.render();
 	renderSdkExecutionChoices();
-	if (installedCapabilityCatalog) selectCapabilityOperation(operationType.value, false);
+	if (installedCapabilityCatalog) populateCapabilityOperations(installedCapabilityCatalog);
 	if (templateFeature.isDialogOpen) templateFeature.renderTemplateManager();
 	if (dataFeature.isDialogOpen) dataFeature.renderDataPresetManager();
 	syncDropdowns();

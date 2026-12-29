@@ -4,13 +4,17 @@
 name: nightly
 
 on:
-  schedule:
-    - cron: '30 3 * * *'
+  release:
+    types: [published]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   # Declared Tier-1 matrix: one job per runtime, small containers only for PHP.
   tier1-matrix:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
     env:
       YAMPDF_NO_SANDBOX: '1'
@@ -73,6 +77,7 @@ jobs:
 
   # Final-package clean install OUTSIDE the repo (slim TAR, honest failures).
   package-smoke:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
     env:
       YAMPDF_NO_SANDBOX: '1'
@@ -117,6 +122,7 @@ jobs:
 
   # Comparable benchmark record (evidence, not a guarantee; no network).
   bench:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
     env:
       YAMPDF_NO_SANDBOX: '1'
@@ -149,7 +155,7 @@ jobs:
   nightly-aggregate:
     runs-on: ubuntu-latest
     needs: [tier1-matrix, package-smoke, bench]
-    if: always()
+    if: always() && (github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v'))
     steps:
       - name: Aggregate
         run: |

@@ -78,11 +78,13 @@ export function applyAppTheme(root: HTMLElement, theme: PreviewLinkTheme, animat
 }
 
 export const PREFERENCE_TRANSLATIONS = {
-  brandBanner: { en: 'View YamPdf banner', es: 'Ver el banner de YamPdf' },
-  language: { en: 'Language', es: 'Idioma' },
-  theme: { en: 'Theme', es: 'Tema' },
-  themeBrand: { en: 'Brand', es: 'Marca' },
-  themeLight: { en: 'Light', es: 'Claro' },
-  themeDark: { en: 'Dark', es: 'Oscuro' },
-  themeForest: { en: 'Forest', es: 'Bosque' },
+  brandBanner: { en: 'View YamPdf banner', es: 'Ver el banner de YamPdf', fr: 'Afficher la bannière YamPdf', pt: 'Ver a faixa do YamPdf' },
+  language: { en: 'Language', es: 'Idioma', fr: 'Langue', pt: 'Idioma' },
+  theme: { en: 'Theme', es: 'Tema', fr: 'Thème', pt: 'Tema' },
+  themeBrand: { en: 'Brand', es: 'Marca', fr: 'Marque', pt: 'Marca' },
+  themeLight: { en: 'Light', es: 'Claro', fr: 'Clair', pt: 'Claro' },
+  themeDark: { en: 'Dark', es: 'Oscuro', fr: 'Sombre', pt: 'Escuro' },
+  themeForest: { en: 'Forest', es: 'Bosque', fr: 'Forêt', pt: 'Floresta' },
+  themePaper: { en: 'Paper', es: 'Papel', fr: 'Papier', pt: 'Papel' },
+  themeIris: { en: 'Iris', es: 'Iris', fr: 'Iris', pt: 'Íris' },
 } as const;

@@ -8,7 +8,9 @@
       "builtin": true,
       "name": {
         "en": "Immersive event credential",
-        "es": "Acreditación inmersiva de evento"
+        "es": "Acreditación inmersiva de evento",
+        "fr": "Badge événementiel immersif",
+        "pt": "Credencial imersiva para evento"
       },
       "html": "<main class=\"credential\"><img src=\"asset:badge-view-01\" alt=\"Event speaker portrait\"/><div class=\"scrim\"></div><header><span>FIELD / 26</span><b>SPEAKER</b></header><section><p class=\"edition\">CREATIVE SYSTEMS SUMMIT</p><h1>Ada<br>Lovelace</h1><p class=\"org\">Analytical Engines</p></section><footer><div><small>ACCESS</small><strong>A · 014</strong></div><div class=\"code\" aria-label=\"Access code\">▦▦ ▦▦▦ ▦ ▦▦</div></footer></main>",
       "css": "*{box-sizing:border-box}html,body{margin:0}body{font-family:\"Ubuntu\",system-ui,sans-serif;color:#13213b}img{display:block;max-width:100%;object-fit:cover}h1,h2,h3,p{margin-top:0}\n@page{size:A5;margin:0}.credential{position:relative;width:148mm;height:210mm;overflow:hidden;color:#f7f0e3;background:#0a1e5e}.credential>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:saturate(.65) contrast(1.08)}.scrim{position:absolute;inset:0;background:linear-gradient(180deg,rgba(7,20,47,.1),rgba(7,20,47,.96) 78%)}header,section,footer{position:relative;z-index:1}header{display:flex;justify-content:space-between;padding:10mm;font:700 7pt monospace;letter-spacing:1pt}header b{padding:2mm 4mm;background:#3fe0d0;color:#0a1e5e}section{position:absolute;left:10mm;right:10mm;bottom:42mm}.edition{font:700 7pt monospace;letter-spacing:1.3pt;color:#3fe0d0}h1{margin:3mm 0;font:700 31pt/.82 URW Palladio L,Georgia,serif} .org{font-size:10pt}footer{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;align-items:end;padding:7mm 10mm;background:#0a1e5e}footer small{display:block;color:#9ca9bd;font:6pt monospace}footer strong{font-size:14pt}.code{padding:3mm;background:#f7f0e3;color:#0a1e5e;font:10pt monospace;letter-spacing:1px}",

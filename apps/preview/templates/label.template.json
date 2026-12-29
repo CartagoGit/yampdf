@@ -8,7 +8,9 @@
       "builtin": true,
       "name": {
         "en": "Product passport label",
-        "es": "Etiqueta de pasaporte de producto"
+        "es": "Etiqueta de pasaporte de producto",
+        "fr": "Étiquette passeport produit",
+        "pt": "Etiqueta de passaporte do produto"
       },
       "html": "<main class=\"label\">\n  <img class=\"product\" src=\"asset:label-view-01\" alt=\"Studio product\" />\n  <section class=\"copy\">\n    <p class=\"eyebrow\">YAMPDF / OBJECT 01</p>\n    <h1>Pulse Desk Light</h1>\n    <p class=\"sku\">SKU PL-0001 · LOT 42</p>\n    <div class=\"facts\"><span>4.50 EUR</span><span>350 g</span><span>FSC</span></div>\n    <div class=\"barcode\" aria-label=\"Barcode\">|||| ||| |||| | |||</div>\n  </section>\n  <i class=\"corner\" aria-hidden=\"true\"></i>\n</main>",
       "css": "*{box-sizing:border-box}html,body{margin:0}body{font-family:\"Ubuntu\",system-ui,sans-serif;color:#13213b}img{display:block;max-width:100%;object-fit:cover}h1,h2,h3,p{margin-top:0}\n@page{size:100mm 50mm;margin:0}.label{position:relative;display:grid;grid-template-columns:42% 1fr;width:100mm;height:50mm;overflow:hidden;background:#f7f0e3}.product{width:100%;height:100%;object-fit:cover;filter:saturate(.88) contrast(1.06);clip-path:polygon(0 0,100% 0,82% 100%,0 100%)}.copy{display:flex;flex-direction:column;padding:4mm 4mm 3mm 1mm}.eyebrow{margin:0;color:#2e6fd8;font:700 5.5pt/1.1 monospace;letter-spacing:.8pt}.copy h1{margin:2mm 0 1mm;color:#0a1e5e;font:700 15pt/1 URW Palladio L,Georgia,serif}.sku{font-size:6pt;color:#526078}.facts{display:flex;gap:2mm;margin-top:auto;font:700 6pt/1 monospace}.facts span{padding:1mm 1.5mm;border-top:1px solid #0a1e5e}.barcode{margin-top:2mm;color:#0a1e5e;font:9pt/1 monospace}.corner{position:absolute;right:0;top:0;width:10mm;height:10mm;background:#e63946;clip-path:polygon(100% 0,0 0,100% 100%)}",

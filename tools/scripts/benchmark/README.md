@@ -18,7 +18,7 @@ Add `--workload=merge-10-ordered-memory` to run the matched in-memory API pair. 
 
 The comparison implements the documented pypdf `PdfWriter.append` and `write` merge API. The toolbox's canonical pypdf version, wheel URL and SHA-256 are read from `docker/toolbox/Dockerfile`; the resolved image ID, repository metadata, Dockerfile digest, pinned base image and observed runtime versions are recorded for each run. See the [official pypdf merging guide](https://pypdf.readthedocs.io/en/latest/user/merging-pdfs.html), [official pypdf release page](https://pypi.org/project/pypdf/), and [qpdf command-line manual](https://github.com/qpdf/qpdf/blob/main/manual/cli.rst).
 
-This is scoped operation evidence, not a speed claim. The separate render smoke is documented below; links/forms, large workloads, other render documents and other language SDKs remain unimplemented.
+Each comparison covers one pinned workload on a specific machine. The separate render, warm-session and native stress profiles below have different measurement boundaries.
 
 ## Public JavaScript memory-merge pair
 
@@ -54,7 +54,23 @@ The candidate directory must contain the receipt, provenance, SHA256SUMS and Com
 
 YamPdf runs the candidate's in-memory `YamPdf\mergeBytes` API, which starts a fresh worker per operation. FPDI reads the same PDF byte strings with `StreamReader::createByString`, imports each page into an FPDF template and writes the result in memory. qpdf validates every output's page count, geometry, page order and text; its text oracle follows invoked Form XObjects created by FPDI. This compares fresh PHP processes and includes package loading and YamPdf worker startup in each participant helper's monotonic elapsed time; outer container wall time is retained separately and is not included in the comparison. It does not claim links, forms, annotations, signatures, encrypted documents, images, HTML rendering, or identical internal PDF structure. See the [official FPDI memory-source documentation](https://manuals.setasign.com/fpdi-manual/v2/the-fpdi-class/), [Packagist FPDI metadata](https://packagist.org/packages/setasign/fpdi), and [Packagist FPDF metadata](https://packagist.org/packages/setasign/fpdf).
 
-## Offline HTML rendering pair
+## Offline HTML rendering pairs
+
+The single-page render profiles exercise different layouts. Each profile uses its own generated HTML, CSS, text and geometry expectations.
+
+| Workload | Fixture | Page |
+| --- | --- | --- |
+| `render-invoice` | Table with 12 invoice lines | A4 |
+| `render-label` | Spanish shipping label with a two-column grid | 100 × 60 mm |
+| `render-resume` | Synthetic Spanish CV with accents, dates, skills and contact information | A4 |
+| `render-receipt` | Portuguese shop receipt with decimal prices and a total | 80 × 150 mm |
+| `render-ticket` | French event ticket with a two-column seating grid | A5 landscape |
+| `render-statement` | Bank statement with signed amounts and opening and closing balances | A4 |
+| `render-media` | Embedded SVG, raster image and inventory grid | A4 |
+
+The text check looks for every declared field in extracted text. It does not test reading order or guarantee acceptance by a recruiting system. A failed geometry check includes the expected and observed page boxes in points, with the same 0.5 pt limit for every document. A failed comparison never qualifies for the chart.
+
+Use the workload ID with `--workload` in the example below. The runner admits only single-page fixtures with a declared pixel tolerance.
 
 `--workload=render-invoice` measures YamPdf's public Python `render_job` entrypoint against the WeasyPrint version recorded in the wheel lock, using its documented `HTML(...).write_pdf(..., stylesheets=[CSS(...)])` API. Both receive the same canonical HTML/CSS manifest. The runner requires `--engine` to name an executable under an extracted Chrome-for-Testing directory with its verified adjacent `engine.lock.json`; the same managed-engine verifier used by Preview checks the path and archive receipt against `product/yampdf/core/toolchain/chrome-headless-shell.json`, then the runner records the executable digest. It requires `--weasyprint-wheelhouse` to contain every exact CPython 3.11 Linux x64 wheel in `weasyprint-wheels.registry.json`, and verifies each hash before an offline installation. It stages the comparator into the same toolbox and checks its installed version. Engine admission calls `verifyPinnedPreviewTestBrowser`, the same managed pin and archive receipt proof used by Preview; it rejects explicit `YAMPDF_ENGINE` or `YAMPDF_CHROME` overrides. When the verified managed engine belongs to another checkout, set `YAMPDF_HOME` to that project root so the shared engine manager resolves the matching cache.
 
@@ -70,7 +86,7 @@ bun tools/scripts/benchmark/run.script.ts --profile=smoke --workload=render-invo
   --weasyprint-wheelhouse=/path/to/verified-weasyprint-wheelhouse
 ```
 
-Each participant runs in three seeded cold pairs with network disabled and a 768 MiB memory/swap limit, one CPU, 256 PIDs and 128 MiB temporary filesystem. qpdf validates the PDF and page geometry; Poppler text extraction checks every deterministic source text node. Before rasterization, each qpdf geometry/text receipt must confirm the workload page count, and `pdfinfo` independently confirms the full PDF page count; an extra page blocks the first-page raster comparison. The raster receipt identifies the toolbox image, observed Poppler version, and Pillow version plus the locked wheel SHA-256, and the helper fails closed if either runtime identity differs. Poppler renders the declared page at 96 dpi and Pillow computes the predeclared luminance thresholds from the workload contract. Each sample uses the participant helper's monotonic elapsed time (including in-process package startup and output generation); the outer container wall time remains in the raw attempt receipt for orchestration context. Median and sample min/max spread are reported. Every timed invocation, cleanup result, qpdf/text payload and pair raster result is retained in the run directory. Only outputs passing all per-output and pair oracles count as measured samples. This is one bounded invoice workload, not whole-tree performance or general HTML/CSS compatibility.
+Each participant runs in three seeded cold pairs with network disabled and a 768 MiB memory/swap limit, one CPU, 256 PIDs and 128 MiB temporary filesystem. qpdf validates the PDF and page geometry; Poppler text extraction checks every deterministic source text node. Before rasterization, each qpdf geometry/text receipt must confirm the workload page count, and `pdfinfo` independently confirms the full PDF page count; an extra page blocks the first-page raster comparison. The raster receipt identifies the toolbox image, observed Poppler version, and Pillow version plus the locked wheel SHA-256, and the helper fails closed if either runtime identity differs. Poppler renders the declared page at 96 dpi and Pillow computes the predeclared luminance thresholds from the workload contract. Each sample uses the participant helper's monotonic elapsed time (including in-process package startup and output generation); the outer container wall time remains in the raw attempt receipt for orchestration context. Median and sample min/max spread are reported. Every timed invocation, cleanup result, qpdf/text payload and pair raster result is retained in the run directory. Only outputs passing all per-output and pair oracles count as measured samples. These results apply only to the exact fixture and runtime recorded in each run.
 
 The comparator follows the [official WeasyPrint rendering API](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html); its exact package closure and hashes are pinned in the adjacent lock. WeasyPrint is used only inside the isolated benchmark toolbox and is not included in YamPdf distributions.
 
