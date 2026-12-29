@@ -291,3 +291,67 @@
   .bench-coverage__group { margin-top: .9rem; }
   .bench-coverage__table th, .bench-coverage__table td { padding: .6rem; }
 }
+
+.bench-coverage {
+  &__status { display: inline-flex; margin-top: .35rem; padding: .18rem .42rem; border-radius: 999px; color: var(--accent-ink); background: color-mix(in srgb, var(--accent) 80%, var(--panel)); font-size: .64rem; font-weight: 850; }
+  &__status--incompatible { color: var(--ink); background: color-mix(in srgb, var(--danger) 23%, var(--panel)); }
+}
+
+.bench-coverage {
+  &__mobile { display: none; }
+  &__median-pair > span { display: block; min-width: 7rem; margin-block: .2rem; }
+  &__median-pair small { display: block; color: var(--muted); font-size: .68rem; font-weight: 750; }
+  &__history { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .75rem; }
+  &__history > summary { display: flex; align-items: center; justify-content: space-between; gap: .75rem; width: fit-content; max-width: 100%; color: var(--accent); font-weight: 800; cursor: pointer; }
+  &__history > summary span { min-width: 1.7rem; padding: .15rem .4rem; border-radius: 999px; color: var(--accent-ink); background: var(--accent); font-size: .72rem; text-align: center; }
+  &__history > p { max-width: 54rem; color: var(--muted); font-size: .85rem; }
+  &__history[open] { padding-bottom: .15rem; }
+  &__card { min-width: 0; padding: .8rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--panel); }
+  &__card--selected { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
+  &__card--historical { opacity: .94; }
+  &__card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: .5rem; }
+  &__card-heading > div { min-width: 0; }
+  &__card-heading h3 { margin: 0; overflow-wrap: anywhere; font-size: .98rem; line-height: 1.25; }
+  &__card-heading p { margin: .25rem 0 0; color: var(--muted); font-size: .74rem; line-height: 1.35; overflow-wrap: anywhere; }
+  &__card-participants { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: .4rem; margin-top: .65rem; padding: .5rem; border-radius: .5rem; background: color-mix(in srgb, var(--accent) 6%, var(--panel)); }
+  &__card-participants > span { min-width: 0; overflow-wrap: anywhere; font-size: .78rem; font-weight: 800; }
+  &__card-participants > span:nth-child(2) { color: var(--accent); font-size: .65rem; text-transform: uppercase; }
+  &__card-participants b { display: block; color: var(--muted); font-size: .7rem; }
+  &__metrics { display: grid; gap: .25rem; margin: .65rem 0 0; }
+  &__metric { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.5fr); align-items: center; gap: .45rem; padding: .45rem 0; border-top: 1px solid var(--line); }
+  &__metric dt { color: var(--muted); font-size: .75rem; font-weight: 750; }
+  &__metric dd { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; min-width: 0; margin: 0; }
+  &__metric dd > span { min-width: 0; }
+  &__metric dd small { display: block; overflow-wrap: anywhere; color: var(--muted); font-size: .65rem; font-weight: 750; }
+  &__metric dd strong { display: block; overflow-wrap: anywhere; font-size: .83rem; font-variant-numeric: tabular-nums; }
+  &__card-footer { display: flex; align-items: end; justify-content: space-between; gap: .65rem; margin-top: .45rem; padding-top: .6rem; border-top: 1px solid var(--line); }
+  &__card-footer > span { min-width: 0; color: var(--muted); font-size: .73rem; }
+  &__card-footer strong { color: var(--ink); }
+  &__card-footer small { display: block; margin-top: .2rem; overflow-wrap: anywhere; }
+}
+
+@media (max-width: 760px) {
+  .bench-coverage {
+    &__desktop { display: none; }
+    &__mobile { display: grid; gap: .65rem; min-width: 0; }
+    &__heading { align-items: center; }
+    &__heading > div > p:last-child { overflow-wrap: anywhere; }
+    &__card-footer { align-items: center; }
+  }
+}
+
+@media (max-width: 380px) {
+  .bench-coverage {
+    padding: .55rem;
+    &__heading { align-items: flex-start; }
+    &__heading > div > p:last-child { font-size: .76rem; }
+    &__count { padding: .25rem .4rem; }
+    &__card { padding: .6rem; }
+    &__card-heading { display: grid; }
+    &__card-participants { gap: .25rem; padding: .4rem; }
+    &__metric { grid-template-columns: minmax(0, 1fr); gap: .25rem; }
+    &__metric dd { gap: .35rem; }
+    &__card-footer { align-items: stretch; flex-direction: column; }
+    &__action { width: 100%; white-space: normal; }
+  }
+}
