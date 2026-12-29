@@ -30,7 +30,7 @@ In npm release run 52453410168, packaged Preview job 162272609293 compiles yampd
 
 ### S1 — Supply the already attached exact worker to the same packaged Preview consumer smokes
 - **Status**: pending
-- **Files**: `.github/workflows/preview-sdk-proof.yml`, `tools/scripts/package/registry-candidate.script.ts`, `tools/scripts/package/registry-candidate.spec.ts`, `tools/scripts/package/registry-publication-workflows.spec.ts`
+- **Files**: `.github/workflows/preview-sdk-proof.yml`, `tools/scripts/package/registry-candidate.script.ts`, `tools/scripts/package/registry-candidate.spec.ts`, `tools/scripts/package/registry-publication-workflows.spec.ts`, `tools/scripts/package/npm-worker-input.service.ts`
 - **Gate**: type
 - **Decisions**: Opt in only for packaged Preview Composer and .NET within the existing offline container and only with the original same-commit release bundle already admitted. Reuse the checked worker manifest/build receipts and per-file verifier from the existing Python candidate path, validating current tag, commit, Core and the exact native target. A projected retained worker or historical non-eligible mode still uses the cold compiler route. Refuse an invalid opt-in rather than quietly compiling. Keep the exact existing offline merge/inspection and .NET runtime checks and expose which already-verified worker was injected in the proof.
 - acceptance:
