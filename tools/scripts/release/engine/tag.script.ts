@@ -63,16 +63,6 @@ function validateTarget(target: string, candidate: string, prNumber: number, run
 	verifyHostedCertification(runCommand, candidate);
 }
 
-function remoteTag(tag: string, runCommand: CommandRunner): string | null {
-	const raw = execute('git', ['ls-remote', '--tags', 'origin', `refs/tags/${tag}`, `refs/tags/${tag}^{}`], runCommand);
-	const refs = raw.split('\n').filter(Boolean).map((line) => {
-		const [sha, ref] = line.split('\t');
-		return { sha, ref };
-	});
-	const peeled = refs.find((ref) => ref.ref === `refs/tags/${tag}^{}`)?.sha;
-	return peeled ?? refs.find((ref) => ref.ref === `refs/tags/${tag}`)?.sha ?? null;
-}
-
 function localTag(tag: string, runCommand: CommandRunner): string | null {
 	const ref = `refs/tags/${tag}`;
 	const exists = runCommand('git', ['show-ref', '--verify', '--quiet', ref], ROOT);
@@ -113,9 +103,11 @@ export function planTags(
 }
 
 export function verifyPlannedTags(tags: readonly PlannedTag[], revision: string, runCommand: CommandRunner): TagAction[] {
+	if (!tags.length) return [];
+	const advertised = readRemoteReleaseTagObjects(runCommand, ROOT, tags.map(({ tag }) => tag));
 	return tags.map(({ tag, message }) => {
 		const local = localTag(tag, runCommand);
-		const remote = remoteTag(tag, runCommand);
+		const remote = advertised.get(tag)?.commit ?? null;
 		try {
 			return { tag, message, action: resolveTag(local, remote, revision) };
 		} catch (error) {

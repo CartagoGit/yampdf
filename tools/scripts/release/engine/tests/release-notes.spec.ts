@@ -305,6 +305,32 @@ function goFixture(projectVersion: string, version: string) {
 	return { root, revision, historical, previousVersion, commit };
 }
 
+test('preflight reads a single exact tag set and rejects partial or malformed advertisements', () => {
+	const revision = 'a'.repeat(40);
+	const object = 'b'.repeat(40);
+	const tags = ['v1.1.0', 'php/v0.1.1', '0.1.1'].map(tag => ({ tag, message: tag }));
+	const requests: string[][] = [];
+	let response = `${object}\trefs/tags/v1.1.0\n${revision}\trefs/tags/v1.1.0^{}\n${revision}\trefs/tags/php/v0.1.1`;
+	const run: CommandRunner = (command, args) => {
+		if (command !== 'git') throw new Error('Unexpected non-Git operation');
+		if (args[0] === 'show-ref') return { status: 1, stdout: '', stderr: '' };
+		if (args[0] !== 'ls-remote') throw new Error('Unexpected write during preflight');
+		requests.push([...args]);
+		return { status: 0, stdout: response, stderr: '' };
+	};
+	expect(verifyPlannedTags([], revision, run)).toEqual([]);
+	expect(verifyPlannedTags(tags, revision, run).map(item => item.action)).toEqual(['skip', 'skip', 'create']);
+	expect(requests).toEqual([['ls-remote', '--tags', 'origin',
+		'refs/tags/v1.1.0', 'refs/tags/v1.1.0^{}', 'refs/tags/php/v0.1.1', 'refs/tags/php/v0.1.1^{}',
+		'refs/tags/0.1.1', 'refs/tags/0.1.1^{}']]);
+	response = `${revision}\trefs/tags/v1.1.0^{}`;
+	expect(() => verifyPlannedTags(tags, revision, run)).toThrow('Missing origin tag object');
+	response = 'broken';
+	expect(() => verifyPlannedTags(tags, revision, run)).toThrow('Invalid origin tag advertisement');
+	response = `${object}\trefs/tags/0.1.1`;
+	expect(() => verifyPlannedTags(tags, revision, run)).toThrow('0.1.1: Remote tag points at');
+});
+
 test.each([
 	['1.0.2', '0.1.2'],
 	['1.1.0-alpha.10', '0.2.0-alpha.10'],
