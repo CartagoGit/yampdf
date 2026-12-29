@@ -102,6 +102,67 @@ ${cargoBuild}`], {
 	}
 });
 
+test('packaged Preview opts in only Composer and NuGet with a same-checkout original attached worker', () => {
+	type Step = { id?: string; run?: string; env?: Record<string, string> };
+	const path = join(ROOT, '.github/workflows/preview-sdk-proof.yml');
+	const workflow = Bun.YAML.parse(readFileSync(path, 'utf8')) as { jobs: Record<string, { steps: Step[] }> };
+	const steps = workflow.jobs['package-execution']?.steps ?? [];
+	const project = steps.find(step => step.id === 'project')?.run ?? '';
+	const prepareStep = steps.find(step => step.env?.ATTACHED_WORKERS);
+	expect(prepareStep?.env?.ATTACHED_WORKERS).toBe('${{ steps.project.outputs.attached_workers }}');
+	expect(project).toContain('if [[ -z "$BUILT_WORKER_PROOF" && -z "$RETAINED_WORKER_PROOF" ]]; then');
+	expect(project.indexOf('gh release download')).toBeLessThan(project.indexOf("echo 'attached_workers=true'"));
+	const prepare = prepareStep?.run ?? '';
+	const selectStart = prepare.indexOf('preview_exact_worker_tag=');
+	const offlineStart = prepare.indexOf('docker run "${docker_args[@]}" --network none', selectStart);
+	const childStart = prepare.indexOf("yampdf-toolbox bash -euc '\n", offlineStart) + "yampdf-toolbox bash -euc '\n".length;
+	const childEnd = prepare.indexOf("' prepare-preview-sdks", childStart);
+	expect(selectStart).toBeGreaterThan(-1);
+	expect(offlineStart).toBeGreaterThan(selectStart);
+	expect(childEnd).toBeGreaterThan(childStart);
+	expect(prepare.slice(offlineStart, childStart)).toContain('-v "$worker_inputs:/release-workers:ro"');
+	const selection = prepare.slice(selectStart, offlineStart);
+	const child = prepare.slice(childStart, childEnd);
+	const boot = String.raw`
+original_args=()
+if [[ "$RETAINED" == true ]]; then original_args=(-v retained); fi
+source=/candidate
+worker_inputs="$RUNNER_TEMP/yampdf-proof-workers"
+if [[ "$PROJECTED" == true ]]; then worker_inputs=/projected; fi
+git() {
+  if [[ "$2" == "$GITHUB_WORKSPACE" ]]; then printf '%s' "$WORKSPACE_HEAD";
+  else printf '%s' "$SOURCE_HEAD"; fi
+}
+`;
+	const executor = String.raw`
+set -- true "$preview_exact_worker_tag"
+env() { local setting="$1"; shift; (export "$setting"; "$@"); }
+bun() {
+  local choice=cold
+  if [[ -n "$YAMPDF_PREVIEW_EXACT_WORKER_TAG" ]]; then choice="$YAMPDF_PREVIEW_EXACT_WORKER_TAG"; fi
+  printf '%s %s\n' "$2" "$choice"
+}
+`;
+	for (const [attached, retained, projected, workspace, source, expected] of [
+		['true', 'false', 'false', 'exact', 'exact', 'v0.60.0'],
+		['false', 'false', 'false', 'exact', 'exact', 'cold'],
+		['true', 'true', 'false', 'exact', 'exact', 'cold'],
+		['true', 'false', 'true', 'exact', 'exact', 'cold'],
+		['true', 'false', 'false', 'different', 'exact', 'cold'],
+		['true', 'false', 'false', 'exact', 'different', 'cold'],
+	] as const) {
+		const result = spawnSync('bash', ['-ec', [boot, selection, executor, child].join('\n')], { encoding: 'utf8', env: {
+			ATTACHED_WORKERS: attached, RETAINED: retained, PROJECTED: projected, WORKSPACE_HEAD: workspace, SOURCE_HEAD: source,
+			PROJECT_COMMIT: 'exact', PROJECT_TAG: 'v0.60.0', GITHUB_WORKSPACE: '/workflow', RUNNER_TEMP: '/runner',
+		} });
+		expect(result.status).toBe(0);
+		expect(result.stdout.trim().split('\n')).toEqual([
+			'--verify-component=ts cold', '--prepare-component=python cold',
+			`--prepare-component=php ${expected}`, `--prepare-component=dotnet ${expected}`,
+		]);
+	}
+});
+
 test('Python verifies the exact attached worker bundle before building the registry candidate', () => {
 	const workflow = Bun.YAML.parse(workflows['registry-candidate.yml']!) as {
 		jobs: { 'stage-candidate': { steps: { id?: string; if?: string; env?: Record<string, string>; run?: string }[] } };
