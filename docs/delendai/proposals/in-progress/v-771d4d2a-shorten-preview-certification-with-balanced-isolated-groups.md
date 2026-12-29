@@ -2,7 +2,7 @@
 id: v-771d4d2a
 title: "Shorten Preview certification with balanced isolated groups"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-29
