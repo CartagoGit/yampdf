@@ -169,19 +169,18 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
             const result = await browser.client.evaluate(`(async () => {
               const actions = [...document.querySelectorAll('.bench-coverage__action')];
               const button = actions.find(node => !node.closest('details') && node.getClientRects().length &&
-                node.getAttribute('aria-label')?.includes(${JSON.stringify(item.workloadId + ", " + item.language + ", ")}) &&
-                node.getAttribute('aria-label')?.includes(${JSON.stringify("vs " + item.right.library + " " + item.right.version)}));
+                node.dataset.comparisonKey === ${JSON.stringify(item.key)});
               if (!button) return null;
               button.click();
               const details = document.querySelector('[data-testid=bench-studio-record-status]');
               for (let frame = 0; frame < 60; frame++) {
-                if (document.activeElement === details &&
+                if (document.activeElement === details && details.dataset.comparisonKey === ${JSON.stringify(item.key)} &&
                   document.querySelector('#bench-workload').value === ${JSON.stringify(item.workloadId)} &&
                   details.dataset.workloadId === ${JSON.stringify(item.workloadId)}) break;
                 await new Promise(requestAnimationFrame);
               }
               return {
-                focused: document.activeElement === details,
+                focused: document.activeElement === details, rendered: details.dataset.comparisonKey,
                 selected: new URL(location.href).searchParams.get('comparison'),
                 visiblePage: document.querySelector('.bench-studio__visual-pair img')?.getAttribute('src') ?? null,
                 runCount: document.querySelectorAll('.bench-studio__chart-measure').length,
@@ -189,7 +188,7 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
                 noOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
               };
             })()`);
-            expect(result).toMatchObject({ focused: true, selected: item.key, workload: item.workloadId, noOverflow: true,
+            expect(result).toMatchObject({ focused: true, rendered: item.key, selected: item.key, workload: item.workloadId, noOverflow: true,
               runCount: item.status === 'comparable' ? item.left.observations.length : 0,
               visiblePage: expectedVisual ? `${base}assets/benchmarks/evidence/${expectedVisual.left}` : null,
             });
