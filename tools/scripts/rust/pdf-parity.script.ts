@@ -6,8 +6,9 @@
 import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { openRepositoryFixture } from '../../../libs/repository-cache/repository-cache.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
-import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import { writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { dlopen, FFIType, CString, ptr, read } from 'bun:ffi';
 import { qpdfInspect, qpdfMerge } from '../../../libs/native/qpdf.helper.ts';
 import { ensureWorker, workerCall, workerPdf, workerJson } from '../../../libs/native/worker.helper.ts';
@@ -16,7 +17,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const CRATE = productPaths(ROOT).core;
 const LIB = join(CRATE, 'target/release/libyampdf.so');
 
-function fail(msg: string): never { console.error(`PDF PARITY FAIL: ${msg}`); process.exit(1); }
+function fail(msg: string): never { throw new Error(`PDF PARITY FAIL: ${msg}`); }
 const sh = (cmd: string, args: string[], cwd = ROOT) => spawnSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 
 console.log('· cargo build + pdf tests');
@@ -49,7 +50,8 @@ const a4 = ffiRender({ contractVersion: 0, operation: 'render', html: '<style>@p
 // Rust merge/split/inspect via cargo test already proved internal consistency;
 // here we cross-check the RUST-produced bytes against the QPDF oracle and
 // vice versa (qpdf merge of the same inputs → Rust inspect must agree).
-const dir = mkdtempSync(join(ROOT, '.cache/yampdf/pdf-parity-'));
+const workspace = openRepositoryFixture(ROOT);
+const dir = workspace.path;
 try {
 	const lp = join(dir, 'label.pdf'), ap = join(dir, 'a4.pdf');
 	writeFileSync(lp, label); writeFileSync(ap, a4);
@@ -102,4 +104,4 @@ try {
 	if (sInfo.pages !== 2) fail(`split pages=${sInfo.pages}`);
 	console.log('· split parity: 1-2 → 2 pages, qpdf-verified');
 	console.log(`PDF PARITY PASS (${rustTests} rust pdf tests + cross-oracle checks)`);
-} finally { rmSync(dir, { recursive: true, force: true }); }
+} finally { workspace.dispose(); }

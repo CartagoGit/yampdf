@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test';
-import { mkdirSync, readFileSync, renameSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { git } from '../git.helper.ts';
 import { insertProjectRelease, projectChangeNotes } from '../project-changelog.service.ts';
@@ -9,7 +8,7 @@ import { buildReleaseNotes } from '../release-notes.service.ts';
 import { buildCompatibility } from '../compatibility.service.ts';
 import { writeComponentChangelogs } from '../changelog_files.service.ts';
 import { dependenciesHash } from '../fingerprint.service.ts';
-import { copyReleaseEngineFixture, createFixture, FIXTURE_COMPONENT_TAGS, FIXTURE_PROJECT_TAG } from './fixture.helper.ts';
+import { preAlphaFixturePolicy, copyReleaseEngineFixture, createFixture, FIXTURE_COMPONENT_TAGS, FIXTURE_PROJECT_TAG } from './fixture.helper.ts';
 
 test('project notes use the requested Git revision range and product paths', () => {
 	const fixture = createFixture();
@@ -206,7 +205,7 @@ test('preparation and exact release bodies attribute a shared production fix to 
 		write(previewPath, '# Preview\n\n' + releaseSection);
 		write('releases/components.json', JSON.stringify(historical));
 		write('releases/state.json', '{"versions":{"core":"0.1.0","lib":"0.1.0","preview":"0.1.0"},"published":{}}\n');
-		write('releases/policy.json', readFileSync(join(ROOT, 'releases/policy.json'), 'utf8'));
+		write('releases/policy.json', JSON.stringify(preAlphaFixturePolicy()));
 		write('bindings/lib/package.json', '{"name":"fixture-lib","version":"0.1.0","yampdfCore":">=0.1.0 <0.2.0"}\n');
 		write('bindings/lib/src/index.ts', "import { selection } from '../../../libs/native/platform-package.service.ts';\nexport function render(input: string): string { return selection + input; }\n");
 		write('apps/preview/view.ts', "export { render } from '../../bindings/lib/src/index.ts';\n");
@@ -250,10 +249,6 @@ test('preparation and exact release bodies attribute a shared production fix to 
 
 		const engine = join(fixture.root, 'tools/scripts/release/engine');
 		copyReleaseEngineFixture(fixture.root);
-		const typescript = dirname(createRequire(import.meta.url).resolve('typescript/package.json'));
-		const dependencies = join(fixture.root, 'node_modules');
-		mkdirSync(dependencies);
-		symlinkSync(typescript, join(dependencies, 'typescript'), process.platform === 'win32' ? 'junction' : 'dir');
 		const invokePrepare = (...args: string[]) =>
 			Bun.spawnSync([process.execPath, '--no-install', join(engine, 'prepare.script.ts'), '--json', ...args], {
 				cwd: fixture.root, stdout: 'pipe', stderr: 'pipe',

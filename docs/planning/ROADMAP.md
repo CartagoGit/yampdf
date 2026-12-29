@@ -29,6 +29,13 @@ S0 is not a cosmetic demo: compare direct Chromium, candidate engine and PDF bac
 
 PDF/A/X/UA certification, hostile HTML support and mobile have not been budgeted. Do not use earlier latency/timeline estimates as measurements. Prioritize real label, invoice and packing-slip cases over SDK count.
 
+## Pre-alpha results
+
+- **PDF generation and editing.** The Rust core renders HTML with CSS or SCSS, inspects pages and supports splitting, merging, repeating, composition and signature verification. File-backed jobs keep large merges and repeats out of the editor's memory.
+- **Preview.** The editor combines templates, data, code export and PDF inspection. The [viewer tests](../delendai/evidence/preview-integration-059.md) covered continuous scrolling, CSS and SCSS pagination, and opening and downloading the same 400,000-page result.
+- **Installation.** The [public consumer matrix](../delendai/evidence/public-distribution-matrix.md) verified Rust, JavaScript and TypeScript, Python, PHP, Go, .NET, Java, Ruby, C and C++. The native C and C++ archive covers Linux x64 with glibc.
+- **Distribution.** The release engine versions each component independently. Registry receipts tie installed packages to their source and archive. The dashboard links to installation guides, the local Preview workflow, download statistics and reproducible comparisons.
+
 ## Alpha to beta
 
 - Document and stabilize the public API and the neutral contract. Run shared fixtures against every supported SDK, CLI and Preview runtime, including cancellation, timeouts, provisioning, and resource cleanup.

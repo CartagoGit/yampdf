@@ -121,7 +121,7 @@ test('release recording retains then advances the core pinned by each verified P
 		const enginePath = 'tools/scripts/release/engine';
 		copyReleaseEngineFixture(root);
 		const record = (revision: string, tag: string) => Bun.spawnSync([
-			process.execPath, join(root, enginePath, 'record.script.ts'), `--revision=${revision}`, `--tag=${tag}`,
+			process.execPath, '--no-install', join(root, enginePath, 'record.script.ts'), `--revision=${revision}`, `--tag=${tag}`,
 		], { cwd: root });
 		const firstRecord = record(releaseOneCommit, 'v1.0.0');
 		expect(firstRecord.exitCode, firstRecord.stderr.toString() || firstRecord.stdout.toString()).toBe(0);
@@ -494,7 +494,7 @@ test('Composer numeric alias has reciprocal project and PHP notes at the same ex
 	git(root, ['push', '-q', 'origin', ...restricted.map(({ tag }) => `refs/tags/${tag}`)]);
 	git(root, ['update-ref', 'refs/remotes/origin/main', revision]);
 	copyReleaseEngineFixture(root);
-	const recordedWithDeferral = Bun.spawnSync([process.execPath, join(root, 'tools/scripts/release/engine/record.script.ts'), `--revision=${revision}`, '--tag=v1.0.0'], { cwd: root });
+	const recordedWithDeferral = Bun.spawnSync([process.execPath, '--no-install', join(root, 'tools/scripts/release/engine/record.script.ts'), `--revision=${revision}`, '--tag=v1.0.0'], { cwd: root });
 	expect(recordedWithDeferral.exitCode, recordedWithDeferral.stderr.toString()).toBe(0);
 	const restrictedLedger = JSON.parse(readFileSync(join(root, 'releases/state.json'), 'utf8'));
 	expect(restrictedLedger.lastRelease.registryAliasesDeferred).toBe(true);
@@ -503,7 +503,7 @@ test('Composer numeric alias has reciprocal project and PHP notes at the same ex
 	git(root, ['push', '-q', 'origin', 'refs/tags/0.12.1']);
 	git(root, ['update-ref', 'refs/remotes/origin/main', revision]);
 	copyReleaseEngineFixture(root);
-	const record = Bun.spawnSync([process.execPath, join(root, 'tools/scripts/release/engine/record.script.ts'), `--revision=${revision}`, '--tag=v1.0.0'], { cwd: root });
+	const record = Bun.spawnSync([process.execPath, '--no-install', join(root, 'tools/scripts/release/engine/record.script.ts'), `--revision=${revision}`, '--tag=v1.0.0'], { cwd: root });
 	expect(record.exitCode, record.stderr.toString()).toBe(0);
 	const recorded = JSON.parse(readFileSync(join(root, 'releases/state.json'), 'utf8'));
 	expect(recorded.components.php.composerTag).toBe('0.12.1');
@@ -539,6 +539,7 @@ test('first alpha and beta include the exact previous phase and the next roadmap
 
 	write(root, roadmapPath, [
 		'# Roadmap',
+		'## Pre-alpha results\n\n- Verified [installed SDKs](../distribution.md).',
 		'## Alpha to beta\n\n- Qualify every [public consumer](../delendai/PROJECT-POLICY.md).',
 		'## Beta to production\n\n- Certify the stable compatibility contract.',
 	].join('\n\n'));
@@ -546,6 +547,7 @@ test('first alpha and beta include the exact previous phase and the next roadmap
 	const alphaNotes = build(alpha);
 	expect(alphaNotes.project.tag).toBe('v0.10.0-alpha.2');
 	expect(alphaNotes.project.body).toContain('## First alpha release');
+	expect(alphaNotes.project.body).toContain(`Verified [installed SDKs](${repositoryUrl}/blob/${alpha}/docs/distribution.md)`);
 	expect(alphaNotes.project.body).toContain(`Complete changelog through v0.9.1](${repositoryUrl}/blob/${preAlpha}/CHANGELOG.md)`);
 	expect(alphaNotes.project.body).toContain('Versions in this phase: `0.9.1`, `0.8.0-alpha.1`, `0.8.0`.');
 	expect(alphaNotes.project.body).toContain(`[public consumer](${repositoryUrl}/blob/${alpha}/docs/delendai/PROJECT-POLICY.md)`);
@@ -561,6 +563,7 @@ test('first alpha and beta include the exact previous phase and the next roadmap
 	const betaNotes = build(beta);
 	expect(betaNotes.project.tag).toBe('v0.12.0-beta.1');
 	expect(betaNotes.project.body).toContain('## First beta release');
+	expect(betaNotes.project.body).not.toContain('Verified [installed SDKs]');
 	expect(betaNotes.project.body).toContain('Versions in this phase: `0.11.0-alpha.1`, `0.10.0-alpha.2`.');
 	expect(betaNotes.project.body).toContain(`Complete changelog through v0.11.0-alpha.1](${repositoryUrl}/blob/${nextAlpha}/CHANGELOG.md)`);
 	expect(betaNotes.project.body).toContain('Certify the stable compatibility contract.');

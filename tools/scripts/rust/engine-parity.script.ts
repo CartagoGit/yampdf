@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
+import { openRepositoryFixture } from '../../../libs/repository-cache/repository-cache.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { chromeToolchain, managedChromeTarget } from '../../../libs/native/chrome-toolchain.helper.ts';
 
@@ -20,7 +21,7 @@ const managedBinary = `${managedTree}/${targetPin.executable}`;
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const CRATE = productPaths(ROOT).core;
 const BIN = join(CRATE, 'target/release/yampdf-engine');
-function fail(msg: string): never { console.error(`ENGINE PARITY FAIL: ${msg}`); process.exit(1); }
+function fail(msg: string): never { throw new Error(`ENGINE PARITY FAIL: ${msg}`); }
 const sh = (cmd: string, args: string[], opts: Record<string, unknown> = {}) =>
 	spawnSync(cmd, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, ...opts });
 
@@ -66,7 +67,8 @@ if (pin.version !== ENGINE_PIN.version || pin.sha256 !== ENGINE_PIN.sha256 || pi
 console.log(`· pin identical: ${pin.version} sha256 ${pin.sha256.slice(0, 12)}…`);
 
 // 2. Status shape parity on an empty home.
-const home = mkdtempSync(join(ROOT, '.cache/yampdf/engine-parity-'));
+const workspace = process.getuid ? openRepositoryFixture(ROOT) : undefined;
+const home = workspace?.path ?? mkdtempSync(join(ROOT, '.cache/yampdf/engine-parity-'));
 try {
 	const env = { ...process.env, YAMPDF_HOME: home };
 	mkdirSync(join(home, 'core'), { recursive: true }); // package_home() marker
@@ -112,10 +114,19 @@ try {
 	const port = 45991;
 	const { spawn } = await import('node:child_process');
 	const child = spawn('bun', ['-e', `const s=Bun.serve({port:${port},hostname:'127.0.0.1',fetch:()=>new Response(Bun.file('${fakeZip}'))}); setTimeout(()=>s.stop(true),20000)`], { stdio: 'ignore', detached: true });
-	await new Promise(r => setTimeout(r, 800));
+	// Wait for the controlled child to close before deleting its input fixture.
+	const closed = new Promise<void>(resolve => child.once('close', () => resolve()));
 	const badEnv = { ...env, YAMPDF_ENGINE_URL: `http://127.0.0.1:${port}/engine.zip`, YAMPDF_ENGINE_SHA256: '0'.repeat(64) };
-	const bad = sh(BIN, ['ensure', 'pinned'], { env: badEnv, timeout: 60000 });
-	try { process.kill(-child.pid!); } catch { child.kill(); }
+	let bad: ReturnType<typeof sh>;
+	try {
+		await new Promise(r => setTimeout(r, 800));
+		bad = sh(BIN, ['ensure', 'pinned'], { env: badEnv, timeout: 60000 });
+	} finally {
+		if (child.pid !== undefined && child.exitCode === null && child.signalCode === null) {
+			try { process.kill(-child.pid); } catch { child.kill(); }
+		}
+		await closed;
+	}
 	if (bad.status === 0 || !bad.stderr.includes('ENGINE_VERSION_MISMATCH')) fail(`tampered digest must reject: ${bad.stderr.slice(0, 200)}`);
 	if (existsSync(join(home, '.cache/yampdf/engine', managedTree))) fail('tampered download activated something!');
 	console.log('· tampered digest → ENGINE_VERSION_MISMATCH, nothing activated');
@@ -149,4 +160,7 @@ try {
 	console.log(`· tampered bytes answer '${tampered.state}' (never 'verified')`);
 	console.log('ENGINE PARITY PASS');
 	}
-} finally { rmSync(home, { recursive: true, force: true }); }
+} finally {
+	if (workspace) workspace.dispose();
+	else rmSync(home, { recursive: true, force: true });
+}

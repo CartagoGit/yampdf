@@ -95,7 +95,7 @@ try {
 	const sbomPath = join(sdk, NATIVE_CORE_SBOM_FILE);
 	copyFileSync(join(packageRoot, NATIVE_CORE_SBOM_FILE), sbomPath);
 	for (const file of cmakeFiles) copyFileSync(join(packageRoot, cmakePackage, file), join(sdk, cmakePackage, file));
-	for (const file of ['CMakeLists.txt', 'render.c']) copyFileSync(join(source, file), join(root, 'source', file));
+	for (const file of ['CMakeLists.txt', 'render.c', 'render.cpp']) copyFileSync(join(source, file), join(root, 'source', file));
 	const [librarySha256, headerSha256, cmakeConfigSha256, cmakeVersionConfigSha256, nativeCoreSbomSha256] = await Promise.all([
 		sha256(library), sha256(header),
 		sha256(join(sdk, cmakePackage, 'YamPdfConfig.cmake')),
