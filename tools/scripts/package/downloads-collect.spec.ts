@@ -64,7 +64,8 @@ test('resolves verified npm publication separately from Git releases and binds c
 			title: 'TypeScript', path: 'sdk', kind: 'typescript', registry: 'npm', manifest: 'package.json', versionField: 'version', tagPrefix: 'ts/v', dependsOn: [], publishable: true, publicApi: [], contract: [], validations: [],
 		} } } as never,
 		state: {
-			schemaVersion: 1, published: { ts: '0.11.4' }, components: { ts: { releasedVersion: '0.11.4', publishedVersion: '0.11.4' } },
+			schemaVersion: 1, versions: { ts: '0.11.4' }, published: { ts: '0.11.4' },
+			components: { ts: { releasedVersion: '0.11.4', releasedCommit: commit, publishedVersion: '0.11.4' } },
 			lastRelease: { tag: 'v0.21.1', revision: commit },
 			publicationReceipts: { ts: { registry: 'npm', package: 'yampdf', version: '0.11.4', componentTag: 'ts/v0.11.4', projectTag: 'v0.21.1', commit, sha256: 'b'.repeat(64) } },
 		} as never,
@@ -86,7 +87,11 @@ test('resolves verified npm publication separately from Git releases and binds c
 		components: { schemaVersion: 1, components: { ts: {
 			title: 'TypeScript', path: 'sdk', kind: 'typescript', registry: 'npm', manifest: 'package.json', versionField: 'version', tagPrefix: 'ts/v', dependsOn: [], publishable: true, publicApi: [], contract: [], validations: [],
 		} } } as never,
-		state: { schemaVersion: 1, published: {}, components: { ts: { releasedVersion: '0.11.4', publishedVersion: null } }, lastRelease: { tag: 'v0.21.1', revision: commit }, publicationReceipts: {} } as never,
+		state: {
+			schemaVersion: 1, versions: { ts: '0.11.4' }, published: {},
+			components: { ts: { releasedVersion: '0.11.4', releasedCommit: commit, publishedVersion: null } },
+			lastRelease: { tag: 'v0.21.1', revision: commit }, publicationReceipts: {},
+		} as never,
 		distribution: { schemaVersion: 1, candidateFormats: { ts: { format: 'npm-archive' } } } as never,
 		manifests: { 'package.json': { name: 'yampdf', repository: { url: 'https://github.com/CartagoGit/yampdf.git' } } },
 	});
@@ -95,7 +100,11 @@ test('resolves verified npm publication separately from Git releases and binds c
 		components: { schemaVersion: 1, components: { ts: {
 			title: 'TypeScript', path: 'sdk', kind: 'typescript', registry: 'npm', manifest: 'package.json', versionField: 'version', tagPrefix: 'ts/v', dependsOn: [], publishable: true, publicApi: [], contract: [], validations: [],
 		} } } as never,
-		state: { schemaVersion: 1, published: {}, components: { ts: { releasedVersion: '0.11.4', publishedVersion: null } }, lastRelease: { tag: 'v0.21.1', revision: commit }, publicationReceipts: {} } as never,
+		state: {
+			schemaVersion: 1, versions: { ts: '0.11.4' }, published: {},
+			components: { ts: { releasedVersion: '0.11.4', releasedCommit: commit, publishedVersion: null } },
+			lastRelease: { tag: 'v0.21.1', revision: commit }, publicationReceipts: {},
+		} as never,
 		distribution: { schemaVersion: 1, candidateFormats: { ts: { format: 'npm-archive' } } } as never,
 		manifests: { 'package.json': { name: 'yampdf', repository: { url: 'https://github.com/attacker/other.git' } } },
 	})).toThrow(`repository must be ${CANONICAL_RELEASE_REPOSITORY}`);
@@ -108,7 +117,8 @@ test('uses the project tag recorded by the published npm receipt when it predate
 			title: 'TypeScript', path: 'sdk', kind: 'typescript', registry: 'npm', manifest: 'package.json', versionField: 'version', tagPrefix: 'ts/v', dependsOn: [], publishable: true, publicApi: [], contract: [], validations: [],
 		} } } as never,
 		state: {
-			schemaVersion: 1, published: { ts: '0.11.4' }, components: { ts: { releasedVersion: '0.11.4', publishedVersion: '0.11.4' } },
+			schemaVersion: 1, versions: { ts: '0.11.4' }, published: { ts: '0.11.4' },
+			components: { ts: { releasedVersion: '0.11.4', releasedCommit: receiptCommit, publishedVersion: '0.11.4' } },
 			lastRelease: { tag: 'v0.22.0', revision: 'c'.repeat(40) },
 			publicationReceipts: { ts: { registry: 'npm', package: 'yampdf', version: '0.11.4', componentTag: 'ts/v0.11.4', projectTag: 'v0.20.1', commit: receiptCommit, sha256: 'b'.repeat(64) } },
 		} as never,
