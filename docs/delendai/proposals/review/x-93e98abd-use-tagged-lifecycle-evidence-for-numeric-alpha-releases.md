@@ -2,7 +2,7 @@
 id: x-93e98abd
 title: "Use tagged lifecycle evidence for numeric alpha releases"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-29
@@ -31,7 +31,7 @@ The Release Engine labels unsuffixed 0.x.y versions pre-alpha, so alpha evidence
 - global_gate: none
 
 ### S1 — Resolve numeric alpha lifecycle from tagged policy
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/release/engine/record-alpha-distribution.script.ts`, `tools/scripts/release/engine/alpha-distribution-gate.service.ts`, `tools/scripts/release/engine/record.script.ts`, `tools/scripts/release/engine/tests/record-alpha-distribution.spec.ts`, `tools/scripts/release/engine/tests/alpha-distribution-gate.spec.ts`
 - **Gate**: type
 - **Decisions**: Use exact tagged policy lifecycle when available; retain version-derived behavior for historical records without tagged policy.
@@ -39,6 +39,9 @@ The Release Engine labels unsuffixed 0.x.y versions pre-alpha, so alpha evidence
   - "`bun test tools/scripts/release/engine/tests/record-alpha-distribution.spec.ts tools/scripts/release/engine/tests/alpha-distribution-gate.spec.ts` passes and proves numeric alpha releases are admitted from tagged policy."
   - "`bun run typecheck` passes."
   - "`bun run validate` passes."
+- shipped-in: `e39a3085d51d`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
@@ -49,4 +52,4 @@ The Release Engine labels unsuffixed 0.x.y versions pre-alpha, so alpha evidence
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6-luna","at":"2026-12-29T20:07:27.623Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6-luna/x-93e98abd-all-G2/numeric-evidence"}
+- ledger: {"activeMs":227719,"agent":"gpt-6-luna","at":"2026-12-29T20:07:27.623Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6-luna/x-93e98abd-all-G2/numeric-evidence","wallMs":1601719}
