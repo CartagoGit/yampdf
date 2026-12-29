@@ -26,27 +26,47 @@ jobs:
           AFTER_SHA: ${{ github.sha }}
           GH_TOKEN: ${{ github.token }}
           CURRENT_RUN: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
         shell: bash
         run: |
           set -euo pipefail
           [[ "$BEFORE_SHA" =~ ^[a-f0-9]{40}$ && "$AFTER_SHA" =~ ^[a-f0-9]{40}$ ]]
-          git fetch --no-tags origin develop main
-          test "$(git rev-parse refs/remotes/origin/develop)" = "$AFTER_SHA"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+          git -c "http.extraheader=AUTHORIZATION: basic $auth" fetch --no-tags origin develop main
           git show "$BEFORE_SHA:releases/state.json" > "$RUNNER_TEMP/before-state.json"
           git show "$AFTER_SHA:releases/state.json" > "$RUNNER_TEMP/after-state.json"
           bun tools/scripts/ci/pages-release.script.ts "$RUNNER_TEMP/before-state.json" "$RUNNER_TEMP/after-state.json"
           source "$GITHUB_OUTPUT"
           if [[ "$dispatch" != true ]]; then exit 0; fi
+          if [[ "$RUN_ATTEMPT" != 1 ]]; then
+            echo 'Workflow rerun is a no-op; use manual Docs and Pages dispatch for recovery.'
+            echo 'dispatch=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          event_blob=$(git rev-parse "$AFTER_SHA:releases/state.json")
+          live_blob=$(git rev-parse refs/remotes/origin/develop:releases/state.json)
+          if [[ "$event_blob" != "$live_blob" ]]; then
+            echo 'A newer release ledger exists on develop; this event is stale.'
+            echo 'dispatch=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          ledger_sha=$(git log -1 --format=%H refs/remotes/origin/develop -- releases/state.json)
           [[ "$release_revision" =~ ^[a-f0-9]{40}$ ]]
           test "$(git cat-file -t "refs/tags/$release_tag")" = tag
           tag_sha=$(git rev-parse "refs/tags/$release_tag^{commit}")
           test "$tag_sha" = "$release_revision"
-          git merge-base --is-ancestor "$tag_sha" refs/remotes/origin/main
-          # A rerun or duplicate delivery of this ledger commit is a no-op; recovery stays manual.
+          if [[ "$tag_sha" != "$(git rev-parse refs/remotes/origin/main)" ]]; then
+            echo "Release tag $release_tag is not the exact current main commit; skip automatic handoff." >&2
+            echo 'dispatch=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Duplicate delivery of this ledger event is a no-op; recovery stays manual.
           history=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pages-release.yml/runs?branch=develop&event=push&per_page=100")
           prior=$(jq -er --arg sha "$AFTER_SHA" --argjson current "$CURRENT_RUN" '[.workflow_runs[] | select(.head_sha == $sha and .id < $current)] | length' <<< "$history")
           if (( prior > 0 )); then echo 'Duplicate ledger event already handled; skip.'; echo 'dispatch=false' >> "$GITHUB_OUTPUT"; exit 0; fi
           echo "tag_sha=$tag_sha" >> "$GITHUB_OUTPUT"
+          echo "ledger_sha=$ledger_sha" >> "$GITHUB_OUTPUT"
+          echo "ledger_blob=$live_blob" >> "$GITHUB_OUTPUT"
       - name: Dispatch Docs on the exact released main commit
         if: steps.plan.outputs.dispatch == 'true'
         id: docs
@@ -54,7 +74,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.plan.outputs.release_tag }}
           RELEASE_REVISION: ${{ steps.plan.outputs.tag_sha }}
-          LEDGER_SHA: ${{ github.sha }}
+          LEDGER_SHA: ${{ steps.plan.outputs.ledger_sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -94,11 +114,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.plan.outputs.release_tag }}
           DOCS_RUN_ID: ${{ steps.docs.outputs.docs_run_id }}
-          EXPECTED_DEVELOP_SHA: ${{ github.sha }}
+          EXPECTED_LEDGER_BLOB: ${{ steps.plan.outputs.ledger_blob }}
         shell: bash
         run: |
           set -euo pipefail
-          live_develop=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/develop" --jq .object.sha)
-          test "$live_develop" = "$EXPECTED_DEVELOP_SHA"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+          git -c "http.extraheader=AUTHORIZATION: basic $auth" fetch --no-tags origin develop
+          live_blob=$(git rev-parse refs/remotes/origin/develop:releases/state.json)
+          if [[ "$live_blob" != "$EXPECTED_LEDGER_BLOB" ]]; then
+            echo 'The release ledger advanced after Docs completed; Pages was not dispatched.' >&2
+            exit 1
+          fi
           gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref develop \
             --field "release_tag=$RELEASE_TAG" --field "docs_run_id=$DOCS_RUN_ID"
