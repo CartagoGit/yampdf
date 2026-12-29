@@ -787,7 +787,7 @@ function releaseEngineGateProblems(
 	const gate = jobs.gate;
 	const gateSteps = gate?.steps ?? [];
 	const call = gateSteps.findIndex(usesReleaseEngineAction);
-	const checkout = gateSteps.slice(0, Math.max(call, 0)).findLast(({ uses }) => uses?.startsWith('actions/checkout@'));
+	const checkout = gateSteps.slice(0, Math.max(call, 0)).reverse().find(({ uses }) => uses?.startsWith('actions/checkout@'));
 	const checkoutOverride = ['ref', 'repository', 'path'].some((key) => Object.hasOwn(checkout?.with ?? {}, key));
 	if (callerCount !== 1 || call < 0 || !gate || gate.if !== undefined || gate['continue-on-error'] !== undefined
 		|| gateSteps[call]?.if !== undefined || gateSteps[call]?.['continue-on-error'] !== undefined
