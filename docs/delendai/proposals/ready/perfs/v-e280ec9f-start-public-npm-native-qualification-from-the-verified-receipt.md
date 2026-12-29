@@ -30,7 +30,7 @@ Run 52457463776 started all five runners before the exact public receipt was on 
 
 ### S1 — Admit exactly one new verified npm receipt before matrix setup
 - **Status**: pending
-- **Files**: `.github/workflows/public-npm-consumer.yml`, `tools/scripts/package/public-npm-native-proof.script.ts`, `tools/scripts/package/public-npm-native-proof.spec.ts`, `new:tools/scripts/package/public-npm-native-admission.service.ts`, `new:tools/scripts/package/public-npm-native-admission.spec.ts`
+- **Files**: `.github/workflows/public-npm-consumer.yml`, `tools/scripts/package/public-npm-native-proof.script.ts`, `tools/scripts/package/public-npm-native-proof.spec.ts`, `new:tools/scripts/package/public-npm-native-admission.service.ts`, `new:tools/scripts/package/public-npm-native-admission.spec.ts`, `tools/scripts/package/public-npm-hosted-proof.script.ts`, `tools/scripts/package/public-npm-hosted-proof.spec.ts`
 - **Gate**: type
 - **Decisions**: Restrict the automatic trigger to develops receipt ledger changes. Use a single lightweight read-only admission job and the existing exact receipt and annotated tag checks. Compare the selected version and release identity before and after the push. Require the exact new receipt with a verified ordinary consumer proof, skip unrelated registry changes and repository-only releases, and preserve explicit manual reruns. Continue to verify every public tarball, worker and render on each admitted native runner. Separate automatic and manual run identities in concurrency accounting if their trigger metadata differs.
 - acceptance:
