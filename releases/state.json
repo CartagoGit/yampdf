@@ -3311,6 +3311,32 @@
         "c99",
         "c++11"
       ]
+    },
+    "0.18.0": {
+      "schemaVersion": 1,
+      "kind": "verified-native-sdk-publication",
+      "version": "0.18.0",
+      "commit": "df526d1c6727a533f7cf857d016b438c41f05f39",
+      "componentTag": "core/v0.18.0",
+      "projectTag": "v0.56.0",
+      "promotion": 103,
+      "target": "linux-x64-glibc",
+      "archive": {
+        "name": "yampdf-native-sdk-linux-x64-glibc-0.18.0.tar.gz",
+        "bytes": 4394699,
+        "sha256": "f753e5498319643cfd0ee9cd9ed73ab4129ea61cd5eeace004a9d6df5d542a64"
+      },
+      "sbomSha256": "0c9e1340374cd2f80576d0d2601861b723114ff504556a34c614f560e9828bce",
+      "publicEvidenceSha256": "ef0ae2657dd3c33dae46bcdde697f1ea78d7fdaf267c3af6d11b05e32bdb3f2f",
+      "attestationBundleSha256": {
+        "yampdf-native-sdk-linux-x64-glibc-0.18.0.tar.gz": "ff530097e02b174d872f92816acf66f933f1ae67d58e0c364c36a627b806d88f",
+        "yampdf-native-sdk-linux-x64-glibc-0.18.0.tar.gz.sha256": "ff530097e02b174d872f92816acf66f933f1ae67d58e0c364c36a627b806d88f",
+        "yampdf-native-sdk-linux-x64-glibc-0.18.0.tar.gz.evidence.json": "ff530097e02b174d872f92816acf66f933f1ae67d58e0c364c36a627b806d88f"
+      },
+      "consumers": [
+        "c99",
+        "c++11"
+      ]
     }
   }
 }
