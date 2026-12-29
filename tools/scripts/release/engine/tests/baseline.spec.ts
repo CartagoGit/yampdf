@@ -415,6 +415,7 @@ test('prepare notes and core range match PHP adoption across the deferred and ce
 		expect(first.constant).toContain('CORE_VERSION = "0.11.2"');
 		expect(compatibility().components.php).toMatchObject({ version: '0.10.7', coreVersion: '0.11.2', coreVersionRange: oldRange });
 		const preparedRevision = fixture.commit('chore(release): prepare fixture v0.28.0');
+		expect(fixture.runGit(['ls-files', '--', 'node_modules'])).toBe('');
 		const committedDiff = fixture.runGit(['diff', '--binary', 'HEAD', '--']);
 		const committedStatus = fixture.runGit(['status', '--porcelain=v1', '--untracked-files=all']);
 		prepare();
