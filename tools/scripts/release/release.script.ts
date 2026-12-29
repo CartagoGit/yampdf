@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { SURFACES } from '../ci/certification.script.ts';
 import { decodeCertificationAudit } from '../ci/certification.service.ts';
-import { tryParseVersion } from './engine/version.helper.ts';
+import { compareVersions, tryParseVersion } from './engine/version.helper.ts';
+import { configuredRubyPublicationScope, RUBY_BOOTSTRAP_TAG } from '../package/ruby-publication-scope.service.ts';
 import { updatePromotionCache } from '../cache/promotion-cache.service.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -701,7 +702,7 @@ export function verifyRegistryWorkflowSource(commit: string, component: string, 
 }
 
 interface RegistryDispatch {
-	component: 'python' | 'core' | 'dotnet' | 'java';
+	component: 'python' | 'core' | 'dotnet' | 'java' | 'ruby';
 	workflow: string;
 	environment: string;
 	label: string;
@@ -733,7 +734,7 @@ function nugetSubmissionMayHaveStarted(runner: CommandRunner, runId: number): bo
 }
 
 /** Dispatch the independent component release created by this exact certified main merge. */
-function dispatchRegistryRelease(runner: CommandRunner, mainSha: string, registry: RegistryDispatch): boolean {
+function dispatchRegistryRelease(runner: CommandRunner, mainSha: string, registry: RegistryDispatch, certified?: Promotion): boolean {
 	const { component, workflow, environment, label, receiptKind } = registry;
 	const path = `.github/workflows/${workflow}`;
 	if (invoke(runner, 'git', ['ls-tree', '--name-only', mainSha, '--', path]) !== path) return false;
@@ -747,17 +748,43 @@ function dispatchRegistryRelease(runner: CommandRunner, mainSha: string, registr
 	const receipt = ledger.publicationReceipts?.[component];
 	const verified = receipt?.kind === receiptKind;
 	if (verified && receipt?.version === version) return false;
-	if (invoke(runner, 'git', ['ls-remote', '--heads', 'origin', 'refs/heads/main']) !== `${mainSha}\trefs/heads/main`) throw new Error(`${label} dispatch requires exact live main`);
 	const tag = `${component}/v${version}`;
+	const ruby = component === 'ruby' ? configuredRubyPublicationScope(catalog, tag) : null;
+	if (component === 'ruby') {
+		const previous = ledger.lastRelease?.versions?.ruby;
+		if (!ruby || tag === RUBY_BOOTSTRAP_TAG || !previous || compareVersions(version, previous) <= 0
+			|| !verified || !receipt.version || compareVersions(version, receipt.version) <= 0) return false;
+		const definitions = parseJson<{ components: { ruby: { workerManifest: string } } }>(
+			invoke(runner, 'git', ['show', `${mainSha}:releases/components.json`]), 'Ruby component registry');
+		const pin = parseJson<{ releaseTag: string }>(invoke(runner, 'git', ['show',
+			`${mainSha}:${definitions.components.ruby.workerManifest}`]), 'Ruby worker manifest');
+		if (pin.releaseTag !== ruby.workerTag) return false;
+	}
+	if (invoke(runner, 'git', ['ls-remote', '--heads', 'origin', 'refs/heads/main']) !== `${mainSha}\trefs/heads/main`) throw new Error(`${label} dispatch requires exact live main`);
 	const commit = invoke(runner, 'git', ['rev-parse', `refs/tags/${tag}^{commit}`]);
 	if (commit !== mainSha) return false;
 	exactRemoteTagTarget(runner, tag, mainSha);
 	if (registry.requiredSourcePaths?.some(path => invoke(runner, 'git', ['ls-tree', '--name-only', mainSha, '--', path]) !== path)) return false;
 	const matches = allPromotions(runner).filter(pr => pr.mergeCommit?.oid === mainSha);
 	if (matches.length !== 1) throw new Error(`${label} component requires one exact merged promotion`);
+	const promotion = matches[0]!;
+	if (ruby) {
+		if (!certified || promotion.number !== ruby.promotion || certified.number !== ruby.promotion) return false;
+		assertMergedPromotion(promotion, certified.headRefOid, mainSha);
+	}
 	const mode = registry.mode(verified);
-	const runs = parseJson<{ databaseId: number; displayTitle: string; status: string; conclusion: string | null }[]>(invoke(runner, 'gh', ['run', 'list', '--workflow', workflow, '--branch', 'main', '--event', 'workflow_dispatch', ...(component === 'dotnet' ? ['--commit', mainSha] : []), '--limit', '100', '--json', 'databaseId,displayTitle,status,conclusion']), 'Registry workflow history');
+	const fields = 'databaseId,displayTitle,status,conclusion';
+	const runs = parseJson<{ databaseId: number; displayTitle: string; status: string; conclusion: string | null; headSha?: string }[]>(
+		invoke(runner, 'gh', ['run', 'list', '--workflow', workflow, '--branch', 'main', '--event', 'workflow_dispatch',
+			...(component === 'dotnet' || ruby ? ['--commit', mainSha] : []), '--limit', '100', '--json', ruby ? `${fields},headSha` : fields]),
+		'Registry workflow history');
+	if (ruby && (!Array.isArray(runs) || runs.length >= 100 || runs.some(run => run?.headSha !== mainSha
+		|| typeof run.displayTitle !== 'string' || !run.displayTitle.trim()))) {
+		throw new Error('Unable to identify a bounded exact RubyGems dispatch history');
+	}
 	const prior = runs.filter(run => run.displayTitle === `${label} ${tag} (${mode})`);
+	// A failed job may already have pushed the gem. Recovery needs an independent check.
+	if (ruby && prior.length) return false;
 	if (prior.some(run => run.status !== 'completed' || !['failure', 'cancelled'].includes(run.conclusion ?? ''))) return false;
 	if (component === 'dotnet') {
 		try {
@@ -770,9 +797,17 @@ function dispatchRegistryRelease(runner: CommandRunner, mainSha: string, registr
 			return false;
 		}
 	}
-	invoke(runner, 'gh', ['workflow', 'run', workflow, '--ref', 'main', '-f', `tag=${tag}`, '-f', `promotion=${matches[0]!.number}`,
-		'-f', `mode=${mode}`, '-f', `expected_main=${mainSha}`]);
+	const inputs = ruby
+		? [`component_tag=${tag}`, `promotion=${ruby.promotion}`, `worker_tag=${ruby.workerTag}`, 'publish=true', 'bootstrap=false',
+			`expected_gem_sha256=${ruby.gemSha256}`]
+		: [`tag=${tag}`, `promotion=${promotion.number}`, `mode=${mode}`];
+	invoke(runner, 'gh', ['workflow', 'run', workflow, '--ref', 'main', ...inputs.flatMap(input => ['-f', input]), '-f', `expected_main=${mainSha}`]);
 	return true;
+}
+
+function dispatchRubyRelease(runner: CommandRunner, mainSha: string, promotion: Promotion): boolean {
+	return dispatchRegistryRelease(runner, mainSha, { component: 'ruby', workflow: 'publish-rubygems.yml', environment: 'publish-rubygems',
+		label: 'RubyGems', receiptKind: 'verified-rubygems-publication', mode: () => 'publish' }, promotion);
 }
 
 export function dispatchPythonRelease(runner: CommandRunner, mainSha: string): boolean {
@@ -907,6 +942,7 @@ function finish(runner: CommandRunner, requestedVersion: string, npmOnly: boolea
 		dispatchCratesRelease(runner, mainSha);
 		dispatchNugetRelease(runner, mainSha);
 		dispatchMavenRelease(runner, mainSha);
+		dispatchRubyRelease(runner, mainSha, pr);
 		dispatchNativeSdkRelease(runner, mainSha, requestedVersion, pr.number);
 	}
 	if (!npmDispatched && !projectWorkerProof) dispatchPreviewProof(runner, mainSha, requestedVersion, pr.number);

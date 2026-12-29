@@ -510,6 +510,90 @@ test('npm-only finish never starts the native SDK attachment', () => {
 	expect(calls.some(call => call.includes('publish-native-sdk.yml'))).toBe(false);
 });
 
+test('ordinary finish dispatches only an exact Ruby update and never repeats a publication attempt', () => {
+	const { main, projectVersion } = nativePromotion;
+	const workflow = 'publish-rubygems.yml';
+	const path = `.github/workflows/${workflow}`;
+	const source = readFileSync(join(ROOT, path), 'utf8');
+	const definition = Bun.YAML.parse(source) as { 'run-name': string; on: { workflow_dispatch: { inputs: Record<string, unknown> } } };
+	expect(definition['run-name']).toBe("RubyGems ${{ inputs.component_tag }} (${{ inputs.publish && 'publish' || 'rehearse' }})");
+	expect(definition.on.workflow_dispatch.inputs).toMatchObject({
+		expected_main: { type: 'string' }, expected_gem_sha256: { type: 'string' },
+	});
+	expect(source.match(/EXPECTED_GEM_SHA256: \$\{\{ inputs.expected_gem_sha256 \}\}/gu)).toHaveLength(2);
+	const tag = 'ruby/v0.1.5';
+	const scope = { componentTag: tag, promotion: 42, workerTag: 'v0.45.0', gemSha256: 'd'.repeat(64) };
+	const publisher = { mode: 'trusted-publisher', workflow, environment: 'publish-rubygems', registryWriteAuthorized: true };
+	const workerManifest = 'bindings/ruby/worker-assets.json';
+	const scenario = finishRunner(nativePromotion);
+	const rehearsal = { headSha: main, displayTitle: `RubyGems ${tag} (rehearse)`, status: 'completed', conclusion: 'success' };
+	const runs = [rehearsal];
+	let update: typeof scope | undefined = scope;
+	let previous = '0.1.4';
+	let receipt = '0.1.4';
+	let local = main;
+	let remote = main;
+	const ok = (stdout: string) => ({ status: 0, stdout, stderr: '' });
+	const runner: CommandRunner = (command, args) => {
+		if (command === 'git') {
+			if (args[0] === 'ls-tree' && args.at(-1) === path) return ok(path);
+			if (args[0] === 'show' && args[1] === `${main}:releases/distribution.json`) {
+				return ok(JSON.stringify({ publishers: { ruby: { ...publisher, updates: { [tag]: update } } } }));
+			}
+			if (args[0] === 'show' && args[1] === `${main}:releases/state.json`) return ok(JSON.stringify({
+				versions: { ruby: '0.1.5' }, lastRelease: { versions: { ruby: previous } },
+				publicationReceipts: { ruby: { kind: 'verified-rubygems-publication', version: receipt } },
+			}));
+			if (args[1] === `${main}:releases/components.json`) return ok(JSON.stringify({ components: { ruby: { workerManifest } } }));
+			if (args[1] === `${main}:${workerManifest}`) return ok(JSON.stringify({ releaseTag: scope.workerTag }));
+			if (args[0] === 'rev-parse' && args[1] === `refs/tags/${tag}^{commit}`) return ok(local);
+			if (args[0] === 'ls-remote' && args[3] === `refs/tags/${tag}`) {
+				return ok(`${'f'.repeat(40)}\trefs/tags/${tag}\n${remote}\trefs/tags/${tag}^{}`);
+			}
+		}
+		if (command === 'gh' && args[0] === 'run' && args.includes(workflow)) {
+			expect(args.join(' ')).toContain(`--branch main --event workflow_dispatch --commit ${main}`);
+			return ok(JSON.stringify(runs));
+		}
+		return scenario.runner(command, args);
+	};
+	const finish = () => runRelease(['finish', projectVersion], runner);
+	const dispatches = () => scenario.calls.filter(call => call.startsWith('gh workflow run '));
+	runRelease(['finish', projectVersion, '--npm-only'], runner);
+	previous = '0.1.5';
+	finish();
+	previous = '0.1.4';
+	receipt = '0.1.5';
+	finish();
+	receipt = '0.1.4';
+	for (update of [undefined, { ...scope, promotion: 43 }, { ...scope, workerTag: 'v0.46.0' }]) finish();
+	update = { ...scope, gemSha256: 'invalid' };
+	expect(finish).toThrow('exact update');
+	update = scope;
+	local = 'a'.repeat(40);
+	finish();
+	local = main;
+	remote = 'e'.repeat(40);
+	expect(finish).toThrow('annotated tag');
+	remote = main;
+	runs[0] = { ...rehearsal, headSha: 'a'.repeat(40) };
+	expect(finish).toThrow('bounded exact RubyGems dispatch history');
+	runs[0] = rehearsal;
+	expect(dispatches()).toEqual([]);
+	const start = scenario.calls.length;
+	finish();
+	const expected = `gh workflow run ${workflow} --ref main -f component_tag=${tag} -f promotion=42 -f worker_tag=${scope.workerTag} -f publish=true -f bootstrap=false -f expected_gem_sha256=${scope.gemSha256} -f expected_main=${main}`;
+	expect(dispatches()).toEqual([expected]);
+	const tagged = scenario.calls.findIndex((call, index) => index >= start && call.startsWith('bun tools/scripts/release/engine/tag.script.ts'));
+	expect(tagged).toBeGreaterThanOrEqual(start);
+	expect(scenario.calls.indexOf(expected)).toBeGreaterThan(tagged);
+	for (const [status, conclusion] of [['queued', ''], ['completed', 'success'], ['completed', 'failure']] as const) {
+		runs[0] = { headSha: main, displayTitle: `RubyGems ${tag} (publish)`, status, conclusion };
+		finish();
+	}
+	expect(dispatches()).toEqual([expected]);
+});
+
 test('finish advances promotion cache only after exact release tagging succeeds', () => {
 	const { runner, calls } = finishRunner(nativePromotion);
 	const observed: unknown[] = [];
@@ -615,7 +699,7 @@ test('npm-only finish carries its scope through tagging and skips every other pu
 		tsVersion: '0.11.3-alpha.1', previousTsVersion: '0.11.2', workflowExists: true,
 	});
 	const run: CommandRunner = (command, args) => {
-		if (command === 'git' && args[0] === 'ls-tree' && /publish-(pypi|crates|nuget|maven)/u.test(args.at(-1) ?? '')) {
+		if (command === 'git' && args[0] === 'ls-tree' && /publish-(pypi|crates|nuget|maven|rubygems)/u.test(args.at(-1) ?? '')) {
 			throw new Error('npm-only finish touched an unrelated registry');
 		}
 		return scenario.runner(command, args);

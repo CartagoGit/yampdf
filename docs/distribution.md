@@ -494,7 +494,18 @@ publisher into a trusted publisher for the gem. Later uploads use that trusted p
 For an approved update, the certified catalog must contain an entry under
 `publishers.ruby.updates` keyed by the exact Ruby component tag. Each entry
 binds `componentTag`, `promotion`, `workerTag` and `gemSha256`. The update
-dispatch uses `bootstrap=false`. The public recorder verifies the original
+dispatch uses `bootstrap=false`. Ordinary `release finish` only dispatches a
+new Ruby version when the certified main catalog already authorizes that exact
+promotion, worker and gem. It passes both `expected_main` and
+`expected_gem_sha256`. Any previous publication attempt for the version on
+that commit blocks automatic retries, including a failed attempt that may
+have submitted the gem. A rehearsal alone does not block publication.
+
+The gem embeds its source revision. If its digest becomes available only
+after promotion, qualify the exact tag first and certify the catalog entry
+in a later promotion. Use the protected recovery workflow with the original
+tag, promotion and worker, `publish=true`, `bootstrap=false` and neither
+automatic expectation. The public recorder verifies the original
 candidate and successful publishing attempt, attestation and public consumer
 before advancing the current Ruby receipt and preserving earlier receipts.
 Use the canonical component tag and original package promotion when recording.

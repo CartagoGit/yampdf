@@ -143,6 +143,14 @@ test('only an exact catalog update can authorize a non-bootstrap RubyGems dispat
 	const publisher = { mode: 'trusted-publisher', workflow: 'publish-rubygems.yml', environment: 'publish-rubygems', registryWriteAuthorized: true };
 	const read = (scope = update) => () => JSON.stringify({ publishers: { ruby: { ...publisher, updates: { [update.componentTag]: scope } } } });
 	expect(authorizeRubyPublication(environment, verify, read())).toEqual({ ...authority, gemSha256: update.gemSha256 });
+	const automatic = { ...environment, EXPECTED_MAIN: commitment, EXPECTED_GEM_SHA256: update.gemSha256 };
+	const exact = () => ({ ...authority, promotion: update.promotion });
+	expect(authorizeRubyPublication(automatic, exact, read()).gemSha256).toBe(update.gemSha256);
+	expect(() => authorizeRubyPublication(automatic, verify, read())).toThrow('automatic update');
+	for (const change of [{ EXPECTED_MAIN: '' }, { EXPECTED_GEM_SHA256: '' },
+		{ EXPECTED_MAIN: 'e'.repeat(40) }, { EXPECTED_GEM_SHA256: 'f'.repeat(64) }]) {
+		expect(() => authorizeRubyPublication({ ...automatic, ...change }, exact, read())).toThrow('automatic update');
+	}
 	expect(() => authorizeRubyPublication(environment, () => ({ ...authority, authorized: false }), read())).toThrow('lack certified owner authorization');
 	for (const change of [{ promotion: 97 }, { workerTag: 'v0.45.0' }, { componentTag: 'ruby/v0.1.5' }, { gemSha256: 'unknown' }]) {
 		expect(() => authorizeRubyPublication(environment, verify, read({ ...update, ...change }))).toThrow('exact update');
