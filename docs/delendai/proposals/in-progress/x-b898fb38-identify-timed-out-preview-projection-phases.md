@@ -2,7 +2,7 @@
 id: x-b898fb38
 title: "Identify timed-out Preview projection phases"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-28
