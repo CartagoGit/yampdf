@@ -173,6 +173,39 @@ test('candidate dry-run binds the verified exact provenance to the archive recei
 	await expect(planRegistryPublication('python', candidate, ROOT, { ...verifies, assets: async () => ({ commit, certifiedCandidate: 'd'.repeat(40), assets: [archive], status: 'awaiting-registry-verification' }) })).rejects.toThrow('exact certified promotion');
 });
 
+test('Ruby planning uses the dedicated exact bundle and keeps publication scope separate', async () => {
+	const request = { component: 'ruby', tag: 'ruby/v0.1.4', pullRequest: 102 };
+	const candidate = { directory: '/fixture/ruby', tag: request.tag, promotion: request.pullRequest };
+	const provenance = { ...request, schemaVersion: 1 as const, commit: 'a'.repeat(40), version: '0.1.4', certifiedCandidate: 'b'.repeat(40) };
+	const archive = { name: 'yampdf-0.1.4.gem', bytes: 42, sha256: 'c'.repeat(64) };
+	const verifies = {
+		provenance: (actual: typeof request) => {
+			expect(actual).toEqual(request);
+			return provenance;
+		},
+		assets: async () => { throw new Error('Ruby uses its dedicated receipt'); },
+		ruby: (directory: string, admitted: typeof provenance, root?: string) => {
+			expect(directory).toBe(candidate.directory);
+			expect(admitted).toEqual(provenance);
+			expect(root).toBe(ROOT);
+			return {
+				kind: 'verified-private-ruby-candidate', provenance, version: provenance.version, archive,
+				sbom: { name: 'yampdf-ruby.cdx.json', bytes: 8, sha256: 'd'.repeat(64) },
+				receiptSha256: 'e'.repeat(64), proofSha256: 'f'.repeat(64), registryWrites: 0,
+			};
+		},
+	};
+	const plan = await planRegistryPublication('ruby', candidate, ROOT, verifies);
+	expect(plan.verifiedCandidate).toEqual({
+		version: provenance.version, tag: request.tag, commit: provenance.commit, promotion: request.pullRequest,
+		certifiedCandidate: provenance.certifiedCandidate, status: 'awaiting-registry-verification', archives: [{ kind: 'archive', ...archive }],
+	});
+	expect(plan.onboarding.registryWriteAuthorized).toBe((await planRegistryPublication('ruby')).onboarding.registryWriteAuthorized);
+	await expect(planRegistryPublication('ruby', candidate, ROOT, {
+		...verifies, ruby: () => { throw new Error('Ruby candidate archive differs'); },
+	})).rejects.toThrow('Ruby candidate archive differs');
+});
+
 test('CLI cannot turn a read-only plan into a publication or accept partial candidate identity', () => {
 	const script = join(import.meta.dir, 'registry-publication-plan.script.ts');
 	for (const args of [['--component=python', '--publish'], ['--component=python', '--candidate=/tmp/test']]) {

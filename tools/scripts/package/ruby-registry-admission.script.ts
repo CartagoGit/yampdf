@@ -92,16 +92,16 @@ export function admitRubyBundle(directory: string, provenance: Provenance, manif
 		receiptSha256: registryEvidenceSha256(receiptBytes), proofSha256: registryEvidenceSha256(proofBytes), registryWrites: 0 };
 }
 
-export function admitCertifiedRubyBundle(candidate: string, provenance: Provenance) {
-	const { ruby, core } = loadTargetRegistry(provenance.commit).components;
+export function admitCertifiedRubyBundle(candidate: string, provenance: Provenance, root = ROOT) {
+	const { ruby, core } = loadTargetRegistry(provenance.commit, root).components;
 	ensure(ruby?.workerManifest && core?.path, 'Missing the certified Ruby worker declaration');
-	const raw = readFile(provenance.commit, ruby.workerManifest);
+	const raw = readFile(provenance.commit, ruby.workerManifest, root);
 	ensure(raw, 'Missing the certified Ruby worker manifest');
 	const manifest = parseWorkerAssetManifest(JSON.parse(raw));
-	const browser = readFile(manifest.revision, `${core.path}/toolchain/chrome-headless-shell.json`, ROOT);
+	const browser = readFile(manifest.revision, `${core.path}/toolchain/chrome-headless-shell.json`, root);
 	ensure(browser, 'Missing the certified Ruby worker browser pin');
 	const pin = JSON.parse(browser);
-	const sourceCatalog = readFile(provenance.commit, 'releases/distribution.json', ROOT);
+	const sourceCatalog = readFile(provenance.commit, 'releases/distribution.json', root);
 	ensure(sourceCatalog, 'Missing the certified Ruby source distribution catalog');
 	return admitRubyBundle(candidate, provenance, raw, { version: pin.version, sha256: pin.targets[target].sha256 },
 		rubyRehearsalPublisher(JSON.parse(sourceCatalog)));
