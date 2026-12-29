@@ -2,7 +2,7 @@
 id: x-120bb48d
 title: "Keep Preview engine reuse out of npm package versioning"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
