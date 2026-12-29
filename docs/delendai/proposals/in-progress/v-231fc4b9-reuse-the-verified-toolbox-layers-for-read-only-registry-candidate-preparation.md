@@ -37,6 +37,7 @@ In GitHub run 52434231430 the exact Rust archive and receipt took 242 seconds in
 - acceptance:
   - "Run `bun tools/scripts/ci/workflows.script.ts`, `bun test tools/scripts/package/registry-publication-workflows.spec.ts`, `bun run typecheck` and `bun run validate`; prove read-only dispatch eligibility, exact candidate checkout, cold fallback, and unchanged workflow-call behavior."
   - "Use `gh run view 52434231430 --log` as the cold baseline. Compare the same Rust package version and promotion in a repeat workflow-dispatch run with cache restore, exact receipt and archive checksum, and offline verification. Record cold behavior separately if the previous source inputs have no compatible cache entry."
+- criterion-evidence: 1 pass tools/scripts/package/registry-publication-workflows.spec.ts @0ba3465
 
 ## acceptance
 
