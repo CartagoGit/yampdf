@@ -8,8 +8,8 @@ import { readAppLocale, readAppTheme, requestedAppLocale, requestedAppTheme, sav
 test('preserves the path and active section across Docs locales on repository Pages', () => {
   expect(docsHref('/', 'en')).toBe('/');
   expect(docsHref('/yampdf/', 'es')).toBe('/yampdf/es/');
-  expect(docsLocaleSwitch('/yampdf', 'en', 'downloads/npm')).toBe('/yampdf/es/downloads/npm/');
-  expect(docsLocaleSwitch('/yampdf', 'es', 'es/downloads/npm')).toBe('/yampdf/downloads/npm/');
+  expect(docsLocaleSwitch('/yampdf', 'en', 'downloads/npm', 'es')).toBe('/yampdf/es/downloads/npm/');
+  expect(docsLocaleSwitch('/yampdf', 'es', 'es/downloads/npm', 'en')).toBe('/yampdf/downloads/npm/');
   const labels = { distribution: 'Distribución', playground: 'Área de pruebas', downloads: 'Descargas', benchmarks: 'Comparativas' };
   expect(docsNavigation('/yampdf', 'es', 'es/downloads/npm', labels)).toEqual([
     { href: '/yampdf/es/distribution/', label: labels.distribution },
@@ -18,7 +18,7 @@ test('preserves the path and active section across Docs locales on repository Pa
     { href: '/yampdf/es/benchmarks/', label: labels.benchmarks },
   ]);
   expect(docsNavigation('/yampdf', 'es', 'es/playground', labels)[1]?.current).toBe('page');
-  expect(docsLocaleSwitch('/yampdf', 'es', 'es/benchmarks')).toBe('/yampdf/benchmarks/');
+  expect(docsLocaleSwitch('/yampdf', 'es', 'es/benchmarks', 'en')).toBe('/yampdf/benchmarks/');
   expect(docsNavigation('/yampdf', 'es', 'es/benchmarks', labels).at(-1)?.current).toBe('page');
 });
 
@@ -70,7 +70,7 @@ test('allows an explicit theme only when it is a single supported choice', () =>
 test('allows an explicit locale only when it is a single supported choice', () => {
   expect(requestedAppLocale(new URLSearchParams('locale=es&operation=merge'))).toBe('es');
   expect(requestedAppLocale(new URLSearchParams('locale=en'))).toBe('en');
-  for (const search of ['', 'locale=', 'locale=fr', 'locale=es&locale=en', 'locale=es&locale=es']) {
+  for (const search of ['', 'locale=', 'locale=zz', 'locale=es&locale=en', 'locale=es&locale=es']) {
     expect(requestedAppLocale(new URLSearchParams(search))).toBeUndefined();
   }
 });

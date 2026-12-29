@@ -183,7 +183,7 @@ describe('portable data preset store', () => {
 		const entries = dataPresetManagerEntries({ data: created.data, callback: created.callback }, loadUserDataPresets(storage));
 		expect(entries[0]!.kind).toBe('actual');
 		expect(entries[0]!.id).toBe(ACTUAL_DATA_PRESET_ID);
-		expect(entries[0]!.record.name).toEqual({ en: 'Undefined', es: 'Sin definir' });
+		expect(entries[0]!.record.name).toEqual({ en: 'Undefined', es: 'Sin definir', fr: 'Non défini', pt: 'Por definir' });
 		expect(entries.slice(1, 1 + BUILTIN_DATA_PRESETS.length).every((entry) => entry.kind === 'builtin')).toBe(true);
 		expect(entries.at(-1)?.kind).toBe('saved');
 		expect(entries).toHaveLength(BUILTIN_DATA_PRESETS.length + 2);

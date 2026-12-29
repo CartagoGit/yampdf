@@ -1,5 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { PREVIEW_LINK_LOCALES, type PreviewLinkLocale } from "../../../../libs/capabilities/preview-link-preferences.constant.ts";
 import { DOCS_PAGES, docsRoutePath } from "../../../../libs/app-shell/navigation.service.ts";
 import { verifyDocsDistributionLedger } from "./distribution-ledger.service";
 
@@ -19,7 +20,7 @@ export type SiteAppVersions = {
   projectVersion: string;
   applications: Record<keyof typeof applicationPages, {
     version: string;
-    routes: { en: string; es: string };
+    routes: Record<PreviewLinkLocale, string>;
   }>;
 };
 
@@ -40,10 +41,8 @@ export function describeSiteApps(
   }
   const application = (id: keyof typeof applicationPages, version: string) => ({
     version,
-    routes: {
-      en: docsRoutePath("en", applicationPages[id]),
-      es: docsRoutePath("es", applicationPages[id]),
-    },
+    routes: Object.fromEntries(PREVIEW_LINK_LOCALES.map((locale) =>
+      [locale, docsRoutePath(locale, applicationPages[id])])) as Record<PreviewLinkLocale, string>,
   });
   return {
     schemaVersion: 1,

@@ -1,6 +1,7 @@
 import { h } from 'preact';
 import { AppActionLink } from '../../../../libs/app-shell/app-action.component.tsx';
 import { AppPanel } from '../../../../libs/app-shell/app-panel.component.tsx';
+import type { PreviewLinkLocale } from '../../../../libs/capabilities/preview-link-preferences.constant.ts';
 import type { StudioNativeCapacity } from '../data/studio.model.ts';
 
 const copy = {
@@ -24,10 +25,30 @@ const copy = {
     setup: 'Preparación de entradas', worker: 'Tiempo de fusión', oracle: 'Verificación independiente',
     memory: 'Memoria pico del motor', receipt: 'Descargar recibo',
   },
+  fr: {
+    title: 'Fusions natives de grande ampleur',
+    pending: 'Les mesures vérifiées de capacité native ne sont pas encore disponibles.',
+    local: 'Exécution locale vérifiée', hosted: 'Exécution GitHub Actions vérifiée',
+    current: 'Version actuelle', historical: 'Version historique',
+    distinct: 'Fichiers PDF distincts', repeated: 'Fichier PDF répété',
+    files: 'Fichiers source physiques', placements: 'Placements logiques', pages: 'Pages vérifiées',
+    setup: 'Préparation des entrées', worker: 'Durée de fusion', oracle: 'Vérification indépendante',
+    memory: 'Pic de mémoire du processus', receipt: 'Télécharger le justificatif',
+  },
+  pt: {
+    title: 'Fusões nativas de grande dimensão',
+    pending: 'Ainda não estão disponíveis medições verificadas da capacidade nativa.',
+    local: 'Execução local verificada', hosted: 'Execução verificada do GitHub Actions',
+    current: 'Versão atual', historical: 'Versão histórica',
+    distinct: 'Ficheiros PDF distintos', repeated: 'Ficheiro PDF repetido',
+    files: 'Ficheiros de origem físicos', placements: 'Colocações lógicas', pages: 'Páginas verificadas',
+    setup: 'Preparação das entradas', worker: 'Tempo de fusão', oracle: 'Verificação independente',
+    memory: 'Pico de memória do processo', receipt: 'Transferir comprovativo',
+  },
 } as const;
 
 interface Props {
-  locale: keyof typeof copy;
+  locale: PreviewLinkLocale;
   assetBase: string;
   capacity?: StudioNativeCapacity;
 }
