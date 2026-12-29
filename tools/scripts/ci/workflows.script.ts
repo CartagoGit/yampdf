@@ -238,16 +238,25 @@ if (pr) {
 	if (phpMatrixTests?.length !== 1 || phpMatrixTests[0]?.if || phpMatrixTests[0]?.['continue-on-error']) {
 		fail('pr.yml: the always-run gate must execute the PHP runtime matrix helper tests unconditionally');
 	}
+	const coreJob = workflow.jobs['core-suite'];
 	const bindingsJob = workflow.jobs['bindings-tier1'];
 	const bindingsSteps = bindingsJob?.steps ?? [];
 	// Both jobs build their own inputs. The aggregate still requires both jobs independently.
-	for (const job of [workflow.jobs['core-suite'], bindingsJob]) {
+	for (const job of [coreJob, bindingsJob]) {
 		if (job?.needs !== 'changes') {
 			fail('pr.yml: core-suite and bindings-tier1 must start independently after changes');
 		}
 	}
-	const toolboxBuildIndexes = bindingsSteps.flatMap((step, index) =>
-		step.uses === toolboxAction && step.with?.['cache-mode'] === 'read' && !step.if && !step['continue-on-error'] ? [index] : []);
+	const isToolboxReader = (step: typeof bindingsSteps[number]): boolean =>
+		step.uses === toolboxAction && step.with?.['cache-mode'] === 'read' && !step.if && !step['continue-on-error'];
+	const coreSteps = coreJob?.steps ?? [];
+	const coreToolboxes = coreSteps.filter(({ uses }) => uses === toolboxAction);
+	if (coreToolboxes.length !== 1 || !isToolboxReader(coreToolboxes[0]!)
+		|| !['bun run test:fixtures', 'bun run test:pdf'].every(command =>
+			coreSteps.findIndex(step => step.run?.trim() === command && !step.if && !step['continue-on-error']) > coreSteps.indexOf(coreToolboxes[0]!))) {
+		fail('pr.yml: Core must build the read-only toolbox before both qpdf verification suites');
+	} else ok('Core uses the shared read-only toolbox before its PDF verification');
+	const toolboxBuildIndexes = bindingsSteps.flatMap((step, index) => isToolboxReader(step) ? [index] : []);
 	const composerCompatibilitySteps = bindingsSteps.flatMap((step, index) => step.run?.trim() === 'bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail' ? [{ step, index }] : []);
 	const composerCompatibility = composerCompatibilitySteps[0];
 	if (toolboxBuildIndexes.length !== 1 || composerCompatibilitySteps.length !== 1
@@ -404,8 +413,7 @@ if (pr) {
 		|| docsToolbox?.with?.['cache-mode'] !== "\${{ inputs.toolbox-layer-cache == 'true' && 'export' || 'off' }}"
 		|| docsToolbox.with.revision !== '${{ inputs.revision }}'
 		|| sharedToolbox.runs?.using !== 'composite' || sharedToolbox.inputs?.['cache-mode']?.default !== 'off'
-		|| previewToolboxes.length !== 1 || previewToolboxes[0]?.with?.['cache-mode'] !== 'read'
-		|| previewToolboxes[0]?.if || previewToolboxes[0]?.['continue-on-error']
+		|| previewToolboxes.length !== 1 || !isToolboxReader(previewToolboxes[0]!)
 		|| cacheSupport < 0 || cacheRestore <= cacheSupport || sharedBuildIndex <= cacheRestore
 		|| cacheSave <= artifact || artifact <= (orderedDocsSteps.at(-1) ?? -1)
 		|| sharedSteps[cacheSupport]?.['continue-on-error'] !== true
@@ -419,7 +427,7 @@ if (pr) {
 		|| save?.if !== `success() && github.repository == 'CartagoGit/yampdf' && ${writer} && steps.toolbox.outputs.exported == 'true'`
 		|| save['continue-on-error'] !== true || !hasExactCacheArgs(restore, 'toolbox-cache') || !hasExactCacheArgs(save, 'toolbox')) {
 		fail('The shared toolbox must have a cold fallback, exact read-only certification clients, and only the verified Docs cache writer');
-	} else ok('Docs, Preview and bindings share exact toolbox restoration with one verified writer');
+	} else ok('Docs, Core, Preview and bindings share exact toolbox restoration with one verified writer');
 	const offline = workflow.jobs['offline-platform-suite'];
 	const offlineMatrix = offline?.strategy?.matrix?.include ?? [];
 	const offlineAcl = offline?.steps?.filter(({ uses }) => uses === windowsCacheAclAction);
