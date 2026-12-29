@@ -1,5 +1,7 @@
 import { t, type Lang, type StringKey } from '../i18n.ui.ts';
 import {
+	MAX_PDF_RENDER_PAGES,
+	MAX_PDF_VIEWER_WINDOW_PAGES,
 	NATIVE_PDF_CSS_SCALE,
 	PDF_ZOOM_MAX,
 	PDF_ZOOM_MIN,
@@ -27,8 +29,6 @@ interface ViewerGeometry {
 
 const DEFAULT_PAGE_BOUNDS = { width: 612, height: 792 };
 const MOUNT_OVERSCAN = 2;
-const MAX_MOUNTED_SHEETS = 128;
-const MAX_RETAINED_RASTER_PAGES = 9;
 const SCROLL_RECENTER_DELTA = 2_000;
 
 function boundsFromInfo(info?: ViewerPdfInfo | null): ViewerGeometry {
@@ -395,15 +395,18 @@ export class PdfViewerController {
 			const layout = candidate || !this.layout ? this.createLayout(geometry, pageCount) : this.layout;
 			const active = Math.min(this.activePage, pageCount);
 			const offset = candidate ? this.pageFocusOffset(layout, active) : this.logicalScrollTop();
-			const range = layout.visibleRange(offset, this.viewerSizing().height);
-			const pages = visiblePageNumbers(pageCount, active)
-				.filter((page) => range && page >= range.first && page <= range.last);
+			const { height } = this.viewerSizing();
+			const range = layout.visibleRange(offset, height);
+			const fittedDocument = this.documentFitsVertically(layout, height);
+			const pages = fittedDocument ? Array.from({ length: pageCount }, (_, index) => index + 1)
+				: visiblePageNumbers(pageCount, active).filter((page) => range && page >= range.first && page <= range.last);
 			rendered = await renderPdfPageWindow(pdf, pages.length ? pages : [active], {
 				zoomRatio: this.zoom,
 				revision: documentRevision,
 				publicationId,
 				knownPdfSha256: contentSha256,
 				rasterBudget,
+				fittedDocument,
 				signal: controller.signal,
 			});
 		} catch (error) {
@@ -632,6 +635,10 @@ export class PdfViewerController {
 		delete this.pages.dataset.renderedPublicationId;
 	}
 
+	private documentFitsVertically(layout: PdfViewerLayout, viewportHeight: number): boolean {
+		return layout.pageCount <= MAX_PDF_VIEWER_WINDOW_PAGES && layout.height <= viewportHeight + 1;
+	}
+
 	private mountSheets(rendered?: ReadonlyMap<number, HTMLCanvasElement>): void {
 		const layout = this.layout;
 		if (!layout || !this.track) return;
@@ -640,8 +647,9 @@ export class PdfViewerController {
 		const viewport = this.viewerSizing();
 		const range = layout.visibleRange(logical, viewport.height, MOUNT_OVERSCAN);
 		if (!range) return;
-		const first = Math.max(range.first, this.activePage - Math.floor(MAX_MOUNTED_SHEETS / 2));
-		const last = Math.min(range.last, first + MAX_MOUNTED_SHEETS - 1);
+		const fittedDocument = this.documentFitsVertically(layout, viewport.height);
+		const first = fittedDocument ? 1 : Math.max(range.first, this.activePage - Math.floor(MAX_PDF_VIEWER_WINDOW_PAGES / 2));
+		const last = fittedDocument ? layout.pageCount : Math.min(range.last, first + MAX_PDF_VIEWER_WINDOW_PAGES - 1);
 		for (const [page, sheet] of this.sheets) {
 			if (page < first || page > last) {
 				sheet.remove();
@@ -682,10 +690,13 @@ export class PdfViewerController {
 			width = Math.max(width, bounds.width);
 		}
 		this.pages.style.width = `${width}px`;
-		if (rendered) this.trimRetainedRasters(layout.visibleRange(logical, viewport.height));
+		if (rendered) {
+			this.trimRetainedRasters(layout.visibleRange(logical, viewport.height),
+				fittedDocument ? layout.pageCount : MAX_PDF_RENDER_PAGES);
+		}
 	}
 
-	private trimRetainedRasters(visible: PdfViewerPageRange | null): void {
+	private trimRetainedRasters(visible: PdfViewerPageRange | null, retainedPages: number): void {
 		const candidates = [...this.sheets].flatMap(([page, sheet]) => {
 			const canvas = sheet.querySelector('canvas');
 			return canvas ? [{ page, canvas, pixels: canvas.width * canvas.height }] : [];
@@ -693,12 +704,12 @@ export class PdfViewerController {
 		const limit = this.currentRasterBudget('idle').totalPixels;
 		let pixels = candidates.reduce((total, entry) => total + entry.pixels, 0);
 		let pages = candidates.length;
-		if (pages <= MAX_RETAINED_RASTER_PAGES && pixels <= limit) return;
+		if (pages <= retainedPages && pixels <= limit) return;
 		const isVisible = (page: number) => Number(visible !== null && page >= visible.first && page <= visible.last);
 		candidates.sort((left, right) => isVisible(left.page) - isVisible(right.page)
 			|| Math.abs(right.page - this.activePage) - Math.abs(left.page - this.activePage));
 		for (const { canvas, pixels: removed } of candidates) {
-			if (pages <= MAX_RETAINED_RASTER_PAGES && pixels <= limit) break;
+			if (pages <= retainedPages && pixels <= limit) break;
 			canvas.replaceWith(this.placeholderSurface());
 			pixels -= removed;
 			pages--;
