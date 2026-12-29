@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { prepareNpmCandidate } from './prepare-npm-candidate.script.ts';
+import { preparePreviewNpmCandidate } from './prepare-preview-npm-candidate.script.ts';
 
 function withWorkerInputs(run: () => void): void {
 	const before = process.env.YAMPDF_RELEASE_WORKER_DIR;
@@ -73,20 +74,20 @@ test('staged exact engine skips Cargo but still verifies Chromium before prepari
 			calls.push([command, ...args].join(' '));
 			return { status: 0 };
 		};
-		expect(() => prepareNpmCandidate(execute, digest, root)).toThrow('does not match');
+		expect(() => preparePreviewNpmCandidate(digest, execute, root)).toThrow('does not match');
 		writeFileSync(binary, contents);
-		expect(() => prepareNpmCandidate(execute, 'a'.repeat(64), root)).toThrow('does not match');
+		expect(() => preparePreviewNpmCandidate('a'.repeat(64), execute, root)).toThrow('does not match');
 		expect(calls).toEqual([]);
 		if (process.platform !== 'win32') {
 			const aliasTarget = binary + '-real';
 			writeFileSync(aliasTarget, contents);
 			rmSync(binary);
 			symlinkSync(aliasTarget, binary);
-			expect(() => prepareNpmCandidate(execute, digest, root)).toThrow('does not match');
+			expect(() => preparePreviewNpmCandidate(digest, execute, root)).toThrow('does not match');
 			rmSync(binary);
 			writeFileSync(binary, contents);
 		}
-		expect(prepareNpmCandidate(execute, digest, root)).toBe(0);
+		expect(preparePreviewNpmCandidate(digest, execute, root)).toBe(0);
 		expect(calls).toEqual([
 			'bun install --frozen-lockfile',
 			'bun run fetch-engine',
