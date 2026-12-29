@@ -37,6 +37,7 @@ The pinned v0.58.0 ledger carries PHP 0.17.0 with composerAlias.status deferred.
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/baseline.spec.ts tools/scripts/release/engine/tests/release_gates.spec.ts tools/scripts/release/engine/tests/release-notes.spec.ts`. Prove that only the exact pinned deferred Composer lane can start an isolated draft with a newer version, that published release admission requires exact default-render qualification and the numeric Composer tag, and that npm-only or mismatched repairs fail before tag mutation."
   - "Run `bun run typecheck` and `bun run validate`. Confirm that recording the qualified exact successor advances the pin atomically once, preserves normal retry and alpha checks, and blocks ordinary churn again after repair. Keep the current v0.58.0 checkpoint and registry scope intact."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/baseline.spec.ts,tools/scripts/release/engine/tests/release_gates.spec.ts,tools/scripts/release/engine/tests/release-notes.spec.ts @3b46cb2
 
 ## acceptance
 
