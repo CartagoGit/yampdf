@@ -2,7 +2,7 @@
 id: x-64b540e9
 title: "Fit paired benchmark measurements on screen and simplify comparison surfaces"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-29
