@@ -2,7 +2,7 @@
   "name": "yampdf",
   "private": true,
   "version": "0.59.0",
-  "description": "Language-agnostic PDF generation \u2014 specification and planning workspace (pre-alpha).",
+  "description": "Generate, inspect and combine PDFs with a shared Rust core and native language SDKs.",
   "type": "module",
   "workspaces": [
     "apps/*",

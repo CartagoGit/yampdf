@@ -1,4 +1,4 @@
-// YamPdf TS/JS binding (pre-alpha, contract v0) — functional API.
+// YamPdf TS/JS binding (contract v0) — functional API.
 // Importing this module starts NOTHING: no engine, no downloads, no daemon.
 // Host callbacks (repeat data+template) run HERE, in the caller's runtime,
 // and convenience callbacks are expanded before crossing the worker transport.

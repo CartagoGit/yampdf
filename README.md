@@ -4,7 +4,7 @@
 
 **Real PDFs from your language, with real CSS.** A dependency you import and use: generate, repeat, merge and compose PDFs with modern HTML and CSS — no server, no global CLI, no daemon, and no invented template language.
 
-> **Pre-alpha.** YamPdf runs locally through one Rust core. Install the SDK for your language and use that language’s tools.
+> **Alpha.** YamPdf runs locally through one Rust core. [Choose an SDK](https://cartagogit.github.io/yampdf/downloads/) and install it with your language’s tools. See the [verified package versions](docs/delendai/evidence/public-distribution-matrix.md#public-consumer-qualification-for-v0590) and [roadmap to beta](docs/planning/ROADMAP.md#alpha-to-beta).
 
 ---
 
