@@ -1,0 +1,81 @@
+.dashboard {
+  padding: var(--section-gap) var(--page-gutter) var(--space-8);
+
+  &__intro {
+    display: grid;
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+    gap: var(--section-gap);
+    align-items: center;
+    margin-block-end: var(--section-gap);
+
+    h1 { margin: var(--space-3) 0; font-size: clamp(2.2rem, 5vw, 3.8rem); }
+    .lede { margin-block: 0 var(--space-4); max-width: 38ch; }
+    .app-shell__banner-image { border: 1px solid var(--line); }
+  }
+
+  &__version {
+    font-size: .9rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--accent-text);
+    text-underline-offset: .22em;
+    text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+    transition: text-decoration-color var(--speed) var(--motion-standard);
+
+    &:hover { text-decoration-color: currentColor; }
+  }
+
+
+  &__destinations {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__destination {
+    display: block;
+    height: 100%;
+    overflow-wrap: anywhere;
+
+    h2 { margin: var(--space-4) 0 var(--space-2); font-size: 1.2rem; }
+    p { margin: 0; color: var(--muted); line-height: 1.5; }
+  }
+
+  &__meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__icon { width: 24px; height: 24px; color: var(--accent-text); }
+
+  &__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+  @media (width <= 960px) {
+    &__destinations { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
+  @media (width <= 740px) {
+    &__intro { grid-template-columns: minmax(0, 1fr); }
+    &__intro .app-shell__banner-image { max-width: 30rem; }
+  }
+
+  @media (width <= 520px) {
+    &__destinations { grid-template-columns: minmax(0, 1fr); }
+    &__destination {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: var(--space-2);
+      align-items: center;
+
+      h2 { grid-area: 1 / 1; margin: 0; }
+      p { grid-column: 1 / -1; }
+    }
+    &__meta { grid-area: 1 / 2; flex-direction: row-reverse; }
+  }
+}

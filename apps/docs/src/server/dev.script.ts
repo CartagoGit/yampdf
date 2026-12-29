@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { buildDocs } from "./build.script";
 
-await buildDocs();
+await buildDocs(undefined, undefined, { localStudio: true });
 const root = join(import.meta.dir, "../../dist");
 const port = Number(process.env.PORT ?? 4321);
 const server = Bun.serve({

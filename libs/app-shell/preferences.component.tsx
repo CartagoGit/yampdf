@@ -1,5 +1,6 @@
 /** @jsx h */
 import { h } from 'preact';
+import { LOCALE_LABELS } from '../capabilities/preview-link-preferences.constant.ts';
 import { AppSelect } from './app-select.component.tsx';
 import { PREFERENCE_TRANSLATIONS } from './preferences.service.ts';
 import { PREVIEW_LINK_LOCALES, PREVIEW_LINK_THEMES, type PreviewLinkLocale, type PreviewLinkTheme } from '../capabilities/preview-link.model.ts';
@@ -9,8 +10,7 @@ export const PREFERENCE_ICONS = {
   palette: '<path d="M12 3a9 9 0 0 0 0 18h1.5a2 2 0 0 0 0-4H13a1.5 1.5 0 0 1 0-3h2.5A5.5 5.5 0 0 0 21 8.5 5.5 5.5 0 0 0 15.5 3H12Z"/><circle cx="7.5" cy="10" r=".8"/><circle cx="9.5" cy="6.8" r=".8"/><circle cx="14" cy="6.5" r=".8"/>',
 } as const;
 
-const LOCALE_LABELS = { en: 'English', es: 'Español' } as const;
-const THEME_KEYS = { brand: 'themeBrand', light: 'themeLight', dark: 'themeDark', forest: 'themeForest' } as const satisfies Record<PreviewLinkTheme, keyof typeof PREFERENCE_TRANSLATIONS>;
+const THEME_KEYS = { brand: 'themeBrand', light: 'themeLight', dark: 'themeDark', forest: 'themeForest', paper: 'themePaper', iris: 'themeIris' } as const satisfies Record<PreviewLinkTheme, keyof typeof PREFERENCE_TRANSLATIONS>;
 
 export function PreferenceControls({
   locale = 'en', theme: selectedTheme = 'brand', assetBase = '/', localeLinks, translateInPlace = false,

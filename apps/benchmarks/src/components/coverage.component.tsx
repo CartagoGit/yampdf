@@ -1,4 +1,5 @@
-import { h } from 'preact';
+import { formatNumber, median, timestamp } from '../data/measurement.service.ts';
+import { Fragment, h } from 'preact';
 import type { PreviewLinkLocale } from '../../../../libs/capabilities/preview-link-preferences.constant.ts';
 import type { StudioComparison, StudioSample } from '../data/studio.model.ts';
 
@@ -35,24 +36,14 @@ const labels: Record<PreviewLinkLocale, Labels> = {
   },
 };
 
-function median(values: number[]): number | null {
-  const ordered = values.filter(Number.isFinite).sort((a, b) => a - b);
-  if (!ordered.length) return null;
-  const middle = Math.floor(ordered.length / 2);
-  return ordered.length % 2 ? ordered[middle]! : (ordered[middle - 1]! + ordered[middle]!) / 2;
-}
+type MetricKey = 'wallMs' | 'cpuMs' | 'peakProcessTreeBytes';
+type ResultLabels = Pick<Labels, 'wall' | 'cpu' | 'memory'>;
 
-function formatNumber(value: number, locale: PreviewLinkLocale, maximumFractionDigits = 1): string {
-  return new Intl.NumberFormat(locale, { maximumFractionDigits }).format(value);
-}
-
-function medianFor(samples: StudioSample[], key: 'wallMs' | 'cpuMs' | 'peakProcessTreeBytes', locale: PreviewLinkLocale): string | null {
+function medianFor(samples: StudioSample[], key: MetricKey, locale: PreviewLinkLocale): string | null {
   const values = samples.map((sample) => sample[key]).filter((value): value is number => value !== null && Number.isFinite(value));
   const result = median(values);
   if (result === null) return null;
-  return key === 'peakProcessTreeBytes'
-    ? `${formatNumber(result / 1_048_576, locale, 2)} MiB`
-    : `${formatNumber(result, locale, 2)} ms`;
+  return formatNumber(result, locale, key === 'peakProcessTreeBytes' ? 'bytes' : 'ms');
 }
 
 function samplesLabel(item: StudioComparison): string {
@@ -61,56 +52,73 @@ function samplesLabel(item: StudioComparison): string {
   const paired = [...leftPairs].filter((pair) => rightPairs.has(pair)).length;
   const left = item.left.observations.length;
   const right = item.right.observations.length;
-  return left === right && paired === left ? `n = ${paired}` : `n = ${paired} paired (${left} / ${right})`;
+  return left === right && paired === left ? `n = ${paired}` : `n = ${paired} (${left} / ${right})`;
 }
 
-function date(value: string, locale: PreviewLinkLocale): string {
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(parsed);
+function Metrics({ item, locale, t }: { item: StudioComparison; locale: PreviewLinkLocale; t: ResultLabels }) {
+  const metrics: { label: string; key: MetricKey }[] = [
+    { label: t.wall, key: 'wallMs' }, { label: t.cpu, key: 'cpuMs' }, { label: t.memory, key: 'peakProcessTreeBytes' },
+  ];
+  return <dl class="bench-coverage__metrics">{metrics.map(({ label, key }) => <div class="bench-coverage__metric" key={key}>
+    <dt>{label}</dt>
+    <dd><span><small>{item.left.library}</small><strong>{medianFor(item.left.observations, key, locale) ?? '—'}</strong></span><span><small>{item.right.library}</small><strong>{medianFor(item.right.observations, key, locale) ?? '—'}</strong></span></dd>
+  </div>)}</dl>;
 }
 
-function ResultRow({ item, locale, t, selectedKey, onSelect, historical }: {
+function SelectButton({ item, active, t, onSelect }: { item: StudioComparison; active: boolean; t: Labels; onSelect: (item: StudioComparison) => void }) {
+  return <button class="bench-coverage__action" type="button" aria-label={`${active ? t.selected : t.open}: ${item.workloadId}, ${item.language}, ${item.left.library} ${item.left.version} vs ${item.right.library} ${item.right.version}`} aria-pressed={active} onClick={() => onSelect(item)}>{active ? t.selected : t.open}</button>;
+}
+
+function Card({ item, locale, t, selectedKey, onSelect, workloadName, languageName }: {
   item: StudioComparison; locale: PreviewLinkLocale; t: Labels; selectedKey: string;
-  onSelect: (item: StudioComparison) => void; historical: boolean;
+  onSelect: (item: StudioComparison) => void; workloadName: (id: string) => string; languageName: (id: string) => string;
 }) {
   const active = item.key === selectedKey;
-  const cell = (value: string | null) => value === null ? t.unavailable : value;
-  return (
-    <tr class={`bench-coverage__row${active ? ' bench-coverage__row--selected' : ''}${historical ? ' bench-coverage__row--historical' : ''}`}>
-      <th scope="row">
-        <span class="bench-coverage__workload">{item.workloadId}</span>
-        <span class="bench-coverage__subline">{item.language} · {item.profileTitle} · {item.environment} · {item.platform}</span><span class={`bench-coverage__status bench-coverage__status--${item.status}`}>{item.status === 'comparable' ? t.comparable : t.incompatible}</span>
-      </th>
-      <td><span class="bench-coverage__participants">{item.left.library} <b>{item.left.version}</b></span><span class="bench-coverage__versus" aria-hidden="true">vs</span><span class="bench-coverage__participants">{item.right.library} <b>{item.right.version}</b></span></td>
-      <td>{cell(medianFor(item.left.observations, 'wallMs', locale))}<span class="bench-coverage__pair">{cell(medianFor(item.right.observations, 'wallMs', locale))}</span></td>
-      <td>{cell(medianFor(item.left.observations, 'cpuMs', locale))}<span class="bench-coverage__pair">{cell(medianFor(item.right.observations, 'cpuMs', locale))}</span></td>
-      <td>{cell(medianFor(item.left.observations, 'peakProcessTreeBytes', locale))}<span class="bench-coverage__pair">{cell(medianFor(item.right.observations, 'peakProcessTreeBytes', locale))}</span></td>
-      <td><span>{samplesLabel(item)}</span><span class="bench-coverage__date">{date(item.createdAt, locale)}</span></td>
-      <td><button class="bench-coverage__action" type="button" aria-label={`${active ? t.selected : t.open}: ${item.workloadId}, ${item.language}, ${item.left.library} ${item.left.version} vs ${item.right.library} ${item.right.version}`} aria-pressed={active} onClick={() => onSelect(item)}>{active ? t.selected : t.open}</button></td>
-    </tr>
-  );
+  return <article class={`bench-coverage__card${active ? ' bench-coverage__card--selected' : ''}${item.current ? '' : ' bench-coverage__card--historical'}`}>
+    <header class="bench-coverage__card-heading"><div><h3>{workloadName(item.workloadId)}</h3><p>{languageName(item.language)} · {item.profileTitle} · {item.environment} · {item.platform}</p></div><span class={`bench-coverage__status bench-coverage__status--${item.status}`}>{item.status === 'comparable' ? t.comparable : t.incompatible}</span></header>
+    <div class="bench-coverage__card-participants"><span>{item.left.library}<b>{item.left.version}</b></span><span aria-hidden="true">vs</span><span>{item.right.library}<b>{item.right.version}</b></span></div>
+    <Metrics item={item} locale={locale} t={t} />
+    <footer class="bench-coverage__card-footer"><span>{t.samples}: <strong>{samplesLabel(item)}</strong><small>{t.recorded}: {timestamp(item.createdAt, locale)}</small></span><SelectButton item={item} active={active} t={t} onSelect={onSelect} /></footer>
+  </article>;
 }
 
-export function CoverageOverview({ comparisons, locale, selectedKey, onSelect }: {
+function ResultRow({ item, locale, t, selectedKey, onSelect, workloadName, languageName }: {
+  item: StudioComparison; locale: PreviewLinkLocale; t: Labels; selectedKey: string;
+  onSelect: (item: StudioComparison) => void; workloadName: (id: string) => string; languageName: (id: string) => string;
+}) {
+  const active = item.key === selectedKey;
+  return <tr class={`bench-coverage__row${active ? ' bench-coverage__row--selected' : ''}${item.current ? '' : ' bench-coverage__row--historical'}`}>
+    <th scope="row"><span class="bench-coverage__workload">{workloadName(item.workloadId)}</span>
+      <span class="bench-coverage__subline">{languageName(item.language)} · {item.profileTitle} · {item.environment} · {item.platform}</span>
+      <span class={`bench-coverage__status bench-coverage__status--${item.status}`}>{item.status === 'comparable' ? t.comparable : t.incompatible}</span></th>
+    <td><span class="bench-coverage__participants">{item.left.library} <b>{item.left.version}</b></span><span class="bench-coverage__versus" aria-hidden="true">vs</span><span class="bench-coverage__participants">{item.right.library} <b>{item.right.version}</b></span></td>
+    {[['wallMs', t.wall], ['cpuMs', t.cpu], ['peakProcessTreeBytes', t.memory]].map(([rawKey, label]) => {
+      const key = rawKey as MetricKey;
+      return <td class="bench-coverage__median-pair" key={key}><span><small>{item.left.library}</small>{medianFor(item.left.observations, key, locale) ?? '—'}</span><span><small>{item.right.library}</small>{medianFor(item.right.observations, key, locale) ?? '—'}</span><span class="bench-coverage__sr-only">{label}</span></td>;
+    })}
+    <td><span>{samplesLabel(item)}</span><span class="bench-coverage__date">{timestamp(item.createdAt, locale)}</span></td>
+    <td><SelectButton item={item} active={active} t={t} onSelect={onSelect} /></td>
+  </tr>;
+}
+
+export function CoverageOverview({ comparisons, locale, selectedKey, onSelect, workloadName, languageName }: {
   comparisons: StudioComparison[]; locale: PreviewLinkLocale; selectedKey: string; onSelect: (item: StudioComparison) => void;
+  workloadName: (id: string) => string; languageName: (id: string) => string;
 }) {
   if (!comparisons.length) return null;
   const t = labels[locale];
   const current = comparisons.filter((item) => item.current).slice().sort((a, b) => a.workloadId.localeCompare(b.workloadId) || a.language.localeCompare(b.language));
   const history = comparisons.filter((item) => !item.current).slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const table = (records: StudioComparison[], historical: boolean) => (
-    <div class="bench-coverage__scroll" tabIndex={0}>
-      <table class="bench-coverage__table">
-        <thead><tr><th scope="col">{t.workload} / {t.language}</th><th scope="col">{t.participants}</th><th scope="col">{t.wall}</th><th scope="col">{t.cpu}</th><th scope="col">{t.memory}</th><th scope="col">{t.samples}<span class="bench-coverage__key">{t.recorded}</span></th><th scope="col"><span class="bench-coverage__sr-only">{t.open}</span></th></tr></thead>
-        <tbody>{records.map((item) => <ResultRow key={item.key} item={item} locale={locale} t={t} selectedKey={selectedKey} onSelect={onSelect} historical={historical} />)}</tbody>
-      </table>
-    </div>
-  );
-  return (
-    <section class="bench-coverage" aria-labelledby="bench-coverage-title" data-testid="bench-coverage">
-      <header class="bench-coverage__heading"><div><p id="bench-coverage-title" class="bench-coverage__eyebrow">{t.title}</p><p>{t.intro}</p></div><span class="bench-coverage__count" aria-label={`${current.length} ${t.currentCount} · ${comparisons.length} ${t.totalCount}`}>{current.length} / {comparisons.length}</span></header>
-      {current.length > 0 && <section class="bench-coverage__group" aria-labelledby="bench-coverage-current"><h2 id="bench-coverage-current">{t.active}</h2>{table(current, false)}</section>}
-      {history.length > 0 && <section class="bench-coverage__group" aria-labelledby="bench-coverage-history"><h2 id="bench-coverage-history">{t.history}</h2><p>{t.historyIntro}</p>{table(history, true)}</section>}
-    </section>
-  );
+  const group = (records: StudioComparison[], historical: boolean) => <>
+    <div class="bench-coverage__desktop"><div class="bench-coverage__scroll" tabIndex={0}><table class="bench-coverage__table">
+      <thead><tr><th scope="col">{t.workload} / {t.language}</th><th scope="col">{t.participants}</th><th scope="col">{t.wall}</th><th scope="col">{t.cpu}</th><th scope="col">{t.memory}</th><th scope="col">{t.samples}<span class="bench-coverage__key">{t.recorded}</span></th><th scope="col"><span class="bench-coverage__sr-only">{t.open}</span></th></tr></thead>
+      <tbody>{records.map((item) => <ResultRow key={item.key} item={item} locale={locale} t={t} selectedKey={selectedKey} onSelect={onSelect} workloadName={workloadName} languageName={languageName} />)}</tbody>
+    </table></div></div>
+    <div class="bench-coverage__mobile">{records.map((item) => <Card key={item.key} item={item} locale={locale} t={t} selectedKey={selectedKey} onSelect={onSelect} workloadName={workloadName} languageName={languageName} />)}</div>
+  </>;
+  return <section class="bench-coverage" aria-labelledby="bench-coverage-title" data-testid="bench-coverage">
+    <header class="bench-coverage__heading"><div><p id="bench-coverage-title" class="bench-coverage__eyebrow">{t.title}</p><p>{t.intro}</p></div><span class="bench-coverage__count" aria-label={`${current.length} ${t.currentCount} · ${comparisons.length} ${t.totalCount}`}>{current.length} / {comparisons.length}</span></header>
+    {current.length > 0 && <section class="bench-coverage__group" aria-labelledby="bench-coverage-current"><h2 id="bench-coverage-current">{t.active}</h2>{group(current, false)}</section>}
+    {history.length > 0 && <details class="bench-coverage__history"><summary>{t.history} <span>{history.length}</span></summary><p>{t.historyIntro}</p>{group(history, true)}</details>}
+  </section>;
 }

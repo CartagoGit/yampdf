@@ -12,11 +12,20 @@
 	box-shadow: $shadow;
 }
 
+@mixin page-title {
+	font-family: var(--font-display);
+	font-size: clamp(2rem, 4vw, 3.25rem);
+	line-height: 1.08;
+	letter-spacing: 0;
+	overflow-wrap: anywhere;
+	text-wrap: balance;
+}
+
 @mixin action-control {
 	font: inherit;
 	font-size: .84rem;
 	font-weight: 700;
-	min-height: 36px;
+	min-height: var(--control-height);
 	padding: 8px 14px;
 	border-radius: var(--radius-md);
 	border: 1px solid transparent;

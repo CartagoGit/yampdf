@@ -368,7 +368,7 @@ describe('themes are token-based (tanit aesthetic, logo palette)', () => {
 		expect(css).toContain('--font-ui: "Ubuntu Condensed"');
 		expect(css).toContain('--font-display: "URW Palladio L"');
 		expect(css).toContain('--font-code: "Ubuntu Mono"');
-		expect(css).toContain('grid-template-columns: repeat(2, 132px)');
+		expect(css).toContain('grid-template-columns: repeat(2, minmax(0, 144px))');
 		expect(css).toContain('color: var(--icon-idle)');
 		expect(css).toContain('color: var(--icon-active)');
 		expect(css).toContain('--viewer-bg: #D8DEDE');
@@ -2463,7 +2463,8 @@ test('owned page reload and stylesheet reload stay attached at desktop and mobil
 }, 120_000);
 
 describe('browser acceptance at 1440px and 390px', () => {
-	test('editor heading, controls, tabs, and render stay distinct at desktop/tablet/mobile widths in both languages', async () => {
+	test('editor heading, controls, tabs, and render stay distinct across widths and locales', async () => {
+		const { LANGS, STRINGS } = await import('../src/client/i18n.ui.ts');
 		await navigateBrowser(1440, 900);
 		await waitFor(async () => await browser!.evaluate(`(() =>
 			document.getElementById('operationType')?.options.length > 1
@@ -2472,7 +2473,8 @@ describe('browser acceptance at 1440px and 390px', () => {
 		const initialSelection = await browser!.evaluate(selectionExpression);
 		expect(initialSelection).toMatchObject({ operation: expect.any(String), template: expect.any(String) });
 		const states: Array<{ width: number; language: string; layout: { pairwiseSeparate: boolean; inToolbar: boolean } }> = [];
-		for (const [width, height] of [[1440, 900], [1280, 800], [390, 844]] as const) {
+		const viewports = [[1440, 900], [1280, 800], [390, 844], [320, 740]] as const;
+		for (const [width, height] of viewports) {
 			await browser!.send('Emulation.setDeviceMetricsOverride', {
 				width,
 				height,
@@ -2481,10 +2483,15 @@ describe('browser acceptance at 1440px and 390px', () => {
 				screenWidth: width,
 				screenHeight: height,
 			});
-			for (const [language, operationLabel, templateLabel, libraryText, libraryName, dataTabText, fieldsText, fieldsHelp, finalRenderLabel] of [
-				['en', 'Operation', 'Starting template', 'Library', 'Template library', 'Data', 'Fields', 'Operation capability fields and defaults. Edit document data in the Data tab.', 'Render final PDF'],
-				['es', 'Operación', 'Plantilla inicial', 'Biblioteca', 'Biblioteca de plantillas', 'Datos', 'Campos', 'Campos y valores predeterminados de la operación. Edita los datos del documento en la pestaña Datos.', 'Generar PDF final'],
-			] as const) {
+			for (const language of LANGS) {
+				const operationLabel = STRINGS.operationLabel[language];
+				const templateLabel = STRINGS.templateSelectorLabel[language];
+				const libraryText = STRINGS.editorTabTemplates[language];
+				const libraryName = STRINGS.templateLibraryTabLabel[language];
+				const dataTabText = STRINGS.editorTabData[language];
+				const fieldsText = STRINGS.operationInputReference[language];
+				const fieldsHelp = STRINGS.operationInputReferenceTitle[language];
+				const finalRenderLabel = STRINGS.renderBtn[language];
 				await browser!.evaluate(`(() => {
 					const language = document.getElementById('lang');
 					language.value = ${JSON.stringify(language)};
@@ -2566,7 +2573,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 				} | null, 5000);
 				expect(layout).toMatchObject({ pairwiseSeparate: true, inToolbar: true });
 				expect(layout?.labels).toEqual({ templateLabel, libraryText, libraryName, dataTabText, fieldsText, fieldsHelp, finalRenderLabel });
-				if (width <= 640) expect(layout).toMatchObject({ tabsFit: true, operationControlReadable: true, templateControlReadable: true });
+				if (width <= 640) expect(layout, `${width} / ${language}`).toMatchObject({ tabsFit: true, operationControlReadable: true, templateControlReadable: true });
 				const selection = await browser!.evaluate(selectionExpression);
 				expect(selection).toEqual(initialSelection);
 				states.push({ width, language, layout: layout! });
@@ -2583,7 +2590,8 @@ describe('browser acceptance at 1440px and 390px', () => {
 			}));
 		})`) as { focusedTab: string; selected: string };
 		expect(keyboard).toEqual({ focusedTab: 'editorTabStyles', selected: 'true' });
-		expect(states).toHaveLength(6);
+		expect(states).toHaveLength(viewports.length * LANGS.length);
+		await browser!.evaluate("localStorage.removeItem('yampdf-lang')");
 	}, 120_000);
 
 	for (const [width, height, size] of [
@@ -2840,6 +2848,8 @@ describe('browser acceptance at 1440px and 390px', () => {
 				bodyOverflowY: bodyStyle.overflowY,
 				appBarPosition: appBarStyle.position,
 				shellHeight: shell.height,
+				footerVisible: document.querySelector('.app-footer').getBoundingClientRect().top >= workspace.bottom,
+				contentHeight: document.querySelector('.app-bar').offsetHeight + workspace.height + document.querySelector('.app-footer').offsetHeight,
 				stylesheetLoaded: [...document.styleSheets].some((sheet) => sheet.href?.endsWith('/style.css') && sheet.cssRules.length > 0),
 			};
 		})()`);
@@ -2851,6 +2861,8 @@ describe('browser acceptance at 1440px and 390px', () => {
 		expect((result as { workspaceHeight: number }).workspaceHeight).toBeGreaterThanOrEqual(480);
 		expect((result as { workspaceHeight: number }).workspaceHeight).toBeLessThanOrEqual(482);
 		expect((result as { scrollHeight: number; viewportHeight: number }).scrollHeight).toBeGreaterThan((result as { viewportHeight: number }).viewportHeight);
-		expect((result as { shellHeight: number }).shellHeight).toBeGreaterThanOrEqual(700);
+		const geometry = result as { footerVisible: boolean; shellHeight: number; contentHeight: number };
+		expect(geometry.footerVisible).toBe(true);
+		expect(geometry.shellHeight).toBeGreaterThanOrEqual(geometry.contentHeight);
 	}, 30000);
 });

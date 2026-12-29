@@ -1,21 +1,12 @@
-import { localPreviewHref } from "../../../../libs/app-shell/navigation.service.ts";
 import { enhanceDropdown } from "../../../../libs/app-shell/dropdown.ui.ts";
 import { applyAppTheme, isAppTheme, readAppTheme, saveAppLocale, saveAppTheme } from "../../../../libs/app-shell/preferences.service.ts";
-import { PREVIEW_LINK_LOCALES } from "../../../../libs/capabilities/preview-link.model.ts";
+import { PREVIEW_LINK_LOCALES, resolveAppLocale } from "../../../../libs/capabilities/preview-link-preferences.constant.ts";
 
 const root = document.documentElement;
 const themeSelect = document.querySelector<HTMLSelectElement>("#theme");
 const localeSelect = document.querySelector<HTMLSelectElement>("#lang");
 const theme = readAppTheme();
 applyAppTheme(root, theme);
-const localPreview = document.querySelector<HTMLAnchorElement>("[data-local-preview]");
-const refreshLocalPreviewLink = () => {
-  if (!localPreview) return;
-  const locale = root.lang === "es" ? "es" : "en";
-  const appliedTheme = root.dataset.theme;
-  localPreview.href = localPreviewHref(new URLSearchParams({ locale, theme: isAppTheme(appliedTheme) ? appliedTheme : "brand" }));
-};
-refreshLocalPreviewLink();
 let refreshPlaygroundLink = (): void => {};
 if (themeSelect) {
   themeSelect.value = theme;
@@ -25,7 +16,6 @@ if (themeSelect) {
     if (!isAppTheme(chosenTheme)) return;
     applyAppTheme(root, chosenTheme, true);
     saveAppTheme(chosenTheme);
-    refreshLocalPreviewLink();
     refreshPlaygroundLink();
   });
 }
@@ -77,7 +67,7 @@ if (playground) {
     });
   }
 
-  if (operationSelect && languageSelect && exampleSelect && code && entrypoint && setup && previewLink && records.length > 0) {
+  if (operationSelect && languageSelect && exampleSelect && code && entrypoint && setup && records.length > 0) {
     const languageTitles = new Map([...languageSelect.options].map((option) => [option.value, option.textContent ?? option.value]));
     const executionTitles = new Map([...executionSelect?.options ?? []].map((option) => [option.value, option.textContent ?? option.value]));
     const selectOptions = (select: HTMLSelectElement, values: readonly string[], titles: ReadonlyMap<string, string>, selected: string): void => {
@@ -108,10 +98,11 @@ if (playground) {
         selectedRecord = record;
       }
       entrypoint.textContent = record.dataset.entrypoint ?? "";
+      if (!previewLink) return;
       const query = record.dataset.previewQuery;
       if (!query) return;
       const params = new URLSearchParams(query);
-      const locale = root.lang === "es" ? "es" : "en";
+      const locale = resolveAppLocale(root.lang);
       const theme = root.dataset.theme;
       params.set("locale", locale);
       params.set("theme", isAppTheme(theme) ? theme : "brand");
@@ -126,10 +117,10 @@ if (playground) {
         if (selection) params.set("execution", selection);
         else params.delete("execution");
       }
-      previewLink.href = localPreviewHref(params);
+      previewLink.search = params.toString();
     };
 
-    const refreshChoices = (): void => {
+    const refreshChoices = (requestedExample?: string): void => {
       const operation = operationSelect.value;
       const operationRecords = records.filter((record) => record.dataset.operation === operation);
       const allowedLanguages = [...new Set(operationRecords.map((record) => record.dataset.language ?? ""))].filter(Boolean);
@@ -138,15 +129,43 @@ if (playground) {
       const languageRecords = operationRecords.filter((record) => record.dataset.language === languageSelect.value);
       const allowedExamples = languageRecords.map((record) => record.dataset.example ?? "").filter(Boolean);
       const exampleTitles = new Map(languageRecords.map((record) => [record.dataset.example ?? "", record.dataset.exampleTitle ?? ""]));
-      if (!allowedExamples.includes(exampleSelect.value)) exampleSelect.value = allowedExamples[0] ?? "";
-      selectOptions(exampleSelect, allowedExamples, exampleTitles, exampleSelect.value);
+      const preferred = requestedExample ?? exampleSelect.value;
+      selectOptions(exampleSelect, allowedExamples, exampleTitles,
+        allowedExamples.includes(preferred) ? preferred : allowedExamples[0] ?? "");
       refreshPlaygroundLink();
     };
 
-    operationSelect.addEventListener("change", refreshChoices);
-    languageSelect.addEventListener("change", refreshChoices);
-    exampleSelect.addEventListener("change", refreshPlaygroundLink);
-    executionSelect?.addEventListener("change", refreshPlaygroundLink);
-    refreshChoices();
+    // Only catalog identifiers survive a reload or a change of interface language.
+    const params = new URLSearchParams(location.search);
+    const requested = records.find(({ dataset }) =>
+      dataset.operation === params.get("operation") && dataset.language === params.get("language")
+      && dataset.example === params.get("example"));
+    if (requested) {
+      operationSelect.value = requested.dataset.operation!;
+      languageSelect.value = requested.dataset.language!;
+    }
+    refreshChoices(requested?.dataset.example);
+    const execution = params.get("execution");
+    if (requested && executionSelect && execution && [...executionSelect.options].some(({ value }) => value === execution)) {
+      executionSelect.value = execution;
+      refreshPlaygroundLink();
+    }
+
+    const onSelectionChange = (event: Event): void => {
+      if (event.target === operationSelect || event.target === languageSelect) refreshChoices();
+      else refreshPlaygroundLink();
+      const url = new URL(location.href);
+      const selection = new URLSearchParams(selectedRecord?.dataset.previewQuery);
+      if (executionSelect?.value) selection.set("execution", executionSelect.value);
+      for (const key of ["operation", "language", "example", "execution"]) {
+        const value = selection.get(key);
+        if (value) url.searchParams.set(key, value);
+        else url.searchParams.delete(key);
+      }
+      history.replaceState(history.state, "", url);
+    };
+    for (const select of [operationSelect, languageSelect, exampleSelect, executionSelect]) {
+      select?.addEventListener("change", onSelectionChange);
+    }
   }
 }

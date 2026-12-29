@@ -1,3 +1,4 @@
+import { formatNumber, median, range, timestamp } from '../data/measurement.service.ts';
 import { Fragment, h } from 'preact';
 import { AppSelect } from "../../../../libs/app-shell/app-select.component.tsx";
 import { AppPanel } from '../../../../libs/app-shell/app-panel.component.tsx';
@@ -5,8 +6,10 @@ import { AppActionButton, AppActionLink } from '../../../../libs/app-shell/app-a
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { StudioComparison, StudioData, StudioSample, StudioVisual } from '../data/studio.model.ts';
 import { NativeCapacityPanel } from './native-capacity-panel.component.tsx';
+import { CoverageOverview } from './coverage.component.tsx';
+import type { PreviewLinkLocale } from '../../../../libs/capabilities/preview-link-preferences.constant.ts';
 
-type Locale = 'en' | 'es';
+type Locale = PreviewLinkLocale;
 type Props = { locale: Locale; assetBase: string; data: StudioData; loadError?: boolean };
 
 type Copy = {
@@ -67,6 +70,46 @@ const copy: Record<Locale, Copy> = {
     failureNote: 'El estado de actualización es independiente de la evidencia medida.', candidateVersion: 'Versión candidata', currentVersion: 'Versión verificada',
     chartTitle: 'Medianas emparejadas', chartDescription: 'La longitud de cada barra usa una escala independiente por medida. Los valores y rangos siguen disponibles en la tabla anterior.', chartWall: 'Tiempo total', chartMemory: 'Memoria máxima del proceso', reproducibility: 'Reproducibilidad', verifyCommand: 'Verificar la evidencia guardada', commandNote: 'Para volver a medir se necesitan los paquetes, worker y motor exactos vinculados a los recibos de este registro.',
   },
+  fr: {
+    eyebrow: 'Les preuves, côte à côte', title: 'Studio de benchmarks',
+    intro: 'Comparez les charges PDF mesurées entre les SDK, avec l’identité des paquets, l’environnement, les échantillons appariés et les limites de correction.',
+    dataState: 'Preuves de benchmark enregistrées', loadFailed: 'Impossible de charger les données enregistrées. Cette vue affiche son état vide local ; aucune mesure de remplacement n’a été utilisée.',
+    language: 'Langage du SDK', comparison: 'Alternative', workload: 'Charge de travail', choose: 'Choisir',
+    share: 'Copier le lien de sélection', copied: 'Lien de sélection copié.', copyFailed: 'Impossible de copier le lien. Copiez-le depuis la barre d’adresse.',
+    shareHint: 'Le lien conserve le langage, l’alternative et la charge de travail.', noData: 'Aucune comparaison vérifiée n’est encore disponible.', noLanguage: 'Aucune comparaison vérifiée pour ce langage de SDK.',
+    latestAttempt: 'Dernière tentative d’actualisation', generated: 'Preuves générées', freshness: 'Fraîcheur de l’enregistrement', current: 'Enregistrement vérifié actuel', historical: 'Enregistrement historique vérifié',
+    comparable: 'Résultats comparables', incompatible: 'Pas directement comparables', participant: 'Participant', version: 'Version', source: 'Source',
+    runtime: 'Environnement d’exécution', engine: 'Moteur de rendu', platform: 'Plateforme', cpu: 'Processeur', profile: 'Profil', inputs: 'Fichiers source',
+    oracles: 'Contrôles de conformité', limitations: 'Limites et différences', records: 'Échantillons de la paire', wall: 'Temps écoulé', cpuTime: 'Temps processeur',
+    memory: 'Pic de mémoire du processus', scratch: 'Espace temporaire', output: 'Octets produits', median: 'Médiane', spread: 'Plage observée', sample: 'Échantillon',
+    left: 'YamPdf', right: 'Alternative sélectionnée', pairTable: 'Mesures des échantillons appariés', pairCaption: 'Chaque ligne correspond à une paire mesurée pour la même charge de travail et le même environnement.',
+    notReported: 'Non renseigné', unavailable: 'Indisponible', measured: 'Mesuré', unchanged: 'Déjà à jour', failed: 'Échec de l’actualisation', awaiting: 'En attente de vérification',
+    downloads: 'Fichiers de reproductibilité', summary: 'Résumé de l’exécution', manifest: 'Manifeste des preuves', visuals: 'Comparaison des pages rendues', page: 'Page',
+    showOverlay: 'Afficher la superposition réversible', showSideBySide: 'Afficher les pages côte à côte', noVisuals: 'Aucune image de page vérifiée n’est jointe à cette comparaison.',
+    selectedData: 'Preuves sélectionnées', sourcePublic: 'Version publique', sourceCandidate: 'Candidat non publié', sourceUnknown: 'Source non classée',
+    failureNote: 'L’état de l’actualisation est distinct des mesures comparatives.', candidateVersion: 'Version candidate', currentVersion: 'Version vérifiée',
+    chartTitle: 'Médianes appariées', chartDescription: 'La longueur des barres utilise une échelle distincte pour chaque mesure. Les valeurs et plages d’échantillons figurent dans le tableau ci-dessus.', chartWall: 'Temps écoulé', chartMemory: 'Pic de mémoire du processus', reproducibility: 'Reproductibilité', verifyCommand: 'Vérifier les preuves enregistrées', commandNote: 'Une nouvelle mesure exige les paquets, le worker et le moteur exacts liés aux reçus de cet enregistrement.',
+  },
+  pt: {
+    eyebrow: 'Evidências lado a lado', title: 'Estúdio de benchmarks',
+    intro: 'Compare cargas de trabalho PDF medidas entre SDKs, com a identidade dos pacotes, o ambiente, amostras emparelhadas e limites de correção.',
+    dataState: 'Evidências de benchmark guardadas', loadFailed: 'Não foi possível carregar os dados guardados. Esta vista apresenta o estado vazio local; não foram substituídas medições.',
+    language: 'Linguagem do SDK', comparison: 'Alternativa', workload: 'Carga de trabalho', choose: 'Selecionar',
+    share: 'Copiar ligação da seleção', copied: 'Ligação da seleção copiada.', copyFailed: 'Não foi possível copiar a ligação. Copie-a a partir da barra de endereço.',
+    shareHint: 'A ligação conserva a linguagem, a alternativa e a carga de trabalho.', noData: 'Ainda não existem comparações verificadas.', noLanguage: 'Não existem comparações verificadas para esta linguagem do SDK.',
+    latestAttempt: 'Tentativa de atualização mais recente', generated: 'Evidências geradas', freshness: 'Atualidade do registo', current: 'Registo atual verificado', historical: 'Registo histórico verificado',
+    comparable: 'Resultados comparáveis', incompatible: 'Não são diretamente comparáveis', participant: 'Participante', version: 'Versão', source: 'Origem',
+    runtime: 'Ambiente de execução', engine: 'Motor de renderização', platform: 'Plataforma', cpu: 'CPU', profile: 'Perfil', inputs: 'Ficheiros de origem',
+    oracles: 'Verificações de correção', limitations: 'Limites e diferenças', records: 'Amostras deste par', wall: 'Tempo decorrido', cpuTime: 'Tempo de CPU',
+    memory: 'Pico de memória do processo', scratch: 'Espaço temporário', output: 'Bytes de saída', median: 'Mediana', spread: 'Intervalo observado', sample: 'Amostra',
+    left: 'YamPdf', right: 'Alternativa selecionada', pairTable: 'Medições das amostras emparelhadas', pairCaption: 'Cada linha corresponde a um par medido para a mesma carga de trabalho e no mesmo ambiente.',
+    notReported: 'Não indicado', unavailable: 'Indisponível', measured: 'Medido', unchanged: 'Já está atualizado', failed: 'Falha na atualização', awaiting: 'A aguardar verificação',
+    downloads: 'Ficheiros de reprodutibilidade', summary: 'Resumo da execução', manifest: 'Manifesto de evidências', visuals: 'Comparação das páginas renderizadas', page: 'Página',
+    showOverlay: 'Mostrar sobreposição reversível', showSideBySide: 'Mostrar páginas lado a lado', noVisuals: 'Esta comparação não inclui imagens de páginas verificadas.',
+    selectedData: 'Evidências selecionadas', sourcePublic: 'Versão pública', sourceCandidate: 'Candidato não publicado', sourceUnknown: 'Origem não classificada',
+    failureNote: 'O estado da atualização é independente das medições comparativas.', candidateVersion: 'Versão candidata', currentVersion: 'Versão verificada',
+    chartTitle: 'Medianas emparelhadas', chartDescription: 'O comprimento das barras usa uma escala própria para cada medida. Os valores e intervalos das amostras estão disponíveis na tabela acima.', chartWall: 'Tempo decorrido', chartMemory: 'Pico de memória do processo', reproducibility: 'Reprodutibilidade', verifyCommand: 'Verificar as evidências guardadas', commandNote: 'Uma nova medição exige os pacotes, o worker e o motor exatos associados aos comprovativos deste registo.',
+  },
 };
 
 const INITIAL_QUERY_KEYS = ['language', 'alternative', 'workload', 'comparison'] as const;
@@ -97,51 +140,24 @@ function languageLabel(language: string, locale: Locale): string {
 
 function workloadLabel(id: string, locale: Locale): string {
   const labels: Record<string, Record<Locale, string>> = {
-    'merge-10-ordered-memory': { en: 'Ordered merge · 10 PDFs', es: 'Fusión ordenada · 10 PDF' },
-    'merge-10-ordered-file': { en: 'Ordered file merge · 10 PDFs', es: 'Fusión ordenada en archivos · 10 PDF' },
-    'merge-10-ordered-memory-warm': { en: 'Warm ordered merge · 10 PDFs', es: 'Fusión ordenada en caliente · 10 PDF' },
+    'render-invoice': { en: 'Invoice rendering', es: 'Renderizado de factura', fr: 'Rendu de facture', pt: 'Renderização de fatura' },
+    'merge-10-ordered-memory': { en: 'Ordered merge · 10 PDFs', es: 'Fusión ordenada · 10 PDF', fr: 'Fusion ordonnée · 10 PDF', pt: 'Fusão ordenada · 10 PDF' },
+    'merge-10-ordered-file': { en: 'Ordered file merge · 10 PDFs', es: 'Fusión ordenada en archivos · 10 PDF', fr: 'Fusion ordonnée de fichiers · 10 PDF', pt: 'Fusão ordenada de ficheiros · 10 PDF' },
+    'merge-10-ordered-memory-warm': { en: 'Warm ordered merge · 10 PDFs', es: 'Fusión ordenada en caliente · 10 PDF', fr: 'Fusion ordonnée à chaud · 10 PDF', pt: 'Fusão ordenada em cache quente · 10 PDF' },
   };
   return labels[id]?.[locale] ?? id.split('-').map((part) => part ? `${part[0]!.toLocaleUpperCase(locale)}${part.slice(1)}` : '').join(' ');
 }
 
 function profileLabel(id: string, locale: Locale): string {
   const labels: Record<string, Record<Locale, string>> = {
-    'memory-cold': { en: 'Cold memory', es: 'Memoria en frío' },
-    'memory-warm': { en: 'Warm memory', es: 'Memoria en caliente' },
-    'file-cold': { en: 'Cold files', es: 'Archivos en frío' },
-    'file-batch': { en: 'File batch', es: 'Lote de archivos' },
-    'file-batch-4': { en: 'Four-file batch', es: 'Lote de cuatro archivos' },
-    'view-last-page': { en: 'Last-page view', es: 'Vista de última página' },
+    'memory-cold': { en: 'Cold memory', es: 'Memoria en frío', fr: 'Mémoire froide', pt: 'Memória fria' },
+    'memory-warm': { en: 'Warm memory', es: 'Memoria en caliente', fr: 'Mémoire chaude', pt: 'Memória quente' },
+    'file-cold': { en: 'Cold files', es: 'Archivos en frío', fr: 'Fichiers à froid', pt: 'Ficheiros a frio' },
+    'file-batch': { en: 'File batch', es: 'Lote de archivos', fr: 'Lot de fichiers', pt: 'Lote de ficheiros' },
+    'file-batch-4': { en: 'Four-file batch', es: 'Lote de cuatro archivos', fr: 'Lot de quatre fichiers', pt: 'Lote de quatro ficheiros' },
+    'view-last-page': { en: 'Last-page view', es: 'Vista de última página', fr: 'Affichage de la dernière page', pt: 'Vista da última página' },
   };
   return labels[id]?.[locale] ?? id.split('-').map((part) => part ? `${part[0]!.toLocaleUpperCase(locale)}${part.slice(1)}` : '').join(' ');
-}
-
-function timestamp(value: string | null, locale: Locale): string {
-  if (!value) return '—';
-  const date = new Date(value);
-  return Number.isNaN(date.valueOf()) ? value : new Intl.DateTimeFormat(locale === 'es' ? 'es-ES' : 'en', {
-    dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC',
-  }).format(date);
-}
-
-function formatNumber(value: number | null, locale: Locale, unit: 'ms' | 'bytes'): string {
-  if (value === null || !Number.isFinite(value)) return '—';
-  if (unit === 'ms') return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value)} ms`;
-  if (value < 1024) return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(value)} B`;
-  const mib = value / (1024 * 1024);
-  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(mib)} MiB`;
-}
-
-function median(values: readonly number[]): number | null {
-  if (!values.length) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 0 ? (sorted[middle - 1]! + sorted[middle]!) / 2 : sorted[middle]!;
-}
-
-function range(values: readonly number[]): [number, number] | null {
-  if (!values.length) return null;
-  return [Math.min(...values), Math.max(...values)];
 }
 
 function byPair(samples: readonly StudioSample[]): Map<number, StudioSample> {
@@ -170,17 +186,19 @@ function updateQuery(selection: Selection): void {
   window.history.pushState(window.history.state, '', url);
 }
 
-function pairedMetric(samples: readonly StudioSample[], key: 'wallMs' | 'cpuMs' | 'peakProcessTreeBytes' | 'scratchBytes' | 'outputBytes', locale: Locale, unit: 'ms' | 'bytes', t: Copy): { median: string; range: string } {
+function pairedMetric(samples: readonly StudioSample[], key: 'wallMs' | 'cpuMs' | 'peakProcessTreeBytes' | 'scratchBytes' | 'outputBytes', locale: Locale, unit: 'ms' | 'bytes', t: Copy): { value: number | null; median: string; range: string } {
   const values = samples.map((sample) => sample[key]).filter((value): value is number => value !== null && Number.isFinite(value));
   const center = median(values);
   const bounds = range(values);
   return {
+    value: center,
     median: center === null ? t.notReported : formatNumber(center, locale, unit),
     range: bounds ? `${formatNumber(bounds[0], locale, unit)}–${formatNumber(bounds[1], locale, unit)}` : t.notReported,
   };
 }
 
 function MetricCards({ item, locale, t }: { item: StudioComparison; locale: Locale; t: Copy }) {
+  const whole = new Intl.NumberFormat(locale);
   const metrics = [
     { label: t.wall, key: 'wallMs' as const, unit: 'ms' as const },
     { label: t.cpuTime, key: 'cpuMs' as const, unit: 'ms' as const },
@@ -191,18 +209,30 @@ function MetricCards({ item, locale, t }: { item: StudioComparison; locale: Loca
   return (
     <AppPanel as="section" className="bench-studio__metrics" aria-labelledby="bench-metrics-title">
       <div class="bench-studio__section-heading">
-        <div><p class="bench-studio__eyebrow">{t.selectedData}</p><h2 id="bench-metrics-title">{t.records}: {item.left.observations.length} / {item.right.observations.length}</h2></div>
+        <div><p class="bench-studio__eyebrow">{t.selectedData}</p><h2 id="bench-metrics-title">{t.records}: {whole.format(item.left.observations.length)} / {whole.format(item.right.observations.length)}</h2></div>
       </div>
       <div class="bench-studio__metric-grid">
         {metrics.map((metric) => {
           const left = pairedMetric(item.left.observations, metric.key, locale, metric.unit, t);
           const right = pairedMetric(item.right.observations, metric.key, locale, metric.unit, t);
+          if (left.value === null && right.value === null && metric.key === 'scratchBytes') return null;
+          const maximum = Math.max(left.value ?? 0, right.value ?? 0);
+          const showScale = item.status === 'comparable' && left.value !== null && right.value !== null && maximum > 0;
           return (
             <AppPanel as="article" className="bench-studio__metric-card" key={metric.key}>
-              <h3>{metric.label}</h3>
+              <h3>{metric.label} · {t.median}</h3>
               <div class="bench-studio__metric-values">
-                <div><span class="bench-studio__metric-label">{t.left}</span><strong>{left.median}</strong><small>{t.median}: {left.median} · {t.spread}: {left.range}</small></div>
-                <div><span class="bench-studio__metric-label">{t.right}</span><strong>{right.median}</strong><small>{t.median}: {right.median} · {t.spread}: {right.range}</small></div>
+                {([left, right] as const).map((value, index) => {
+                  const participant = index === 0 ? item.left : item.right;
+                  return <div key={participant.library}>
+                    <span class="bench-studio__metric-label">{participant.library} {participant.version}</span>
+                    <strong>{value.median}</strong>
+                    {showScale && <span class="bench-studio__scale" aria-hidden="true">
+                      <span style={{ width: `${100 * (value.value ?? 0) / maximum}%` }} />
+                    </span>}
+                    {value.value !== null && <small>{t.spread} · {value.range}</small>}
+                  </div>;
+                })}
               </div>
             </AppPanel>
           );
@@ -239,6 +269,7 @@ function PairedChart({ item, locale, t }: { item: StudioComparison; locale: Loca
 }
 
 function SampleTable({ item, locale, t }: { item: StudioComparison; locale: Locale; t: Copy }) {
+  const whole = new Intl.NumberFormat(locale);
   const left = byPair(item.left.observations);
   const right = byPair(item.right.observations);
   const pairs = [...new Set([...left.keys(), ...right.keys()])].sort((a, b) => a - b);
@@ -258,7 +289,7 @@ function SampleTable({ item, locale, t }: { item: StudioComparison; locale: Loca
           <thead><tr><th scope="col">{t.sample}</th>{cols.map((col) => <th key={`left-${col.key}`} scope="col">{t.left} · {col.label}</th>)}{cols.map((col) => <th key={`right-${col.key}`} scope="col">{t.right} · {col.label}</th>)}</tr></thead>
           <tbody>{pairs.map((pair) => {
             const l = left.get(pair); const r = right.get(pair);
-            return <tr key={pair}><th scope="row">{pair}</th>{cols.map((col) => <td key={`l-${col.key}`}>{formatNumber(l?.[col.key] ?? null, locale, col.unit)}</td>)}{cols.map((col) => <td key={`r-${col.key}`}>{formatNumber(r?.[col.key] ?? null, locale, col.unit)}</td>)}</tr>;
+            return <tr key={pair}><th scope="row">{whole.format(pair)}</th>{cols.map((col) => <td key={`l-${col.key}`}>{formatNumber(l?.[col.key] ?? null, locale, col.unit)}</td>)}{cols.map((col) => <td key={`r-${col.key}`}>{formatNumber(r?.[col.key] ?? null, locale, col.unit)}</td>)}</tr>;
           })}</tbody>
         </table>
       </div>
@@ -288,9 +319,10 @@ function VisualComparison({ visuals, assetBase, t }: { visuals: readonly StudioV
 }
 
 function Metadata({ item, assetBase, t, locale }: { item: StudioComparison; assetBase: string; t: Copy; locale: Locale }) {
+  const whole = new Intl.NumberFormat(locale);
   const metadata = [
-    [t.profile, item.profileTitle], [t.platform, item.platform], [t.cpu, item.cpu],
-    [t.inputs, item.sourceCount === null ? t.notReported : String(item.sourceCount)],
+    [t.language, languageLabel(item.language, locale)], [t.profile, profileLabel(item.profileTitle, locale)], [t.platform, item.platform], [t.cpu, item.cpu],
+    [t.inputs, item.sourceCount === null ? t.notReported : whole.format(item.sourceCount)],
     [t.generated, timestamp(item.createdAt, locale)],
   ];
   return (
@@ -375,6 +407,7 @@ export function StudioView({ locale, assetBase, data, loadError = false }: Props
   const [selection, setSelection] = useState(() => defaultSelection(data));
   const [notice, setNotice] = useState('');
   const [copying, setCopying] = useState(false);
+  const [jumpToDetails, setJumpToDetails] = useState(false);
   const comparisonsForLanguage = data.comparisons.filter((item) => item.language === selection.language);
   const alternatives = [...new Map(comparisonsForLanguage.map((item) => [alternativeId(item), item])).values()];
   const comparisonsForAlternative = comparisonsForLanguage.filter((item) => alternativeId(item) === selection.alternative);
@@ -384,6 +417,16 @@ export function StudioView({ locale, assetBase, data, loadError = false }: Props
     ?? comparisonsForAlternative.find((item) => item.current)
     ?? comparisonsForAlternative[0];
   const laneAttempt = data.laneAttempts?.find(({ language }) => language === selection.language);
+
+  useEffect(() => {
+    if (!jumpToDetails || !selected || selected.key !== selection.comparison) return;
+    const record = document.querySelector<HTMLElement>('[data-testid="bench-studio-record-status"]');
+    if (!record) return;
+    const reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    record.scrollIntoView?.({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+    record.focus({ preventScroll: true });
+    setJumpToDetails(false);
+  }, [jumpToDetails, selected?.key, selection.comparison]);
 
   useEffect(() => {
     setSelection(initialSelection(data));
@@ -417,6 +460,10 @@ export function StudioView({ locale, assetBase, data, loadError = false }: Props
       ?? comparisonsForLanguage.find((item) => alternativeId(item) === alternative);
     const updated = next ? { ...selection, alternative, workload: next.workloadId, comparison: next.key } : { ...selection, alternative, workload: '', comparison: '' };
     setSelection(updated); updateQuery(updated); setNotice('');
+  };
+  const chooseComparison = (item: StudioComparison) => {
+    const updated = { language: item.language, alternative: alternativeId(item), workload: item.workloadId, comparison: item.key };
+    setSelection(updated); updateQuery(updated); setNotice(''); setJumpToDetails(true);
   };
   const chooseWorkload = (workload: string) => {
     const next = comparisonsForAlternative.find((item) => item.workloadId === workload && item.current)
@@ -453,7 +500,7 @@ export function StudioView({ locale, assetBase, data, loadError = false }: Props
         <div class="bench-studio__select-field"><label for="bench-alternative">{t.comparison}</label><AppSelect id="bench-alternative" value={selection.alternative} disabled={!alternatives.length} onChange={(event) => chooseAlternative((event.currentTarget as HTMLSelectElement).value)}>
           {alternatives.length ? alternatives.map((item) => <option value={alternativeId(item)} key={alternativeId(item)}>{item.right.library} {item.right.version}</option>) : <option value="">{t.choose}</option>}
         </AppSelect></div>
-        <div class="bench-studio__select-field"><label for="bench-workload">{t.workload}</label><AppSelect id="bench-workload" value={selection.workload} disabled={!workloads.length} onChange={(event) => chooseWorkload((event.currentTarget as HTMLSelectElement).value)}>
+        <div class="bench-studio__select-field"><label for="bench-workload">{t.workload}</label><AppSelect id="bench-workload" value={selection.workload} title={selection.workload ? workloadLabel(selection.workload, locale) : t.choose} disabled={!workloads.length} onChange={(event) => chooseWorkload((event.currentTarget as HTMLSelectElement).value)}>
           {workloads.length ? workloads.map((workload) => <option value={workload} key={workload}>{workloadLabel(workload, locale)}</option>) : <option value="">{t.choose}</option>}
         </AppSelect></div>
         <div class="bench-studio__share"><AppActionButton type="button" className="bench-studio__button" data-testid="bench-studio-copy-selection" onClick={copySelection} disabled={!selected || copying}>{t.share}</AppActionButton><span aria-live="polite">{notice || t.shareHint}</span></div>
@@ -470,13 +517,13 @@ export function StudioView({ locale, assetBase, data, loadError = false }: Props
         </>
       ) : (
         <>
-          <section class={`bench-studio__record bench-studio__record--${selected.status}`} data-testid="bench-studio-record-status" data-workload-id={selected.workloadId} data-profile-id={selected.profileTitle} aria-labelledby="bench-record-title">
+          <section class={`bench-studio__record bench-studio__record--${selected.status}`} data-testid="bench-studio-record-status" data-workload-id={selected.workloadId} data-profile-id={selected.profileTitle} aria-labelledby="bench-record-title" tabIndex={-1}>
             <div class="bench-studio__section-heading"><div><p class="bench-studio__eyebrow">{selected.current ? t.current : t.historical}</p><h2 id="bench-record-title">{workloadLabel(selected.workloadId, locale)}</h2></div><span class={`bench-studio__badge bench-studio__badge--${selected.status}`}>{selected.status === 'comparable' ? t.comparable : t.incompatible}</span></div>
-            <dl class="bench-studio__meta-inline"><div><dt>{t.language}</dt><dd>{languageLabel(selected.language, locale)}</dd></div><div><dt>{t.profile}</dt><dd>{profileLabel(selected.profileTitle, locale)}</dd></div><div><dt>{t.platform}</dt><dd>{selected.platform}</dd></div><div><dt>{t.generated}</dt><dd>{timestamp(selected.createdAt, locale)}</dd></div></dl>
             {selected.status === 'incompatible' && <p class="bench-studio__alert">{selected.limitations.join(' · ') || t.incompatible}</p>}
           </section>
           <MetricCards item={selected} locale={locale} t={t} />
           {laneAttempt && <aside class={`bench-studio__attempt bench-studio__attempt--${laneAttempt.status}`} aria-live="polite" data-testid="bench-studio-lane-status"><strong>{languageLabel(laneAttempt.language, locale)} · {statusCopy(laneAttempt.status, t)}</strong><span>{timestamp(laneAttempt.attemptedAt, locale)}</span>{laneAttempt.candidateVersion && <span>{t.candidateVersion}: {laneAttempt.candidateVersion}</span>}{laneAttempt.currentVersion && <span>{t.currentVersion}: {laneAttempt.currentVersion}</span>}{laneAttempt.reason && <span>{laneAttempt.reason}</span>}<small>{t.failureNote}</small></aside>}
+          <CoverageOverview comparisons={data.comparisons} locale={locale} selectedKey={selected?.key ?? selection.comparison} onSelect={chooseComparison} workloadName={(id) => workloadLabel(id, locale)} languageName={(id) => languageLabel(id, locale)} />
           <Metadata item={selected} assetBase={assetBase} t={t} locale={locale} />
           <PairedChart item={selected} locale={locale} t={t} />
           <SampleTable item={selected} locale={locale} t={t} />

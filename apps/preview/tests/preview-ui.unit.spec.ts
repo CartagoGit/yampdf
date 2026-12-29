@@ -143,7 +143,7 @@ describe('shared app-shell primitives', () => {
 });
 
 describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
-	test('every key has BOTH en and es non-empty', () => {
+	test('every key is present in all supported languages', () => {
 		for (const key of Object.keys(STRINGS) as (keyof typeof STRINGS)[]) {
 			for (const lang of LANGS) {
 				expect(typeof STRINGS[key][lang], `${key}.${lang}`).toBe('string');
@@ -432,7 +432,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(cssText).not.toContain('.template-code-summary span, .template-code-summary strong');
 		expect(cssText).not.toContain('.f-link--docker');
 		expect(cssText).toMatch(/\.f-link .profile-icon\s*\{[^}]*width:\s*19px;[^}]*height:\s*19px;/s);
-		expect(cssText).toMatch(/&__controls[\s\S]*&--compact\s*\{\s*grid-template-columns:\s*repeat\(2, 132px\);/);
+		expect(cssText).toMatch(/&__controls[\s\S]*&--compact\s*\{\s*grid-template-columns:\s*repeat\(2, minmax\(0, 144px\)\);/);
 		expect(cssText).toMatch(/\.workspace\s*\{[^}]*align-items:\s*stretch;/s);
 		expect(cssText).toMatch(/&__logo\s*\{[^}]*width:\s*52px;[^}]*height:\s*52px;/s);
 		expect(cssText).toMatch(/\.foldout-content\s*\{[^}]*grid-template-rows:\s*0fr;[^}]*transition:/s);

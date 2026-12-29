@@ -10,6 +10,7 @@ import { buildDocs } from "../src/server/build.script.ts";
 
 const root = resolve(import.meta.dir, "../../..");
 const base = "/yampdf/";
+const lastTheme = PREVIEW_LINK_THEMES.at(-1)!;
 
 function luminance(color: string): number {
   const rgb = color.match(/\d+(?:\.\d+)?/gu)?.slice(0, 3).map(Number);
@@ -172,14 +173,14 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
             const result = await browser.client.evaluate(`(() => {
               const background = getComputedStyle(document.documentElement).backgroundColor;
               const styles = (selector) => getComputedStyle(document.querySelector(selector));
-              const action = styles('[data-playground-preview]');
+              const action = styles('[data-playground-copy]');
               const control = styles('#theme + [role=combobox]');
               return {
                 text: {
                   introduction: [styles('.lede').color, background],
                   eyebrow: [styles('.eyebrow').color, background],
                   navigation: [styles('header nav a').color, background],
-                  previewAction: [action.color, action.backgroundColor],
+                  copyAction: [action.color, styles('.playground__source').backgroundColor],
                   themeControl: [control.color, control.backgroundColor],
                 },
                 nonText: {
@@ -190,7 +191,7 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
               };
             })()`) as { text: Record<string, [string, string]>; nonText: Record<string, [string, string]>; focusRing: string; sharedSurface: string };
             expect(result.focusRing).not.toBe("none");
-            expect(result.sharedSurface).toBe(({ brand: "#0b1b3f", light: "#f6f4ee", dark: "#14161c", forest: "#122722" })[theme]);
+            expect(result.sharedSurface).toBe(({ brand: "#0b1b3f", light: "#f6f4ee", dark: "#14161c", forest: "#122722", paper: "#fff5e9", iris: "#211a33" })[theme]);
             for (const [pairs, minimum] of [[result.text, 4.5], [result.nonText, 3]] as const) {
               const failures = Object.entries(pairs).filter(([, pair]) => contrast(...pair) < minimum);
               expect({ locale, theme, minimum, failures }).toEqual({ locale, theme, minimum, failures: [] });
@@ -199,20 +200,18 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
           expect(await browser.client.evaluate(`(() => {
             const link = document.querySelector('[data-playground-preview]');
             return {
-              origin: new URL(link.href).origin,
-              locale: new URL(link.href).searchParams.get('locale'),
-              theme: new URL(link.href).searchParams.get('theme'),
+              hasLocalLink: Boolean(link),
               accessed: performance.getEntriesByType('resource').some(({ name }) => new URL(name).port === '4780'),
               overflow: document.documentElement.scrollWidth > window.innerWidth,
             };
-          })()`)).toEqual({ origin: "http://127.0.0.1:4780", locale, theme: "forest", accessed: false, overflow: false });
+          })()`)).toEqual({ hasLocalLink: false, accessed: false, overflow: false });
 
           await browser.client.evaluate(`(() => {
             history.replaceState(null, '', '?source=dashboard#site-content');
             document.getElementById('lang').closest('.dd').querySelector('[role="combobox"]').focus();
           })()`);
           await press(browser.client, " ", "Space", 32);
-          if (locale === "en") await press(browser.client, "End", "End", 35);
+          if (locale === "en") await press(browser.client, "ArrowDown", "ArrowDown", 40);
           else await press(browser.client, "Home", "Home", 36);
           await press(browser.client, "Enter", "Enter", 13);
           const targetLocale = locale === "en" ? "es" : "en";
@@ -223,10 +222,10 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
               locale: document.documentElement.lang, theme: document.documentElement.dataset.theme
             })`).catch(() => undefined);
             if ((navigated as { locale?: string; theme?: string } | undefined)?.locale === targetLocale
-                && (navigated as { theme?: string }).theme === "forest") break;
+                && (navigated as { theme?: string }).theme === lastTheme) break;
             await Bun.sleep(50);
           }
-          expect(navigated).toEqual({ path: base + alternate, query: "?source=dashboard", fragment: "#site-content", locale: targetLocale, theme: "forest" });
+          expect(navigated).toEqual({ path: base + alternate, query: "?source=dashboard", fragment: "#site-content", locale: targetLocale, theme: lastTheme });
 
           const localePath = targetLocale === "es" ? "es/" : "";
           for (const section of ["", "distribution/", "benchmarks/", "downloads/"]) {
@@ -243,11 +242,11 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
                   storedTheme: localStorage.getItem('yampdf-theme'),
                   appliedTheme: document.documentElement.dataset.theme,
                   enhanced: Boolean(document.querySelector('#theme + [role=combobox]'))
-                })`)).toEqual({ url, storedTheme: "forest", appliedTheme: "forest", enhanced: false });
+                })`)).toEqual({ url, storedTheme: lastTheme, appliedTheme: lastTheme, enhanced: false });
               }
               const shell = readHydratedShell(browser.client, url);
               controls?.resolve();
-              expect(await shell).toEqual({ url, locale: targetLocale, theme: "forest", selection: "forest", logo: base + "assets/branding/logo.png", overflow: false });
+              expect(await shell).toEqual({ url, locale: targetLocale, theme: lastTheme, selection: lastTheme, logo: base + "assets/branding/logo.png", overflow: false });
             } finally {
               controls?.resolve();
               waitForSiteControls = undefined;

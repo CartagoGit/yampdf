@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { PREVIEW_LINK_LOCALES } from "../../../libs/capabilities/preview-link-preferences.constant.ts";
+import { docsRoutePath, docsHref } from "../../../libs/app-shell/navigation.service.ts";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -15,10 +17,8 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
   try {
     await buildDocs(base, output);
     const data = await Bun.file(join(output, "assets/benchmarks/data.json")).json() as StudioData;
-    for (const [route, locale, localizedAlternate, alternateLocale] of [
-      ["benchmarks/", "en", "es/benchmarks/", "es"],
-      ["es/benchmarks/", "es", "benchmarks/", "en"],
-    ] as const) {
+    for (const locale of PREVIEW_LINK_LOCALES) {
+      const route = docsRoutePath(locale, "benchmarks") + "/";
       const page = await Bun.file(join(output, route, "index.html")).text();
       const alternateLinks: Array<{ href: string | null; locale: string | null }> = [];
       const alternateChoices: Array<{ href: string | null; locale: string | null }> = [];
@@ -40,7 +40,8 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
         .transform(new Response(page)).text();
       expect(documentLocales).toEqual([locale]);
       expect(selectedLocales).toEqual([locale]);
-      const expectedAlternate = [{ href: base + localizedAlternate, locale: alternateLocale }];
+      const expectedAlternate = PREVIEW_LINK_LOCALES.filter((target) => target !== locale)
+        .map((target) => ({ href: docsHref(base, target, "benchmarks"), locale: target }));
       expect(alternateLinks).toEqual(expectedAlternate);
       expect(alternateChoices).toEqual(expectedAlternate);
       expect(page).toContain(`href="${base + route}" aria-current="page"`);

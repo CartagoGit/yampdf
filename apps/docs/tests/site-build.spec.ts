@@ -1,4 +1,6 @@
 import { beforeAll, expect, test } from "bun:test";
+import { PREVIEW_LINK_LOCALES } from "../../../libs/capabilities/preview-link-preferences.constant.ts";
+import { docsRoutePath, docsHref } from "../../../libs/app-shell/navigation.service.ts";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -19,9 +21,22 @@ beforeAll(async () => {
   await buildDocs("/yampdf");
 });
 
-test("static docs output contains both locales and every route", () => {
-  for (const route of ["", "distribution", "es", "es/distribution"]) {
-    expect(existsSync(join(dist, route, "index.html"))).toBe(true);
+test("static docs output contains all configured locales and every route", () => {
+  for (const locale of PREVIEW_LINK_LOCALES) {
+    const home = readFileSync(join(dist, docsRoutePath(locale, ""), "index.html"), "utf8");
+    expect(home).toContain(`lang="${locale}"`);
+    expect(home).toContain(copy[locale].exploreExamples);
+    expect(home).toContain("data-reader-open");
+    expect(home).not.toContain("127.0.0.1:4780");
+    expect(existsSync(join(dist, "assets/preview/flags", locale + ".svg"))).toBe(true);
+    for (const page of ["", "distribution", "playground", "benchmarks", "downloads", "downloads/ruby"]) {
+      const html = readFileSync(join(dist, docsRoutePath(locale, page), "index.html"), "utf8");
+      for (const other of PREVIEW_LINK_LOCALES.filter((target) => target !== locale)) {
+        const href = docsHref("/yampdf", other, page);
+        expect(html).toContain(`hreflang="${other}" href="${href}"`);
+        expect(html).toContain(`data-href="${href}"`);
+      }
+    }
   }
   expect(existsSync(join(dist, "assets/site-controls.ui.js"))).toBe(true);
   const spanish = readFileSync(join(dist, "es/index.html"), "utf8");
@@ -71,7 +86,8 @@ test("public Docs CLI builds the shared Preact header with its configured base p
     expect(published.equals(bytes), filename).toBe(true);
     expect(published.byteLength, filename).toBeLessThan(BRAND_LOGO_MAX_BYTES);
   }
-  for (const localePath of ["", "es"]) {
+  for (const locale of PREVIEW_LINK_LOCALES) {
+    const localePath = docsRoutePath(locale, "");
     for (const route of ["", "distribution", "playground", "benchmarks", "downloads", "downloads/ts"]) {
       const page = readFileSync(join(dist, localePath, route, "index.html"), "utf8");
       const bootstrap = /<script>([\s\S]+?)<\/script>/u.exec(page);
@@ -89,8 +105,8 @@ test("public Docs CLI builds the shared Preact header with its configured base p
   expect(home).toContain("/yampdf/assets/site.css");
 });
 
-test.each(["en", "es"] as const)("shows catalog runtime and configured or planned registry evidence in %s", (locale) => {
-  const languageRoot = locale === "es" ? "es" : "";
+test.each(PREVIEW_LINK_LOCALES)("shows catalog runtime and configured or planned registry evidence in %s", (locale) => {
+  const languageRoot = docsRoutePath(locale, "");
   const matrix = readFileSync(join(dist, languageRoot, "distribution/index.html"), "utf8");
   expect(matrix).toContain(copy[locale].compatibility);
   const ruby = matrix.split("<tr>").find((fragment) => fragment.startsWith(`<th scope="row">${components.components.ruby.title}</th>`))?.split("</tr>")[0];

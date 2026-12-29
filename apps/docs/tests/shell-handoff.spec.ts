@@ -29,7 +29,7 @@ test("an explicit Docs browser handoff opens Preview with the selected app state
   let browser: Awaited<ReturnType<typeof openOwnedPreviewBrowser>> | undefined;
   let previewClient: PreviewCdpClient | undefined;
   try {
-    await buildDocs(docsBase, output);
+    await buildDocs(docsBase, output, { localStudio: true });
     docsServer = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,

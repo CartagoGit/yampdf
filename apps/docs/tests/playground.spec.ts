@@ -90,14 +90,14 @@ test("the optional execution target is independent from the displayed SDK exampl
   expect(createPreviewLinkQuery({ ...selection, operation: merge.id, example: merge.examples[0]!.id }, catalog)).toBeNull();
 });
 
-test("static playground routes carry generated samples and link only to local Preview", () => {
+test("static playground routes carry generated samples without a loopback dependency", () => {
   for (const route of ["playground", "es/playground"]) {
     const html = readFileSync(resolve(dist, route, "index.html"), "utf8");
     expect(html).toContain("data-playground-record");
-    expect(html).toContain("http://127.0.0.1:4780/");
+    expect(html).not.toContain("127.0.0.1:4780");
     expect(html).toContain("/yampdf/assets/site.css");
-    expect(html).toContain("data-playground-execution");
-    expect(html).toContain('data-execution-targets="');
+    expect(html).not.toContain("data-playground-execution");
+    expect(html).not.toContain('data-execution-targets="');
     expect(html).not.toContain("&amp;execution=");
     expect(html).not.toContain("fetch(\"http://127.0.0.1");
   }
@@ -158,7 +158,7 @@ function serveBuiltDocs() {
   });
 }
 
-test.each([["en", 1360], ["es", 390]] as const)("dashboard routes distinguish examples and local Preview in %s", async (locale, width) => {
+test.each([["en", 1360], ["es", 390]] as const)("dashboard opens hosted examples without starting the local studio in %s", async (locale, width) => {
   const base = "/yampdf/";
   const localizedBase = locale === "es" ? `${base}es/` : base;
   const server = serveBuiltDocs();
@@ -170,23 +170,23 @@ test.each([["en", 1360], ["es", 390]] as const)("dashboard routes distinguish ex
       evaluateTimeoutMessage: () => "Dashboard evaluation timed out",
       startupStderr: "capture",
       startupError: (error, width, height, diagnostics) => `Dashboard at ${width}x${height}: ${error} ${diagnostics}`,
-      readyExpression: 'new URL(document.querySelector("[data-local-preview]").href).searchParams.has("theme")',
+      readyExpression: 'document.querySelector("#theme + [role=combobox]") !== null',
     });
     try {
       const result = await browser.client.evaluate(`(() => {
-        const studio = document.querySelector('[data-local-preview]');
+        const studio = document.querySelector('.dashboard__actions a');
         const theme = document.querySelector('#theme');
         theme.value = 'dark';
         theme.dispatchEvent(new Event('change', { bubbles: true }));
         studio.focus();
         const url = new URL(studio.href);
         return {
-          origin: url.origin, locale: url.searchParams.get('locale'), theme: url.searchParams.get('theme'),
+          path: url.pathname, theme: document.documentElement.dataset.theme,
           active: studio === document.activeElement, projects: Array.from(document.querySelectorAll('.dashboard__destination'), link => new URL(link.href).pathname),
           fits: document.documentElement.scrollWidth === document.documentElement.clientWidth,
         };
       })()`);
-      expect(result).toEqual({ origin: "http://127.0.0.1:4780", locale, theme: "dark", active: true, fits: true,
+      expect(result).toEqual({ path: localizedBase + "playground/", theme: "dark", active: true, fits: true,
         projects: ["playground", "distribution", "benchmarks", "downloads"].map((project) => `${localizedBase}${project}/`) });
     } finally {
       await browser.close();
@@ -228,7 +228,7 @@ test("switching SDK examples replaces the live setup, links and copied code", as
           const row = document.querySelector('[data-playground-setup] [data-sdk-setup]');
           const link = row?.querySelector('a');
           result.push({
-            language: new URL(document.querySelector('[data-playground-preview]').href).searchParams.get('language'),
+            language: new URL(location.href).searchParams.get('language'),
             setup: row?.dataset.sdkSetup,
             href: link?.getAttribute('href') ?? null,
             copied: copied === source && source.length > 0,
@@ -244,6 +244,25 @@ test("switching SDK examples replaces the live setup, links and copied code", as
           href: "url" in channel ? channel.url : null,
         });
       }
+      const target = await browser.client.evaluate(`(() => {
+        const sdk = document.querySelector('[data-playground-language]');
+        sdk.value = 'python';
+        sdk.dispatchEvent(new Event('change'));
+        const destination = new URL(document.querySelector('#lang option[value=fr]').dataset.href, location.href);
+        destination.search = location.search;
+        const locale = document.querySelector('#lang');
+        locale.value = 'fr';
+        locale.dispatchEvent(new Event('change'));
+        return destination.href;
+      })()`) as string;
+      await browser.client.trackNavigation(Date.now() + 15_000, 5_000);
+      expect(await browser.client.evaluate(`({
+        url: location.href,
+        lang: document.documentElement.lang,
+        sdk: document.querySelector('[data-playground-language]').value,
+        selected: document.querySelector('[data-playground-operation]').value,
+        local: Boolean(document.querySelector('[data-playground-preview]'))
+      })`)).toEqual({ url: target, lang: 'fr', sdk: 'python', selected: 'render', local: false });
     } finally {
       await browser.close();
     }
@@ -284,7 +303,7 @@ test("maps verified result fragments, source and local handoff to the same selec
   expect(html).toContain("data-playground-report");
   expect(html).toContain("data-playground-record-source");
   expect(html).toContain("data-example=\"inspect-pages\"");
-  expect(html).toContain("operation=merge&amp;language=ts&amp;example=merge-documents&amp;theme=brand&amp;locale=es");
+  expect(html).not.toContain("127.0.0.1:4780");
 });
 
 

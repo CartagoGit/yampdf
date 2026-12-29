@@ -7,7 +7,12 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
+	gap: var(--space-2);
 	text-decoration: none;
+
+	&:hover:not(:disabled) { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+	&:active:not(:disabled) { transform: translateY(1px); }
+	&:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 }
 
 .app-shell {
@@ -156,18 +161,18 @@
 			padding-left: var(--space-2);
 			border-left: 1px solid var(--line);
 			font-family: var(--font-ui);
-			font-size: .65rem;
+			font-size: .8rem;
 			font-weight: 600;
 			color: var(--muted);
-			white-space: nowrap;
+			overflow-wrap: anywhere;
 		}
 
 		.sub {
 			display: block;
 			margin: 3px 0 0;
-			font-size: .78rem;
+			font-size: .875rem;
 			color: var(--muted);
-			white-space: nowrap;
+			overflow-wrap: anywhere;
 		}
 	}
 
@@ -182,21 +187,22 @@
 	&__controls {
 		display: grid;
 		width: auto;
-		gap: var(--space-1);
+		gap: var(--space-2);
 		align-items: end;
 		padding: var(--space-1);
 		border: 0;
 		border-radius: 0;
 		background: transparent;
 
-		.field-label { min-height: 12px; font-size: .58rem; }
+		.field-label { min-height: 14px; font-size: .72rem; }
 
 		.dd-btn {
-			min-height: 30px;
+			min-height: var(--control-height);
+			font-size: .9rem;
 			padding: 5px 8px;
 		}
 
-		&--compact { grid-template-columns: repeat(2, 132px); }
+		&--compact { grid-template-columns: repeat(2, minmax(0, 144px)); }
 	}
 
 	&__navigation {
@@ -204,19 +210,28 @@
 		flex: 1;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--space-2) var(--space-4);
+		justify-content: center;
+		gap: var(--space-1);
 		min-width: 0;
 
 		a {
-			padding: var(--space-1);
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			text-align: center;
+			min-height: var(--control-height);
+			padding: var(--space-1) var(--space-2);
+			border-radius: var(--radius-md);
+			font-size: .95rem;
 			color: var(--ink);
 			text-decoration: underline;
 			text-decoration-color: transparent;
 			text-underline-offset: .25em;
-			transition: color var(--speed) var(--motion-standard), text-decoration-color var(--speed) var(--motion-standard);
+			transition: background-color var(--speed) var(--motion-standard), color var(--speed) var(--motion-standard), text-decoration-color var(--speed) var(--motion-standard);
 
 			&:hover, &[aria-current] {
 				color: var(--accent-text);
+				background: var(--panel-soft);
 				text-decoration-color: currentColor;
 			}
 		}
@@ -240,7 +255,7 @@
 	@include primitives.panel-surface($background: var(--panel), $border: 1px solid var(--line), $radius: var(--radius-lg), $shadow: none);
 	min-width: 0;
 	margin: 0;
-	padding: var(--space-4);
+	padding: var(--panel-padding);
 	color: var(--ink);
 	transition: color var(--speed) var(--motion-standard),
 		background-color var(--speed-theme) var(--motion-standard),
@@ -258,18 +273,45 @@
 	}
 }
 
-@media (width <= 760px) {
-	.app-shell__bar--with-navigation {
-		flex-wrap: wrap;
-
-		.app-shell__navigation {
+@media (width <= 1140px) {
+	.app-shell {
+		&__bar--with-navigation { flex-wrap: wrap; row-gap: var(--space-2); }
+		&__navigation {
 			flex-basis: 100%;
 			order: 1;
+			display: grid;
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+			border-block: 1px solid var(--line-soft);
 		}
 	}
 }
 
+@media (width <= 700px) {
+	.app-shell {
+		&__bar { flex-wrap: wrap; gap: var(--space-2); }
+		&__brand { min-width: 0; }
+		&__logo, &__mark { width: 40px; height: 40px; }
+		&__name { flex-wrap: wrap; }
+		&__tools { flex: 1 1 100%; }
+		&__controls {
+			width: 100%;
+			padding: 0;
+			&--compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+			.dd-btn { gap: var(--space-1); }
+		}
+	}
+}
+
+@media (width <= 540px) {
+	.app-shell__navigation {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+
+		a { overflow-wrap: anywhere; }
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
+	.app-action,
 	.app-shell__bar,
 	.app-shell__banner-preview,
 	.app-footer,
