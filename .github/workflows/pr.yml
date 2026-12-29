@@ -205,7 +205,22 @@ jobs:
           cache-mode: read
       - name: Prepare the shared PDF image corpus
         run: bun run fixtures:images
-      - run: bun test apps/preview/tests/ --timeout 60000
+      - name: Test Preview
+        shell: bash
+        run: |
+          # These specs check shared scratch directories and must run without other specs.
+          serial_specs=(
+            apps/preview/tests/merge-session.spec.ts
+            apps/preview/tests/merge-performance.spec.ts
+            apps/preview/tests/projection.spec.ts
+          )
+          parallel_exclusions=()
+          for spec in "${serial_specs[@]}"; do
+            test -f "$spec"
+            parallel_exclusions+=(--path-ignore-patterns "$spec")
+          done
+          bun test --timeout 60000 "${serial_specs[@]}"
+          bun test apps/preview/tests/ --timeout 60000 --parallel=2 "${parallel_exclusions[@]}"
 
   # Native capability discovery and the MCP stdio protocol need no renderer.
   mcp-suite:
