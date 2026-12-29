@@ -274,9 +274,9 @@ RUN python3 -m venv /opt/yampdf-publisher \
     && /opt/yampdf-publisher/bin/python -m twine --version \
     && rm -f /tmp/yampdf-publisher-requirements.txt
 
-# Build independent C and C++ consumers of the installed native SDK.
+# Build independent C/C++ consumers and package-proof ZIP fixtures.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      cmake=3.25.1-1 g++=4:12.2.0-3 \
+      cmake=3.25.1-1 g++=4:12.2.0-3 zip=3.0-13+deb12u1 \
     && rm -rf /var/lib/apt/lists/*
 
 # The default toolbox remains the shared base. The isolated Ruby proof jobs
