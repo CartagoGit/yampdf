@@ -29,9 +29,18 @@ function channelForStage(stage: LifecycleStage): NpmChannel {
 	return npmChannels[LIFECYCLE_STAGES.indexOf(stage)]!;
 }
 
-export function npmChannel(projectTag: string): NpmChannel {
-	if (!projectTag.startsWith('v') || !tryParseVersion(projectTag.slice(1))) throw new Error('Expected a project version tag');
+export function npmChannel(projectTag: string, stage?: LifecycleStage): NpmChannel {
+	const version = projectTag.startsWith('v') && tryParseVersion(projectTag.slice(1));
+	if (!version) throw new Error('Expected a project version tag');
+	if (!version.prerelease && version.major === 0 && (stage === 'alpha' || stage === 'beta')) return channelForStage(stage);
 	return channelForStage(versionStage(projectTag.slice(1)));
+}
+
+export function acceptsNpmChannel(version: string, channel: string): channel is NpmChannel {
+	const parsed = tryParseVersion(version);
+	if (!parsed) return false;
+	return npmChannel(`v${version}`) === channel
+		|| (!parsed.prerelease && parsed.major === 0 && (channel === 'alpha' || channel === 'beta'));
 }
 
 export function npmLatest(tags: Record<string, unknown>, version: string, channel: NpmChannel, stage: LifecycleStage): string | null {
@@ -40,15 +49,15 @@ export function npmLatest(tags: Record<string, unknown>, version: string, channe
 
 	const maximumPriority = LIFECYCLE_STAGES.indexOf(stage);
 	const candidatePriority = npmChannels.indexOf(channel);
-	let selected = candidatePriority <= maximumPriority && npmChannel(`v${version}`) === channel
+	let selected = candidatePriority <= maximumPriority && acceptsNpmChannel(version, channel)
 		? { text: version, version: candidate, priority: candidatePriority } : null;
 	for (const tag of [...npmChannels, 'latest'] as const) {
 		const text = tags[tag];
 		if (typeof text !== 'string') continue;
 		const tagged = tryParseVersion(text);
 		if (!tagged) continue;
-		const actualChannel = npmChannel(`v${text}`);
-		if (tag !== 'latest' && tag !== actualChannel) continue;
+		const actualChannel = tag === 'latest' ? npmChannel(`v${text}`) : tag;
+		if (!acceptsNpmChannel(text, actualChannel)) continue;
 		const priority = npmChannels.indexOf(actualChannel);
 		if (priority <= maximumPriority && (!selected || priority > selected.priority
 			|| (priority === selected.priority && compareParsedVersions(tagged, selected.version) > 0))) {
@@ -122,7 +131,7 @@ async function npmLatestUpdate(version: string, channel: string, commit: string)
 	const certifiedChannel = npmChannels.find((entry) => entry === channel);
 	if (!certifiedChannel || !githubReleaseRevisionPattern.test(commit)) throw new Error('Expected the certified npm lifecycle channel and commit');
 	const stage = lifecycleStageAt(commit, ROOT);
-	if (channelForStage(stage) !== certifiedChannel || npmChannel(`v${version}`) !== certifiedChannel) {
+	if (channelForStage(stage) !== certifiedChannel || !acceptsNpmChannel(version, certifiedChannel)) {
 		throw new Error('npm channel does not match the certified version and configured lifecycle');
 	}
 	const tags = await publicNpmTags();
@@ -266,9 +275,10 @@ async function planNpmPublish(tsTag: string, commit: string, directory: string) 
 	}
 	const manifest = parseWorkerAssetManifest(readMember('dist/worker-assets.json'));
 	verifyNpmWorkerManifestIdentity(manifest, commit, npmCoreVersionAt(commit));
-	assertLiveReleaseStage(manifest.releaseTag.slice(1), lifecycleStageAt(commit, ROOT));
-	const channel = npmChannel(manifest.releaseTag);
-	if (npmChannel(`v${version}`) !== channel) throw new Error('The TypeScript version disagrees with the certified project lifecycle');
+	const stage = lifecycleStageAt(commit, ROOT);
+	assertLiveReleaseStage(manifest.releaseTag.slice(1), stage);
+	assertLiveReleaseStage(version, stage);
+	const channel = npmChannel(manifest.releaseTag, stage);
 	const action = await npmRegistryAction(version, integrity);
 	return { action, filename, channel, version, integrity };
 }
