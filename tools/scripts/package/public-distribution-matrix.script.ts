@@ -36,6 +36,7 @@ interface MatrixLane {
 	recordedReceiptSha256: string | null;
 	consumerCertification: 'pending';
 	requiresNativeCli?: boolean;
+	nativeArchive?: { name: string; bytes: number; sha256: string };
 }
 
 function versionFromProjectTag(tag: string): string {
@@ -112,14 +113,32 @@ export function planPublicDistribution(tag: string, root = ROOT, ledgerRevision 
 			consumerCertification: 'pending', ...nativeCliRequirement });
 	}
 	const support = readTaggedJson<DistributionSupportInventory>(release.commit, NATIVE_DISTRIBUTION_SUPPORT_PATH, root);
-	const core = lanes.find(lane => lane.id === 'core') ?? null;
-	const native = nativeDistributionLanes(support, core, lanes.map(({ id }) => id));
-	if (native.length && (!Number.isSafeInteger(compatibility.abiVersion) || compatibility.abiVersion < 0)) {
+	const coreLane = lanes.find(lane => lane.id === 'core');
+	const core = coreLane ? { version: coreLane.version, componentTag: coreLane.componentTag, componentCommit: coreLane.componentCommit } : null;
+	const taggedChannel = distribution.releaseAssets?.nativeSdk;
+	const receipt = core ? object(state.nativeSdkPublications?.[core.version]) : {};
+	const native = nativeDistributionLanes(support, core, lanes.map(({ id }) => id),
+		taggedChannel?.repository === nativeChannel.repository ? { ...taggedChannel, receipt } : undefined);
+	const nativeProject = { ...release, abiVersion: compatibility.abiVersion };
+	if (native.length && (!Number.isSafeInteger(nativeProject.abiVersion) || nativeProject.abiVersion < 0)) {
 		throw new Error('Native distribution must identify a released ABI');
 	}
+	let source: NativeSource | null | undefined;
 	for (const lane of native) {
-		lanes.push({ ...lane, packageName: null, registryUrl: null, installation: null,
-			recordedReceiptSha256: null, consumerCertification: 'pending' });
+		const pending: MatrixLane = { id: lane.id, registry: lane.registry, version: lane.version,
+			componentTag: lane.componentTag, componentCommit: lane.componentCommit, packageName: null,
+			availability: 'pending-native-distribution', registryUrl: null, installation: null,
+			recordedReceiptSha256: null, consumerCertification: 'pending' };
+		if (lane.availability === 'verified-publication' && source === undefined) source = resolveNativeSource(pending, nativeProject, root);
+		const archive = object(receipt.archive);
+		if (lane.availability === 'verified-publication' && source && receipt.projectTag === source.projectTag
+			&& Number.isSafeInteger(receipt.promotion) && Number(receipt.promotion) > 0
+			&& sha256(receipt.publicEvidenceSha256) && typeof archive.name === 'string' && typeof archive.bytes === 'number') {
+			const asset = nativeSdkReleaseAsset(lane, nativeChannel.repository, nativeChannel.target);
+			lanes.push({ ...pending, availability: 'verified-publication', registryUrl: asset.releaseUrl,
+				installation: lane.installation, recordedReceiptSha256: receipt.publicEvidenceSha256,
+				nativeArchive: { name: archive.name, bytes: archive.bytes, sha256: lane.sha256 } });
+		} else lanes.push(pending);
 	}
 	if (!lanes.length) throw new Error('No public distribution channels declared by the tagged release');
 	return { schemaVersion: 1, kind: 'public-distribution-plan', release: { ...release, version, abiVersion: compatibility.abiVersion },
@@ -625,6 +644,8 @@ function verifyNativeReportLane(lane: MatrixLane, report: Receipt, proof: Receip
 		|| proof.id !== lane.id || proof.standard !== standard || !isDeepStrictEqual(proof.source, source)
 		|| proof.archiveUrl !== asset.downloadUrl || report.registryUrl !== asset.releaseUrl
 		|| archive.name !== asset.filename || !sha256(archive.sha256)
+		|| (lane.nativeArchive !== undefined && (!isDeepStrictEqual(archive, lane.nativeArchive)
+			|| report.recordedReceiptSha256 !== lane.recordedReceiptSha256))
 		|| !Number.isSafeInteger(archive.bytes) || Number(archive.bytes) < 1 || Number(archive.bytes) > nativeChannel.maximumArchiveBytes
 		|| !isDeepStrictEqual(report.installation, nativeSdkInstallation(asset, lane.id, archive.sha256))
 		|| !sha256(proof.archiveInventorySha256) || !sha256(proof.sbomSha256) || !sha256(report.recordedReceiptSha256)

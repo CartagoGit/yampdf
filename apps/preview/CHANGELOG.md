@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.10.7 - 2026-12-29
+
+### Changed
+
+- Report Preview projection timeout phase and elapsed time
+
 ## 0.10.6 - 2026-12-28
 
 ### Compatibility

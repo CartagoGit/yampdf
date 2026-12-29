@@ -28,9 +28,19 @@ git() {
 	if [[ "$*" == *'rev-parse --verify HEAD' ]]; then
 		printf '%s\n' "$WORKSPACE_COMMIT"
 	fi
+	if [[ "$*" == *' diff --quiet '* && -v DIRTY_SOURCE && "$DIRTY_SOURCE" == true ]]; then
+		return 1
+	fi
 }
 cargo() { [[ "$1" == fetch ]]; }
 bun() {
+	if [[ "$*" == "install --frozen-lockfile" && "$PWD" == "$RUNNER_TEMP/yampdf-proof-source" ]]; then
+		[[ ! -v PROOF_DOCKER_NETWORK || "$PROOF_DOCKER_NETWORK" != none ]]
+		mkdir -p "$PWD/node_modules"
+		touch "$PWD/node_modules/workspace-seeded"
+		printf '%s\n' 'candidate workspace installed' >> "$PREPARATION_TRACE"
+		return 0
+	fi
 	if [[ "$*" == "run fetch-engine" ]]; then
 		local cache="$GITHUB_WORKSPACE/.cache/yampdf/engine"
 		mkdir -p "$cache/synthetic-browser"
@@ -39,12 +49,17 @@ bun() {
 		printf '%s\n' 'workspace browser provisioned' >> "$PREPARATION_TRACE"
 		return 0
 	fi
-	if [[ "$1" == */prepare-npm-candidate.script.ts && -v PREPARATION_TRACE ]]; then
-		local cache="$PWD/.cache/yampdf/engine"
-		mkdir -p "$cache/synthetic-browser"
-		printf '%s\n' 'candidate browser' > "$cache/synthetic-browser/browser"
-		printf '%s\n' '{}' > "$cache/engine.lock.json"
-		printf '%s\n' 'candidate npm preparation' >> "$PREPARATION_TRACE"
+	if [[ "$1" == */prepare-npm-candidate.script.ts ]]; then
+		[[ "$PWD" == "$RUNNER_TEMP/yampdf-proof-source" ]]
+		mkdir -p "$PWD/node_modules"
+		touch "$PWD/node_modules/workspace-seeded"
+		if [[ -v PREPARATION_TRACE ]]; then
+			local cache="$PWD/.cache/yampdf/engine"
+			mkdir -p "$cache/synthetic-browser"
+			printf '%s\n' 'candidate browser' > "$cache/synthetic-browser/browser"
+			printf '%s\n' '{}' > "$cache/engine.lock.json"
+			printf '%s\n' 'candidate npm preparation' >> "$PREPARATION_TRACE"
+		fi
 		return 0
 	fi
 	if [[ "$1" == run && "$2" == fetch-engine && "$3" == verify ]]; then
@@ -58,6 +73,7 @@ bun() {
 		*"--verify-component="*|*"--prepare-component="*)
 			[[ "$YAMPDF_RELEASE_WORKER_DIR" == /release-workers ]]
 			[[ "$PROOF_DOCKER_NETWORK" == none ]]
+			[[ -f "$PWD/node_modules/workspace-seeded" ]]
 			printf '%s\n' "$2"
 			;;
 	esac
@@ -77,10 +93,10 @@ docker() {
 	shift
 	if [[ "$network" == none ]]; then
 		[[ "$worker_environment" == true && "$worker_mount" == true ]]
-		PROOF_DOCKER_NETWORK=none YAMPDF_RELEASE_WORKER_DIR=/release-workers "$@"
+		(cd "$RUNNER_TEMP/yampdf-proof-source" && PROOF_DOCKER_NETWORK=none YAMPDF_RELEASE_WORKER_DIR=/release-workers "$@")
 	else
 		[[ -z "$worker_environment" && -z "$worker_mount" ]]
-		"$@"
+		(cd "$RUNNER_TEMP/yampdf-proof-source" && "$@")
 	fi
 }
 `;
@@ -96,6 +112,7 @@ for (const dotnet of [false, true]) {
 			const capability = join(scratch, 'yampdf-proof-source/product/yampdf/bindings/dotnet');
 			mkdirSync(workspace);
 			mkdirSync(sourceEngine, { recursive: true });
+			writeFileSync(join(scratch, 'yampdf-proof-source/bun.lock'), '{}');
 			writeFileSync(join(sourceEngine, 'browser'), 'synthetic verified browser bytes\n');
 			const activation = JSON.stringify({ version: 'synthetic', binarySha256: 'synthetic' });
 			writeFileSync(join(sourceCache, 'engine.lock.json'), activation);
@@ -148,7 +165,7 @@ for (const dotnet of [false, true]) {
 	});
 }
 
-for (const scenario of ['exact', 'historical', 'bad-checksum', 'occupied-source'] as const) {
+for (const scenario of ['exact', 'historical', 'bad-checksum', 'occupied-source', 'dirty-source'] as const) {
 	test(`packaged Preview npm candidate uses the right engine source (${scenario})`, () => {
 		const scratch = mkdtempSync(join(tmpdir(), 'yampdf preview npm candidate '));
 		try {
@@ -161,6 +178,7 @@ for (const scenario of ['exact', 'historical', 'bad-checksum', 'occupied-source'
 			mkdirSync(join(source, 'releases'), { recursive: true });
 			mkdirSync(artifact);
 			writeFileSync(trace, '');
+			writeFileSync(join(source, 'bun.lock'), '{}');
 			writeFileSync(join(source, 'releases/state.json'), JSON.stringify({ versions: { ts: '0.1.0' } }));
 			const archive = 'yampdf-0.1.0.tgz';
 			const contents = { [archive]: 'synthetic tarball', 'receipt.json': '{}' };
@@ -175,8 +193,14 @@ for (const scenario of ['exact', 'historical', 'bad-checksum', 'occupied-source'
 				env: { PATH: process.env.PATH, GITHUB_WORKSPACE: workspace, RUNNER_TEMP: scratch,
 					GITHUB_ENV: join(scratch, 'github-env'), NPM_CANDIDATE_ARTIFACT: 'same-run',
 					PROJECT_COMMIT: 'synthetic-revision', WORKSPACE_COMMIT: scenario === 'historical' ? 'newer-revision' : 'synthetic-revision',
-					PREPARATION_TRACE: trace },
+					DIRTY_SOURCE: String(scenario === 'dirty-source'), PREPARATION_TRACE: trace },
 			});
+			if (scenario === 'dirty-source') {
+				expect(result.exitCode).not.toBe(0);
+				expect(result.stderr.toString()).toContain('changed the certified source tree');
+				expect(result.stdout.toString()).not.toContain('--verify-component=ts');
+				return;
+			}
 			if (scenario === 'bad-checksum' || scenario === 'occupied-source') {
 				expect(result.exitCode).not.toBe(0);
 				expect(readFileSync(trace, 'utf8')).toBe('');
@@ -184,7 +208,8 @@ for (const scenario of ['exact', 'historical', 'bad-checksum', 'occupied-source'
 				return;
 			}
 			expect(result.exitCode, result.stderr.toString()).toBe(0);
-			expect(readFileSync(trace, 'utf8').trim()).toBe(scenario === 'exact' ? 'workspace browser provisioned' : 'candidate npm preparation');
+			expect(readFileSync(trace, 'utf8').trim()).toBe(scenario === 'exact'
+				? 'workspace browser provisioned\ncandidate workspace installed' : 'candidate npm preparation');
 			for (const checkout of [workspace, source]) {
 				expect(readFileSync(join(checkout, cachePath, 'synthetic-browser/browser'), 'utf8').trim())
 					.toBe(scenario === 'exact' ? 'workspace browser' : 'candidate browser');
