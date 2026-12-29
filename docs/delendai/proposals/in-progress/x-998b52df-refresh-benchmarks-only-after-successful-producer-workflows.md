@@ -2,7 +2,7 @@
 id: x-998b52df
 title: "Refresh benchmarks only after successful producer workflows"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-29
