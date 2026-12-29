@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { cp, lstat, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { orderedMergeWorkloads } from '../../../libs/benchmark-contract/workload.registry.ts';
 import { workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
 import { pairedRenderWorkloads, parseToolboxPins, selectWorkload, writeInputs } from '../benchmark/benchmark.service.ts';
 import { benchmarkComparisonSlotKey, benchmarkPlanKey, currentPlanKey, manifestDigest, parseBenchmarkManifest, refreshPlan, sha256, verifyAttemptEnvelope } from '../../../libs/benchmark-contract/artifacts/refresh.service.ts';
@@ -442,7 +443,7 @@ async function appendEvidenceAttempt(
 	});
 }
 
-const PYTHON_REFRESH_WORKLOADS = ['merge-10-ordered-memory', 'merge-10-ordered-file'] as const;
+const PYTHON_REFRESH_WORKLOADS = orderedMergeWorkloads.map(({ id }) => id);
 
 export async function refreshBenchmarks(args: Args, root = ROOT): Promise<{ outcome: 'measured' | 'unchanged' | 'failed' | 'awaiting-verification'; output: string; attempt: BenchmarkAttempt }> {
 	const output = resolve(args.output);

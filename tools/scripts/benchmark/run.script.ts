@@ -294,8 +294,8 @@ async function verifyInputs(args: Args, workload: BenchmarkWorkload) {
 }
 
 async function verifyJavaScriptInputs(args: Args, workload: BenchmarkWorkload): Promise<JavaScriptBenchmarkState> {
-	if (workload.operation !== 'merge' || workload.profile.input !== 'memory' || workload.profile.boundary !== 'cold-process') {
-		throw new Error('JavaScript participants currently support the declared cold memory-merge workload only.');
+	if (workload.id !== 'merge-10-ordered-memory' || workload.operation !== 'merge' || workload.profile.input !== 'memory' || workload.profile.boundary !== 'cold-process') {
+		throw new Error('JavaScript participants currently support only merge-10-ordered-memory.');
 	}
 	if (!args.npmTarball || !args.npmPackageArchives || !args.worker || !args.workerManifest) throw new Error('JavaScript npm, worker, and package-lock inputs are required.');
 	const releaseState = parseJson<unknown>(await readFile(join(ROOT, 'releases/state.json'), 'utf8'), 'Release ledger');
@@ -1736,8 +1736,8 @@ async function main() {
 		resourcePolicy: RESOURCE_POLICY,
 		oracles: { qpdfVersion: state.toolbox.qpdfVersion, independent: true, expectedPageCount: workload.semantics.outputPageCount, checked: attemptRecords.length },
 		limitations: [
-			'PDF operation smoke only; HTML rendering and other SDK/library comparators are not implemented in this slice.',
-			'Ten deterministic single-page PDFs exercise page geometry, source order, and unique text markers; links, forms, raster fidelity, and large-scale workloads remain uncovered.',
+			'Cold Python merge only. The visual preview shows up to ten pages. All pages undergo semantic verification.',
+			`${workload.corpus.sourceCount} deterministic single-page PDFs exercise page geometry, order and text markers. Links, forms and raster fidelity are outside this workload.`,
 			'YamPdf package version, source revision, and worker release identity are read from the validated wheel receipt and worker manifest; this locally supplied candidate receipt is recorded as unreleased.',
 			'Host filesystem cache state is not controlled; cold means a fresh child process and container, not cold storage caches.',
 			'Whole-process CPU and memory are read from the fresh container cgroup when available; missing cgroup values remain null. Scratch high-water is unavailable and remains null.',

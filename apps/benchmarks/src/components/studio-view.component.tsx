@@ -139,6 +139,14 @@ function languageLabel(language: string, locale: Locale): string {
 }
 
 function workloadLabel(id: string, locale: Locale): string {
+  const merge = /^merge-(\d+)-ordered-(memory|file)$/u.exec(id);
+  if (merge) {
+    const transport = merge[2] === 'file'
+      ? { en: 'files', es: 'archivos', fr: 'fichiers', pt: 'ficheiros' }
+      : { en: 'memory', es: 'memoria', fr: 'mémoire', pt: 'memória' };
+    const action = { en: 'Merge', es: 'Unir', fr: 'Fusionner', pt: 'Unir' };
+    return `${action[locale]} ${merge[1]} PDF · ${transport[locale]}`;
+  }
   const labels: Record<string, Record<Locale, string>> = {
     'render-resume': { en: 'Spanish CV', es: 'Currículum en español', fr: 'CV en espagnol', pt: 'Currículo em espanhol' },
     'render-ticket': { en: 'Landscape event ticket', es: 'Entrada de evento horizontal', fr: 'Billet au format paysage', pt: 'Bilhete horizontal' },
@@ -147,8 +155,6 @@ function workloadLabel(id: string, locale: Locale): string {
     'render-label': { en: 'Shipping label', es: 'Etiqueta de envío', fr: 'Étiquette d’expédition', pt: 'Etiqueta de envio' },
     'render-media': { en: 'Images and SVG chart', es: 'Imágenes y gráfico SVG', fr: 'Images et graphique SVG', pt: 'Imagens e gráfico SVG' },
     'render-invoice': { en: 'Invoice rendering', es: 'Renderizado de factura', fr: 'Rendu de facture', pt: 'Renderização de fatura' },
-    'merge-10-ordered-memory': { en: 'Ordered merge · 10 PDFs', es: 'Fusión ordenada · 10 PDF', fr: 'Fusion ordonnée · 10 PDF', pt: 'Fusão ordenada · 10 PDF' },
-    'merge-10-ordered-file': { en: 'Ordered file merge · 10 PDFs', es: 'Fusión ordenada en archivos · 10 PDF', fr: 'Fusion ordonnée de fichiers · 10 PDF', pt: 'Fusão ordenada de ficheiros · 10 PDF' },
     'merge-10-ordered-memory-warm': { en: 'Warm ordered merge · 10 PDFs', es: 'Fusión ordenada en caliente · 10 PDF', fr: 'Fusion ordonnée à chaud · 10 PDF', pt: 'Fusão ordenada em cache quente · 10 PDF' },
   };
   return labels[id]?.[locale] ?? id.split('-').map((part) => part ? `${part[0]!.toLocaleUpperCase(locale)}${part.slice(1)}` : '').join(' ');
@@ -498,11 +504,11 @@ export function StudioView({ locale, assetBase, data, loadError = false }: Props
   return (
     <div class="bench-studio" data-benchmark-studio>
       <header class="bench-studio__hero">
-        <div class="bench-studio__hero-copy">{selected && currentCount > 0 && <a class="bench-studio__eyebrow" href="#bench-coverage-title">{t.eyebrow} ({currentCount}) ↓</a>}<h1>{t.title}</h1><p>{t.intro}</p></div>
+        <div class="bench-studio__hero-copy">{selected && currentCount > 0 && <a class="bench-studio__eyebrow" href="#bench-coverage-title">{t.eyebrow} ({currentCount}) ↓</a>}<h1>{t.title}</h1>{data.comparisons.length > 0 && <p>{t.intro}</p>}</div>
         <div class="bench-studio__hero-state"><span class="bench-studio__state-label">{t.dataState}</span><strong>{data.status === 'verified' ? (data.generatedAt ? timestamp(data.generatedAt, locale) : t.current) : t.unavailable}</strong></div>
       </header>
       {loadError && <p class="bench-studio__alert" role="alert">{t.loadFailed}</p>}
-      <section class="bench-studio__selection" aria-label={t.selectedData}>
+      {data.comparisons.length > 0 && <section class="bench-studio__selection" aria-label={t.selectedData}>
         <div class="bench-studio__select-field"><label for="bench-language">{t.language}</label><AppSelect id="bench-language" value={selection.language} disabled={!languages.length} onChange={(event) => chooseLanguage((event.currentTarget as HTMLSelectElement).value)}>
           {languages.length ? languages.map((language) => <option value={language} key={language}>{languageLabel(language, locale)}</option>) : <option value="">{t.choose}</option>}
         </AppSelect></div>
@@ -513,7 +519,7 @@ export function StudioView({ locale, assetBase, data, loadError = false }: Props
           {workloads.length ? workloads.map((workload) => <option value={workload} key={workload}>{workloadLabel(workload, locale)}</option>) : <option value="">{t.choose}</option>}
         </AppSelect></div>
         <div class="bench-studio__share"><AppActionButton type="button" className="bench-studio__button" data-testid="bench-studio-copy-selection" onClick={copySelection} disabled={!selected || copying}>{t.share}</AppActionButton><span aria-live="polite">{notice || t.shareHint}</span></div>
-      </section>
+      </section>}
 
       {!data.comparisons.length ? (
         <section class="bench-studio__empty" aria-live="polite"><span class="bench-studio__empty-mark" aria-hidden="true">∅</span><h2>{t.noData}</h2>

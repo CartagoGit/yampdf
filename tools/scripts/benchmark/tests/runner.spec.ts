@@ -384,3 +384,24 @@ test('only render fixtures with declared page count and raster tolerance enter t
 	}
 	expect(() => selectWorkload('render-report')).toThrow('Unknown smoke workload');
 });
+
+test('ordered cold merges check every page and reject truncated three-digit markers', () => {
+	expect(() => selectWorkload('merge-100-ordered-memory')).toThrow('Unknown smoke workload');
+	for (const count of [2, 10, 64, 100]) {
+		const order = Array.from({ length: count }, (_, index) => index);
+		for (const mode of ['file', 'memory'] as const) {
+			if (count === 100 && mode === 'memory') continue;
+			const workload = selectWorkload(`merge-${count}-ordered-${mode}`);
+			expect(workload.profile.input).toBe(mode);
+			expect(workload.corpus.sourceCount).toBe(count);
+			expect(() => pdfPageFixture(count, workload)).toThrow(RangeError);
+			const json = qpdfFixtureJson(order);
+			expect(verifyOutputEvidence(json, workload).passed).toBe(true);
+			expect(verifyOutputEvidence(qpdfFixtureJson(order.slice(1)), workload).passed).toBe(false);
+			if (count === 100) {
+				expect(Buffer.from(pdfPageFixture(99, workload)).toString()).toContain('YAMPDF_BENCH_PAGE_100');
+				expect(verifyOutputEvidence(qpdfFixtureJson([...order.slice(0, 99), 9]), workload).passed).toBe(false);
+			}
+		}
+	}
+});
