@@ -53,10 +53,13 @@ test('every runnable application has its own private workspace, changelog and Gi
 
 test('Docs and external MCP include their shared runtime sources', () => {
 	for (const [id, inputs] of Object.entries({
-		docs: ['libs/app-shell', 'libs/benchmark-contract', 'apps/benchmarks/src', 'apps/downloads/src'],
-		'external-mcp': ['libs/native', 'product/yampdf/bindings/ts/src'],
+		docs: ['libs/app-shell', 'libs/benchmark-contract', 'libs/package-downloads', 'apps/benchmarks/src', 'apps/downloads/src'],
+		'external-mcp': [
+			'libs/native/java-toolchain.helper.ts', 'libs/native/product-path.helper.ts', 'libs/package-downloads/downloads.registry.ts',
+			'product/yampdf/bindings/ts/src/worker-frame.service.ts', 'product/yampdf/bindings/ts/src/version.constant.ts',
+		],
 	})) {
-		for (const path of ['libs/capabilities', 'libs/package-downloads', ...inputs]) {
+		for (const path of ['libs/capabilities', 'product/yampdf/core/contract/capability.registry.json', ...inputs]) {
 			expect(registry.components[id]?.productionInputs, id).toContain(path);
 		}
 	}
