@@ -510,6 +510,152 @@ test('npm-only finish never starts the native SDK attachment', () => {
 	expect(calls.some(call => call.includes('publish-native-sdk.yml'))).toBe(false);
 });
 
+test.each(['component release', 'later catalog grant'])('ordinary finish dispatches Ruby once on the %s', timing => {
+	const { main, projectVersion } = nativePromotion;
+	const later = timing === 'later catalog grant';
+	const baseline = '1'.repeat(40);
+	const component = later ? '2'.repeat(40) : main;
+	const originalCandidate = '3'.repeat(40);
+	const beforeSource = '4'.repeat(40);
+	const olderMain = '5'.repeat(40);
+	const unknown = '6'.repeat(40);
+	const legacyTitle = 'RubyGems candidate rehearsal';
+	const promotion = later ? 38 : 42;
+	const workflow = 'publish-rubygems.yml';
+	const path = `.github/workflows/${workflow}`;
+	const source = readFileSync(join(ROOT, path), 'utf8');
+	const definition = Bun.YAML.parse(source) as { 'run-name': string; on: { workflow_dispatch: { inputs: Record<string, unknown> } } };
+	expect(definition['run-name']).toBe("RubyGems ${{ inputs.component_tag }} (${{ inputs.publish && 'publish' || 'rehearse' }})");
+	expect(definition.on.workflow_dispatch.inputs).toMatchObject({
+		expected_main: { type: 'string' }, expected_component: { type: 'string' }, expected_gem_sha256: { type: 'string' },
+	});
+	expect(source.match(/EXPECTED_GEM_SHA256: \$\{\{ inputs.expected_gem_sha256 \}\}/gu)).toHaveLength(2);
+	const tag = 'ruby/v0.1.5';
+	const scope = { componentTag: tag, promotion, workerTag: 'v0.45.0', gemSha256: 'd'.repeat(64) };
+	const publisher = { mode: 'trusted-publisher', workflow, environment: 'publish-rubygems', registryWriteAuthorized: true };
+	const workerManifest = 'bindings/ruby/worker-assets.json';
+	const scenario = finishRunner(nativePromotion);
+	const rehearsal = { headSha: main, displayTitle: `RubyGems ${tag} (rehearse)`, status: 'completed', conclusion: 'success' };
+	const runs = [rehearsal];
+	let update: typeof scope | undefined = scope;
+	const previous = later ? '0.1.5' : '0.1.4';
+	let priorGrant = false;
+	let olderCatalog: string | null = null;
+	let receipt = '0.1.4';
+	let releasedVersion = '0.1.5';
+	let local = component;
+	let remote = component;
+	let originalMerge = component;
+	const ok = (stdout: string) => ({ status: 0, stdout, stderr: '' });
+	const runner: CommandRunner = (command, args) => {
+		if (command === 'git') {
+			if (args[0] === 'ls-tree' && args.at(-1) === path) return ok(path);
+			if (args[0] === 'show' && args[1] === `${main}:releases/distribution.json`) {
+				return ok(JSON.stringify({ publishers: { ruby: { ...publisher, updates: { [tag]: update } } } }));
+			}
+			if (args[0] === 'show' && args[1] === `${main}:releases/state.json`) return ok(JSON.stringify({
+				versions: { ruby: '0.1.5' }, lastRelease: { revision: baseline, versions: { ruby: previous } },
+				components: { ruby: { releasedVersion, releasedCommit: component } },
+				publicationReceipts: { ruby: { kind: 'verified-rubygems-publication', version: receipt } },
+			}));
+			if (args[1] === `${baseline}:releases/distribution.json`) {
+				return ok(JSON.stringify({ publishers: { ruby: { updates: priorGrant ? { [tag]: scope } : {} } } }));
+			}
+			if (args[1] === `${olderMain}:releases/distribution.json`) {
+				return olderCatalog === null ? { status: 1, stdout: '', stderr: 'missing' } : ok(olderCatalog);
+			}
+			if (args[0] === 'merge-base' && args[1] === '--is-ancestor') {
+				if (args[2] === beforeSource && args[3] === component) return ok('');
+				if (args[2] === unknown) return { status: 128, stdout: '', stderr: 'unknown revision' };
+				if (later && args[2] === olderMain && args[3] === component) return { ...ok(''), status: 1 };
+				if (later && ((args[2] === component && args[3] === olderMain) || (args[2] === olderMain && args[3] === main))) return ok('');
+				expect([[baseline, main], [component, baseline]]).toContainEqual(args.slice(2));
+				return ok('');
+			}
+			if (later && args[1] === `${component}:releases/state.json`) {
+				return ok(JSON.stringify({ versions: { ruby: '0.1.5' }, lastRelease: { versions: { ruby: '0.1.4' } } }));
+			}
+			if (args[1] === `${component}:releases/components.json`) return ok(JSON.stringify({ components: { ruby: { workerManifest } } }));
+			if (args[1] === `${component}:${workerManifest}`) return ok(JSON.stringify({ releaseTag: scope.workerTag }));
+			if (args[0] === 'rev-parse' && [`${originalCandidate}^{tree}`, `${component}^{tree}`].includes(args[1]!)) return ok('9'.repeat(40));
+			if (args[0] === 'rev-parse' && args[1] === `refs/tags/${tag}^{commit}`) return ok(local);
+			if (args[0] === 'ls-remote' && args[3] === `refs/tags/${tag}`) {
+				return ok(`${'f'.repeat(40)}\trefs/tags/${tag}\n${remote}\trefs/tags/${tag}^{}`);
+			}
+		}
+		if (later && command === 'gh' && args[0] === 'pr' && args[1] === 'view') {
+			expect(args[2]).toBe(String(update?.promotion));
+			return ok(JSON.stringify({ number: promotion, state: 'MERGED', headRefName: 'develop', baseRefName: 'main',
+				headRefOid: originalCandidate, mergeCommit: { oid: originalMerge } }));
+		}
+		if (command === 'gh' && args[0] === 'run' && args.includes(workflow)) {
+			expect(args.join(' ')).toContain('--branch main --event workflow_dispatch');
+			expect(args).not.toContain('--commit');
+			return ok(JSON.stringify(runs));
+		}
+		return scenario.runner(command, args);
+	};
+	const finish = () => runRelease(['finish', projectVersion], runner);
+	const dispatches = () => scenario.calls.filter(call => call.startsWith('gh workflow run '));
+	runRelease(['finish', projectVersion, '--npm-only'], runner);
+	priorGrant = true;
+	finish();
+	priorGrant = false;
+	if (later) {
+		releasedVersion = '0.1.4';
+		finish();
+		releasedVersion = '0.1.5';
+		originalMerge = main;
+		expect(finish).toThrow('exact merged develop candidate');
+		originalMerge = component;
+	}
+	receipt = '0.1.5';
+	finish();
+	receipt = '0.1.4';
+	for (update of [undefined, { ...scope, promotion: 43 }, { ...scope, workerTag: 'v0.46.0' }]) finish();
+	update = { ...scope, gemSha256: 'invalid' };
+	expect(finish).toThrow('exact update');
+	update = scope;
+	local = 'a'.repeat(40);
+	finish();
+	local = component;
+	remote = 'e'.repeat(40);
+	expect(finish).toThrow('annotated tag');
+	remote = component;
+	for (const ambiguous of [{ headSha: 'invalid' }, { displayTitle: '' }, { displayTitle: legacyTitle },
+		{ headSha: unknown, displayTitle: legacyTitle }]) {
+		runs[0] = { ...rehearsal, ...ambiguous };
+		finish();
+	}
+	runs.length = 500;
+	finish();
+	runs.length = 1;
+	const bootstrapOnly = { ...publisher, bootstrap: { componentTag: 'ruby/v0.1.3' } };
+	if (later) {
+		runs[0] = { ...rehearsal, headSha: olderMain, displayTitle: legacyTitle };
+		for (olderCatalog of [null, 'broken', '{}', JSON.stringify({
+			publishers: { ruby: { ...bootstrapOnly, updates: { [tag]: scope } } },
+		})]) finish();
+		olderCatalog = JSON.stringify({ publishers: { ruby: bootstrapOnly } });
+		runs.push({ ...rehearsal, headSha: olderMain, displayTitle: legacyTitle });
+	}
+	runs[0] = rehearsal;
+	runs.push({ ...rehearsal, headSha: beforeSource, displayTitle: legacyTitle });
+	expect(dispatches()).toEqual([]);
+	const start = scenario.calls.length;
+	finish();
+	const expected = `gh workflow run ${workflow} --ref main -f component_tag=${tag} -f promotion=${promotion} -f worker_tag=${scope.workerTag} -f publish=true -f bootstrap=false -f expected_component=${component} -f expected_gem_sha256=${scope.gemSha256} -f expected_main=${main}`;
+	expect(dispatches()).toEqual([expected]);
+	const tagged = scenario.calls.findIndex((call, index) => index >= start && call.startsWith('bun tools/scripts/release/engine/tag.script.ts'));
+	expect(tagged).toBeGreaterThanOrEqual(start);
+	expect(scenario.calls.indexOf(expected)).toBeGreaterThan(tagged);
+	for (const [status, conclusion] of [['queued', ''], ['completed', 'success'], ['completed', 'failure']] as const) {
+		runs[0] = { headSha: baseline, displayTitle: `RubyGems ${tag} (publish)`, status, conclusion };
+		finish();
+	}
+	expect(dispatches()).toEqual([expected]);
+});
+
 test('finish advances promotion cache only after exact release tagging succeeds', () => {
 	const { runner, calls } = finishRunner(nativePromotion);
 	const observed: unknown[] = [];
@@ -615,7 +761,7 @@ test('npm-only finish carries its scope through tagging and skips every other pu
 		tsVersion: '0.11.3-alpha.1', previousTsVersion: '0.11.2', workflowExists: true,
 	});
 	const run: CommandRunner = (command, args) => {
-		if (command === 'git' && args[0] === 'ls-tree' && /publish-(pypi|crates|nuget|maven)/u.test(args.at(-1) ?? '')) {
+		if (command === 'git' && args[0] === 'ls-tree' && /publish-(pypi|crates|nuget|maven|rubygems)/u.test(args.at(-1) ?? '')) {
 			throw new Error('npm-only finish touched an unrelated registry');
 		}
 		return scenario.runner(command, args);
@@ -803,7 +949,7 @@ test('tag writer refuses a supplied alpha version against the exact pre-alpha re
 	expect(calls).toEqual(['git fetch origin --tags', `git show ${revision}:releases/policy.json`]);
 });
 
-test.each([['alpha', '0.33.0-alpha.1'], ['production', '1.0.0']] as const)(
+test.each([['alpha', '0.33.0-alpha.1'], ['beta', '0.34.0-beta.1'], ['production', '1.0.0']] as const)(
 	'tag writer refuses %s without evidence before hosted promotion or tag mutations', async (stage, version) => {
 	const revision = 'a'.repeat(40);
 	const candidate = 'b'.repeat(40);
@@ -833,6 +979,7 @@ test.each([
 	[true, '0.33.0-alpha.1', 'alpha', true, true],
 	[true, '0.33.0-alpha.1', 'alpha', true, false],
 	[true, '0.33.0-beta.1', 'beta', true, true],
+	[true, '0.33.0-beta.1', 'beta', true, false],
 	[true, '1.0.0', 'production', true, true],
 	[true, '1.0.0', 'production', true, false],
 	[true, '0.33.0-alpha.1', 'pre-alpha', false, true],
@@ -900,16 +1047,16 @@ test.each([
 		expect(calls.some((call) => call.startsWith('delendai release promote'))).toBe(false);
 		return;
 	}
-	const alphaCheck = `bun tools/scripts/release/engine/alpha-distribution-check.script.ts ${candidate}`;
+	const distributionCheck = `bun tools/scripts/release/engine/alpha-distribution-check.script.ts ${candidate}`;
 	if (!evidenceReady) {
 		expect(() => runRelease(['open', ...options], fake)).toThrow('Missing public documentation and consumer proof');
-		expect(calls).toContain(alphaCheck);
+		expect(calls).toContain(distributionCheck);
 		expect(calls.some((call) => call.startsWith('gh run '))).toBe(false);
 		expect(calls.some((call) => call.startsWith('delendai release promote'))).toBe(false);
 		return;
 	}
 	runRelease(['open', ...options], fake);
-	expect(calls.includes(alphaCheck)).toBe(stage === 'alpha' || stage === 'production');
+	expect(calls.includes(distributionCheck)).toBe(stage !== 'pre-alpha');
 	expect(calls.some((call) => call === 'delendai release promote main')).toBe(true);
 	expect(calls.some((call) => call.startsWith('gh pr create'))).toBe(!configured);
 	expect(calls.some((call) => call.includes('yampdf-certification-v1-1'))).toBe(true);

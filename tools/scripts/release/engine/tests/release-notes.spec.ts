@@ -121,7 +121,7 @@ test('release recording retains then advances the core pinned by each verified P
 		const enginePath = 'tools/scripts/release/engine';
 		copyReleaseEngineFixture(root);
 		const record = (revision: string, tag: string) => Bun.spawnSync([
-			process.execPath, join(root, enginePath, 'record.script.ts'), `--revision=${revision}`, `--tag=${tag}`,
+			process.execPath, '--no-install', join(root, enginePath, 'record.script.ts'), `--revision=${revision}`, `--tag=${tag}`,
 		], { cwd: root });
 		const firstRecord = record(releaseOneCommit, 'v1.0.0');
 		expect(firstRecord.exitCode, firstRecord.stderr.toString() || firstRecord.stdout.toString()).toBe(0);
@@ -494,7 +494,7 @@ test('Composer numeric alias has reciprocal project and PHP notes at the same ex
 	git(root, ['push', '-q', 'origin', ...restricted.map(({ tag }) => `refs/tags/${tag}`)]);
 	git(root, ['update-ref', 'refs/remotes/origin/main', revision]);
 	copyReleaseEngineFixture(root);
-	const recordedWithDeferral = Bun.spawnSync([process.execPath, join(root, 'tools/scripts/release/engine/record.script.ts'), `--revision=${revision}`, '--tag=v1.0.0'], { cwd: root });
+	const recordedWithDeferral = Bun.spawnSync([process.execPath, '--no-install', join(root, 'tools/scripts/release/engine/record.script.ts'), `--revision=${revision}`, '--tag=v1.0.0'], { cwd: root });
 	expect(recordedWithDeferral.exitCode, recordedWithDeferral.stderr.toString()).toBe(0);
 	const restrictedLedger = JSON.parse(readFileSync(join(root, 'releases/state.json'), 'utf8'));
 	expect(restrictedLedger.lastRelease.registryAliasesDeferred).toBe(true);
@@ -503,7 +503,7 @@ test('Composer numeric alias has reciprocal project and PHP notes at the same ex
 	git(root, ['push', '-q', 'origin', 'refs/tags/0.12.1']);
 	git(root, ['update-ref', 'refs/remotes/origin/main', revision]);
 	copyReleaseEngineFixture(root);
-	const record = Bun.spawnSync([process.execPath, join(root, 'tools/scripts/release/engine/record.script.ts'), `--revision=${revision}`, '--tag=v1.0.0'], { cwd: root });
+	const record = Bun.spawnSync([process.execPath, '--no-install', join(root, 'tools/scripts/release/engine/record.script.ts'), `--revision=${revision}`, '--tag=v1.0.0'], { cwd: root });
 	expect(record.exitCode, record.stderr.toString()).toBe(0);
 	const recorded = JSON.parse(readFileSync(join(root, 'releases/state.json'), 'utf8'));
 	expect(recorded.components.php.composerTag).toBe('0.12.1');

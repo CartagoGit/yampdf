@@ -1,5 +1,53 @@
 import { expect, test } from 'bun:test';
-import { updateMavenLedger } from '../record-maven.script.ts';
+import { updateMavenLedger, validateMavenPublisherJobs } from '../record-maven.script.ts';
+
+const currentPublisher = await Bun.file(new URL('../../../../../.github/workflows/publish-maven.yml', import.meta.url)).text();
+const historicalPublisher = `
+jobs:
+  candidate:
+    uses: ./.github/workflows/registry-candidate.yml
+  qualify:
+    needs: [candidate]
+`;
+const success = (name: string) => ({ name, conclusion: 'success' });
+const privateRender = success('Prove installed private candidate with isolated managed runtime');
+const admission = success('Admit exact candidate and same-run proof');
+const qualification = [privateRender, admission];
+const stage = success('candidate / stage-candidate');
+const publish = success('publish');
+const consumer = success('public-consumer');
+const combined = { ...stage, steps: qualification };
+const standalone = { ...success('qualify'), steps: qualification };
+const page = (...jobs: Parameters<typeof validateMavenPublisherJobs>[0]['jobs']) => ({ total_count: jobs.length, jobs });
+
+test('Maven qualification must match the publisher at the exact workflow revision', () => {
+	const integrated = page(combined, publish, consumer, { name: 'diagnose', conclusion: 'skipped' });
+	const historical = page(stage, standalone, publish, consumer);
+	validateMavenPublisherJobs(integrated, currentPublisher);
+	validateMavenPublisherJobs(historical, historicalPublisher);
+	expect(() => validateMavenPublisherJobs(historical, currentPublisher)).toThrow();
+	expect(() => validateMavenPublisherJobs(integrated, historicalPublisher)).toThrow();
+	expect(() => validateMavenPublisherJobs(integrated, 'jobs: {}')).toThrow();
+	expect(() => validateMavenPublisherJobs(page(combined, standalone, publish, consumer), currentPublisher)).toThrow();
+});
+
+test('Both Maven layouts require one successful private render and admission in the same job', () => {
+	for (const steps of [[], [admission], [privateRender], [...qualification, admission],
+		[privateRender, { ...admission, conclusion: 'skipped' }], [{ ...privateRender, conclusion: 'failure' }, admission]]) {
+		expect(() => validateMavenPublisherJobs(page({ ...stage, steps }, publish, consumer), currentPublisher)).toThrow();
+		expect(() => validateMavenPublisherJobs(page(stage, { ...standalone, steps }, publish, consumer), historicalPublisher)).toThrow();
+	}
+});
+
+test('Maven rejects duplicate, incomplete or unsuccessful job evidence', () => {
+	const complete = page(combined, publish, consumer);
+	for (const jobs of [page(stage, publish, consumer), page(combined, publish), page(combined, consumer),
+		page(combined, publish, { ...consumer, conclusion: 'failure' }), page(combined, publish, consumer, publish),
+		page(combined, publish, consumer, { ...stage, conclusion: 'skipped' }), { ...complete, total_count: 4 },
+		page(...complete.jobs, ...Array(98).fill(success('extra')))]) {
+		expect(() => validateMavenPublisherJobs(jobs, currentPublisher)).toThrow();
+	}
+});
 
 const commit = 'a'.repeat(40);
 const receipt = { kind: 'verified-maven-publication', registry: 'maven-central', version: '0.99.0', commit,
@@ -56,9 +104,8 @@ test('Maven dispatch uses its independently versioned certified tag and refuses 
 	}
 });
 
-test('Maven workflow titles identify diagnostic and publishing runs separately', async () => {
-	const workflow = await Bun.file(new URL('../../../../../.github/workflows/publish-maven.yml', import.meta.url)).text();
-	expect(Bun.YAML.parse(workflow)).toMatchObject({
+test('Maven workflow titles identify diagnostic and publishing runs separately', () => {
+	expect(Bun.YAML.parse(currentPublisher)).toMatchObject({
 		'run-name': 'Maven Central ${{ inputs.tag }} (${{ inputs.mode }})',
 	});
 });
