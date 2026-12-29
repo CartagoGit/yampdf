@@ -302,9 +302,37 @@ if (pr) {
 	const actionSteps = docsJob?.steps?.filter(({ uses }) => uses === docsAction) ?? [];
 	const docsActionIndex = docsJob?.steps?.findIndex(({ uses }) => uses === docsAction) ?? -1;
 	const docsRefresh = (docsWorkflow ? Bun.YAML.parse(docsWorkflow) : null) as {
-		jobs?: { build?: { env?: Record<string, string>; steps?: DocsStep[] } };
+		jobs?: {
+			build?: { if?: string; needs?: string; env?: Record<string, string>; steps?: DocsStep[] };
+			'benchmark-input'?: { if?: string; outputs?: Record<string, string>; steps?: DocsStep[] };
+		};
 	} | null;
 	const refreshJob = docsRefresh?.jobs?.build;
+	const benchmarkWorkflow = read('benchmarks.yml');
+	const benchmarkRefresh = (benchmarkWorkflow ? Bun.YAML.parse(benchmarkWorkflow) : null) as {
+		jobs?: { refresh?: { if?: string } };
+	} | null;
+	const benchmarkAdmission = docsRefresh?.jobs?.['benchmark-input'];
+	const freshnessCheck = benchmarkAdmission?.steps?.find(({ id }) => id === 'artifact');
+	const trustedProducer = [
+		"github.event.workflow_run.conclusion == 'success'",
+		'github.event.workflow_run.head_repository.full_name == github.repository',
+	];
+	const expectedBenchmarkTrigger = "github.event_name != 'workflow_run' || (" + trustedProducer.join(' && ') + ')';
+	if (benchmarkRefresh?.jobs?.refresh?.if?.replace(/\s+/gu, ' ') !== expectedBenchmarkTrigger
+		|| !trustedProducer.every(condition => benchmarkAdmission?.if?.includes(condition))
+		|| benchmarkAdmission?.outputs?.available !== '${{ steps.artifact.outputs.available }}'
+		|| refreshJob?.needs !== 'benchmark-input'
+		|| !refreshJob.if?.includes("needs.benchmark-input.outputs.available == 'true'")
+		|| !refreshJob.if.includes('!cancelled()')
+		|| freshnessCheck?.env?.BENCHMARK_RUN !== '${{ github.event.workflow_run.id }}'
+		|| freshnessCheck.env?.BENCHMARK_ATTEMPT !== '${{ github.event.workflow_run.run_attempt }}'
+		|| freshnessCheck.env?.BENCHMARK_CONCLUSION !== '${{ github.event.workflow_run.conclusion }}'
+		|| !['success) name=benchmark-evidence', 'benchmark-attempt-$BENCHMARK_RUN-$BENCHMARK_ATTEMPT',
+			'/runs/$BENCHMARK_RUN/artifacts?', '.expired == false', '.size_in_bytes > 0', 'length == 1']
+			.every(check => freshnessCheck.run?.includes(check))) {
+		fail('Benchmarks must refresh only from successful canonical producer runs and trigger Docs only with evidence from that exact attempt');
+	} else ok('Benchmarks and Docs skip automatic work without a successful producer or an exact benchmark artifact');
 	const refreshSteps = refreshJob?.steps ?? [];
 	const refreshCheckout = refreshSteps.findIndex(({ uses }) => uses?.startsWith('actions/checkout@'));
 	const refreshAction = refreshSteps.findIndex(({ uses }) => uses === docsAction);
