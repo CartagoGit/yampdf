@@ -56,8 +56,8 @@ The dashboard promotes a loopback dependency, narrow screens lose usable space a
 
 ### S4 — Expand single-page comparison coverage with independently verified render workloads
 - **Status**: pending
-- **DependsOn**: [S3, S1]
-- **Files**: `libs/benchmark-contract/workload.registry.ts`, `libs/benchmark-contract/tests/workloads.spec.ts`, `tools/scripts/benchmark/benchmark.service.ts`, `tools/scripts/benchmark/run.script.ts`, `tools/scripts/benchmark/tests/runner.spec.ts`, `tools/scripts/benchmark/README.md`, `tools/scripts/benchmark-artifacts/refresh.script.ts`, `tools/scripts/benchmark-artifacts/tests/render-plan.spec.ts`, `tools/scripts/benchmark-artifacts/README.md`, `.github/workflows/benchmarks.yml`, `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/docs/tests/benchmarks.spec.ts`
+- **DependsOn**: [S3, S1, S2]
+- **Files**: `libs/benchmark-contract/workload.registry.ts`, `libs/benchmark-contract/tests/workloads.spec.ts`, `tools/scripts/benchmark/benchmark.service.ts`, `tools/scripts/benchmark/run.script.ts`, `tools/scripts/benchmark/tests/runner.spec.ts`, `tools/scripts/benchmark/README.md`, `tools/scripts/benchmark-artifacts/refresh.script.ts`, `tools/scripts/benchmark-artifacts/tests/render-plan.spec.ts`, `tools/scripts/benchmark-artifacts/README.md`, `.github/workflows/benchmarks.yml`, `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/docs/tests/benchmarks.spec.ts`, `fixtures/benchmarks/render-documents.json`, `libs/benchmark-contract/corpus.service.ts`
 - **Gate**: type
 - **Decisions**: Use existing deterministic media and shipping fixtures, preserve the declared geometric, text and pixel thresholds and retain successful results if a different workload fails.
 - acceptance:
