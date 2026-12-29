@@ -101,16 +101,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BENCHMARK_PYTHON_INPUTS: ${{ steps.paths.outputs.python-inputs }}
-          BENCHMARK_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
           mkdir -p "$BENCHMARK_PYTHON_INPUTS"
           available=false
-          reason='No unexpired successful Python registry-candidate artifact was found.'
+          reason='The exact published Python candidate artifact is unavailable.'
           candidate_version=''
           candidate_tag=''
           candidate_root=''
-          while read -r run_id attempt; do
+          # The PyPI publisher calls registry-candidate as a reusable workflow.
+          # Its artifact belongs to the publisher run, not to the standalone workflow.
+          source=$(jq -er '
+            .published.python as $version | .publicationReceipts.python
+            | select(.kind == "verified-pypi-publication" and .registry == "pypi" and .package == "yampdf")
+            | select(.version == $version and .componentTag == ("python/v" + $version))
+            | select(.publicConsumer.version == $version and .publicConsumer.commit == .commit)
+            | select((.commit | test("^[a-f0-9]{40}$")) and ($version | test("^[0-9]+[.][0-9]+[.][0-9]+$")))
+            | select([.run, .attempt] | all(type == "number" and . > 0 and . == floor))
+            | [.files[] | select(.format == "wheel")] as $wheels
+            | select(($wheels | length) == 1 and ($wheels[0].sha256 | test("^[a-f0-9]{64}$")))
+            | [.run, .attempt, .version, .commit, $wheels[0].sha256] | @tsv
+          ' releases/state.json) || source=''
+          while read -r run_id attempt published_version published_commit published_sha; do
             [ -n "$run_id" ] || continue
             staged="$RUNNER_TEMP/registry-candidate-$run_id-$attempt"
             rm -rf "$staged"
@@ -121,6 +133,7 @@ jobs:
             version=$(jq -er '.version' "$staged/provenance.json")
             if ! jq -e --arg commit "$commit" --arg version "$version" '.schemaVersion == 1 and .component == "python" and .commit == $commit and .version == $version and (.certifiedCandidate | type == "string" and test("^[a-f0-9]{40}$"))' "$staged/provenance.json" >/dev/null; then reason='Python registry-candidate provenance is malformed.'; continue; fi
             if ! jq -e --arg commit "$commit" --arg version "$version" '.schemaVersion == 1 and .component == "python" and .commit == $commit and .version == $version' "$staged/receipt.json" >/dev/null; then reason='Python receipt does not match the candidate provenance.'; continue; fi
+            if [[ "$version" != "$published_version" || "$commit" != "$published_commit" ]]; then reason='Python artifact differs from the publication receipt.'; continue; fi
             tag=''
             project_tags=()
             while read -r release_tag; do
@@ -147,6 +160,7 @@ jobs:
             if ! grep -Eq '^[0-9a-f]{64}  worker-assets\.json$' "$worker_dir/SHA256SUMS" \
               || ! grep -Eq "^[0-9a-f]{64}  $worker_name\$" "$worker_dir/SHA256SUMS" \
               || ! (cd "$worker_dir" && sha256sum --ignore-missing --check SHA256SUMS); then reason='Selected worker release assets failed their SHA256SUMS check.'; continue; fi
+            if [ "$(sha256sum -- "$staged/$wheel_name" | cut -d' ' -f1)" != "$published_sha" ]; then reason='Python wheel differs from the public archive.'; continue; fi
             if ! cp -- "$staged/$wheel_name" "$BENCHMARK_PYTHON_INPUTS/" \
               || ! cp -- "$staged/receipt.json" "$BENCHMARK_PYTHON_INPUTS/" \
               || ! cp -- "$staged/provenance.json" "$BENCHMARK_PYTHON_INPUTS/" \
@@ -158,7 +172,7 @@ jobs:
             candidate_root="$BENCHMARK_PYTHON_INPUTS"
             reason=''
             break
-          done < <(gh run list --repo "$GITHUB_REPOSITORY" --workflow registry-candidate.yml --branch "$BENCHMARK_DEFAULT_BRANCH" --status success --limit 30 --json databaseId,attempt --jq '.[] | "\(.databaseId) \(.attempt)"')
+          done <<< "$source"
           echo "available=$available" >> "$GITHUB_OUTPUT"
           echo "version=$candidate_version" >> "$GITHUB_OUTPUT"
           echo "tag=$candidate_tag" >> "$GITHUB_OUTPUT"

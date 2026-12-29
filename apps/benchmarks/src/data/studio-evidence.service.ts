@@ -150,8 +150,23 @@ export function projectBenchmarkComparison(manifest: BenchmarkManifest, record: 
   const right = readPair(summary, recordedRight.id);
   const paired = compareEvidence(left, right, record, object(summary.identity).inputDigest);
   const workload = BENCHMARK_WORKLOADS.find(({ id, version }) => id === record.workloadId && version === record.plan.workload.version);
+  const baseline = object(left?.participant);
+  const comparisonSetKey = record.plan.schemaVersion === 2 && record.plan.inputDigest && paired ? sha256(JSON.stringify({
+    language: text(baseline.language),
+    workload: record.plan.workload,
+    inputDigest: record.plan.inputDigest,
+    environment: record.plan.environment,
+    profile: record.plan.profile,
+    toolbox: record.plan.toolbox,
+    runnerDigest: record.plan.runnerDigest,
+    renderEngine: record.plan.renderEngine ?? null,
+    baselineIdentity: recordedLeft,
+    baselineRuntime: text(baseline.runtime),
+    baselineEngine: typeof baseline.engine === 'string' ? baseline.engine : null,
+    measuredEnvironment: object(object(left?.identity).environment),
+  })) : null;
   return {
-    key: record.key, workloadId: record.workloadId, createdAt: record.createdAt,
+    key: record.key, comparisonSetKey, workloadId: record.workloadId, createdAt: record.createdAt,
     language: text(object(left?.participant).language),
     environment: record.plan.environment,
     platform: record.plan.toolbox.platform,
