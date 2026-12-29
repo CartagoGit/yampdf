@@ -2,7 +2,7 @@
 id: x-6606974c
 title: "Verify inactive ledger consumers against the exact successful selector run"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
