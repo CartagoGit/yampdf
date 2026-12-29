@@ -2,7 +2,7 @@
 id: x-c60236da
 title: "Make Preview projection cancellation prove and reap its owned descendant"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-29
