@@ -2,7 +2,7 @@
 id: v-e72a3ca9
 title: "v-771d4d2a S1 follow-up: Balance measured Preview groups and certify explicit complete results"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-29
