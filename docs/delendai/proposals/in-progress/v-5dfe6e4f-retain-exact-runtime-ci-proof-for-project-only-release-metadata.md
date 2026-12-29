@@ -2,7 +2,7 @@
 id: v-5dfe6e4f
 title: "Retain exact runtime CI proof for project-only release metadata"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
