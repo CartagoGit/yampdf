@@ -9,10 +9,11 @@ import { resolvePackageDistributions } from "../../../libs/package-downloads/dow
 import { buildSdkOperationExample } from "../../../libs/capabilities/sdk-operation-examples.service.ts";
 import { PlaygroundPage, type PlaygroundExample } from "../src/components/playground-page.component";
 import { buildDocs } from "../src/server/build.script";
-import { ensureTestChrome } from "../../../libs/native/chrome-toolchain.helper.ts";
+import { docsBrowser } from "./browser-fixture.helper.ts";
 import { openOwnedPreviewBrowser } from "../../preview/tests/devtools-browser.helper.ts";
 
 const root = resolve(import.meta.dir, "../../..");
+const browserPath = docsBrowser(root);
 const catalog = await compileCapabilityCatalog(root);
 const dist = resolve(import.meta.dir, "../dist");
 
@@ -164,7 +165,7 @@ test.each([["en", 1360], ["es", 390]] as const)("dashboard opens hosted examples
   const server = serveBuiltDocs();
   try {
     const browser = await openOwnedPreviewBrowser({
-      root, enginePath: ensureTestChrome(root), url: new URL(localizedBase, server.url).href,
+      root, enginePath: browserPath(), url: new URL(localizedBase, server.url).href,
       profilePrefix: "docs-dashboard-", width, height: 900, noSandbox: process.platform === "linux",
       defaultEvaluateTimeoutMs: 5_000,
       evaluateTimeoutMessage: () => "Dashboard evaluation timed out",
@@ -201,7 +202,7 @@ test("switching SDK examples replaces the live setup, links and copied code", as
   const server = serveBuiltDocs();
   try {
     const browser = await openOwnedPreviewBrowser({
-      root, enginePath: ensureTestChrome(root), url: new URL(base + "es/playground/", server.url).href,
+      root, enginePath: browserPath(), url: new URL(base + "es/playground/", server.url).href,
       profilePrefix: "docs-playground-setup-", width: 900, height: 900, noSandbox: process.platform === "linux",
       defaultEvaluateTimeoutMs: 5_000,
       evaluateTimeoutMessage: () => "Docs Playground setup evaluation timed out",

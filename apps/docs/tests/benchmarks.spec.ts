@@ -1,15 +1,18 @@
+import { existsSync } from "node:fs";
+import { studioArtifactPath } from "../../benchmarks/src/data/studio-evidence.service.ts";
 import { expect, test } from "bun:test";
 import { PREVIEW_LINK_LOCALES } from "../../../libs/capabilities/preview-link-preferences.constant.ts";
 import { docsRoutePath, docsHref } from "../../../libs/app-shell/navigation.service.ts";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { ensureTestChrome } from "../../../libs/native/chrome-toolchain.helper.ts";
+import { docsBrowser } from "./browser-fixture.helper.ts";
 import { openOwnedPreviewBrowser } from "../../preview/tests/devtools-browser.helper.ts";
 import type { StudioData } from "../../benchmarks/src/data/studio.model.ts";
 import { buildDocs } from "../src/server/build.script.ts";
 
 const root = resolve(import.meta.dir, "../../..");
+const browserPath = docsBrowser(root, existsSync(join(studioArtifactPath(root), "manifest.json")));
 const base = "/yampdf/";
 
 test("Benchmarks shares the Docs localization and consumes verified static evidence", async () => {
@@ -70,7 +73,7 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
       },
     });
     try {
-      const enginePath = ensureTestChrome(root);
+      const enginePath = browserPath();
       for (const { width, route, locale } of [
         { width: 390, route: "es/benchmarks/", locale: "es" },
         { width: 1440, route: "benchmarks/", locale: "en" },

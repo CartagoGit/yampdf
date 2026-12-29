@@ -2,12 +2,13 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { ensureTestChrome } from "../../../libs/native/chrome-toolchain.helper.ts";
+import { docsBrowser } from "./browser-fixture.helper.ts";
 import { syntheticPdf } from "../../../libs/benchmark-contract/pdf-corpus.service.ts";
 import { openOwnedPreviewBrowser } from "../../preview/tests/devtools-browser.helper.ts";
 import { buildDocs } from "../src/server/build.script.ts";
 
 const root = resolve(import.meta.dir, "../../..");
+const browserPath = docsBrowser(root);
 const base = "/yampdf/";
 
 test("the public reader opens a device PDF privately, paints one page and releases it on close", async () => {
@@ -33,7 +34,7 @@ test("the public reader opens a device PDF privately, paints one page and releas
   try {
     await buildDocs(base, output);
     browser = await openOwnedPreviewBrowser({
-      root, enginePath: ensureTestChrome(root), url: new URL(base + "pt/", server.url).href,
+      root, enginePath: browserPath(), url: new URL(base + "pt/", server.url).href,
       profilePrefix: "docs-reader-", width: 320, height: 720, noSandbox: process.platform === "linux",
       defaultEvaluateTimeoutMs: 15_000,
       evaluateTimeoutMessage: () => "Reader evaluation timed out",

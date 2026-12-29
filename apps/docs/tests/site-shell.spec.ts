@@ -4,11 +4,12 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { BRAND_LOGO_MAX_BYTES, BRAND_LOGO_VARIANTS, BRAND_LOGO_WIDTH } from "../../../libs/app-shell/brand-assets.constant.ts";
 import { PREVIEW_LINK_THEMES } from "../../../libs/capabilities/preview-link.model.ts";
-import { ensureTestChrome } from "../../../libs/native/chrome-toolchain.helper.ts";
+import { docsBrowser } from "./browser-fixture.helper.ts";
 import { openOwnedPreviewBrowser, type PreviewCdpClient } from "../../preview/tests/devtools-browser.helper.ts";
 import { buildDocs } from "../src/server/build.script.ts";
 
 const root = resolve(import.meta.dir, "../../..");
+const browserPath = docsBrowser(root);
 const base = "/yampdf/";
 const lastTheme = PREVIEW_LINK_THEMES.at(-1)!;
 
@@ -74,7 +75,7 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
       },
     });
     try {
-      const enginePath = ensureTestChrome(root);
+      const enginePath = browserPath();
       for (const { locale, route, alternate, width, logoWidth } of [
         { locale: "en", route: "playground/", alternate: "es/playground/", width: 1440, logoWidth: BRAND_LOGO_WIDTH },
         { locale: "es", route: "es/playground/", alternate: "playground/", width: 390, logoWidth: 40 },
