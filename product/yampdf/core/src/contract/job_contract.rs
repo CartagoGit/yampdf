@@ -269,7 +269,7 @@ fn is_length(v: &Value) -> bool {
 }
 
 fn valid_size(v: &Value) -> bool {
-    v.as_str() == Some("css") || render_size_mm(v).is_some()
+    v.as_str() == Some("css") || render_size_mm(v, true).is_some()
 }
 
 /// Parse a nonnegative, finite length string to millimeters.
@@ -306,11 +306,11 @@ fn parse_length_mm(value: &str, wire_syntax: bool) -> Result<f64, YamPdfError> {
     Ok(mm)
 }
 
-fn physical_size_mm(size: &Value) -> Option<[f64; 2]> {
+fn physical_size_mm(size: &Value, wire_syntax: bool) -> Option<[f64; 2]> {
     if let Some(dimensions) = size.as_array() {
         let [width, height] = dimensions.as_slice() else { return None };
-        let width = contract_length_to_mm(width.as_str()?).ok()?;
-        let height = contract_length_to_mm(height.as_str()?).ok()?;
+        let width = parse_length_mm(width.as_str()?, wire_syntax).ok()?;
+        let height = parse_length_mm(height.as_str()?, wire_syntax).ok()?;
         return (width > 0.0 && height > 0.0).then_some([width, height]);
     }
     format_to_mm(size)
@@ -320,16 +320,25 @@ pub(crate) fn page_css_length(mm: f64) -> String {
     format!("{mm:.6}mm")
 }
 
-fn render_size_mm(size: &Value) -> Option<[f64; 2]> {
+fn render_size_mm(size: &Value, wire_syntax: bool) -> Option<[f64; 2]> {
     // Reject a dimension that would become zero in the generated @page rule.
-    physical_size_mm(size).filter(|size| size.iter().all(|mm| page_css_length(*mm) != "0.000000mm"))
+    physical_size_mm(size, wire_syntax)
+        .filter(|size| size.iter().all(|mm| page_css_length(*mm) != "0.000000mm"))
 }
 
 const PT_PER_MM: f64 = 72.0 / 25.4;
 
 /// Resolve a contract sheet spec (named format or ["210mm","297mm"]) to pt.
 pub fn sheet_to_pt(sheet: &Value) -> Result<[f64; 2], YamPdfError> {
-    physical_size_mm(sheet)
+    sheet_size_pt(sheet, false)
+}
+
+pub(crate) fn contract_sheet_to_pt(sheet: &Value) -> Result<[f64; 2], YamPdfError> {
+    sheet_size_pt(sheet, true)
+}
+
+fn sheet_size_pt(sheet: &Value, wire_syntax: bool) -> Result<[f64; 2], YamPdfError> {
+    physical_size_mm(sheet, wire_syntax)
         .map(|size| size.map(|mm| mm * PT_PER_MM))
         .filter(|size| size.iter().all(|pt| pt.is_finite()))
         .ok_or_else(|| fail("compose", "compose sheet needs two positive finite dimensions (named format or [w,h])"))
@@ -362,7 +371,7 @@ pub fn format_to_mm(size: &Value) -> Option<[f64; 2]> {
 pub fn size_mm(job: &RenderJob) -> Result<Option<[f64; 2]>, YamPdfError> {
     let Some(size) = &job.size else { return Ok(None) };
     if size.as_str() == Some("css") { return Ok(None); }
-    render_size_mm(size).map(Some)
+    render_size_mm(size, false).map(Some)
         .ok_or_else(|| fail("size", "size must be [width,height] with positive finite dimensions or a named format"))
 }
 
@@ -589,7 +598,7 @@ pub fn validate_job(input: &Value) -> Result<Job, YamPdfError> {
                 .ok_or_else(|| fail("compose", "compose requires a non-empty inputs array of PDF paths"))?;
             let _ = inputs;
             let sheet = input.get("sheet").ok_or_else(|| fail("compose", "compose requires a sheet"))?;
-            sheet_to_pt(sheet)?;
+            contract_sheet_to_pt(sheet)?;
             compose_offsets_pt(input)?;
             Ok(Job::Compose(input.clone()))
         }

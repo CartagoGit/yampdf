@@ -12,7 +12,7 @@ use super::bulk_merge_request;
 use super::signer_registry_service::SignerRegistry;
 use crate::contract::capability_registry::capability_catalog;
 use crate::contract::errors_constant::YamPdfError;
-use crate::contract::job_contract::{compose_offsets_pt, file_repeat_request, inline_pdf_limits, page_arrangement_limits, sheet_to_pt, CONTRACT_VERSION};
+use crate::contract::job_contract::{compose_offsets_pt, contract_sheet_to_pt, file_repeat_request, inline_pdf_limits, page_arrangement_limits, CONTRACT_VERSION};
 use crate::engine::engine_service::ApprovedEngine;
 use crate::pdf::pdf_service::{arrange_pages_in_order, inspect, inspect_catalog, merge, merge_inline_bytes, split, CatalogInspection, InspectResult, PageParity, PageSelection};
 use crate::contract::job_contract::image_evidence_limits;
@@ -737,7 +737,7 @@ fn handle_with_context(
             let inputs = job.get("inputs").and_then(|v| v.as_array()).filter(|a| !a.is_empty())
                 .ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, "compose requires inputs"))?;
             let sheet = job.get("sheet").ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, "compose requires a sheet"))?;
-            let sheet_pt = sheet_to_pt(sheet)?;
+            let sheet_pt = contract_sheet_to_pt(sheet)?;
             let [margin_pt, gap_pt] = compose_offsets_pt(&job)?;
             let mut bufs = Vec::new();
             for (i, v) in inputs.iter().enumerate() {

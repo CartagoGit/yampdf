@@ -549,14 +549,22 @@ fn render_size_stays_positive_at_the_css_serialization_boundary_on_both_axes() {
 }
 
 #[test]
-fn direct_length_conversion_preserves_decimal_forms_outside_the_wire_syntax() {
+fn direct_geometry_helpers_preserve_decimal_forms_outside_the_wire_syntax() {
+    let mut render = json!({
+        "contractVersion": 0, "operation": "render", "html": "<p>x</p>",
+    });
+    let Job::Render(mut job) = validate_job(&render).unwrap() else { panic!("expected render job") };
     for (length, expected) in [(".5mm", 0.5), ("1.mm", 1.0)] {
         assert_eq!(length_to_mm(length).unwrap(), expected);
-        let job = json!({
-            "contractVersion": 0, "operation": "render", "html": "<p>x</p>",
-            "size": [length, "100mm"],
+        let size = json!([length, "100mm"]);
+        job.size = Some(size.clone());
+        assert_eq!(size_mm(&job).unwrap(), Some([expected, 100.0]));
+        render["size"] = size.clone();
+        assert_eq!(refusal(&render).0, "INVALID_INPUT");
+        let compose = json!({
+            "contractVersion": 0, "operation": "compose", "inputs": ["missing.pdf"], "sheet": size,
         });
-        assert_eq!(refusal(&job).0, "INVALID_INPUT");
+        assert_eq!(refusal(&compose).0, "INVALID_INPUT");
     }
 }
 

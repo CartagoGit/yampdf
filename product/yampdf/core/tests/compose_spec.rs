@@ -355,6 +355,7 @@ fn sheet_conversion_preserves_named_and_equivalent_unit_dimensions() {
     assert_eq!(named, explicit);
     let inch = sheet_to_pt(&json!(["1in", "72pt"])).unwrap();
     assert!((inch[0] - inch[1]).abs() < 1e-9);
+    assert_eq!(sheet_to_pt(&json!([".5mm", "1.mm"])).unwrap(), sheet_to_pt(&json!(["0.5mm", "1mm"])).unwrap());
 
     let point_overflow = format!("1{}mm", "0".repeat(308));
     for sheet in [json!(["100mm", "0mm"]), json!([point_overflow, "100mm"]), json!("css")] {
