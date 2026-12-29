@@ -2,7 +2,7 @@
 id: x-93e98abd
 title: "Use tagged lifecycle evidence for numeric alpha releases"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-29
