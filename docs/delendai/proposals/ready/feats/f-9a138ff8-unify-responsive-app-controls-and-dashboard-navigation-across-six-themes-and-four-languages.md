@@ -63,6 +63,15 @@ The dashboard promotes a loopback dependency, narrow screens lose usable space a
 - acceptance:
   - "Run `bun test tools/scripts/benchmark/tests tools/scripts/benchmark-artifacts/tests libs/benchmark-contract`, execute each admitted render pair and exercise the comparison selector against a real artifact."
 
+### S5 — Keep package channel terminology aligned with parallel distribution work
+- **Status**: pending
+- **DependsOn**: [S1]
+- **Files**: `apps/downloads/src/components/downloads-copy.constant.ts`, `libs/app-shell/tests/locales.spec.ts`
+- **Gate**: type
+- **Decisions**: Align the already prepared secondary channel keys across all four locales and verify the combined tree without moving the promotion head.
+- acceptance:
+  - "Run `bun test libs/app-shell/tests/locales.spec.ts` and `bun run typecheck` with the pending secondary channel unit applied."
+
 ## acceptance
 
 - Run `bun test libs/app-shell/tests apps/docs/tests apps/preview/tests/preview-ui.unit.spec.ts` with route, translation, contrast and mobile checks. Inspect the built site in pinned Chromium.
@@ -70,6 +79,7 @@ The dashboard promotes a loopback dependency, narrow screens lose usable space a
 - Run `bun test tools/scripts/benchmark-artifacts/tests/` to cover separate workload slots, idempotency, failed refreshes and current versions. Verify live locally when certified inputs are available.
 - Run the invoice pairs against locked WeasyPrint, verify raw artifacts and reject tampering. Keep verified merge results during render outages.
 - Run `bun test tools/scripts/benchmark/tests tools/scripts/benchmark-artifacts/tests libs/benchmark-contract`, execute each admitted render pair and exercise the comparison selector against a real artifact.
+- Run `bun test libs/app-shell/tests/locales.spec.ts` and `bun run typecheck` with the pending secondary channel unit applied.
 
 ## Ledger
 
