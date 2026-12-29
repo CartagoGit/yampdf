@@ -105,6 +105,7 @@ jobs:
       ts_tag: ${{ inputs.ts_tag }}
       promotion: ${{ inputs.promotion }}
       release_orchestrated: true
+      prepare_npm_engine: true
     permissions:
       contents: read
       actions: read
@@ -156,6 +157,7 @@ jobs:
       tag: ${{ inputs.ts_tag }}
       promotion: ${{ inputs.promotion }}
       release_orchestrated: true
+      npm_engine_artifact: ${{ needs.build-worker-artifacts.outputs.npm_engine_artifact }}
     permissions:
       contents: read
       actions: read
