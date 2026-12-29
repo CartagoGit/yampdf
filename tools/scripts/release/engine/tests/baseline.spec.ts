@@ -25,7 +25,7 @@ import { formatPep440Version, parseVersion } from '../version.helper.ts';
 import { buildInputHash, dependenciesHash, implementationHash, packageHash } from '../fingerprint.service.ts';
 import { ROOT } from '../registry.helper.ts';
 import { planTags } from '../tag.script.ts';
-import { copyReleaseEngineFixture, createFixture, FIXTURE_COMPONENT_TAGS, FIXTURE_PROJECT_TAG, type Fixture } from './fixture.helper.ts';
+import { preAlphaFixturePolicy, copyReleaseEngineFixture, createFixture, FIXTURE_COMPONENT_TAGS, FIXTURE_PROJECT_TAG, type Fixture } from './fixture.helper.ts';
 import { admitPhpWorkerManifest, adoptedCoreVersionAtRelease, phpCoreAdoptionAt } from '../php-worker-adoption.service.ts';
 import { buildCompatibility, compatibilityJson } from '../compatibility.service.ts';
 import { versionFileSource } from '../version_files.service.ts';
@@ -75,7 +75,7 @@ function makePhpAdoptionFixture() {
 	runGit(['config', 'user.name', 'YamPdf Fixture']);
 	runGit(['config', 'commit.gpgsign', 'false']);
 	write('package.json', '{"version":"0.27.0"}\n');
-	write('releases/policy.json', readFileSync(join(ROOT, 'releases/policy.json'), 'utf8'));
+	write('releases/policy.json', JSON.stringify(preAlphaFixturePolicy()));
 	writeRegistry();
 	write('releases/state.json', `${JSON.stringify({
 		versions: { core: '0.11.2', php: '0.10.6' }, published: {},
@@ -709,8 +709,7 @@ test('pre-alpha prepare recovers only from the exact published annotated alpha a
 		const write = (file: string, value: unknown) => writeFileSync(join(root, file), JSON.stringify(value));
 		const coreOnly = { ...fixture.registry, components: { core: fixture.registry.components.core } };
 		write('releases/components.json', coreOnly);
-		const fixturePolicy = JSON.parse(readFileSync(join(ROOT, 'releases/policy.json'), 'utf8'));
-		fixturePolicy.versioning.lifecycleStage = 'pre-alpha';
+		const fixturePolicy = preAlphaFixturePolicy();
 		write('releases/policy.json', fixturePolicy);
 		write('package.json', { version: '0.1.0-alpha.1' });
 		git(['add', 'package.json', 'releases/policy.json', 'releases/components.json'], root);
@@ -767,7 +766,7 @@ test('only an explicit plan CLI option previews alpha or beta and projects to Py
 		git(['commit', '-am', 'test: plan a core-only candidate'], fixture.root);
 		const initialHead = git(['rev-parse', 'HEAD'], fixture.root);
 		const policyPath = join(fixture.root, 'releases/policy.json');
-		const fixturePolicy = JSON.parse(readFileSync(join(ROOT, 'releases/policy.json'), 'utf8'));
+		const fixturePolicy = preAlphaFixturePolicy();
 		const run = (...args: string[]) => Bun.spawnSync([process.execPath, '--no-install', join(fixture.root, enginePath, 'plan.script.ts'), '--json', ...args], { cwd: fixture.root });
 		writeFileSync(policyPath, JSON.stringify(fixturePolicy));
 		const ordinary = run();
@@ -1040,8 +1039,7 @@ test('prepare and record a Preview Git release without writing registry state', 
 		const write = (file: string, value: unknown) => writeFileSync(join(fixture.root, file), JSON.stringify(value));
 		const preview = { ...registry.components.preview!, dependsOn: [], contract: undefined };
 		write('releases/components.json', { schemaVersion: 1, components: { preview } });
-		const fixturePolicy = JSON.parse(readFileSync(join(ROOT, 'releases/policy.json'), 'utf8'));
-		fixturePolicy.versioning.lifecycleStage = 'pre-alpha';
+		const fixturePolicy = preAlphaFixturePolicy();
 		write('releases/policy.json', fixturePolicy);
 		write('releases/state.json', { versions: {}, published: {} });
 		const rootManifest = (version: string, renderer = '^1', unrelated = '^1') =>

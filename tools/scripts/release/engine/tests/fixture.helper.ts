@@ -17,12 +17,19 @@
 // That is what makes the hermeticity proof possible — the suite can only
 // be green if it read the fixture.
 // Tools convention §3.1 (TS+Bun).
-import { appendFileSync, cpSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, symlinkSync } from 'node:fs';
+import { readFileSync, appendFileSync, cpSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, symlinkSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { loadRegistry, ROOT, type Registry } from '../registry.helper.ts';
+
+/** Use the real classification rules with a lifecycle controlled by the fixture. */
+export function preAlphaFixturePolicy() {
+	const policy = JSON.parse(readFileSync(join(ROOT, 'releases/policy.json'), 'utf8'));
+	policy.versioning.lifecycleStage = 'pre-alpha';
+	return policy;
+}
 
 /** Copy the release command sources used by isolated CLI fixtures. */
 export function copyReleaseEngineFixture(root: string): void {

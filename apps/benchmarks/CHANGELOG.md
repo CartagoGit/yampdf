@@ -4,6 +4,16 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.11-alpha.1 - 2026-12-29
+
+### Changed
+
+- A11y(preview): add keyboard skip link
+
+### Fixed
+
+- Keep keyboard navigation localized and focus visible
+
 ## 0.1.10 - 2026-12-28
 
 ### Fixed

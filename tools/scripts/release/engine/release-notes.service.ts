@@ -177,8 +177,8 @@ function sectionForComponent(source: string | null, version: string): string | n
 
 const ROADMAP_PATH = 'docs/planning/ROADMAP.md';
 const MILESTONES = {
-	alpha: { previousStage: 'pre-alpha', roadmapHeading: 'Alpha to beta' },
-	beta: { previousStage: 'alpha', roadmapHeading: 'Beta to production' },
+	alpha: { previousStage: 'pre-alpha', resultsHeading: 'Pre-alpha results', roadmapHeading: 'Alpha to beta' },
+	beta: { previousStage: 'alpha', resultsHeading: 'Alpha results', roadmapHeading: 'Beta to production' },
 } as const;
 
 function milestoneNotes(
@@ -196,6 +196,7 @@ function milestoneNotes(
 	if (priorStage !== milestone.previousStage) return null;
 
 	const roadmap = readFile(revision, ROADMAP_PATH, root);
+	const results = roadmap && readReleaseSectionBody(roadmap, (heading) => heading === `## ${milestone.resultsHeading}`);
 	const nextStage = roadmap && readReleaseSectionBody(roadmap, (heading) => heading === `## ${milestone.roadmapHeading}`);
 	if (!nextStage) throw new Error(`The ${channel} milestone requires the ${milestone.roadmapHeading} roadmap section`);
 
@@ -212,6 +213,7 @@ function milestoneNotes(
 		`## First ${channel} release`,
 		`This milestone follows [${baseline.tag}](${tagUrl(repositoryUrl, baseline.tag)}), the last ${priorStage} release.`,
 		`## What shipped in ${priorStage}`,
+		results ? pinnedSourceLinks(results, ROADMAP_PATH, revision, repositoryUrl) : null,
 		`[Complete changelog through ${baseline.tag}](${repositoryUrl}/blob/${baseline.revision}/CHANGELOG.md).`,
 		releases.length ? `Versions in this phase: ${releases.map((entry) => `\`${entry}\``).join(', ')}.` : null,
 		`## ${milestone.roadmapHeading}`,
