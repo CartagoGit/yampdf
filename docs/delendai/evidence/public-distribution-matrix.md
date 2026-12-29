@@ -226,3 +226,40 @@ The checkpoint is `.cache/yampdf/checkpoints/release-0.55.0/`.
 | `rubygems-recorder-recorded.json` | `30b4f470fe95bfae6cdb382adb390753e2624a0ee271080f8d7eadfda4761ad2` |
 | `rubygems-native-provenance.json` | `5febf74c3d5f89969f1124acd60bb11021171d223b91ea95924707478f684087` |
 | `rubygems-ordinary-install.log` | `b0795145cac92cce58905b14b4bec5d6dba626605aa59db0ba1dfd9fd7745511` |
+
+## v0.58.0 partial public distribution qualification
+
+The [annotated pre-alpha release](https://github.com/CartagoGit/yampdf/releases/tag/v0.58.0)
+identifies commit `f3a0a02101228b2ad680f090533d1666b640731b`. The live
+consumer matrix ran on December 29, 2026 using the distribution ledger at
+`c97eee94f321305d6d586a14ec878cde77203506`, with the exact source tag and
+component versions. Fresh Linux x64 glibc containers exercised the available
+public installations. The cold runs used bridge networking, the warm runs
+used no network, and both consumer proofs recorded process and scratch cleanup.
+
+| Required channel | Version carried by v0.58.0 | Observation |
+| --- | --- | --- |
+| npm | [`0.19.0`](https://www.npmjs.com/package/yampdf/v/0.19.0) | Ordinary install and validated PDF on Node 22.24.0 |
+| Go Modules | [`0.2.13`](https://pkg.go.dev/github.com/CartagoGit/yampdf/product/yampdf/bindings/go@v0.2.13) | Ordinary install, render and two-page merge on Go 1.27.5 |
+| crates.io | `0.19.0` | Exact public version unavailable |
+| PyPI | `0.18.0` | Exact public version unavailable |
+| Packagist | `0.17.0` | Package index available, exact version absent |
+| NuGet | `0.2.13` | Exact public version unavailable |
+| Maven Central | `0.3.8` | Exact public version unavailable |
+| RubyGems | `0.1.4` | Exact public version unavailable |
+| C99 and C++11 | Core `0.19.0`, ABI 0 | Exact public native archive and accompanying proof unavailable |
+
+The [separate native npm matrix](https://github.com/CartagoGit/yampdf/actions/runs/52461569199/attempts/1)
+passed on Linux x64 glibc and ARM64 glibc, macOS x64 and ARM64, and Windows x64
+in one run attempt. The hosted warm runs exercised the SDK offline policy.
+The Docker consumer evidence above establishes physical network isolation
+for npm and Go on Linux x64 glibc.
+
+The release-wide report records `complete: false`. These results do not meet
+the distribution requirement for alpha. Evidence is retained under
+`.cache/yampdf/checkpoints/release-0.58.0/`.
+
+| Evidence file | SHA-256 |
+| --- | --- |
+| `alpha-exact-live-c97eee94f.json` | `37323945ad4ba7fb8453d0a8dc16b43a5b30e3603fea96bbf1fb55058c9eb712` |
+| `alpha-exact-public-registry-observations.json` | `488c104a0b6af045f21acc188f94245ab21c0f6271c3043048b6979f91e6b795` |
