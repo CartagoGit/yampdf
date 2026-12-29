@@ -2,7 +2,7 @@
 id: f-a8b38463
 title: "Compare multiple verified packages in language-specific benchmarks"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
