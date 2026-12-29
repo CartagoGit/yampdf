@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
-import { h } from 'preact';
+import { h, type ComponentChildren } from 'preact';
 import { render } from 'preact-render-to-string';
 import { copy } from '../src/i18n/site.constant.ts';
 import { DistributionPage } from '../src/components/distribution-page.component.tsx';
@@ -13,6 +13,14 @@ import compatibility from '../../../releases/compatibility.json';
 import registry from '../../../releases/components.json';
 import ledger from '../../../releases/state.json';
 import phpManifest from '../../../product/yampdf/bindings/php/composer.json';
+
+import { SiteVersions } from '../src/components/site-layout.component';
+import { readSiteAppVersions } from '../src/data/app-versions.service';
+
+const versions = await readSiteAppVersions(resolve(import.meta.dir, '../../..'));
+function renderDistribution(page: ComponentChildren) {
+	return render(h(SiteVersions.Provider, { value: versions }, page));
+}
 
 const candidateFormats: Readonly<Record<string, { format: string; plannedRegistry?: string }>> = catalog.candidateFormats;
 const released: Readonly<Record<string, { releasedVersion: string }>> = ledger.components;
@@ -126,7 +134,7 @@ test('NuGet distribution requires a verified signed public archive and ordinary 
 });
 
 test.each(['en', 'es'] as const)('renders Rust and Python installation without other ecosystems in %s distribution', (locale) => {
-	const html = render(h(DistributionPage, { locale, base: '/yampdf/', routePath: 'distribution', distribution }));
+	const html = renderDistribution(h(DistributionPage, { locale, base: '/yampdf/', routePath: 'distribution', distribution }));
 	for (const [id, prefix] of [['python', 'python -m pip install '], ['core', 'cargo add ']] as const) {
 		const sdk = distribution.rows.find((row) => row.id === id)!;
 		if (sdk.installation.kind !== 'published') continue;
@@ -140,7 +148,7 @@ test.each(['en', 'es'] as const)('renders Rust and Python installation without o
 
 test.each(['en', 'es'] as const)('renders the exact public Go installation in %s distribution', (locale) => {
 	const go = distribution.rows.find(({ id }) => id === 'go')!;
-	const html = render(h(DistributionPage, { locale, base: '/yampdf/', routePath: locale === 'es' ? 'es/distribution' : 'distribution', distribution }));
+	const html = renderDistribution(h(DistributionPage, { locale, base: '/yampdf/', routePath: locale === 'es' ? 'es/distribution' : 'distribution', distribution }));
 	if (go.installation.kind === 'published') {
 		const module = `${registry.components.go.goModuleRepository}/${registry.components.go.path}`;
 		expect(go.installation.command).toBe(`go get ${module}@v${go.installation.version}`);
@@ -188,7 +196,7 @@ test.each(['en', 'es'] as const)('shows the live RubyGems receipt separately fro
 	expect(ruby.publishedVersion).toBe(publicVersion);
 	expect(ruby.installation).toEqual(evidence.installation);
 	const routePath = locale === 'es' ? 'es/distribution' : 'distribution';
-	const html = render(h(DistributionPage, { locale, base: '/yampdf/', routePath, distribution }));
+	const html = renderDistribution(h(DistributionPage, { locale, base: '/yampdf/', routePath, distribution }));
 	const row = html.split('<tr>').find(value => value.includes(`>${ruby.title}</th>`))?.split('</tr>')[0];
 	expect(row).toContain(`<span class="badge published">${copy[locale].published}</span>`);
 	expect(row).toContain(`<small>${publicVersion}</small>`);
@@ -230,7 +238,7 @@ test.each(['en', 'es'] as const)('shows the live RubyGems receipt separately fro
 	const matchingDistribution = loadDistribution(resolve(import.meta.dir, '../../..'), matchingPackages);
 	const matchingRuby = matchingPackages.find(({ identity }) => identity.componentId === 'ruby')!;
 	if (matchingRuby.installation.kind !== 'published') throw new Error('Exact RubyGems receipt did not produce its public installation');
-	const matchingRow = render(h(DistributionPage, { locale, base: '/yampdf/', routePath, distribution: matchingDistribution }))
+	const matchingRow = renderDistribution(h(DistributionPage, { locale, base: '/yampdf/', routePath, distribution: matchingDistribution }))
 		.split('<tr>').find(value => value.includes(`>${ruby.title}</th>`))?.split('</tr>')[0];
 	expect(matchingRuby.installation).toEqual({ kind: 'published', version: publicVersion,
 		url: `https://rubygems.org/gems/yampdf/versions/${publicVersion}`,
@@ -291,11 +299,27 @@ test.each(['en', 'es'] as const)('distinguishes Ruby draft from tagged-but-unpub
 		}
 		expect(ruby.installation).toEqual(evidence.installation);
 		const routePath = locale === 'es' ? 'es/distribution' : 'distribution';
-		const html = render(h(DistributionPage, { locale, base: '/yampdf/', routePath, distribution: stagedDistribution }));
+		const html = renderDistribution(h(DistributionPage, { locale, base: '/yampdf/', routePath, distribution: stagedDistribution }));
 		const row = html.split('<tr>').find(value => value.includes(`>${ruby.title}</th>`))?.split('</tr>')[0];
 		expect(row).toContain('<td>rubygems</td>');
 		expect(row).toContain(`<span class="badge ${state.kind === 'source' ? 'verified' : 'local'}">${copy[locale][state.kind === 'source' ? 'verified' : 'local']}</span>`);
 		expect(row).not.toContain('gem install');
 		if (evidence.installation.kind === 'source') expect(row).not.toContain(`href="${evidence.installation.url}"`);
+	}
+});
+
+test.each(['en', 'es', 'fr', 'pt'] as const)('installation choices follow proven packages in %s', locale => {
+	const html = renderDistribution(h(DistributionPage, { locale, base: '/yampdf/', routePath: 'distribution', distribution }));
+	for (const { id, installation } of distribution.rows) {
+		const article = html.split('<article id="guide-' + id + '"')[1]?.split('</article>')[0];
+		if (installation.kind !== 'published') {
+			expect(article).toBeUndefined();
+			continue;
+		}
+		expect(article).toContain(installation.command);
+		expect(article).toContain(installation.url);
+		expect(article).toContain('README.md');
+		expect(article?.match(/<pre>/gu)?.length).toBeGreaterThanOrEqual(2);
+		if (id !== 'ts') expect(article).not.toContain('bun add');
 	}
 });
