@@ -2,7 +2,7 @@
 id: f-3201dc8b
 title: "f-50a13c42 S3 follow-up: Certify all current SDKs from their ordinary public distributors"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-27
@@ -33,7 +33,7 @@ A proposal in review never returns to work: f-50a13c42 S3 is delegated here (fol
 - global_gate: none
 
 ### S1 — Certify all current SDKs from their ordinary public distributors
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/package/public-distribution-matrix.script.ts`, `tools/scripts/package/public-distribution-matrix.spec.ts`, `libs/package-downloads/native-distribution.service.ts`, `libs/package-downloads/downloads.registry.ts`, `libs/package-downloads/tests/downloads-cli.spec.ts`, `apps/docs/tests/downloads.spec.ts`, `docs/delendai/evidence/public-distribution-matrix.md`
 - **Gate**: type
 - **Decisions**: Reuse the shared live matrix, release receipts and public consumer isolation. Absent Java and native channels remain pending. A private archive cannot substitute for an ordinary public install. Public registry permissions follow project policy.
@@ -41,6 +41,10 @@ A proposal in review never returns to work: f-50a13c42 S3 is delegated here (fol
   - "Run `bun tools/scripts/package/public-distribution-matrix.script.ts --tag=vPROJECT_VERSION --live --output=ABSOLUTE_CHECKPOINT_JSON` on the next coherent release once all current SDK distributors are ready. Each required channel must install from its actual public registry in an independently isolated consumer and pass the real PDF oracle. Record reproducible receipts, and require complete true with no unavailable or failed lanes. — proven by tools/scripts/package/public-distribution-matrix.spec.ts, libs/package-downloads/tests/downloads-cli.spec.ts, apps/docs/tests/downloads.spec.ts"
   - "Run `bun test tools/scripts/package/public-distribution-matrix.spec.ts libs/package-downloads/tests/downloads-cli.spec.ts apps/docs/tests/downloads.spec.ts` and validate the Downloads links and receipts from the same complete matrix. — proven by tools/scripts/package/public-distribution-matrix.spec.ts, libs/package-downloads/tests/downloads-cli.spec.ts, apps/docs/tests/downloads.spec.ts"
   - "Run `bun run typecheck` and `bun run validate`. — proven by tools/scripts/package/public-distribution-matrix.spec.ts, libs/package-downloads/tests/downloads-cli.spec.ts, apps/docs/tests/downloads.spec.ts"
+- shipped-in: `6107b3047f29`
+- ledger: {"activeMs":2025399,"agent":"gpt-6.3-astra","at":"2026-12-29T16:29:13.399Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.3-astra/f-3201dc8b-S1/f-50a13c42-s3-follow-up-certify-all-current-sdks","wallMs":805667399}
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 - criterion-evidence: 1 pass tools/scripts/package/public-distribution-matrix.spec.ts,libs/package-downloads/tests/downloads-cli.spec.ts,apps/docs/tests/downloads.spec.ts @7199693
 - criterion-evidence: 3 pass tools/scripts/package/public-distribution-matrix.spec.ts,libs/package-downloads/tests/downloads-cli.spec.ts,apps/docs/tests/downloads.spec.ts @7199693
 - criterion-evidence: 2 pass tools/scripts/package/public-distribution-matrix.spec.ts,libs/package-downloads/tests/downloads-cli.spec.ts,apps/docs/tests/downloads.spec.ts @7199693
