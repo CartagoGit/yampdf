@@ -1,0 +1,9 @@
+# Public package verification during the 0.59.0 promotion
+
+The release ledger stores package identities and immutable evidence. Each row below refers to the original component promotion. Replaying a protected workflow does not change the component version.
+
+| Public distribution | Component promotion | Protected run | Verification |
+| --- | --- | --- | --- |
+| [C99 and C++11 SDK 0.19.0](https://github.com/CartagoGit/yampdf/releases/tag/core/v0.19.0) | [109](https://github.com/CartagoGit/yampdf/pull/109) | [52552439379](https://github.com/CartagoGit/yampdf/actions/runs/52552439379) | Downloaded the Linux x64 glibc archive anonymously, checked all three attested subjects and ran both isolated consumers. |
+
+The native installation check used `bun tools/scripts/release/engine/record-native-sdk.script.ts --tag=v0.58.0 --record` with the verified pinned browser. Both consumers produced valid output. The toolbox loader reported a missing weak GLIBC_2.39 version on the hosted binaries. This run establishes compatibility only for the tested environment and operations.
