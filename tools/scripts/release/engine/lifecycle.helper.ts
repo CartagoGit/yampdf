@@ -27,7 +27,8 @@ export function versionStage(value: string): LifecycleStage {
 }
 
 export function assertLiveReleaseStage(version: string, stage: LifecycleStage): void {
-	if (versionStage(version) !== stage) {
+	const parsed = parseVersion(version);
+	if (parsed.prerelease || (parsed.major > 0) !== (stage === 'production')) {
 		throw new Error(`Cannot publish v${version} with the configured ${stage} lifecycle stage`);
 	}
 }
