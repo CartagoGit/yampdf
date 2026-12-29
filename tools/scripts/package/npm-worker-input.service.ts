@@ -12,8 +12,8 @@ export function npmReleaseVersionsAt(commit: string, root?: string): Readonly<Re
 	return state.versions;
 }
 
-export function npmCoreVersionAt(commit: string): string {
-	const version = npmReleaseVersionsAt(commit).core;
+export function npmCoreVersionAt(commit: string, root?: string): string {
+	const version = npmReleaseVersionsAt(commit, root).core;
 	if (!version) throw new Error('The certified commit has no recorded core version');
 	return version;
 }
@@ -27,11 +27,11 @@ export async function readNpmWorkerManifest(directory: string, revision: string,
 	return manifest;
 }
 
-export function verifyNpmWorkerManifestIdentity(manifest: WorkerAssetManifest, revision: string, coreVersion: string): void {
+export function verifyNpmWorkerManifestIdentity(manifest: WorkerAssetManifest, revision: string, coreVersion: string, root?: string): void {
 	const tag = `refs/tags/${manifest.releaseTag}`;
 	if (manifest.revision !== revision || manifest.coreVersion !== coreVersion
-		|| git(['cat-file', '-t', tag]).trim() !== 'tag'
-		|| git(['rev-parse', '--verify', `${tag}^{commit}`]).trim() !== revision) {
+		|| git(['cat-file', '-t', tag], root).trim() !== 'tag'
+		|| git(['rev-parse', '--verify', `${tag}^{commit}`], root).trim() !== revision) {
 		throw new Error('The worker manifest must match the exact annotated release, source revision and core version');
 	}
 }
