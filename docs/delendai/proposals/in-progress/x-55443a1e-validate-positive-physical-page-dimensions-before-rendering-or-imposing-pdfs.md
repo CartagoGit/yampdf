@@ -2,7 +2,7 @@
 id: x-55443a1e
 title: "Validate positive physical page dimensions before rendering or imposing PDFs"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-29
