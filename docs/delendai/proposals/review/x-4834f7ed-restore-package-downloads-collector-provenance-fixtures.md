@@ -2,7 +2,7 @@
 id: x-4834f7ed
 title: "Restore package downloads collector provenance fixtures"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-29
@@ -29,13 +29,17 @@ GitHub Actions 52464909834 fails before collecting statistics. Two downloads col
 - global_gate: none
 
 ### S1 — Supply required component versions and source commits in test fixtures
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/package/downloads-collect.spec.ts`
 - **Gate**: type
 - **Decisions**: Restore required state fields in the synthetic tests. Keep the existing assertions for exact provenance, older published receipt and no Git-only package claim; do not make catalog resolution tolerate malformed ledger input.
 - acceptance:
   - "Run `bun test tools/scripts/package/downloads-collect.spec.ts --bail`, `bun test libs/package-downloads/tests/downloads-cli.spec.ts --bail`, `bun run typecheck` and `bun run validate`."
   - "Run `gh run view` against the next read-only package downloads workflow and verify collection or report any separately identified provider failure with exact evidence."
+- shipped-in: `104eafb6027b`
+- ledger: {"activeMs":131948,"agent":"gpt-6.2-sol","at":"2026-12-29T06:44:42.948Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-4834f7ed-S1/restore-package-downloads-collector-provenance","wallMs":131948}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
