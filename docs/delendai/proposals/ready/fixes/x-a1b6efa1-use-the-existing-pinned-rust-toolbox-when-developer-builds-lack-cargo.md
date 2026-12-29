@@ -52,7 +52,7 @@ Retired proposal x-8a66f90a and commit 3f17dbd9ef84c17e6e493f5c9ff4e321a466bc1b 
 ### S3 — Qualify package builds with matching source notices and SBOM evidence
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `tools/scripts/package/build-package.script.ts`, `tools/scripts/package/native-notices.service.ts`, `tools/scripts/package/native-notices.spec.ts`, `tools/scripts/package/native-sbom.spec.ts`
+- **Files**: `tools/scripts/package/build-package.script.ts`, `new:tools/scripts/package/native-package-cargo.service.ts`, `tools/scripts/package/native-notices.spec.ts`, `tools/scripts/package/native-sbom.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Use one toolchain for locked builds, Cargo metadata and rustc target detection. Preserve feature selection, source notice access, signing and SDK output layout from 970e75fe2 and bc7b99224. Keep certified release paths explicit.
 - acceptance:
