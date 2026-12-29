@@ -30,16 +30,16 @@ A 50 mm by 30 mm explicit CLI job produced A5 when CSS declared an important siz
 
 ### S1 — Validate effective page size after contract-sized renders
 - **Status**: pending
-- **Files**: `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/src/render/planner_service.rs`, `product/yampdf/core/tests/planner_parity_spec.rs`, `docs/planning/03-api-contract.md`
+- **Files**: `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/src/render/planner_service.rs`, `product/yampdf/core/tests/planner_parity_spec.rs`, `docs/planning/03-api-contract.md`, `docs/planning/es/03-api-contrato.md`
 - **Gate**: type
-- **Decisions**: Give the generated explicit size declaration important priority, use existing physical PDF page inspection for the final explicit-size guarantee, and reject residual CSS conflicts without resizing a rendered page. Keep measured engine rounding tolerance and leave CSS and unspecified size unchanged.
+- **Decisions**: Keep the generic explicit size declaration and use existing physical PDF page inspection to reject residual CSS conflicts without resizing a rendered page. Keep measured engine rounding tolerance and leave CSS and unspecified size unchanged.
 - acceptance:
-  - "Run `cargo test --locked --offline --release --test planner_parity_spec --test render_margin_spec -- --test-threads=1` with the verified browser. Verify important generic CSS is overridden, conflicting later named page errors with its page number, CSS mode preserves mixed sizes, and explicit margins still work."
+  - "Run `cargo test --locked --offline --release --test planner_parity_spec --test render_margin_spec -- --test-threads=1` with the verified browser. Verify ordinary generic CSS is overridden, important and later named CSS conflicts report their page numbers, CSS mode preserves mixed sizes, and explicit margins still work."
   - "Run `bun run validate` and verify the actual neutral job CLI against a PDF geometry oracle."
 
 ## acceptance
 
-- Run `cargo test --locked --offline --release --test planner_parity_spec --test render_margin_spec -- --test-threads=1` with the verified browser. Verify important generic CSS is overridden, conflicting later named page errors with its page number, CSS mode preserves mixed sizes, and explicit margins still work.
+- Run `cargo test --locked --offline --release --test planner_parity_spec --test render_margin_spec -- --test-threads=1` with the verified browser. Verify ordinary generic CSS is overridden, important and later named CSS conflicts report their page numbers, CSS mode preserves mixed sizes, and explicit margins still work.
 - Run `bun run validate` and verify the actual neutral job CLI against a PDF geometry oracle.
 
 ## Ledger
