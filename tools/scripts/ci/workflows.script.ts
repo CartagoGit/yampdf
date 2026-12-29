@@ -752,6 +752,7 @@ interface ReleaseGateStep {
 	shell?: string;
 	if?: unknown;
 	'continue-on-error'?: unknown;
+	with?: Record<string, unknown>;
 }
 
 interface ReleaseGateJob {
@@ -786,11 +787,13 @@ function releaseEngineGateProblems(
 	const gate = jobs.gate;
 	const gateSteps = gate?.steps ?? [];
 	const call = gateSteps.findIndex(usesReleaseEngineAction);
-	const checkout = gateSteps.findIndex(({ uses }) => uses?.startsWith('actions/checkout@'));
+	const checkout = gateSteps.slice(0, Math.max(call, 0)).findLast(({ uses }) => uses?.startsWith('actions/checkout@'));
+	const checkoutOverride = ['ref', 'repository', 'path'].some((key) => Object.hasOwn(checkout?.with ?? {}, key));
 	if (callerCount !== 1 || call < 0 || !gate || gate.if !== undefined || gate['continue-on-error'] !== undefined
 		|| gateSteps[call]?.if !== undefined || gateSteps[call]?.['continue-on-error'] !== undefined
-		|| checkout < 0 || checkout >= call || !jobs.ci?.needs?.includes('gate')) {
-		problems.push('Release Engine action must run once after checkout in the unconditional gate required by ci');
+		|| !checkout || checkoutOverride || checkout.if !== undefined || checkout['continue-on-error'] !== undefined
+		|| !jobs.ci?.needs?.includes('gate')) {
+		problems.push('Release Engine action must run once after exact checkout in the unconditional gate required by ci');
 	}
 	return problems;
 }
@@ -873,11 +876,15 @@ if (!releaseEngineGateProblems(releaseGateAction, releaseGateFixture, 2).length
 	|| !releaseEngineGateProblems(releaseGateAction, {
 		...releaseGateFixture, gate: { ...releaseGateFixture.gate, if: false },
 	}, 1).length
+	|| !releaseEngineGateProblems(releaseGateAction, {
+		...releaseGateFixture,
+		gate: { steps: [{ uses: 'actions/checkout@v7', with: { ref: 'main' } }, releaseGateFixture.gate.steps[1]!] },
+	}, 1).length
 	|| !releaseEngineGateProblems({
 		runs: { using: 'composite', steps: [{ shell: 'bash', run: 'bun test tools/scripts/release/engine/tests/ --timeout 60000 --test-name-pattern partial' }] },
 	}, releaseGateFixture, 1).length) {
 	fail('workflow audit self-probe: an altered Release Engine action or caller was accepted');
-} else ok('workflow audit rejects duplicate or conditional callers and partial Release Engine tests');
+} else ok('workflow audit rejects duplicate or conditional callers, overridden checkout, and partial Release Engine tests');
 
 for (const name of ['pr.yml', 'nightly.yml', 'release.yml']) {
 	const workflow = read(name);
