@@ -30,7 +30,7 @@ Docs measured 177.441 seconds cold versus 18.369 seconds to restore plus 32.704 
 
 ### S1 — Share one exact toolbox cache writer and bounded certification readers
 - **Status**: pending
-- **Files**: `new:.github/actions/build-toolbox/action.yml`, `.github/actions/build-docs/action.yml`, `.github/workflows/pr.yml`, `tools/scripts/ci/workflows.script.ts`, `tools/scripts/toolbox/toolbox-build.spec.ts`
+- **Files**: `new:.github/actions/build-toolbox/action.yml`, `.github/actions/build-docs/action.yml`, `.github/workflows/pr.yml`, `tools/scripts/ci/workflows.script.ts`, `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.spec.ts`, `tools/scripts/toolbox/toolbox-build.spec.ts`
 - **Gate**: type
 - **Decisions**: Preserve the exact existing input digest and UTC-week key. One trusted canonical default-branch Docs writer saves only after verified success. Preview and bindings use exact read-only restoration, inspect local builder and disk capacity, build the known candidate toolbox with the existing named engine, and cold-build on mismatch or failure. Keep the existing size bound and avoid enabling the cache in registry or privileged publisher jobs.
 - acceptance:
