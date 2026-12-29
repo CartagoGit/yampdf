@@ -36,6 +36,7 @@ In npm release run 52453410168, packaged Preview job 162272609293 compiles yampd
 - acceptance:
   - "Run `bun test tools/scripts/package/registry-candidate.spec.ts tools/scripts/package/registry-publication-workflows.spec.ts`, `bun tools/scripts/ci/workflows.script.ts`, `bun run typecheck` and `bun run validate`. Check exact receipt acceptance, wrong tag/commit/Core, retained projection, altered binary and unchanged cold path."
   - "Run `bun tools/scripts/release/engine/plan.script.ts --json` on the committed candidate and confirm no forced registry package changes. In the next eligible read-only packaged Preview rehearsal, prove identical archive members and offline Composer and all current .NET target renders, preserve the Browser Preview proof, and use `gh run view` to compare with the 73-second duplicate Rust compile in job 162272609293."
+- criterion-evidence: 1 pass tools/scripts/package/registry-candidate.spec.ts,tools/scripts/package/registry-publication-workflows.spec.ts @82a85a0
 
 ## acceptance
 
