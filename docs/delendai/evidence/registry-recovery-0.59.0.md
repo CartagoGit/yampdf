@@ -5,5 +5,6 @@ The release ledger stores package identities and immutable evidence. Each row be
 | Public distribution | Component promotion | Protected run | Verification |
 | --- | --- | --- | --- |
 | [C99 and C++11 SDK 0.19.0](https://github.com/CartagoGit/yampdf/releases/tag/core/v0.19.0) | [109](https://github.com/CartagoGit/yampdf/pull/109) | [52552439379](https://github.com/CartagoGit/yampdf/actions/runs/52552439379) | Downloaded the Linux x64 glibc archive anonymously, checked all three attested subjects and ran both isolated consumers. |
+| [Rust 0.19.0](https://crates.io/crates/yampdf/0.19.0) | [109](https://github.com/CartagoGit/yampdf/pull/109) | [52552485785](https://github.com/CartagoGit/yampdf/actions/runs/52552485785) | The public archive matched the qualified checksum. The installed consumer passed cold and disconnected warm rendering, CLI, inspection and merge checks. |
 
 The native installation check used `bun tools/scripts/release/engine/record-native-sdk.script.ts --tag=v0.58.0 --record` with the verified pinned browser. Both consumers produced valid output. The toolbox loader reported a missing weak GLIBC_2.39 version on the hosted binaries. This run establishes compatibility only for the tested environment and operations.
