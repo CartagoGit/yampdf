@@ -2,7 +2,7 @@
 id: x-e4c6f800
 title: "Keep public versions numeric and describe lifecycle transitions in milestone release notes"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
