@@ -290,6 +290,16 @@ with `bun test tools/scripts/release/engine/tests/fixed-promotion-evidence.spec.
 This function does not acquire authenticated observations, lock refs or
 authorize a live merge. The existing direct promotion remains in effect.
 
+### Numeric release identities
+
+Use the ordinary plan, prepare and open commands for every lifecycle stage.
+The first alpha and beta each advance the project minor version. The first
+production release aligns tagged components at 1.0.0. The policy at the
+tagged commit identifies the phase. The project tag remains numeric, for
+example `v0.60.0`. The first release in a phase names it in the title,
+recaps the previous phase and links to the next roadmap. Historical
+suffixed versions remain readable. Live promotions reject suffixes.
+
 ### Enter alpha
 
 Before changing the lifecycle from pre-alpha to alpha, qualify each required

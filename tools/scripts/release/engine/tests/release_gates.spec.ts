@@ -373,7 +373,7 @@ test('release plan forwards explicit prerelease selection to the canonical plann
 	expect(calls).toEqual(['bun tools/scripts/release/engine/plan.script.ts --json --prerelease=alpha']);
 });
 
-test('open forwards an explicit prerelease request and refuses an unprepared candidate before forge access', () => {
+test('open rejects a suffixed live release before forge access', () => {
 	const candidate = 'a'.repeat(40);
 	const calls: string[] = [];
 	const fake: CommandRunner = (command, args): CommandResult => {
@@ -394,7 +394,7 @@ test('open forwards an explicit prerelease request and refuses an unprepared can
 		}
 		return { status: 0, stdout: '', stderr: '' };
 	};
-	expect(() => runRelease(['open', '--prerelease=alpha'], fake)).toThrow('package.json must be mechanically prepared');
+	expect(() => runRelease(['open', '--prerelease=alpha'], fake)).toThrow('configured alpha lifecycle stage');
 	expect(calls).toContain('bun tools/scripts/release/engine/plan.script.ts --json --prerelease=alpha');
 	expect(calls.some((call) => call.startsWith('gh '))).toBe(false);
 });
@@ -984,7 +984,7 @@ test('tag writer refuses a supplied alpha version against the exact pre-alpha re
 	expect(calls).toEqual(['git fetch origin --tags', `git show ${revision}:releases/policy.json`]);
 });
 
-test.each([['alpha', '0.33.0-alpha.1'], ['beta', '0.34.0-beta.1'], ['production', '1.0.0']] as const)(
+test.each([['alpha', '0.33.0'], ['beta', '0.34.0'], ['production', '1.0.0']] as const)(
 	'tag writer refuses %s without evidence before hosted promotion or tag mutations', async (stage, version) => {
 	const revision = 'a'.repeat(40);
 	const candidate = 'b'.repeat(40);
@@ -1011,12 +1011,14 @@ test.each([['alpha', '0.33.0-alpha.1'], ['beta', '0.34.0-beta.1'], ['production'
 test.each([
 	[true, '0.33.0', 'pre-alpha', true, true],
 	[false, '0.33.0', 'pre-alpha', true, true],
-	[true, '0.33.0-alpha.1', 'alpha', true, true],
-	[true, '0.33.0-alpha.1', 'alpha', true, false],
-	[true, '0.33.0-beta.1', 'beta', true, true],
-	[true, '0.33.0-beta.1', 'beta', true, false],
+	[true, '0.33.0', 'alpha', true, true],
+	[true, '0.33.0', 'alpha', true, false],
+	[true, '0.33.0', 'beta', true, true],
+	[true, '0.33.0', 'beta', true, false],
 	[true, '1.0.0', 'production', true, true],
 	[true, '1.0.0', 'production', true, false],
+	[true, '0.33.0-alpha.1', 'alpha', false, true],
+	[true, '0.33.0-beta.1', 'beta', false, true],
 	[true, '0.33.0-alpha.1', 'pre-alpha', false, true],
 	[true, '0.33.0-beta.1', 'alpha', false, true],
 ] as const)('opens only the stage-matched, eligible candidate (%s, %s, %s, %s, %s)', (configured, packageVersion, stage, allowed, evidenceReady) => {
