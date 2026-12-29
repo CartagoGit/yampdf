@@ -2,7 +2,7 @@
 id: f-536afda6
 title: "Prepare additional distribution channels and framework discovery without duplicating SDKs"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
