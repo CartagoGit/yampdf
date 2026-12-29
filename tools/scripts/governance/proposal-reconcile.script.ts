@@ -172,6 +172,31 @@ function readExactMerge(cwd: string, sha: string, before: string, proposal: Prop
 	}
 }
 
+function stampedIntegration(
+	cwd: string, stamp: string, integrationSha: string, firstParent: ReadonlyMap<string, string>,
+): { source: string; sha: string } | null {
+	const source = readGit(cwd, ['rev-parse', '--verify', `${stamp}^{commit}`])?.trim();
+	if (!source || !SHA.test(source)) return null;
+	if (firstParent.has(source)) return { source, sha: source };
+
+	// Walking only first parents would miss descendants of a side commit.
+	// Intersect its ordered merge descendants with the integration history.
+	const descendants = readGit(cwd, ['rev-list', '--ancestry-path', '--merges', '--topo-order', '--reverse', `${source}..${integrationSha}`]);
+	const sha = descendants?.trim().split('\n').find((commit) => firstParent.has(commit));
+	return sha ? { source, sha } : null;
+}
+
+function preservedStampPaths(cwd: string, source: string, merge: Merge): Merge | null {
+	if (source === merge.sha) return merge;
+	const changed = readGit(cwd, ['--literal-pathspecs', 'diff', '--name-only', '-z', '--no-renames', `${source}^1`, source, '--', ...merge.paths]);
+	const replaced = readGit(cwd, ['--literal-pathspecs', 'diff', '--name-only', '-z', '--no-renames', source, merge.sha, '--', ...merge.paths]);
+	if (changed === null || replaced === null) return null;
+	const changedPaths = new Set(changed.split('\0'));
+	const replacedPaths = new Set(replaced.split('\0'));
+	const paths = merge.paths.filter((path) => changedPaths.has(path) && !replacedPaths.has(path));
+	return paths.length ? { ...merge, paths } : null;
+}
+
 export function reconcileProposals(cwd: string, only?: string) {
 	const integrationSha = readGit(cwd, ['rev-parse', '--verify', 'origin/develop^{commit}'])?.trim();
 	if (!integrationSha || !SHA.test(integrationSha)) return report(null, [], ['INTEGRATION_SHA_UNAVAILABLE']);
@@ -180,7 +205,7 @@ export function reconcileProposals(cwd: string, only?: string) {
 	if (history === null || listing === null) return report(integrationSha, [], ['PROPOSAL_HISTORY_UNAVAILABLE']);
 	const firstParent = new Map<string, string>(history.trim().split('\n').flatMap((line): [string, string][] => {
 		const [sha, before, side, extra] = line.split(' ');
-		return sha && before && side && !extra && [sha, before, side].every((id) => SHA.test(id)) ? [[sha, before]] : [];
+		return sha && before && !extra && [sha, before, ...(side ? [side] : [])].every((id) => SHA.test(id)) ? [[sha, before]] : [];
 	}));
 	const refs = buildGovernanceEvidence({
 		integrationSha, workStatusJson: null, certificationJson: undefined,
@@ -201,19 +226,29 @@ export function reconcileProposals(cwd: string, only?: string) {
 		const proposal = proposalAt(cwd, integrationSha, path);
 		if (!proposal || counts.get(proposal.id) !== 1) continue;
 		for (const slice of proposal.slices) {
-			if (!needsInspection(proposal, slice) || !slice.implementation.length || slice.stamps.length > 1 || slice.stamps.some((stamp) => !stampPattern.test(stamp))) continue;
+			if (!needsInspection(proposal, slice)) continue;
+			const stampIssue = `PROPOSAL_STAMP_UNVERIFIED:${proposal.id}:${slice.id}`;
+			if (!slice.implementation.length || slice.stamps.length > 1 || slice.stamps.some((stamp) => !stampPattern.test(stamp))) {
+				if (slice.stamps.length) issues.push(stampIssue);
+				continue;
+			}
 			const declared = slice.stamps[0];
+			const stamp = declared ? stampedIntegration(cwd, declared, integrationSha, firstParent) : null;
 			const candidates = declared
-				? [readGit(cwd, ['rev-parse', '--verify', `${declared}^{commit}`])?.trim() ?? '']
+				? (stamp ? [stamp.sha] : [])
 				: slice.implementation.flatMap((entry) => (readGit(cwd, [
-					'log', '--first-parent', '--diff-merges=first-parent', '--no-patch', '--format=%H', `-S${entry}`, integrationSha, '--', path,
+					'log', '--first-parent', '--merges', '--diff-merges=first-parent', '--no-patch', '--format=%H', `-S${entry}`, integrationSha, '--', path,
 				]) ?? '').split('\n').filter(Boolean));
 			const merges = [...new Set(candidates)].flatMap((sha) => {
 				const before = firstParent.get(sha);
-				const merge = before && readExactMerge(cwd, sha, before, proposal, slice);
-				return merge || [];
+				const merge = before ? readExactMerge(cwd, sha, before, proposal, slice) : null;
+				if (!merge) return [];
+				return (stamp ? preservedStampPaths(cwd, stamp.source, merge) : merge) ?? [];
 			});
-			if (merges.length !== 1) continue;
+			if (merges.length !== 1) {
+				if (declared) issues.push(stampIssue);
+				continue;
+			}
 			const matchingWorkRef = refs.workRefs?.some((ref) =>
 				ref.proposalId === proposal.id && (ref.sliceId === slice.id || ref.sliceId === 'all')) ?? null;
 			advisories.push(advisory({ proposal, slice, merge: merges[0]!, matchingWorkRef }));
