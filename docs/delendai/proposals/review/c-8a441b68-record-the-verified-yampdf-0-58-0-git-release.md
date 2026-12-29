@@ -2,7 +2,7 @@
 id: c-8a441b68
 title: "Record the verified YamPdf 0.58.0 Git release"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-29
@@ -29,13 +29,17 @@ Promotion 109 merged the certified independent release changes to f3a0a02101228b
 - global_gate: none
 
 ### S1 — Record and verify the exact tagged promotion
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/state.json`, `new:docs/delendai/evidence/git-release-0.58.0.md`
 - **Gate**: type
 - **Decisions**: Include exact certified main ancestry within the isolated unit. Run the existing Release Engine recorder against the published tag, retaining its npm-only scope and unchanged previous registry receipts. The evidence document must point to the exact Git release, protected promotion and in-progress npm workflow.
 - acceptance:
   - "Run `bun tools/scripts/release/engine/record.script.ts --tag=v0.58.0 --revision=f3a0a02101228b2ad680f090533d1666b640731b` twice and compare the resulting ledger bytes. Verify all previous public receipts and versions are unchanged."
   - "Run `gh release view v0.58.0`, `bun run validate` and `git diff --check`. Confirm exact main ancestry, reciprocal component release links and independently versioned Git tags. Confirm unauthorized registry aliases remain deferred."
+- shipped-in: `a06fdc4d9f5c`
+- ledger: {"activeMs":455359,"agent":"gpt-6.2-sol","at":"2026-12-29T05:09:24.359Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-8a441b68-S1/record-the-verified-yampdf-0-58-0-git-release","wallMs":455359}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
