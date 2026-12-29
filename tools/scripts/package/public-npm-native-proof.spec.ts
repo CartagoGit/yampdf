@@ -52,11 +52,17 @@ test('the read-only hosted matrix covers the checked-in managed browser targets'
 	const workflow = Bun.YAML.parse(await read('.github/workflows/public-npm-consumer.yml')) as {
 		on: Record<string, unknown>;
 		permissions: Record<string, string>;
-		jobs: Record<string, { strategy: { matrix: { include: { target: string; runner: string }[] } }; permissions?: unknown; steps: { uses?: string; with?: Record<string, string>; name?: string; if?: string; run?: string; 'continue-on-error'?: string }[] }>;
+		jobs: Record<string, { needs?: string; if?: string; outputs?: Record<string, string>; strategy: { matrix: { include: { target: string; runner: string }[] } }; permissions?: unknown; steps: { uses?: string; with?: Record<string, string>; name?: string; if?: string; run?: string; 'continue-on-error'?: string }[] }>;
 	};
 	const pins = JSON.parse(await read('product/yampdf/core/toolchain/chrome-headless-shell.json')) as { targets: Record<string, unknown> };
 	const job = workflow.jobs['public-consumer'];
-	expect(Object.keys(workflow.on)).toEqual(['workflow_dispatch']);
+	expect(Object.keys(workflow.on)).toEqual(['workflow_dispatch', 'push']);
+	expect(workflow.on.push).toEqual({ branches: ['develop'], paths: ['releases/state.json'] });
+	const admission = workflow.jobs['admit-public-receipt'];
+	expect(admission?.outputs?.release_tag).toBe('${{ steps.admit.outputs.release_tag }}');
+	expect(admission?.steps.some(step => step.run?.includes('public-npm-native-admission.service.ts'))).toBe(true);
+	expect(job?.needs).toBe('admit-public-receipt');
+	expect(job?.if).toBe("needs.admit-public-receipt.outputs.release_tag != ''");
 	expect(workflow.permissions).toEqual({ contents: 'read' });
 	expect(job?.permissions).toBeUndefined();
 	expect(job?.strategy.matrix.include.map(({ target }) => target).sort()).toEqual(Object.keys(pins.targets).sort());

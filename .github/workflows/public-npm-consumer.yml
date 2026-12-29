@@ -12,14 +12,40 @@ on:
         type: choice
         default: '22.04'
         options: ['22.04', '24.04']
+  push:
+    branches: [develop]
+    paths: [releases/state.json]
 permissions:
   contents: read
 concurrency:
-  group: public-npm-consumer-${{ github.ref }}-${{ inputs.release_tag }}
+  group: public-npm-consumer-${{ github.ref }}-${{ github.event_name }}-${{ inputs.release_tag || github.sha }}
   cancel-in-progress: false
 jobs:
-  public-consumer:
+  admit-public-receipt:
     if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      release_tag: ${{ steps.admit.outputs.release_tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - name: Admit the exact public npm receipt
+        id: admit
+        env:
+          REQUESTED_RELEASE: ${{ inputs.release_tag }}
+          PREVIOUS_REVISION: ${{ github.event.before }}
+        run: |
+          release_tag=$(bun tools/scripts/package/public-npm-native-admission.service.ts)
+          echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
+  public-consumer:
+    needs: admit-public-receipt
+    if: needs.admit-public-receipt.outputs.release_tag != ''
     name: ${{ matrix.target }} ordinary npm consumer
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
@@ -73,7 +99,7 @@ jobs:
       - name: Install and render with the exact publicly distributed package
         shell: bash
         env:
-          RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_TAG: ${{ needs.admit-public-receipt.outputs.release_tag }}
           RUNTIME_TARGET: ${{ matrix.target }}
         run: |
           bun tools/scripts/package/public-npm-native-proof.script.ts "$RELEASE_TAG" "$RUNTIME_TARGET" --live > "$RUNNER_TEMP/public-npm-native.json"
