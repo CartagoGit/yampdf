@@ -33,6 +33,8 @@ export interface PublishedState {
 	/** Git revision of the last publication (the baseline for comparison). */
 	revision: string;
 	stage?: LifecycleStage;
+	/** Optional ledger pin. Validate its external JSON value before release planning. */
+	alphaQualificationTarget?: unknown;
 }
 
 export interface ComponentPlan {
@@ -404,6 +406,18 @@ export function planRelease(
 		? planPrereleaseVersion(projectReference, projectCarried, projectBump, prerelease, policy.preReleaseBumpAsMinor)
 		: applyBump(numericVersion(projectReference), projectBump, policy.preReleaseBumpAsMinor);
 	const nextVersion = firstProduction ? '1.0.0' : formatVersion(planned);
+	const pin = published.alphaQualificationTarget;
+	if (previousStage === 'pre-alpha' && pin !== undefined) {
+		const stableTag = prerelease ? highestVersionTag('v', ['--merged', target], root) : baselineTag;
+		if (typeof pin !== 'object' || pin === null
+			|| !('tag' in pin) || typeof pin.tag !== 'string' || pin.tag !== stableTag
+			|| !('commit' in pin) || typeof pin.commit !== 'string' || pin.commit !== published.revision
+			|| tagRevision(pin.tag, root) !== pin.commit) {
+			blockers.push('Alpha qualification target does not match the recorded pre-alpha release.');
+		} else if (stage === 'pre-alpha' && !prerelease && nextVersion !== projectVersion) {
+			blockers.push(`Alpha qualification is pinned to ${pin.tag}. Prepare alpha when its public distribution passes.`);
+		}
+	}
 	const project = { currentVersion: projectVersion, nextVersion, stage, ...(prerelease ? { prerelease } : {}) };
 	for (const plan of plans) {
 		const definition = registry.components[plan.component];
@@ -448,6 +462,7 @@ export function loadPublishedState(root = process.cwd(), revision?: string): Pub
 			published?: Record<string, string>;
 			components?: Record<string, { adoptedCoreVersion?: string }>;
 			lastRelease?: { tag?: string; revision?: string; versions?: Record<string, string>; stage?: unknown };
+			alphaQualificationTarget?: unknown;
 		};
 		const adopted = { ...(parsed.published ?? {}) };
 		for (const [id, component] of Object.entries(parsed.components ?? {})) {
@@ -458,6 +473,7 @@ export function loadPublishedState(root = process.cwd(), revision?: string): Pub
 			adopted,
 			revision: parsed.lastRelease?.revision ?? '',
 			stage: stageFrom(parsed.lastRelease?.stage),
+			...(parsed.alphaQualificationTarget !== undefined ? { alphaQualificationTarget: parsed.alphaQualificationTarget } : {}),
 		};
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
