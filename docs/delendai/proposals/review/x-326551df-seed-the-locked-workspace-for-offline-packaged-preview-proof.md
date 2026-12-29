@@ -40,6 +40,8 @@ Run 52410284635 installed Bun dependencies in the workflow checkout but mounted 
 - shipped-in: `6586df4e0c83`
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass tools/scripts/ci/preview-sdk-workflow.spec.ts @3f2910c
+- ledger: {"activeMs":140000,"agent":"gpt-6.2-sol","at":"2026-12-29T00:11:10.150Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-326551df-S1/locked-preview-sdk-proof-workspace","wallMs":140000}
 
 ## acceptance
 
