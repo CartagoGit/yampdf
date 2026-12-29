@@ -36,6 +36,7 @@ The one-line Release Engine scheduling change 968275dba caused every runtime sur
 - acceptance:
   - "Run `bun tools/scripts/ci/workflows.script.ts`, `bun test tools/scripts/ci/certification.spec.ts` and `bun run validate`. Require the mandatory gate, exact suite and failure behavior to survive extraction, with negative fixtures covering altered callers and weakened checks."
   - "Use `gh run view` to validate the extraction in full GitHub CI, then rehearse an action-only scheduling change on an exact certified base with the same test inventory and inherited runtime evidence. Verify shared workflow edits and missing retained evidence fail closed."
+- criterion-evidence: 1 pass tools/scripts/ci/certification.spec.ts @4c87164
 
 ## acceptance
 
