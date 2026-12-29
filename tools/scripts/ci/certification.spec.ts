@@ -909,6 +909,8 @@ test.each([
 	['libs/benchmark-contract/artifacts/verify.service.ts', ['docs']],
 	['apps/docs/tests/shell-handoff.spec.ts', ['docs']],
 	['.github/actions/build-docs/action.yml', ['docs']],
+	['.github/actions/release-engine-checks/action.yml', []],
+	['.github/workflows/pr.yml', ['bindings', 'core', 'docs', 'mcp', 'offlinePlatform', 'preview']],
 	['.github/actions/build-toolbox/action.yml', ['bindings', 'core', 'docs', 'preview']],
 	['docs/planning/support-matrix.json', ['docs']],
 	['libs/package-downloads/downloads-cli.service.ts', ['docs']],
@@ -952,6 +954,19 @@ test.each([
 	});
 	expect(result.surfaces.filter(({ selected }) => selected).map(({ name }) => name)).toEqual(expected);
 	expect(result.covered).toBe(expected.length === 0);
+});
+
+test('the gate-only action cannot replace missing runtime certification', () => {
+	const candidateSha = 'candidate';
+	const result = evaluateCumulativeCertification({
+		candidateSha,
+		sourceRun: 'candidate-run',
+		commits: [{ sha: candidateSha, parents: [], changedPaths: ['.github/actions/release-engine-checks/action.yml'] }],
+		surfaces: SURFACES,
+		jobResults: [],
+	});
+	expect(result.surfaces.every(({ selected }) => selected)).toBeTrue();
+	expect(result.covered).toBeFalse();
 });
 
 test('PHP matrix changes inherit unaffected evidence and require current binding evidence', () => {
