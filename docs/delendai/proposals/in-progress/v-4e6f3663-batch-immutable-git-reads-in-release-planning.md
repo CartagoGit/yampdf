@@ -37,6 +37,7 @@ On integrated commit 1dd818daf1e0a0d291c1a748f03a1f5437af8130 a read-only releas
   - "Run `bun test tools/scripts/release/engine/tests/baseline.spec.ts` with equivalence coverage for ordinary, empty and missing blobs, unusual paths, and neutral release outcomes."
   - "Compare at least three uninstrumented runs of `bun run release:plan --json` on the same pinned source and compare one Git Trace2 run before and after. Require identical canonical output and exit status, lower median time, and fewer git show invocations."
   - "Run `bun run typecheck` and `bun run validate` with no bypass or coverage reduction."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/baseline.spec.ts @c970fc4
 
 ## acceptance
 
