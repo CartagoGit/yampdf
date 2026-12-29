@@ -1,0 +1,48 @@
+---
+id: c-8a441b68
+title: "Record the verified YamPdf 0.58.0 Git release"
+kind: chore
+status: ready
+type: proposal
+track: release
+date: 2026-12-29
+delendai-version: 0.4.53
+createdAt: 2026-12-29T05:04:07.156Z
+---
+
+# c-8a441b68 — Record the verified YamPdf 0.58.0 Git release
+
+## goal
+
+Reconcile develop from the exact published pre-alpha project tag and preserve the independent distribution evidence.
+
+## why
+
+Promotion 109 merged the certified independent release changes to f3a0a02101228b2ad680f090533d1666b640731b. GitHub now exposes the v0.58.0 release and its component tags. npm OIDC has been dispatched separately, so the Git release ledger can be reconciled while the public package proof is pending.
+
+## non-goals
+
+- Dispatching another registry workflow, changing immutable tags or component versions, or recording a public npm receipt before the exact public consumer proof.
+
+## slices
+
+- global_gate: none
+
+### S1 — Record and verify the exact tagged promotion
+- **Status**: pending
+- **Files**: `releases/state.json`, `new:docs/delendai/evidence/git-release-0.58.0.md`
+- **Gate**: type
+- **Decisions**: Include exact certified main ancestry within the isolated unit. Run the existing Release Engine recorder against the published tag, retaining its npm-only scope and unchanged previous registry receipts. The evidence document must point to the exact Git release, protected promotion and in-progress npm workflow.
+- acceptance:
+  - "Run `bun tools/scripts/release/engine/record.script.ts --tag=v0.58.0 --revision=f3a0a02101228b2ad680f090533d1666b640731b` twice and compare the resulting ledger bytes. Verify all previous public receipts and versions are unchanged."
+  - "Run `gh release view v0.58.0`, `bun run validate` and `git diff --check`. Confirm exact main ancestry, reciprocal component release links and independently versioned Git tags. Confirm unauthorized registry aliases remain deferred."
+
+## acceptance
+
+- Run `bun tools/scripts/release/engine/record.script.ts --tag=v0.58.0 --revision=f3a0a02101228b2ad680f090533d1666b640731b` twice and compare the resulting ledger bytes. Verify all previous public receipts and versions are unchanged.
+- Run `gh release view v0.58.0`, `bun run validate` and `git diff --check`. Confirm exact main ancestry, reciprocal component release links and independently versioned Git tags. Confirm unauthorized registry aliases remain deferred.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-29T05:04:12.933Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/c-8a441b68-all/work"}
