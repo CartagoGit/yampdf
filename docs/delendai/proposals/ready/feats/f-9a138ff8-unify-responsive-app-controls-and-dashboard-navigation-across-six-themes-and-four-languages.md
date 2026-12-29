@@ -45,11 +45,21 @@ The dashboard promotes a loopback dependency, narrow screens lose usable space a
 - acceptance:
   - "Run `bun test tools/scripts/benchmark-artifacts/tests/` to cover separate workload slots, idempotency, failed refreshes and current versions. Verify live locally when certified inputs are available."
 
+### S3 — Verify and refresh paired HTML invoice renders with WeasyPrint
+- **Status**: pending
+- **DependsOn**: [S2]
+- **Files**: `libs/benchmark-contract/artifacts/verify.service.ts`, `new:libs/benchmark-contract/artifacts/render-verification.service.ts`, `new:tools/scripts/benchmark-artifacts/tests/render-verification.spec.ts`, `tools/scripts/benchmark/run.script.ts`, `tools/scripts/benchmark-artifacts/refresh.script.ts`, `tools/scripts/benchmark-artifacts/README.md`, `new:tools/scripts/benchmark-artifacts/render-plan.service.ts`, `new:tools/scripts/benchmark-artifacts/tests/render-plan.spec.ts`, `.github/workflows/benchmarks.yml`, `tools/scripts/benchmark-artifacts/tests/runner-fingerprint.spec.ts`
+- **Gate**: type
+- **Decisions**: Reuse the offline cold runner and pinned browser. Retain all independent text geometry and raster receipts and only present equivalent pairs.
+- acceptance:
+  - "Run the invoice pairs against locked WeasyPrint, verify raw artifacts and reject tampering. Keep verified merge results during render outages."
+
 ## acceptance
 
 - Run `bun test libs/app-shell/tests apps/docs/tests apps/preview/tests/preview-ui.unit.spec.ts` with route, translation, contrast and mobile checks. Inspect the built site in pinned Chromium.
 - Run `bun run typecheck` and `bun run validate`. Preserve all existing language URLs and the current package when switching locale.
 - Run `bun test tools/scripts/benchmark-artifacts/tests/` to cover separate workload slots, idempotency, failed refreshes and current versions. Verify live locally when certified inputs are available.
+- Run the invoice pairs against locked WeasyPrint, verify raw artifacts and reject tampering. Keep verified merge results during render outages.
 
 ## Ledger
 
