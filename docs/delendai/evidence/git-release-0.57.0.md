@@ -1,0 +1,10 @@
+# YamPdf 0.57.0 Git release
+
+The project remains in pre-alpha. The annotated project tag points to validated main commit `fa4a82ff7648fbe58e5991791f83bb508590ab20`. Its certified develop candidate is `d5b0d6ed5f88a1fff9922aa0a58ed15469dfdd4d`. The Release Engine prepared a project-only release with the existing independent component versions. [Published release](https://github.com/CartagoGit/yampdf/releases/tag/v0.57.0)
+
+- Exact develop certification concluded successfully. The promotion ran its change selector, gate and aggregator in 87 seconds, using the retained functional results. [Candidate CI](https://github.com/CartagoGit/yampdf/actions/runs/52427678083) · [Promotion PR](https://github.com/CartagoGit/yampdf/pull/105) · [Promotion CI](https://github.com/CartagoGit/yampdf/actions/runs/52430301421)
+- The shared toolbox cache was restored in both certification clients. Its build step took 63 seconds in bindings and 71 seconds in Preview, compared with earlier cold observations of 174 and 259 seconds. [Cold baseline](https://github.com/CartagoGit/yampdf/actions/runs/52418143669) · [Cache verification](https://github.com/CartagoGit/yampdf/actions/runs/52425457098)
+- Preview's release proof admitted a retained worker bundle and skipped the eight-platform native build lane. Package execution started 37 seconds after dispatch, compared with 12 minutes and 33 seconds in the previous cold run. Its package execution is tracked separately. [Packaged Preview proof](https://github.com/CartagoGit/yampdf/actions/runs/52430654173)
+- The read-only npm recovery plan verified the original `ts/v0.18.5` archive and pre-publication failure from promotion 103 against the repaired protected workflow on promotion 105. npm continued to serve `0.18.4` under `latest` and `prealpha` at this release checkpoint. [Original candidate run](https://github.com/CartagoGit/yampdf/actions/runs/52410284635) · [Public npm package](https://www.npmjs.com/package/yampdf)
+
+The reconciliation records the Git release and keeps the existing public publication receipts.
