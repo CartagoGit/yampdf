@@ -16,7 +16,7 @@
 // Fingerprints are computed at a fixed git revision, so the same revision
 // always yields the same value on any machine.
 // Tools convention §3.1 (TS+Bun).
-import { listFiles, readFile, type Root } from './git.helper.ts';
+import { listFiles, readFile, readFiles, type Root } from './git.helper.ts';
 import { hashFiles, hashJson } from './hash.helper.ts';
 import { canonicalRepositoryPath, productionInputPaths, type ComponentDef } from './registry.helper.ts';
 import { versionFilePathFor } from './version_files.service.ts';
@@ -131,12 +131,9 @@ function productionFiles(revision: string, def: ComponentDef, root?: Root): stri
 
 /** The lockfiles that belong to THIS component (never the repository root's). */
 export function ownLockfiles(revision: string, def: ComponentDef, root?: Root): string[] {
-	const out: string[] = [];
-	for (const name of LOCKFILES) {
-		const path = def.path ? `${def.path}/${name}` : name;
-		if (readFile(revision, path, root) !== null) out.push(path);
-	}
-	return out;
+	const paths = LOCKFILES.map((name) => def.path ? `${def.path}/${name}` : name);
+	const contents = readFiles(revision, paths, root);
+	return paths.filter((path) => contents.get(path) !== null);
 }
 
 /** The paths a component's contract names: one or a list, files or directories. */
@@ -152,11 +149,11 @@ export function contractPaths(def: ComponentDef): string[] {
  */
 export function contractHash(revision: string, def: ComponentDef, root?: Root): string {
 	const files: Array<{ path: string; content: string }> = [];
-	for (const path of contractPaths(def)) {
-		for (const f of listFiles(revision, path, root)) {
-			const c = readFile(revision, f, root);
-			if (c !== null) files.push({ path: canonicalRepositoryPath(f), content: c });
-		}
+	const paths = contractPaths(def).flatMap((path) => listFiles(revision, path, root));
+	const contents = readFiles(revision, paths, root);
+	for (const path of paths) {
+		const content = contents.get(path);
+		if (content !== null && content !== undefined) files.push({ path: canonicalRepositoryPath(path), content });
 	}
 	return hashFiles(files);
 }
@@ -190,7 +187,8 @@ function bunWorkspaceDependencyInput(
 	revision: string, def: ComponentDef, includeDevDependencies: boolean, root?: Root,
 ): { path: string; content: string } | null {
 	if (def.kind !== 'typescript' || !def.path) return null;
-	const rawLock = readFile(revision, 'bun.lock', root);
+	const workspaceFiles = readFiles(revision, ['bun.lock', 'package.json'], root);
+	const rawLock = workspaceFiles.get('bun.lock') ?? null;
 	if (rawLock === null) return null;
 	let lock: BunLock | null;
 	try {
@@ -202,7 +200,7 @@ function bunWorkspaceDependencyInput(
 	if (!lock) return null;
 	const scope = lock.workspaces?.[def.path];
 	if (!scope?.name || !lock.packages) return null;
-	const rootPackage = Bun.JSON5.parse(readFile(revision, 'package.json', root) ?? '{}') as (Catalogs & { workspaces?: Catalogs }) | null;
+	const rootPackage = Bun.JSON5.parse(workspaceFiles.get('package.json') ?? '{}') as (Catalogs & { workspaces?: Catalogs }) | null;
 	const catalogSources = [rootPackage, rootPackage?.workspaces, lock];
 
 	function catalogRangeFor(name: string, spec: string): string | undefined {
@@ -297,10 +295,12 @@ export function artifactFiles(revision: string, def: ComponentDef, root?: Root):
  */
 export function implementationHash(revision: string, def: ComponentDef, root?: Root, componentId?: string): string {
 	const files: Array<{ path: string; content: string }> = [];
-	for (const f of sourceFiles(revision, def, root)) {
-		const c = readFile(revision, f, root);
-		if (c === null) continue;
-		files.push({ path: canonicalRepositoryPath(f), content: stripClassificationVersion(c, def, f, componentId) });
+	const paths = sourceFiles(revision, def, root);
+	const contents = readFiles(revision, paths, root);
+	for (const path of paths) {
+		const content = contents.get(path);
+		if (content === null || content === undefined) continue;
+		files.push({ path: canonicalRepositoryPath(path), content: stripClassificationVersion(content, def, path, componentId) });
 	}
 	return hashFiles(files);
 }
@@ -313,12 +313,14 @@ export function buildInputHash(revision: string, def: ComponentDef, root?: Root)
 	const files: Array<{ path: string; content: string }> = [];
 	const workspaceInput = bunWorkspaceDependencyInput(revision, def, true, root);
 	if (workspaceInput) files.push(workspaceInput);
-	for (const f of productionFiles(revision, def, root)) {
-		if (!BUILD_CONFIG.test(f) && !/\.(rs|ts|tsx|js|mjs|cjs|py|php|json|css|scss|sass|html)$/i.test(f)
-			&& !def.productionInputs?.some((path) => matchesProductionInput(path, f))) continue;
-		const c = readFile(revision, f, root);
-		if (c === null) continue;
-		files.push({ path: canonicalRepositoryPath(f), content: stripVersion(c, def) });
+	const paths = productionFiles(revision, def, root).filter((path) => BUILD_CONFIG.test(path)
+		|| /\.(rs|ts|tsx|js|mjs|cjs|py|php|json|css|scss|sass|html)$/i.test(path)
+		|| def.productionInputs?.some((input) => matchesProductionInput(input, path)));
+	const contents = readFiles(revision, paths, root);
+	for (const path of paths) {
+		const content = contents.get(path);
+		if (content === null || content === undefined) continue;
+		files.push({ path: canonicalRepositoryPath(path), content: stripVersion(content, def) });
 	}
 	return hashFiles(files);
 }
@@ -331,10 +333,12 @@ export function buildInputHash(revision: string, def: ComponentDef, root?: Root)
  */
 export function packageHash(revision: string, def: ComponentDef, root?: Root, componentId?: string): string {
 	const files: Array<{ path: string; content: string }> = [];
-	for (const f of artifactFiles(revision, def, root)) {
-		const c = readFile(revision, f, root);
-		if (c === null) continue;
-		files.push({ path: canonicalRepositoryPath(f), content: stripClassificationVersion(c, def, f, componentId) });
+	const paths = artifactFiles(revision, def, root);
+	const contents = readFiles(revision, paths, root);
+	for (const path of paths) {
+		const content = contents.get(path);
+		if (content === null || content === undefined) continue;
+		files.push({ path: canonicalRepositoryPath(path), content: stripClassificationVersion(content, def, path, componentId) });
 	}
 	if (!files.length) return hashJson({ empty: true });
 	return hashFiles(files);
