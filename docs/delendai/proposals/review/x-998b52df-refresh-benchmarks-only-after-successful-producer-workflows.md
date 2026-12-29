@@ -2,7 +2,7 @@
 id: x-998b52df
 title: "Refresh benchmarks only after successful producer workflows"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: quality
 date: 2026-12-29
@@ -37,6 +37,8 @@ The benchmark workflow listens for any completed npm, worker or registry candida
   - "Run `bun tools/scripts/ci/workflows.script.ts` to enforce the canonical successful upstream run condition and require the matching live evidence or attempt artifact from the exact triggering run before expensive Docs work."
   - "Run `bun test tools/scripts/ci/certification.spec.ts` and `bun run validate`. Scheduled and manual benchmarks and explicit Docs verification remain available."
 - criterion-evidence: 2 pass tools/scripts/ci/certification.spec.ts @80fb4a5
+- shipped-in: `150c00f2db01`
+- ledger: {"activeMs":47838,"agent":"gpt-6.2-sol","at":"2026-12-29T01:01:04.838Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-998b52df-S1/refresh-benchmarks-only-after-successful","wallMs":1810838}
 
 ## acceptance
 
