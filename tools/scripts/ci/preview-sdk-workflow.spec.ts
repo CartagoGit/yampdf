@@ -54,14 +54,18 @@ bun() {
 		printf '%s\n' "$kind browser provisioned" >> "$PREPARATION_TRACE"
 		return 0
 	fi
-	if [[ "$1" == */prepare-npm-candidate.script.ts ]]; then
+	if [[ "$1" == */prepare-npm-candidate.script.ts || "$1" == */prepare-preview-npm-candidate.script.ts ]]; then
 		[[ "$PWD" == "$RUNNER_TEMP/yampdf-proof-source" ]]
-		if [[ "$#" -gt 1 ]]; then
+		if [[ "$1" == */prepare-preview-npm-candidate.script.ts ]]; then
+			[[ "$#" == 2 ]]
 			local binary="$PWD/product/yampdf/core/target/release/yampdf-engine"
 			local sha
 			sha=$(sha256sum -- "$binary" | cut -d ' ' -f 1)
 			[[ "$2" == "--staged-engine-sha256=$sha" && -x "$binary" ]]
 			printf '%s\n' 'verified staged engine' >> "$PREPARATION_TRACE"
+		else
+			[[ "$#" == 1 ]]
+			if [[ -v PREPARATION_TRACE ]]; then printf '%s\n' 'cold npm engine preparation' >> "$PREPARATION_TRACE"; fi
 		fi
 		mkdir -p "$PWD/node_modules"
 		touch "$PWD/node_modules/workspace-seeded"
@@ -273,6 +277,7 @@ for (const scenario of ['exact', 'historical', 'missing', 'occupied', 'dirty'] a
 			const traceOutput = readFileSync(trace, 'utf8');
 			expect(traceOutput).toContain('candidate npm preparation');
 			expect(traceOutput.includes('verified staged engine')).toBe(scenario === 'exact');
+			expect(traceOutput.includes('cold npm engine preparation')).toBe(scenario === 'historical');
 			if (scenario === 'exact') expect(readFileSync(staged, 'utf8')).toBe('exact engine executable');
 			else expect(existsSync(staged)).toBe(false);
 		} finally {

@@ -231,6 +231,7 @@ jobs:
               cp -a -- "$source_engine_cache" "$engine_cache"
             fi
           else
+            candidate_script=prepare-npm-candidate.script.ts
             candidate_args=()
             if [[ "$(git -C "$GITHUB_WORKSPACE" rev-parse --verify HEAD)" == "$PROJECT_COMMIT" \
               && "$(git -C "$source" rev-parse --verify HEAD)" == "$PROJECT_COMMIT" ]]; then
@@ -246,10 +247,11 @@ jobs:
               engine_digest=$(sha256sum -- "$built_engine" | cut -d ' ' -f 1)
               install -D -m 0755 -- "$built_engine" "$staged_engine"
               test "$(sha256sum -- "$staged_engine" | cut -d ' ' -f 1)" = "$engine_digest"
+              candidate_script=prepare-preview-npm-candidate.script.ts
               candidate_args=("--staged-engine-sha256=$engine_digest")
             fi
             (cd "$source" && YAMPDF_RELEASE_WORKER_DIR="$worker_inputs" \
-              bun "$GITHUB_WORKSPACE/tools/scripts/package/prepare-npm-candidate.script.ts" "${candidate_args[@]}")
+              bun "$GITHUB_WORKSPACE/tools/scripts/package/$candidate_script" "${candidate_args[@]}")
             source_workspace_ready=true
             mkdir -p "$GITHUB_WORKSPACE/.cache/yampdf"
             cp -a -- "$source_engine_cache" "$engine_cache"
