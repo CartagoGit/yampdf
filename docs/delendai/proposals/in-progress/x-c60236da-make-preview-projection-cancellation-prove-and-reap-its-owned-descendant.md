@@ -40,7 +40,8 @@ Hosted Preview suite run 52415542331 failed at apps/preview/tests/projection.spe
   - "Scenario: `bun test apps/preview/tests/projection.spec.ts --test-name-pattern 'cancellation kills container descendants that retain inherited pipes'` waits for this request's exact container and descendant readiness marker before aborting, observes RUNTIME_CANCELLED, and confirms the same owned container and run directory are gone."
   - "Scenario: the focused cancellation test cannot pass if cancellation happens before the owned descendant readiness marker, and it fails if the owned container or run directory remains after cleanup."
   - "Scenario: `bun test apps/preview/tests/projection.spec.ts --test-name-pattern 'cancellation kills container descendants that retain inherited pipes'` passes; `git diff --check` is clean and no production implementation path is changed."
-- criterion-evidence: 1 pass apps/preview/tests/projection.spec.ts @f999b38
+- criterion-evidence: 1 pass apps/preview/tests/projection.spec.ts @7971961
+- criterion-evidence: 3 pass apps/preview/tests/projection.spec.ts @7971961
 
 ## acceptance
 
