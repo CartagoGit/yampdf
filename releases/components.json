@@ -368,7 +368,12 @@
       "publishable": false,
       "publicApi": [],
       "productionInputs": [
-        "libs/capabilities",
+        "libs/capabilities/capability-compiler.service.ts",
+        "libs/capabilities/capability.model.ts",
+        "libs/capabilities/sdk-c-source.service.ts",
+        "libs/capabilities/sdk-execution.model.ts",
+        "libs/capabilities/sdk-operation-examples.service.ts",
+        "libs/capabilities/sdk-source.registry.ts",
         "libs/native/java-toolchain.helper.ts",
         "libs/native/product-path.helper.ts",
         "libs/package-downloads/downloads.model.ts",

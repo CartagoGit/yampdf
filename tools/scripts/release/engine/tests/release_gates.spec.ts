@@ -8,7 +8,8 @@
 import { test, expect } from 'bun:test';
 import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
+import * as ts from 'typescript';
 import { assertCertification, assertExactPullRequestRun, assertGreenChecks, assertMergedPromotion, assertSameTree, dispatchNativeSdkRelease, dispatchPreviewProof, dispatchPythonRelease, dispatchPythonWorkers, dispatchCratesRelease, dispatchNugetRelease, inspectNpmPublication, releasePlan, runRelease } from '../../release.script.ts';
 import { resolveTag, runTag } from '../tag.script.ts';
 import { assertPreAlphaQualificationReplacement, prepareAlphaQualificationRepairIntent } from '../planner.service.ts';
@@ -53,16 +54,33 @@ test('every runnable application has its own private workspace, changelog and Gi
 
 test('Docs and external MCP include their shared runtime sources', () => {
 	for (const [id, inputs] of Object.entries({
-		docs: ['libs/app-shell', 'libs/benchmark-contract', 'libs/package-downloads', 'apps/benchmarks/src', 'apps/downloads/src'],
+		docs: ['libs/capabilities', 'libs/app-shell', 'libs/benchmark-contract', 'libs/package-downloads', 'apps/benchmarks/src', 'apps/downloads/src'],
 		'external-mcp': [
 			'libs/native/java-toolchain.helper.ts', 'libs/native/product-path.helper.ts', 'libs/package-downloads/downloads.registry.ts',
 			'product/yampdf/bindings/ts/src/worker-frame.service.ts', 'product/yampdf/bindings/ts/src/version.constant.ts',
 		],
 	})) {
-		for (const path of ['libs/capabilities', 'product/yampdf/core/contract/capability.registry.json', ...inputs]) {
+		for (const path of ['product/yampdf/core/contract/capability.registry.json', ...inputs]) {
 			expect(registry.components[id]?.productionInputs, id).toContain(path);
 		}
 	}
+});
+
+test('MCP tracks its transitive capability imports without browser preferences', () => {
+	const directory = 'apps/external-mcp/src';
+	const sources = new Set(readdirSync(join(ROOT, directory)).filter((file) => file.endsWith('.ts')).map((file) => directory + '/' + file));
+	const capability = (file: string) => file.startsWith('libs/capabilities/');
+	for (const source of sources) {
+		const file = join(ROOT, source);
+		for (const entry of ts.preProcessFile(readFileSync(file, 'utf8')).importedFiles) {
+			if (!entry.fileName.startsWith('.')) continue;
+			const path = relative(ROOT, resolve(dirname(file), entry.fileName)).replaceAll('\\', '/');
+			if (capability(path)) sources.add(path);
+		}
+	}
+	const inputs = registry.components['external-mcp']!.productionInputs!;
+	expect(inputs).not.toContain('libs/capabilities');
+	expect(inputs.filter(capability).sort()).toEqual([...sources].filter(capability).sort());
 });
 
 test('Staged SDKs preserve independent ledger release identities', () => {
