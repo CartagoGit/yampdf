@@ -49,7 +49,7 @@ const css = readPreviewStyleSource();
 const pdfview = readFileSync(join(HERE, '../src/client/pdfview.ui.ts'), 'utf8');
 const pdfViewerController = readFileSync(join(HERE, '../src/client/components/pdf-viewer.controller.ts'), 'utf8');
 const viewerProgressComponent = readFileSync(join(HERE, '../src/client/components/viewer-progress.component.tsx'), 'utf8');
-const i18n = readFileSync(join(HERE, '../src/client/i18n.ui.ts'), 'utf8');
+import { LANGS, STRINGS } from '../src/client/i18n.ui.ts';
 
 test('renaming a saved template preserves its sources and the active draft', async () => {
 	const records = new Map<string, string>();
@@ -380,11 +380,8 @@ describe('reader toolbar: zoom + fullscreen + export', () => {
 			expect(viewerMarkup).toContain(`id="${id}"`);
 		}
 		expect(viewerMarkup).toContain('accept="application/pdf,.pdf"');
-		for (const key of ['openLocalPdf', 'openLocalPdfTitle', 'localPdfSource', 'returnToPreview', 'localPdfInvalid', 'localPdfOpenFailed', 'localPdfOpened', 'localPdfReading']) {
-			const match = i18n.match(new RegExp(`${key}: \\{ en: '([^']+)', es: '([^']+)' \\}`));
-			expect(match).not.toBeNull();
-			expect(match![1]!.length).toBeGreaterThan(2);
-			expect(match![2]!.length).toBeGreaterThan(2);
+		for (const key of ['openLocalPdf', 'openLocalPdfTitle', 'localPdfSource', 'returnToPreview', 'localPdfInvalid', 'localPdfOpenFailed', 'localPdfOpened', 'localPdfReading'] as const) {
+			for (const locale of LANGS) expect(STRINGS[key][locale].trim().length).toBeGreaterThan(2);
 		}
 		expect(pdfViewerController).toContain("source === 'local'");
 		expect(pdfViewerController).toContain('this.finalSource ?? this.localReturnSource');
@@ -449,12 +446,9 @@ describe('reader toolbar: zoom + fullscreen + export', () => {
 		expect(app).toContain('pdfViewer.setEnabled(true,');
 		expect(css).toContain('.icon-btn.disabled');
 	});
-	test('reader strings are bilingual (en/es parity for the existing keys)', () => {
-		for (const key of ['zoomOutTitle', 'zoomInTitle', 'zoomLevelTitle', 'fitWidthTitle', 'fitPageHeightTitle', 'fitAllPagesTitle', 'resetViewTitle', 'fullscreenTitle', 'openPdfTitle', 'downloadTitle', 'noPdfYet']) {
-			const m = i18n.match(new RegExp(`${key}: \\{ en: '([^']+)', es: '([^']+)' \\}`));
-			expect(m).not.toBeNull();
-			expect(m![1]!.length).toBeGreaterThan(2);
-			expect(m![2]!.length).toBeGreaterThan(2);
+	test('reader controls have text in every supported language', () => {
+		for (const key of ['zoomOutTitle', 'zoomInTitle', 'zoomLevelTitle', 'fitWidthTitle', 'fitPageHeightTitle', 'fitAllPagesTitle', 'resetViewTitle', 'fullscreenTitle', 'openPdfTitle', 'downloadTitle', 'noPdfYet'] as const) {
+			for (const locale of LANGS) expect(STRINGS[key][locale].trim().length).toBeGreaterThan(2);
 		}
 	});
 });

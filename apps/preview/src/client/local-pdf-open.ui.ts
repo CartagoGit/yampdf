@@ -1,3 +1,4 @@
+import { resolveAppLocale } from '../../../../libs/capabilities/preview-link-preferences.constant.ts';
 import { STRINGS, type Lang } from './i18n.ui.ts';
 import { inspectUploadPageCount } from './pdfview.ui.ts';
 
@@ -8,7 +9,7 @@ let localPdfRequest = 0;
 let localPdfAbort: AbortController | null = null;
 
 function localPdfMessage(key: 'localPdfReading' | 'localPdfInvalid' | 'localPdfOpenFailed' | 'localPdfOpened'): string {
-	const locale: Lang = document.documentElement.lang.startsWith('es') ? 'es' : 'en';
+	const locale: Lang = resolveAppLocale(document.documentElement.lang);
 	return STRINGS[key][locale];
 }
 

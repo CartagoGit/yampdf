@@ -1,3 +1,4 @@
+import { PREVIEW_LINK_LOCALES, type PreviewLinkLocale } from '../../../../libs/capabilities/preview-link-preferences.constant.ts';
 import type { ImageOptimizationPolicy } from './image-optimization.model.ts';
 import {
 	createNeutralPublicationIdentity,
@@ -7,9 +8,19 @@ import {
 
 export type StyleLanguage = 'css' | 'scss' | 'sass' | 'less';
 
-export interface LocalizedName {
-	en: string;
-	es: string;
+/** Existing user archives only require their original two names. */
+export type LocalizedName = Record<'en' | 'es', string> & Partial<Record<PreviewLinkLocale, string>>;
+
+export function normalizeLocalizedName(value: unknown): LocalizedName | null {
+	if (!value || typeof value !== 'object') return null;
+	const raw = value as Partial<Record<PreviewLinkLocale, unknown>>;
+	if (typeof raw.en !== 'string' || typeof raw.es !== 'string') return null;
+	const name: LocalizedName = { en: '', es: '' };
+	for (const locale of PREVIEW_LINK_LOCALES) {
+		const text = raw[locale];
+		if (typeof text === 'string') name[locale] = text.normalize('NFKC').trim();
+	}
+	return name;
 }
 
 export interface StorageAdapter {
@@ -104,7 +115,7 @@ export function templateManagerEntries(
 	const actualRecord: TemplateRecord = {
 		...actual,
 		id: ACTUAL_TEMPLATE_ID,
-		name: { en: 'Actual', es: 'Actual' },
+		name: { en: 'Actual', es: 'Actual', fr: 'Modèle actuel', pt: 'Modelo atual' },
 	};
 	return [
 		{ id: ACTUAL_TEMPLATE_ID, templateId: null, kind: 'actual', record: actualRecord },

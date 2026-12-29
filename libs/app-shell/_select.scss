@@ -20,7 +20,7 @@
 	color: var(--accent-2);
 }
 .field-icon .ui-icon { width: 100%; height: 100%; }
-.field-compact .dd { width: 132px; min-width: 132px; }
+.field-compact .dd { width: 100%; min-width: 0; }
 select.dd-native { display: none; }
 .dd { position: relative; min-width: 0; }
 .dd-btn {
@@ -109,6 +109,7 @@ select.dd-native { display: none; }
 	color: var(--muted);
 }
 .dd-option {
+	min-height: var(--control-height);
 	padding: 7px 10px;
 	border-radius: var(--radius-sm);
 	font-size: .84rem;
@@ -117,14 +118,14 @@ select.dd-native { display: none; }
 	transition: background-color var(--speed-fast) var(--motion-standard), color var(--speed-fast) var(--motion-standard);
 }
 .dd-option.active { background: color-mix(in srgb, var(--accent) 14%, transparent); }
-.dd-option.selected { color: var(--accent); font-weight: 600; }
+.dd-option.selected { color: var(--accent-text); font-weight: 600; }
 .dd-option.selected::after { content: " ✓"; font-size: .78em; }
 
 
 .app-select {
 	min-width: 0;
 	max-width: 100%;
-	min-height: 36px;
+	min-height: var(--control-height);
 	padding: var(--space-2) var(--space-3);
 	border: 1px solid var(--line);
 	border-radius: var(--radius-md);

@@ -1,12 +1,5 @@
 /* ---------- responsive workspace ---------- */
 @media (max-width: 1080px) {
-	.app-bar { flex-wrap: wrap; }
-	.header-identity { flex: 1 1 520px; }
-	.header-tools {
-		flex: 1 1 560px;
-		flex-wrap: wrap;
-	}
-	.global-controls { flex: 1 1 454px; }
 	.editor-panel-head { flex-wrap: wrap; }
 	.panel-actions { width: 100%; margin-left: 0; }
 }
@@ -15,19 +8,6 @@
 }
 @media (max-width: 860px) {
 	.app-shell { width: calc(100% - 24px); }
-	.header-identity { width: 100%; justify-content: space-between; }
-	.brandline { width: auto; min-width: 0; }
-	.header-tools {
-		width: 100%;
-		flex-direction: column;
-		align-items: stretch;
-		gap: var(--space-3);
-	}
-	.global-controls {
-		width: 100%;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-		flex: none;
-	}
 	.field-examples { grid-column: 1 / -1; }
 	.field-examples .dd,
 	.field-compact .dd { width: 100%; min-width: 0; }
@@ -43,17 +23,6 @@
 		margin: var(--space-2) 0 var(--space-3);
 		padding: var(--space-2) var(--space-3);
 	}
-	.brand-mark,
-	.app-logo { width: 54px; height: 54px; flex-basis: 54px; }
-	.header-identity { display: grid; grid-template-columns: 1fr; gap: var(--space-2); }
-	.brandtext .sub { white-space: normal; }
-	.global-controls {
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-		gap: var(--space-3) var(--space-2);
-	}
-	.field-examples { grid-column: 1 / -1; }
-	.field-examples .dd,
-	.field-compact .dd { min-width: 0; }
 	.workspace { gap: var(--space-3); }
 	.panel { padding: var(--space-3); }
 	.panel-head { align-items: flex-start; flex-wrap: wrap; }

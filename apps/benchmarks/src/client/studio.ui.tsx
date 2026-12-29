@@ -1,5 +1,6 @@
 import { h } from 'preact';
 import { hydrate, render } from 'preact';
+import { resolveAppLocale } from '../../../../libs/capabilities/preview-link-preferences.constant.ts';
 import { StudioView } from '../components/studio-view.component.tsx';
 import type { StudioData } from '../data/studio.model.ts';
 
@@ -30,7 +31,7 @@ async function start(): Promise<void> {
   const source = root.dataset.source;
   const assetBase = root.dataset.assetBase;
   if (!source || !assetBase) return;
-  const locale = document.documentElement.lang === 'es' ? 'es' : 'en';
+  const locale = resolveAppLocale(document.documentElement.lang);
   let data = emptyData;
   let loadError = false;
   try {

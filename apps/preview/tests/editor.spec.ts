@@ -27,15 +27,15 @@ const previewCommand = readFileSync(join(import.meta.dir, '../src/application/pr
 
 describe('authoring workflow labels', () => {
 	test('distinguishes a starting template, template library, capability fields, and final render in both languages', () => {
-		expect(STRINGS.templateSelectorLabel).toEqual({ en: 'Starting template', es: 'Plantilla inicial' });
-		expect(STRINGS.editorTabTemplates).toEqual({ en: 'Library', es: 'Biblioteca' });
-		expect(STRINGS.templateLibraryTabLabel).toEqual({ en: 'Template library', es: 'Biblioteca de plantillas' });
-		expect(STRINGS.operationInputReference).toEqual({ en: 'Fields', es: 'Campos' });
-		expect(STRINGS.operationInputReferenceTitle).toEqual({
+		expect(STRINGS.templateSelectorLabel).toMatchObject({ en: 'Starting template', es: 'Plantilla inicial' });
+		expect(STRINGS.editorTabTemplates).toMatchObject({ en: 'Library', es: 'Biblioteca' });
+		expect(STRINGS.templateLibraryTabLabel).toMatchObject({ en: 'Template library', es: 'Biblioteca de plantillas' });
+		expect(STRINGS.operationInputReference).toMatchObject({ en: 'Fields', es: 'Campos' });
+		expect(STRINGS.operationInputReferenceTitle).toMatchObject({
 			en: 'Operation capability fields and defaults. Edit document data in the Data tab.',
 			es: 'Campos y valores predeterminados de la operación. Edita los datos del documento en la pestaña Datos.',
 		});
-		expect(STRINGS.renderBtn).toEqual({ en: 'Render final PDF', es: 'Generar PDF final' });
+		expect(STRINGS.renderBtn).toMatchObject({ en: 'Render final PDF', es: 'Generar PDF final' });
 		const editor = readFileSync(join(import.meta.dir, '../src/client/components/editor.component.tsx'), 'utf8');
 		const operation = readFileSync(join(import.meta.dir, '../src/client/operation-workspace.ui.ts'), 'utf8');
 		expect(editor).toContain('data-i18n="editorTabTemplates" data-i18n-title="templateLibraryTabLabel" data-i18n-aria-label="templateLibraryTabLabel"');
