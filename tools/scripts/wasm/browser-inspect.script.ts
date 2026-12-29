@@ -15,7 +15,7 @@ const BROWSER_RELATIVE = 'chrome-headless-shell-linux64/chrome-headless-shell';
 const MAX_PDF_BYTES = 64 * 1024 * 1024;
 
 function run(command: string, args: string[], options: Parameters<typeof spawnSync>[2] = {}): string {
-	const result = spawnSync(command, args, { encoding: 'utf8', ...options });
+	const result = spawnSync(command, args, { ...options, encoding: 'utf8' });
 	if (result.error || result.status !== 0) {
 		throw new Error([
 			`${command} ${args.join(' ')} failed (${result.status ?? result.signal ?? 'no status'})`,
