@@ -89,6 +89,12 @@ confirmed that the owned marker is inactive when preparation finishes, including
 on a failed attempt. These lifecycle checks do not publish registry packages.
 
 
+The engine, planner, and PDF parity commands discard their own generated
+fixtures on normal completion and on a failed assertion. On platforms with
+repository ownership markers, they use the ordinary owned fixture directory
+and dispose it after the parity work stops. An abrupt termination that leaves
+child-process teardown unverified preserves the marked directory for inspection.
+
 ## Native file stress proof artifacts
 
 The native file stress runner creates a private, uniquely owned output directory.
