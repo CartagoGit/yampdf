@@ -50,6 +50,7 @@ const SDK_PRODUCTION_INPUTS = [...new Set(Object.values(components)
 	.filter(({ path }) => /^(?:product\/yampdf\/)?bindings\//.test(path))
 	.flatMap(productionInputPaths))];
 const preview = components.preview;
+const mcp = components['external-mcp'];
 export const SURFACES = [
 	{ name: 'core', pathPatterns: CORE_PATHS, excludedPathPatterns: CORE_PREVIEW_EXCLUDED_PATHS, requiredJobNames: ['core-suite'] },
 	{
@@ -96,17 +97,13 @@ export const SURFACES = [
 	{
 		name: 'mcp',
 		pathPatterns: [
-			'apps/external-mcp/tests/**',
+			'apps/external-mcp/tests/**', 'releases/compatibility.json',
 			'product/yampdf/bindings/*/capability.json',
 			'package.json', 'bun.lock', 'tsconfig.json', 'rust-toolchain*',
 			'.github/workflows/pr.yml', 'tools/scripts/ci/**',
 		],
 		productionInputs: [
-			'apps/external-mcp',
-			'libs/capabilities',
-			'libs/native/product-path.helper.ts',
-			'product/yampdf/bindings/ts/src/version.constant.ts',
-			'product/yampdf/bindings/ts/src/worker-frame.service.ts',
+			...productionInputPaths(mcp!),
 			'product/yampdf/core',
 		],
 		requiredJobNames: ['mcp-suite'],

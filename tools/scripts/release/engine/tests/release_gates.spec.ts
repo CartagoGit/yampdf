@@ -6,7 +6,7 @@
 //
 // Usage: bun test tools/scripts/release/engine/tests/
 import { test, expect } from 'bun:test';
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { assertCertification, assertExactPullRequestRun, assertGreenChecks, assertMergedPromotion, assertSameTree, dispatchNativeSdkRelease, dispatchPreviewProof, dispatchPythonRelease, dispatchPythonWorkers, dispatchCratesRelease, dispatchNugetRelease, inspectNpmPublication, releasePlan, runRelease } from '../../release.script.ts';
@@ -27,6 +27,41 @@ test('every released component has a changelog next to it', () => {
 		if (!releasesFromGit(def) || !ledger.versions[id]) continue;
 		const path = changelogPath(def.path);
 		expect(existsSync(join(ROOT, path)), `${id} → ${path}`).toBe(true);
+	}
+});
+
+test('every runnable application has its own private workspace, changelog and Git release', () => {
+	const apps = readdirSync(join(ROOT, 'apps')).filter((id) => existsSync(join(ROOT, 'apps', id, 'package.json')));
+	const registered = Object.keys(registry.components).filter((id) => registry.components[id]!.path.startsWith('apps/'));
+	expect(registered.sort()).toEqual(apps.sort());
+	for (const id of apps) {
+		const component = registry.components[id]!;
+		expect(component.path, id).toBe(`apps/${id}`);
+		expect(component.tagPrefix, id).toBe(`${id}/v`);
+		expect(component.registry, id).toBeNull();
+		expect(component.publishable, id).toBe(false);
+		expect(component.validations.length, id).toBeGreaterThan(0);
+		const manifest = JSON.parse(readFileSync(join(ROOT, component.path, 'package.json'), 'utf8'));
+		expect(manifest.name, id).toBe(`@yampdf/${id}`);
+		expect(manifest.private, id).toBe(true);
+		expect(existsSync(join(ROOT, changelogPath(component.path))), id).toBe(true);
+	}
+	expect(registry.components.docs!.validations).toContain('docs-suite');
+	expect(registry.components['external-mcp']!.validations).toContain('mcp-suite');
+	expect(registry.components.runner!.validations).toContain('bindings-tier1');
+});
+
+test('Docs and external MCP include their shared runtime sources', () => {
+	for (const [id, inputs] of Object.entries({
+		docs: ['libs/app-shell', 'libs/benchmark-contract', 'libs/package-downloads', 'apps/benchmarks/src', 'apps/downloads/src'],
+		'external-mcp': [
+			'libs/native/java-toolchain.helper.ts', 'libs/native/product-path.helper.ts', 'libs/package-downloads/downloads.registry.ts',
+			'product/yampdf/bindings/ts/src/worker-frame.service.ts', 'product/yampdf/bindings/ts/src/version.constant.ts',
+		],
+	})) {
+		for (const path of ['libs/capabilities', 'product/yampdf/core/contract/capability.registry.json', ...inputs]) {
+			expect(registry.components[id]?.productionInputs, id).toContain(path);
+		}
 	}
 });
 

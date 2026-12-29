@@ -3,7 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/server';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
-import project from '../../../package.json';
+import compatibility from '../../../releases/compatibility.json';
 import { installedCapabilityCatalog, packagedCapabilityCatalog, sdkGuide } from './catalog.service.ts';
 
 const REQUEST_BYTES = 64 * 1024;
@@ -15,7 +15,7 @@ async function main() {
 	const catalog = existsSync(manifest)
 		? packagedCapabilityCatalog(manifest, worker ?? join(HERE, '../yampdf-worker'))
 		: await installedCapabilityCatalog(resolve(HERE, '../../..'), { worker });
-	const server = new McpServer({ name: 'YamPdf', version: project.version });
+	const server = new McpServer({ name: 'YamPdf', version: compatibility.components['external-mcp'].version });
 	const register = (name: string, uri: string, value: unknown) => {
 		const mimeType = 'application/json';
 		const text = JSON.stringify(value);
