@@ -2,7 +2,7 @@
 id: x-17eb54c7
 title: "Verify shared app styles participate in release fingerprints"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-29
@@ -38,6 +38,7 @@ Release fingerprints must include shared Sass inputs for Preview, Docs, Download
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/shared-style-fingerprint.spec.ts` and verify one shared app-shell Sass edit plans Preview, Docs, Downloads and Benchmarks for app-version bumps."
   - "Run `git diff --check`."
+- shipped-in: `36da57a2daa7`
 
 ## acceptance
 
@@ -47,4 +48,4 @@ Release fingerprints must include shared Sass inputs for Preview, Docs, Download
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6-luna","at":"2026-12-29T22:31:02.534Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6-luna/x-17eb54c7-all-G2/shared-app-style-fingerprints"}
+- ledger: {"activeMs":292000,"agent":"gpt-6-luna","at":"2026-12-29T22:31:02.534Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6-luna/x-17eb54c7-all-G2/shared-app-style-fingerprints","wallMs":292000}
