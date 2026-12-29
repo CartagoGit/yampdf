@@ -32,12 +32,12 @@ The review of x-0e843c2e S1 delegated these criteria here (follow-up), so the re
 
 ### S1 — Qualify and reconcile the stale alpha alias with protected npm OIDC
 - **Status**: pending
-- **Files**: `.github/workflows/publish-npm.yml`, `tools/scripts/package/npm-release.script.ts`, `tools/scripts/package/npm-release.spec.ts`
+- **Files**: `docs/delendai/evidence/git-release-0.55.0.md`
 - **Gate**: type
 - **Decisions**: Reuse the canonical publish-npm workflow and protected environment. Require a live certified pre-alpha release, the exact observed alpha target, and matching verified latest and prealpha aliases before allowing removal. If the alias has drifted or the lifecycle advanced, refuse the write. Preserve the existing normal publish path and immutable tarball.
 - acceptance:
-  - "After the guarded workflow is certified on main, verify public tags with `npm dist-tag ls yampdf` and verify the exact historical version remains obtainable by explicit version while latest and prealpha still point at the verified package. — proven by tools/scripts/package/npm-release.spec.ts"
+  - "Record the exact successful `gh run view 52380723484` maintenance run and verify the anonymous npm dist-tags and explicit historical tarball integrity, including the SHA-256 of the current public version against the recorded receipt."
 
 ## acceptance
 
-- After the guarded workflow is certified on main, verify public tags with `npm dist-tag ls yampdf` and verify the exact historical version remains obtainable by explicit version while latest and prealpha still point at the verified package. — proven by tools/scripts/package/npm-release.spec.ts
+- Record the exact successful `gh run view 52380723484` maintenance run and verify the anonymous npm dist-tags and explicit historical tarball integrity, including the SHA-256 of the current public version against the recorded receipt.
