@@ -25,6 +25,10 @@
     "java": "0.3.7",
     "ruby": "0.1.3"
   },
+  "alphaQualificationTarget": {
+    "tag": "v0.58.0",
+    "commit": "f3a0a02101228b2ad680f090533d1666b640731b"
+  },
   "lastRelease": {
     "tag": "v0.58.0",
     "revision": "f3a0a02101228b2ad680f090533d1666b640731b",
