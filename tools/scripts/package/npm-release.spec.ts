@@ -320,3 +320,13 @@ test('historical recovery cannot move a channel back or override a lifecycle pro
 	expect(() => assertNpmRecoveryChannel({ ...base, prealpha: '0.18.6' }, '0.18.5', 'prealpha', 'pre-alpha', 'pre-alpha')).toThrow('older release');
 	expect(() => assertNpmRecoveryChannel(base, '0.18.5', 'prealpha', 'pre-alpha', 'alpha')).toThrow('older release');
 });
+
+test('numeric lifecycle channels preserve priority and existing newer versions', () => {
+	expect(npmChannel('v0.60.0', 'alpha')).toBe('alpha');
+	expect(npmChannel('v0.61.0', 'beta')).toBe('beta');
+	expect(npmLatest({ prealpha: '0.20.0' }, '0.19.1', 'alpha', 'alpha')).toBe('0.19.1');
+	expect(npmLatest({ alpha: '0.19.2', latest: '0.19.2' }, '0.19.1', 'alpha', 'alpha')).toBe('0.19.2');
+	expect(npmLatest({ alpha: '0.19.1', beta: '0.20.0' }, '0.21.0', 'alpha', 'beta')).toBe('0.20.0');
+	expect(npmLatest({ stable: '1.0.0' }, '0.21.0', 'beta', 'production')).toBe('1.0.0');
+	expect(npmLatest({}, '0.21.0', 'stable', 'production')).toBeNull();
+});
