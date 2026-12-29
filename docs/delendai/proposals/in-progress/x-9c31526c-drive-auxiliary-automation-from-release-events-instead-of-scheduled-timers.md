@@ -2,7 +2,7 @@
 id: x-9c31526c
 title: "Drive auxiliary automation from release events instead of scheduled timers"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
