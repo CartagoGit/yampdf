@@ -15,8 +15,7 @@
 // Usage: bun test tools/scripts/release/engine/tests/baseline.spec.ts
 import { test, expect, beforeAll, afterAll } from 'bun:test';
 import { dirname, join } from 'node:path';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { loadRegistry, loadRegistryAt, topoOrder, type ComponentDef, type Registry } from '../registry.helper.ts';
@@ -388,9 +387,6 @@ test('prepare notes and core range match PHP adoption across the deferred and ce
 		fixture.commit('test(fixture): bound PHP compatibility below the upcoming core');
 		const engine = join(fixture.root, 'tools/scripts/release/engine');
 		copyReleaseEngineFixture(fixture.root);
-		const typescript = dirname(createRequire(import.meta.url).resolve('typescript/package.json'));
-		mkdirSync(join(fixture.root, 'node_modules'));
-		symlinkSync(typescript, join(fixture.root, 'node_modules/typescript'), process.platform === 'win32' ? 'junction' : 'dir');
 		const invokePrepare = () => Bun.spawnSync(
 			[process.execPath, '--no-install', join(engine, 'prepare.script.ts'), '--json'],
 			{ cwd: fixture.root, stdout: 'pipe', stderr: 'pipe' },
@@ -419,6 +415,7 @@ test('prepare notes and core range match PHP adoption across the deferred and ce
 		expect(first.constant).toContain('CORE_VERSION = "0.11.2"');
 		expect(compatibility().components.php).toMatchObject({ version: '0.10.7', coreVersion: '0.11.2', coreVersionRange: oldRange });
 		const preparedRevision = fixture.commit('chore(release): prepare fixture v0.28.0');
+		expect(fixture.runGit(['ls-files', '--', 'node_modules'])).toBe('');
 		const committedDiff = fixture.runGit(['diff', '--binary', 'HEAD', '--']);
 		const committedStatus = fixture.runGit(['status', '--porcelain=v1', '--untracked-files=all']);
 		prepare();
@@ -624,9 +621,6 @@ test('a pinned deferred Composer failure allows only an explicit private draft',
 		fixture.commit('chore(release): pin the deferred test version');
 
 		copyReleaseEngineFixture(root);
-		const typescript = dirname(createRequire(import.meta.url).resolve('typescript/package.json'));
-		mkdirSync(join(root, 'node_modules'));
-		symlinkSync(typescript, join(root, 'node_modules/typescript'), process.platform === 'win32' ? 'junction' : 'dir');
 		const prepare = (...flags: string[]) => Bun.spawnSync([
 			process.execPath, '--no-install', join(root, 'tools/scripts/release/engine/prepare.script.ts'), '--json', ...flags,
 		], { cwd: root });
@@ -727,7 +721,7 @@ test('pre-alpha prepare recovers only from the exact published annotated alpha a
 			versions: { core: '0.1.0' }, published: {},
 			lastRelease: { tag, revision, versions: { core: '0.1.0' } },
 		});
-		const prepare = () => Bun.spawnSync([process.execPath, join(root, enginePath, 'prepare.script.ts'), '--dry-run', '--json'], { cwd: root });
+		const prepare = () => Bun.spawnSync([process.execPath, '--no-install', join(root, enginePath, 'prepare.script.ts'), '--dry-run', '--json'], { cwd: root });
 		const expectRejected = () => {
 			const result = prepare();
 			expect(result.exitCode).toBe(1);
@@ -774,7 +768,7 @@ test('only an explicit plan CLI option previews alpha or beta and projects to Py
 		const initialHead = git(['rev-parse', 'HEAD'], fixture.root);
 		const policyPath = join(fixture.root, 'releases/policy.json');
 		const fixturePolicy = JSON.parse(readFileSync(join(ROOT, 'releases/policy.json'), 'utf8'));
-		const run = (...args: string[]) => Bun.spawnSync([process.execPath, join(fixture.root, enginePath, 'plan.script.ts'), '--json', ...args], { cwd: fixture.root });
+		const run = (...args: string[]) => Bun.spawnSync([process.execPath, '--no-install', join(fixture.root, enginePath, 'plan.script.ts'), '--json', ...args], { cwd: fixture.root });
 		writeFileSync(policyPath, JSON.stringify(fixturePolicy));
 		const ordinary = run();
 		expect(ordinary.exitCode, ordinary.stderr.toString() || ordinary.stdout.toString()).toBe(0);
@@ -1025,7 +1019,7 @@ test('prepare and record a Preview Git release without writing registry state', 
 		git(['commit', '-m', 'feat(preview): add workspace view'], fixture.root);
 
 		const run = (script: string, ...args: string[]) => {
-			const result = Bun.spawnSync([process.execPath, join(fixture.root, enginePath, script), ...args], { cwd: fixture.root });
+			const result = Bun.spawnSync([process.execPath, '--no-install', join(fixture.root, enginePath, script), ...args], { cwd: fixture.root });
 			if (result.exitCode !== 0) throw new Error(result.stderr.toString());
 			return result.stdout.toString();
 		};

@@ -170,7 +170,7 @@ export async function runTag(args: readonly string[], runCommand = runner): Prom
 	execute('git', ['fetch', 'origin', '--tags'], runCommand);
 	const stage = lifecycleStageFromPolicy(execute('git', ['show', `${revision}:releases/policy.json`], runCommand));
 	assertLiveReleaseStage(expectedVersion, stage);
-	if (stage === 'alpha' || stage === 'production') {
+	if (stage !== 'pre-alpha') {
 		execute('bun', ['tools/scripts/release/engine/alpha-distribution-check.script.ts', revision], runCommand);
 	}
 	validateTarget(revision, candidate, prNumber, runCommand);

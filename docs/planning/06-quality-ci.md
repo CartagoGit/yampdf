@@ -48,6 +48,13 @@ With those same job durations and runner availability, running them
 concurrently would have reduced the critical path by about four minutes.
 The estimate is based on the observed baseline, pending a comparable hosted run.
 
+
+Release Engine specs under `tools/scripts/release/engine/tests/` run in the
+mandatory release-engine action in the PR gate. Spec-only changes can retain
+prior runtime coverage when the certification audit still proves it for Core,
+bindings, and Preview. Changes to implementation, shared inputs, or
+workflows continue through runtime selection.
+
 Recording an already-certified Git release only retains Core, SDK and
 Preview coverage when the carried versions, worker adoption, public
 receipts and all other runtime state are equal at every relevant Git parent
