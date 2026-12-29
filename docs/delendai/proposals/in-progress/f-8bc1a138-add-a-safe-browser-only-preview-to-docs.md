@@ -2,7 +2,7 @@
 id: f-8bc1a138
 title: "Add a safe browser-only Preview to Docs"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-29
