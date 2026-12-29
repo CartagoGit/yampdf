@@ -2,7 +2,7 @@
 id: c-5e304b82
 title: "Record public C and C++ SDK 0.18.0 verification"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
