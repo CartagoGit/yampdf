@@ -2,7 +2,7 @@
 id: x-daa1b7cc
 title: "Bind lifecycle admission to the exact native distribution evidence"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-29
@@ -29,13 +29,17 @@ The release-wide plan already checks exact ordinary registry versions and compon
 - global_gate: none
 
 ### S1 — Match recorded native identity and require coverage for new native lanes
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/release/engine/alpha-distribution-gate.service.ts`, `tools/scripts/release/engine/tests/alpha-distribution-gate.spec.ts`
 - **Gate**: type
 - **Decisions**: Match a committed native digest when present. Preserve the existing fresh proof path when a native lane has no committed digest. C99 and C++11 share one release archive and must identify the same native publication evidence. Read required candidate native lanes from the existing support inventory and block an introduced lane until a preceding release has exact evidence. Preserve ordinary registry and documentation checks.
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/alpha-distribution-gate.spec.ts tools/scripts/package/public-distribution-matrix.spec.ts`, `bun run typecheck` and `bun run validate`. Reject recorded native digest substitution, inconsistent C/C++ evidence and a native lane introduced at the transition. Preserve historical fresh native proof acceptance and exact matching receipt acceptance."
   - "Run `bun tools/scripts/package/public-distribution-matrix.script.ts --tag=v0.58.0` and `bun tools/scripts/release/engine/plan.script.ts --json` on the committed candidate. Explain remaining authoritative blockers without publishing or forcing a package version."
+- shipped-in: `b6cff3180127`
+- ledger: {"activeMs":127064,"agent":"gpt-6.2-sol","at":"2026-12-29T06:32:48.064Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-daa1b7cc-S1/bind-lifecycle-admission-to-the-exact-native","wallMs":127064}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 pass tools/scripts/release/engine/tests/alpha-distribution-gate.spec.ts,tools/scripts/package/public-distribution-matrix.spec.ts @8b09d94
 
 ## acceptance
