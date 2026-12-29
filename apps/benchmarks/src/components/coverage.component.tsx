@@ -66,7 +66,7 @@ function Metrics({ item, locale, t }: { item: StudioComparison; locale: PreviewL
 }
 
 function SelectButton({ item, active, t, onSelect }: { item: StudioComparison; active: boolean; t: Labels; onSelect: (item: StudioComparison) => void }) {
-  return <button class="bench-coverage__action" type="button" aria-label={`${active ? t.selected : t.open}: ${item.workloadId}, ${item.language}, ${item.left.library} ${item.left.version} vs ${item.right.library} ${item.right.version}`} aria-pressed={active} onClick={() => onSelect(item)}>{active ? t.selected : t.open}</button>;
+  return <button class="bench-coverage__action" type="button" data-comparison-key={item.key} aria-label={`${active ? t.selected : t.open}: ${item.workloadId}, ${item.language}, ${item.left.library} ${item.left.version} vs ${item.right.library} ${item.right.version}`} aria-pressed={active} onClick={() => onSelect(item)}>{active ? t.selected : t.open}</button>;
 }
 
 function Card({ item, locale, t, selectedKey, onSelect, workloadName, languageName }: {
