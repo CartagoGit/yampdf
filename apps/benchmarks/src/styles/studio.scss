@@ -376,7 +376,7 @@
   &__history > summary span { min-width: 1.7rem; padding: .15rem .4rem; border-radius: 999px; color: var(--accent-ink); background: var(--accent); font-size: .72rem; text-align: center; }
   &__history > p { max-width: 54rem; color: var(--muted); font-size: .85rem; }
   &__history[open] { padding-bottom: .15rem; }
-  &__card { min-width: 0; padding: .8rem; border: 0; border-radius: .75rem; background: var(--panel); }
+  &__card { min-width: 0; padding: .8rem; border-radius: .75rem; background: color-mix(in srgb, var(--panel) 95%, var(--ink)); }
   &__card--selected { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
   &__card--historical { opacity: .94; }
   &__card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: .5rem; }
@@ -400,10 +400,10 @@
   &__card-footer small { display: block; margin-top: .2rem; overflow-wrap: anywhere; }
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1120px) {
   .bench-coverage {
     &__desktop { display: none; }
-    &__mobile { display: grid; gap: .65rem; min-width: 0; }
+    &__mobile { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: .9rem; min-width: 0; }
     &__heading { align-items: center; }
     &__heading > div > p:last-child { overflow-wrap: anywhere; }
     &__card-footer { align-items: center; }
