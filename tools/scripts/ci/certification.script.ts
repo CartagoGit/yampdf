@@ -38,7 +38,9 @@ const PHP_RUNTIME_MATRIX_PATHS = [
 	'tools/scripts/package/php-runtime-matrix.script.ts',
 	'tools/scripts/package/php-runtime-matrix.spec.ts',
 ];
-const CORE_PREVIEW_EXCLUDED_PATHS = [...BENCHMARK_ONLY_PATHS, ...PHP_RUNTIME_MATRIX_PATHS];
+// The always-on gate runs these Release Engine specs through release-engine-checks.
+const RELEASE_ENGINE_SPEC_PATHS = ['tools/scripts/release/engine/tests/**/*.spec.ts'];
+const CORE_PREVIEW_EXCLUDED_PATHS = [...BENCHMARK_ONLY_PATHS, ...PHP_RUNTIME_MATRIX_PATHS, ...RELEASE_ENGINE_SPEC_PATHS];
 const TOOLBOX_ACTION = '.github/actions/build-toolbox/**';
 const CORE_PATHS = ['core/**', 'product/yampdf/core/**', 'fixtures/**', 'rust-toolchain*', 'docker/**', TOOLBOX_ACTION, ...TOOL_PATHS];
 const BINDING_PATHS = [...CORE_PATHS, 'composer.json', 'bindings/**', 'product/yampdf/bindings/**'];
@@ -64,7 +66,7 @@ export const SURFACES = [
 	{
 		name: 'bindings',
 		pathPatterns: [...BINDING_PATHS, ...(runner ? [`${runner.path}/tests/**`] : [])],
-		excludedPathPatterns: BENCHMARK_ONLY_PATHS,
+		excludedPathPatterns: [...BENCHMARK_ONLY_PATHS, ...RELEASE_ENGINE_SPEC_PATHS],
 		productionInputs: [...SDK_PRODUCTION_INPUTS, ...(runner ? productionInputPaths(runner) : [])],
 		requiredJobNames: ['bindings-tier1'],
 	},

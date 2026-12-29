@@ -181,6 +181,10 @@ test('rejects partial, stale or edited matrix runs and missing public documentat
 });
 
 test.each([
+	['0.49.0', 'beta', null, 'beta admission requires a recorded alpha release'],
+	['0.49.0-alpha.2', 'beta', null, 'Missing verified distribution evidence for the exact alpha release'],
+	['0.49.0-alpha.2', 'beta', 'c', 'No public consumer evidence for new distribution lane c'],
+	['0.49.0-beta.2', 'beta', null, null],
 	['0.49.0', 'production', null, 'production admission requires a recorded beta release'],
 	['0.49.0-beta.2', 'production', null, 'Missing verified distribution evidence for the exact beta release'],
 	['0.49.0-beta.2', 'production', 'c', 'No public consumer evidence for new distribution lane c'],
