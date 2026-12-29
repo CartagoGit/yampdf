@@ -2,7 +2,7 @@
 id: v-1fb941a4
 title: "Overlap npm engine preparation with native worker builds"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
