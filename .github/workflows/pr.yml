@@ -69,7 +69,7 @@ jobs:
       - name: PHP runtime matrix helper tests
         run: bun test tools/scripts/package/php-runtime-matrix.spec.ts --bail
       - name: Release Engine tests (versioning rules are mechanical)
-        run: bun test tools/scripts/release/engine/tests/ --timeout 60000 --parallel=2
+        uses: ./.github/actions/release-engine-checks
       - name: Registry candidate verification tests
         # The optional Java signing rehearsal remains a separate toolbox exercise.
         run: bun test tools/scripts/package/registry-candidate.spec.ts --test-name-pattern '^(?!.*Maven rehearsal bundle)' --bail

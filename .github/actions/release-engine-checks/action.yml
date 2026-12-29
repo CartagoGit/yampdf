@@ -1,0 +1,8 @@
+name: Release Engine checks
+description: Run the mandatory Release Engine test suite with an existing full checkout and Bun installation.
+runs:
+  using: composite
+  steps:
+    - name: Run Release Engine tests
+      shell: bash
+      run: bun test tools/scripts/release/engine/tests/ --timeout 60000 --parallel=2
