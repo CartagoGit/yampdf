@@ -100,11 +100,13 @@ export interface NugetPublicationDependencies {
 	ancestor: (ancestor: string, descendant: string, root: string) => void;
 	credential: () => string;
 	upload: typeof pushNugetArchive;
+	report: (message: string) => void;
 	pause: (milliseconds: number) => Promise<void>;
 }
 const defaults: NugetPublicationDependencies = { admit: admitNugetCandidate, observe: observeNugetVersion, context: workflowContext,
 	source: verifyRegistryWorkflowSource, proof: proofFromFile, ancestor: (ancestor, descendant, root) => { git(['merge-base', '--is-ancestor', ancestor, descendant], root); },
-	credential: () => process.env.NUGET_API_KEY ?? '', upload: pushNugetArchive, pause: ms => new Promise(resolve => setTimeout(resolve, ms)) };
+	credential: () => process.env.NUGET_API_KEY ?? '', upload: pushNugetArchive, report: message => console.error(message),
+	pause: ms => new Promise(resolve => setTimeout(resolve, ms)) };
 
 type SubmissionStatus = 'prepared' | 'accepted' | 'uncertain' | 'rejected' | 'already-public';
 function submissionJournal(path: string, identity: Record<string, unknown>) {
@@ -157,7 +159,8 @@ export async function publishNugetCandidate(request: NugetPublicationRequest, ro
 			observation = await preflightNugetPublication(observe, deps.pause);
 			if (observation.status !== 'verified') throw failure;
 		} else {
-			if (failure) console.error(`NuGet submission outcome uncertain (${failure.diagnostic}); observing exact public content`);
+			const status = failure ? `NuGet submission outcome uncertain (${failure.diagnostic})` : `NuGet accepted ${nugetPackage} ${candidate.version}`;
+			deps.report(`${status}. Waiting for the signed public package. If indexing times out, recover this attempt without resubmitting.`);
 			observation = await awaitNugetPublication(observe, deps.pause);
 		}
 	} else journal('already-public');

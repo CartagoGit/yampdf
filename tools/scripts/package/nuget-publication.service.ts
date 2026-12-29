@@ -200,15 +200,26 @@ export async function preflightNugetPublication(observe: () => Promise<NugetObse
 	}
 }
 
-export async function awaitNugetPublication(observe: () => Promise<NugetObservation>, pause = (milliseconds: number) => new Promise<void>(resolve => setTimeout(resolve, milliseconds))): Promise<Extract<NugetObservation, { status: 'verified' }>> {
-	// Four exponential pauses and nine capped pauses allow five minutes for registry indexing.
-	const maxAttempts = 14;
-	for (let attempt = 0; attempt < maxAttempts; attempt++) {
+export async function awaitNugetPublication(
+	observe: () => Promise<NugetObservation>,
+	pause = (milliseconds: number) => new Promise<void>(resolve => setTimeout(resolve, milliseconds)),
+	now = () => performance.now(),
+): Promise<Extract<NugetObservation, { status: 'verified' }>> {
+	// Check immediately, then after 2, 4, 8 and 16 seconds and every 30 seconds thereafter.
+	// Time spent reading the registry also counts toward the polling deadline.
+	const windowMs = 15 * 60_000;
+	const intervalMs = 30_000;
+	const maxAttempts = 4 + windowMs / intervalMs;
+	const deadline = now() + windowMs;
+	for (let attempt = 0; attempt < maxAttempts && now() <= deadline; attempt++) {
 		try {
 			const observation = await observe();
 			if (observation.status === 'verified') return observation;
 		} catch (error) { if (!(error instanceof NugetTransientError)) throw error; }
-		if (attempt + 1 < maxAttempts) await pause(Math.min(30_000, 2_000 * (2 ** attempt)));
+		const remaining = deadline - now();
+		if (remaining <= 0 || attempt + 1 === maxAttempts) break;
+		await pause(Math.min(remaining, intervalMs, 2_000 * (2 ** attempt)));
 	}
+	// The receipt recorder matches this exact line for read-only recovery of historical attempts.
 	throw new Error('Exact public NuGet package did not become visible within the bounded observation window');
 }
