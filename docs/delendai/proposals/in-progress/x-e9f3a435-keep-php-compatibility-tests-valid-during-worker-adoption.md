@@ -36,6 +36,7 @@ GitHub run 52484513142 failed only at compatibility.spec.ts line 73: the test eq
 - acceptance:
   - "Reproduce failure against exact adoption merge 39d9f0d88 and run `bun test tools/scripts/release/engine/tests/compatibility.spec.ts` with the corrected assertions for both adoption-only and prepared states."
   - "Run `bun test tools/scripts/release/engine/tests/` and `bun run validate`; retain independent checks for exact historical and effective working worker pin."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/compatibility.spec.ts @008e6e4
 
 ## acceptance
 
