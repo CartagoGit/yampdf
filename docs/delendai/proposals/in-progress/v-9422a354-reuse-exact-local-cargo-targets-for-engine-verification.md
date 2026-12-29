@@ -36,6 +36,7 @@ Recording the public native SDK from a clean worktree compiled the engine manage
 - acceptance:
   - "Run `bun test tools/scripts/rust/cargo-cache.spec.ts` with exact source, incompatible cache identity and failed artifact publication cases."
   - "Run `bun run fetch-engine verify` from two isolated equivalent worktrees, measuring warm command time and owned cache size while preserving activation verification. Run `bun run validate` and `bun run typecheck`."
+- criterion-evidence: 1 pass tools/scripts/rust/cargo-cache.spec.ts @a6cad9c
 
 ## acceptance
 
