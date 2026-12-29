@@ -2,18 +2,20 @@
   "$comment": "Release ledger — the record of what YamPdf has released. `versions` is the version every component CARRIES right now (its own release line); `published` records verified public registry versions; `publicationReceipts` records the supporting registry and workflow evidence; `lastRelease` records the latest git release (tag + revision) the engine compares against. The Release Engine writes this file; a human editing versions by hand fails the validate gate.",
   "schemaVersion": 1,
   "versions": {
-    "core": "0.19.0",
-    "ts": "0.19.0",
-    "python": "0.18.0",
+    "core": "0.19.1-alpha.1",
+    "ts": "0.19.1-alpha.1",
+    "python": "0.18.1-alpha.1",
     "php": "0.17.1",
     "go": "0.2.13",
     "dotnet": "0.2.13",
-    "preview": "0.11.0",
+    "preview": "0.11.1-alpha.1",
     "java": "0.3.8",
-    "runner": "0.1.30",
-    "downloads": "0.1.24",
-    "benchmarks": "0.1.10",
-    "ruby": "0.1.4"
+    "runner": "0.1.31-alpha.1",
+    "downloads": "0.1.25-alpha.1",
+    "benchmarks": "0.1.11-alpha.1",
+    "ruby": "0.1.4",
+    "docs": "0.1.0-alpha.1",
+    "external-mcp": "0.1.0-alpha.1"
   },
   "published": {
     "ts": "0.19.0",
@@ -3955,5 +3957,123 @@
         "c++11"
       ]
     }
+  },
+  "alphaDistributionEvidence": {
+    "schemaVersion": 1,
+    "releaseTag": "v0.59.0",
+    "releaseCommit": "aaba3594a1d8ba5f5187caf7ea71dee9e147d13f",
+    "matrixSha256": "e01ae32a5afba08db73908fcfee603acd5adc3bf32ccde1b640169cbdde3c8d3",
+    "lanes": [
+      {
+        "id": "core",
+        "version": "0.19.0",
+        "registry": "crates.io",
+        "componentTag": "core/v0.19.0",
+        "componentCommit": "f3a0a02101228b2ad680f090533d1666b640731b",
+        "recordedReceiptSha256": "3a6fce44b912cd2010ef4053611b2158c3d65998890f71b3f8d9fb623106d5b4",
+        "publicConsumerProofSha256": "5a0f4367caa84601e80529cf4b1dc32b21db6a8990bce83dde962e8031501b4a",
+        "registryDocumentationProofSha256": "142a89735e86c03a0efde810fcb3e5cefc4717af680a41845d3c4b7c1ba47a25",
+        "sourceDocumentationSha256": "96466221faafcbaf7c5c0b9ae1f99f5caa62e1920758e1887c2bf2991103fd8a"
+      },
+      {
+        "id": "ts",
+        "version": "0.19.0",
+        "registry": "npm",
+        "componentTag": "ts/v0.19.0",
+        "componentCommit": "f3a0a02101228b2ad680f090533d1666b640731b",
+        "recordedReceiptSha256": "3d09046dc3a1de36b4ace87a1ded1d99b7c440bcef8c75edde263ebb98ef3b97",
+        "publicConsumerProofSha256": "8dd538ffc2521f1d2e69f2605e3eae908883a15e9806396161f4f735d2ea089d",
+        "registryDocumentationProofSha256": "133f47653eb36e9280686b8b88aaa5ebc03dcd8cd23339c780c28d8665ba4972",
+        "sourceDocumentationSha256": "b2a1fb4bd04959d447cf38b538e64ee02320fac2caef589e7c8493cb0ab41839"
+      },
+      {
+        "id": "python",
+        "version": "0.18.0",
+        "registry": "pypi",
+        "componentTag": "python/v0.18.0",
+        "componentCommit": "f3a0a02101228b2ad680f090533d1666b640731b",
+        "recordedReceiptSha256": "9c063a8d5a4e435b98572c8846e6b2e4b025b1ae912c49ed46d622cb86f13687",
+        "publicConsumerProofSha256": "a54de664f6e33c40836b9e0dd4b235189e09204b9162b61ef73a2c7492b02506",
+        "registryDocumentationProofSha256": "f3f7c78cff43a706b2f5a02c97f936377b8014ca3f12c7f45cd2fe12ca64f544",
+        "sourceDocumentationSha256": "05aac5884fcdeaa4da143ec49a9320e70ba87ec9d09474b6a7f1f6d187840447"
+      },
+      {
+        "id": "php",
+        "version": "0.17.1",
+        "registry": "packagist",
+        "componentTag": "php/v0.17.1",
+        "componentCommit": "aaba3594a1d8ba5f5187caf7ea71dee9e147d13f",
+        "recordedReceiptSha256": "beec4f1cc305daacb5b77d41a79791959904ee7f03c0dbce3324ad873e9882c4",
+        "publicConsumerProofSha256": "d96b1ea1e9b4261bdbbcc8dc6222381a83cebc2775a8ff14c351ee837a046eb1",
+        "registryDocumentationProofSha256": "0866367b347b8a14997987a808f313dab6ee41f4944e0b2c0eea3b517b4e3019",
+        "sourceDocumentationSha256": "58d02813365372d2890e7b3c6d96d9d16a0b76cc79c73888887657a413a925c2"
+      },
+      {
+        "id": "go",
+        "version": "0.2.13",
+        "registry": "go-modules",
+        "componentTag": "go/v0.2.13",
+        "componentCommit": "df526d1c6727a533f7cf857d016b438c41f05f39",
+        "recordedReceiptSha256": "0af4b563bd69b509861836a6a2fb96d92f45a0720a5f39085b08f26741a7cf7b",
+        "publicConsumerProofSha256": "a630603ca304b7cdf13bf806a45899d3b7f32a413849837efd7ff1694b846c31",
+        "registryDocumentationProofSha256": "67df6481a28027cf56f7226fca9d4c40109752193e731121bc083400b31ddf11",
+        "sourceDocumentationSha256": "4c067512c6b1b0e5abeded99c33ec35a34f18435755bf26d57780ae07ab2ce0d"
+      },
+      {
+        "id": "dotnet",
+        "version": "0.2.13",
+        "registry": "nuget.org",
+        "componentTag": "dotnet/v0.2.13",
+        "componentCommit": "df526d1c6727a533f7cf857d016b438c41f05f39",
+        "recordedReceiptSha256": "84290b18cab1eeeeb3ee6569fd06f4753d0f0069841365828c99b9668626e923",
+        "publicConsumerProofSha256": "1ad3610e40e049e3f945110beba083fcaa2820aee5dc4b5f0dfa7e76325795fb",
+        "registryDocumentationProofSha256": "35ab7adbe66636ef5de58945abd7bddaf0a8c207b1ef21c7192cc67c5f88f004",
+        "sourceDocumentationSha256": "0776329b48454bdb5314189b681ee32c3db1c4bf2a371e519baf8578ce56ec50"
+      },
+      {
+        "id": "java",
+        "version": "0.3.8",
+        "registry": "maven-central",
+        "componentTag": "java/v0.3.8",
+        "componentCommit": "930c0c8aa6f037129e071fd9f27c6decbb91e5e1",
+        "recordedReceiptSha256": "8dda7b0b86c063e8ed5a152c930fb547bb36158bd8afe868f7e4e9dd248883cf",
+        "publicConsumerProofSha256": "41aab92243be1970585c4a2b6332d80fe4eb57681b4b1eacc90235c9db2bf439",
+        "registryDocumentationProofSha256": "5f40ad6ce2836bf8921851e999a8a3f8f05b8c58353a06a54a630869351a39a5",
+        "sourceDocumentationSha256": "8cb4c1eaae0a11ececbfa77a9f60a1e05c176434b751041f49ec89fa8ad43766"
+      },
+      {
+        "id": "ruby",
+        "version": "0.1.4",
+        "registry": "rubygems",
+        "componentTag": "ruby/v0.1.4",
+        "componentCommit": "34f5f8f70fb4de68a12b01a8e4480074bfe1933c",
+        "recordedReceiptSha256": "bad4e5742d430cef1eebd165fca0e0a2ebb2d0085fc5b5483731b125c67e90a0",
+        "publicConsumerProofSha256": "04f556d1ebd9550ba93e85bf0e2b1999893627f30f3d38ce2375568814f1c3be",
+        "registryDocumentationProofSha256": "9646d368159ae14ddc61523143fcf0053c02e95ee102b549d9387088f1252074",
+        "sourceDocumentationSha256": "fa70fada1979e0a17bb9636dbd023fef4e12532b93de841b96e64c1d6ede289a"
+      },
+      {
+        "id": "c",
+        "version": "0.19.0",
+        "registry": "native-archive",
+        "componentTag": "core/v0.19.0",
+        "componentCommit": "f3a0a02101228b2ad680f090533d1666b640731b",
+        "recordedReceiptSha256": "7ea8efa40d79d7b8644bdc128e8e4cba2fe98f14f6cfd9432741a6db886b6c18",
+        "publicConsumerProofSha256": "50ce619f3d160da2823f020c2fb2878ffddf884d39891b1233c10682b86e0c4e",
+        "registryDocumentationProofSha256": "410e2d5375264c648149134bad8de10cc2581860e8ffbc124442f1da59aeace3",
+        "sourceDocumentationSha256": "513812ec93c2f085f94efbdaf5bef368dbb8b10295ece0205be18af725ae0320"
+      },
+      {
+        "id": "cpp",
+        "version": "0.19.0",
+        "registry": "native-archive",
+        "componentTag": "core/v0.19.0",
+        "componentCommit": "f3a0a02101228b2ad680f090533d1666b640731b",
+        "recordedReceiptSha256": "7ea8efa40d79d7b8644bdc128e8e4cba2fe98f14f6cfd9432741a6db886b6c18",
+        "publicConsumerProofSha256": "7f7f8432ecc9b330c7242728a7cd7ec99e23cbc320cd7b59f9581d524b93a320",
+        "registryDocumentationProofSha256": "410e2d5375264c648149134bad8de10cc2581860e8ffbc124442f1da59aeace3",
+        "sourceDocumentationSha256": "513812ec93c2f085f94efbdaf5bef368dbb8b10295ece0205be18af725ae0320"
+      }
+    ]
   }
 }

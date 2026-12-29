@@ -25,7 +25,7 @@ import { formatPep440Version, parseVersion } from '../version.helper.ts';
 import { buildInputHash, dependenciesHash, implementationHash, packageHash } from '../fingerprint.service.ts';
 import { ROOT } from '../registry.helper.ts';
 import { planTags } from '../tag.script.ts';
-import { copyReleaseEngineFixture, createFixture, FIXTURE_COMPONENT_TAGS, FIXTURE_PROJECT_TAG, type Fixture } from './fixture.helper.ts';
+import { preAlphaFixturePolicy, copyReleaseEngineFixture, createFixture, FIXTURE_COMPONENT_TAGS, FIXTURE_PROJECT_TAG, type Fixture } from './fixture.helper.ts';
 import { admitPhpWorkerManifest, adoptedCoreVersionAtRelease, phpCoreAdoptionAt } from '../php-worker-adoption.service.ts';
 import { buildCompatibility, compatibilityJson } from '../compatibility.service.ts';
 import { versionFileSource } from '../version_files.service.ts';
@@ -75,7 +75,7 @@ function makePhpAdoptionFixture() {
 	runGit(['config', 'user.name', 'YamPdf Fixture']);
 	runGit(['config', 'commit.gpgsign', 'false']);
 	write('package.json', '{"version":"0.27.0"}\n');
-	write('releases/policy.json', readFileSync(join(ROOT, 'releases/policy.json'), 'utf8'));
+	write('releases/policy.json', JSON.stringify(preAlphaFixturePolicy()));
 	writeRegistry();
 	write('releases/state.json', `${JSON.stringify({
 		versions: { core: '0.11.2', php: '0.10.6' }, published: {},
@@ -709,8 +709,7 @@ test('pre-alpha prepare recovers only from the exact published annotated alpha a
 		const write = (file: string, value: unknown) => writeFileSync(join(root, file), JSON.stringify(value));
 		const coreOnly = { ...fixture.registry, components: { core: fixture.registry.components.core } };
 		write('releases/components.json', coreOnly);
-		const fixturePolicy = JSON.parse(readFileSync(join(ROOT, 'releases/policy.json'), 'utf8'));
-		fixturePolicy.versioning.lifecycleStage = 'pre-alpha';
+		const fixturePolicy = preAlphaFixturePolicy();
 		write('releases/policy.json', fixturePolicy);
 		write('package.json', { version: '0.1.0-alpha.1' });
 		git(['add', 'package.json', 'releases/policy.json', 'releases/components.json'], root);
@@ -767,7 +766,7 @@ test('only an explicit plan CLI option previews alpha or beta and projects to Py
 		git(['commit', '-am', 'test: plan a core-only candidate'], fixture.root);
 		const initialHead = git(['rev-parse', 'HEAD'], fixture.root);
 		const policyPath = join(fixture.root, 'releases/policy.json');
-		const fixturePolicy = JSON.parse(readFileSync(join(ROOT, 'releases/policy.json'), 'utf8'));
+		const fixturePolicy = preAlphaFixturePolicy();
 		const run = (...args: string[]) => Bun.spawnSync([process.execPath, '--no-install', join(fixture.root, enginePath, 'plan.script.ts'), '--json', ...args], { cwd: fixture.root });
 		writeFileSync(policyPath, JSON.stringify(fixturePolicy));
 		const ordinary = run();
@@ -952,6 +951,54 @@ test('shared production inputs change only the fingerprints and releases of thei
 	}
 }, 30_000);
 
+test('Docs and MCP receive independent first Git releases and only changed apps move afterwards', () => {
+	const fixture = createFixture();
+	try {
+		const ids = ['docs', 'external-mcp'];
+		const apps: Registry = {
+			schemaVersion: 1,
+			components: Object.fromEntries(ids.map((id) => [id, { ...registry.components[id]!, dependsOn: [] }])),
+		};
+		const state = { versions: {}, adopted: {}, revision: '' };
+		const plan = () => planRelease(apps, state, fixture.baseline, 'HEAD', policy, fixture.root);
+		const first = plan();
+		const versions = Object.fromEntries(first.components.map(({ component, nextVersion }) => [component, nextVersion]));
+		expect(versions).toEqual({ docs: '0.1.0', 'external-mcp': '0.1.0' });
+		expect(planTags('0.2.0', versions, {}, apps).map(({ tag }) => tag).sort())
+			.toEqual(['docs/v0.1.0', 'external-mcp/v0.1.0', 'v0.2.0']);
+		expect(loadRegistryAt(fixture.baseline, fixture.root)?.components.docs).toBeUndefined();
+
+		writeFileSync(join(fixture.root, 'releases/components.json'), JSON.stringify(apps));
+		writeFileSync(join(fixture.root, 'releases/state.json'), JSON.stringify({ versions }));
+		const commit = (subject: string) => {
+			git(['add', '.'], fixture.root);
+			git(['commit', '-m', subject], fixture.root);
+		};
+		commit('fixture: release private applications');
+		for (const id of ids) git(['tag', `${id}/v${versions[id]}`], fixture.root);
+		for (const path of ['apps/docs/tests/unit.spec.ts', 'apps/docs/CHANGELOG.md', 'docs/guide.ts']) {
+			mkdirSync(dirname(join(fixture.root, path)), { recursive: true });
+			writeFileSync(join(fixture.root, path), 'fixture');
+		}
+		commit('fixture: change tests, changelog and repository documentation');
+		expect(plan().publishOrder).toEqual([]);
+		for (const id of ids) {
+			const directory = join(fixture.root, 'apps', id, 'src');
+			mkdirSync(directory, { recursive: true });
+			writeFileSync(join(directory, 'server.script.ts'), 'export const content = true;');
+			commit(`fix: change ${id} runtime`);
+			const next = plan();
+			expect(next.publishOrder).toEqual([id]);
+			expect(next.components.find((entry) => entry.component === id)).toMatchObject({
+				registry: null, baselineTag: `${id}/v0.1.0`, nextVersion: '0.1.1',
+			});
+			git(['tag', `${id}/v0.1.1`], fixture.root);
+		}
+	} finally {
+		fixture.cleanup();
+	}
+}, 30_000);
+
 test('Preview receives an independent Git release and later a patch without a registry', () => {
 	const fixture = createFixture();
 	try {
@@ -992,8 +1039,7 @@ test('prepare and record a Preview Git release without writing registry state', 
 		const write = (file: string, value: unknown) => writeFileSync(join(fixture.root, file), JSON.stringify(value));
 		const preview = { ...registry.components.preview!, dependsOn: [], contract: undefined };
 		write('releases/components.json', { schemaVersion: 1, components: { preview } });
-		const fixturePolicy = JSON.parse(readFileSync(join(ROOT, 'releases/policy.json'), 'utf8'));
-		fixturePolicy.versioning.lifecycleStage = 'pre-alpha';
+		const fixturePolicy = preAlphaFixturePolicy();
 		write('releases/policy.json', fixturePolicy);
 		write('releases/state.json', { versions: {}, published: {} });
 		const rootManifest = (version: string, renderer = '^1', unrelated = '^1') =>

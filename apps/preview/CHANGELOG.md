@@ -4,6 +4,22 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.11.1-alpha.1 - 2026-12-29
+
+### Compatibility
+- Updated YamPdf Core to 0.19.1-alpha.1.
+
+### Changed
+
+- A11y(preview): add keyboard skip link
+
+### Fixed
+
+- Paint newly visible pages during continuous scroll
+- Paint every fitted PDF sheet within the viewport budget
+- Preserve localized resume PDF metadata and contact links
+- Keep keyboard navigation localized and focus visible
+
 ## 0.11.0 - 2026-12-29
 
 ### Compatibility

@@ -317,6 +317,78 @@
       "validations": [
         "docs"
       ]
+    },
+    "docs": {
+      "title": "YamPdf Documentation dashboard",
+      "path": "apps/docs",
+      "kind": "typescript",
+      "registry": null,
+      "manifest": null,
+      "versionField": null,
+      "tagPrefix": "docs/v",
+      "dependsOn": [
+        "preview",
+        "benchmarks",
+        "downloads"
+      ],
+      "publishable": false,
+      "publicApi": [],
+      "productionInputs": [
+        "libs/app-shell",
+        "libs/benchmark-contract",
+        "libs/capabilities",
+        "libs/package-downloads",
+        "apps/benchmarks/src",
+        "apps/downloads/src",
+        "product/yampdf/bindings/c/capability.json",
+        "product/yampdf/bindings/dotnet/capability.json",
+        "product/yampdf/bindings/go/capability.json",
+        "product/yampdf/bindings/java/capability.json",
+        "product/yampdf/bindings/php/capability.json",
+        "product/yampdf/bindings/python/capability.json",
+        "product/yampdf/bindings/ts/capability.json",
+        "product/yampdf/core/contract/capability.registry.json"
+      ],
+      "validations": [
+        "docs-suite"
+      ]
+    },
+    "external-mcp": {
+      "title": "YamPdf external MCP server",
+      "path": "apps/external-mcp",
+      "kind": "typescript",
+      "registry": null,
+      "manifest": null,
+      "versionField": null,
+      "tagPrefix": "external-mcp/v",
+      "dependsOn": [
+        "ts",
+        "core"
+      ],
+      "publishable": false,
+      "publicApi": [],
+      "productionInputs": [
+        "libs/capabilities",
+        "libs/native/java-toolchain.helper.ts",
+        "libs/native/product-path.helper.ts",
+        "libs/package-downloads/downloads.model.ts",
+        "libs/package-downloads/downloads.registry.ts",
+        "libs/package-downloads/native-distribution.service.ts",
+        "libs/package-downloads/ruby-public-evidence.service.ts",
+        "product/yampdf/bindings/ts/src/worker-frame.service.ts",
+        "product/yampdf/bindings/ts/src/version.constant.ts",
+        "product/yampdf/bindings/c/capability.json",
+        "product/yampdf/bindings/dotnet/capability.json",
+        "product/yampdf/bindings/go/capability.json",
+        "product/yampdf/bindings/java/capability.json",
+        "product/yampdf/bindings/php/capability.json",
+        "product/yampdf/bindings/python/capability.json",
+        "product/yampdf/bindings/ts/capability.json",
+        "product/yampdf/core/contract/capability.registry.json"
+      ],
+      "validations": [
+        "mcp-suite"
+      ]
     }
   }
 }

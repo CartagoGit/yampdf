@@ -124,3 +124,35 @@ test.each([
 		rmSync(temp, { recursive: true, force: true });
 	}
 });
+
+test('Maven mirrors are bounded and only pinned bytes reach extraction', () => {
+	const dockerfile = readFileSync(join(root, 'docker/toolbox/Dockerfile'), 'utf8');
+	const command = dockerfile.split('ARG MAVEN_SHA512=')[1]!.split('\nRUN ')[1]!.split('    && tar -xzf')[0]!.trimEnd().slice(0, -1);
+	const temp = mkdtempSync(join(tmpdir(), 'yampdf-maven-'));
+	try {
+		const digest = new Bun.CryptoHasher('sha512').update('verified').digest('hex');
+		const download = (success: number, payload = 'verified') => spawnSync('sh', ['-c', `
+			MAVEN_VERSION=3 MAVEN_SHA512=${digest} calls=0
+			curl() {
+				calls=$((calls+1))
+				while [ "$#" -gt 3 ]; do shift; done
+				echo "$1"
+				printf '%s' '${payload}' > "$3"
+				[ "$calls" -eq ${success} ]
+			}
+			${command.replaceAll('/tmp/maven.tar.gz', 'archive')}
+		`], { cwd: temp, encoding: 'utf8' });
+		const primary = download(1);
+		expect(primary.status).toBe(0);
+		expect(primary.stdout).toStartWith('https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3/apache-maven-3-bin.tar.gz');
+		expect(primary.stdout).not.toContain('downloads.apache.org');
+		const fallback = download(3);
+		expect(fallback.status).toBe(0);
+		expect(fallback.stdout).toContain('https://downloads.apache.org/');
+		expect(fallback.stdout).toContain('https://archive.apache.org/');
+		expect(download(1, 'corrupt').status).not.toBe(0);
+		expect(download(0).status).not.toBe(0);
+	} finally {
+		rmSync(temp, { recursive: true, force: true });
+	}
+});

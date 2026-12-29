@@ -1,4 +1,4 @@
-# YamPdf bindings (pre-alpha, contract v0)
+# YamPdf bindings (contract v0)
 
 Functional wrappers over the private NATIVE contract worker (`yampdf-worker`, Rust;
 framed stdin/stdout protocol). **Importing/include starts nothing**: no engine,

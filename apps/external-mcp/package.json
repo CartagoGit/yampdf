@@ -1,5 +1,5 @@
 {
-	"name": "@yampdf/mcp",
+	"name": "@yampdf/external-mcp",
 	"private": true,
 	"type": "module",
 	"scripts": {

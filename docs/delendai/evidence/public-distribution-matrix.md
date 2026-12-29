@@ -263,3 +263,26 @@ the distribution requirement for alpha. Evidence is retained under
 | --- | --- |
 | `alpha-exact-live-c97eee94f.json` | `37323945ad4ba7fb8453d0a8dc16b43a5b30e3603fea96bbf1fb55058c9eb712` |
 | `alpha-exact-public-registry-observations.json` | `488c104a0b6af045f21acc188f94245ab21c0f6271c3043048b6979f91e6b795` |
+
+## Public consumer qualification for v0.59.0
+
+All ten consumers passed against [v0.59.0](https://github.com/CartagoGit/yampdf/releases/tag/v0.59.0) at `aaba3594a1d8ba5f5187caf7ea71dee9e147d13f`. The [input ledger](https://github.com/CartagoGit/yampdf/commit/ff1e25b0ca63f477128d97f621b2e739654c2cf5) fixes each independently published version. Registry, documentation, source and public installation proofs are bound to each lane in [the release ledger](../../../releases/state.json).
+
+| Consumer and documentation | Public package | Component release |
+| --- | --- | --- |
+| [Rust](https://cartagogit.github.io/yampdf/downloads/core/) | [0.19.0](https://crates.io/crates/yampdf) | [core/v0.19.0](https://github.com/CartagoGit/yampdf/releases/tag/core/v0.19.0) |
+| [TypeScript / JavaScript](https://cartagogit.github.io/yampdf/downloads/ts/) | [0.19.0](https://www.npmjs.com/package/yampdf) | [ts/v0.19.0](https://github.com/CartagoGit/yampdf/releases/tag/ts/v0.19.0) |
+| [Python](https://cartagogit.github.io/yampdf/downloads/python/) | [0.18.0](https://pypi.org/project/yampdf/) | [python/v0.18.0](https://github.com/CartagoGit/yampdf/releases/tag/python/v0.18.0) |
+| [PHP](https://cartagogit.github.io/yampdf/downloads/php/) | [0.17.1](https://packagist.org/packages/yampdf/yampdf) | [php/v0.17.1](https://github.com/CartagoGit/yampdf/releases/tag/php/v0.17.1) |
+| [Go](https://cartagogit.github.io/yampdf/downloads/go/) | [0.2.13](https://pkg.go.dev/github.com/CartagoGit/yampdf/product/yampdf/bindings/go) | [go/v0.2.13](https://github.com/CartagoGit/yampdf/releases/tag/go/v0.2.13) |
+| [.NET](https://cartagogit.github.io/yampdf/downloads/dotnet/) | [0.2.13](https://www.nuget.org/packages/YamPdf) | [dotnet/v0.2.13](https://github.com/CartagoGit/yampdf/releases/tag/dotnet/v0.2.13) |
+| [Java](https://cartagogit.github.io/yampdf/downloads/java/) | [0.3.8](https://central.sonatype.com/artifact/io.github.cartagogit/yampdf-java) | [java/v0.3.8](https://github.com/CartagoGit/yampdf/releases/tag/java/v0.3.8) |
+| [Ruby](https://cartagogit.github.io/yampdf/downloads/ruby/) | [0.1.4](https://rubygems.org/gems/yampdf) | [ruby/v0.1.4](https://github.com/CartagoGit/yampdf/releases/tag/ruby/v0.1.4) |
+| [C99](https://cartagogit.github.io/yampdf/distribution/) | [0.19.0](https://github.com/CartagoGit/yampdf/releases/tag/core/v0.19.0) | [core/v0.19.0](https://github.com/CartagoGit/yampdf/releases/tag/core/v0.19.0) |
+| [C++11](https://cartagogit.github.io/yampdf/distribution/) | [0.19.0](https://github.com/CartagoGit/yampdf/releases/tag/core/v0.19.0) | [core/v0.19.0](https://github.com/CartagoGit/yampdf/releases/tag/core/v0.19.0) |
+
+The isolated Linux x64 glibc run started at 2026-12-29T16:12:40.123Z and finished at 2026-12-29T16:23:38.820Z. The ordinary Composer install resolved 0.17.1. The separately installed Rust CLI took 404,472 ms to install and 2,685 ms to render the offline A5 fixture. qpdf and pdftotext checked its output. These timings describe this run only.
+
+C99 and C++11 used the same attested Linux x64 glibc archive. Both consumers rendered successfully despite a loader warning about a weak GLIBC_2.39 reference. Other native platforms and package manager recipes require separate qualification.
+
+The canonical consumer matrix SHA-256 is `e01ae32a5afba08db73908fcfee603acd5adc3bf32ccde1b640169cbdde3c8d3` (compact JSON). The record covers the frozen pre-alpha release. Subsequent alpha and beta releases require their own applicable checks.

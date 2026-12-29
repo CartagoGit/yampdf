@@ -7,10 +7,10 @@
     "benchmarks": {
       "component": "benchmarks",
       "title": "YamPdf Benchmarks Studio",
-      "version": "0.1.10",
+      "version": "0.1.11-alpha.1",
       "registry": null,
       "path": "apps/benchmarks",
-      "coreVersion": "0.19.0",
+      "coreVersion": "0.19.1-alpha.1",
       "coreVersionRange": null,
       "contractVersions": [
         0
@@ -25,10 +25,28 @@
     "core": {
       "component": "core",
       "title": "YamPdf Rust core",
-      "version": "0.19.0",
+      "version": "0.19.1-alpha.1",
       "registry": "crates.io",
       "path": "product/yampdf/core",
       "coreVersion": null,
+      "coreVersionRange": null,
+      "contractVersions": [
+        0
+      ],
+      "workerProtocolVersions": [
+        0
+      ],
+      "abiVersions": [
+        0
+      ]
+    },
+    "docs": {
+      "component": "docs",
+      "title": "YamPdf Documentation dashboard",
+      "version": "0.1.0-alpha.1",
+      "registry": null,
+      "path": "apps/docs",
+      "coreVersion": "0.19.1-alpha.1",
       "coreVersionRange": null,
       "contractVersions": [
         0
@@ -61,10 +79,28 @@
     "downloads": {
       "component": "downloads",
       "title": "YamPdf package downloads",
-      "version": "0.1.24",
+      "version": "0.1.25-alpha.1",
       "registry": null,
       "path": "apps/downloads",
-      "coreVersion": "0.19.0",
+      "coreVersion": "0.19.1-alpha.1",
+      "coreVersionRange": null,
+      "contractVersions": [
+        0
+      ],
+      "workerProtocolVersions": [
+        0
+      ],
+      "abiVersions": [
+        0
+      ]
+    },
+    "external-mcp": {
+      "component": "external-mcp",
+      "title": "YamPdf external MCP server",
+      "version": "0.1.0-alpha.1",
+      "registry": null,
+      "path": "apps/external-mcp",
+      "coreVersion": "0.19.1-alpha.1",
       "coreVersionRange": null,
       "contractVersions": [
         0
@@ -133,10 +169,10 @@
     "preview": {
       "component": "preview",
       "title": "YamPdf Preview",
-      "version": "0.11.0",
+      "version": "0.11.1-alpha.1",
       "registry": null,
       "path": "apps/preview",
-      "coreVersion": "0.19.0",
+      "coreVersion": "0.19.1-alpha.1",
       "coreVersionRange": null,
       "contractVersions": [
         0
@@ -151,10 +187,10 @@
     "python": {
       "component": "python",
       "title": "YamPdf Python binding",
-      "version": "0.18.0",
+      "version": "0.18.1-alpha.1",
       "registry": "pypi",
       "path": "product/yampdf/bindings/python",
-      "coreVersion": "0.19.0",
+      "coreVersion": "0.19.1-alpha.1",
       "coreVersionRange": ">=0.19.0,<0.20.0",
       "contractVersions": [
         0
@@ -187,10 +223,10 @@
     "runner": {
       "component": "runner",
       "title": "YamPdf local script runner",
-      "version": "0.1.30",
+      "version": "0.1.31-alpha.1",
       "registry": null,
       "path": "apps/runner",
-      "coreVersion": "0.19.0",
+      "coreVersion": "0.19.1-alpha.1",
       "coreVersionRange": null,
       "contractVersions": [
         0
@@ -205,10 +241,10 @@
     "ts": {
       "component": "ts",
       "title": "YamPdf TypeScript/JavaScript binding",
-      "version": "0.19.0",
+      "version": "0.19.1-alpha.1",
       "registry": "npm",
       "path": "product/yampdf/bindings/ts",
-      "coreVersion": "0.19.0",
+      "coreVersion": "0.19.1-alpha.1",
       "coreVersionRange": ">=0.19.0 <0.20.0",
       "contractVersions": [
         0

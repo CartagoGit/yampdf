@@ -6,6 +6,42 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.60.0-alpha.1] - 2026-12-29
+
+Lifecycle stage: alpha.
+
+- YamPdf Rust core 0.19.1-alpha.1. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.19.1-alpha.1. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.18.1-alpha.1. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf Preview 0.11.1-alpha.1. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.31-alpha.1. See [component changelog](apps/runner/CHANGELOG.md).
+- YamPdf Benchmarks Studio 0.1.11-alpha.1. See [component changelog](apps/benchmarks/CHANGELOG.md).
+- YamPdf package downloads 0.1.25-alpha.1. See [component changelog](apps/downloads/CHANGELOG.md).
+- YamPdf Documentation dashboard 0.1.0-alpha.1. See [component changelog](apps/docs/CHANGELOG.md).
+- YamPdf external MCP server 0.1.0-alpha.1. See [component changelog](apps/external-mcp/CHANGELOG.md).
+
+### Changed
+
+- Overlap public distribution checks
+- Isolate blocking consumer proofs in worker threads
+- A11y(preview): add keyboard skip link
+
+### Fixed
+
+- Drain matrix checks before cleaning scratch
+- Include the pinned ZIP fixture writer
+- Allow delayed NuGet indexing after a single submission
+- Dispatch exact RubyGems updates from certified finish
+- Bind first Ruby catalog grants to the original component promotion
+- Fetch verified Maven from Central with bounded Apache fallbacks
+- Paint newly visible pages during continuous scroll
+- Paint every fitted PDF sheet within the viewport budget
+- Preserve localized resume PDF metadata and contact links
+- Reject PDFs that disagree with explicit page size
+- Keep keyboard navigation localized and focus visible
+- Cover private app component identities
+- Report Docs and MCP component versions while preserving historical releases
+
 ## [0.59.0] - 2026-12-29
 
 Lifecycle stage: pre-alpha.
