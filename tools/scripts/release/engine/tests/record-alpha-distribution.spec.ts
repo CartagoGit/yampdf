@@ -42,19 +42,22 @@ test('recording adds only the verified alpha evidence and is byte-idempotent on 
 	} finally { f.dispose(); }
 });
 
-test('recording exact beta evidence preserves the previous alpha evidence', () => {
-	const beta = { ...release, tag: 'v0.49.0-beta.2', version: '0.49.0-beta.2', commit: 'c'.repeat(40) };
-	const f = fixture(beta);
+test.each([
+	['alpha', 'betaDistributionEvidence'],
+	['beta', 'productionDistributionEvidence'],
+] as const)('recording exact %s evidence preserves the previous alpha admission evidence', (stage, evidenceKey) => {
+	const predecessor = { ...release, tag: `v0.49.0-${stage}.2`, version: `0.49.0-${stage}.2`, commit: 'c'.repeat(40) };
+	const f = fixture(predecessor);
 	try {
 		const alphaLedger = { ...f.initial, alphaDistributionEvidence: evidence };
 		writeFileSync(f.ledger, `${JSON.stringify(alphaLedger, null, 2)}\n`);
 		const git = (...args: string[]) => execFileSync('git', args, { cwd: f.path, encoding: 'utf8' }).trim();
 		git('-c', 'user.name=Evidence fixture', '-c', 'user.email=evidence@example.test', 'commit', '-qam', 'Prior admission');
 		const plan = { ...f.plan, ledgerCommit: git('rev-parse', 'HEAD') };
-		const betaEvidence = { ...evidence, releaseTag: beta.tag, releaseCommit: beta.commit };
-		expect(recordEvidence(plan, betaEvidence, f.path)).toBe(true);
-		expect(JSON.parse(readFileSync(f.ledger, 'utf8'))).toEqual({ ...alphaLedger, productionDistributionEvidence: betaEvidence });
-		expect(recordEvidence(plan, betaEvidence, f.path)).toBe(false);
+		const nextEvidence = { ...evidence, releaseTag: predecessor.tag, releaseCommit: predecessor.commit };
+		expect(recordEvidence(plan, nextEvidence, f.path)).toBe(true);
+		expect(JSON.parse(readFileSync(f.ledger, 'utf8'))).toEqual({ ...alphaLedger, [evidenceKey]: nextEvidence });
+		expect(recordEvidence(plan, nextEvidence, f.path)).toBe(false);
 	} finally { f.dispose(); }
 });
 

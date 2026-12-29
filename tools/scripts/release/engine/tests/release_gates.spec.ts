@@ -803,7 +803,7 @@ test('tag writer refuses a supplied alpha version against the exact pre-alpha re
 	expect(calls).toEqual(['git fetch origin --tags', `git show ${revision}:releases/policy.json`]);
 });
 
-test.each([['alpha', '0.33.0-alpha.1'], ['production', '1.0.0']] as const)(
+test.each([['alpha', '0.33.0-alpha.1'], ['beta', '0.34.0-beta.1'], ['production', '1.0.0']] as const)(
 	'tag writer refuses %s without evidence before hosted promotion or tag mutations', async (stage, version) => {
 	const revision = 'a'.repeat(40);
 	const candidate = 'b'.repeat(40);
@@ -833,6 +833,7 @@ test.each([
 	[true, '0.33.0-alpha.1', 'alpha', true, true],
 	[true, '0.33.0-alpha.1', 'alpha', true, false],
 	[true, '0.33.0-beta.1', 'beta', true, true],
+	[true, '0.33.0-beta.1', 'beta', true, false],
 	[true, '1.0.0', 'production', true, true],
 	[true, '1.0.0', 'production', true, false],
 	[true, '0.33.0-alpha.1', 'pre-alpha', false, true],
@@ -900,16 +901,16 @@ test.each([
 		expect(calls.some((call) => call.startsWith('delendai release promote'))).toBe(false);
 		return;
 	}
-	const alphaCheck = `bun tools/scripts/release/engine/alpha-distribution-check.script.ts ${candidate}`;
+	const distributionCheck = `bun tools/scripts/release/engine/alpha-distribution-check.script.ts ${candidate}`;
 	if (!evidenceReady) {
 		expect(() => runRelease(['open', ...options], fake)).toThrow('Missing public documentation and consumer proof');
-		expect(calls).toContain(alphaCheck);
+		expect(calls).toContain(distributionCheck);
 		expect(calls.some((call) => call.startsWith('gh run '))).toBe(false);
 		expect(calls.some((call) => call.startsWith('delendai release promote'))).toBe(false);
 		return;
 	}
 	runRelease(['open', ...options], fake);
-	expect(calls.includes(alphaCheck)).toBe(stage === 'alpha' || stage === 'production');
+	expect(calls.includes(distributionCheck)).toBe(stage !== 'pre-alpha');
 	expect(calls.some((call) => call === 'delendai release promote main')).toBe(true);
 	expect(calls.some((call) => call.startsWith('gh pr create'))).toBe(!configured);
 	expect(calls.some((call) => call.includes('yampdf-certification-v1-1'))).toBe(true);
