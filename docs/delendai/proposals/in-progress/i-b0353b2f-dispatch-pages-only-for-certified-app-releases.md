@@ -2,7 +2,7 @@
 id: i-b0353b2f
 title: "Dispatch Pages only for certified app releases"
 kind: infra
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-29
