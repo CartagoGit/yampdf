@@ -14,14 +14,15 @@
 // Usage:
 //   bun tools/scripts/release/engine/record.script.ts --revision=<sha> --tag=v0.6.1
 // Tools convention §3.1 (TS+Bun).
-import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { composerAliasQualificationAt, qualifiedComposerTagAt } from './composer-alias-qualification.service.ts';
 import { goModuleTagAt, loadRegistry, loadRegistryAt, parseReleaseTag, ROOT } from './registry.helper.ts';
 import { originProjectTagDefersRegistryAliases, projectTagDefersRegistryAliases } from './release-registry-scope.service.ts';
-import { componentVersionAt, readManifestVersion } from './planner.service.ts';
+import { assertPreAlphaQualificationReplacement, componentVersionAt, readManifestVersion, type AlphaQualificationLedger } from './planner.service.ts';
 import { git, readFile as readRevisionFile } from './git.helper.ts';
 import { canonicalManifestVersion } from './version.helper.ts';
+import { versionStage } from './lifecycle.helper.ts';
 import { compactReleaseCandidates } from '../../cache/release-candidate-cache.service.ts';
 import { adoptedCoreVersionAtRelease } from './php-worker-adoption.service.ts';
 
@@ -52,19 +53,18 @@ if (!hasOrigin && projectTagDefersRegistryAliases(tag, releaseRevision, ROOT)) {
 
 const registry = loadRegistryAt(releaseRevision, ROOT);
 if (!registry) throw new Error(`No component registry at ${releaseRevision}`);
-const releaseLedger = JSON.parse(readRevisionFile(releaseRevision, 'releases/state.json') ?? '{}') as {
-	lastRelease?: { versions?: Record<string, string> };
-};
+const releaseLedger = JSON.parse(readRevisionFile(releaseRevision, 'releases/state.json') ?? '{}') as AlphaQualificationLedger;
 const workingRegistry = loadRegistry(ROOT);
 const ledgerPath = join(ROOT, 'releases/state.json');
-const ledger = JSON.parse(readFileSync(ledgerPath, 'utf8')) as {
+const ledgerBefore = readFileSync(ledgerPath, 'utf8');
+const ledger = JSON.parse(ledgerBefore) as {
 	versions: Record<string, string>;
 	published: Record<string, string>;
 	components?: Record<string, unknown>;
 	lastRelease?: { tag: string; revision: string; versions: Record<string, string>; registryAliasesDeferred?: true };
 	publishedAt?: string;
 	publishedBy?: string;
-};
+} & AlphaQualificationLedger;
 if (ledger.lastRelease?.revision) {
 	git(['merge-base', '--is-ancestor', ledger.lastRelease.revision, releaseRevision]);
 }
@@ -131,6 +131,22 @@ for (const [id, def] of Object.entries(registry.components)) {
 	};
 }
 
+if (versionStage(tag.slice(1)) === 'pre-alpha' && ledger.alphaQualificationTarget !== undefined) {
+	const php = components.php as { composerTag?: string; composerAlias?: { status?: string } } | undefined;
+	const composerAlias = php?.composerAlias?.status === 'qualified' ? php.composerTag ?? null : null;
+	if (assertPreAlphaQualificationReplacement(ledger, { tag, revision: releaseRevision }, versions.php, composerAlias, deferRegistryAliases)) {
+		if (releaseLedger.lastRelease?.tag !== ledger.lastRelease?.tag || releaseLedger.lastRelease?.revision !== ledger.lastRelease?.revision
+			|| !assertPreAlphaQualificationReplacement(releaseLedger, { tag, revision: releaseRevision }, versions.php, composerAlias, deferRegistryAliases)) {
+			throw new Error('The tagged release does not carry the matching Composer repair intent');
+		}
+		if (git(['cat-file', '-t', `refs/tags/${composerAlias}`], ROOT).trim() !== 'tag') {
+			throw new Error('The PHP qualification repair requires an annotated Composer alias');
+		}
+		ledger.alphaQualificationTarget = { tag, commit: releaseRevision };
+		delete ledger.alphaQualificationRepair;
+	}
+}
+
 ledger.versions = { ...ledger.versions, ...carriedVersions };
 ledger.published = ledger.published ?? {};
 ledger.components = components;
@@ -138,7 +154,16 @@ ledger.lastRelease = { tag, revision: releaseRevision, versions, ...(deferRegist
 ledger.publishedAt = ledger.publishedAt ?? '';
 ledger.publishedBy = ledger.publishedBy ?? '';
 
-writeFileSync(ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`);
+const ledgerAfter = `${JSON.stringify(ledger, null, 2)}\n`;
+if (ledgerAfter !== ledgerBefore) {
+	const pending = mkdtempSync(join(dirname(ledgerPath), '.record-release-'));
+	try {
+		const nextPath = join(pending, 'state.json');
+		writeFileSync(nextPath, ledgerAfter, { flag: 'wx', mode: 0o644 });
+		if (readFileSync(ledgerPath, 'utf8') !== ledgerBefore) throw new Error('Release ledger changed during recording');
+		renameSync(nextPath, ledgerPath);
+	} finally { rmSync(pending, { recursive: true, force: true }); }
+}
 compactReleaseCandidates(ROOT, releaseRevision);
 console.log(`recorded ${tag} (${releaseRevision.slice(0, 7)}) in releases/state.json:`);
 for (const [id, v] of Object.entries(versions)) console.log(`  ${id}: ${v}`);
