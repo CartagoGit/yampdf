@@ -36,6 +36,21 @@ function resourceText(result: Awaited<ReturnType<Client['readResource']>>): stri
 	return content.text;
 }
 
+test('the MCP handshake reports the independently generated server version', () => {
+	const request = {
+		jsonrpc: '2.0', method: 'initialize', id: 1,
+		params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'YamPdf validation', version: '1.0.0' } },
+	};
+	const result = spawnSync(process.execPath, [SERVER], {
+		input: `${JSON.stringify(request)}\n`, env: { ...process.env, ...ENV }, timeout: 5_000,
+	});
+	expect(result.status, result.stderr.toString()).toBe(0);
+	const compatibility = JSON.parse(readFileSync(join(ROOT, 'releases/compatibility.json'), 'utf8'));
+	expect(JSON.parse(result.stdout.toString()).result.serverInfo).toEqual({
+		name: 'YamPdf', version: compatibility.components['external-mcp'].version,
+	});
+});
+
 test('official MCP client discovers the native catalog and every shared SDK descriptor', async () => {
 	const client = new Client({ name: 'YamPdf acceptance client', version: '1.0.0' });
 	const transport = new StdioClientTransport({ command: process.execPath, args: [SERVER], env: ENV });
