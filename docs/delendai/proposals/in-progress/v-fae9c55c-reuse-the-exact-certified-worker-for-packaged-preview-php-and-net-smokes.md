@@ -2,7 +2,7 @@
 id: v-fae9c55c
 title: "Reuse the exact certified worker for packaged Preview PHP and .NET smokes"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
