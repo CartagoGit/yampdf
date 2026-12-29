@@ -2,14 +2,14 @@
 // YamPdf tiered-CI workflow audit (S12, docs/planning/06-quality-ci.md).
 // Tools convention §3.1 (TS+Bun). Static structural audit of the workflows:
 //   - pr.yml: cumulative certification + always-on aggregator
-//   - nightly.yml: schedule cron + declared Tier-1 matrix + package smoke
+//   - nightly.yml: project release + declared Tier-1 matrix + package smoke
 //   - release.yml: workflow_dispatch ONLY (owner-gated), artifacts + smoke,
 //     and NO registry publication step anywhere
 //   - Release Engine jobs: full checkout with tags + an explicit timeout
 //   - the monolithic validate.yml is retired (no duplicate heavy PR suite)
 // YAML validity is checked by the validate gate; this audits the CI design.
 // Usage: bun tools/scripts/ci/workflows.script.ts
-import { readFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join, dirname, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -555,11 +555,16 @@ if (pr) {
 	} else ok('gate-failure records diagnostics but cannot upload/reuse any surface');
 }
 
-// 2. Nightly level: schedule + declared matrix + package smoke + bench.
+// 2. Extended checks: release + declared matrix + package smoke + bench.
 const nightly = read('nightly.yml');
 if (nightly) {
-	if (!/schedule:\s*\n\s*- cron:/.test(nightly)) fail('nightly.yml: no schedule cron');
-	else ok('nightly.yml is scheduled');
+	if (!/release:\s*\n\s*types: \[published\]/u.test(nightly) || !nightly.includes("startsWith(github.event.release.tag_name, 'v')")) {
+		fail('nightly.yml must follow numeric project releases');
+	}
+	for (const name of readdirSync(WF).filter((file) => /\.ya?ml$/u.test(file))) {
+		const workflow = Bun.YAML.parse(readFileSync(join(WF, name), 'utf8')) as { on?: Record<string, unknown> };
+		if (workflow.on?.schedule !== undefined) fail(name + ' must use a release, input change or manual recovery event');
+	}
 	const support = JSON.parse(readFileSync(join(ROOT, 'docs/planning/support-matrix.json'), 'utf8')) as {
 		ciTiers?: { nightly?: { platform?: string; runner?: string; runtimes?: string[] } };
 	};
