@@ -702,7 +702,7 @@ const SEMANTIC_BROWSER_HELPERS = `
     const pixels = sampleContext.getImageData(0, 0, sample.width, sample.height).data;
     let nonBlank = false;
     for (let index = 0; index < pixels.length; index += 4) {
-      if (pixels[index] < 248 || pixels[index + 1] < 248 || pixels[index + 2] < 248) {
+      if (pixels[index + 3] > 0 && (pixels[index] < 248 || pixels[index + 1] < 248 || pixels[index + 2] < 248)) {
         nonBlank = true;
         break;
       }
@@ -2333,6 +2333,57 @@ describe('2000-page preview performance truth', () => {
 			expect(manualZoom).toBeCloseTo(fitted.fitZoom * 1.25, 10);
 		} finally {
 			if (browser) await closePerformanceBrowser(browser);
+		}
+	}, 90_000);
+
+	test('Fit Document paints every sheet of a twelve-page local PDF and releases overview rasters after zoom', async () => {
+		server = await createPreviewServer({ port: 0 });
+		const browser = await openPerformanceBrowser(server.url);
+		try {
+			const encodedPdf = markedPagesPdf(612, 12);
+			const result = await browser.client.evaluate(`(async () => {
+				${SEMANTIC_BROWSER_HELPERS}
+				const live = byId('livePreview');
+				live.checked = false;
+				live.dispatchEvent(new Event('change', { bubbles: true }));
+				const input = byId('localPdfFile');
+				const transfer = new DataTransfer();
+				const bytes = Uint8Array.from(atob(${JSON.stringify(encodedPdf)}), (value) => value.charCodeAt(0));
+				transfer.items.add(new File([bytes], 'overview.pdf', { type: 'application/pdf' }));
+				await browserWait(() => {
+					if (!byId('localPdfStatus').hidden) return true;
+					input.files = transfer.files;
+					input.dispatchEvent(new Event('change', { bubbles: true }));
+					return byId('localPdfStatus').hidden ? null : true;
+				}, 'local PDF reader startup', 15000);
+				const pages = byId('pages');
+				const viewer = byId('viewer');
+				const firstCanvas = () => pages.querySelector('.pdf-sheet[data-page="1"] canvas');
+				const originalWidth = await browserWait(() => pages.dataset.renderedPublicationId?.startsWith('local:')
+					? firstCanvas()?.width : null, 'original local PDF raster', 15000);
+				byId('fitAllPages').click();
+				await browserWait(() => [...pages.querySelectorAll('canvas')].some((canvas) => canvas.width < originalWidth / 2),
+					'fitted local PDF raster', 15000);
+				const fitted = {
+					mounted: pages.querySelectorAll('.pdf-sheet').length,
+					painted: canvasEvidence().filter(({ nonBlank }) => nonBlank).map(({ page }) => page),
+					pixels: [...pages.querySelectorAll('canvas')].reduce((total, canvas) => total + canvas.width * canvas.height, 0),
+					overflow: viewer.scrollHeight - viewer.clientHeight,
+				};
+				const zoom = byId('zoomLevel');
+				zoom.value = '100%';
+				zoom.dispatchEvent(new Event('change', { bubbles: true }));
+				await browserWait(() => [...pages.querySelectorAll('canvas')].some((canvas) => canvas.width > originalWidth / 2),
+					'regular zoom raster', 15000);
+				return { ...fitted, zoomedCanvasCount: pages.querySelectorAll('canvas').length };
+			})()`, 40_000) as { mounted: number; painted: number[]; pixels: number; overflow: number; zoomedCanvasCount: number };
+			expect(result.mounted).toBe(12);
+			expect(result.overflow).toBeLessThanOrEqual(1);
+			expect(result.painted).toEqual(Array.from({ length: 12 }, (_, index) => index + 1));
+			expect(result.pixels).toBeLessThanOrEqual(MAX_PDF_RASTER_PIXELS_TOTAL);
+			expect(result.zoomedCanvasCount).toBeLessThanOrEqual(9);
+		} finally {
+			await closePerformanceBrowser(browser);
 		}
 	}, 90_000);
 
