@@ -2,7 +2,7 @@
 id: x-bed3357e
 title: "Benchmark the exact Python publisher artifact recorded in the release ledger"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-29
@@ -29,12 +29,15 @@ A search restricted to standalone registry candidates missed the reusable publis
 - global_gate: none
 
 ### S1 — Select the Python benchmark source by receipt
-- **Status**: pending
+- **Status**: review
 - **Files**: `.github/workflows/benchmarks.yml`, `new:tools/scripts/benchmark-artifacts/tests/python-release-source.spec.ts`
 - **Gate**: type
 - **Decisions**: Read the admitted release directly, bind the wheel to its public hash and show unavailable when unavailable.
 - acceptance:
   - "Run `bun test tools/scripts/benchmark-artifacts/tests/python-release-source.spec.ts` against valid and mismatched ledger inputs."
+- shipped-in: `8399208e1278`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -43,4 +46,4 @@ A search restricted to standalone registry candidates missed the reusable publis
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-29T23:01:10.020Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-bed3357e-all/python-benchmark-source"}
+- ledger: {"activeMs":151576,"agent":"gpt-6.3-astra","at":"2026-12-29T23:01:10.020Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"},{"model":"gpt-6.2-sol","role":"subagent"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-bed3357e-all/python-benchmark-source","wallMs":151576}
