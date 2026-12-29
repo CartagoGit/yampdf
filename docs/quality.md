@@ -196,11 +196,11 @@ Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
   rollback to another parent. Delendai proposal reviews and
   release validation track their own evidence. The workflow audit runs a
   cancelled-functional-then-docs fixture to verify that untested changes
-  still require the relevant suites. Nightly
-  (`nightly.yml`, cron): declared Tier-1 runtime matrix (bun/node/python/php
-  on linux-x64 only), full parity battery, slim-TAR package + clean-install
-  smoke, comparable bench record retained as artifacts. Release
-  (`release.yml`): workflow_dispatch ONLY (human decision), version
+  still require the relevant suites. Publishing a project release triggers
+  the extended checks in `nightly.yml`. These cover the declared Tier-1 runtime matrix (bun/node/python/php
+  on linux-x64 only), the full parity battery, slim-TAR packaging and a clean-install
+  smoke test. The workflow retains benchmark evidence. The manual release
+  rehearsal in `release.yml` covers the version
   consistency check, full gate + parity battery + TAR + SHA256SUMS + license
   inventory + install smoke. The separate [npm publisher](../.github/workflows/publish-npm.yml)
   validates the protected promotion and publishes the exact certified archive

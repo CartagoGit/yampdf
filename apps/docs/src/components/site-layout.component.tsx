@@ -6,6 +6,7 @@ import { copy, type Locale } from "../i18n/site.constant";
 import { brandAssetHref } from "../../../../libs/app-shell/brand-assets.constant.ts";
 import { AppFooter, AppHeader, AppIdentity } from "../../../../libs/app-shell/app-header.component.tsx";
 import { DOCS_PAGES, docsHref, docsLocaleSwitch, docsNavigation } from "../../../../libs/app-shell/navigation.service.ts";
+import { PREVIEW_LINK_LOCALES, LOCALE_LABELS } from "../../../../libs/capabilities/preview-link-preferences.constant.ts";
 import { PreferenceControls } from "../../../../libs/app-shell/preferences.component.tsx";
 
 export const DocsThemeBootstrap = createContext("");
@@ -27,8 +28,9 @@ export function SiteLayout({
 }: SiteProps) {
   const t = copy[locale];
   const themeBootstrap = useContext(DocsThemeBootstrap);
-  const alternateHref = docsLocaleSwitch(base, locale, routePath);
-  const localeLinks = locale === "en" ? { es: alternateHref } : { en: alternateHref };
+  const alternatives = PREVIEW_LINK_LOCALES.filter((target) => target !== locale)
+    .map((target) => ({ target, href: docsLocaleSwitch(base, locale, routePath, target) }));
+  const localeLinks = Object.fromEntries(alternatives.map(({ target, href }) => [target, href]));
   const items = docsNavigation(base, locale, routePath, {
     distribution: t.navDistribution,
     playground: t.navPlayground,
@@ -42,7 +44,7 @@ export function SiteLayout({
         <meta name="viewport" content="width=device-width" />
         <meta name="description" content={t.intro} />
         <title>{title}</title>
-        <link rel="alternate" hreflang={locale === "en" ? "es" : "en"} href={alternateHref} />
+        {alternatives.map(({ target, href }) => <link key={target} rel="alternate" hreflang={target} href={href} />)}
         <link rel="icon" href={brandAssetHref(base, "favicon")} />
         <script dangerouslySetInnerHTML={{ __html: themeBootstrap }} />
         <link rel="stylesheet" href={`${base}assets/site.css`} />
@@ -56,7 +58,9 @@ export function SiteLayout({
           navigation={{ items, label: t.navLabel, className: "app-shell__navigation" }}
           controls={<PreferenceControls locale={locale} assetBase={base} localeLinks={localeLinks} />}
         />
-        <noscript><a class="site-locale-fallback" href={alternateHref}>{t.switchLanguage}</a></noscript>
+        <noscript>{alternatives.map(({ target, href }) => (
+          <a key={target} class="site-locale-fallback" href={href} lang={target}>{LOCALE_LABELS[target]}</a>
+        ))}</noscript>
         <main id="site-content" tabIndex={-1}>{children}</main>
         <AppFooter className="site-footer">
           <p>YamPdf · {t.footerDescription}</p>

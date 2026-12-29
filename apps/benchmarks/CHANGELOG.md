@@ -4,6 +4,20 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.12 - 2026-12-29
+
+### Added
+
+- Share themed controls, localize four languages and read PDFs in the browser
+- Verify invoice text geometry and raster pairs against WeasyPrint
+- Verify seven PDF workloads and compare individual runs and pages
+- Carry the masthead palette and book typography into the shared shell and chapter index
+- Compare Python merge scales within the file and memory contracts
+
+### Fixed
+
+- Identify the rendered comparison across shared workloads
+
 ## 0.1.11 - 2026-12-29
 
 ### Changed

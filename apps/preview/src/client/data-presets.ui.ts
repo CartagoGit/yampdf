@@ -6,6 +6,7 @@ import {
 	assertUniqueRecordName,
 	createRecordId,
 	findRecordNameCollision,
+	normalizeLocalizedName,
 	normalizeRecordName,
 	type LocalizedName,
 	type StorageAdapter,
@@ -92,13 +93,6 @@ function copyPreset(preset: DataPreset): DataPreset {
 		help: copyLocalizedName(preset.help),
 		name: { ...preset.name },
 	};
-}
-
-function normalizeLocalizedName(value: unknown): LocalizedName | null {
-	if (!value || typeof value !== 'object') return null;
-	const raw = value as { en?: unknown; es?: unknown };
-	if (typeof raw.en !== 'string' || typeof raw.es !== 'string') return null;
-	return { en: raw.en.normalize('NFKC').trim(), es: raw.es.normalize('NFKC').trim() };
 }
 
 function normalizeSchema(value: unknown): DataPresetField[] | null | undefined {
@@ -357,7 +351,7 @@ export function dataPresetManagerEntries(
 	const actualRecord: DataPreset = {
 		...actual,
 		id: ACTUAL_DATA_PRESET_ID,
-		name: { en: 'Undefined', es: 'Sin definir' },
+		name: { en: 'Undefined', es: 'Sin definir', fr: 'Non défini', pt: 'Por definir' },
 		builtin: false,
 		data: copyData(actual.data),
 	};

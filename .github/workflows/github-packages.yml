@@ -1,0 +1,92 @@
+name: GitHub Packages
+on:
+  push:
+    branches: [develop]
+    paths: [releases/state.json]
+  workflow_dispatch:
+    inputs:
+      component:
+        description: Reconcile a verified public package
+        required: true
+        type: choice
+        options: [java, dotnet, ruby]
+permissions:
+  contents: read
+jobs:
+  select:
+    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    outputs:
+      channels: ${{ steps.plan.outputs.channels }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0, persist-credentials: false }
+      - id: plan
+        env:
+          BEFORE: ${{ github.event.before }}
+          REQUEST: ${{ inputs.component }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            git show "$BEFORE:releases/state.json" > "$RUNNER_TEMP/previous.json"
+            channels=$(jq -c --slurpfile previous "$RUNNER_TEMP/previous.json" '
+              .published as $now | ["java","dotnet","ruby"] |
+              map(select($now[.] != null and $now[.] != $previous[0].published[.]))' releases/state.json)
+          else
+            [[ "$REQUEST" =~ ^(java|dotnet|ruby)$ ]]
+            channels=$(jq -cn --arg id "$REQUEST" '[$id]')
+          fi
+          echo "channels=$channels" >> "$GITHUB_OUTPUT"
+  mirror:
+    needs: select
+    if: needs.select.outputs.channels != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions: { contents: read, packages: write }
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: ${{ fromJSON(needs.select.outputs.channels) }}
+    concurrency:
+      group: github-packages-${{ matrix.channel }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.3 }
+      - id: stage
+        name: Verify primary archive hashes and check GitHub for this version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir "$RUNNER_TEMP/packages"
+          bun tools/scripts/package/github-packages.script.ts ${{ matrix.channel }} "$RUNNER_TEMP/packages" stage
+      - if: steps.stage.outputs.version && matrix.channel == 'java'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.stage.outputs.version }}
+        run: |
+          cd "$RUNNER_TEMP/packages"
+          echo '<settings><servers><server><id>github</id><username>${env.GITHUB_ACTOR}</username><password>${env.GITHUB_TOKEN}</password></server></servers></settings>' > settings.xml
+          mvn -B -s settings.xml org.apache.maven.plugins:maven-deploy-plugin:3.1.4:deploy-file \
+            -DrepositoryId=github -Durl=https://maven.pkg.github.com/cartagogit/yampdf \
+            -Dfile="yampdf-java-$VERSION.jar" -DpomFile="yampdf-java-$VERSION.pom" \
+            -Dsources="yampdf-java-$VERSION-sources.jar" -Djavadoc="yampdf-java-$VERSION-javadoc.jar"
+      - if: steps.stage.outputs.version && matrix.channel == 'dotnet'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/packages"
+          dotnet nuget push *.nupkg --source https://nuget.pkg.github.com/CartagoGit/index.json --api-key "$GITHUB_TOKEN"
+      - if: steps.stage.outputs.version && matrix.channel == 'ruby'
+        env:
+          GEM_HOST_API_KEY: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/packages"
+          gem push --host https://rubygems.pkg.github.com/CartagoGit *.gem
+      - if: steps.stage.outputs.version
+        name: Verify exact version and linked repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bun tools/scripts/package/github-packages.script.ts ${{ matrix.channel }} "$RUNNER_TEMP/packages" confirm

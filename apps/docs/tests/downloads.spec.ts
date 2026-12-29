@@ -10,10 +10,11 @@ import type { NativeDistributionLane } from "../../../libs/package-downloads/nat
 import { selectPackageDownloads } from "../../../libs/package-downloads/downloads-query.service.ts";
 import { registryCounterUrl, type DownloadObservation, type DownloadSnapshot, type PackageIdentity } from "../../../libs/package-downloads/downloads.model.ts";
 import { DownloadsView } from "../../downloads/src/components/downloads-view.component.tsx";
-import { ensureTestChrome } from "../../../libs/native/chrome-toolchain.helper.ts";
+import { docsBrowser } from "./browser-fixture.helper.ts";
 import { openOwnedPreviewBrowser } from "../../preview/tests/devtools-browser.helper.ts";
 
 const root = resolve(import.meta.dir, "../../..");
+const browserPath = docsBrowser(root);
 const { catalog, nativeChannels } = resolveDownloadCatalog(root);
 const npmPackage = catalog.find((item) => item.componentId === "ts")!;
 const npmPackageUrl = npmPackage.publicEvidence?.installUrl ?? npmPackage.registryUrl;
@@ -228,7 +229,7 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
       },
     });
     try {
-      const enginePath = ensureTestChrome(root);
+      const enginePath = browserPath();
       for (const [width, route, locale] of [[1440, "downloads/", "en"], [390, "es/downloads/", "es"], [390, "es/downloads/ts/", "es"]] as const) {
         const browser = await openOwnedPreviewBrowser({
           root, enginePath, url: new URL(`/yampdf/${route}`, server.url).href, profilePrefix: "docs-downloads-",

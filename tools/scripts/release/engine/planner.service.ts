@@ -285,10 +285,16 @@ export function planRelease(
 		const legacyReadme = def.packageReadme && canonicalRepositoryPath(def.packageReadme);
 		const baselineReadme = def.packageReadme && listFiles(baseline, def.packageReadme, root).length === 0
 			? legacyReadme : def.packageReadme;
+		// The first MCP release grouped browser preferences with SDK sources.
+		// Compare the same capability files on both sides of that one migration.
+		const capabilities = def.productionInputs?.filter((path) => path.startsWith('libs/capabilities/'));
+		const recordedInputs = id === 'external-mcp' && capabilities?.length
+			? recordedDef.productionInputs?.flatMap((path) => path === 'libs/capabilities' ? capabilities : [path])
+			: recordedDef.productionInputs;
 		const baselineDef: ComponentDef = {
 			...recordedDef,
 			packageReadme: recordedDef.packageReadme ?? baselineReadme,
-			productionInputs: recordedDef.productionInputs ?? def.productionInputs?.map((path) => {
+			productionInputs: recordedInputs ?? def.productionInputs?.map((path) => {
 				const legacyPath = canonicalRepositoryPath(path);
 				return legacyPath !== path && listFiles(baseline, path, root).length === 0 ? legacyPath : path;
 			}),

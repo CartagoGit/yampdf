@@ -2,14 +2,14 @@
 // YamPdf tiered-CI workflow audit (S12, docs/planning/06-quality-ci.md).
 // Tools convention §3.1 (TS+Bun). Static structural audit of the workflows:
 //   - pr.yml: cumulative certification + always-on aggregator
-//   - nightly.yml: schedule cron + declared Tier-1 matrix + package smoke
+//   - nightly.yml: project release + declared Tier-1 matrix + package smoke
 //   - release.yml: workflow_dispatch ONLY (owner-gated), artifacts + smoke,
 //     and NO registry publication step anywhere
 //   - Release Engine jobs: full checkout with tags + an explicit timeout
 //   - the monolithic validate.yml is retired (no duplicate heavy PR suite)
 // YAML validity is checked by the validate gate; this audits the CI design.
 // Usage: bun tools/scripts/ci/workflows.script.ts
-import { readFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join, dirname, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -285,8 +285,48 @@ if (pr) {
 	const docsJob = workflow.jobs['docs-suite'];
 	const docsAction = './.github/actions/build-docs';
 	const docsWorkflow = read('docs.yml');
+	const pagesWorkflow = read('pages.yml');
+	const pagesReleaseWorkflow = read('pages-release.yml');
+	if (docsWorkflow && pagesWorkflow && pagesReleaseWorkflow) {
+		const docsDefinition = Bun.YAML.parse(docsWorkflow) as { 'run-name'?: string };
+		const handoffDefinition = Bun.YAML.parse(pagesReleaseWorkflow) as {
+			'on'?: { push?: { branches?: string[]; paths?: string[] } };
+			permissions?: Record<string, string>;
+			jobs?: { 'release-handoff'?: { if?: string; steps?: DocsStep[] } };
+		};
+		const handoffSteps = handoffDefinition.jobs?.['release-handoff']?.steps ?? [];
+		const parsedPages = Bun.YAML.parse(pagesWorkflow) as {
+			'run-name'?: string;
+			jobs?: { build?: { outputs?: Record<string, string>; steps?: DocsStep[] }; deploy?: { if?: string } };
+		};
+		const latestLedgerCheck = parsedPages.jobs?.build?.steps?.find(({ name }) => name === 'Verify release and docs artifact identity')?.run;
+		const pagesArtifact = parsedPages.jobs?.build?.steps?.find(({ uses }) => uses?.startsWith('actions/upload-pages-artifact@'));
+		const plannerStep = handoffSteps.find(({ run }) => run?.includes('pages-release.script.ts'))?.run;
+		if (docsDefinition['run-name'] !== "docs ${{ inputs.release_tag || 'refresh' }} ${{ inputs.distribution_ledger_sha || github.sha }}"
+			|| parsedPages['run-name'] !== 'pages ${{ inputs.release_tag }} ${{ inputs.docs_run_id }}'
+			|| handoffDefinition.on?.push?.branches?.join(',') !== 'develop'
+			|| handoffDefinition.on?.push?.paths?.join(',') !== 'releases/state.json'
+			|| handoffDefinition.permissions?.actions !== 'write'
+			|| !handoffDefinition.jobs?.['release-handoff']?.if?.includes("github.repository == 'CartagoGit/yampdf'")
+			|| !plannerStep?.includes('actions/workflows/pages-release.yml/runs?branch=develop&event=push')
+			|| !plannerStep.includes('select(.head_sha == $sha and .id < $current)')
+			|| !plannerStep.includes('RUN_ATTEMPT') || !plannerStep.includes('event_blob')
+			|| !plannerStep.includes('refs/remotes/origin/main')
+			|| !plannerStep.includes('http.extraheader=AUTHORIZATION: basic')
+			|| !handoffSteps.some(({ run }) => run?.includes('gh workflow run docs.yml') && run.includes('--ref main'))
+			|| !handoffSteps.some(({ run, if: condition }) => run?.includes('gh workflow run pages.yml')
+				&& run.includes('--ref develop') && condition?.includes("steps.docs.outputs.docs_run_id != ''"))
+			|| !latestLedgerCheck?.includes('refs/remotes/origin/develop:releases/state.json')
+			|| !latestLedgerCheck.includes('git log -1 --format=%H refs/remotes/origin/develop -- releases/state.json')
+			|| !latestLedgerCheck.includes('previous_success')
+			|| parsedPages.jobs?.build?.outputs?.eligible !== '${{ steps.identity.outputs.eligible }}'
+			|| pagesArtifact?.if !== "steps.identity.outputs.eligible == 'true'"
+			|| parsedPages.jobs?.deploy?.if !== "needs.build.outputs.eligible == 'true'") {
+			fail('Pages release handoff must be event-driven from certified ledger changes, identity-keyed, and dispatch Pages only after the exact Docs run succeeds');
+		} else ok('Pages handoff dispatches only a new ledger release, verifies Docs success, and rejects stale manual Pages identities');
+	}
 	type DocsStep = {
-		id?: string; run?: string; shell?: string; uses?: string; if?: string; 'continue-on-error'?: boolean | string;
+		id?: string; name?: string; run?: string; shell?: string; uses?: string; if?: string; 'continue-on-error'?: boolean | string;
 		with?: Record<string, string | boolean>; env?: Record<string, string>;
 	};
 	const docsBuild = Bun.YAML.parse(readFileSync(join(ROOT, docsAction, 'action.yml'), 'utf8')) as {
@@ -555,11 +595,27 @@ if (pr) {
 	} else ok('gate-failure records diagnostics but cannot upload/reuse any surface');
 }
 
-// 2. Nightly level: schedule + declared matrix + package smoke + bench.
+// The certified release dispatcher selects changed components. A provider
+// must never subscribe directly to a push or an unverified Release event.
+for (const name of readdirSync(WF).filter((file) => /\.ya?ml$/u.test(file))) {
+	const source = read(name);
+	if (!source) continue;
+	const workflow = Bun.YAML.parse(source) as { on?: unknown };
+	const trigger = workflow.on;
+	const events = typeof trigger === 'string' ? [trigger]
+		: Array.isArray(trigger) ? trigger : Object.keys(trigger ?? {});
+	if (events.includes('schedule')) fail(name + ' must use a release, input change or manual recovery event');
+	if (name.startsWith('publish-') && (events.length !== 1 || events[0] !== 'workflow_dispatch')) {
+		fail(name + ' must only accept workflow_dispatch from the release dispatcher or exact recovery');
+	}
+}
+
+// 2. Extended checks: release + declared matrix + package smoke + bench.
 const nightly = read('nightly.yml');
 if (nightly) {
-	if (!/schedule:\s*\n\s*- cron:/.test(nightly)) fail('nightly.yml: no schedule cron');
-	else ok('nightly.yml is scheduled');
+	if (!/release:\s*\n\s*types: \[published\]/u.test(nightly) || !nightly.includes("startsWith(github.event.release.tag_name, 'v')")) {
+		fail('nightly.yml must follow numeric project releases');
+	}
 	const support = JSON.parse(readFileSync(join(ROOT, 'docs/planning/support-matrix.json'), 'utf8')) as {
 		ciTiers?: { nightly?: { platform?: string; runner?: string; runtimes?: string[] } };
 	};

@@ -77,7 +77,7 @@ test('repeat preset identity survives catalog loading but clears when custom dat
 
 test('the portable resume registers compatible bilingual presets with ordered editable HTML', () => {
 	const resume = BUILTIN_EXAMPLES.find(({ id }) => id === 'resume')!;
-	expect(resume.name).toEqual({ en: 'One-column resume', es: 'Currículum de una columna' });
+	expect(resume.name).toEqual({ en: 'One-column resume', es: 'Currículum de una columna', fr: 'CV sur une colonne', pt: 'Currículo de uma coluna' });
 	expect(resume.html).not.toMatch(/<img\b|https?:\/\/|asset:/u);
 	const compatible = compatibleDataPresets(BUILTIN_DATA_PRESETS, resume.id);
 	expect(compatible.map(({ id }) => id)).toEqual(resume.dataVariants?.ids ?? []);

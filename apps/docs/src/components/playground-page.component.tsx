@@ -1,11 +1,14 @@
 /** @jsx h */
 /** @jsxFrag Fragment */
 import { sdkSetupRows, type SdkExampleSetup } from "../../../../libs/capabilities/sdk-source.registry.ts";
+import { AppPanel } from "../../../../libs/app-shell/app-panel.component.tsx";
 import { AppSelect } from "../../../../libs/app-shell/app-select.component.tsx";
 import { AppActionButton, AppActionLink } from "../../../../libs/app-shell/app-action.component.tsx";
 import { Fragment, h } from "preact";
+import { Reader } from "./reader.component";
 import { SiteLayout } from "./site-layout.component";
-import { copy, playgroundTitlesEs, type Locale } from "../i18n/site.constant";
+import { operationTitle } from "../../../../libs/app-shell/operation-titles.constant.ts";
+import { copy, type Locale } from "../i18n/site.constant";
 import { localPreviewHref } from "../../../../libs/app-shell/navigation.service.ts";
 
 export type PlaygroundResult = {
@@ -54,7 +57,7 @@ function PlaygroundExampleOutput({ example, locale }: { example: PlaygroundExamp
             <img src={result.thumbnail} alt={t.playgroundThumbnail} loading="lazy" decoding="async" data-playground-thumbnail />
           </figure>
           <div class="playground__result-actions">
-            <AppActionLink className="button" href={result.pdf} data-playground-open-pdf target="_blank" rel="noreferrer">{t.playgroundOpenPdf}</AppActionLink>
+            <AppActionLink href={result.pdf} data-playground-open-pdf target="_blank" rel="noreferrer">{t.playgroundOpenPdf}</AppActionLink>
             <a class="playground__download" href={result.pdf} download>{t.playgroundDownloadPdf}</a>
           </div>
         </>
@@ -68,7 +71,9 @@ export function PlaygroundPage({
   base,
   routePath,
   examples,
+  localStudio = false,
 }: {
+  localStudio?: boolean;
   locale: Locale;
   base: string;
   routePath: string;
@@ -77,7 +82,7 @@ export function PlaygroundPage({
   const t = copy[locale];
   const initial = examples[0];
   if (!initial) throw new Error("The SDK catalog has no generated playground examples");
-  const title = (id: string, fallback: string) => locale === "es" ? playgroundTitlesEs[id] ?? fallback : fallback;
+  const title = (id: string, fallback: string) => operationTitle(locale, id, fallback);
   const initialQuery = new URLSearchParams(initial.previewQuery);
   initialQuery.set("locale", locale);
   const operations = [...new Map(examples.map((example) => [example.operation, title(example.operation, example.operationTitle)])).entries()];
@@ -114,7 +119,7 @@ export function PlaygroundPage({
           </label>
         </div>
         <div class="playground__panels">
-          <section class="playground__source" aria-labelledby="playground-source-title">
+          <AppPanel className="playground__source" aria-labelledby="playground-source-title">
             <div class="playground__panel-heading">
               <h2 id="playground-source-title">{t.playgroundSource}</h2>
               <AppActionButton type="button" className="playground__copy" data-playground-copy data-copied={t.playgroundCopied} data-copy-failed={t.playgroundCopyFailed} hidden>{t.playgroundCopy}</AppActionButton>
@@ -125,13 +130,16 @@ export function PlaygroundPage({
             </div>
             <pre><code data-playground-code>{initial.source}</code></pre>
             <p class="sr-only" role="status" data-playground-copy-status />
-          </section>
-          <section class="playground__result" aria-labelledby="playground-result-title">
-            <h2 id="playground-result-title">{t.playgroundResult}</h2>
+          </AppPanel>
+          <AppPanel className="playground__result" aria-labelledby="playground-result-title">
+            <div class="playground__panel-heading">
+              <h2 id="playground-result-title">{t.playgroundResult}</h2>
+              <Reader locale={locale} base={base} />
+            </div>
             <div data-playground-output aria-live="polite">
               <PlaygroundExampleOutput example={initial} locale={locale} />
             </div>
-          </section>
+          </AppPanel>
         </div>
         {examples.map((example) => (
           <template
@@ -142,7 +150,7 @@ export function PlaygroundPage({
             data-example-title={title(example.example, example.exampleTitle ?? example.example)}
             data-entrypoint={example.entrypoint}
             data-preview-query={example.previewQuery}
-            data-execution-targets={example.executionTargets.map(({ id }) => id).join(" ")}
+            data-execution-targets={localStudio ? example.executionTargets.map(({ id }) => id).join(" ") : undefined}
           >
             <code data-playground-record-source>{example.source}</code>
             <div data-playground-record-setup><PlaygroundExampleSetup setup={example.setup} locale={locale} /></div>
@@ -150,6 +158,7 @@ export function PlaygroundPage({
           </template>
         ))}
         <p class="playground__truth">{t.playgroundNotExecuted}</p>
+        {localStudio && <>
         <div class="playground__handoff">
           <label hidden data-playground-execution-field>
             <span>{t.playgroundExecution}</span>
@@ -158,9 +167,10 @@ export function PlaygroundPage({
               {executionTitles.map(([id, title]) => <option value={id}>{title}</option>)}
             </AppSelect>
           </label>
-          <AppActionLink className="button" data-playground-preview href={localPreviewHref(initialQuery)} target="_blank" rel="noreferrer">{t.playgroundOpenPreview}</AppActionLink>
+          <AppActionLink data-playground-preview href={localPreviewHref(initialQuery)} target="_blank" rel="noreferrer">{t.playgroundOpenPreview}</AppActionLink>
         </div>
         <p class="playground__hint" id="playgroundPreviewHint">{t.playgroundPreviewHint}</p>
+        </>}
       </section>
     </SiteLayout>
   );

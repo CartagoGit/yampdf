@@ -12,24 +12,30 @@
 	--space-6: 24px;
 	--space-7: 28px;
 	--space-8: 32px;
-	--radius-sm: 4px;
-	--radius-md: 6px;
-	--radius-lg: 8px;
-	--radius-xl: 8px;
+	--radius-sm: 6px;
+	--radius-md: 10px;
+	--radius-lg: 16px;
+	--radius-xl: 24px;
 	--motion-standard: cubic-bezier(.2, .9, .2, 1);
 	--motion-emphasized: cubic-bezier(.16, .94, .25, 1);
 	--speed-fast: 120ms;
 	--speed: 180ms;
 	--speed-slow: 280ms;
 	--speed-theme: 420ms;
-	--font-ui: "Ubuntu Condensed", "Liberation Sans Narrow", "DejaVu Sans", sans-serif;
-	--font-display: "URW Palladio L", "P052", "C059", "Liberation Serif", serif;
+	--font-ui: "Segoe UI", "Helvetica Neue", Arial, "Liberation Sans", sans-serif;
+	--font-display: "Avenir Next", "Segoe UI", "Helvetica Neue", Arial, "Liberation Sans", sans-serif;
 	--font-code: "Ubuntu Mono", "Nimbus Mono PS", "DejaVu Sans Mono", monospace;
 	--accent-text: var(--accent);
-	--theme-swatch-brand: #7FD6CC;
+	--theme-swatch-brand: #3FE0D0;
 	--theme-swatch-light: #2E6FD8;
-	--theme-swatch-dark: #3FE0D0;
+	--theme-swatch-dark: #a3bffc;
 	--theme-swatch-forest: #ebc987;
+	--theme-swatch-paper: #9c381e;
+	--theme-swatch-iris: #ccaaff;
+	--page-gutter: clamp(var(--space-3), 3vw, var(--space-8));
+	--section-gap: clamp(var(--space-4), 2.5vw, var(--space-8));
+	--control-height: 38px;
+	--panel-padding: clamp(var(--space-3), 2vw, var(--space-5));
 }
 
 /* ---------- PRIMARY theme: brand ---------- */
@@ -37,11 +43,11 @@
 	color-scheme: dark;
 	--surface: #0B1B3F;
 	--surface-deep: #07142F;
-	--panel: #12264D;
-	--panel-soft: #183158;
+	--panel: #0C264D;
+	--panel-soft: #153763;
 	--ink: #F7F0E3;
-	--muted: #B2C0D8;
-	--line: #334866;
+	--muted: #BFD1E6;
+	--line: #345579;
 	--line-soft: #263B5B;
 	--accent: var(--theme-swatch-brand);
 	--accent-ink: #0A1E5E;
@@ -74,7 +80,7 @@
 }
 :root[data-theme='brand'] body {
 	background:
-		linear-gradient(128deg, rgba(120, 152, 200, .14), transparent 46%),
+		linear-gradient(120deg, color-mix(in srgb, var(--brand-navy) 54%, transparent), transparent 56%),
 		repeating-linear-gradient(90deg, transparent 0 79px, rgba(127, 214, 204, .022) 80px),
 		repeating-linear-gradient(0deg, transparent 0 79px, rgba(247, 240, 227, .014) 80px),
 		var(--surface);
@@ -224,6 +230,92 @@
 		repeating-linear-gradient(130deg, transparent 0 39px, rgba(224, 214, 175, .018) 40px),
 		var(--surface);
 	background-attachment: fixed;
+}
+
+/* ---------- paper: terracotta ink on uncoated stock ---------- */
+:root[data-theme='paper'] {
+	color-scheme: light;
+	--surface: #fff5e9;
+	--surface-deep: #f3e4d3;
+	--panel: #fffdf9;
+	--panel-soft: #fff0dd;
+	--ink: #37241e;
+	--muted: #715344;
+	--line: #cfb8a4;
+	--line-soft: #ebdbcb;
+	--accent: var(--theme-swatch-paper);
+	--accent-ink: #ffffff;
+	--accent-2: #176957;
+	--focus: #933215;
+	--danger: #a71a32;
+	--ok: #146049;
+	--warn: #7e4c09;
+	--icon-idle: var(--muted);
+	--icon-active: var(--accent);
+	--shadow: rgba(63, 40, 23, .15);
+	--shadow-soft: rgba(63, 40, 23, .08);
+	--code-bg: #fffaf3;
+	--code-ink: #422e22;
+	--viewer-bg: #e8dbcc;
+	--viewer-grid: rgba(66, 46, 34, .08);
+	--proof-ink: #573b28;
+	--thumb: #bc9d87;
+	--thumb-hover: #916d55;
+	--tk-tg: #9c381e;
+	--tk-at: #09635d;
+	--tk-st: #734f09;
+	--tk-cm: #786357;
+	--tk-kw: #973057;
+	--tk-sl: #116558;
+	--tk-pr: #763621;
+	--tk-vl: #165678;
+	--tk-nm: #674195;
+	--tk-pn: #6a5949;
+}
+
+/* ---------- iris: violet and apricot ---------- */
+:root[data-theme='iris'] {
+	color-scheme: dark;
+	--surface: #211a33;
+	--surface-deep: #171126;
+	--panel: #302544;
+	--panel-soft: #3a2f50;
+	--ink: #fff7fe;
+	--muted: #d3c4e3;
+	--line: #635476;
+	--line-soft: #493d60;
+	--accent: var(--theme-swatch-iris);
+	--accent-ink: #241337;
+	--accent-2: #ffba97;
+	--focus: #ffcb9f;
+	--danger: #ff9aaf;
+	--ok: #86e3d1;
+	--warn: #ffd78b;
+	--icon-idle: var(--muted);
+	--icon-active: var(--accent);
+	--shadow: rgba(16, 8, 29, .46);
+	--shadow-soft: rgba(16, 8, 29, .3);
+	--code-bg: #1b142c;
+	--code-ink: #efe7fc;
+	--viewer-bg: #2c263d;
+	--viewer-grid: rgba(221, 193, 252, .08);
+	--proof-ink: #e3d9ee;
+	--thumb: #796585;
+	--thumb-hover: #a088be;
+	--tk-tg: #c2b9ff;
+	--tk-at: #ffbd99;
+	--tk-st: #acdcca;
+	--tk-cm: #b6a7c7;
+	--tk-kw: #ffa8cf;
+	--tk-sl: #e5b6ff;
+	--tk-pr: #b8cdff;
+	--tk-vl: #ffe4ab;
+	--tk-nm: #ffce9d;
+	--tk-pn: #c4b8e3;
+}
+
+@media (pointer: coarse), (width <= 700px) {
+	:root { --control-height: 44px; }
 }
 
 @keyframes rise {

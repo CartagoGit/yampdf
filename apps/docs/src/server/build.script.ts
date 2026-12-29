@@ -1,4 +1,4 @@
-import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { render } from "preact-render-to-string";
 import { h, type ComponentChildren } from "preact";
@@ -18,7 +18,8 @@ import { DistributionPage } from "../components/distribution-page.component";
 import { resolveDocsDistributionContext, type DocsDistributionContext } from "../data/distribution-ledger.service";
 import { readSiteAppVersions, verifyBuiltAppRoutes } from "../data/app-versions.service";
 import { playgroundOutputKey, playgroundWorkerSha256, verifyPlaygroundOutputs } from "../data/playground-output.service";
-import type { Locale } from "../i18n/site.constant";
+import { PREVIEW_LINK_LOCALES } from "../../../../libs/capabilities/preview-link-preferences.constant.ts";
+import { copy, type Locale } from "../i18n/site.constant";
 import { resolvePackageDistributions } from "../../../../libs/package-downloads/downloads.registry.ts";
 import { compileCapabilityCatalog } from "../../../../libs/capabilities/capability-compiler.service.ts";
 import { buildSdkOperationExample } from "../../../../libs/capabilities/sdk-operation-examples.service.ts";
@@ -79,7 +80,7 @@ export async function buildDownloadsPages(
 
   const packageIds = catalog.filter((item) => item.registry && downloadsPackageId(item.componentId)).map(({ componentId }) => componentId);
   let routes = 0;
-  for (const locale of ["en", "es"] as const) {
+  for (const locale of PREVIEW_LINK_LOCALES) {
     const prefix = docsHref(base, locale);
     const route = docsRoutePath(locale, DOCS_PAGES.downloads);
     for (const packageId of [undefined, ...packageIds, ...nativeChannels.map(({ id }) => id)]) {
@@ -155,10 +156,10 @@ export async function buildBenchmarksPages(
     minify: true,
   });
   if (!client.success) throw new Error("Could not build benchmark controls");
-  for (const locale of ["en", "es"] as const) {
+  for (const locale of PREVIEW_LINK_LOCALES) {
     const routePath = docsRoutePath(locale, DOCS_PAGES.benchmarks);
     const page = h(SiteLayout, {
-      locale, base, routePath, title: `YamPdf · ${locale === "es" ? "Comparativas" : "Benchmarks"}`,
+      locale, base, routePath, title: `YamPdf · ${copy[locale].navBenchmarks}`,
       children: [
         h("div", {
           id: "benchmark-studio",
@@ -170,12 +171,33 @@ export async function buildBenchmarksPages(
     });
     await writePage(output, routePath, page, themeScript);
   }
-  return 2;
+  return PREVIEW_LINK_LOCALES.length;
+}
+
+async function buildReader(repositoryRoot: string, assets: string): Promise<void> {
+  const preview = join(repositoryRoot, "apps/preview");
+  const pdfjs = join(preview, "node_modules/pdfjs-dist");
+  const bundle = await Bun.build({
+    entrypoints: [join(appRoot, "src/client/reader.ui.ts"), join(preview, "src/client/pdfview.ui.ts")],
+    naming: "[name].[ext]",
+    outdir: assets,
+    target: "browser",
+    minify: true,
+  });
+  if (!bundle.success) throw new Error("Could not bundle the shared PDF reader");
+  await mkdir(join(assets, "pdfjs"), { recursive: true });
+  await Promise.all([
+    copyFile(join(pdfjs, "build/pdf.worker.min.mjs"), join(assets, "pdf.worker.js")),
+    copyFile(join(pdfjs, "LICENSE"), join(assets, "pdfjs/LICENSE")),
+    ...["cmaps", "standard_fonts", "iccs", "wasm"].map((directory) =>
+      cp(join(pdfjs, directory), join(assets, "pdfjs", directory), { recursive: true })),
+  ]);
 }
 
 export async function buildDocs(
   docsBase = process.env.DOCS_BASE ?? "/",
   output = defaultOutput,
+  { localStudio = false }: { localStudio?: boolean } = {},
 ): Promise<void> {
   const base = docsBasePath(docsBase);
   const repositoryRoot = resolve(appRoot, "../..");
@@ -209,7 +231,7 @@ export async function buildDocs(
   await Promise.all(logoVariants.map(({ filename, bytes }) => writeFile(join(brandingOutput, filename), bytes)));
   const flagOutput = join(output, "assets/preview/flags");
   await mkdir(flagOutput, { recursive: true });
-  for (const locale of ["en", "es"] as const) {
+  for (const locale of PREVIEW_LINK_LOCALES) {
     await copyFile(join(repositoryRoot, "assets/preview/flags", `${locale}.svg`), join(flagOutput, `${locale}.svg`));
   }
   const downloadsStyles = compile(join(repositoryRoot, "apps/downloads/src/styles/downloads.scss")).css;
@@ -231,6 +253,7 @@ ${studioStyles}`);
       if (entry.thumbnail && thumbnail) await writeFile(join(directory, entry.thumbnail.name), thumbnail);
     }
   }
+  await buildReader(repositoryRoot, join(output, "assets"));
   const controls = await Bun.build({
     entrypoints: [join(appRoot, "src/client/site-controls.ui.ts")],
     outdir: join(output, "assets"),
@@ -285,8 +308,10 @@ ${studioStyles}`);
     }
   }
 
+  // Lead with a reproducible PDF when one exists. Never substitute output for another SDK.
+  playgroundExamples.sort((a, b) => Number(b.result?.kind === "pdf") - Number(a.result?.kind === "pdf"));
   const routes: Array<{ locale: Locale; path: string; page: string }> = [
-    ...(["en", "es"] as const).flatMap((locale) =>
+    ...PREVIEW_LINK_LOCALES.flatMap((locale) =>
       (["home", "distribution", "playground"] as const).map((page) => ({
         locale, path: docsRoutePath(locale, DOCS_PAGES[page]), page,
       })),
@@ -308,6 +333,7 @@ ${studioStyles}`);
             base,
             routePath: route.path,
             examples: playgroundExamples,
+            localStudio,
           });
     await writePage(output, route.path, page, themeScript);
   }

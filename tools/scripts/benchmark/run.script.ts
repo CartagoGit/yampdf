@@ -7,11 +7,11 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import type { BenchmarkEvidence, BenchmarkSample } from '../../../libs/benchmark-contract/benchmark.model.ts';
 import type { BenchmarkWorkload } from '../../../libs/benchmark-contract/workload.registry.ts';
 import { evidenceDigest, workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
-import { verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
+import { resolveRenderInputs } from '../benchmark-artifacts/render-plan.service.ts';
 import { verifyCurrentPublicNpmReceipt } from '../benchmark-artifacts/provenance.service.ts';
 import { runFileMergeStress } from './file-merge-stress.service.ts';
 import { tryParseVersion } from '../release/engine/version.helper.ts';
-import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, npmPackageIntegrityMatches, parseToolboxImageInspection, parseToolboxPins, participantElapsedMs, sampleWallRange, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, renderSmokeWorkload, selectWorkload, sha256, smokeWorkload, verifyOutputEvidence, verifyRenderOutputEvidence, wheelLockPackageDigest, writeInputs } from './benchmark.service.ts';
+import { MEDIA_BOX_TOLERANCE_PT, classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, npmPackageIntegrityMatches, parseToolboxImageInspection, parseToolboxPins, participantElapsedMs, sampleWallRange, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, selectWorkload, sha256, smokeWorkload, verifyOutputEvidence, verifyRenderOutputEvidence, wheelLockPackageDigest, writeInputs } from './benchmark.service.ts';
 
 const ROOT = resolve(import.meta.dir, '../../..');
 const TOOLBOX = process.env.YAMPDF_TOOLBOX_IMAGE ?? 'yampdf-toolbox';
@@ -57,9 +57,6 @@ interface Args {
 }
 interface CandidateReceipt { schemaVersion: number; component: string; commit: string; version: string; artifacts: Array<{ file: string; bytes?: number; sha256: string }> }
 interface WorkerManifest { schemaVersion: number; releaseTag: string; revision: string; coreVersion: string; assets: Array<{ target: string; filename: string; bytes?: number; sha256: string }> }
-interface EngineManifest { version: string; targets: Record<string, { url: string; sha256: string; archiveRoot: string; executable: string }> }
-interface WeasyWheel { name: string; version: string; filename: string; url: string; sha256: string; license: string }
-interface WeasyWheelLock { schemaVersion: number; comparator: string; version: string; target: string; source: string; wheels: WeasyWheel[] }
 interface NpmPackagePin { name: string; version: string; filename: string; tarball: string; integrity: string; sha256: string; license: string }
 interface NpmPackageLock { schemaVersion: number; comparator: string; version: string; source: string; registry: string; resolvedAt: string; packages: NpmPackagePin[] }
 interface JavaScriptBenchmarkState {
@@ -166,7 +163,7 @@ function parseArgs(argv: string[]): Args {
 	};
 	if (result.profile !== 'smoke') throw new Error('Only --profile=smoke is implemented in this slice.');
 	if (result.language !== 'python' && result.language !== 'javascript' && result.language !== 'php') throw new Error('Only the Python, JavaScript, and PHP package profiles are implemented in this slice.');
-	if (result.workload === 'render-invoice' && (!result.engine || !result.weasyprintWheelhouse)) throw new Error('render-invoice requires --engine and --weasyprint-wheelhouse.');
+	if (selectWorkload(result.workload).operation === 'render' && (!result.engine || !result.weasyprintWheelhouse)) throw new Error('Rendering requires --engine and --weasyprint-wheelhouse.');
 	for (const key of (result.language === 'python' ? ['wheel', 'wheelReceipt', 'worker', 'workerManifest'] as const : ['worker', 'workerManifest'] as const)) {
 		if (!result[key]) throw new Error(`Missing --${key.replace(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`)} input (or its YAMPDF_BENCHMARK_* environment variable).`);
 	}
@@ -245,29 +242,10 @@ async function verifyInputs(args: Args, workload: BenchmarkWorkload) {
 	if (wheel.sha256 !== wheelAsset.sha256 || workerAsset.sha256 !== worker.sha256) {
 		throw new Error('YamPdf wheel or Linux worker digest does not match its adjacent verified receipt.');
 	}
-	let render: { enginePath: string; engineVersion: string; engineSha256: string; archiveSha256: string; wheelLock: WeasyWheelLock; wheelPaths: string[] } | null = null;
+	let render: Awaited<ReturnType<typeof resolveRenderInputs>> | null = null;
 	if (workload.operation === 'render') {
-		if (!args.engine || !args.weasyprintWheelhouse) throw new Error('render-invoice requires the admitted Chrome executable and offline WeasyPrint wheelhouse.');
-		const enginePath = await realpath(args.engine);
-		const engineHash = await hashFile(enginePath);
-		const [engineManifestText, wheelLockText] = await Promise.all([
-			readFile(join(ROOT, 'product/yampdf/core/toolchain/chrome-headless-shell.json'), 'utf8'),
-			readFile(join(ROOT, 'tools/scripts/benchmark/weasyprint-wheels.registry.json'), 'utf8'),
-		]);
-		const officialEngine = parseJson<EngineManifest>(engineManifestText, 'Chrome official toolchain manifest');
-		const target = officialEngine.targets['linux-x64-glibc'];
-		const engineProof = verifyPinnedPreviewTestBrowser(enginePath);
-		if (!target || engineProof.version !== officialEngine.version || engineProof.sha256 !== target.sha256 || basename(enginePath) !== target.executable || dirname(enginePath).split('/').at(-1) !== target.archiveRoot) throw new Error('Chrome executable is not the currently verified managed pin used by Preview.');
-		const wheelLock = parseJson<WeasyWheelLock>(wheelLockText, 'WeasyPrint wheel registry');
-		const comparatorWheel = wheelLock.wheels?.find(({ name }) => name.toLowerCase() === 'weasyprint');
-		if (wheelLock.schemaVersion !== 1 || wheelLock.comparator !== 'weasyprint' || !/^\d+(?:\.\d+){1,2}$/u.test(wheelLock.version) || wheelLock.target !== 'cpython-3.11-linux-x86_64-glibc' || !Array.isArray(wheelLock.wheels) || wheelLock.wheels.length === 0 || !comparatorWheel || comparatorWheel.version !== wheelLock.version || new Set(wheelLock.wheels.map(({filename}) => filename)).size !== wheelLock.wheels.length || wheelLock.wheels.some((entry) => !/^[a-f0-9]{64}$/u.test(entry.sha256) || new URL(entry.url).origin !== 'https://files.pythonhosted.org' || basename(new URL(entry.url).pathname) !== entry.filename)) throw new Error('WeasyPrint wheel lock is invalid or incomplete.');
-		const wheelhouse = await realpath(args.weasyprintWheelhouse);
-		const wheelPaths = await Promise.all(wheelLock.wheels.map(async (entry) => {
-			const path = await realpath(join(wheelhouse, entry.filename));
-			if (basename(path) !== entry.filename || (await hashFile(path)).sha256 !== entry.sha256) throw new Error(`Offline comparator wheel failed its locked SHA-256: ${entry.filename}`);
-			return path;
-		}));
-		render = { enginePath, engineVersion: engineProof.version, engineSha256: engineHash.sha256, archiveSha256: engineProof.sha256, wheelLock, wheelPaths };
+		if (!args.engine || !args.weasyprintWheelhouse) throw new Error('Rendering requires the admitted Chrome executable and offline WeasyPrint wheelhouse.');
+		render = await resolveRenderInputs(ROOT, args.engine, args.weasyprintWheelhouse);
 	}
 	const pins = parseToolboxPins(dockerfile);
 	const dockerfileSha256 = sha256(Buffer.from(dockerfile, 'utf8'));
@@ -317,7 +295,7 @@ async function verifyInputs(args: Args, workload: BenchmarkWorkload) {
 
 async function verifyJavaScriptInputs(args: Args, workload: BenchmarkWorkload): Promise<JavaScriptBenchmarkState> {
 	if (workload.operation !== 'merge' || workload.profile.input !== 'memory' || workload.profile.boundary !== 'cold-process') {
-		throw new Error('JavaScript participants currently support the declared cold memory-merge workload only.');
+		throw new Error('JavaScript participants require a cold memory merge.');
 	}
 	if (!args.npmTarball || !args.npmPackageArchives || !args.worker || !args.workerManifest) throw new Error('JavaScript npm, worker, and package-lock inputs are required.');
 	const releaseState = parseJson<unknown>(await readFile(join(ROOT, 'releases/state.json'), 'utf8'), 'Release ledger');
@@ -803,11 +781,12 @@ async function invokeRenderParticipant(participant: RenderParticipant, pair: num
 	return invocation;
 }
 
-async function rasterPairOracle(yampdf: RenderInvocation & { outputPath: string }, weasyprint: RenderInvocation & { outputPath: string }, pair: number, state: Awaited<ReturnType<typeof verifyInputs>>, install: Awaited<ReturnType<typeof installWeasyComparator>>, runDir: string, runId: string, expectedPageCount: number, qpdfPageCounts: { yampdf: number; comparator: number }) {
+async function rasterPairOracle(workload: BenchmarkWorkload, yampdf: RenderInvocation & { outputPath: string }, weasyprint: RenderInvocation & { outputPath: string }, pair: number, state: Awaited<ReturnType<typeof verifyInputs>>, install: Awaited<ReturnType<typeof installWeasyComparator>>, runDir: string, runId: string, expectedPageCount: number, qpdfPageCounts: { yampdf: number; comparator: number }) {
 	const outputDir = join(runDir, 'outputs');
 	const name = `yampdf-bench-raster-${runId}-${String(pair).padStart(2, '0')}`;
 	const helper = join(ROOT, 'tools/scripts/benchmark/raster_oracle_helper.py');
-	const tolerance = renderSmokeWorkload.semantics.rasterTolerance!;
+	const tolerance = workload.semantics.rasterTolerance;
+	if (!tolerance) throw new Error('Render workload does not declare pixel comparison thresholds.');
 	const pillow = state.render!.wheelLock.wheels.find(({ name }) => name.toLowerCase() === 'pillow');
 	if (!pillow) throw new Error('Locked comparator closure lacks Pillow for the raster oracle.');
 	const args = ['run', '--name', name, '--rm', '--network', 'none', '--read-only', '--memory=768m', '--memory-swap=768m', '--cpus=1', '--pids-limit=256', '--tmpfs', '/tmp:rw,noexec,nosuid,size=128m',
@@ -834,6 +813,22 @@ function qpdfRenderPageCount(attempt: RenderInvocation): number | null {
 	if (!semantic || typeof semantic !== 'object' || Array.isArray(semantic)) return null;
 	const count = (semantic as Record<string, unknown>).pageCount;
 	return typeof count === 'number' && Number.isSafeInteger(count) ? count : null;
+}
+
+function renderFailure(attempts: RenderInvocation[], workload: BenchmarkWorkload) {
+	const failure = attempts.find(({ oracleStatus }) => oracleStatus !== 'validated')
+		?? attempts.find(({ valid, pairOracleStatus }) => !valid || pairOracleStatus !== 'validated');
+	if (!failure) return undefined;
+	const semantic = failure.oracle?.evidence as ReturnType<typeof verifyRenderOutputEvidence> | undefined;
+	const raster = failure.pairOracle?.result as Record<string, unknown> | undefined;
+	return {
+		workload: workload.id, pair: failure.pair, participant: failure.participant,
+		semantic: failure.oracleStatus, raster: failure.pairOracleStatus,
+		expectedPages: workload.semantics.outputPageCount, actualPages: semantic?.pageCount,
+		expectedBox: semantic?.expectedBox, firstBox: semantic?.boxes[0], tolerancePt: MEDIA_BOX_TOLERANCE_PT,
+		missingTextCount: semantic?.missingText.length, rasterTolerance: workload.semantics.rasterTolerance,
+		meanLumaDifference: raster?.meanLumaDifference, pixelsOver16Ratio: raster?.pixelsOver16Ratio,
+	};
 }
 
 async function runRenderWorkload(workload: BenchmarkWorkload, state: Awaited<ReturnType<typeof verifyInputs>>, runDir: string, runId: string) {
@@ -878,7 +873,7 @@ async function runRenderWorkload(workload: BenchmarkWorkload, state: Awaited<Ret
 				await writeFile(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
 				pairOracle = { ...receipt, receiptPath, receiptDigest: evidenceDigest(receipt) };
 			} else if (yampdf.oracleStatus === 'validated' && weasy.oracleStatus === 'validated') {
-				pairOracle = await rasterPairOracle(yampdf, weasy, pair.pair, state, comparatorInstall, runDir, runId, expectedPages!, { yampdf: yamQpdfPageCount!, comparator: weasyQpdfPageCount! });
+				pairOracle = await rasterPairOracle(workload, yampdf, weasy, pair.pair, state, comparatorInstall, runDir, runId, expectedPages!, { yampdf: yamQpdfPageCount!, comparator: weasyQpdfPageCount! });
 			}
 		}
 		for (const attempt of pairAttempts) {
@@ -905,7 +900,7 @@ async function runRenderWorkload(workload: BenchmarkWorkload, state: Awaited<Ret
 		const result: BenchmarkEvidence['result'] = invalid && typeof invalidReceiptDigest === 'string' ? { status: 'invalid-output', reason: `Geometry, text, or raster oracle failed for pair ${invalid.pair}.`, oracleReceiptDigest: invalidReceiptDigest }
 			: selected.some((attempt) => attempt.timedOut || attempt.pairOracleStatus === 'timed-out') ? { status: 'timed-out', reason: 'A participant or bounded oracle child timed out.' }
 			: failed > 0 ? { status: 'failed', reason: `${failed} of ${selected.length} render invocations did not pass all independent oracles and cleanup.` }
-			: { status: 'measured', failedAttempts: 0, observations: good.map((attempt) => ({ sample: { wallMs: participantElapsedMs(attempt.sampler)!,
+			: { status: 'measured', failedAttempts: 0, observations: good.map((attempt) => ({ sample: { pair: attempt.pair, wallMs: participantElapsedMs(attempt.sampler)!,
 				cpuMs: typeof attempt.sampler?.processTreeCpuMs === 'number' ? attempt.sampler.processTreeCpuMs : null,
 				peakProcessTreeBytes: typeof attempt.sampler?.peakProcessTreeBytes === 'number' ? attempt.sampler.peakProcessTreeBytes : null,
 				scratchBytes: null, outputBytes: attempt.outputBytes, outputDigest: `sha256:${attempt.outputDigest}` }, oracleReceiptDigest: String(attempt.pairOracle?.receiptDigest) })) };
@@ -914,11 +909,12 @@ async function runRenderWorkload(workload: BenchmarkWorkload, state: Awaited<Ret
 	const yampdf = evidence('yampdf'); const weasyprint = evidence('weasyprint');
 	const summary = { schemaVersion: 1, runId, createdAt: new Date().toISOString(), workload: { id: workload.id, version: workload.version, operation: workload.operation, profile: workload.profile, corpus: workload.corpus, semantics: workload.semantics }, identity: { ...identity, inputDigest, environment: env },
 		participants: { yampdf: { ...yampdf, package: state.wheel, worker: state.worker }, weasyprint: { ...weasyprint, comparator: state.render!.wheelLock, installation: comparatorInstall, packageDigest } },
+		oracles: { independent: true, checked: attempts.length },
 		pairing: { seed: '0x72656e64', order: pairs, sampleCount: SAMPLE_COUNT, warmups: 0, boundary: 'fresh constrained offline container per participant', sampleClock: 'participant helper monotonic elapsed time (package loading and operation); outer containerWallMs is retained in each attempt but excluded from samples' }, attempts, toolbox: state.toolbox, resourcePolicy: RENDER_RESOURCE_POLICY,
-		engine: { version: state.render!.engineVersion, archiveSha256: state.render!.archiveSha256, executableSha256: state.render!.engineSha256 }, limitations: ['One deterministic invoice workload and three cold pairs; this does not represent whole-tree SDK performance.', 'Raster tolerance is the declared 96dpi invoice threshold; links, forms, complex CSS and multipage pagination remain uncovered.', 'Comparator package source is official PyPI; the comparison is offline after verified wheel staging.'] };
+		engine: { version: state.render!.engineVersion, archiveSha256: state.render!.archiveSha256, executableSha256: state.render!.engineSha256 }, limitations: ['One deterministic single-page workload and three cold pairs; this does not represent whole-tree SDK performance.', 'Raster tolerance is the declared workload threshold; links, forms, complex CSS and multipage pagination remain uncovered.', 'Comparator package source is official PyPI; the comparison is offline after verified wheel staging.'] };
 	await writeFile(join(runDir, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
 	const statuses = [yampdf.evidence.result.status, weasyprint.evidence.result.status];
-	console.log(JSON.stringify({ runId, runDir, summaryPath: join(runDir, 'summary.json'), status: statuses.every((status) => status === 'measured') ? 'measured' : 'failed-or-invalid', sampleCountPerParticipant: SAMPLE_COUNT, comparator: `WeasyPrint ${state.render!.wheelLock.version}`, engine: state.render!.engineVersion }, null, 2));
+	console.log(JSON.stringify({ runId, runDir, summaryPath: join(runDir, 'summary.json'), status: statuses.every((status) => status === 'measured') ? 'measured' : 'failed-or-invalid', sampleCountPerParticipant: SAMPLE_COUNT, failure: renderFailure(attempts, workload), comparator: `WeasyPrint ${state.render!.wheelLock.version}`, engine: state.render!.engineVersion }, null, 2));
 	if (!statuses.every((status) => status === 'measured')) process.exitCode = 1;
 }
 
@@ -1064,7 +1060,7 @@ async function invokeJavaScriptParticipant(participant: 'yampdf' | 'pdf-lib', pa
 		'-v', `${join(runDir, 'inputs')}:/input:ro`, '-v', `${outputDir}:/output:rw`, '-v', `${scratchDir}:/scratch:rw`,
 		'-v', `${install.target}:/install:ro`, '-v', `${state.workerPath}:/worker/yampdf-worker:ro`,
 		'-e', 'YAMPDF_WORKER=/worker/yampdf-worker', '-e', 'YAMPDF_OFFLINE=1', '-e', 'YAMPDF_WORKER_CACHE=/tmp/yampdf-worker-cache',
-		'-e', 'TMPDIR=/scratch/tmp', state.toolbox.imageId, 'node', helperPath, participant,
+		'-e', 'TMPDIR=/scratch/tmp', state.toolbox.imageId, 'node', helperPath, participant, String(workload.corpus.sourceCount),
 		'/input/manifest.json', `/output/${basename(outputPath)}`,
 	], { timeout: DEFAULT_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 });
 	let sampler: Record<string, unknown> | null = null;
@@ -1531,12 +1527,12 @@ async function runJavaScriptWorkload(args: Args, workload: BenchmarkWorkload) {
 		pairing: { seed: '0x4a535041', order, sampleCount: SAMPLE_COUNT, warmups: 0,
 			boundary: 'fresh Node process and fresh constrained offline container per participant operation',
 			sampleClock: 'participant helper monotonic time includes package loading and operation; containerWallMs is retained in attempts and excluded from samples',
-			inputBoundary: 'same ten memory-backed synthetic PDFs in the same declared order for each paired operation' },
+			inputBoundary: `same ${workload.corpus.sourceCount} memory-backed synthetic PDFs in the same declared order for each paired operation` },
 		attempts, toolbox: state.toolbox, resourcePolicy: PDF_OPERATION_RESOURCE_POLICY,
 		oracles: { qpdfVersion: state.toolbox.qpdfVersion, independent: true, expectedPageCount: workload.semantics.outputPageCount, checked: attempts.length },
 		limitations: [
 			'This is a cold Node memory-merge pair between the public YamPdf npm package and pdf-lib; it does not measure JavaScript HTML/Playwright rendering.',
-			'Each participant receives the same ten deterministic single-page PDFs as memory buffers. qpdf independently checks every output page geometry, source order, and text marker.',
+			`Each participant receives the same ${workload.corpus.sourceCount} deterministic single-page PDFs as memory buffers. qpdf independently checks every output page geometry, source order, and text marker.`,
 			'YamPdf uses the worker asset tied to its exact public npm publication receipt; the worker starts once per operation inside the timed container invocation.',
 			'Packages are staged from registry-SRI-verified archives and all measured containers have network disabled. No browser, HTML pipeline, or device aggregation is included.',
 			'Host filesystem cache state is uncontrolled. Each operation uses a fresh Node process and constrained container; reported wall time includes package loading and the merge operation, while containerWallMs records outer orchestration separately.'
@@ -1655,7 +1651,7 @@ async function runPhpWorkload(args: Args, workload: BenchmarkWorkload) {
 		pairing: { seed: '0x50485042', order, sampleCount: SAMPLE_COUNT, warmups: 0,
 			boundary: 'fresh PHP process and fresh constrained offline container per participant operation',
 			sampleClock: 'participant helper monotonic time includes autoload and operation; containerWallMs is retained in attempts and excluded from samples',
-			inputBoundary: 'same ten memory-backed synthetic PDFs in the same declared order for each paired operation' },
+			inputBoundary: `same ${workload.corpus.sourceCount} memory-backed synthetic PDFs in the same declared order for each paired operation` },
 		attempts, toolbox: state.toolbox, resourcePolicy: PDF_OPERATION_RESOURCE_POLICY,
 		oracles: { qpdfVersion: state.toolbox.qpdfVersion, independent: true, expectedPageCount: workload.semantics.outputPageCount, checked: attempts.length },
 		limitations: [
@@ -1740,8 +1736,8 @@ async function main() {
 		resourcePolicy: RESOURCE_POLICY,
 		oracles: { qpdfVersion: state.toolbox.qpdfVersion, independent: true, expectedPageCount: workload.semantics.outputPageCount, checked: attemptRecords.length },
 		limitations: [
-			'PDF operation smoke only; HTML rendering and other SDK/library comparators are not implemented in this slice.',
-			'Ten deterministic single-page PDFs exercise page geometry, source order, and unique text markers; links, forms, raster fidelity, and large-scale workloads remain uncovered.',
+			'Cold Python merge only. The visual preview shows up to ten pages. All pages undergo semantic verification.',
+			`${workload.corpus.sourceCount} deterministic single-page PDFs exercise page geometry, order and text markers. Links, forms and raster fidelity are outside this workload.`,
 			'YamPdf package version, source revision, and worker release identity are read from the validated wheel receipt and worker manifest; this locally supplied candidate receipt is recorded as unreleased.',
 			'Host filesystem cache state is not controlled; cold means a fresh child process and container, not cold storage caches.',
 			'Whole-process CPU and memory are read from the fresh container cgroup when available; missing cgroup values remain null. Scratch high-water is unavailable and remains null.',

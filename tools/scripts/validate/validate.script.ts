@@ -12,6 +12,7 @@
 //     and app imports do not depend on repository tools.
 // When product code lands, this gate grows real typecheck/test steps; until
 // then it must never claim to test code that does not exist.
+import { updateDirectory } from '../docs/sdk-directory.script.ts';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
@@ -64,6 +65,7 @@ function checkReadmeLinks(): void {
 	const readmePath = join(root, 'README.md');
 	if (!existsSync(readmePath)) { fail('README.md', 'missing'); return; }
 	const text = readFileSync(readmePath, 'utf8');
+	if (updateDirectory(text, root) !== text) fail('README', 'Refresh the SDK directory with bun tools/scripts/docs/sdk-directory.script.ts');
 	for (const asset of ['assets/branding/banner.png']) {
 		if (text.includes(asset)) ok(`README references ${asset}`);
 		else fail('README', `does not reference ${asset}`);
