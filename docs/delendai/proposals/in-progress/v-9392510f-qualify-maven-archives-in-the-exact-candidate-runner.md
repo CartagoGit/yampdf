@@ -2,7 +2,7 @@
 id: v-9392510f
 title: "Qualify Maven archives in the exact candidate runner"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
