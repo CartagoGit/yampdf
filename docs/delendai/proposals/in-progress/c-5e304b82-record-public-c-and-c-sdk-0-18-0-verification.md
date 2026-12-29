@@ -36,6 +36,7 @@ The archive, companion checksum and attestation are public under core/v0.18.0. T
 - acceptance:
   - "Run `bun tools/scripts/release/engine/record-native-sdk.script.ts --tag=v0.56.0 --record` in the owned unit and verify that the only ledger change is the attested native receipt for 0.18.0."
   - "Run `bun test tools/scripts/release/engine/tests/record-native-sdk.spec.ts` and `bun run validate`."
+- criterion-evidence: 2 pass tools/scripts/release/engine/tests/record-native-sdk.spec.ts @dc37c11
 
 ## acceptance
 
