@@ -21,8 +21,12 @@ export function sampleWallRange(values: number[]) {
 	};
 }
 
-export const smokeWorkloads = BENCHMARK_WORKLOADS.filter(({ id }) => id === 'merge-10-ordered-file' || id === 'merge-10-ordered-memory' || id === 'merge-10-ordered-memory-warm' || id === 'render-invoice');
-if (smokeWorkloads.length !== 4) throw new Error('The benchmark contract is missing a bounded cold, warm, or render smoke workload');
+export const pairedRenderWorkloads = BENCHMARK_WORKLOADS.filter(({ operation, semantics }) =>
+	operation === 'render' && semantics.outputPageCount === 1 && semantics.rasterTolerance !== undefined);
+export const smokeWorkloads = [
+	...BENCHMARK_WORKLOADS.filter(({ id }) => ['merge-10-ordered-file', 'merge-10-ordered-memory', 'merge-10-ordered-memory-warm'].includes(id)),
+	...pairedRenderWorkloads,
+];
 export const smokeWorkload = smokeWorkloads.find(({ id }) => id === 'merge-10-ordered-file')!;
 export const renderSmokeWorkload = smokeWorkloads.find(({ id }) => id === 'render-invoice')!;
 export function selectWorkload(id: string): BenchmarkWorkload {
@@ -135,7 +139,10 @@ export interface BenchmarkRenderInput {
 	expectedText: string[];
 }
 
+export const MEDIA_BOX_TOLERANCE_PT = 0.5;
+
 export interface RenderOutputEvidence {
+	expectedBox: number[];
 	pageCount: number;
 	boxes: number[][];
 	textFound: string[];
@@ -165,11 +172,11 @@ export function verifyRenderOutputEvidence(qpdfJson: string, extractedText: stri
 	});
 	const expectedBox = [0, 0, input.widthMm * 72 / 25.4, input.heightMm * 72 / 25.4];
 	const boxesMatch = boxes.length === workload.semantics.outputPageCount
-		&& boxes.every((box) => box.every((dimension, index) => Math.abs(dimension - expectedBox[index]!) <= 0.5));
+		&& boxes.every((box) => box.every((dimension, index) => Math.abs(dimension - expectedBox[index]!) <= MEDIA_BOX_TOLERANCE_PT));
 	const normalizedText = extractedText.normalize('NFKC').replace(/\s+/gu, ' ').toLocaleLowerCase('en');
 	const missingText = input.expectedText.filter((text) => !normalizedText.includes(text.normalize('NFKC').toLocaleLowerCase('en')));
 	const textFound = input.expectedText.filter((text) => !missingText.includes(text));
-	return { pageCount: boxes.length, boxes, textFound, missingText, passed: boxesMatch && missingText.length === 0 };
+	return { expectedBox, pageCount: boxes.length, boxes, textFound, missingText, passed: boxesMatch && missingText.length === 0 };
 }
 
 export interface RenderSemanticOracleReceiptInput {

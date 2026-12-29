@@ -37,3 +37,15 @@ test('invoice plans retain the entire ordered comparator closure and verified br
 		expect(pin.integrity).toBe(pin.sha256);
 	}
 });
+
+test('render selectors admit only paired one-page workloads with both inputs', () => {
+	const extra = ['--engine=browser', '--weasyprint-wheelhouse=wheels'];
+	for (const id of ['render-invoice', 'render-label', 'render-media', 'render-receipt', 'render-resume', 'render-statement', 'render-ticket']) {
+		const selector = '--render-workload=' + id;
+		expect(parseArgs([...args, ...extra, selector]).renderWorkload).toBe(id);
+		expect(() => parseArgs([...args, selector])).toThrow('requires both');
+	}
+	for (const id of ['', 'merge-10-ordered-memory', 'render-report', 'render-unknown']) {
+		expect(() => parseArgs([...args, ...extra, '--render-workload=' + id])).toThrow('Unsupported');
+	}
+});

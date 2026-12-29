@@ -26,10 +26,11 @@ A local record is partitioned as `local`; it cannot replace or be compared with 
 bun tools/scripts/benchmark-artifacts/verify.script.ts --profile=smoke --artifact=/path/to/benchmark-evidence
 ```
 
-## Python invoice comparison
+## Python render comparisons
 
-A second Python refresh compares the same SDK wheel against WeasyPrint on
-`render-invoice`. Use the Python arguments above with a **new output directory**,
+A separate refresh compares the same SDK wheel against WeasyPrint. Pass
+`--render-workload=render-invoice` (the default with render inputs),
+or select another [single-page workload](../benchmark/README.md) with the same flag. Use the Python arguments above with a **new output directory**,
 `--previous=<verified-merge-output>`, `--engine=<managed-browser>` and
 `--weasyprint-wheelhouse=<locked-wheels>`. The benchmark workflow provisions the
 browser with the Rust engine manager and verifies the entire wheel closure in
@@ -37,9 +38,11 @@ browser with the Rust engine manager and verifies the entire wheel closure in
 Toolbox, browser archive, executable and wheel digests form part of the plan.
 The three cold pairs include package loading and rendering, excluding Docker
 startup. Each output must pass the page geometry and text checks. Each pair
-must also pass the raster comparison. Only fully verified invoice evidence
-advances the published snapshot. A failed invoice refresh leaves the merge
-snapshot available and reports the failure in the workflow.
+must also pass the raster comparison. The workflow enumerates the registry’s admitted single-page render workloads.
+Each successful refresh becomes the input to the next. A failed render retains
+the previous verified snapshot, reports its reason and lets the remaining
+workloads run. Failed render receipts are retained separately in the workflow’s
+`benchmark-render-attempts` artifact for 14 days. An unchanged plan reuses its verified receipts.
 
 A local run must start from a local snapshot or an empty directory. GitHub-hosted
 measurements and local measurements belong in separate artifacts.

@@ -49,19 +49,18 @@ function register(workload: Omit<BenchmarkWorkload, 'version'>): BenchmarkWorklo
 	return { ...workload, version: 1 };
 }
 
-const renderWorkloads = Object.keys(documents.documents).map((document) => register({
+const singlePageDocuments = new Set<RenderDocumentId>(['invoice', 'label', 'media', 'resume', 'ticket', 'receipt', 'statement']);
+const renderWorkloads = (Object.keys(documents.documents) as RenderDocumentId[]).map((document) => register({
 	id: `render-${document}`, operation: 'render', profile: BENCHMARK_PROFILES.coldMemory,
-	corpus: corpus(document as RenderDocumentId), semantics: { oracles: renderingOracles },
-}));
-
-const renderInvoice = register({
-	id: 'render-invoice', operation: 'render', profile: BENCHMARK_PROFILES.coldMemory,
-	corpus: corpus('invoice'),
+	corpus: corpus(document),
 	semantics: {
-		oracles: renderingOracles, outputPageCount: 1,
-		rasterTolerance: { dpi: 96, maxMeanLumaDifference: 5, maxPixelsOver16Ratio: 0.05 },
+		oracles: renderingOracles,
+		...(singlePageDocuments.has(document) ? {
+			outputPageCount: 1,
+			rasterTolerance: { dpi: 96, maxMeanLumaDifference: 5, maxPixelsOver16Ratio: 0.05 },
+		} : {}),
 	},
-});
+}));
 
 const mergeWorkloads = [10, 1000, 150000].flatMap((sourceCount) =>
 	[true, false].flatMap((uniqueSources) =>
@@ -86,7 +85,7 @@ const repeatedLabel = {
 };
 
 export const BENCHMARK_WORKLOADS: readonly BenchmarkWorkload[] = [
-	...renderWorkloads.filter(({ id }) => id !== 'render-invoice'), renderInvoice,
+	...renderWorkloads,
 	...mergeWorkloads, merge200000DistinctFile,
 	register({ id: 'merge-10-ordered-file', operation: 'mergeFiles', profile: BENCHMARK_PROFILES.coldFiles,
 		corpus: { ...corpus('label', 10), pdfTraits: ['mixed-boxes'] },

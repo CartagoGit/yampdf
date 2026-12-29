@@ -4,7 +4,7 @@ import { cp, lstat, mkdir, readFile, readdir, rename, rm, stat, writeFile } from
 import { basename, dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
-import { parseToolboxPins, selectWorkload, writeInputs } from '../benchmark/benchmark.service.ts';
+import { pairedRenderWorkloads, parseToolboxPins, selectWorkload, writeInputs } from '../benchmark/benchmark.service.ts';
 import { benchmarkComparisonSlotKey, benchmarkPlanKey, currentPlanKey, manifestDigest, parseBenchmarkManifest, refreshPlan, sha256, verifyAttemptEnvelope } from '../../../libs/benchmark-contract/artifacts/refresh.service.ts';
 import { AwaitingPublicationVerification, resolveCertifiedPythonInputs, resolveCurrentPublicNpmInputs, stageResolvedPublicNpmInputs, type NpmPackageLock, type ResolvedNpmInputs, type ResolvedPythonInputs } from './provenance.service.ts';
 import { EMPTY_BENCHMARK_MANIFEST, type BenchmarkAttempt, type BenchmarkFileReceipt, type BenchmarkManifest, type BenchmarkPlan, type Sha256 } from '../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts';
@@ -25,6 +25,7 @@ interface Args {
 	readonly worker?: string;
 	readonly workerManifest?: string;
 	readonly workerTag?: string;
+	readonly renderWorkload?: string;
 	readonly engine?: string;
 	readonly weasyprintWheelhouse?: string;
 }
@@ -37,7 +38,7 @@ export function parseArgs(argv: readonly string[]): Args {
 		if (!key || values.has(key)) throw new Error(`Invalid or duplicated option: --${key}`);
 		values.set(key, parts.join('='));
 	}
-	if ([...values.keys()].some((key) => !['profile', 'output', 'previous', 'language', 'wheel', 'wheel-receipt', 'worker', 'worker-manifest', 'worker-tag', 'engine', 'weasyprint-wheelhouse'].includes(key))) throw new Error('Unknown benchmark refresh option.');
+	if ([...values.keys()].some((key) => !['profile', 'output', 'previous', 'language', 'wheel', 'wheel-receipt', 'worker', 'worker-manifest', 'worker-tag', 'engine', 'weasyprint-wheelhouse', 'render-workload'].includes(key))) throw new Error('Unknown benchmark refresh option.');
 	const profile = values.get('profile') ?? '';
 	const output = values.get('output') ?? '';
 	const languageValue = values.get('language') ?? 'javascript';
@@ -51,15 +52,19 @@ export function parseArgs(argv: readonly string[]): Args {
 		...(pathOption('wheel-receipt') ? { wheelReceipt: pathOption('wheel-receipt') } : {}),
 		...(pathOption('worker') ? { worker: pathOption('worker') } : {}),
 		...(pathOption('worker-manifest') ? { workerManifest: pathOption('worker-manifest') } : {}),
+		...(values.has('render-workload') ? { renderWorkload: values.get('render-workload')! } : {}),
 		...(pathOption('engine') ? { engine: pathOption('engine') } : {}),
 		...(pathOption('weasyprint-wheelhouse') ? { weasyprintWheelhouse: pathOption('weasyprint-wheelhouse') } : {}),
 		...(values.has('worker-tag') ? { workerTag: values.get('worker-tag')! } : {}),
 	};
-	if (values.has('engine') || values.has('weasyprint-wheelhouse')) {
-		if (!values.get('engine')?.trim() || !values.get('weasyprint-wheelhouse')?.trim()) throw new Error('Invoice refresh requires both --engine and --weasyprint-wheelhouse.');
+	if (values.has('render-workload') && !pairedRenderWorkloads.some(({ id }) => id === result.renderWorkload)) {
+		throw new Error('Unsupported render workload.');
+	}
+	if (values.has('render-workload') || values.has('engine') || values.has('weasyprint-wheelhouse')) {
+		if (!values.get('engine')?.trim() || !values.get('weasyprint-wheelhouse')?.trim()) throw new Error('Render refresh requires both --engine and --weasyprint-wheelhouse.');
 	}
 	if (language === 'python' && (!result.wheel || !result.wheelReceipt || !result.worker || !result.workerManifest || !result.workerTag)) throw new Error('Python refresh requires exact --wheel, --wheel-receipt, --worker, --worker-manifest, and --worker-tag inputs.');
-	if (language === 'javascript' && ['wheel', 'wheel-receipt', 'worker', 'worker-manifest', 'worker-tag', 'engine', 'weasyprint-wheelhouse'].some((key) => values.has(key))) throw new Error('Local artifact inputs require --language=python.');
+	if (language === 'javascript' && ['wheel', 'wheel-receipt', 'worker', 'worker-manifest', 'worker-tag', 'engine', 'weasyprint-wheelhouse', 'render-workload'].some((key) => values.has(key))) throw new Error('Local artifact inputs require --language=python.');
 	return result;
 }
 
@@ -86,6 +91,8 @@ export const BENCHMARK_RUNNER_INPUT_FILES = [
 	'libs/benchmark-contract/benchmark.model.ts',
 	'libs/benchmark-contract/workload.registry.ts',
 	'libs/benchmark-contract/corpus.service.ts',
+	'fixtures/benchmarks/render-documents.json',
+	'fixtures/styles/fonts.css',
 	'libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts',
 	'libs/benchmark-contract/artifacts/refresh.service.ts',
 	'libs/benchmark-contract/artifacts/verify.service.ts',
@@ -459,7 +466,7 @@ export async function refreshBenchmarks(args: Args, root = ROOT): Promise<{ outc
 			candidateVersion = pythonInputs.packageIdentity.version;
 			const render = args.engine && args.weasyprintWheelhouse
 				? await resolveRenderInputs(root, args.engine, args.weasyprintWheelhouse) : undefined;
-			for (const workloadId of render ? ['render-invoice'] : PYTHON_REFRESH_WORKLOADS) {
+			for (const workloadId of render ? [args.renderWorkload ?? 'render-invoice'] : PYTHON_REFRESH_WORKLOADS) {
 				const inputDirectory = join(output, '.plan-inputs', workloadId);
 				await mkdir(inputDirectory, { recursive: true });
 				const inputProof = await writeInputs(inputDirectory, selectWorkload(workloadId));
@@ -542,7 +549,7 @@ export async function refreshBenchmarks(args: Args, root = ROOT): Promise<{ outc
 	} catch (error) {
 		const status = error instanceof AwaitingPublicationVerification ? 'awaiting-verification' : 'failed';
 		if (error instanceof AwaitingPublicationVerification) candidateVersion = error.candidateVersion;
-		const workloadId = plan?.workload.id ?? (args.engine ? 'render-invoice' : 'merge-10-ordered-memory');
+		const workloadId = plan?.workload.id ?? (args.engine ? args.renderWorkload ?? 'render-invoice' : 'merge-10-ordered-memory');
 		const attempt = createAttempt(plan, status, error instanceof Error ? error.message : String(error),
 			candidateVersion, previousVersion(previous, workloadId, args.language), workloadId);
 		workloadAttempts = workloadAttempts.map(({ attempt: item }) => ({ attempt: item, retained: item.status === 'unchanged' }));

@@ -13,6 +13,7 @@ on:
       - 'releases/state.json'
       - 'libs/benchmark-contract/**'
       - 'fixtures/benchmarks/**'
+      - 'fixtures/styles/fonts.css'
       - 'tools/scripts/benchmark/**'
       - 'tools/scripts/benchmark-artifacts/**'
       - 'product/yampdf/bindings/python/**'
@@ -173,7 +174,7 @@ jobs:
             .cache/yampdf/engine
             .cache/yampdf/benchmark-wheels
           key: benchmark-render-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('product/yampdf/core/toolchain/chrome-headless-shell.json', 'tools/scripts/benchmark/weasyprint-wheels.registry.json') }}
-      - name: Prepare the invoice renderer and locked WeasyPrint wheels
+      - name: Prepare the PDF renderer and locked WeasyPrint wheels
         id: render-inputs
         if: steps.python-candidate.outputs.available == 'true'
         continue-on-error: true
@@ -217,15 +218,26 @@ jobs:
             bun tools/scripts/benchmark-artifacts/refresh.script.ts "${python_args[@]}" --output="$PYTHON_OUTPUT" --previous="$JAVASCRIPT_OUTPUT" || result=$?
             bun -e 'import { recordLaneRefresh } from "./tools/scripts/benchmark-artifacts/refresh.script.ts"; await recordLaneRefresh(process.env.PYTHON_OUTPUT, "python", process.env.PYTHON_OUTPUT)'
             if [[ "$result" == 0 && -n "$RENDER_ENGINE" && -n "$RENDER_WHEELS" ]]; then
-              invoice="$RUNNER_TEMP/benchmark-invoice"
-              if bun tools/scripts/benchmark-artifacts/refresh.script.ts "${python_args[@]}" --output="$invoice" --previous="$PYTHON_OUTPUT" --engine="$RENDER_ENGINE" --weasyprint-wheelhouse="$RENDER_WHEELS"; then
-                echo "invoice=$invoice" >> "$GITHUB_OUTPUT"
-              else
-                echo "::warning::Invoice verification failed. Preserving verified merge results and earlier renders."
-                jq -r '.attempt.reason' "$invoice/attempt.json" >> "$GITHUB_STEP_SUMMARY"
-              fi
+              previous="$PYTHON_OUTPUT"
+              workloads=$(bun -e 'import { pairedRenderWorkloads } from "./tools/scripts/benchmark/benchmark.service.ts"; console.log(pairedRenderWorkloads.map(({id}) => id).join(" "))')
+              for workload in $workloads; do
+                [[ "$workload" =~ ^render-[a-z0-9-]+$ ]]
+                target="$RUNNER_TEMP/benchmark-$workload"
+                if bun tools/scripts/benchmark-artifacts/refresh.script.ts "${python_args[@]}" --output="$target" --previous="$previous" --render-workload="$workload" --engine="$RENDER_ENGINE" --weasyprint-wheelhouse="$RENDER_WHEELS"; then
+                  previous="$target"
+                else
+                  echo "::warning::Could not verify $workload. Preserving earlier evidence."
+                  if [[ -f "$target/attempt.json" ]]; then
+                    mkdir -p "$RUNNER_TEMP/benchmark-render-attempts"
+                    cp "$target/attempt.json" "$RUNNER_TEMP/benchmark-render-attempts/$workload.json"
+                    echo "render_failures=true" >> "$GITHUB_OUTPUT"
+                    jq -r '.attempt.reason | split("\n")[] | "    " + .' "$target/attempt.json" >> "$GITHUB_STEP_SUMMARY"
+                  fi
+                fi
+              done
+              echo "renders=$previous" >> "$GITHUB_OUTPUT"
             elif [[ "$result" == 0 ]]; then
-              echo "::warning::Invoice renderer unavailable. Preserving verified merge results and earlier renders."
+              echo "::warning::PDF renderer unavailable. Preserving verified merge results and earlier renders."
             fi
             echo "changed=true" >> "$GITHUB_OUTPUT"
             echo "exit=$result" >> "$GITHUB_OUTPUT"
@@ -236,13 +248,13 @@ jobs:
         id: assemble
         env:
           PYTHON_AVAILABLE: ${{ steps.python-candidate.outputs.available }}
-          INVOICE_OUTPUT: ${{ steps.python.outputs.invoice }}
+          RENDER_OUTPUT: ${{ steps.python.outputs.renders }}
           PYTHON_VERSION: ${{ steps.python-candidate.outputs.version }}
           PYTHON_REASON: ${{ steps.python-candidate.outputs.reason }}
           PYTHON_OUTPUT: ${{ steps.paths.outputs.python }}
           JAVASCRIPT_OUTPUT: ${{ steps.paths.outputs.javascript }}
         run: |
-          if [[ -n "$INVOICE_OUTPUT" ]]; then final="$INVOICE_OUTPUT"
+          if [[ -n "$RENDER_OUTPUT" ]]; then final="$RENDER_OUTPUT"
           elif [[ "$PYTHON_AVAILABLE" == true ]]; then final="$PYTHON_OUTPUT"
           else final="$JAVASCRIPT_OUTPUT"; fi
           export BENCHMARK_OUTPUT="$final"
@@ -266,6 +278,14 @@ jobs:
           path: ${{ steps.assemble.outputs.path }}
           if-no-files-found: error
           retention-days: 90
+      - name: Retain rejected render receipts outside the verified dataset
+        if: always() && steps.python.outputs.render_failures == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-render-attempts
+          path: ${{ runner.temp }}/benchmark-render-attempts/*.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Retain a failed or awaiting-verification refresh marker
         if: always() && steps.assemble.outcome != 'success'
         uses: actions/upload-artifact@v7

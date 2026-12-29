@@ -111,7 +111,7 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
               const url = new URL(location.href);
               return { language: select.value, workload: document.querySelector('#bench-workload').value,
                 canonicalWorkload: record.dataset.workloadId, profileId: record.dataset.profileId,
-                sourceVisible: document.body.innerText.includes(${JSON.stringify(locale === "es" ? "Candidato sin publicar" : "Unpublished candidate")}),
+                sourceVisible: document.body.innerText.includes(${JSON.stringify(locale === "es" ? "Paquete candidato" : "Candidate build")}),
                 firstSummaryVisible: Math.min(metric.bottom, innerHeight) - Math.max(metric.top, 0) >= 48,
                 canonicalQuery: url.searchParams.get('workload') === ${JSON.stringify(pythonComparison.workloadId)}
                   && url.searchParams.get('comparison') === ${JSON.stringify(pythonComparison.key)}
@@ -157,6 +157,40 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
               })()`);
               expect(visibleImages).toEqual([next.left, next.right].map((path) => `${base}assets/benchmarks/evidence/${path}`));
             }
+          }
+          const current = data.comparisons.filter(({ current }) => current);
+          // Reopening the same record preserves its page. Changing the record resets it.
+          let activeKey = comparison.key;
+          for (const item of current) {
+            const expectedVisual = activeKey === item.key && item.visuals[1] ? item.visuals[1] : item.visuals[0];
+            const result = await browser.client.evaluate(`(async () => {
+              const actions = [...document.querySelectorAll('.bench-coverage__action')];
+              const button = actions.find(node => !node.closest('details') && node.getClientRects().length &&
+                node.getAttribute('aria-label')?.includes(${JSON.stringify(item.workloadId + ", " + item.language + ", ")}) &&
+                node.getAttribute('aria-label')?.includes(${JSON.stringify("vs " + item.right.library + " " + item.right.version)}));
+              if (!button) return null;
+              button.click();
+              const details = document.querySelector('[data-testid=bench-studio-record-status]');
+              for (let frame = 0; frame < 60; frame++) {
+                if (document.activeElement === details &&
+                  document.querySelector('#bench-workload').value === ${JSON.stringify(item.workloadId)} &&
+                  details.dataset.workloadId === ${JSON.stringify(item.workloadId)}) break;
+                await new Promise(requestAnimationFrame);
+              }
+              return {
+                focused: document.activeElement === details,
+                selected: new URL(location.href).searchParams.get('comparison'),
+                visiblePage: document.querySelector('.bench-studio__visual-pair img')?.getAttribute('src') ?? null,
+                runCount: document.querySelectorAll('.bench-studio__chart-measure').length,
+                workload: document.querySelector('#bench-workload').value,
+                noOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+              };
+            })()`);
+            expect(result).toMatchObject({ focused: true, selected: item.key, workload: item.workloadId, noOverflow: true,
+              runCount: item.status === 'comparable' ? item.left.observations.length : 0,
+              visiblePage: expectedVisual ? `${base}assets/benchmarks/evidence/${expectedVisual.left}` : null,
+            });
+            activeKey = item.key;
           }
         } finally {
           await browser.close();

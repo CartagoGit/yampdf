@@ -134,6 +134,14 @@ test('render fidelity oracle checks qpdf geometry, Poppler text, and declared ra
 	});
 	const validEvidence = verifyRenderOutputEvidence(qpdf, 'Invoice\n163901-1-1', input);
 	expect(validEvidence.passed).toBe(true);
+	const label = JSON.parse(qpdf);
+	label.qpdf[1]['obj:2 0 R'].value['/MediaBox'] = [0, 0, 282.95999, 169.92];
+	const drift = verifyRenderOutputEvidence(JSON.stringify(label), 'Madrid', {
+		...input, widthMm: 100, heightMm: 60, expectedText: ['Madrid'],
+	}, selectWorkload('render-label'));
+	expect(drift.missingText).toEqual([]);
+	expect(drift.expectedBox[2]! - drift.boxes[0]![2]!).toBeCloseTo(0.50458, 4);
+	expect(drift.passed).toBe(false);
 	expect(renderOracleHasExpectedPageCount({ evidence: validEvidence }, 1)).toBe(true);
 	expect(verifyRenderOutputEvidence(qpdf, 'Invoice', input).missingText).toEqual(['163901-1-1']);
 	const twoPageRoot = JSON.parse(qpdf) as { pages: Array<{ object: string }>; qpdf: Array<Record<string, unknown>> };
@@ -365,4 +373,14 @@ test('native stress admission rejects release, manifest and worker byte identity
 	expect(() => verifyFileStressWorkerIdentity({ ...manifest, revision: 'c'.repeat(40) }, expected, artifact)).toThrow('exact certified project release');
 	expect(() => verifyFileStressWorkerIdentity(manifest, expected, { ...artifact, bytes: 41 })).toThrow('exact certified project release');
 	expect(() => verifyFileStressWorkerIdentity(manifest, expected, { ...artifact, sha256: `sha256:${'c'.repeat(64)}` })).toThrow('exact certified project release');
+});
+
+test('only render fixtures with declared page count and raster tolerance enter the paired runner', () => {
+	const renders = smokeWorkloads.filter(({ operation }) => operation === 'render');
+	expect(renders.map(({ id }) => id).sort()).toEqual(['render-invoice', 'render-label', 'render-media', 'render-receipt', 'render-resume', 'render-statement', 'render-ticket']);
+	for (const { semantics } of renders) {
+		expect(semantics.outputPageCount).toBe(1);
+		expect(semantics.rasterTolerance).toEqual({ dpi: 96, maxMeanLumaDifference: 5, maxPixelsOver16Ratio: 0.05 });
+	}
+	expect(() => selectWorkload('render-report')).toThrow('Unknown smoke workload');
 });
