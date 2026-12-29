@@ -31,7 +31,7 @@ The pinned v0.58.0 ledger deferred PHP 0.17.0's numeric alias and that exact pac
 ### S1 — Admit the exact public worker for PHP
 - **Status**: pending
 - **DependsOn**: [c-2674c574]
-- **Files**: `product/yampdf/bindings/php/src/worker-assets.json`, `product/yampdf/bindings/php/src/VersionConstant.php`, `releases/compatibility.json`
+- **Files**: `product/yampdf/bindings/php/src/worker-assets.json`, `product/yampdf/bindings/php/src/VersionConstant.php`, `product/yampdf/bindings/php/composer.json`, `composer.json`, `releases/compatibility.json`
 - **Gate**: type
 - **Decisions**: Use the existing PHP adoption and compatibility generators. Keep the existing public receipt and pin. Prepare and qualify the next version in a subsequent release unit.
 - acceptance:
