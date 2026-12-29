@@ -110,6 +110,15 @@ A new project commit alone has no effect on that package identity. The alpha
 gate still requires the complete matrix for the pinned release and checks the
 candidate's current public documentation.
 
+If the pinned release carries a recorded deferred Composer version, prepare
+the next PHP version in an isolated checkout with
+`bun tools/scripts/release/engine/prepare.script.ts --repair-alpha-qualification`.
+The draft leaves the pin in place. The normal promotion plan accepts the
+replacement only after exact installed default-render qualification. Finish
+the repair with its numeric Composer alias enabled. Recording that certified
+release advances the pin to its exact tag and commit, and ordinary pre-alpha
+promotions are blocked again while public evidence accumulates.
+
 ## 4.1 What each component needs, and what you are running
 
 `releases/compatibility.json` is GENERATED (never hand-edited) and states, for

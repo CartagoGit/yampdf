@@ -5,7 +5,7 @@
 // run when the plan has blockers.
 //
 // Usage:
-//   bun tools/scripts/release/engine/prepare.script.ts [--prerelease=alpha|beta] [--dry-run] [--json]
+//   bun tools/scripts/release/engine/prepare.script.ts [--prerelease=alpha|beta | --repair-alpha-qualification] [--dry-run] [--json]
 //
 // After `prepare`, the manifests carry the new versions and the ledger
 // agrees with them (the validate gate enforces that agreement).
@@ -15,7 +15,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { loadRegistry, projectRootComposerManifest, ROOT } from './registry.helper.ts';
 import { git, readFile, tagRevision } from './git.helper.ts';
-import { planRelease, loadPublishedState, resolveBaseline, loadReleasePolicy } from './planner.service.ts';
+import { planRelease, loadPublishedState, resolveBaseline, loadReleasePolicy, prepareAlphaQualificationRepairIntent, type AlphaQualificationLedger } from './planner.service.ts';
 import type { ComponentDef } from './registry.helper.ts';
 import { readCoreRequirement, satisfiesRange } from './compatibility.service.ts';
 import { applyBump, compareVersions, formatManifestVersion, formatPep440Version, formatVersion, parseVersion, tryParseVersion } from './version.helper.ts';
@@ -27,6 +27,7 @@ import { managedWorkerAdoptionFromWorkingTree, phpCoreAdoptionFromWorkingTree } 
 const args = process.argv.slice(2);
 const dryRun = args.includes('--dry-run');
 const asJson = args.includes('--json');
+const repairAlphaQualification = args.includes('--repair-alpha-qualification');
 const prereleaseFlags = args.filter((arg) => arg === '--prerelease' || arg.startsWith('--prerelease='));
 const prereleaseValue = prereleaseFlags.length === 1 ? prereleaseFlags[0]!.slice('--prerelease='.length) : undefined;
 const supersedeFlags = args.filter((arg) => arg === '--supersede-untagged' || arg.startsWith('--supersede-untagged='));
@@ -34,12 +35,18 @@ const supersede = supersedeFlags[0]?.slice('--supersede-untagged='.length);
 if (supersedeFlags.length > 1 || (supersedeFlags.length === 1 && (!supersede || !tryParseVersion(supersede)))) {
 	throw new Error('Use exactly one --supersede-untagged=VERSION');
 }
-const unknownOptions = args.filter((arg) => arg.startsWith('--') && !['--dry-run', '--json'].includes(arg)
+const unknownOptions = args.filter((arg) => arg.startsWith('--') && !['--dry-run', '--json', '--repair-alpha-qualification'].includes(arg)
 	&& !prereleaseFlags.includes(arg) && !supersedeFlags.includes(arg));
 if (unknownOptions.length > 0 || prereleaseFlags.length > 1 || (prereleaseFlags.length === 1 && prereleaseValue !== 'alpha' && prereleaseValue !== 'beta')) {
 	throw new Error('Use exactly one --prerelease=alpha or --prerelease=beta to prepare a candidate');
 }
-const options = prereleaseValue === 'alpha' || prereleaseValue === 'beta' ? { prerelease: prereleaseValue } as const : {};
+if (repairAlphaQualification && (prereleaseFlags.length || args.filter(arg => arg === '--repair-alpha-qualification').length !== 1)) {
+	throw new Error('Use --repair-alpha-qualification once for an ordinary pre-alpha repair draft');
+}
+const options = {
+	...(prereleaseValue === 'alpha' || prereleaseValue === 'beta' ? { prerelease: prereleaseValue } as const : {}),
+	...(repairAlphaQualification ? { prepareAlphaQualificationRepair: true } : {}),
+};
 
 const registry = loadRegistry(ROOT);
 const policy = loadReleasePolicy(ROOT);
@@ -49,7 +56,7 @@ const ledger = JSON.parse(readFileSync(ledgerPath, 'utf8')) as {
 	versions: Record<string, string>;
 	published: Record<string, string>;
 	lastRelease: { tag: string; revision: string; versions: Record<string, string> };
-};
+} & AlphaQualificationLedger;
 
 const published = loadPublishedState(ROOT);
 const target = 'HEAD';
@@ -62,6 +69,9 @@ if (plan.blockers.length) {
 	process.exit(1);
 }
 const phpPlan = plan.components.find((component) => component.component === 'php');
+const qualificationRepair = repairAlphaQualification
+	? prepareAlphaQualificationRepairIntent(ledger, phpPlan?.nextVersion)
+	: undefined;
 if (phpPlan) {
 	const admittedPhpCore = phpCoreAdoptionFromWorkingTree(ROOT, true);
 	if (phpPlan.adoptedCoreVersion !== admittedPhpCore) {
@@ -224,6 +234,7 @@ if (!dryRun) {
 	prepareProject();
 	const written = writeComponentChangelogs(plan, registry, ledger.versions, ledger.versions.core ?? null, ROOT, previousDraftVersions);
 	// Keep the draft versions available to a retry until all component notes are updated.
+	if (qualificationRepair) ledger.alphaQualificationRepair = qualificationRepair;
 	writeFileSync(ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`);
 	if (!asJson) for (const path of written) console.log(`wrote ${path}`);
 	const compatibility = spawnSync(process.execPath, [join(import.meta.dir, 'compatibility.script.ts')], {

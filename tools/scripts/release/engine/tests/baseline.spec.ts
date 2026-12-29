@@ -563,6 +563,56 @@ test('a pinned pre-alpha release resists unrelated advances and admits the next 
 	}
 });
 
+test('a pinned deferred Composer failure allows only an explicit private draft', () => {
+	const fixture = makePhpAdoptionFixture();
+	try {
+		const { root, release } = fixture;
+		const statePath = 'releases/state.json';
+		const registryPath = 'releases/components.json';
+		const ledger = JSON.parse(readFileSync(join(root, statePath), 'utf8'));
+		const target = { tag: 'v0.27.0', commit: release };
+		ledger.alphaQualificationTarget = target;
+		ledger.components.php.composerAlias = { status: 'deferred' };
+		ledger.components.php.releasedCommit = release;
+		fixture.write(statePath, JSON.stringify(ledger));
+		const fixtureRegistry = JSON.parse(readFileSync(join(root, registryPath), 'utf8'));
+		fixtureRegistry.components.php.composerVersionAlias = true;
+		fixtureRegistry.components.php.composerAliasQualification = 'installed-default-render-v1';
+		fixture.write(registryPath, JSON.stringify(fixtureRegistry));
+		const manifestPath = 'bindings/php/composer.json';
+		const manifest = JSON.parse(readFileSync(join(root, manifestPath), 'utf8'));
+		manifest.name = 'yampdf/yampdf';
+		manifest.autoload = { 'psr-4': { 'YamPdf\\': 'src/' }, files: ['src/functions.php'] };
+		fixture.write(manifestPath, JSON.stringify(manifest));
+		fixture.commit('chore(release): pin the deferred test version');
+
+		copyReleaseEngineFixture(root);
+		const typescript = dirname(createRequire(import.meta.url).resolve('typescript/package.json'));
+		mkdirSync(join(root, 'node_modules'));
+		symlinkSync(typescript, join(root, 'node_modules/typescript'), process.platform === 'win32' ? 'junction' : 'dir');
+		const prepare = (...flags: string[]) => Bun.spawnSync([
+			process.execPath, '--no-install', join(root, 'tools/scripts/release/engine/prepare.script.ts'), '--json', ...flags,
+		], { cwd: root });
+		const ordinary = prepare('--dry-run');
+		expect(ordinary.exitCode).toBe(1);
+		expect(ordinary.stderr.toString()).toContain('pinned to v0.27.0');
+		const draft = prepare('--repair-alpha-qualification', '--dry-run');
+		expect(draft.exitCode, draft.stderr.toString()).toBe(0);
+		expect(JSON.parse(draft.stdout.toString()).changes.find(({ component }: { component: string }) => component === 'php')?.to).toBe('0.10.7');
+		expect(JSON.parse(readFileSync(join(root, statePath), 'utf8'))).toEqual(ledger);
+		expect(prepare('--repair-alpha-qualification', '--prerelease=alpha').exitCode).toBe(1);
+		const prepared = prepare('--repair-alpha-qualification');
+		expect(prepared.exitCode, prepared.stderr.toString()).toBe(0);
+		expect(JSON.parse(readFileSync(join(root, statePath), 'utf8'))).toMatchObject({
+			alphaQualificationTarget: target,
+			alphaQualificationRepair: { ...target, composerVersion: '0.10.7' },
+		});
+		expect(fixture.runGit(['tag', '--list', 'v0.28.0'])).toBe('');
+	} finally {
+		fixture.cleanup();
+	}
+}, 20_000);
+
 test('alpha Git history uses reachable numeric counters and replay ignores untagged manifest counters', () => {
 	const fixture = createFixture();
 	try {
