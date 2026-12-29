@@ -184,13 +184,15 @@ const MILESTONES = {
 function milestoneNotes(
 	version: string, revision: string, baseline: { tag: string; revision: string } | null,
 	root: Root, repositoryUrl: string,
-): string | null {
-	const prerelease = tryParseVersion(version)?.prerelease;
-	if (!prerelease || !baseline) return null;
-	const { channel } = prerelease;
-	const milestone = MILESTONES[channel];
+): { body: string; phaseTitle?: string } | null {
+	if (!baseline) return null;
 	const policy = readFile(revision, 'releases/policy.json', root);
-	if (!policy || lifecycleStageFromPolicy(policy) !== channel) return null;
+	if (!policy) return null;
+	const channel = lifecycleStageFromPolicy(policy);
+	if (channel !== 'alpha' && channel !== 'beta') return null;
+	const historicalChannel = tryParseVersion(version)?.prerelease?.channel;
+	if (historicalChannel && historicalChannel !== channel) return null;
+	const milestone = MILESTONES[channel];
 	const priorPolicy = readFile(baseline.revision, 'releases/policy.json', root);
 	const priorStage = priorPolicy ? lifecycleStageFromPolicy(priorPolicy) : versionStage(baseline.tag.slice(1));
 	if (priorStage !== milestone.previousStage) return null;
@@ -209,7 +211,7 @@ function milestoneNotes(
 		return (recordedStage ?? versionStage(entry)) === priorStage ? [entry] : [];
 	});
 	const roadmapAnchor = milestone.roadmapHeading.toLowerCase().replaceAll(' ', '-');
-	return [
+	const body = [
 		`## First ${channel} release`,
 		`This milestone follows [${baseline.tag}](${tagUrl(repositoryUrl, baseline.tag)}), the last ${priorStage} release.`,
 		`## What shipped in ${priorStage}`,
@@ -220,6 +222,7 @@ function milestoneNotes(
 		pinnedSourceLinks(nextStage, ROADMAP_PATH, revision, repositoryUrl),
 		`[Source roadmap](${repositoryUrl}/blob/${revision}/${ROADMAP_PATH}#${roadmapAnchor}).`,
 	].filter(Boolean).join('\n\n');
+	return historicalChannel ? { body } : { body, phaseTitle: channel };
 }
 
 /** Build read-only release notes from exact Git objects and packaged metadata. */
@@ -328,8 +331,9 @@ export function buildReleaseNotes(options: BuildReleaseNotesOptions): BuiltRelea
 	].join('\n');
 	const scope = deferRegistryAliases ? 'The initial npm-only release deferred registry resolver tags for Composer and Go.' : null;
 	const milestone = milestoneNotes(projectVersion, revision, projectBaseline, root, repositoryUrl);
-	const body = [milestone, projectBody, matrix, scope, sourceCommit, projectSection !== null ? projectChangelog : null].filter(Boolean).join('\n\n');
-	const projectNote: ReleaseNote = { ...project, body };
+	const body = [milestone?.body, projectBody, matrix, scope, sourceCommit, projectSection !== null ? projectChangelog : null].filter(Boolean).join('\n\n');
+	const title = milestone?.phaseTitle ? `${project.title} ${milestone.phaseTitle}` : project.title;
+	const projectNote: ReleaseNote = { ...project, title, body };
 	const byTag: Record<string, string> = { [projectNote.tag]: projectNote.body };
 	for (const component of [...components, ...moduleTags]) {
 		if (byTag[component.tag]) throw new Error(`Duplicate release tag ${component.tag} in release matrix`);
