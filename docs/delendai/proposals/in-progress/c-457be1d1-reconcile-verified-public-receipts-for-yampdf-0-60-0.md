@@ -2,7 +2,7 @@
 id: c-457be1d1
 title: "Reconcile verified public receipts for YamPdf 0.60.0"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
