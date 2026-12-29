@@ -378,11 +378,26 @@ function SampleTable({ item, locale, t }: { item: StudioComparison; locale: Loca
       <div class="bench-studio__table-scroll" role="region" tabIndex={0} aria-label={t.pairTable}>
         <table>
           <caption>{t.pairCaption}</caption>
-          <thead><tr><th scope="col">{t.sample}</th>{cols.map((col) => <th key={`left-${col.key}`} scope="col">{t.left} · {col.label}</th>)}{cols.map((col) => <th key={`right-${col.key}`} scope="col">{t.right} · {col.label}</th>)}</tr></thead>
-          <tbody>{pairs.map((pair) => {
-            const l = left.get(pair); const r = right.get(pair);
-            return <tr key={pair}><th scope="row">{whole.format(pair)}</th>{cols.map((col) => <td key={`l-${col.key}`}>{formatNumber(l?.[col.key] ?? null, locale, col.unit)}</td>)}{cols.map((col) => <td key={`r-${col.key}`}>{formatNumber(r?.[col.key] ?? null, locale, col.unit)}</td>)}</tr>;
-          })}</tbody>
+          <thead><tr>
+            <th scope="col">{t.sample}</th>
+            {cols.map(({ key, label }) => <th key={key} scope="col">{label}</th>)}
+          </tr></thead>
+          <tbody>{pairs.map((pair) => (
+            <tr key={pair}>
+              <th scope="row">
+                <span>{t.sample} {whole.format(pair)}</span>
+                <span>{item.left.library}</span>
+                <span>{item.right.library}</span>
+              </th>
+              {cols.map(({ key, label, unit }) => (
+                <td key={key}>
+                  <span class="bench-studio__metric-label" aria-hidden="true">{label}</span>
+                  <span>{formatNumber(left.get(pair)?.[key] ?? null, locale, unit)}</span>
+                  <span>{formatNumber(right.get(pair)?.[key] ?? null, locale, unit)}</span>
+                </td>
+              ))}
+            </tr>
+          ))}</tbody>
         </table>
       </div>
     </section>
