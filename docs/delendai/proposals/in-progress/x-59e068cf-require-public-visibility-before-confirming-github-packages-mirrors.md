@@ -2,7 +2,7 @@
 id: x-59e068cf
 title: "Require public visibility before confirming GitHub Packages mirrors"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
