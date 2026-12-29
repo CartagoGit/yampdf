@@ -2,7 +2,7 @@
 id: v-795b5c5a
 title: "Keep a certified release promotion fixed while develop advances"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
