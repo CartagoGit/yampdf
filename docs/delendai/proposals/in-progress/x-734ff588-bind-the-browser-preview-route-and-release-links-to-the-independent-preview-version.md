@@ -2,7 +2,7 @@
 id: x-734ff588
 title: "Bind the browser Preview route and release links to the independent Preview version"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
