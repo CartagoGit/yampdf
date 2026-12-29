@@ -37,6 +37,7 @@ Each ordinary pre-alpha release changes lastRelease and makes the alpha gate req
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/baseline.spec.ts` to verify that an active pin blocks a superseding ordinary pre-alpha plan before manifest writes, confirms the exact tag and SHA, and preserves forward alpha planning and normal plans without a pin."
   - "Run `bun run validate` and the real release plan on the pinned checkout. Show the pinned project tag and version without changing the product lifecycle or preventing develop integration. Document how independently unchanged qualified package evidence retains its exact identity."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/baseline.spec.ts @568bcae
 
 ## acceptance
 
