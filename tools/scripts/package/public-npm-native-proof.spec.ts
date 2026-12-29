@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
 import { join } from 'node:path';
-import { classifyChromiumStartup, exactNpmReleaseIdentity, isA5PageBox, nativeConsumerEnvironment } from './public-npm-native-proof.script.ts';
+import { nativePlatformTargets } from '../../../libs/native/platform-package.service.ts';
+import { workerAssetFilename, type WorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
+import { classifyChromiumStartup, exactNpmReleaseIdentity, isA5PageBox, nativeConsumerEnvironment, verifyOfficialNpmWorkerManifest } from './public-npm-native-proof.script.ts';
 
 const current = 'a'.repeat(40);
 const source = 'b'.repeat(40);
@@ -18,6 +20,49 @@ test('pins the public package to the project ledger without inventing a package 
 	expect(() => exactNpmReleaseIdentity({ ...ledger, published: { ts: '0.18.2' } }, 'v0.51.0', current)).toThrow('exact recorded public npm identity');
 	expect(() => exactNpmReleaseIdentity({ ...ledger, publicationReceipts: { ts: { ...receipt, tarball: 'https://other.invalid/file.tgz' } } }, 'v0.51.0', current)).toThrow('canonical public URL');
 	expect(() => exactNpmReleaseIdentity({ ...ledger, publicationReceipts: { ts: { ...receipt, integrity: 'sha1-invalid' } } }, 'v0.51.0', current)).toThrow('exact recorded public npm identity');
+});
+
+function officialWorkerFixture(): WorkerAssetManifest {
+	return {
+		schemaVersion: 1,
+		releaseTag: receipt.projectTag,
+		revision: source,
+		coreVersion: '0.19.0',
+		assets: nativePlatformTargets().map(({ id: target }) => ({ target, filename: workerAssetFilename(target), bytes: 42, sha256: 'e'.repeat(64) })),
+	};
+}
+
+test('proves a matching public release via its anonymous worker manifest alone', async () => {
+	const identity = { workerTag: receipt.projectTag, commit: source };
+	const manifest = officialWorkerFixture();
+	const response = await verifyOfficialNpmWorkerManifest(receipt.projectTag, identity, async (url, options) => {
+		expect(url).toBe(`https://github.com/CartagoGit/yampdf/releases/download/${receipt.projectTag}/worker-assets.json`);
+		expect(options).toMatchObject({ credentials: 'omit', redirect: 'manual' });
+		expect(new Headers(options.headers).has('Authorization')).toBe(false);
+		return Response.json(manifest);
+	});
+	expect(response).toEqual(manifest);
+	await expect(verifyOfficialNpmWorkerManifest(receipt.projectTag, identity, async () => new Response(null, { status: 404 })))
+		.rejects.toThrow('Official asset unavailable');
+	for (const change of [{ revision: current }, { releaseTag: 'v0.48.0' }]) {
+		await expect(verifyOfficialNpmWorkerManifest(receipt.projectTag, identity, async () => Response.json({ ...manifest, ...change })))
+			.rejects.toThrow('official worker manifest identifies a different release');
+	}
+});
+
+test('requires a separate public project release when it reuses an older npm worker', async () => {
+	const activeTag = 'v0.51.0';
+	const identity = { workerTag: receipt.projectTag, commit: source };
+	const releaseEndpoint = `https://api.github.com/repos/CartagoGit/yampdf/releases/tags/${activeTag}`;
+	const requests: string[] = [];
+	await verifyOfficialNpmWorkerManifest(activeTag, identity, async (url, options) => {
+		requests.push(url);
+		expect(options.credentials).toBe('omit');
+		return url === releaseEndpoint ? Response.json({ tag_name: activeTag, draft: false }) : Response.json(officialWorkerFixture());
+	});
+	expect(requests).toEqual([releaseEndpoint, `https://github.com/CartagoGit/yampdf/releases/download/${receipt.projectTag}/worker-assets.json`]);
+	await expect(verifyOfficialNpmWorkerManifest(activeTag, identity, async () => Response.json({ tag_name: activeTag, draft: true })))
+		.rejects.toThrow('project release is not publicly visible');
 });
 
 test('isolates npm settings and does not inherit credentials or runtime overrides', () => {
