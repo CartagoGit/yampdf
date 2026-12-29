@@ -43,9 +43,19 @@ export function localCargoRoute(crate: string, env: NodeJS.ProcessEnv): 'host' |
 	return chooseCargoRoute(env, hasCargo, needsPlatform ? nativeTargetForCurrentRuntime()?.id : undefined);
 }
 
+// Smoke-test a new tag of the same installed image without replacing other developers' toolbox.
+export function localToolboxTag(env: NodeJS.ProcessEnv): string {
+	const tag = env.YAMPDF_TOOLBOX_IMAGE ?? TOOLBOX_IMAGE;
+	if (tag !== TOOLBOX_IMAGE && !(tag.startsWith(TOOLBOX_IMAGE + ':')
+		&& /^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$/u.test(tag.slice(TOOLBOX_IMAGE.length + 1)))) {
+		throw new Error('Use a local yampdf-toolbox tag for native builds');
+	}
+	return tag;
+}
+
 export function cargoToolboxImage(crate: string, env: NodeJS.ProcessEnv): string | undefined {
 	if (localCargoRoute(crate, env) === 'host') return undefined;
-	const id = checkedDocker(['image', 'inspect', '--format', '{{.Id}}', TOOLBOX_IMAGE], env);
+	const id = checkedDocker(['image', 'inspect', '--format', '{{.Id}}', localToolboxTag(env)], env);
 	if (!IMAGE_ID.test(id)) throw new Error('Invalid local toolbox image identity');
 	const manifest = readFileSync(join(import.meta.dir, '../../../docker/toolbox/Dockerfile'), 'utf8');
 	const version = /^ARG RUST_VERSION=(\d+\.\d+\.\d+)$/mu.exec(manifest)?.[1];

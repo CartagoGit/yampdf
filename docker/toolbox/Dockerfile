@@ -121,15 +121,8 @@ RUN mkdir -p /opt/yampdf/java \
 
 # Compile the checksum-pinned PHP CLI compatibility runtimes on the same
 # glibc baseline as the worker, without using the runner's system compiler.
-# Pin the signing headers and runtime to the same Bookworm candidate.
-# A cached runtime layer can predate the current security revision.
-RUN apt-get update \
-    && ssl_version="$(apt-cache policy libssl3 | awk '/Candidate:/ { print $2 }')" \
-    && test -n "$ssl_version" \
-    && apt-get install -y --no-install-recommends \
-      gcc libc6-dev make pkg-config libssl3="$ssl_version" libssl-dev="$ssl_version" \
-    && pkg-config --exists 'openssl >= 3' 'openssl < 4' \
-    && test -r /usr/include/openssl/ssl.h \
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      gcc libc6-dev make pkg-config \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /work
@@ -284,6 +277,17 @@ RUN python3 -m venv /opt/yampdf-publisher \
 # Build independent C/C++ consumers and package-proof ZIP fixtures.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       cmake=3.25.1-1 g++=4:12.2.0-3 zip=3.0-13+deb12u1 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Pin the signing headers and runtime to the same Bookworm candidate.
+# A cached runtime layer can predate the current security revision.
+RUN apt-get update \
+    && ssl_version="$(apt-cache policy libssl3 | awk '/Candidate:/ { print $2 }')" \
+    && test -n "$ssl_version" \
+    && apt-get install -y --no-install-recommends \
+      libssl3="$ssl_version" libssl-dev="$ssl_version" \
+    && pkg-config --exists 'openssl >= 3' 'openssl < 4' \
+    && test -r /usr/include/openssl/ssl.h \
     && rm -rf /var/lib/apt/lists/*
 
 # The default toolbox remains the shared base. The isolated Ruby proof jobs

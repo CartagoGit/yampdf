@@ -5,10 +5,18 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, sym
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { cargoTargetKey, runLocalCargo } from './cargo-cache.service.ts';
-import { chooseCargoRoute, toolboxCargoArgs, verifyToolboxOutputs } from './cargo-route.service.ts';
+import { chooseCargoRoute, localToolboxTag, toolboxCargoArgs, verifyToolboxOutputs } from './cargo-route.service.ts';
 
 const platform = 'linux-x64-glibc';
 const image = 'sha256:' + 'b'.repeat(64);
+
+test('local qualification can select only a tag of the shared toolbox', () => {
+	expect(localToolboxTag({})).toBe('yampdf-toolbox');
+	expect(localToolboxTag({ YAMPDF_TOOLBOX_IMAGE: 'yampdf-toolbox:qualification' })).toBe('yampdf-toolbox:qualification');
+	for (const tag of ['remote/image', 'yampdf-toolbox:', '--format', 'yampdf-toolbox:bad/tag']) {
+		expect(() => localToolboxTag({ YAMPDF_TOOLBOX_IMAGE: tag })).toThrow('local yampdf-toolbox');
+	}
+});
 
 test('only missing Cargo or an explicit developer request selects the toolbox', () => {
 	expect(chooseCargoRoute({}, true, 'windows-x64')).toBe('host');
