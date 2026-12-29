@@ -2,7 +2,7 @@
 id: f-e5cb18f6
 title: "Verify public package documentation concurrently during release qualification"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
