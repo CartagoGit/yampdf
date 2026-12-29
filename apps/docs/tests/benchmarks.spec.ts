@@ -82,6 +82,7 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
       const enginePath = browserPath();
       for (const { width, route, locale } of [
         { width: 390, route: "es/benchmarks/", locale: "es" },
+        { width: 1024, route: "benchmarks/", locale: "en" },
         { width: 1440, route: "benchmarks/", locale: "en" },
       ]) {
         const browser = await openOwnedPreviewBrowser({
@@ -102,6 +103,14 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
             firstSummaryVisible: (() => { const r = document.querySelector('.bench-studio__metric-card').getBoundingClientRect(); return Math.min(r.bottom, innerHeight) - Math.max(r.top, 0) >= 48; })(),
           }))()`)).toEqual({ locale, language: comparison.language, workload: comparison.workloadId, fitsViewport: true,
             canonicalWorkload: comparison.workloadId, firstSummaryVisible: true });
+          expect(await browser.client.evaluate(`(() => {
+            const regions = [...document.querySelectorAll('.bench-studio__table-scroll, .bench-coverage__scroll')];
+            const cells = [...document.querySelectorAll('.bench-studio__table-scroll tbody tr:first-child td')];
+            return {
+              overflow: regions.filter(region => region.scrollWidth > region.clientWidth).length,
+              pairedMetrics: cells.filter(cell => cell.children.length === 3 && cell.lastElementChild.textContent).length,
+            };
+          })()`)).toEqual({ overflow: 0, pairedMetrics: comparison.status === "comparable" ? 5 : 0 });
           const fallbackMetricTop = await browser.client.evaluate(`(async () => {
             document.documentElement.style.setProperty('--font-ui', '"DejaVu Sans", sans-serif');
             document.documentElement.style.setProperty('--font-display', 'serif');
