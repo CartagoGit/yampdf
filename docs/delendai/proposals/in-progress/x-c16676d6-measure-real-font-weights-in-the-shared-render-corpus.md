@@ -2,7 +2,7 @@
 id: x-c16676d6
 title: "Measure real font weights in the shared render corpus"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-29
