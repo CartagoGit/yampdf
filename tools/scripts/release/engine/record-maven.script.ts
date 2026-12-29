@@ -36,6 +36,44 @@ export function updateMavenLedger(raw: string, receipt: Record<string, unknown>)
 	return JSON.stringify(ledger, null, 2) + '\n';
 }
 
+interface MavenResult {
+	name: string;
+	conclusion: string | null;
+}
+
+interface MavenJob extends MavenResult {
+	steps?: MavenResult[];
+}
+
+function requireSuccess<T extends MavenResult>(entries: T[], name: string): T {
+	const matching = entries.filter(entry => entry.name === name);
+	ensure(matching.length === 1 && matching[0]?.conclusion === 'success', `Expected one successful Maven job or step: ${name}`);
+	return matching[0];
+}
+
+export function validateMavenPublisherJobs(page: { total_count: number; jobs: MavenJob[] }, source: string): void {
+	const { jobs, total_count } = page;
+	ensure(Array.isArray(jobs) && jobs.length === total_count && total_count <= 100, 'Incomplete or unbounded Maven job inventory');
+	// Older publishers qualified in a dedicated job. Only the certified caller can select the newer combined job.
+	const workflow = Bun.YAML.parse(source) as { jobs?: {
+		candidate?: { uses?: string; with?: { qualify_maven?: boolean } };
+		qualify?: object;
+	} } | null;
+	const candidate = workflow?.jobs?.candidate;
+	const integrated = candidate?.with?.qualify_maven === true;
+	ensure(candidate?.uses === './.github/workflows/registry-candidate.yml'
+		&& (integrated ? workflow?.jobs?.qualify === undefined : workflow?.jobs?.qualify && candidate.with?.qualify_maven === undefined),
+		'Unknown Maven qualification workflow');
+	const stage = requireSuccess(jobs, 'candidate / stage-candidate');
+	requireSuccess(jobs, 'publish');
+	requireSuccess(jobs, 'public-consumer');
+	if (integrated) ensure(!jobs.some(job => job.name === 'qualify'), 'Unexpected separate Maven qualification job');
+	const qualification = integrated ? stage : requireSuccess(jobs, 'qualify');
+	ensure(Array.isArray(qualification.steps), 'Missing Maven qualification steps');
+	requireSuccess(qualification.steps, 'Prove installed private candidate with isolated managed runtime');
+	requireSuccess(qualification.steps, 'Admit exact candidate and same-run proof');
+}
+
 async function main() {
 	const { values } = parseArgs({ options: {
 		candidate: { type: 'string' }, tag: { type: 'string' }, promotion: { type: 'string' },
@@ -53,8 +91,7 @@ async function main() {
 		&& workflow.head_branch === 'main' && workflow.repository?.full_name === 'CartagoGit/yampdf' && workflow.head_repository?.full_name === 'CartagoGit/yampdf'
 		&& /^[a-f0-9]{40}$/u.test(workflow.head_sha), 'Expected successful exact Maven workflow');
 	const jobs = JSON.parse(readRegistryGithub(`actions/runs/${run}/attempts/${attempt}/jobs?per_page=100`).toString());
-	ensure(jobs.total_count <= 100 && ['qualify', 'publish', 'public-consumer'].every(name => jobs.jobs.filter((job: { name: string; conclusion: string }) =>
-		job.name === name && job.conclusion === 'success').length === 1), 'Missing successful Maven qualification, publication or public consumer job');
+	validateMavenPublisherJobs(jobs, git(['show', `${workflow.head_sha}:.github/workflows/publish-maven.yml`], ROOT));
 	const authority = JSON.parse(execFileSync('gh', ['pr', 'view', String(workflowPromotion), '--json', 'number,state,baseRefName,headRefName,headRefOid,mergeCommit'], {
 		cwd: ROOT, encoding: 'utf8', timeout: 30_000,
 	})) as Promotion;
