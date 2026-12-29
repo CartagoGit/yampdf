@@ -8,7 +8,7 @@ import { EMPTY_BENCHMARK_MANIFEST } from '../../../../libs/benchmark-contract/ar
 import { benchmarkComparisonSlotKey, benchmarkPlanKey, createVerifiedManifest, manifestDigest, parseBenchmarkManifest, refreshPlan, sha256, verifyAttemptEnvelope } from '../../../../libs/benchmark-contract/artifacts/refresh.service.ts';
 import { parseVerifyArgs } from '../verify.script.ts';
 import { resolveCertifiedPythonInputs } from '../provenance.service.ts';
-import { parseArgs, refreshPlanSet, updateLaneIndex } from '../refresh.script.ts';
+import { mergeRefreshWorkloads, parseArgs, refreshPlanSet, updateLaneIndex } from '../refresh.script.ts';
 
 const digest = (char: string): Sha256 => `sha256:${char.repeat(64)}` as Sha256;
 
@@ -415,4 +415,11 @@ describe('stale benchmark status markers', () => {
 		expect(verifyAttemptEnvelope(marker, manifest).status).toBe('awaiting-verification');
 		expect(() => verifyAttemptEnvelope({ ...marker, lastGoodManifestSha256: digest('f') }, manifest)).toThrow('not linked');
 	});
+});
+
+test('the public npm lane shares the Python memory corpus without admitting file or warm runs', () => {
+	const js = mergeRefreshWorkloads('javascript');
+	expect(js.map(({ corpus }) => corpus.sourceCount).sort((a, b) => a - b)).toEqual([2, 10, 64]);
+	expect(js.every(({ profile }) => profile.boundary === 'cold-process')).toBe(true);
+	expect(js).toEqual(mergeRefreshWorkloads('python').filter(({ profile }) => profile.input === 'memory'));
 });

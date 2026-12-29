@@ -262,8 +262,7 @@ async function dockerImageId(): Promise<Sha256> {
 	return imageId as Sha256;
 }
 
-async function makePlan(resolved: Awaited<ReturnType<typeof resolveCurrentPublicNpmInputs>>, inputDigest: string, root = ROOT): Promise<BenchmarkPlan> {
-	const workload = selectWorkload('merge-10-ordered-memory');
+async function makePlan(resolved: Awaited<ReturnType<typeof resolveCurrentPublicNpmInputs>>, inputDigest: string, workload: ReturnType<typeof selectWorkload>, root: string): Promise<BenchmarkPlan> {
 	const identity = workloadIdentity(workload);
 	const dockerfile = await readFile(join(root, 'docker/toolbox/Dockerfile'), 'utf8');
 	return {
@@ -443,7 +442,9 @@ async function appendEvidenceAttempt(
 	});
 }
 
-const PYTHON_REFRESH_WORKLOADS = orderedMergeWorkloads.map(({ id }) => id);
+export function mergeRefreshWorkloads(language: Args['language']) {
+	return orderedMergeWorkloads.filter(({ profile }) => language === 'python' || profile.input === 'memory');
+}
 
 export async function refreshBenchmarks(args: Args, root = ROOT): Promise<{ outcome: 'measured' | 'unchanged' | 'failed' | 'awaiting-verification'; output: string; attempt: BenchmarkAttempt }> {
 	const output = resolve(args.output);
@@ -467,7 +468,7 @@ export async function refreshBenchmarks(args: Args, root = ROOT): Promise<{ outc
 			candidateVersion = pythonInputs.packageIdentity.version;
 			const render = args.engine && args.weasyprintWheelhouse
 				? await resolveRenderInputs(root, args.engine, args.weasyprintWheelhouse) : undefined;
-			for (const workloadId of render ? [args.renderWorkload ?? 'render-invoice'] : PYTHON_REFRESH_WORKLOADS) {
+			for (const workloadId of render ? [args.renderWorkload ?? 'render-invoice'] : mergeRefreshWorkloads(args.language).map(({ id }) => id)) {
 				const inputDirectory = join(output, '.plan-inputs', workloadId);
 				await mkdir(inputDirectory, { recursive: true });
 				const inputProof = await writeInputs(inputDirectory, selectWorkload(workloadId));
@@ -478,9 +479,10 @@ export async function refreshBenchmarks(args: Args, root = ROOT): Promise<{ outc
 			const lock = parseJson<NpmPackageLock>(await readFile(join(root, 'tools/scripts/benchmark/npm-packages.registry.json'), 'utf8'), 'Comparator package lock');
 			npmInputs = await resolveCurrentPublicNpmInputs(root, state, lock);
 			candidateVersion = npmInputs.packageIdentity.version;
-			const workload = selectWorkload('merge-10-ordered-memory');
-			const inputProof = await writeInputs(join(output, '.plan-inputs'), workload);
-			plans.push(await makePlan(npmInputs, inputProof.digest, root));
+			for (const workload of mergeRefreshWorkloads(args.language)) {
+				const inputProof = await writeInputs(join(output, '.plan-inputs', workload.id), workload);
+				plans.push(await makePlan(npmInputs, inputProof.digest, workload, root));
+			}
 		}
 		plan = plans[0] ?? null;
 		if (!plan) throw new Error('Benchmark refresh produced no workload plans.');

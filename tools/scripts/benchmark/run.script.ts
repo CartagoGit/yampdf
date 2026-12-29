@@ -294,8 +294,8 @@ async function verifyInputs(args: Args, workload: BenchmarkWorkload) {
 }
 
 async function verifyJavaScriptInputs(args: Args, workload: BenchmarkWorkload): Promise<JavaScriptBenchmarkState> {
-	if (workload.id !== 'merge-10-ordered-memory' || workload.operation !== 'merge' || workload.profile.input !== 'memory' || workload.profile.boundary !== 'cold-process') {
-		throw new Error('JavaScript participants currently support only merge-10-ordered-memory.');
+	if (workload.operation !== 'merge' || workload.profile.input !== 'memory' || workload.profile.boundary !== 'cold-process') {
+		throw new Error('JavaScript participants require a cold memory merge.');
 	}
 	if (!args.npmTarball || !args.npmPackageArchives || !args.worker || !args.workerManifest) throw new Error('JavaScript npm, worker, and package-lock inputs are required.');
 	const releaseState = parseJson<unknown>(await readFile(join(ROOT, 'releases/state.json'), 'utf8'), 'Release ledger');
@@ -1060,7 +1060,7 @@ async function invokeJavaScriptParticipant(participant: 'yampdf' | 'pdf-lib', pa
 		'-v', `${join(runDir, 'inputs')}:/input:ro`, '-v', `${outputDir}:/output:rw`, '-v', `${scratchDir}:/scratch:rw`,
 		'-v', `${install.target}:/install:ro`, '-v', `${state.workerPath}:/worker/yampdf-worker:ro`,
 		'-e', 'YAMPDF_WORKER=/worker/yampdf-worker', '-e', 'YAMPDF_OFFLINE=1', '-e', 'YAMPDF_WORKER_CACHE=/tmp/yampdf-worker-cache',
-		'-e', 'TMPDIR=/scratch/tmp', state.toolbox.imageId, 'node', helperPath, participant,
+		'-e', 'TMPDIR=/scratch/tmp', state.toolbox.imageId, 'node', helperPath, participant, String(workload.corpus.sourceCount),
 		'/input/manifest.json', `/output/${basename(outputPath)}`,
 	], { timeout: DEFAULT_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 });
 	let sampler: Record<string, unknown> | null = null;
@@ -1527,12 +1527,12 @@ async function runJavaScriptWorkload(args: Args, workload: BenchmarkWorkload) {
 		pairing: { seed: '0x4a535041', order, sampleCount: SAMPLE_COUNT, warmups: 0,
 			boundary: 'fresh Node process and fresh constrained offline container per participant operation',
 			sampleClock: 'participant helper monotonic time includes package loading and operation; containerWallMs is retained in attempts and excluded from samples',
-			inputBoundary: 'same ten memory-backed synthetic PDFs in the same declared order for each paired operation' },
+			inputBoundary: `same ${workload.corpus.sourceCount} memory-backed synthetic PDFs in the same declared order for each paired operation` },
 		attempts, toolbox: state.toolbox, resourcePolicy: PDF_OPERATION_RESOURCE_POLICY,
 		oracles: { qpdfVersion: state.toolbox.qpdfVersion, independent: true, expectedPageCount: workload.semantics.outputPageCount, checked: attempts.length },
 		limitations: [
 			'This is a cold Node memory-merge pair between the public YamPdf npm package and pdf-lib; it does not measure JavaScript HTML/Playwright rendering.',
-			'Each participant receives the same ten deterministic single-page PDFs as memory buffers. qpdf independently checks every output page geometry, source order, and text marker.',
+			`Each participant receives the same ${workload.corpus.sourceCount} deterministic single-page PDFs as memory buffers. qpdf independently checks every output page geometry, source order, and text marker.`,
 			'YamPdf uses the worker asset tied to its exact public npm publication receipt; the worker starts once per operation inside the timed container invocation.',
 			'Packages are staged from registry-SRI-verified archives and all measured containers have network disabled. No browser, HTML pipeline, or device aggregation is included.',
 			'Host filesystem cache state is uncontrolled. Each operation uses a fresh Node process and constrained container; reported wall time includes package loading and the merge operation, while containerWallMs records outer orchestration separately.'
@@ -1651,7 +1651,7 @@ async function runPhpWorkload(args: Args, workload: BenchmarkWorkload) {
 		pairing: { seed: '0x50485042', order, sampleCount: SAMPLE_COUNT, warmups: 0,
 			boundary: 'fresh PHP process and fresh constrained offline container per participant operation',
 			sampleClock: 'participant helper monotonic time includes autoload and operation; containerWallMs is retained in attempts and excluded from samples',
-			inputBoundary: 'same ten memory-backed synthetic PDFs in the same declared order for each paired operation' },
+			inputBoundary: `same ${workload.corpus.sourceCount} memory-backed synthetic PDFs in the same declared order for each paired operation` },
 		attempts, toolbox: state.toolbox, resourcePolicy: PDF_OPERATION_RESOURCE_POLICY,
 		oracles: { qpdfVersion: state.toolbox.qpdfVersion, independent: true, expectedPageCount: workload.semantics.outputPageCount, checked: attempts.length },
 		limitations: [
