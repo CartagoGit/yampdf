@@ -38,10 +38,10 @@ Run 52410284635 installed Bun dependencies in the workflow checkout but mounted 
   - "Run `bun test tools/scripts/ci/preview-sdk-workflow.spec.ts` with the real Bash workflow block. Require the exact-receipt path to install before offline verification, the historical path to reuse the existing install, and a dirty seed to stop before the offline worker container runs."
   - "Run `bun tools/scripts/ci/workflows.script.ts`, `bun run typecheck`, `bun run validate` and `git diff --check`. Reuse the prior exact certified source compatibility check with the same toolbox and frozen lockfile."
 - shipped-in: `6586df4e0c83`
+- ledger: {"activeMs":19150,"agent":"gpt-6.2-sol","at":"2026-12-29T00:11:10.150Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-326551df-S1/locked-preview-sdk-proof-workspace","wallMs":19150}
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
-- criterion-evidence: 1 pass tools/scripts/ci/preview-sdk-workflow.spec.ts @d925ec2
-- ledger: {"activeMs":19150,"agent":"gpt-6.2-sol","at":"2026-12-29T00:11:10.150Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-326551df-S1/locked-preview-sdk-proof-workspace","wallMs":19150}
+- criterion-evidence: 1 pass tools/scripts/ci/preview-sdk-workflow.spec.ts @3f2910c
 
 ## acceptance
 
