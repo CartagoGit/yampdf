@@ -2,7 +2,7 @@
 id: v-fa1b0ecf
 title: "Shorten the mechanical Release Engine verification job"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
