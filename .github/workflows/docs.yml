@@ -1,4 +1,5 @@
 name: docs
+run-name: docs ${{ inputs.release_tag || 'refresh' }} ${{ inputs.distribution_ledger_sha || github.sha }}
 
 on:
   workflow_dispatch:

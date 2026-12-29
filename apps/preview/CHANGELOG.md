@@ -4,6 +4,13 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.11.2 - 2026-12-29
+
+### Added
+
+- Share themed controls, localize four languages and read PDFs in the browser
+- Carry the masthead palette and book typography into the shared shell and chapter index
+
 ## 0.11.1 - 2026-12-29
 
 ### Compatibility

@@ -1230,7 +1230,10 @@ test('Python bootstrap dispatch is independently versioned and refuses duplicate
 			if (args[0] === 'ls-remote') return ok(`${'c'.repeat(40)}\trefs/tags/${tag}\n${mode === 'historical' ? source : main}\trefs/tags/${tag}^{}`);
 			if (args[0] === 'merge-base') return ok('');
 			if (args[0] === 'pr') return ok(JSON.stringify([{number:75,mergeCommit:{oid:mode==='historical'?source:main}}]));
-			if (args[0] === 'run') return ok(JSON.stringify(['duplicate','active','failure','cancelled'].includes(mode)?[{displayTitle:`PyPI ${tag} (publish)`,status:mode==='active'?'in_progress':'completed',conclusion:mode==='duplicate'?'success':mode==='active'?null:mode}]:[]));
+			if (args[0] === 'run') {
+				expect(args.slice(args.indexOf('--commit'), args.indexOf('--commit') + 2)).toEqual(['--commit', main]);
+				return ok(JSON.stringify(['duplicate','active','failure','cancelled'].includes(mode)?[{displayTitle:`PyPI ${tag} (publish)`,status:mode==='active'?'in_progress':'completed',conclusion:mode==='duplicate'?'success':mode==='active'?null:mode}]:[]));
+			}
 			if (args[0] === 'workflow') return ok('');
 			throw new Error('Unexpected mocked command');
 		};
@@ -1262,7 +1265,10 @@ test('Crates bootstrap and OIDC dispatch is independently versioned and refuses 
 			if (args[0] === 'ls-remote') return ok(`${'c'.repeat(40)}\trefs/tags/${tag}\n${mode === 'historical' ? source : main}\trefs/tags/${tag}^{}`);
 			if (args[0] === 'merge-base') return ok('');
 			if (args[0] === 'pr') return ok(JSON.stringify([{number:75,mergeCommit:{oid:mode==='historical'?source:main}}]));
-			if (args[0] === 'run') return ok(JSON.stringify(['duplicate','active','failure','cancelled'].includes(mode)?[{displayTitle:`crates.io ${tag} (bootstrap)`,status:mode==='active'?'in_progress':'completed',conclusion:mode==='duplicate'?'success':mode==='active'?null:mode}]:[]));
+			if (args[0] === 'run') {
+				expect(args.slice(args.indexOf('--commit'), args.indexOf('--commit') + 2)).toEqual(['--commit', main]);
+				return ok(JSON.stringify(['duplicate','active','failure','cancelled'].includes(mode)?[{displayTitle:`crates.io ${tag} (bootstrap)`,status:mode==='active'?'in_progress':'completed',conclusion:mode==='duplicate'?'success':mode==='active'?null:mode}]:[]));
+			}
 			if (args[0] === 'workflow') return ok('');
 			throw new Error('Unexpected mocked command');
 		};
@@ -1358,15 +1364,18 @@ test('a pinned pre-alpha successor requires a one-use Composer repair intent and
 	}
 });
 
-test('only an inactive public npm matrix with its own successful admission may skip', () => {
+for (const [workflow, selector, consumer] of [
+	['Public npm native consumer', 'admit-public-receipt', '${{ matrix.target }} ordinary npm consumer'],
+	['GitHub Packages', 'select', 'mirror'],
+	['package downloads', 'versions', 'collect'],
+] as const) test(`only inactive ${workflow} jobs with their own successful admission may skip`, () => {
 	const required = ['ci', 'gate'].map((name) => ({ name, state: 'SUCCESS' }));
-	const workflow = 'Public npm native consumer';
 	const url = 'https://github.com/CartagoGit/yampdf/actions/runs/43/job/';
-	const admission = { workflow, name: 'admit-public-receipt', link: url + '1', state: 'SUCCESS' };
-	const matrix = { workflow, name: '${{ matrix.target }} ordinary npm consumer', link: url + '2', state: 'SKIPPED' };
+	const admission = { workflow, name: selector, link: url + '1', state: 'SUCCESS' };
+	const matrix = { workflow, name: consumer, link: url + '2', state: 'SKIPPED' };
 	assertGreenChecks([...required, admission, matrix]);
 	expect(() => assertGreenChecks([...required, matrix])).toThrow('SKIPPED');
-	for (const change of [{ link: url.replace('/43/', '/44/') + '1' }, { workflow: 'other' }, { state: 'FAILURE' }]) {
+	for (const change of [{ link: matrix.link }, { name: 'other' }, { link: url.replace('/43/', '/44/') + '1' }, { workflow: 'other' }, { state: 'FAILURE' }]) {
 		expect(() => assertGreenChecks([...required, { ...admission, ...change }, matrix])).toThrow();
 	}
 	for (const change of [{ state: 'FAILURE' }, { state: 'CANCELLED' }, { name: 'linux-x64 ordinary npm consumer' }, { workflow: 'other' }]) {
