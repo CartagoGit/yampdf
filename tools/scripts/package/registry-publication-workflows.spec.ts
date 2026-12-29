@@ -211,3 +211,48 @@ with zipfile.ZipFile(root / 'YamPdf.nupkg','w') as archive:
 	expect(JSON.parse(success.stdout)).toMatchObject({ component, package: name, version, network: 'none', registryWrites: 0 });
 	expect(run('9.9.9').status).not.toBe(0);
 });
+
+test('historical npm recovery verifies exact workflow and candidate before the shared publish gate', () => {
+	interface Step { id?: string; run?: string; name?: string; if?: string }
+	interface Job {
+		if?: string; needs?: string | string[];
+		environment?: string; permissions?: Record<string, string>; steps?: Step[];
+	}
+	const { jobs } = Bun.YAML.parse(readFileSync(join(ROOT, '.github/workflows/publish-npm.yml'), 'utf8')) as {
+		jobs: Record<string, Job>;
+	};
+	const recovery = jobs['recover-candidate']!;
+	const normal = jobs['build-worker-artifacts']!;
+	const admission = jobs['admitted-candidate']!;
+	const proof = jobs['packaged-preview-proof']!;
+	const publish = jobs['publish-npm']!;
+	expect(normal.if).toContain('!inputs.recover_unpublished');
+	expect(recovery.environment).toBeUndefined();
+	expect(recovery.permissions).toBeUndefined();
+	expect(admission.needs).toEqual(['registry-candidate', 'recover-candidate']);
+	expect(admission.if).toContain("needs.registry-candidate.result == 'success' && needs.recover-candidate.result == 'skipped'");
+	expect(admission.if).toContain("needs.recover-candidate.result == 'success' && needs.registry-candidate.result == 'skipped'");
+	expect(proof.needs).toBe('admitted-candidate');
+	expect(publish.if).toContain("needs.packaged-preview-proof.result == 'success'");
+	expect(publish.environment).toBe('publish-npm');
+	expect(publish.permissions?.['id-token']).toBe('write');
+	const recoveryGate = publish.steps!.findIndex(step => step.name?.startsWith('Recheck the protected revision'));
+	expect(recoveryGate).toBeGreaterThan(-1);
+	expect(publish.steps![recoveryGate]!.if).toBe('inputs.recover_unpublished');
+	expect(recoveryGate).toBeLessThan(publish.steps!.findIndex(step => step.run?.includes('npm publish')));
+	const protectedRevision = recovery.steps![0]!.run!;
+	const sha = 'a'.repeat(40);
+	const runGuard = (expected: string) => spawnSync('bash', ['-euc', protectedRevision], {
+		env: { PATH: process.env.PATH, GITHUB_SHA: sha, EXPECTED_WORKFLOW: expected },
+	}).status;
+	expect(runGuard(sha)).toBe(0);
+	expect(runGuard('b'.repeat(40))).not.toBe(0);
+	expect(runGuard('')).not.toBe(0);
+	for (const job of Object.values(jobs)) {
+		for (const step of job.steps ?? []) {
+			if (!step.run) continue;
+			const result = spawnSync('bash', ['-n'], { input: step.run, encoding: 'utf8' });
+			expect(result.status, result.stderr).toBe(0);
+		}
+	}
+});

@@ -6,7 +6,7 @@ import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { cacheLockPath, cacheRoot, isOwnedRepositoryCache, openRepositoryFixture, pruneRepositoryCaches } from '../cache/repository-cache.service.ts';
 import { rustTargetIdentity } from '../ci/rust-all-targets.script.ts';
 
-export type LocalCargoAction = 'build' | 'test' | 'image-corpus';
+export type LocalCargoAction = 'build' | 'engine' | 'test' | 'image-corpus';
 export type LocalCargoProfile = 'debug' | 'release';
 type Output = 'inherit' | 'pipe';
 const BUILD_ENV = ['RUSTFLAGS', 'CARGO_ENCODED_RUSTFLAGS', 'CARGO_BUILD_TARGET', 'RUSTUP_TOOLCHAIN', 'RUSTC', 'RUSTC_WRAPPER', 'RUSTC_WORKSPACE_WRAPPER'] as const;
@@ -44,6 +44,15 @@ function toolchainIdentity(crate: string, env: NodeJS.ProcessEnv): string[] | nu
 function crossTarget(target: string, profile: LocalCargoProfile): string {
 	const triple = process.env.CARGO_BUILD_TARGET;
 	return triple ? join(target, basename(triple, '.json'), profile) : join(target, profile);
+}
+
+function engineTargetError(crate: string, env: NodeJS.ProcessEnv): string | undefined {
+	const target = env.CARGO_BUILD_TARGET;
+	if (!target) return undefined;
+	const compiler = spawnSync(env.RUSTC || 'rustc', ['-vV'], { cwd: crate, env, encoding: 'utf8' });
+	const host = /^host: (\S+)$/mu.exec(compiler.stdout ?? '')?.[1];
+	if (compiler.status === 0 && target === host) return undefined;
+	return `The local engine must use the host target${host ? ` (${host})` : ''}. Unset CARGO_BUILD_TARGET=${target} before building it.`;
 }
 
 export function cargoLibraryName(): string {
@@ -104,11 +113,17 @@ export function publishCargoArtifacts(
 	}
 }
 
-function publishBuild(crate: string, target: string, profile: LocalCargoProfile): void {
+function publishBuild(crate: string, target: string, profile: LocalCargoProfile, engineOnly: boolean): void {
 	const executable = process.platform === 'win32' ? '.exe' : '';
-	const binaries = ['yampdf', 'yampdf-worker', 'yampdf-engine'].map(name => name + executable);
-	publishCargoArtifacts(crossTarget(target, profile), join(crate, 'target', profile),
-		[cargoLibraryName(), ...binaries], ['libyampdf.a', 'libyampdf.rlib', 'yampdf.lib', 'yampdf.dll.lib', 'libyampdf.dll.a']);
+	const destination = join(crate, 'target', profile);
+	const source = crossTarget(target, profile);
+	const engine = 'yampdf-engine' + executable;
+	if (engineOnly) {
+		publishCargoArtifacts(source, destination, [engine], []);
+		return;
+	}
+	publishCargoArtifacts(source, destination, [cargoLibraryName(), 'yampdf' + executable, 'yampdf-worker' + executable, engine],
+		['libyampdf.a', 'libyampdf.rlib', 'yampdf.lib', 'yampdf.dll.lib', 'libyampdf.dll.a']);
 }
 
 function executeCargo(root: string, action: LocalCargoAction, profile: LocalCargoProfile, target: string): number {
@@ -116,25 +131,27 @@ function executeCargo(root: string, action: LocalCargoAction, profile: LocalCarg
 	const testArgs = action === 'image-corpus'
 		? ['--offline', '--test', 'image_corpus_spec', 'export_deterministic_jpeg_source', '--', '--exact']
 		: action === 'test' ? ['--', '--test-threads=1'] : [];
-	const args = [action === 'build' ? 'build' : 'test', '--locked', ...(profile === 'release' ? ['--release'] : []),
-		'--target-dir', target, ...testArgs];
-	const child = spawnSync('cargo', args, { cwd: crate, stdio: 'inherit' });
+	const engineOnly = action === 'engine';
+	const buildsArtifact = action === 'build' || engineOnly;
+	const args = [buildsArtifact ? 'build' : 'test', '--locked', ...(profile === 'release' ? ['--release'] : []),
+		...(engineOnly ? ['--bin', 'yampdf-engine'] : []), '--target-dir', target, ...testArgs];
+	const child = spawnSync('cargo', args, { cwd: crate, stdio: 'inherit', ...(engineOnly ? { timeout: 600_000 } : {}) });
 	if (child.error) throw child.error;
-	if (child.status !== 0 || action !== 'build') return child.status ?? 1;
+	if (child.status !== 0 || !buildsArtifact) return child.status ?? 1;
 	if (crossTarget(target, profile) === join(crate, 'target', profile)) return 0;
 
 	const shared = process.platform === 'linux' ? sharedCheckout(root) : null;
 	if (!shared) {
-		publishBuild(crate, target, profile);
+		publishBuild(crate, target, profile, engineOnly);
 		return 0;
 	}
 	// Different compiler inputs may target the same canonical checkout path.
 	// Serialize publishing per checkout/profile while the target lock is held.
 	const lock = cacheLockPath(shared, 'all-targets', fingerprint(['local-cargo-publish', crate, profile]));
 	const publisher = spawnSync('flock', ['--exclusive', lock, process.execPath, import.meta.path,
-		'--publish', root, profile, target], { cwd: root, stdio: 'inherit' });
+		'--publish', root, profile, target, action], { cwd: root, stdio: 'inherit' });
 	if ((publisher.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
-		publishBuild(crate, target, profile);
+		publishBuild(crate, target, profile, engineOnly);
 		return 0;
 	}
 	if (publisher.error) throw publisher.error;
@@ -145,8 +162,13 @@ export function runLocalCargo(
 	root: string, action: LocalCargoAction, profile: LocalCargoProfile, output: Output = 'inherit', env = process.env,
 ): { status: number; out: string } {
 	const checkout = resolve(root);
-	const shared = process.platform === 'linux' ? sharedCheckout(checkout) : null;
 	const crate = productPaths(checkout).core;
+	const targetError = action === 'engine' ? engineTargetError(crate, env) : undefined;
+	if (targetError !== undefined) {
+		if (output === 'inherit') console.error(targetError);
+		return { status: 1, out: `${targetError}\n` };
+	}
+	const shared = process.platform === 'linux' ? sharedCheckout(checkout) : null;
 	// Hosted builds already have their own Cargo cache and documented target directory.
 	const lockAvailable = shared !== null && Bun.spawnSync(['flock', '--version'], { env }).exitCode === 0;
 	const override = env.CARGO_TARGET_DIR || (env.CI === 'true' || !lockAvailable ? join(crate, 'target') : undefined);
@@ -183,13 +205,13 @@ if (import.meta.main) {
 	if (!root) throw new Error('Missing local Cargo checkout');
 	if (mode === '--execute') {
 		const [action, profile, target] = options;
-		if ((action !== 'build' && action !== 'test' && action !== 'image-corpus') || !isProfile(profile) || !target) throw new Error('Invalid local Cargo command');
+		if ((action !== 'build' && action !== 'engine' && action !== 'test' && action !== 'image-corpus') || !isProfile(profile) || !target) throw new Error('Invalid local Cargo command');
 		process.exitCode = executeCargo(root, action, profile, target);
 	} else if (mode === '--publish') {
-		const [profile, target] = options;
-		if (!isProfile(profile) || !target) throw new Error('Invalid Cargo artifact publication');
+		const [profile, target, action] = options;
+		if (!isProfile(profile) || !target || (action !== 'build' && action !== 'engine')) throw new Error('Invalid Cargo artifact publication');
 		const crate = productPaths(root).core;
-		publishBuild(crate, target, profile);
+		publishBuild(crate, target, profile, action === 'engine');
 	} else {
 		throw new Error('Invalid local Cargo invocation');
 	}

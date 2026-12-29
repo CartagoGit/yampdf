@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, rm, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { attachNpmAssets, historicAlphaAliasAction, missingReleaseAssets, npmChannel, npmLatest, npmRegistryAction } from './npm-release.script.ts';
+import { assertNpmRecoveryChannel, attachNpmAssets, historicAlphaAliasAction, missingReleaseAssets, npmChannel, npmLatest, npmRegistryAction } from './npm-release.script.ts';
 
 test('assigns every release its lifecycle tag', () => {
 	expect(npmChannel('v0.21.0')).toBe('prealpha');
@@ -292,4 +292,31 @@ test('checks the returned digest and resumes a partial attachment without replac
 		await fixture.attach();
 		expect(fixture.uploads.map(({ name }) => name)).toEqual([filename, `${filename}.sha256`, `${filename}.sha256`]);
 	});
+});
+
+test('historical recovery rejects an earlier possible or unobservable registry write', async () => {
+	const { assertNpmRecoveryBeforeRegistry } = await import('../release/release.script.ts');
+	const source = 'a'.repeat(40);
+	const run = 123;
+	const attempt = 2;
+	const job = (name: string, conclusion: string, steps: unknown[] = []) => ({
+		name, conclusion, steps, status: 'completed', head_sha: source, run_id: run, run_attempt: attempt,
+	});
+	const proof = job('packaged-preview-proof / package-execution', 'failure');
+	const publish = job('publish-npm', 'skipped');
+	const archive = job('attach-npm-assets', 'skipped');
+	expect(() => assertNpmRecoveryBeforeRegistry([proof, publish, archive], run, attempt, source)).not.toThrow();
+	for (const jobs of [[proof, archive], [proof, publish, archive, publish],
+		[proof, { ...publish, run_attempt: 1 }, archive], [proof, { ...publish, head_sha: 'b'.repeat(40) }, archive],
+		[proof, job('publish-npm', 'failure'), archive], [proof, job('publish-npm', 'skipped', [{}]), archive],
+		[proof, publish, job('attach-npm-assets', 'success')]]) {
+		expect(() => assertNpmRecoveryBeforeRegistry(jobs, run, attempt, source)).toThrow('no earlier registry write');
+	}
+});
+
+test('historical recovery cannot move a channel back or override a lifecycle promotion', () => {
+	const base = { prealpha: '0.18.4', latest: '0.18.4' };
+	expect(() => assertNpmRecoveryChannel(base, '0.18.5', 'prealpha', 'pre-alpha', 'pre-alpha')).not.toThrow();
+	expect(() => assertNpmRecoveryChannel({ ...base, prealpha: '0.18.6' }, '0.18.5', 'prealpha', 'pre-alpha', 'pre-alpha')).toThrow('older release');
+	expect(() => assertNpmRecoveryChannel(base, '0.18.5', 'prealpha', 'pre-alpha', 'alpha')).toThrow('older release');
 });

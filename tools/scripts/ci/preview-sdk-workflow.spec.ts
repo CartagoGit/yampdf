@@ -42,11 +42,12 @@ bun() {
 		return 0
 	fi
 	if [[ "$*" == "run fetch-engine" ]]; then
-		local cache="$GITHUB_WORKSPACE/.cache/yampdf/engine"
+		local kind=workspace cache="$PWD/.cache/yampdf/engine"
+		if [[ "$PWD" == "$RUNNER_TEMP/yampdf-proof-source" ]]; then kind=candidate; fi
 		mkdir -p "$cache/synthetic-browser"
-		printf '%s\n' 'workspace browser' > "$cache/synthetic-browser/browser"
+		printf '%s\n' "$kind browser" > "$cache/synthetic-browser/browser"
 		printf '%s\n' '{}' > "$cache/engine.lock.json"
-		printf '%s\n' 'workspace browser provisioned' >> "$PREPARATION_TRACE"
+		printf '%s\n' "$kind browser provisioned" >> "$PREPARATION_TRACE"
 		return 0
 	fi
 	if [[ "$1" == */prepare-npm-candidate.script.ts ]]; then
@@ -63,7 +64,7 @@ bun() {
 		return 0
 	fi
 	if [[ "$1" == run && "$2" == fetch-engine && "$3" == verify ]]; then
-		local cache="$GITHUB_WORKSPACE/.cache/yampdf/engine"
+		local cache="$PWD/.cache/yampdf/engine"
 		local engine="$cache/synthetic-browser/browser"
 		[[ ! -L "$cache" && -f "$cache/engine.lock.json" && -f "$engine" ]] || return 1
 		jq -cn --arg path "$engine" '{ok:true,path:$path}'
@@ -209,11 +210,13 @@ for (const scenario of ['exact', 'historical', 'bad-checksum', 'occupied-source'
 			}
 			expect(result.exitCode, result.stderr.toString()).toBe(0);
 			expect(readFileSync(trace, 'utf8').trim()).toBe(scenario === 'exact'
-				? 'workspace browser provisioned\ncandidate workspace installed' : 'candidate npm preparation');
+				? 'workspace browser provisioned\ncandidate workspace installed' : 'candidate workspace installed\ncandidate browser provisioned');
 			for (const checkout of [workspace, source]) {
 				expect(readFileSync(join(checkout, cachePath, 'synthetic-browser/browser'), 'utf8').trim())
 					.toBe(scenario === 'exact' ? 'workspace browser' : 'candidate browser');
 			}
+			const stagedArchive = join(source, '.cache/yampdf/registry-candidates/synthetic-revision/ts', archive);
+			expect(readFileSync(stagedArchive, 'utf8')).toBe(contents[archive]);
 			expect(result.stdout.toString()).toContain('--verify-component=ts');
 		} finally {
 			rmSync(scratch, { recursive: true, force: true });
