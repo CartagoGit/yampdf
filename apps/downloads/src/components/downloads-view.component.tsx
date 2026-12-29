@@ -235,7 +235,7 @@ function ObservationTable({
 							<th scope="row">{identity}<small>{item.level === 'native-asset' ? text.projectReleaseAsset : text.levels[item.level]}
 								{item.version ? ` · ${text.version} ${item.version}` : ''}
 								{item.sourceReleaseTag ? ` · ${text.projectReleaseTag} ${item.sourceReleaseTag}` : ''}</small></th>
-							<td>
+							<td data-label={text.provider}>
 								<span>{providerLabel(item.registry, text)}</span>
 								{sourceUrl ? <a class="downloads__source-link" href={sourceUrl} target="_blank" rel="noopener noreferrer">{text.sourceRecord}</a> : <span class="downloads__source-unavailable">{text.sourceUnavailable}</span>}
 								{digest && retrievedAt && <details class="downloads__provenance">
@@ -244,10 +244,10 @@ function ObservationTable({
 									<p>{text.responseDigest}: <code>{digest}</code></p>
 								</details>}
 							</td>
-							<td><span>{dayLabel(item, text)}</span><small>{intervalLabel(item, text)}</small></td>
-							<td>{item.downloads === null ? '—' : number.format(item.downloads)}</td>
-							<td>{text.statuses[item.status]}</td>
-							<td><time dateTime={item.observedAt}>{dateTime.format(new Date(item.observedAt))} UTC</time></td>
+							<td data-label={text.period}><span>{dayLabel(item, text)}</span><small>{intervalLabel(item, text)}</small></td>
+							<td data-label={text.total}>{item.downloads === null ? '—' : number.format(item.downloads)}</td>
+							<td data-label={text.state}>{text.statuses[item.status]}</td>
+							<td data-label={text.observed}><time dateTime={item.observedAt}>{dateTime.format(new Date(item.observedAt))} UTC</time></td>
 						</tr>
 					);
 				})}</tbody>
@@ -262,13 +262,14 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 	useEffect(() => setInteractive(true), []);
 	const [days, setDays] = useState(30);
 	const [registry, setRegistry] = useState<DownloadRegistry | null>(null);
+	const [languages, setLanguages] = useState<string[]>([]);
 	const [version, setVersion] = useState('');
 	const native = nativeChannels.find(({ id }) => id === packageId);
 	if (native) return <NativeSdkDetails channel={native} locale={locale} prefix={prefix} />;
 	const packages = catalog.filter((item) => item.registry && downloadsPackageId(item.componentId));
 	const selected = packages.find(({ componentId }) => componentId === packageId);
 	const now = new Date();
-	const filters = { days, registry, version: version || null, packages: packageId ? [packageId] : [] };
+	const filters = { days, registry, version: version || null, packages: packageId ? [packageId] : languages };
 	const report = snapshot ? selectPackageDownloads(snapshot, filters, now) : null;
 	const assetReport = snapshot && packageId
 		? selectPackageDownloads(snapshot, { ...filters, packages: ['project'] }, now)
@@ -280,9 +281,15 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 	const displayedObservations = [...registryObservations, ...releaseAssetObservations];
 	const exportValue = report ? { ...report, observations: displayedObservations } : null;
 	const versions = [...new Set((snapshot ? snapshotObservations(snapshot) : [])
-		.filter((item) => !packageId || item.componentId === packageId || item.componentId === 'project')
+		.filter((item) => (!registry || item.registry === registry)
+			&& (packageId ? item.componentId === packageId || (item.componentId === 'project' && item.sourceReleaseTag === selected?.projectReleaseTag)
+				: !languages.length || languages.includes(item.componentId)))
 		.flatMap(({ version, sourceReleaseTag }) => [version, sourceReleaseTag])
 		.filter((value): value is string => Boolean(value)))].sort();
+	const visiblePackages = languages.length ? packages.filter(item => languages.includes(item.componentId)) : packages;
+	const totals = registryObservations.filter(item => item.interval === 'cumulative'
+		&& item.level === (version ? 'version' : 'package') && item.downloads !== null
+		&& (item.status === 'measured' || item.status === 'reportable-zero'));
 	const snapshotTime = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
 	const freshnessTime = (value: string | null) => value === null ? null : snapshotTime.format(new Date(value));
 	const registryLinks = selected ? packageLinks(selected) : [];
@@ -315,7 +322,20 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 			{report && report.packages.filter((item) => item.registry === 'npm' && (!packageId || item.componentId === packageId))
 				.map((item) => <DownloadChart key={item.componentId} locale={locale}
 					observations={report.observations.filter(({ componentId, level }) => componentId === item.componentId && level === 'package')} />)}
-			{!packageId && <PackageCards packages={packages} nativeChannels={nativeChannels} locale={locale} prefix={prefix} />}
+			{report && !packageId && <fieldset class="downloads__languages" disabled={!interactive}>
+				<legend>{text.languages}</legend>
+				<AppActionButton type="button" aria-pressed={!languages.length} onClick={() => {
+					setLanguages([]);
+					setVersion('');
+				}}>{text.allLanguages}</AppActionButton>
+				{packages.map(({ componentId, title }) => (
+					<AppActionButton type="button" key={componentId} data-sdk={componentId} aria-pressed={languages.includes(componentId)}
+						onClick={() => {
+							setLanguages(ids => ids.includes(componentId) ? ids.filter(id => id !== componentId) : [...ids, componentId]);
+							setVersion('');
+						}}>{title.replace(/^YamPdf | (binding|SDK|core)$/gu, '')}</AppActionButton>
+				))}
+			</fieldset>}
 			{report && <div class="downloads__filters">
 				<label>{text.dailyWindow}
 					<AppSelect class="downloads__select" disabled={!interactive} value={days} onChange={(event) => setDays(Number(event.currentTarget.value))}>
@@ -325,6 +345,7 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 				<label>{text.provider}
 					<AppSelect class="downloads__select" disabled={!interactive} value={registry ?? ''} onChange={(event) => {
 						const next = event.currentTarget.value;
+						setVersion('');
 						setRegistry(isStatisticsSource(next) ? next : null);
 					}}>
 						<option value="">{text.allSources}</option>
@@ -339,6 +360,15 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 				</label>}
       <AppActionButton type="button" className="button" disabled={!interactive || exportValue === null} onClick={() => exportValue && exportReport(exportValue)}>{text.exportReport}</AppActionButton>
 			</div>}
+			{totals.length > 0 && <section class="downloads__totals" aria-live="polite">
+				<h2>{text.registryTotals}</h2>
+				{totals.map(item => <p class="downloads__result" key={item.componentId}>
+					<strong data-registry-total={item.registry}>{item.downloads?.toLocaleString(locale)}</strong>
+					{' '}{providerLabel(item.registry, text)} {item.version}
+					<span>{text.registryCumulativeInterval}</span>
+				</p>)}
+			</section>}
+			{!packageId && <PackageCards packages={visiblePackages} nativeChannels={languages.length ? [] : nativeChannels} locale={locale} prefix={prefix} />}
 			{report && <>
 				<AppPanel as="details" className="downloads__coverage">
 					<summary>{text.sourceFreshness}</summary>
