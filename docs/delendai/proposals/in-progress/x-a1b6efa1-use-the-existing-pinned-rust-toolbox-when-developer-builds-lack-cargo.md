@@ -2,7 +2,7 @@
 id: x-a1b6efa1
 title: "Use the existing pinned Rust toolbox when developer builds lack Cargo"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: infra
 date: 2026-12-29
