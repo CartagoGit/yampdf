@@ -54,6 +54,16 @@ test.skipIf(process.platform !== 'linux')('toolbox inputs isolate compiler write
 	expect(() => verifyToolboxOutputs(import.meta.dir, ['cargo-route.spec.ts'])).toThrow('Cannot load toolbox output');
 });
 
+test.skipIf(process.platform !== 'linux')('the signing smoke exposes just the installed worker in an offline read-only mount', () => {
+	const signingWorker = import.meta.path;
+	const args = toolboxCargoArgs(image, '/source', '/cache', { CARGO_NET_OFFLINE: 'true', YAMPDF_SIGNER_CONFIG: '/private' },
+		'test-cargo', { signingWorker });
+	expect(args).toContain(`type=bind,src=${signingWorker},dst=/installed/yampdf-worker,readonly`);
+	expect(args).toContain('YAMPDF_SIGNING_TEST_WORKER=/installed/yampdf-worker');
+	expect(args.join(' ')).not.toContain('/private');
+	expect(() => toolboxCargoArgs(image, '/source', '/cache', {}, 'test-cargo', { signingWorker })).toThrow('offline');
+});
+
 function fixture(): string {
 	const root = mkdtempSync(join(tmpdir(), 'yampdf-rust-route-'));
 	mkdirSync(join(root, 'releases'));

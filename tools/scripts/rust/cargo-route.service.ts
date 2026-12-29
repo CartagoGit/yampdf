@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
 import { assertTrustedCacheAncestry } from '../cache/repository-cache.service.ts';
@@ -68,13 +68,27 @@ export function cargoToolboxImage(crate: string, env: NodeJS.ProcessEnv): string
 	return id;
 }
 
-export function toolboxCargoArgs(image: string, crate: string, workspace: string, env: NodeJS.ProcessEnv, name: string, hostPaths = false): string[] {
+interface CargoMounts {
+	hostPaths?: boolean;
+	signingWorker?: string;
+}
+
+export function toolboxCargoArgs(image: string, crate: string, workspace: string, env: NodeJS.ProcessEnv, name: string,
+	{ hostPaths, signingWorker }: CargoMounts = {},
+): string[] {
 	if (!IMAGE_ID.test(image) || /[,"\r\n]/u.test(crate + workspace)) throw new Error('Invalid toolbox image or bind path');
 	const offline = env.CARGO_NET_OFFLINE === 'true' || env.CARGO_NET_OFFLINE === '1';
 	// Cargo bakes both absolute paths into test binaries executed on the developer host.
 	const source = hostPaths ? crate : '/work';
 	const build = hostPaths ? workspace : '/build';
 	const flags: string[] = [];
+	if (signingWorker) {
+		if (!offline || /[,"\r\n]/u.test(signingWorker) || realpathSync(signingWorker) !== signingWorker || !lstatSync(signingWorker).isFile()) {
+			throw new Error('Expected an offline installed signing worker');
+		}
+		flags.push('--mount', `type=bind,src=${signingWorker},dst=/installed/yampdf-worker,readonly`,
+			'--env', 'YAMPDF_SIGNING_TEST_WORKER=/installed/yampdf-worker');
+	}
 	for (const [key, value] of Object.entries(env)) {
 		if (!value) continue;
 		if (/^(?:CARGO_BUILD_TARGET|CARGO_ENCODED_RUSTFLAGS|CARGO_PROFILE_.+|CARGO_TARGET_.+_RUSTFLAGS|RUSTFLAGS)$/u.test(key)) {
@@ -88,14 +102,14 @@ export function toolboxCargoArgs(image: string, crate: string, workspace: string
 }
 
 export function runToolboxCargo(image: string, crate: string, workspace: string, args: string[],
-	options: { hostPaths?: boolean; offline?: boolean; messages?: (text: string) => void } = {},
+	options: CargoMounts & { offline?: boolean; messages?: (text: string) => void } = {},
 ): number {
 	mkdirSync(workspace, { recursive: true, mode: 0o700 });
 	assertTrustedCacheAncestry(workspace);
 	const owner = process.env.YAMPDF_AUX_OWNER && process.env.YAMPDF_PREVIEW_CARGO_CONTAINER;
 	const name = owner && /^yampdf-local-cargo-[a-f0-9-]{36}$/u.test(owner) ? owner : `yampdf-local-cargo-${randomUUID()}`;
 	const env = options.offline ? { ...process.env, CARGO_NET_OFFLINE: 'true' } : process.env;
-	const command = toolboxCargoArgs(image, crate, workspace, env, name, options.hostPaths);
+	const command = toolboxCargoArgs(image, crate, workspace, env, name, options);
 	const result = spawnSync(DOCKER, [...command, ...args],
 		{ stdio: options.messages ? ['ignore', 'pipe', 'inherit'] : 'inherit', encoding: 'utf8',
 			maxBuffer: 64 * 1024 * 1024, timeout: 600_000 });

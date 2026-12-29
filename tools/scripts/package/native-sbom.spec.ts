@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { LockedCargoGraph } from './native-notices.service.ts';
 import { nativeCoreSbom, verifyNativeCoreSbom } from './native-sbom.service.ts';
-import { buildPackageCargo, mapPackageCargoPaths } from './native-package-cargo.service.ts';
+import { buildPackageCargo, mapPackageCargoPaths, verifyInstalledSigningWorker } from './native-package-cargo.service.ts';
 
 const digest = 'a'.repeat(64);
 const dependencyDigest = 'b'.repeat(64);
@@ -106,6 +106,7 @@ test.skipIf(process.env.YAMPDF_TEST_CARGO_TOOLBOX !== '1' || process.env.CI === 
 			writeFileSync(join(folder, 'src/bin/yampdf-engine.rs'), 'fn main(){println!("engine");}\n');
 			writeFileSync(join(folder, 'src/bin/yampdf-worker.rs'), 'fn main(){println!("{}", cfg!(feature="pdf-signatures"));}\n');
 			process.env.CARGO_NET_OFFLINE = 'true';
+			mkdirSync(join(folder, 'tests'));
 			for (const route of ['host', 'toolbox']) {
 				process.env.YAMPDF_TOOLCHAIN = route;
 				process.env.CARGO_TARGET_DIR = join(folder, route);
@@ -120,6 +121,18 @@ test.skipIf(process.env.YAMPDF_TEST_CARGO_TOOLBOX !== '1' || process.env.CI === 
 				expect(execFileSync(normal.worker!, [], { encoding: 'utf8' }).trim()).toBe('false');
 				expect(signing.signingCargo?.resolve.nodes[0]).toMatchObject({ features: ['pdf-signatures'] });
 				expect(signing.cargo.resolve.nodes[0]).toMatchObject({ features: [] });
+				const testFile = join(folder, 'tests/worker_signing_spec.rs');
+				writeFileSync(testFile, `
+					#[test] fn launched_worker_loads_owner_only_config_and_performs_certification_then_distinct_approval() {
+						assert!(std::env::var_os("YAMPDF_SIGNER_CONFIG").is_none());
+						let worker = std::env::var_os("YAMPDF_SIGNING_TEST_WORKER").unwrap();
+						let output = std::process::Command::new(worker).output().unwrap();
+						assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "true");
+					}
+				`);
+				verifyInstalledSigningWorker(folder, signing.worker!, folder);
+				writeFileSync(testFile, '#[test] fn unrelated_test() {}\n');
+				expect(() => verifyInstalledSigningWorker(folder, signing.worker!, folder)).toThrow('did not run');
 				for (const result of [normal, signing, sdk]) {
 					expect(result.cargoTarget).toBe(identity.target);
 					expect(result.cargo.packages[0]?.manifest_path).toBe(manifest);

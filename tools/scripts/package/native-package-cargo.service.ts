@@ -46,9 +46,7 @@ export function readToolboxPackageGraph(image: string, manifest: string, workspa
 	}
 }
 
-/** Select one compiler and one registry for all package artifacts, notices and SBOM inputs. */
-export function buildPackageCargo(manifest: string, variant: Variant) {
-	const crate = dirname(manifest);
+function packageCompiler(crate: string) {
 	const env = process.env;
 	const certified = env.CI === 'true' || env.GITHUB_ACTIONS === 'true';
 	if (certified && env.YAMPDF_TOOLCHAIN?.trim() === 'toolbox') {
@@ -62,6 +60,41 @@ export function buildPackageCargo(manifest: string, variant: Variant) {
 	}
 	const base = resolve(crate, env.CARGO_TARGET_DIR || 'target');
 	const workspace = image ? join(base, 'package-toolbox', image.slice(7)) : base;
+	return { image, workspace, cargoTarget, env };
+}
+
+const SIGNING_CASE = 'launched_worker_loads_owner_only_config_and_performs_certification_then_distinct_approval';
+
+export function verifyInstalledSigningWorker(crate: string, worker: string, cwd: string): void {
+	const { image, workspace, env } = packageCompiler(crate);
+	const target = join(image ? '/build' : workspace, 'package-signing');
+	const args = ['--locked', '--release', '--target-dir', target,
+		'--features', SIGNING_FEATURE, '--test', 'worker_signing_spec', SIGNING_CASE, '--', '--exact'];
+	let output = '';
+	let status: number | null;
+	if (image) {
+		status = runToolboxCargo(image, crate, workspace, ['test', ...args], {
+			offline: true, signingWorker: worker, messages: text => { output = text; },
+		});
+	} else {
+		const environment: NodeJS.ProcessEnv = { ...env, YAMPDF_SIGNING_TEST_WORKER: worker };
+		delete environment.YAMPDF_SIGNER_CONFIG;
+		const child = spawnSync('cargo', ['test', '--offline', '--manifest-path', join(crate, 'Cargo.toml'), ...args],
+			{ cwd, env: environment, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], timeout: 240_000 });
+		if (child.error) throw child.error;
+		status = child.status;
+		output = child.stdout;
+	}
+	// Cargo returns success for an exact filter that matched no tests.
+	if (status !== 0 || !output.includes(`test ${SIGNING_CASE} ... ok`) || !output.includes('1 passed; 0 failed')) {
+		throw new Error('Configured installed signing worker smoke failed or did not run');
+	}
+}
+
+/** Select one compiler and one registry for all package artifacts, notices and SBOM inputs. */
+export function buildPackageCargo(manifest: string, variant: Variant) {
+	const crate = dirname(manifest);
+	const { image, workspace, cargoTarget, env } = packageCompiler(crate);
 	const sdk = variant === 'native-sdk';
 	const signing = variant === 'slim-signing';
 	console.log(`Building native package with ${image ? 'Rust toolbox ' + image : 'host Cargo'}`);
