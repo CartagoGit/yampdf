@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { newPublicNpmRelease } from './public-npm-native-admission.service.ts';
+import { manualPublicNpmRelease, newPublicNpmRelease } from './public-npm-native-admission.service.ts';
 
 const commit = 'a'.repeat(40);
 const projectTag = 'v0.58.0';
@@ -41,4 +41,12 @@ test('skips a new repository release that retains the previously published npm v
 	const projectOnly = { ...ready, lastRelease: { tag: 'v0.59.0', revision: 'd'.repeat(40) } };
 	expect(newPublicNpmRelease(ready, projectOnly)).toBeUndefined();
 	expect(newPublicNpmRelease(beforeVerification, projectOnly)).toBeUndefined();
+});
+
+test('manual reruns still require the verified receipt for the active project release', () => {
+	expect(() => manualPublicNpmRelease(beforeVerification, projectTag)).toThrow('verified public npm consumer receipt');
+	expect(() => manualPublicNpmRelease(ready, 'v0.57.0')).toThrow('verified public npm consumer receipt');
+	expect(manualPublicNpmRelease(ready, projectTag)).toBe(projectTag);
+	const projectOnly = { ...ready, lastRelease: { tag: 'v0.59.0', revision: 'd'.repeat(40) } };
+	expect(manualPublicNpmRelease(projectOnly, 'v0.59.0')).toBe('v0.59.0');
 });
