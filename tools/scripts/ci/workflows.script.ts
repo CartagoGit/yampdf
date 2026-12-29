@@ -10,7 +10,7 @@
 // YAML validity is checked by the validate gate; this audits the CI design.
 // Usage: bun tools/scripts/ci/workflows.script.ts
 import { readFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { join, dirname, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { auditRegistryRehearsalWorkflows, rehearsalWorkflowNames } from '../package/registry-publication-rehearsal.script.ts';
@@ -743,10 +743,61 @@ function withBlockOf(step: string): string | null {
 }
 
 const RELEASE_ENGINE_SUITE = /tools\/scripts\/release\/engine\/tests(?:\/|\b)/;
+const releaseEngineActionPath = '.github/actions/release-engine-checks';
+const RELEASE_ENGINE_GATE_COMMAND = /^bun test tools\/scripts\/release\/engine\/tests\/ --timeout [1-9]\d*(?: --parallel=[1-9]\d*)?$/;
 
-function releaseEngineJobProblems(job: string): string[] {
+interface ReleaseGateStep {
+	uses?: string;
+	run?: string;
+	shell?: string;
+	if?: unknown;
+	'continue-on-error'?: unknown;
+}
+
+interface ReleaseGateJob {
+	steps?: readonly ReleaseGateStep[];
+	needs?: readonly string[];
+	if?: unknown;
+	'continue-on-error'?: unknown;
+}
+
+interface ReleaseGateAction {
+	runs?: { using?: string; steps?: readonly ReleaseGateStep[] };
+}
+
+function usesReleaseEngineAction({ uses }: ReleaseGateStep): boolean {
+	return Boolean(uses && (uses.startsWith('./') || uses.startsWith('$/'))
+		&& posix.normalize(uses.slice(2)).replace(/\/$/, '') === releaseEngineActionPath);
+}
+
+function releaseEngineGateProblems(
+	action: ReleaseGateAction,
+	jobs: Record<string, ReleaseGateJob>,
+	callerCount: number,
+): string[] {
+	const problems: string[] = [];
+	const actionSteps = action.runs?.steps ?? [];
+	const command = actionSteps[0];
+	if (action.runs?.using !== 'composite' || actionSteps.length !== 1 || !command
+		|| command.shell !== 'bash' || !RELEASE_ENGINE_GATE_COMMAND.test(command.run ?? '')
+		|| Object.keys(command).some((key) => !['name', 'run', 'shell'].includes(key))) {
+		problems.push('Release Engine action must run the complete suite in one unconditional Bash step');
+	}
+	const gate = jobs.gate;
+	const gateSteps = gate?.steps ?? [];
+	const call = gateSteps.findIndex(usesReleaseEngineAction);
+	const checkout = gateSteps.findIndex(({ uses }) => uses?.startsWith('actions/checkout@'));
+	if (callerCount !== 1 || call < 0 || !gate || gate.if !== undefined || gate['continue-on-error'] !== undefined
+		|| gateSteps[call]?.if !== undefined || gateSteps[call]?.['continue-on-error'] !== undefined
+		|| checkout < 0 || checkout >= call || !jobs.ci?.needs?.includes('gate')) {
+		problems.push('Release Engine action must run once after checkout in the unconditional gate required by ci');
+	}
+	return problems;
+}
+
+function releaseEngineJobProblems(job: string, compositeCommand?: string): string[] {
 	const steps = stepsOf(job);
-	const releaseCommands: string[] = [];
+	const releaseCommands = compositeCommand ? [compositeCommand] : [];
 	for (const step of steps) {
 		for (const command of runCommandsOf(step)) {
 			for (const executable of command.split(/\s*(?:&&|\|\||;|\|)\s*/)) {
@@ -799,11 +850,41 @@ function syntheticReleaseProblems(workflow: string): string[] {
 	return job === undefined ? ['synthetic job was not parsed'] : releaseEngineJobProblems(job);
 }
 
+const releaseGateAction = Bun.YAML.parse(readFileSync(join(ROOT, releaseEngineActionPath, 'action.yml'), 'utf8')) as ReleaseGateAction;
+const releaseGateJobs = pr ? (Bun.YAML.parse(pr) as { jobs: Record<string, ReleaseGateJob> }).jobs : {};
+let releaseGateCallerCount = 0;
+for (const filename of new Bun.Glob('.github/{workflows,actions}/**/*.{yml,yaml}').scanSync({ cwd: ROOT, onlyFiles: true })) {
+	const definition = Bun.YAML.parse(readFileSync(join(ROOT, filename), 'utf8')) as
+		| (ReleaseGateAction & { jobs?: Record<string, ReleaseGateJob> })
+		| undefined;
+	const jobs = Object.values(definition?.jobs ?? {});
+	releaseGateCallerCount += jobs.flatMap(({ steps }) => steps ?? []).filter(usesReleaseEngineAction).length;
+	releaseGateCallerCount += (definition?.runs?.steps ?? []).filter(usesReleaseEngineAction).length;
+}
+const releaseGateProblems = releaseEngineGateProblems(releaseGateAction, releaseGateJobs, releaseGateCallerCount);
+for (const problem of releaseGateProblems) fail(problem);
+if (!releaseGateProblems.length) ok('Release Engine composite is confined to the mandatory gate');
+
+const releaseGateFixture = {
+	gate: { steps: [{ uses: 'actions/checkout@v7' }, { uses: `./${releaseEngineActionPath}` }] },
+	ci: { needs: ['gate'] },
+};
+if (!releaseEngineGateProblems(releaseGateAction, releaseGateFixture, 2).length
+	|| !releaseEngineGateProblems(releaseGateAction, {
+		...releaseGateFixture, gate: { ...releaseGateFixture.gate, if: false },
+	}, 1).length
+	|| !releaseEngineGateProblems({
+		runs: { using: 'composite', steps: [{ shell: 'bash', run: 'bun test tools/scripts/release/engine/tests/ --timeout 60000 --test-name-pattern partial' }] },
+	}, releaseGateFixture, 1).length) {
+	fail('workflow audit self-probe: an altered Release Engine action or caller was accepted');
+} else ok('workflow audit rejects duplicate or conditional callers and partial Release Engine tests');
+
 for (const name of ['pr.yml', 'nightly.yml', 'release.yml']) {
 	const workflow = read(name);
 	if (!workflow) continue;
 	for (const [job, body] of jobsOf(workflow)) {
-		for (const problem of releaseEngineJobProblems(body)) {
+		const compositeCommand = name === 'pr.yml' && job === 'gate' ? releaseGateAction.runs?.steps?.[0]?.run : undefined;
+		for (const problem of releaseEngineJobProblems(body, compositeCommand)) {
 			fail(`${name} job '${job}': ${problem}`);
 		}
 	}
