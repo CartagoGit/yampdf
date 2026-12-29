@@ -2,7 +2,7 @@
 id: v-1c34f8ba
 title: "Scope Release Engine gate execution settings to their own CI action"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
