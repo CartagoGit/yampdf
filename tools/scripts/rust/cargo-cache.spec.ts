@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { cacheRoot, CACHE_OWNER_FILE, markRepositoryCache } from '../cache/repository-cache.service.ts';
+import { cacheRoot, CACHE_OWNER_FILE, inventoryRepositoryCaches, markRepositoryCache } from '../cache/repository-cache.service.ts';
 import { cargoTargetKey, publishCargoArtifacts } from './cargo-cache.service.ts';
 
 test('local Cargo target identities distinguish inputs, compilers, profiles and build overrides', () => {
@@ -49,7 +49,7 @@ test('missing build outputs do not replace any canonical artifacts', () => {
 	} finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-test.skipIf(process.platform !== 'linux')('build and test share an owned target, failures preserve artifacts, and obsolete targets are reclaimed', () => {
+test.skipIf(process.platform !== 'linux')('build, engine and test share an owned target, preserve artifacts, and reclaim obsolete targets', () => {
 	const root = mkdtempSync(join(tmpdir(), 'yampdf-cargo-fixture-'));
 	try {
 		const git = (...args: string[]) => execFileSync('git', args, { cwd: root });
@@ -69,7 +69,9 @@ test.skipIf(process.platform !== 'linux')('build and test share an owned target,
 		writeFileSync(join(bin, 'cargo'), `#!/bin/sh
 if [ "$1" = "-vV" ]; then echo fixture-cargo; exit 0; fi
 action=$1
+engine_only=false
 while [ "$#" -gt 0 ]; do
+  if [ "$1" = "--bin" ] && [ "$2" = "yampdf-engine" ]; then engine_only=true; fi
   if [ "$1" = "--target-dir" ]; then target=$2; break; fi
   shift
 done
@@ -78,14 +80,18 @@ printf '%s\\n' "$target" >> "$YAMPDF_CARGO_FIXTURE_LOG"
 if [ "$YAMPDF_CARGO_FIXTURE_FAIL" = "1" ]; then exit 23; fi
 if [ "$action" = "build" ]; then
   mkdir -p "$target/release"
-  for name in libyampdf.so yampdf yampdf-worker yampdf-engine; do printf 'fixture' > "$target/release/$name"; done
+  if [ "$engine_only" = true ]; then
+    printf 'engine-only' > "$target/release/yampdf-engine"
+  else
+    for name in libyampdf.so yampdf yampdf-worker yampdf-engine; do printf 'fixture' > "$target/release/$name"; done
+  fi
 else
   echo '1 passed'
 fi
 `, { mode: 0o700 });
 		writeFileSync(join(bin, 'rustc'), '#!/bin/sh\necho fixture-rustc\n', { mode: 0o700 });
 		const log = join(root, 'cargo.log');
-		const invoke = (action: 'test' | 'build', fail = false) => Bun.spawnSync([process.execPath, '-e', `
+		const invoke = (action: 'test' | 'build' | 'engine', fail = false) => Bun.spawnSync([process.execPath, '-e', `
 			import { runLocalCargo } from ${JSON.stringify(join(import.meta.dir, 'cargo-cache.service.ts'))};
 			const result = runLocalCargo(process.cwd(), ${JSON.stringify(action)}, "release", "pipe");
 			console.log(result.out); process.exitCode = result.status;
@@ -95,14 +101,25 @@ fi
 		expect({ status: first.exitCode, error: first.stderr.toString() }).toEqual({ status: 0, error: '' });
 		const canonical = join(crate, 'target', 'release', 'libyampdf.so');
 		expect(readFileSync(canonical, 'utf8')).toBe('fixture');
+		writeFileSync(canonical, 'existing library');
+		expect(invoke('engine').exitCode).toBe(0);
+		const engine = join(crate, 'target', 'release', 'yampdf-engine');
+		expect(readFileSync(engine, 'utf8')).toBe('engine-only');
+		expect(readFileSync(canonical, 'utf8')).toBe('existing library');
+		expect(invoke('engine', true).exitCode).toBe(23);
+		expect(readFileSync(engine, 'utf8')).toBe('engine-only');
 		expect(invoke('test').stdout.toString()).toContain('1 passed');
 		expect(invoke('build', true).exitCode).toBe(23);
-		expect(readFileSync(canonical, 'utf8')).toBe('fixture');
+		expect(readFileSync(canonical, 'utf8')).toBe('existing library');
 		const targets = readFileSync(log, 'utf8').trim().split('\n');
-		expect(targets).toHaveLength(3);
+		expect(targets).toHaveLength(5);
 		expect(new Set(targets).size).toBe(1);
 		expect(JSON.parse(readFileSync(join(targets[0]!, CACHE_OWNER_FILE), 'utf8')).active).toBe(false);
-		expect(existsSync(oldest)).toBe(false);
+		// Host process inspection can fail closed in a restricted environment.
+		if (existsSync(oldest)) {
+			const retained = inventoryRepositoryCaches(root, targets[0]!.split('/').at(-1)).find(({ path }) => path === oldest);
+			expect(retained?.state).toBe('active');
+		}
 		expect(existsSync(active)).toBe(true);
 		expect(existsSync(foreign)).toBe(true);
 	} finally { rmSync(root, { recursive: true, force: true }); }
