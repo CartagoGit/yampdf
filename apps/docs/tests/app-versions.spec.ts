@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describeSiteApps, readSiteAppVersions, verifyBuiltAppRoutes, type SiteAppVersions } from "../src/data/app-versions.service";
 
+import { PROFILE_LINKS } from "../../../libs/app-shell/owner-profiles.ui";
 import { buildDocs } from "../src/server/build.script";
 
 const revision = "a".repeat(40);
@@ -65,6 +66,20 @@ test("the built site serves the matching manifest and labels in both locales", a
     await buildDocs("/yampdf", output);
     const manifest: SiteAppVersions = await Bun.file(join(output, "app-versions.json")).json();
     expect(manifest).toEqual(await readSiteAppVersions(join(import.meta.dir, "../../..")));
+    for (const [key, app] of Object.entries(manifest.applications)) {
+      for (const route of Object.values(app.routes)) {
+        const pages = key === "downloads" ? [route, route + "/ts"] : [route];
+        for (const path of pages) {
+          const html = await Bun.file(join(output, path, "index.html")).text();
+          const footer = html.slice(html.lastIndexOf("<footer"), html.lastIndexOf("</footer>"));
+          const component = key === "playground" ? "docs" : key;
+          expect(footer).toContain(`/releases/tag/${component}/v${app.version}`);
+          expect(footer).toContain(` v${app.version}</a>`);
+          expect(footer).toContain(`YamPdf v${manifest.projectVersion}</a>`);
+          for (const link of PROFILE_LINKS) expect(footer).toContain(`href="${link.href}"`);
+        }
+      }
+    }
     for (const [locale, label] of [["en", "Site build versions"], ["es", "Versiones del sitio"]] as const) {
       const home = await Bun.file(join(output, manifest.applications.docs.routes[locale], "index.html")).text();
       expect(home).toContain(label);
