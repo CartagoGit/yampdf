@@ -8,7 +8,7 @@ import { EMPTY_BENCHMARK_MANIFEST } from '../../../../libs/benchmark-contract/ar
 import { benchmarkComparisonSlotKey, benchmarkPlanKey, createVerifiedManifest, manifestDigest, parseBenchmarkManifest, refreshPlan, sha256, verifyAttemptEnvelope } from '../../../../libs/benchmark-contract/artifacts/refresh.service.ts';
 import { parseVerifyArgs } from '../verify.script.ts';
 import { resolveCertifiedPythonInputs } from '../provenance.service.ts';
-import { parseArgs, updateLaneIndex } from '../refresh.script.ts';
+import { parseArgs, refreshPlanSet, updateLaneIndex } from '../refresh.script.ts';
 
 const digest = (char: string): Sha256 => `sha256:${char.repeat(64)}` as Sha256;
 
@@ -88,10 +88,11 @@ function plan(version = '0.11.5'): BenchmarkPlan {
 	};
 }
 
-function pythonPlan(version = '0.11.2'): BenchmarkPlan {
+function pythonPlan(version = '0.11.2', workloadId = 'merge-10-ordered-memory'): BenchmarkPlan {
 	const base = plan(version);
 	return {
 		...base,
+		workload: { id: workloadId, version: 1, digest: digest(workloadId === 'merge-10-ordered-memory' ? '1' : '2'), semanticsDigest: digest(workloadId === 'merge-10-ordered-memory' ? '3' : '4') },
 		participants: [
 			{ id: 'yampdf', language: 'python', version, artifact: `yampdf-${version}-py3-none-any.whl`, sha256: digest('8'), source: 'certified-candidate' },
 			{ id: 'pypdf', language: 'python', version: '7.3.1', artifact: 'pypdf-7.3.1-py3-none-any.whl', sha256: digest('9'), source: 'public-release' },
@@ -107,6 +108,64 @@ function record(createdAt = '2026-12-14T00:00:00.000Z'): Omit<VerifiedBenchmarkR
 		files: [{ path: 'runs/01234567/summary.json', bytes: 42, sha256: digest('e') }],
 	};
 }
+
+describe('aggregated Python workload refresh', () => {
+	test('refreshes memory and file into independent slots in one verified manifest', async () => {
+		const javascript = plan();
+		const initial = createVerifiedManifest(null, javascript, record());
+		const memory = pythonPlan();
+		const file = pythonPlan('0.11.2', 'merge-10-ordered-file');
+		const executed: string[] = [];
+		const refreshed = await refreshPlanSet(initial, [memory, file], async (current) => {
+			executed.push(current.workload.id);
+			return record(`2026-12-15T00:00:0${executed.length}.000Z`);
+		});
+		expect(refreshed.outcome).toBe('measured');
+		expect(executed).toEqual(['merge-10-ordered-memory', 'merge-10-ordered-file']);
+		expect(refreshed.manifest?.records).toHaveLength(3);
+		for (const current of [javascript, memory, file]) {
+			expect(refreshed.manifest?.current[benchmarkComparisonSlotKey(current)]).toBe(benchmarkPlanKey(current));
+		}
+		const aggregateAttempt = refreshed.results[0]!.attempt;
+		const wrapper = { attempt: aggregateAttempt, lastGoodManifestSha256: manifestDigest(refreshed.manifest!),
+			workloadAttempts: refreshed.results.map(({ attempt }) => ({ attempt, retained: true })) };
+		expect(verifyAttemptEnvelope(wrapper, refreshed.manifest)).toEqual(aggregateAttempt);
+	});
+
+	test('idempotent aggregate skips both runners while retaining each current slot', async () => {
+		const memory = pythonPlan();
+		const file = pythonPlan('0.11.2', 'merge-10-ordered-file');
+		const initial = createVerifiedManifest(createVerifiedManifest(null, plan(), record()), memory, record());
+		const withFile = createVerifiedManifest(initial, file, record('2026-12-15T00:00:00.000Z'));
+		let executions = 0;
+		const refreshed = await refreshPlanSet(withFile, [memory, file], async () => { executions += 1; return record(); });
+		expect(refreshed.outcome).toBe('unchanged');
+		expect(executions).toBe(0);
+		expect(refreshed.results.map(({ attempt }) => attempt.status)).toEqual(['unchanged', 'unchanged']);
+		expect(refreshed.manifest).toBe(withFile);
+	});
+
+	test('one workload failure rolls back the aggregate and preserves every prior slot', async () => {
+		const javascript = plan();
+		const memory = pythonPlan();
+		const file = pythonPlan('0.11.2', 'merge-10-ordered-file');
+		const initial = createVerifiedManifest(createVerifiedManifest(null, javascript, record()), memory, record());
+		const withFile = createVerifiedManifest(initial, file, record('2026-12-15T00:00:00.000Z'));
+		const changedMemory = pythonPlan('0.11.3');
+		const changedFile = pythonPlan('0.11.3', 'merge-10-ordered-file');
+		const refreshed = await refreshPlanSet(withFile, [changedMemory, changedFile], async (current) => {
+			if (current.workload.id === 'merge-10-ordered-file') throw new Error('file oracle rejected output');
+			return record('2026-12-16T00:00:00.000Z');
+		});
+		expect(refreshed.outcome).toBe('failed');
+		expect(refreshed.results.map(({ attempt }) => attempt.status)).toEqual(['measured', 'failed']);
+		expect(refreshed.results[1]!.attempt.reason).toBe('file oracle rejected output');
+		expect(refreshed.manifest).toBe(withFile);
+		for (const current of [javascript, memory, file]) {
+			expect(refreshed.manifest?.current[benchmarkComparisonSlotKey(current)]).toBe(benchmarkPlanKey(current));
+		}
+	});
+});
 
 describe('benchmark refresh and retention', () => {
 	test('preserves the real hosted schema-1 digest and attempt linkage when admitting a new slot', async () => {
