@@ -318,11 +318,11 @@ beforeAll(() => {
 });
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
-async function invoke(args: readonly string[]) {
+async function invoke(args: readonly string[], inputPath = snapshotPath) {
 	let stdout = '';
 	let stderr = '';
 	const code = await runDownloadsCommand(args, {
-		cwd: root, snapshotPath, now: new Date(generatedAt),
+		cwd: root, snapshotPath: inputPath, now: new Date(generatedAt),
 		stdout: (value) => { stdout += `${value}\n`; },
 		stderr: (value) => { stderr += `${value}\n`; },
 	});
@@ -789,4 +789,35 @@ test('offline snapshots validate evidence links and exact version while preservi
  }
  const {publicEvidence: _evidence, ...legacy} = identity;
  expect(parseDownloadSnapshot({...snapshot,packages:[legacy]}).packages[0]).toEqual(legacy);
+});
+
+test('reads separately verified registry counters while keeping the legacy observations shape', async () => {
+	const ruby: PackageIdentity = {
+		...packageIdentity, componentId: 'ruby', registry: 'rubygems', currentVersion: '0.1.3',
+		releasedVersion: '0.1.3', knownVersions: ['0.1.3'], registryUrl: 'https://rubygems.org/gems/yampdf',
+	};
+	const fallback = observation({ componentId: 'ruby', registry: null, downloads: null, status: 'unavailable', interval: null });
+	const provenance = {
+		source: 'rubygems' as const, url: 'https://rubygems.org/api/v1/downloads/yampdf-0.1.3.json',
+		responseSha256: packageDigest, retrievedAt: generatedAt,
+	};
+	const packageTotal = observation({ componentId: 'ruby', registry: 'rubygems', downloads: 17, interval: 'cumulative', provenance });
+	const exactVersion = { ...packageTotal, version: '0.1.3', level: 'version' as const, downloads: 6 };
+	const legacy = { ...snapshot, packages: [packageIdentity, ruby], observations: [...snapshot.observations, fallback] };
+	const extended = { ...legacy, registryCounters: [packageTotal, exactVersion] };
+	expect(parseDownloadSnapshot(extended).observations).toEqual(parseDownloadSnapshot(legacy).observations);
+	expect(() => parseDownloadSnapshot({ ...legacy, observations: [...legacy.observations, exactVersion] })).toThrow('schemaVersion');
+	for (const counters of [
+		[packageTotal, packageTotal],
+		[{ ...exactVersion, version: '0.1.4' }],
+		[{ ...packageTotal, provenance: { ...provenance, url: 'https://example.com/counter' } }],
+	]) expect(() => parseDownloadSnapshot({ ...legacy, registryCounters: counters })).toThrow('registryCounters');
+	const selected = selectPackageDownloads(extended, { packages: ['ruby'], registry: null, version: null, days: 1 }, new Date(generatedAt));
+	expect(selected.observations.map(item => [item.level, item.downloads])).toEqual([['package', 17], ['version', 6]]);
+	expect(selected.coverage.measuredDailyDays).toBe(0);
+	const file = join(directory, 'registry-counters.json');
+	writeFileSync(file, JSON.stringify(extended));
+	const report = await invoke(['--registry', 'rubygems', '--version', '0.1.3', '--json'], file);
+	expect(report.code).toBe(0);
+	expect(JSON.parse(report.stdout).observations.map((item: DownloadObservation) => item.downloads)).toEqual([6]);
 });

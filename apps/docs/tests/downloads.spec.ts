@@ -8,7 +8,7 @@ import { buildDocs, buildDownloadsPages } from "../src/server/build.script.ts";
 import { resolveDownloadCatalog } from "../../../libs/package-downloads/downloads.registry.ts";
 import type { NativeDistributionLane } from "../../../libs/package-downloads/native-distribution.service.ts";
 import { selectPackageDownloads } from "../../../libs/package-downloads/downloads-query.service.ts";
-import type { DownloadObservation, DownloadSnapshot, PackageIdentity } from "../../../libs/package-downloads/downloads.model.ts";
+import { registryCounterUrl, type DownloadObservation, type DownloadSnapshot, type PackageIdentity } from "../../../libs/package-downloads/downloads.model.ts";
 import { DownloadsView } from "../../downloads/src/components/downloads-view.component.tsx";
 import { ensureTestChrome } from "../../../libs/native/chrome-toolchain.helper.ts";
 import { openOwnedPreviewBrowser } from "../../preview/tests/devtools-browser.helper.ts";
@@ -82,9 +82,19 @@ test("bilingual C and C++ overview cards distinguish the pending core from the l
 test("localized package routes consume the CLI snapshot and preserve evidence states", async () => {
   const temp = await mkdtemp(join(tmpdir(), "yampdf-docs-downloads-"));
   const file = join(temp, "snapshot.json");
+  const php = testCatalog.find(({ componentId }) => componentId === "php")!;
+  const ruby = testCatalog.find(({ componentId }) => componentId === "ruby")!;
+  const packagistSource = registryCounterUrl("packagist", php.packageName!, php.currentVersion!)!;
+  const rubySource = registryCounterUrl("rubygems", ruby.packageName!, ruby.currentVersion!)!;
+  const packagist = observation({ componentId: "php", packageName: php.packageName, registry: "packagist",
+    interval: "cumulative", downloads: 25, start: null, end: null, completeThrough: null, confirmedCompleteDays: [],
+    provenance: { source: "packagist", url: packagistSource, responseSha256: "d".repeat(64), retrievedAt: generatedAt } });
+  const rubygems = observation({ ...packagist, componentId: "ruby", packageName: ruby.packageName, registry: "rubygems",
+    downloads: 33, provenance: { source: "rubygems", url: rubySource, responseSha256: "e".repeat(64), retrievedAt: generatedAt } });
   const snapshot: DownloadSnapshot = {
     schemaVersion: 1, generatedAt, requestedWindow: { start: "2026-12-01", end: day },
     packages: testCatalog,
+    registryCounters: [packagist, rubygems, { ...rubygems, level: "version", version: ruby.currentVersion, downloads: 12 }],
     observations: [
       observation({ start: "2026-12-08", end: "2026-12-08", observedAt: "2026-12-09T01:00:00Z",
         provenance: { source: "npm", url: "https://api.npmjs.org/downloads/point/2026-12-08:2026-12-08/yampdf", responseSha256: "b".repeat(64), retrievedAt: generatedAt } }),
@@ -112,7 +122,13 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
     const spanish = await readFile(join(output, "es", "downloads", "ts", "index.html"), "utf8");
     expect(english).toContain("Reported zero");
     expect(english).toContain("Older measurement");
-    expect(english).toContain("Pending publication");
+    expect(english).toContain("Cumulative registry counter");
+    const spanishPhp = await readFile(join(output, "es", "downloads", "php", "index.html"), "utf8");
+    expect(spanishPhp).toContain("Contador acumulado del registro");
+    expect(spanishPhp).toContain(packagistSource);
+    const englishRuby = await readFile(join(output, "downloads", "ruby", "index.html"), "utf8");
+    expect(englishRuby).toContain(rubySource);
+    expect(englishRuby).toContain('data-downloads-observation="version"');
     expect(english).toContain("Unavailable");
     expect(english).toContain("Project release files");
     expect(english).toContain("Cumulative release counter");
