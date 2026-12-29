@@ -175,14 +175,9 @@ jobs:
         run: bun tools/scripts/bindings/parity-cross-binding.script.ts
 
   # Preview surface change → its design/editor/reader/repeat suites.
-  preview-tests:
-    name: Preview tests (${{ matrix.group }})
+  preview-suite:
     needs: changes
     if: needs.changes.outputs.preview == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        group: [design, performance, remaining]
     runs-on: ubuntu-latest
     env:
       YAMPDF_NO_SANDBOX: '1'
@@ -212,20 +207,7 @@ jobs:
         run: bun run fixtures:images
       - name: Test Preview
         shell: bash
-        env:
-          PREVIEW_GROUP: ${{ matrix.group }}
         run: |
-          browser_specs=(
-            apps/preview/tests/design.spec.ts
-            apps/preview/tests/performance.spec.ts
-          )
-          case "$PREVIEW_GROUP" in
-            design) bun test --timeout 60000 "${browser_specs[0]}"; exit ;;
-            performance) bun test --timeout 60000 "${browser_specs[1]}"; exit ;;
-            remaining) ;;
-            *) echo "Unknown Preview test group: $PREVIEW_GROUP" >&2; exit 1 ;;
-          esac
-
           # These specs check shared scratch directories and must run without other specs.
           serial_specs=(
             apps/preview/tests/merge-session.spec.ts
@@ -233,23 +215,12 @@ jobs:
             apps/preview/tests/projection.spec.ts
           )
           parallel_exclusions=()
-          for spec in "${browser_specs[@]}" "${serial_specs[@]}"; do
+          for spec in "${serial_specs[@]}"; do
             test -f "$spec"
             parallel_exclusions+=(--path-ignore-patterns "$spec")
           done
           bun test --timeout 60000 "${serial_specs[@]}"
           bun test apps/preview/tests/ --timeout 60000 --parallel=2 "${parallel_exclusions[@]}"
-
-  # Keep one exact required job name for Preview certification and retained evidence.
-  preview-suite:
-    needs: [changes, preview-tests]
-    if: ${{ !cancelled() && needs.changes.outputs.preview == 'true' }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Require every Preview test group
-        env:
-          PREVIEW_RESULT: ${{ needs.preview-tests.result }}
-        run: test "$PREVIEW_RESULT" = success
 
   # Native capability discovery and the MCP stdio protocol need no renderer.
   mcp-suite:
