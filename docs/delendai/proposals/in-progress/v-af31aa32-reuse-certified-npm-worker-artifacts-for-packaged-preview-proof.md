@@ -2,7 +2,7 @@
 id: v-af31aa32
 title: "Reuse certified npm worker artifacts for packaged Preview proof"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
