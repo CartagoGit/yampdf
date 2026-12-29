@@ -82,7 +82,26 @@ function assertCertificationSurfaces(raw: string, expectedSha: string, expectedS
 	return record;
 }
 
-export interface CheckRecord { readonly name: string; readonly state: string }
+export interface CheckRecord {
+	readonly name: string;
+	readonly state: string;
+	readonly workflow?: string;
+	readonly link?: string;
+}
+
+function admittedConsumerSkip(check: CheckRecord, checks: readonly CheckRecord[]): boolean {
+	const workflow = Bun.YAML.parse(readFileSync(join(ROOT, '.github/workflows/public-npm-consumer.yml'), 'utf8')) as {
+		name: string;
+		jobs: Record<string, { name?: string; needs?: string; if?: string }>;
+	};
+	const matrix = workflow.jobs['public-consumer'];
+	if (!matrix?.name || check.name !== matrix.name || check.workflow !== workflow.name
+		|| matrix.needs !== 'admit-public-receipt' || matrix.if !== "needs.admit-public-receipt.outputs.release_tag != ''") return false;
+	const run = (item: CheckRecord) => item.link?.match(/^https:\/\/github\.com\/CartagoGit\/yampdf\/actions\/runs\/([0-9]+)\/job\/[0-9]+$/u)?.[1];
+	const runId = run(check);
+	return !!runId && checks.some((item) => item.workflow === workflow.name && item.name === matrix.needs
+		&& item.state === 'SUCCESS' && item.link !== check.link && run(item) === runId);
+}
 
 function conditionalCertificationCheckNames(): ReadonlySet<string> {
 	const workflow = Bun.YAML.parse(readFileSync(join(ROOT, '.github/workflows/pr.yml'), 'utf8')) as {
@@ -104,7 +123,7 @@ function conditionalCertificationCheckNames(): ReadonlySet<string> {
 
 export function assertGreenChecks(checks: readonly CheckRecord[]): void {
 	if (!Array.isArray(checks) || checks.length === 0) throw new Error('Release PR has no check results');
-	const normalized = checks.map((check) => ({ name: check.name, state: check.state.toUpperCase() }));
+	const normalized = checks.map((check) => ({ ...check, state: check.state.toUpperCase() }));
 	for (const name of ['ci', 'gate']) {
 		if (!normalized.some((check) => check.name === name && check.state === 'SUCCESS')) {
 			throw new Error(`Release PR requires a successful ${name} check`);
@@ -113,7 +132,7 @@ export function assertGreenChecks(checks: readonly CheckRecord[]): void {
 	const allowedSkipped = conditionalCertificationCheckNames();
 	for (const check of normalized) {
 		if (check.state === 'SUCCESS') continue;
-		if (['SKIPPING', 'SKIPPED'].includes(check.state) && allowedSkipped.has(check.name)) continue;
+		if (['SKIPPING', 'SKIPPED'].includes(check.state) && (allowedSkipped.has(check.name) || admittedConsumerSkip(check, normalized))) continue;
 		throw new Error(`Release PR check ${check.name} is ${check.state}`);
 	}
 }
@@ -659,8 +678,8 @@ export function dispatchPreviewProof(
 }
 
 export function verifyPrChecks(runner: CommandRunner, pr: Promotion): void {
-	const checks = parseJson<Array<CheckRecord & { link?: string }>>(invoke(runner, 'gh', ['pr', 'checks', String(pr.number),
-		'--json', 'name,state,link']), `PR #${pr.number} check results`);
+	const checks = parseJson<CheckRecord[]>(invoke(runner, 'gh', ['pr', 'checks', String(pr.number),
+		'--json', 'name,state,link,workflow']), `PR #${pr.number} check results`);
 	assertGreenChecks(checks);
 	const runIds = new Set(checks.flatMap((check) => {
 		const match = check.link?.match(/\/actions\/runs\/(\d+)\/job\//u);
