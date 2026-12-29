@@ -36,6 +36,7 @@ In OIDC publication 52453410168 the macOS Intel worker ran 9m33s with 7m52s in C
 - acceptance:
   - "Run `bun test tools/scripts/package/worker-artifacts.spec.ts`, `bun tools/scripts/ci/workflows.script.ts`, `bun run typecheck` and `bun run validate`. Assert exactly the same eight targets, recipes and membership, with priority applied to scheduling only."
   - "Run `bun tools/scripts/release/engine/plan.script.ts --json` on the committed candidate and confirm no forced package version. Use `gh run view` with a read-only native worker rehearsal to record eight successful proofs, job queue/start offsets, Cargo times and complete fan-out time against 52453410168 and 52322678962. Record the observed savings or variability without assuming order guarantees."
+- criterion-evidence: 1 pass tools/scripts/package/worker-artifacts.spec.ts @207ca87
 
 ## acceptance
 
