@@ -25,6 +25,7 @@ image, never install invasively on the host.
 | Maven | Java package and clean consumer validation | `MAVEN_VERSION` in Dockerfile |
 | GnuPG | Disposable OpenPGP signatures for the Maven Central rehearsal | Exact Debian package versions in Dockerfile |
 | Bun | Repository packaging commands | `BUN_VERSION` in Dockerfile |
+| ZIP and unzip | Package proof archive fixtures and verification | Debian bookworm; ZIP writer version pinned in Dockerfile |
 | Rust and Cargo | Crate packaging and Linux consumer compilation | `RUST_VERSION` in Dockerfile |
 | Python Build and Twine | Python archive creation and metadata validation | Exact Debian package versions in Dockerfile |
 
