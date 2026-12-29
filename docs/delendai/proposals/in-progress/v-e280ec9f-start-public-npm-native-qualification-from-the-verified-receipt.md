@@ -2,7 +2,7 @@
 id: v-e280ec9f
 title: "Start public npm native qualification from the verified receipt"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
