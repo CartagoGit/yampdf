@@ -30,7 +30,7 @@ In successful npm publication 52322678962 the candidate rebuilt the engine manag
 
 ### S1 — Reuse the exact engine manager from the existing npm worker run
 - **Status**: pending
-- **Files**: `.github/workflows/publish-npm.yml`, `.github/workflows/worker-artifacts.yml`, `.github/workflows/registry-candidate.yml`, `tools/scripts/package/prepare-preview-npm-candidate.script.ts`, `tools/scripts/package/prepare-npm-candidate.spec.ts`, `tools/scripts/package/registry-publication-workflows.spec.ts`, `tools/scripts/package/registry-candidate.spec.ts`
+- **Files**: `.github/workflows/publish-npm.yml`, `.github/workflows/worker-artifacts.yml`, `.github/workflows/registry-candidate.yml`, `tools/scripts/package/prepare-preview-npm-candidate.script.ts`, `tools/scripts/package/prepare-npm-candidate.spec.ts`, `tools/scripts/package/registry-publication-workflows.spec.ts`, `tools/scripts/package/registry-candidate.spec.ts`, `tools/scripts/ci/workflows.script.ts`
 - **Gate**: type
 - **Decisions**: Opt in exclusively from the canonical protected npm workflow. Build yampdf-engine with the exact existing Linux x64 glibc worker job using its locked offline Cargo target and reuse the proven staged-engine executor. Bind the regular engine binary and its digest to release source, promotion, project tag, run and attempt. Give the artifact a distinct name outside worker assembly selection. The candidate must still wait for successful native worker assembly and public attachment, verify all exact worker assets, provision/verify the pinned Chromium engine, produce the immutable receipt and pass the packaged Preview and protected OIDC gates. Keep ordinary preparation and historical cold workflows otherwise identical.
 - acceptance:
