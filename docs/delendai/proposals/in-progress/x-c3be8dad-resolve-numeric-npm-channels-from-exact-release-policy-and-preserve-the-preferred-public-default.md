@@ -2,7 +2,7 @@
 id: x-c3be8dad
 title: "Resolve numeric npm channels from exact release policy and preserve the preferred public default"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
