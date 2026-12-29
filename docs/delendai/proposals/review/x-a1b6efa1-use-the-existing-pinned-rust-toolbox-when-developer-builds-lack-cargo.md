@@ -2,7 +2,7 @@
 id: x-a1b6efa1
 title: "Use the existing pinned Rust toolbox when developer builds lack Cargo"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: infra
 date: 2026-12-29
@@ -30,7 +30,7 @@ Retired proposal x-8a66f90a and commit 3f17dbd9ef84c17e6e493f5c9ff4e321a466bc1b 
 - global_gate: none
 
 ### S1 — Resolve a safe developer route for locked build and engine commands
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:tools/scripts/rust/cargo-route.service.ts`, `new:tools/scripts/rust/cargo-route.spec.ts`, `tools/scripts/rust/cargo-cache.service.ts`, `tools/scripts/toolbox/toolbox.script.ts`, `tools/scripts/engine/fetch-engine.spec.ts`
 - **Gate**: type
 - **Decisions**: Keep the host as default and respect YAMPDF_TOOLCHAIN=host or toolbox. Choose the existing local toolbox only for a missing host Cargo or explicit request on a compatible Linux x64 glibc runtime. Bind the inspected image identity to cache and execution, use caller ownership and bounded writable directories, protect source and preserve target locks, transactional output checks and engine-only builds. Keep route diagnostics off machine-readable stdout. Never retry a failed compiler through Docker.
@@ -38,9 +38,12 @@ Retired proposal x-8a66f90a and commit 3f17dbd9ef84c17e6e493f5c9ff4e321a466bc1b 
   - "Run `bun test tools/scripts/rust/cargo-route.spec.ts tools/scripts/rust/cargo-cache.spec.ts tools/scripts/engine/fetch-engine.spec.ts` for explicit, missing, unavailable and incompatible routes, locked arguments, target isolation, ownership, failed builds and verifier checks."
   - "Run `bun run typecheck` and `bun run validate` and verify a clean diff with `git diff --check`."
   - "Run `bun test tools/scripts/rust/cargo-route.spec.ts` with the opt-in local toolbox fixture to compile a disposable offline Rust crate, prove host-loadable artifacts and check engine-only publication without a pull or image rebuild."
+- shipped-in: `30164f1551af`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ### S2 — Qualify Preview native artifacts and bounded auxiliary builds
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `libs/native/native.helper.ts`, `tools/scripts/rust/native.helper.spec.ts`, `apps/preview/tests/preview.spec.ts`
 - **Gate**: e2e
@@ -48,9 +51,12 @@ Retired proposal x-8a66f90a and commit 3f17dbd9ef84c17e6e493f5c9ff4e321a466bc1b 
 - acceptance:
   - "Run `bun test tools/scripts/rust/native.helper.spec.ts` to cover absent Cargo, invalid and valid developer overrides, warm reuse, cancellation and timeout cleanup."
   - "Run `bun test apps/preview/tests/preview.spec.ts` on a compatible host with Cargo absent and the managed engine prepared. Verify Preview startup, render, inspection and engine status."
+- shipped-in: `f799704b8216`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ### S3 — Qualify package builds with matching source notices and SBOM evidence
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `tools/scripts/package/build-package.script.ts`, `new:tools/scripts/package/native-package-cargo.service.ts`, `tools/scripts/package/native-notices.spec.ts`, `tools/scripts/package/native-sbom.spec.ts`
 - **Gate**: e2e
@@ -58,9 +64,12 @@ Retired proposal x-8a66f90a and commit 3f17dbd9ef84c17e6e493f5c9ff4e321a466bc1b 
 - acceptance:
   - "Run `bun test tools/scripts/package/native-notices.spec.ts tools/scripts/package/native-sbom.spec.ts` for metadata, source mapping, license inventory and digest parity."
   - "Run `bun run package` in disposable local stages with host Cargo and with the compatible toolbox. Verify the default, signing and native SDK archives, notices and SBOM."
+- shipped-in: `247e3324498b`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ### S4 — Qualify isolated test and offline fixture commands
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `tools/scripts/rust/cargo-cache.service.ts`, `tools/scripts/rust/cargo-cache.spec.ts`, `tools/scripts/fixtures/image-corpus.script.ts`, `tools/scripts/rust/parity.script.ts`
 - **Gate**: e2e
@@ -68,9 +77,12 @@ Retired proposal x-8a66f90a and commit 3f17dbd9ef84c17e6e493f5c9ff4e321a466bc1b 
 - acceptance:
   - "Run `bun test tools/scripts/rust/cargo-cache.spec.ts` for offline image generation, test-only mounts, host ownership and cleanup on failure."
   - "Run `bun tools/scripts/rust/parity.script.ts` through the compatible route and confirm native parity and no unexpected host writes."
+- shipped-in: `f799704b8216`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ### S5 — Provide the OpenSSL development files required by the optional signing worker in the existing toolbox
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S3, S1]
 - **Files**: `docker/toolbox/Dockerfile`, `tools/scripts/toolbox/toolbox-build.spec.ts`, `docs/packaging.md`, `tools/scripts/package/smoke-signing.script.ts`, `tools/scripts/package/native-package-cargo.service.ts`, `tools/scripts/package/native-sbom.spec.ts`, `tools/scripts/rust/cargo-route.service.ts`, `tools/scripts/rust/cargo-route.spec.ts`
 - **Gate**: e2e
@@ -80,6 +92,9 @@ Retired proposal x-8a66f90a and commit 3f17dbd9ef84c17e6e493f5c9ff4e321a466bc1b 
   - "Run `bun run toolbox build` followed by `bun run toolbox run --offline pkg-config --modversion openssl` on the isolated qualification host. Verify OpenSSL 3 and the development headers in the existing image."
   - "Run `YAMPDF_TOOLCHAIN=toolbox bun run package:signing` and `bun run smoke:signing` in a clean local stage. Verify standard and signing archive separation, checksums, additional notices and the synthetic signing consumer."
   - "Run `bun run validate` to retain the repository policy and packaging checks."
+- shipped-in: `72e3011cec0d`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -100,4 +115,4 @@ Retired proposal x-8a66f90a and commit 3f17dbd9ef84c17e6e493f5c9ff4e321a466bc1b 
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-29T16:25:02.022Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-a1b6efa1-all/rust-toolbox-fallback"}
+- ledger: {"activeMs":2569000,"agent":"gpt-6.3-astra","at":"2026-12-29T16:25:02.022Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"},{"model":"gpt-6-luna","role":"subagent"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-a1b6efa1-all/rust-toolbox-fallback","wallMs":17659000}
