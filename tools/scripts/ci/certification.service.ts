@@ -11,7 +11,7 @@ export interface ICertificationAudit {
 
 const AUDIT_V2_VERSION = 2;
 const AUDIT_V3_VERSION = 3;
-const MAX_AUDIT_V2_JSON_BYTES = 2 * 1024 * 1024;
+const MAX_COMPACT_AUDIT_JSON_BYTES = 2 * 1024 * 1024;
 const MAX_AUDIT_V2_UNIQUE_BYTES = 1024 * 1024;
 const MAX_AUDIT_V1_JSON_BYTES = 16 * 1024 * 1024;
 const MAX_AUDIT_V2_RECONSTRUCTED_BYTES = 64 * 1024 * 1024;
@@ -77,7 +77,7 @@ export function encodeCertificationAudit(audit: ICertificationAudit): string {
 		throw new Error('Certification audit compact dictionary exceeds its entry limit');
 	}
 	const strings = [...new Set(arrays.flatMap((entry) => entry.values))].sort();
-	if (strings.length > MAX_AUDIT_V3_STRINGS || auditJsonBytes(strings) > MAX_AUDIT_V2_UNIQUE_BYTES) {
+	if (strings.length > MAX_AUDIT_V3_STRINGS || auditJsonBytes(strings) > MAX_COMPACT_AUDIT_JSON_BYTES) {
 		throw new Error('Certification audit compact dictionary exceeds its size limit');
 	}
 	const indexes = new Map(strings.map((value, index) => [value, index]));
@@ -86,7 +86,7 @@ export function encodeCertificationAudit(audit: ICertificationAudit): string {
 	}));
 	const envelope = { version: AUDIT_V3_VERSION, strings, arrays: indexedArrays, payload };
 	const encoded = JSON.stringify(envelope);
-	if (new TextEncoder().encode(encoded).byteLength > MAX_AUDIT_V2_JSON_BYTES) {
+	if (new TextEncoder().encode(encoded).byteLength > MAX_COMPACT_AUDIT_JSON_BYTES) {
 		throw new Error('Certification audit compact output exceeds its size limit');
 	}
 	return encoded;
@@ -107,7 +107,7 @@ function validAudit(value: unknown): value is ICertificationAudit {
 		&& (value.surfaces === undefined || Array.isArray(value.surfaces));
 }
 
-/** Decode v1 expanded history or strict bounded v2 wire data into the v1 semantic audit shape. */
+/** Decode v1 expanded history or strict bounded v2 and v3 wire data into the v1 semantic audit shape. */
 export function decodeCertificationAudit(value: unknown): ICertificationAudit {
 	if (isObject(value) && value.version === AUDIT_V3_VERSION) return decodeIndexedAudit(value);
 	return decodeArrayAudit(value, MAX_AUDIT_V2_UNIQUE_BYTES);
@@ -117,7 +117,7 @@ function decodeIndexedAudit(value: Record<string, unknown>): ICertificationAudit
 	if (Object.keys(value).sort().join(',') !== 'arrays,payload,strings,version'
 		|| !isAuditStringArray(value.strings) || !Array.isArray(value.arrays)
 		|| value.strings.length > MAX_AUDIT_V3_STRINGS || value.arrays.length > MAX_AUDIT_V2_DICTIONARY_ENTRIES
-		|| auditJsonBytes(value.strings) > MAX_AUDIT_V2_UNIQUE_BYTES || new Set(value.strings).size !== value.strings.length) {
+		|| auditJsonBytes(value.strings) > MAX_COMPACT_AUDIT_JSON_BYTES || new Set(value.strings).size !== value.strings.length) {
 		throw new Error('Malformed certification audit compact string dictionary');
 	}
 	const strings = value.strings;
@@ -226,7 +226,7 @@ function decodeArrayAudit(value: unknown, uniqueLimit: number): ICertificationAu
 export function decodeCertificationAuditJson(json: string): ICertificationAudit {
 	const inputBytes = new TextEncoder().encode(json).byteLength;
 	const startsWithCompactVersion = /^\s*\{\s*"version"\s*:\s*[23](?:\s*[,}])/u.test(json);
-	if (startsWithCompactVersion && inputBytes > MAX_AUDIT_V2_JSON_BYTES) {
+	if (startsWithCompactVersion && inputBytes > MAX_COMPACT_AUDIT_JSON_BYTES) {
 		throw new Error('Certification audit compact input exceeds its size limit');
 	}
 	if (!startsWithCompactVersion && inputBytes > MAX_AUDIT_V1_JSON_BYTES) {
@@ -235,7 +235,7 @@ export function decodeCertificationAuditJson(json: string): ICertificationAudit 
 	let value: unknown;
 	try { value = JSON.parse(json) as unknown; }
 	catch { throw new Error('Malformed certification audit artifact'); }
-	if (isObject(value) && (value.version === AUDIT_V2_VERSION || value.version === AUDIT_V3_VERSION) && inputBytes > MAX_AUDIT_V2_JSON_BYTES) {
+	if (isObject(value) && (value.version === AUDIT_V2_VERSION || value.version === AUDIT_V3_VERSION) && inputBytes > MAX_COMPACT_AUDIT_JSON_BYTES) {
 		throw new Error('Certification audit compact input exceeds its size limit');
 	}
 	return decodeCertificationAudit(value);

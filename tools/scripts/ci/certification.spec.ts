@@ -211,6 +211,26 @@ test('compact v3 shares overlapping ancestry arrays and rejects invalid indexes'
 	expect(() => decodeCertificationAudit({ ...wire, strings: [...wire.strings, 'unused'] })).toThrow(/unused strings/u);
 });
 
+test('compact v3 retains full-history dictionaries above the legacy v2 budget', () => {
+	const coveredCommits = Array.from({ length: 13_725 }, (_, index) => index.toString(16).padStart(40, '0'));
+	const changedPaths = Array.from({ length: 4_805 }, (_, index) =>
+		`docs/delendai/proposals/done/feats/f-${index.toString(16).padStart(8, '0')}-retain-the-exact-candidate-surface-certification.md`);
+	const audit = {
+		candidateSha: CANDIDATE_SHA,
+		advancedRecords: [{ surface: 'docs', coveredCommits }],
+		surfaces: [
+			{ name: 'docs', changedCommits: [...coveredCommits].reverse(), changedPaths },
+			{ name: 'core', evidence: { record: { coveredCommits } } },
+		],
+	};
+	const encoded = encodeCertificationAudit(audit);
+	const wire = JSON.parse(encoded);
+	expect(wire.version).toBe(3);
+	expect(Buffer.byteLength(JSON.stringify(wire.strings))).toBeGreaterThan(1024 * 1024);
+	expect(Buffer.byteLength(encoded)).toBeLessThan(2 * 1024 * 1024);
+	expect(decodeCertificationAuditJson(encoded)).toEqual(audit);
+});
+
 test('failed-attempt reuse rejects gate failures and non-success or mismatched exact-attempt evidence', () => {
 	const select = (
 		jobs: Parameters<typeof reusableSurfaceBases>[1],
