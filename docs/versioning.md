@@ -309,6 +309,18 @@ produce evidence for review without writing the ledger. A missing registry
 receipt, changed source documentation, or failed public link blocks recording.
 Use the normal DelendAI delivery and independent review for the ledger change.
 
+### Enter beta
+
+While the project lifecycle is still alpha, run the same live distribution
+command against the latest recorded alpha tag. The resulting
+`betaDistributionEvidence` binds that exact alpha release, its required registry
+channels and the documentation shipped by the beta candidate. An alpha admission receipt describes a different
+transition and cannot satisfy this check. Release promotion and tagging both
+require the beta distribution receipt. The
+[alpha-to-beta roadmap](planning/ROADMAP.md#alpha-to-beta) also requires contract
+and platform verification, measured budgets, defect closure and independent
+review.
+
 ### Enter production
 
 Before the first production release, use the same live command with the latest

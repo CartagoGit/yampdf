@@ -30,7 +30,7 @@ export function updateDistributionEvidenceLedger(plan: Plan, evidence: AlphaDist
 		throw new Error('Admission evidence identifies a different release');
 	}
 	const evidenceKey = distributionEvidenceKey(versionStage(plan.release.version));
-	if (!evidenceKey) throw new Error('Admission evidence requires a pre-alpha or beta release');
+	if (!evidenceKey) throw new Error('Admission evidence requires a pre-alpha, alpha, or beta release');
 	const { bytes, state } = committedLedger(plan, root);
 	const next = `${JSON.stringify({ ...state, [evidenceKey]: evidence }, null, 2)}\n`;
 	const path = join(root, ledgerPath);
@@ -125,7 +125,7 @@ export async function runAlphaEvidence(
 	const plan = planDistribution(values.tag, root);
 	const stage = versionStage(plan.release.version);
 	if (!distributionEvidenceKey(stage) || lifecycleStageAt(plan.ledgerCommit, root) !== stage) {
-		throw new Error('Admission evidence requires the current recorded pre-alpha or beta release');
+		throw new Error('Admission evidence requires the current recorded pre-alpha, alpha, or beta release');
 	}
 	if (!values.live) return values['inspect-documentation']
 		? inspectAlphaDocumentation(plan, root)
