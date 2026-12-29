@@ -133,7 +133,7 @@
     "preview": {
       "component": "preview",
       "title": "YamPdf Preview",
-      "version": "0.10.6",
+      "version": "0.10.7",
       "registry": null,
       "path": "apps/preview",
       "coreVersion": "0.18.0",
