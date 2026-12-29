@@ -2,7 +2,7 @@
 id: f-3201dc8b
 title: "f-50a13c42 S3 follow-up: Certify all current SDKs from their ordinary public distributors"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-27
