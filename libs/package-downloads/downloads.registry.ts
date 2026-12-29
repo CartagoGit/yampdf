@@ -1,3 +1,4 @@
+import { projectChannels, type ChannelCatalog } from './distribution-channels.service.ts';
 import { createHash } from 'node:crypto';
 import { matchesRubyPublicConsumer, rubyRegistryVersion } from './ruby-public-evidence.service.ts';
 import { readFileSync } from 'node:fs';
@@ -52,9 +53,11 @@ function repositoryFromManifest(value: unknown): string | null {
 export interface DistributionInputs {
 	readonly components: typeof components;
 	readonly state: Omit<typeof state, 'nativeSdkPublications'> & {
+		readonly secondaryChannelReceipts?: Readonly<Record<string, unknown>>;
 		readonly nativeSdkPublications?: Readonly<Record<string, unknown>>;
 	};
-	readonly distribution: typeof distribution;
+	readonly distribution: Omit<typeof distribution, 'secondaryChannels'> & { readonly secondaryChannels?: ChannelCatalog };
+	readonly observedAt?: Date;
 	readonly manifests?: Readonly<Record<string, unknown>>;
 	readonly compatibility?: { readonly components: Readonly<Record<string, { readonly version: string; readonly coreVersion?: string | null }>> };
 	readonly archiveReceipts?: Readonly<Partial<Record<string, InstallArchiveReceipt>>>;
@@ -75,14 +78,14 @@ function parseManifestText(path: string, text: string): unknown {
 	return null;
 }
 
-function packageManifestPath(id: string, releaseManifest: string | null, catalog: typeof distribution): string | null {
+function packageManifestPath(id: string, releaseManifest: string | null, catalog: DistributionInputs['distribution']): string | null {
 	const publisher = catalog.publishers?.[id as keyof typeof catalog.publishers];
 	const staged = catalog.stagedPublishers?.[id as keyof typeof catalog.stagedPublishers];
 	return releaseManifest ?? (publisher && 'packageManifest' in publisher ? publisher.packageManifest : staged?.packageManifest ?? null);
 }
 
 export function loadPackageManifests(
-	root: string, registry = components, catalog = distribution,
+	root: string, registry = components, catalog: DistributionInputs['distribution'] = distribution,
 	readManifest: (path: string) => string = (path) => readFileSync(join(root, path), 'utf8'),
 ): Readonly<Record<string, unknown>> {
 	const manifests: Record<string, unknown> = {};
@@ -399,6 +402,7 @@ function recordedPublicConsumer(
 }
 
 export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = readDistributionInputs(root)): readonly PackageDistribution[] {
+	const observedAt = inputs.observedAt ?? new Date();
 	const versions: Readonly<Partial<Record<string, string>>> = inputs.state.versions;
 	const manifests = inputs.manifests ?? loadPackageManifests(root, inputs.components, inputs.distribution);
 	const releasedComponents: Partial<Record<ComponentId, (typeof state.components)[keyof typeof state.components]>> = inputs.state.components;
@@ -443,6 +447,8 @@ export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = rea
 		if (componentId === 'ts' && repositoryFromManifest(manifest) !== CANONICAL_RELEASE_REPOSITORY) {
 			throw new Error(`TypeScript package repository must be ${CANONICAL_RELEASE_REPOSITORY}`);
 		}
+		const secondaryChannels = projectChannels(inputs.distribution.secondaryChannels, componentId, componentState,
+			inputs.state.secondaryChannelReceipts, observedAt);
 		const identity: PackageIdentity = {
 			componentId,
 			title: definition.title,
@@ -470,6 +476,7 @@ export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = rea
 				consumer: recordedPublicConsumer(componentId, receipt, publication.version, publication.commit),
 			} : undefined;
 		return {
+			...(secondaryChannels.length ? { secondaryChannels } : {}),
 			identity: publicEvidence ? { ...identity, publicEvidence } : identity,
 			configuredRegistry, plannedRegistry, carriedVersion, coreVersion: compatibility?.coreVersion ?? null,
 			verifiedPublishedVersion: publication?.version ?? null,
@@ -487,7 +494,7 @@ export function resolveDownloadCatalog(
 	inputs = readDistributionInputs(root),
 	resolved = resolvePackageDistributions(root, inputs),
 ) {
-	const catalog = resolved.map(({ identity }) => identity);
+	const catalog = resolved.map(({ identity, secondaryChannels }) => secondaryChannels ? { ...identity, secondaryChannels } : identity);
 	const support: DistributionSupportInventory = JSON.parse(readFileSync(join(root, NATIVE_DISTRIBUTION_SUPPORT_PATH), 'utf8'));
 	const released = inputs.state.components.core;
 	const version = released?.releasedVersion;

@@ -53,7 +53,22 @@ export interface PublicPackageEvidence {
 	readonly consumer: { readonly sha256: string; readonly workflowUrl: string | null } | null;
 }
 
+export type SecondaryChannelId = keyof typeof import('../../releases/distribution.json').secondaryChannels;
+
+export interface SecondaryChannel {
+	readonly id: SecondaryChannelId;
+	readonly retrievedAt?: string;
+	readonly title: string;
+	readonly targetVersion: string | null;
+	readonly status: 'planned' | 'deferred' | 'absent' | 'unknown' | 'verified' | 'stale';
+	readonly version: string | null;
+	readonly url: string | null;
+	readonly docsUrl: string | null;
+	readonly metric: { readonly status: 'unsupported'; readonly downloads: null };
+}
+
 export interface PackageIdentity {
+	readonly secondaryChannels?: readonly SecondaryChannel[];
 	readonly componentId: string;
 	readonly title: string;
 	readonly registry: PackageRegistry | null;
@@ -70,6 +85,11 @@ export interface PackageIdentity {
 	readonly publicEvidence?: PublicPackageEvidence;
 }
 
+/** Availability and external links are projections of the release ledger, never statistics inputs. */
+export function statisticsIdentity({ secondaryChannels: _, ...identity }: PackageIdentity): PackageIdentity {
+	return identity;
+}
+
 export type PackageInstallation =
 	| { readonly kind: 'published'; readonly version: string; readonly url: string; readonly command: string }
 	| { readonly kind: 'archive'; readonly version: string; readonly url: string; readonly sha256: string }
@@ -77,6 +97,7 @@ export type PackageInstallation =
 	| { readonly kind: 'local'; readonly version: string | null };
 
 export interface PackageDistribution {
+	readonly secondaryChannels?: readonly SecondaryChannel[];
 	readonly identity: PackageIdentity;
 	readonly configuredRegistry: PackageRegistry | null;
 	readonly plannedRegistry: PackageRegistry | null;
