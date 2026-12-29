@@ -510,7 +510,10 @@ test('Composer numeric alias has reciprocal project and PHP notes at the same ex
 	expect(recorded.components.php.releasedCommit).toBe(revision);
 });
 
-test('first alpha and beta include the exact previous phase and the next roadmap', () => {
+test.each([true, false])('first alpha and beta include the previous phase and roadmap (historical suffixes %s)', (historical) => {
+	const alphaVersion = historical ? '0.10.0-alpha.2' : '0.10.0';
+	const nextVersion = historical ? '0.11.0-alpha.1' : '0.11.0';
+	const betaVersion = historical ? '0.12.0-beta.1' : '0.12.0';
 	const { root } = fixture();
 	const repositoryUrl = 'https://github.com/CartagoGit/yampdf';
 	const build = (revision: string) => buildReleaseNotes({ root, repositoryUrl, revision });
@@ -543,9 +546,10 @@ test('first alpha and beta include the exact previous phase and the next roadmap
 		'## Alpha to beta\n\n- Qualify every [public consumer](../delendai/PROJECT-POLICY.md).',
 		'## Beta to production\n\n- Certify the stable compatibility contract.',
 	].join('\n\n'));
-	const alpha = createRelease('0.10.0-alpha.2', 'alpha', 'v0.9.1', renderedHistory());
+	const alpha = createRelease(alphaVersion, 'alpha', 'v0.9.1', renderedHistory());
 	const alphaNotes = build(alpha);
-	expect(alphaNotes.project.tag).toBe('v0.10.0-alpha.2');
+	expect(alphaNotes.project.title).toBe(historical ? 'YamPdf' : 'YamPdf alpha');
+	expect(alphaNotes.project.tag).toBe(`v${alphaVersion}`);
 	expect(alphaNotes.project.body).toContain('## First alpha release');
 	expect(alphaNotes.project.body).toContain(`Verified [installed SDKs](${repositoryUrl}/blob/${alpha}/docs/distribution.md)`);
 	expect(alphaNotes.project.body).toContain(`Complete changelog through v0.9.1](${repositoryUrl}/blob/${preAlpha}/CHANGELOG.md)`);
@@ -556,16 +560,16 @@ test('first alpha and beta include the exact previous phase and the next roadmap
 	expect(alphaNotes.byTag[alphaNotes.project.tag]).toBe(alphaNotes.project.body);
 	expect(alphaNotes.components[0]?.body).not.toContain('First alpha release');
 
-	const nextAlpha = createRelease('0.11.0-alpha.1', 'alpha', 'v0.10.0-alpha.2', renderedHistory());
+	const nextAlpha = createRelease(nextVersion, 'alpha', `v${alphaVersion}`, renderedHistory());
 	expect(build(nextAlpha).project.body).not.toContain('First alpha release');
 
-	const beta = createRelease('0.12.0-beta.1', 'beta', 'v0.11.0-alpha.1', renderedHistory());
+	const beta = createRelease(betaVersion, 'beta', `v${nextVersion}`, renderedHistory());
 	const betaNotes = build(beta);
-	expect(betaNotes.project.tag).toBe('v0.12.0-beta.1');
+	expect(betaNotes.project.tag).toBe(`v${betaVersion}`);
 	expect(betaNotes.project.body).toContain('## First beta release');
 	expect(betaNotes.project.body).not.toContain('Verified [installed SDKs]');
-	expect(betaNotes.project.body).toContain('Versions in this phase: `0.11.0-alpha.1`, `0.10.0-alpha.2`.');
-	expect(betaNotes.project.body).toContain(`Complete changelog through v0.11.0-alpha.1](${repositoryUrl}/blob/${nextAlpha}/CHANGELOG.md)`);
+	expect(betaNotes.project.body).toContain('Versions in this phase: `' + nextVersion + '`, `' + alphaVersion + '`.');
+	expect(betaNotes.project.body).toContain(`Complete changelog through v${nextVersion}](${repositoryUrl}/blob/${nextAlpha}/CHANGELOG.md)`);
 	expect(betaNotes.project.body).toContain('Certify the stable compatibility contract.');
 	expect(betaNotes.project.body).not.toContain('Qualify every');
 });
