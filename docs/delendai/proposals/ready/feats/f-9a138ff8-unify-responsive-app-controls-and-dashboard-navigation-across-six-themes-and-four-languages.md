@@ -81,6 +81,15 @@ The dashboard promotes a loopback dependency, narrow screens lose usable space a
 - acceptance:
   - "Run `bun test apps/docs/tests` with managed Chrome and verify cold checkout setup separately."
 
+### S7 — Carry the banner typography, linework and shapes into the shared interface
+- **Status**: pending
+- **DependsOn**: [S6]
+- **Files**: `libs/app-shell/_theme.scss`, `libs/app-shell/_chrome.scss`, `libs/app-shell/_primitives.scss`, `apps/docs/src/styles/_dashboard.scss`, `apps/benchmarks/src/styles/studio.scss`, `apps/docs/tests/site-shell.spec.ts`
+- **Gate**: type
+- **Decisions**: Use shared shape and type scales, visible focus and restrained editorial accents for every theme.
+- acceptance:
+  - "Run `bun test apps/docs/tests libs/app-shell/tests` and inspect narrow and wide screenshots."
+
 ## acceptance
 
 - Run `bun test libs/app-shell/tests apps/docs/tests apps/preview/tests/preview-ui.unit.spec.ts` with route, translation, contrast and mobile checks. Inspect the built site in pinned Chromium.
@@ -90,6 +99,7 @@ The dashboard promotes a loopback dependency, narrow screens lose usable space a
 - Run `bun test tools/scripts/benchmark/tests tools/scripts/benchmark-artifacts/tests libs/benchmark-contract`, execute each admitted render pair and exercise the comparison selector against a real artifact.
 - Run `bun test libs/app-shell/tests/locales.spec.ts` and `bun run typecheck` with the pending secondary channel unit applied.
 - Run `bun test apps/docs/tests` with managed Chrome and verify cold checkout setup separately.
+- Run `bun test apps/docs/tests libs/app-shell/tests` and inspect narrow and wide screenshots.
 
 ## Ledger
 
