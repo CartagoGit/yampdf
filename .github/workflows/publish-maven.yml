@@ -57,59 +57,11 @@ jobs:
       promotion: ${{ inputs.promotion }}
       expected_main: ${{ inputs.expected_main }}
       release_orchestrated: true
-
-  qualify:
-    needs: [candidate]
-    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main' && inputs.mode == 'publish'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    outputs:
-      authorized: ${{ steps.admission.outputs.authorized }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.3
-      - uses: actions/download-artifact@v8
-        with:
-          name: ${{ needs.candidate.outputs.artifact_name }}
-          path: ${{ runner.temp }}/registry-publication-candidate
-      - name: Build current canonical toolbox
-        run: bun run toolbox build
-      - name: Prove installed private candidate with isolated managed runtime
-        env:
-          GH_TOKEN: ${{ github.token }}
-          MAVEN_TAG: ${{ inputs.tag }}
-          MAVEN_PR: ${{ inputs.promotion }}
-        run: |
-          set -euo pipefail
-          directory="$RUNNER_TEMP/registry-publication-candidate"
-          (cd "$directory" && sha256sum --strict --check SHA256SUMS)
-          bun tools/scripts/package/maven-public-consumer-proof.script.ts "--candidate=$directory" "--tag=$MAVEN_TAG" "--promotion=$MAVEN_PR" --origin=candidate --allow-downloads > "$RUNNER_TEMP/maven-candidate-proof.json"
-      - name: Admit exact candidate and same-run proof
-        id: admission
-        env:
-          GH_TOKEN: ${{ github.token }}
-          MAVEN_TAG: ${{ inputs.tag }}
-          MAVEN_PR: ${{ inputs.promotion }}
-        run: |
-          set -euo pipefail
-          directory="$RUNNER_TEMP/registry-publication-candidate"
-          bun tools/scripts/package/maven-publication.script.ts "--candidate=$directory" "--tag=$MAVEN_TAG" "--promotion=$MAVEN_PR" "--proof=$RUNNER_TEMP/maven-candidate-proof.json" > "$RUNNER_TEMP/maven-admission.json"
-          jq -er '"authorized=" + (.authorized | tostring)' "$RUNNER_TEMP/maven-admission.json" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: maven-candidate-proof-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/maven-candidate-proof.json
-          if-no-files-found: error
-          retention-days: 30
+      qualify_maven: true
 
   publish:
-    needs: [candidate, qualify]
-    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main' && inputs.mode == 'publish' && needs.qualify.outputs.authorized == 'true'
+    needs: [candidate]
+    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main' && inputs.mode == 'publish' && needs.candidate.outputs.maven_authorized == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: publish-maven
