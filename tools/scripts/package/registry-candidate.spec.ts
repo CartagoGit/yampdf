@@ -2,17 +2,19 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SURFACES } from '../ci/certification.script.ts';
+import { nativePlatformTargets } from '../../../libs/native/platform-package.service.ts';
+import { workerAssetFilename } from '../../../libs/native/worker-assets.service.ts';
 import type { CommandRunner } from '../release/release.script.ts';
 import { formatManifestVersion, parseVersion } from '../release/engine/version.helper.ts';
 import registry from '../../../releases/components.json';
 import support from '../../../docs/planning/support-matrix.json';
 import { verifyRegistryCandidateProvenance } from './registry-candidate-provenance.script.ts';
 import { hasPackageSourceLink, packageSourceUrl, projectPackageReadme, projectPythonPackageManifest, verifyPythonPackageMetadata } from './package-source-link.service.ts';
-import { mavenArchiveTimestamp, mavenBundleLayout, planRegistryReleaseAssets, prepareMavenBundle, projectMavenCandidatePom, verifyRegistryReceipt } from './registry-candidate.script.ts';
+import { mavenArchiveTimestamp, mavenBundleLayout, planRegistryReleaseAssets, prepareMavenBundle, previewExactWorkerInput, projectMavenCandidatePom, stagePreviewExactWorker, verifyRegistryReceipt } from './registry-candidate.script.ts';
 
 const identity = { component: 'ts', commit: 'a'.repeat(40), version: '0.19.0-alpha.1' };
 const sdk = Buffer.from('synthetic SDK archive');
@@ -20,6 +22,25 @@ const worker = Buffer.from('synthetic native archive');
 const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 const sdkArchive = { file: 'sdk.tgz', bytes: sdk.length, sha256: sha256(sdk) };
 const workerArchive = { file: 'worker.tgz', bytes: worker.length, sha256: sha256(worker) };
+
+test('reusing the npm engine preserves attached workers and offline candidate verification', () => {
+	const workflow = Bun.YAML.parse(readFileSync(new URL('../../../.github/workflows/registry-candidate.yml', import.meta.url), 'utf8')) as {
+		jobs: Record<string, { steps: { run?: string }[] }>;
+	};
+	const run = workflow.jobs['stage-candidate']?.steps.find(step => step.run?.includes('--worker-engine-artifact='))?.run ?? '';
+	const download = run.indexOf(`gh release download "$tag" --dir "$worker_inputs" --pattern 'worker-assets.json' --pattern 'yampdf-worker-*'`);
+	const staged = run.indexOf('bun tools/scripts/package/prepare-preview-npm-candidate.script.ts');
+	const cold = run.indexOf('bun tools/scripts/package/prepare-npm-candidate.script.ts');
+	const offline = run.search(/docker run "\$\{docker_args\[@\]\}" --network none yampdf-toolbox \\\n\s+bun tools\/scripts\/package\/registry-candidate\.script\.ts "--verify-component=\$component"/);
+	expect(download).toBeGreaterThan(-1);
+	expect(staged).toBeGreaterThan(download);
+	expect(cold).toBeGreaterThan(staged);
+	expect(offline).toBeGreaterThan(cold);
+	for (const start of [staged, cold]) {
+		expect(run.slice(start - 200, start)).toContain('env -u GH_TOKEN YAMPDF_RELEASE_WORKER_DIR="$worker_inputs"');
+	}
+	expect(run).toContain('"--worker-engine-artifact=$RUNNER_TEMP/npm-engine-manager" "$commit" "$tag" "$NPM_TS_TAG" "$NPM_PROMOTION"');
+});
 
 test('the certified workspace is seeded by the real shell path before offline candidate packaging', () => {
 	const workflow = Bun.YAML.parse(readFileSync(new URL('../../../.github/workflows/registry-candidate.yml', import.meta.url), 'utf8')) as {
@@ -89,6 +110,17 @@ describe('local registry candidate evidence', () => {
 
 	test('verifies exact archive bytes and the named clean consumer target', async () => {
 		expect(await verifyRegistryReceipt(directory, identity, receipt(), ['linux-x64-gnu'])).toEqual(receipt());
+	});
+
+	test('preserves the injected Preview worker evidence in a private Composer receipt', async () => {
+		const base = receipt();
+		const previewWorker = { releaseTag: 'v0.60.0', manifestSha256: sha256(sdk), workerSha256: sha256(worker), workerBytes: worker.length };
+		const withWorker = { ...base, component: 'php', consumers: [{
+			...base.consumers[0]!, platform: 'linux-x64-glibc', previewWorker,
+		}] };
+		await expect(verifyRegistryReceipt(directory, { ...identity, component: 'php' }, withWorker)).resolves.toEqual(withWorker);
+		await expect(verifyRegistryReceipt(directory, identity, { ...withWorker, component: identity.component }))
+			.rejects.toThrow('Unexpected packaged Preview worker');
 	});
 
 	test.each([
@@ -322,7 +354,7 @@ describe('hosted registry candidate provenance', () => {
 		await writeFile(join(directory, '.github/workflows/pr.yml'), 'jobs:\n  gate: {}\n  ci:\n    needs: [gate]\n');
 		await mkdir(join(directory, 'product/yampdf/bindings/ts'), { recursive: true });
 		await writeFile(join(directory, 'releases/components.json'), JSON.stringify(registry));
-		await writeFile(join(directory, 'releases/state.json'), JSON.stringify({ versions: { ts: version } }));
+		await writeFile(join(directory, 'releases/state.json'), JSON.stringify({ versions: { ts: version, core: '0.19.0' } }));
 		await writeFile(join(directory, 'product/yampdf/bindings/ts/package.json'), JSON.stringify({ version }));
 		git('init', '-b', 'main');
 		git('add', '.');
@@ -336,6 +368,64 @@ describe('hosted registry candidate provenance', () => {
 	});
 
 	afterEach(async () => { await rm(directory, { recursive: true, force: true }); });
+
+	test('exact Preview input verifies the annotated tag, committed Core version, all build receipts and actual native bytes', async () => {
+		const releaseTag = 'v0.60.0';
+		const commit = promotion.mergeCommit.oid;
+		const coreVersion = '0.19.0';
+		git('tag', '-a', releaseTag, '-m', 'Certified project');
+		git('tag', 'v0.59.0');
+		const assetsDir = join(directory, 'release-workers');
+		await mkdir(assetsDir);
+		const bytes = Buffer.from('synthetic certified worker');
+		const assets = nativePlatformTargets().map(({ id: target }) => ({
+			target, filename: workerAssetFilename(target), bytes: bytes.length, sha256: sha256(bytes),
+		}));
+		const manifest = { schemaVersion: 1, releaseTag, revision: commit, coreVersion, assets };
+		const buildReceipts = assets.map((asset) => ({ ...asset, revision: commit, coreVersion, inspectionPages: 1 }));
+		const manifestPath = join(assetsDir, 'worker-assets.json');
+		const buildsPath = join(assetsDir, 'worker-builds.json');
+		const nativeWorker = join(assetsDir, workerAssetFilename('linux-x64-glibc'));
+		const env = { YAMPDF_PREVIEW_EXACT_WORKER_TAG: releaseTag, YAMPDF_RELEASE_WORKER_DIR: assetsDir };
+		await writeFile(manifestPath, JSON.stringify(manifest));
+		await writeFile(buildsPath, JSON.stringify(buildReceipts));
+		await writeFile(nativeWorker, bytes, { mode: 0o644 });
+		const admitted = await previewExactWorkerInput(commit, env, directory);
+		const linuxAsset = assets.find(({ target }) => target === 'linux-x64-glibc');
+		if (!admitted || !linuxAsset) throw new Error('Expected the certified Linux worker in the fixture');
+		expect(admitted).toEqual({
+			worker: nativeWorker,
+			asset: linuxAsset,
+			proof: { releaseTag, manifestSha256: sha256(Buffer.from(JSON.stringify(manifest))), workerSha256: sha256(bytes), workerBytes: bytes.length },
+		});
+		const scratch = await mkdtemp(join(directory, 'owned-scratch-'));
+		const staged = await stagePreviewExactWorker(admitted, scratch);
+		expect(staged).toBe(join(scratch, 'preview-worker', workerAssetFilename('linux-x64-glibc')));
+		expect(await readFile(staged)).toEqual(bytes);
+		if (process.platform !== 'win32') {
+			expect((await stat(staged)).mode & 0o777).toBe(0o700);
+			expect((await stat(nativeWorker)).mode & 0o111).toBe(0);
+		}
+		await expect(stagePreviewExactWorker(admitted, scratch)).rejects.toThrow('EEXIST');
+		await expect(previewExactWorkerInput(commit, {}, directory)).resolves.toBeUndefined();
+		await expect(previewExactWorkerInput(commit, { ...env, YAMPDF_PREVIEW_EXACT_WORKER_TAG: '' }, directory)).rejects.toThrow('original exact release bundle');
+		await expect(previewExactWorkerInput(commit, { ...env, YAMPDF_PREVIEW_ORIGINAL_WORKERS: assetsDir }, directory)).rejects.toThrow('original exact release bundle');
+		await expect(previewExactWorkerInput(commit, { ...env, YAMPDF_PREVIEW_EXACT_WORKER_TAG: 'v0.59.0' }, directory)).rejects.toThrow('requested project release tag');
+		for (const override of [{ revision: promotion.headRefOid }, { coreVersion: '0.18.0' }, { releaseTag: 'v0.59.0' }]) {
+			const candidate = { ...manifest, ...override };
+			await writeFile(manifestPath, JSON.stringify(candidate));
+			await expect(previewExactWorkerInput(commit, { ...env, YAMPDF_PREVIEW_EXACT_WORKER_TAG: candidate.releaseTag }, directory))
+				.rejects.toThrow('match the exact annotated release, source revision and core version');
+		}
+		await writeFile(manifestPath, JSON.stringify(manifest));
+		await writeFile(buildsPath, JSON.stringify(buildReceipts.map((receipt) => ({ ...receipt, revision: promotion.headRefOid }))));
+		await expect(previewExactWorkerInput(commit, env, directory)).rejects.toThrow('Worker build evidence does not match');
+		await writeFile(buildsPath, JSON.stringify(buildReceipts));
+		await writeFile(nativeWorker, Buffer.alloc(bytes.length));
+		await expect(previewExactWorkerInput(commit, env, directory)).rejects.toThrow('Worker integrity mismatch');
+		const uncheckedScratch = await mkdtemp(join(directory, 'owned-scratch-'));
+		await expect(stagePreviewExactWorker(admitted, uncheckedScratch)).rejects.toThrow('Worker integrity mismatch');
+	});
 
 	test('accepts a prerelease tag only with the exact certified promotion', () => {
 		expect(verifyRegistryCandidateProvenance({ component, tag, pullRequest }, directory, run)).toEqual({

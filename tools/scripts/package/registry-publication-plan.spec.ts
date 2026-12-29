@@ -21,7 +21,8 @@ test('publisher catalog describes every candidate with exact owner-authorized re
 		expect(plan.onboarding.repository).toBe('yampdf');
 		const definition = loadRegistry(ROOT).components[component]!;
 		const publisher = distribution.publishers[component as keyof typeof distribution.publishers];
-		const inScope = !('bootstrap' in publisher) || publisher.bootstrap.componentTag === plan.componentTag;
+		const inScope = !('bootstrap' in publisher) || publisher.bootstrap.componentTag === plan.componentTag
+			|| (plan.componentTag !== null && Object.hasOwn(publisher.updates, plan.componentTag));
 		expect(plan.onboarding.registryWriteAuthorized).toBe(publisher.registryWriteAuthorized
 			&& definition.publishable && plan.configuredRegistry === plan.registry && inScope);
 		expect(plan.verifiedCandidate).toBeNull();
@@ -41,7 +42,8 @@ test('Ruby uses the dedicated staged descriptor with a bounded publication scope
 	expect(ruby.onboarding).toMatchObject({
 		package: 'yampdf', packageManifest: 'product/yampdf/bindings/ruby/yampdf.gemspec',
 		workflow: 'publish-rubygems.yml', environment: 'publish-rubygems',
-		registryWriteAuthorized: ruby.componentTag === distribution.publishers.ruby.bootstrap.componentTag,
+		registryWriteAuthorized: ruby.componentTag === distribution.publishers.ruby.bootstrap.componentTag
+			|| (ruby.componentTag !== null && Object.hasOwn(distribution.publishers.ruby.updates, ruby.componentTag)),
 	});
 });
 
@@ -171,6 +173,49 @@ test('candidate dry-run binds the verified exact provenance to the archive recei
 	expect(plan.onboarding.registryWriteAuthorized).toBe(true);
 	await expect(planRegistryPublication('python', candidate, ROOT, { ...verifies, provenance: () => { throw new Error('Invalid promotion or tag'); } })).rejects.toThrow('Invalid promotion or tag');
 	await expect(planRegistryPublication('python', candidate, ROOT, { ...verifies, assets: async () => ({ commit, certifiedCandidate: 'd'.repeat(40), assets: [archive], status: 'awaiting-registry-verification' }) })).rejects.toThrow('exact certified promotion');
+});
+
+test('Ruby planning uses the dedicated exact bundle and keeps publication scope separate', async () => {
+	const request = { component: 'ruby', tag: 'ruby/v0.1.4', pullRequest: 102 };
+	const candidate = { directory: '/fixture/ruby', tag: request.tag, promotion: request.pullRequest };
+	const provenance = { ...request, schemaVersion: 1 as const, commit: 'a'.repeat(40), version: '0.1.4', certifiedCandidate: 'b'.repeat(40) };
+	const archive = { name: 'yampdf-0.1.4.gem', bytes: 42, sha256: 'c'.repeat(64) };
+	const verifies = {
+		provenance: (actual: typeof request) => {
+			expect(actual).toEqual(request);
+			return provenance;
+		},
+		assets: async () => { throw new Error('Ruby uses its dedicated receipt'); },
+		ruby: (directory: string, admitted: typeof provenance, root?: string) => {
+			expect(directory).toBe(candidate.directory);
+			expect(admitted).toMatchObject({ tag: request.tag, pullRequest: request.pullRequest });
+			expect(root).toBe(ROOT);
+			return {
+				kind: 'verified-private-ruby-candidate', provenance, version: provenance.version, archive,
+				sbom: { name: 'yampdf-ruby.cdx.json', bytes: 8, sha256: 'd'.repeat(64) },
+				receiptSha256: 'e'.repeat(64), proofSha256: 'f'.repeat(64), registryWrites: 0,
+			};
+		},
+	};
+	const plan = await planRegistryPublication('ruby', candidate, ROOT, verifies);
+	expect(plan.verifiedCandidate).toEqual({
+		version: provenance.version, tag: request.tag, commit: provenance.commit, promotion: request.pullRequest,
+		certifiedCandidate: provenance.certifiedCandidate, status: 'awaiting-registry-verification', archives: [{ kind: 'archive', ...archive }],
+	});
+	expect(plan.onboarding.registryWriteAuthorized).toBe(false);
+	const scope = distribution.publishers.ruby.updates['ruby/v0.1.4'];
+	const exact = { ...verifies, provenance: () => ({ ...provenance, commit: state.components.ruby.releasedCommit }),
+		ruby: (directory: string, admitted: typeof provenance, root?: string, workerTag?: string) => {
+			expect(workerTag).toBe(scope.workerTag);
+			return { ...verifies.ruby(directory, admitted, root), archive: { ...archive, sha256: scope.gemSha256 } };
+		} };
+	const matching = await planRegistryPublication('ruby', candidate, ROOT, exact);
+	expect(matching.onboarding.registryWriteAuthorized).toBe(matching.componentTag === scope.componentTag);
+	const wrongBytes = await planRegistryPublication('ruby', candidate, ROOT, { ...exact, ruby: verifies.ruby });
+	expect(wrongBytes.onboarding.registryWriteAuthorized).toBe(false);
+	await expect(planRegistryPublication('ruby', candidate, ROOT, {
+		...verifies, ruby: () => { throw new Error('Ruby candidate archive differs'); },
+	})).rejects.toThrow('Ruby candidate archive differs');
 });
 
 test('CLI cannot turn a read-only plan into a publication or accept partial candidate identity', () => {

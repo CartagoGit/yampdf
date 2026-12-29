@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { qualifiedComposerTagAt } from './composer-alias-qualification.service.ts';
 import { goModuleTagAt, loadTargetRegistry, ROOT, topoOrder } from './registry.helper.ts';
 import { githubRepository, readRemoteMainRevision, readRemoteReleaseTagObjects } from './release-publication.service.ts';
-import { componentVersionAt } from './planner.service.ts';
+import { assertPreAlphaQualificationReplacement, componentVersionAt, type AlphaQualificationLedger } from './planner.service.ts';
 import { assertNpmOnlyProjectTag, NPM_ONLY_TAG_MARKER, projectTagDefersRegistryAliases } from './release-registry-scope.service.ts';
 import { buildReleaseNotes } from './release-notes.service.ts';
 import { publishExistingTags } from './publish.script.ts';
@@ -63,16 +63,6 @@ function validateTarget(target: string, candidate: string, prNumber: number, run
 	verifyHostedCertification(runCommand, candidate);
 }
 
-function remoteTag(tag: string, runCommand: CommandRunner): string | null {
-	const raw = execute('git', ['ls-remote', '--tags', 'origin', `refs/tags/${tag}`, `refs/tags/${tag}^{}`], runCommand);
-	const refs = raw.split('\n').filter(Boolean).map((line) => {
-		const [sha, ref] = line.split('\t');
-		return { sha, ref };
-	});
-	const peeled = refs.find((ref) => ref.ref === `refs/tags/${tag}^{}`)?.sha;
-	return peeled ?? refs.find((ref) => ref.ref === `refs/tags/${tag}`)?.sha ?? null;
-}
-
 function localTag(tag: string, runCommand: CommandRunner): string | null {
 	const ref = `refs/tags/${tag}`;
 	const exists = runCommand('git', ['show-ref', '--verify', '--quiet', ref], ROOT);
@@ -113,9 +103,11 @@ export function planTags(
 }
 
 export function verifyPlannedTags(tags: readonly PlannedTag[], revision: string, runCommand: CommandRunner): TagAction[] {
+	if (!tags.length) return [];
+	const advertised = readRemoteReleaseTagObjects(runCommand, ROOT, tags.map(({ tag }) => tag));
 	return tags.map(({ tag, message }) => {
 		const local = localTag(tag, runCommand);
-		const remote = remoteTag(tag, runCommand);
+		const remote = advertised.get(tag)?.commit ?? null;
 		try {
 			return { tag, message, action: resolveTag(local, remote, revision) };
 		} catch (error) {
@@ -186,8 +178,7 @@ export async function runTag(args: readonly string[], runCommand = runner): Prom
 	const registry = loadTargetRegistry(revision, ROOT);
 	const ledger = readJson<{
 		versions: Record<string, string>;
-		lastRelease?: { versions?: Record<string, string> };
-	}>(execute('git', ['show', `${revision}:releases/state.json`], runCommand), 'Release ledger at main merge');
+	} & AlphaQualificationLedger>(execute('git', ['show', `${revision}:releases/state.json`], runCommand), 'Release ledger at main merge');
 	const projectManifest = readJson<{ version?: string }>(execute('git', ['show', `${revision}:package.json`], runCommand), 'Project manifest at main merge');
 	const componentVersions: Record<string, string> = {};
 	for (const [id, definition] of Object.entries(registry.components)) {
@@ -200,6 +191,12 @@ export async function runTag(args: readonly string[], runCommand = runner): Prom
 	if (!projectManifest.version) throw new Error('Project manifest at main merge has no version');
 	if (projectManifest.version !== expectedVersion) throw new Error(`Main merge carries v${projectManifest.version}, expected validated v${expectedVersion}`);
 	const projectTag = `v${expectedVersion}`;
+	if (stage === 'pre-alpha' && ledger.alphaQualificationTarget !== undefined) {
+		const php = registry.components.php;
+		const phpVersion = componentVersions.php;
+		const qualifiedAlias = php?.composerAliasQualification && phpVersion ? qualifiedComposerTagAt(php, phpVersion, revision, ROOT) : null;
+		assertPreAlphaQualificationReplacement(ledger, { tag: projectTag, revision }, phpVersion, qualifiedAlias, npmOnly);
+	}
 	if (localTag(projectTag, runCommand) === revision) {
 		const remote = readRemoteReleaseTagObjects(runCommand, ROOT, projectTag).get(projectTag);
 		const taggedNpmOnly = projectTagDefersRegistryAliases(projectTag, revision, ROOT, remote?.objectId);

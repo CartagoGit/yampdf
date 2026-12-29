@@ -67,43 +67,53 @@ export async function inspectAlphaDocumentation(
 	const expected = alphaSourceDocumentation(plan, plan.ledgerCommit, root);
 	const scratch = openRepositoryFixture(root);
 	const pendingBootstrap = missingAlphaBootstrapLanes(plan);
-	const lanes = [];
+	const observeLane = async (lane: Plan['lanes'][number]) => {
+		const observedLane = run?.lanes.find(({ id }) => id === lane.id);
+		if (lane.availability !== 'verified-publication' && observedLane?.availability !== 'verified-publication') {
+			return { id: lane.id, status: 'pending-publication' as const };
+		}
+		let directory: string | undefined;
+		try {
+			const catalog = loadTargetRegistry(lane.componentCommit, root).components;
+			const definition = catalog[lane.registry === 'native-archive' ? 'core' : lane.id];
+			const documentationPath = alphaDocumentationPath(lane.id, catalog);
+			const sourceDocumentation = readFile(lane.componentCommit, documentationPath, root);
+			if (!definition || sourceDocumentation === null) throw new Error('Tagged SDK documentation is unavailable');
+			const proof = observedLane && 'proof' in observedLane ? observedLane.proof as Record<string, unknown> : undefined;
+			directory = mkdtempSync(join(scratch.path, 'documentation-'));
+			const observation = await observe({
+				...lane, documentationPath, sourceDocumentation, sdkPath: definition.path,
+				declaresPackageReadme: definition.packageReadme !== undefined,
+				receipt: state.publicationReceipts?.[lane.id] ?? {},
+				nativeProof: typeof proof?.archiveUrl === 'string' ? { archiveUrl: proof.archiveUrl, archive: proof.archive }
+					: lane.nativeArchive && lane.installation ? { archiveUrl: lane.installation.url, archive: lane.nativeArchive } : undefined,
+			}, directory);
+			if (observation.sourceSha256 !== expected[lane.id]) {
+				throw new Error('Published documentation identifies an older SDK README or packaging guide');
+			}
+			return { id: lane.id, status: 'verified' as const, observation };
+		} catch (error) {
+			return { id: lane.id, status: 'failed' as const,
+				reason: error instanceof Error ? error.message.split('\n')[0] : 'Public documentation observation failed' };
+		} finally {
+			if (directory) rmSync(directory, { recursive: true, force: true });
+		}
+	};
+	const lanes: Awaited<ReturnType<typeof observeLane>>[] = [];
 	try {
-		for (const lane of plan.lanes) {
-			const observedLane = run?.lanes.find(({ id }) => id === lane.id);
-			if (lane.availability !== 'verified-publication' && observedLane?.availability !== 'verified-publication') {
-				lanes.push({ id: lane.id, status: 'pending-publication' as const });
-				continue;
-			}
-			try {
-				const catalog = loadTargetRegistry(lane.componentCommit, root).components;
-				const definition = catalog[lane.registry === 'native-archive' ? 'core' : lane.id];
-				const documentationPath = alphaDocumentationPath(lane.id, catalog);
-				const sourceDocumentation = readFile(lane.componentCommit, documentationPath, root);
-				if (!definition || sourceDocumentation === null) throw new Error('Tagged SDK documentation is unavailable');
-				const proof = observedLane && 'proof' in observedLane ? observedLane.proof as Record<string, unknown> : undefined;
-				const observation = await observe({
-					...lane, documentationPath, sourceDocumentation, sdkPath: definition.path,
-					declaresPackageReadme: definition.packageReadme !== undefined,
-					receipt: state.publicationReceipts?.[lane.id] ?? {},
-					nativeProof: typeof proof?.archiveUrl === 'string' ? { archiveUrl: proof.archiveUrl, archive: proof.archive }
-						: lane.nativeArchive && lane.installation ? { archiveUrl: lane.installation.url, archive: lane.nativeArchive } : undefined,
-				}, scratch.path);
-				if (observation.sourceSha256 !== expected[lane.id]) {
-					throw new Error('Published documentation identifies an older SDK README or packaging guide');
-				}
-				lanes.push({ id: lane.id, status: 'verified' as const, observation });
-			} catch (error) {
-				lanes.push({ id: lane.id, status: 'failed' as const,
-					reason: error instanceof Error ? error.message.split('\n')[0] : 'Public documentation observation failed' });
-			}
+		// Limit simultaneous archive buffers and subprocesses. Preserve catalog order even if one registry is slower.
+		const concurrentObservations = 2;
+		for (let offset = 0; offset < plan.lanes.length; offset += concurrentObservations) {
+			lanes.push(...await Promise.all(plan.lanes.slice(offset, offset + concurrentObservations).map(observeLane)));
 		}
 	} finally { scratch.dispose(); }
 	return { kind: 'alpha-public-documentation-observation', release: plan.release, ledgerCommit: plan.ledgerCommit,
 		complete: pendingBootstrap.length === 0 && lanes.every(lane => lane.status === 'verified'), pendingBootstrap, lanes };
 }
 
-export async function runAlphaEvidence(args: readonly string[], root = ROOT) {
+export async function runAlphaEvidence(
+	args: readonly string[], root = ROOT, planDistribution = planPublicDistribution, proveDistribution = provePublicDistribution,
+) {
 	const { values, positionals } = parseArgs({ args: [...args], options: { tag: { type: 'string' }, help: { type: 'boolean' },
 		'inspect-documentation': { type: 'boolean' }, live: { type: 'boolean' }, output: { type: 'string' }, record: { type: 'boolean' },
 		'python-candidate': { type: 'string' }, 'java-candidate': { type: 'string' } } });
@@ -112,7 +122,7 @@ export async function runAlphaEvidence(args: readonly string[], root = ROOT) {
 	const candidates = { pythonCandidate: values['python-candidate'], javaCandidate: values['java-candidate'] };
 	if (values.live && (!values.output || !isAbsolute(values.output) || values['inspect-documentation'])
 		|| !values.live && (values.output || values.record || candidates.pythonCandidate || candidates.javaCandidate)) throw new Error(usage);
-	const plan = planPublicDistribution(values.tag, root);
+	const plan = planDistribution(values.tag, root);
 	const stage = versionStage(plan.release.version);
 	if (!distributionEvidenceKey(stage) || lifecycleStageAt(plan.ledgerCommit, root) !== stage) {
 		throw new Error('Admission evidence requires the current recorded pre-alpha or beta release');
@@ -127,7 +137,14 @@ export async function runAlphaEvidence(args: readonly string[], root = ROOT) {
 	if (plan.lanes.some(lane => lane.availability === 'pending-publication') || missingAlphaBootstrapLanes(plan).length > 0) {
 		throw new Error('Current release lacks qualified registry receipts for all required ecosystems');
 	}
-	const run = await provePublicDistribution(values.tag, { output: values.output!, ...candidates }, root);
+	const requiredCandidates = [
+		['python', '--python-candidate', candidates.pythonCandidate],
+		['java', '--java-candidate', candidates.javaCandidate],
+	] as const;
+	const missing = requiredCandidates.filter(([id, , candidate]) =>
+		!candidate && plan.lanes.some(lane => lane.id === id && lane.availability === 'verified-publication'));
+	if (missing.length) throw new Error(`Provide the exact prepared artifacts with ${missing.map(([, flag]) => flag).join(' and ')} before starting public consumer checks`);
+	const run = await proveDistribution(values.tag, { output: values.output!, ...candidates }, root);
 	checkRecordedPublicDistribution(run, root);
 	const documentation = await inspectAlphaDocumentation(plan, root, run);
 	if (!documentation.complete) return { ...documentation, matrix: values.output, ledgerUpdated: false };

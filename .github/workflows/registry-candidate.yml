@@ -23,6 +23,9 @@ on:
         description: Run the private Maven consumer in the read-only candidate job
         type: boolean
         default: false
+      npm_engine_artifact:
+        description: Exact same-attempt engine manager artifact produced by the canonical npm worker build
+        type: string
     outputs:
       certified_commit:
         description: Certified source revision for the candidate archive
@@ -71,11 +74,22 @@ jobs:
         id: release-event
         env:
           EXPECTED_MAIN: ${{ inputs.expected_main }}
+          NPM_ENGINE_ARTIFACT: ${{ inputs.npm_engine_artifact }}
+          NPM_ENGINE_CALLER: ${{ github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.workflow_ref == 'CartagoGit/yampdf/.github/workflows/publish-npm.yml@refs/heads/main' && github.event.inputs.recover_unpublished != 'true' && github.event.inputs.retire_legacy_alpha != 'true' && inputs.release_orchestrated == true && inputs.component == 'ts' }}
           QUALIFY_MAVEN: ${{ inputs.qualify_maven == true }}
           MAVEN_CALLER: ${{ github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.workflow_ref == 'CartagoGit/yampdf/.github/workflows/publish-maven.yml@refs/heads/main' && github.event.inputs.mode == 'publish' && inputs.release_orchestrated == true && inputs.component == 'java' }}
           REHEARSE_MAVEN: ${{ inputs.rehearse_maven == true }}
           MAVEN_REHEARSAL_CALLER: ${{ github.repository == 'CartagoGit/yampdf' && github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.workflow_ref == format('CartagoGit/yampdf/.github/workflows/registry-candidate.yml@{0}', github.ref) && inputs.release_orchestrated != true && inputs.component == 'java' }}
         run: |
+          if [[ "${NPM_ENGINE_CALLER:-false}" == true ]]; then
+            if [[ "$NPM_ENGINE_ARTIFACT" != "npm-engine-manager-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" ]]; then
+              echo 'The npm engine artifact does not belong to this exact run attempt.' >&2
+              exit 1
+            fi
+          elif [[ -n "${NPM_ENGINE_ARTIFACT:-}" ]]; then
+            echo 'The npm engine artifact requires the canonical npm candidate caller.' >&2
+            exit 1
+          fi
           if [[ "$QUALIFY_MAVEN" == true && "$MAVEN_CALLER" != true ]]; then
             echo 'Private Maven qualification requires the canonical Maven publisher.' >&2
             exit 1
@@ -116,6 +130,8 @@ jobs:
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
       - name: Require build entry points at the certified commit
         id: tooling
+        env:
+          NPM_ENGINE_ARTIFACT: ${{ inputs.npm_engine_artifact }}
         run: |
           provenance="$RUNNER_TEMP/yampdf-registry-artifact/provenance.json"
           commit=$(jq -er '.commit' "$provenance")
@@ -132,6 +148,9 @@ jobs:
             ts) required+=(tools/scripts/package/prepare-npm-candidate.script.ts) ;;
             java) required+=(product/yampdf/bindings/java/pom.xml) ;;
           esac
+          if [[ -n "$NPM_ENGINE_ARTIFACT" ]]; then
+            required+=(tools/scripts/package/prepare-preview-npm-candidate.script.ts)
+          fi
           for path in "${required[@]}"; do
             if ! git cat-file -e "$commit:$path" 2>/dev/null || [[ "$(git cat-file -t "$commit:$path")" != blob ]]; then
               echo "Certified candidate $commit lacks required build entry point: $path" >&2
@@ -180,12 +199,21 @@ jobs:
         if: steps.source.outputs.manual_cache != 'true'
         working-directory: ${{ steps.source.outputs.path }}
         run: bun run toolbox build
+      - uses: actions/download-artifact@v8
+        if: inputs.npm_engine_artifact != ''
+        with:
+          name: ${{ inputs.npm_engine_artifact }}
+          path: ${{ runner.temp }}/npm-engine-manager
       - name: Build and verify the exact registry candidate
         env:
           GH_TOKEN: ${{ github.token }}
           CANDIDATE_PATH: ${{ steps.source.outputs.path }}
           PYTHON_WORKER_RELEASE: ${{ steps.tooling.outputs.python_worker_release }}
           PYTHON_WORKER_TAG: ${{ steps.python-worker-release.outputs.tag }}
+          NPM_ENGINE_ARTIFACT: ${{ inputs.npm_engine_artifact }}
+          NPM_PROJECT_TAG: ${{ github.event.inputs.project_tag }}
+          NPM_TS_TAG: ${{ inputs.tag }}
+          NPM_PROMOTION: ${{ inputs.promotion }}
         run: |
           staged="$RUNNER_TEMP/yampdf-registry-artifact"
           commit=$(jq -er '.commit' "$staged/provenance.json")
@@ -230,8 +258,16 @@ jobs:
           fi
           if [[ "$component" == ts ]]; then
             gh release download "$tag" --dir "$worker_inputs" --pattern 'worker-assets.json' --pattern 'yampdf-worker-*'
-            (cd "$candidate" && env -u GH_TOKEN YAMPDF_RELEASE_WORKER_DIR="$worker_inputs" YAMPDF_NO_SANDBOX=1 \
-              bun tools/scripts/package/prepare-npm-candidate.script.ts)
+            if [[ -n "$NPM_ENGINE_ARTIFACT" ]]; then
+              test "$commit" = "$GITHUB_SHA"
+              test "$tag" = "$NPM_PROJECT_TAG"
+              (cd "$candidate" && env -u GH_TOKEN YAMPDF_RELEASE_WORKER_DIR="$worker_inputs" YAMPDF_NO_SANDBOX=1 \
+                bun tools/scripts/package/prepare-preview-npm-candidate.script.ts \
+                  "--worker-engine-artifact=$RUNNER_TEMP/npm-engine-manager" "$commit" "$tag" "$NPM_TS_TAG" "$NPM_PROMOTION")
+            else
+              (cd "$candidate" && env -u GH_TOKEN YAMPDF_RELEASE_WORKER_DIR="$worker_inputs" YAMPDF_NO_SANDBOX=1 \
+                bun tools/scripts/package/prepare-npm-candidate.script.ts)
+            fi
           else
             if [[ "$python_worker_release" == true ]]; then
               gh release download "$tag" --repo CartagoGit/yampdf --dir "$worker_inputs" --pattern 'worker-assets.json' \

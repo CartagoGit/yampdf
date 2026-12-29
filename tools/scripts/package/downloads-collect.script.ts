@@ -3,7 +3,8 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { collectDownloadSnapshot, mergeDownloadSnapshots } from '../../../libs/package-downloads/downloads.service.ts';
 import { resolvePackageIdentities } from '../../../libs/package-downloads/downloads.registry.ts';
-import type { DownloadSnapshot } from '../../../libs/package-downloads/downloads.model.ts';
+import { snapshotObservations, type DownloadSnapshot } from '../../../libs/package-downloads/downloads.model.ts';
+import { parseDownloadSnapshot } from '../../../libs/package-downloads/downloads-query.service.ts';
 
 const usage = 'Usage: bun tools/scripts/package/downloads-collect.script.ts [--days 1..90] [--output <file>] [--previous <file>]';
 const MAX_PREVIOUS_BYTES = 4 * 1024 * 1024;
@@ -21,12 +22,7 @@ async function readPrevious(path: string): Promise<DownloadSnapshot | null> {
 		if (!metadata.isFile() || metadata.size > MAX_PREVIOUS_BYTES) throw new Error('previous downloads snapshot is not a bounded regular file');
 		const content = await readFile(path, 'utf8');
 		if (Buffer.byteLength(content, 'utf8') > MAX_PREVIOUS_BYTES) throw new Error('previous downloads snapshot exceeds 4 MiB');
-		const value = JSON.parse(content) as unknown;
-		if (!value || typeof value !== 'object' || Array.isArray(value) || (value as Record<string, unknown>).schemaVersion !== 1
-			|| !Array.isArray((value as Record<string, unknown>).observations) || !Array.isArray((value as Record<string, unknown>).packages)) {
-			throw new Error('previous downloads snapshot has an unsupported schema');
-		}
-		return value as DownloadSnapshot;
+		return parseDownloadSnapshot(JSON.parse(content) as unknown);
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
 		throw error;
@@ -66,7 +62,7 @@ export async function collectFromRepository(args: readonly string[], root = proc
 	if (output === null) return collected;
 	const snapshot = mergeDownloadSnapshots(previous, collected, now);
 	await writeSnapshot(output, snapshot);
-	return `Wrote ${snapshot.observations.length} observations to ${output}; last-good values are retained only within the configured 90-day window.`;
+	return `Wrote ${snapshotObservations(snapshot).length} observations to ${output}; last-good values are retained only within the configured 90-day window.`;
 }
 
 if (import.meta.main) {

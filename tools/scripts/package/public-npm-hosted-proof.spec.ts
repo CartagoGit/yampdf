@@ -36,16 +36,29 @@ test('requires a successful canonical attempt and exactly one successful job per
 	expect(() => readPublicNpmJobs(attempt, [target], fixtureRead({}, [{ ...job, head_sha: releaseCommit }]))).toThrow('exact successful public npm job');
 });
 
+test('accepts automatic and manual receipt workflows only with the exact successful admission job', () => {
+	const attempt = { run, attempt: 1, head };
+	const admission = { ...job, id: 701, name: 'admit-public-receipt' };
+	expect(readPublicNpmJobs(attempt, [target], fixtureRead({ event: 'push' }, [admission, job]), 'receipt-admission')).toHaveLength(1);
+	expect(readPublicNpmJobs(attempt, [target], fixtureRead({}, [admission, job]), 'receipt-admission')).toHaveLength(1);
+	expect(() => readPublicNpmJobs(attempt, [target], fixtureRead({ event: 'push' }))).toThrow('canonical public npm workflow attempt');
+	expect(() => readPublicNpmJobs(attempt, [target], fixtureRead({}, [job]), 'receipt-admission')).toThrow('job inventory');
+	for (const change of [{ conclusion: 'skipped' }, { head_sha: releaseCommit }, { name: 'unrelated' }]) {
+		expect(() => readPublicNpmJobs(attempt, [target], fixtureRead({}, [{ ...admission, ...change }, job]), 'receipt-admission'))
+			.toThrow('exact successful public npm job for receipt admission');
+	}
+});
+
 test('does not admit private-candidate jobs as public sandbox evidence', () => {
 	const attempt = { run, attempt: 1, head };
 	const hostWorkflow = { path: '.github/workflows/ubuntu-system-sandbox-proof.yml' };
 	const publicJob = { ...job, name: `${target} Ubuntu 24.04 public npm sandbox` };
 	const privateJob = { ...job, name: `${target} Ubuntu 24.04 system sandbox` };
-	expect(readPublicNpmJobs(attempt, [target], fixtureRead(hostWorkflow, [publicJob]), true)).toHaveLength(1);
-	expect(() => readPublicNpmJobs(attempt, [target], fixtureRead(hostWorkflow, [privateJob]), true)).toThrow('exact successful public npm job');
+	expect(readPublicNpmJobs(attempt, [target], fixtureRead(hostWorkflow, [publicJob]), 'ubuntu-system-sandbox')).toHaveLength(1);
+	expect(() => readPublicNpmJobs(attempt, [target], fixtureRead(hostWorkflow, [privateJob]), 'ubuntu-system-sandbox')).toThrow('exact successful public npm job');
 	expect(() => readPublicNpmJobs(attempt, [target], fixtureRead(hostWorkflow, [publicJob])))
 		.toThrow('canonical public npm workflow attempt');
-	expect(() => readPublicNpmJobs(attempt, [target, target], fixtureRead(hostWorkflow, [publicJob, privateJob]), true))
+	expect(() => readPublicNpmJobs(attempt, [target, target], fixtureRead(hostWorkflow, [publicJob, privateJob]), 'ubuntu-system-sandbox'))
 		.toThrow('job inventory');
 });
 

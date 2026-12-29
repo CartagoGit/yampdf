@@ -149,6 +149,7 @@ jobs:
             gh release download "$PROJECT_TAG" --dir "$RUNNER_TEMP/yampdf-proof-workers" \
               --pattern worker-assets.json --pattern worker-builds.json --pattern worker-notices.tar.gz \
               --pattern SHA256SUMS --pattern 'yampdf-worker-*'
+            echo 'attached_workers=true' >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/download-artifact@v8
         if: needs.prepare-workers.outputs.artifact_name != ''
@@ -179,6 +180,7 @@ jobs:
       - name: Prepare and install SDKs from the certified release tree
         env:
           PROJECT_COMMIT: ${{ steps.project.outputs.commit }}
+          ATTACHED_WORKERS: ${{ steps.project.outputs.attached_workers }}
           NPM_CANDIDATE_ARTIFACT: ${{ inputs.npm_candidate_artifact }}
         run: |
           source="$RUNNER_TEMP/yampdf-proof-source"
@@ -277,6 +279,13 @@ jobs:
           if [[ -f "$dotnet_capability" ]]; then
             dotnet_enabled=$(jq -r 'any(.languages[]; .sdkExecution.runtime == "dotnet")' "$dotnet_capability")
           fi
+          preview_exact_worker_tag=
+          if [[ "${ATTACHED_WORKERS:-}" == true && ${#original_args[@]} == 0 \
+            && "$worker_inputs" == "$RUNNER_TEMP/yampdf-proof-workers" \
+            && "$(git -C "$GITHUB_WORKSPACE" rev-parse --verify HEAD)" == "$PROJECT_COMMIT" \
+            && "$(git -C "$source" rev-parse --verify HEAD)" == "$PROJECT_COMMIT" ]]; then
+            preview_exact_worker_tag="$PROJECT_TAG"
+          fi
           docker run "${docker_args[@]}" --network none "${original_args[@]}" \
             -e YAMPDF_RELEASE_WORKER_DIR=/release-workers -v "$worker_inputs:/release-workers:ro" \
             yampdf-toolbox bash -euc '
@@ -284,9 +293,13 @@ jobs:
             components=(python php)
             if [[ "$1" == true ]]; then components+=(dotnet); fi
             for component in "${components[@]}"; do
-              bun tools/scripts/package/registry-candidate.script.ts "--prepare-component=$component"
+              worker_opt_in=()
+              if [[ -n "$2" && ( "$component" == php || "$component" == dotnet ) ]]; then
+                worker_opt_in=(env "YAMPDF_PREVIEW_EXACT_WORKER_TAG=$2")
+              fi
+              "${worker_opt_in[@]}" bun tools/scripts/package/registry-candidate.script.ts "--prepare-component=$component"
             done
-          ' prepare-preview-sdks "$dotnet_enabled"
+          ' prepare-preview-sdks "$dotnet_enabled" "$preview_exact_worker_tag"
       - name: Run selected SDK Preview and browser proofs
         env:
           GH_TOKEN: ${{ github.token }}

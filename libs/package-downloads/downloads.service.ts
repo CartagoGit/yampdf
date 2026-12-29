@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
-import type { DownloadObservation, DownloadSnapshot, DownloadWindow, PackageIdentity } from './downloads.model.ts';
+import {
+	isRegistryCounterSource, matchesRegistryCounterPackage, registryCounterUrl, snapshotObservations,
+	type DownloadObservation, type DownloadSnapshot, type DownloadWindow, type PackageIdentity,
+} from './downloads.model.ts';
 import { CANONICAL_RELEASE_REPOSITORY, githubReleaseAssetsUrl, githubReleaseUrl, npmRangeUrl, npmVersionsUrl, type ProjectReleaseIdentity } from './downloads.registry.ts';
 import { nativePlatformTargets } from '../native/platform-package.service.ts';
 import { workerAssetFilename } from '../native/worker-assets.service.ts';
@@ -31,7 +34,7 @@ async function fetchBounded(fetcher: Fetcher, url: string, headers: HeadersInit,
 	const requestHeaders = new Headers(headers);
 	if (etag) requestHeaders.set('if-none-match', etag);
 	for (let attempt = 0; attempt <= 2; attempt++) {
-		const response = await fetcher(url, { headers: requestHeaders, redirect: 'error', signal: AbortSignal.timeout(15_000) });
+		const response = await fetcher(url, { headers: requestHeaders, credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(15_000) });
 		if ((response.status < 500 && response.status !== 429) || attempt === 2) return response;
 		await response.body?.cancel();
 		await new Promise((resolve) => setTimeout(resolve, retryDelay(response, attempt)));
@@ -176,6 +179,69 @@ async function collectNpmVersionObservations(identity: PackageIdentity, fetcher:
 	return observations;
 }
 
+async function collectRegistryCounters(
+	identity: PackageIdentity, fetcher: Fetcher, observedAt: string, previous?: DownloadSnapshot | null,
+): Promise<DownloadObservation[]> {
+	const source = identity.registry;
+	if (!isRegistryCounterSource(source) || !identity.published || !identity.packageName || !identity.currentVersion) return [];
+	const url = registryCounterUrl(source, identity.packageName, identity.currentVersion);
+	if (!url) return [];
+
+	const scopes = [{ level: 'package' as const, version: null },
+		...(source === 'rubygems' ? [{ level: 'version' as const, version: identity.currentVersion }] : [])];
+	const cached = (previous?.registryCounters ?? []).filter(item =>
+		matchesRegistryCounterPackage(item, identity) && item.provenance?.url === url);
+	const counter = (
+		scope: typeof scopes[number], downloads: number | null, status: DownloadObservation['status'],
+		note: string | null, provenance?: DownloadObservation['provenance'],
+	) => observation({
+		componentId: identity.componentId, packageName: identity.packageName, ...scope,
+		assetName: null, registry: source, status, downloads, interval: 'cumulative',
+		start: null, end: null, completeThrough: null, observedAt,
+		coverage: scope.level === 'version' ? 'provider total for the verified published version' : 'provider total for the package',
+		note,
+	}, provenance);
+
+	try {
+		const etag = cached.find(item => item.provenance?.etag)?.provenance?.etag ?? null;
+		const response = await readJson(await fetchBounded(fetcher, url, {
+			accept: 'application/json',
+			'user-agent': `YamPdf-distribution (https://github.com/${CANONICAL_RELEASE_REPOSITORY})`,
+		}, etag));
+		if (response.notModified) {
+			if (cached.length !== scopes.length || !etag) throw new Error('Registry returned 304 without exact cached counters');
+			return cached;
+		}
+		const payload = record(response.value);
+		const counts = source === 'packagist' ? [record(payload?.downloads)?.total]
+			: [payload?.total_downloads, payload?.version_downloads];
+		const since = payload?.date;
+		const note = source === 'packagist' && typeof since === 'string' && validDay(since)
+			? `Packagist reports statistics collection since ${since}.` : null;
+		const provenance = { source, url, responseSha256: response.digest!, retrievedAt: observedAt, etag: response.etag };
+		return scopes.map((scope, index) => {
+			const downloads = counts[index];
+			if (typeof downloads !== 'number' || !Number.isSafeInteger(downloads) || downloads < 0) {
+				return counter(scope, null, 'unreported', 'Provider did not return a valid count for this scope.', provenance);
+			}
+			return counter(scope, downloads, downloads === 0 ? 'reportable-zero' : 'measured', note, provenance);
+		});
+	} catch (error) {
+		const status = error instanceof SourceHttpError && error.status === 404 ? 'unreported' : 'unavailable';
+		const note = error instanceof Error ? error.message : String(error);
+		return scopes.map(scope => counter(scope, null, status, note));
+	}
+}
+
+function withSnapshotObservations(snapshot: DownloadSnapshot, observations: readonly DownloadObservation[]): DownloadSnapshot {
+	const registryCounters = observations.filter(item => isRegistryCounterSource(item.registry));
+	return {
+		...snapshot,
+		observations: observations.filter(item => !isRegistryCounterSource(item.registry)),
+		...(registryCounters.length || snapshot.registryCounters !== undefined ? { registryCounters } : {}),
+	};
+}
+
 export async function collectDownloadSnapshot(
 	packages: readonly PackageIdentity[],
 	window: DownloadWindow,
@@ -185,6 +251,7 @@ export async function collectDownloadSnapshot(
 	const generatedAt = (options.now?.() ?? new Date()).toISOString();
 	const days = dateRange(window);
 	const observations: DownloadObservation[] = [];
+	const registryCounters: DownloadObservation[] = [];
 	for (const identity of packages) {
 		if (identity.registry === 'npm') {
 			if (!identity.published || !identity.packageName || !identity.currentVersion) {
@@ -326,6 +393,7 @@ export async function collectDownloadSnapshot(
 				}));
 			}
 		} else if (identity.registry !== 'npm') {
+			registryCounters.push(...await collectRegistryCounters(identity, fetcher, generatedAt, options.previous));
 			observations.push(observation({
 				componentId: identity.componentId, packageName: identity.packageName, version: identity.currentVersion,
 				level: 'package', assetName: null, registry: null,
@@ -336,35 +404,33 @@ export async function collectDownloadSnapshot(
 			}));
 		}
 	}
-	return { schemaVersion: 1, generatedAt, requestedWindow: window, packages, observations };
+	return {
+		schemaVersion: 1, generatedAt, requestedWindow: window, packages, observations,
+		...(registryCounters.length ? { registryCounters } : {}),
+	};
 }
 
 export function markSnapshotStale(snapshot: DownloadSnapshot, now: Date, maxAgeMs = 48 * 60 * 60 * 1000): DownloadSnapshot {
 	if (!Number.isSafeInteger(maxAgeMs) || maxAgeMs < 0) throw new RangeError('maxAgeMs must be a non-negative integer');
 	const stale = now.getTime() - Date.parse(snapshot.generatedAt) > maxAgeMs;
 	if (!stale) return snapshot;
-	return {
-		...snapshot,
-		observations: snapshot.observations.map((item) => item.downloads === null ? item : { ...item, status: 'stale' }),
-	};
+	return withSnapshotObservations(snapshot,
+		snapshotObservations(snapshot).map(item => item.downloads === null ? item : { ...item, status: 'stale' }));
 }
 
 export function detectCumulativeCounterResets(previous: DownloadSnapshot, current: DownloadSnapshot): DownloadSnapshot {
-	const key = (item: DownloadObservation) => [item.componentId, item.registry, item.level, item.version, item.sourceReleaseTag, item.assetName].join('\0');
-	const prior = new Map(previous.observations.filter((item) => item.interval === 'cumulative' && item.downloads !== null).map((item) => [key(item), item]));
-	return {
-		...current,
-		observations: current.observations.map((item) => {
-			const before = prior.get(key(item));
-			if (item.interval !== 'cumulative' || item.downloads === null || before?.downloads === null || before?.downloads === undefined || item.downloads >= before.downloads) return item;
-			return {
-				...item,
-				status: 'counter-reset',
-				counterReset: { previous: before.downloads, current: item.downloads },
-				note: 'The cumulative source counter decreased. Preserve the observed value and do not report a negative delta.',
-			};
-		}),
-	};
+	const prior = new Map(snapshotObservations(previous).filter(item => item.interval === 'cumulative' && item.downloads !== null)
+		.map(item => [observationKey(item), item]));
+	return withSnapshotObservations(current, snapshotObservations(current).map(item => {
+		const before = prior.get(observationKey(item));
+		if (item.interval !== 'cumulative' || item.downloads === null || before?.downloads == null || item.downloads >= before.downloads) return item;
+		return {
+			...item,
+			status: 'counter-reset',
+			counterReset: { previous: before.downloads, current: item.downloads },
+			note: 'The cumulative source counter decreased. Preserve the observed value and do not report a negative delta.',
+		};
+	}));
 }
 
 function observationKey(item: DownloadObservation): string {
@@ -380,12 +446,18 @@ export function mergeDownloadSnapshots(
 ): DownloadSnapshot {
 	if (!Number.isSafeInteger(retentionDays) || retentionDays < 1 || retentionDays > 365) throw new RangeError('retentionDays must be an integer from 1 to 365');
 	if (!previous) return current;
+	const { registryCounters } = detectCumulativeCounterResets(previous, { ...current, observations: [] });
+	const currentObservations = snapshotObservations({ ...current, registryCounters });
 	const cutoff = now.getTime() - retentionDays * 86_400_000;
-	const currentByKey = new Map(current.observations.map((item) => [observationKey(item), item]));
+	const currentByKey = new Map(currentObservations.map((item) => [observationKey(item), item]));
 	const githubObservations = current.observations.filter(({ registry }) => registry === 'github');
 	const githubHasNoCurrentCounts = githubObservations.length > 0 && githubObservations.every(({ downloads }) => downloads === null);
 	const merged = new Map<string, DownloadObservation>();
-	for (const item of previous.observations) {
+	for (const item of snapshotObservations(previous)) {
+		const source = item.registry;
+		if (isRegistryCounterSource(source) && !current.packages.some(identity =>
+			matchesRegistryCounterPackage(item, identity) && identity.packageName && identity.currentVersion
+			&& (!item.provenance || item.provenance.url === registryCounterUrl(source, identity.packageName, identity.currentVersion)))) continue;
 		if (Date.parse(item.observedAt) < cutoff) continue;
 		const key = observationKey(item);
 		const fresh = currentByKey.get(key);
@@ -408,15 +480,12 @@ export function mergeDownloadSnapshots(
 		if (item.interval === 'daily' && item.start !== null && item.start >= current.requestedWindow.start) merged.set(key, item);
 		else if (item.interval !== 'daily' && Date.parse(item.observedAt) >= cutoff) merged.set(key, item);
 	}
-	for (const item of current.observations) {
+	for (const item of currentObservations) {
 		const key = observationKey(item);
 		if (!merged.has(key)) merged.set(key, item);
 	}
-	return {
-		...current,
-		observations: [...merged.values()].sort((left, right) => {
-			const keyOrder = observationKey(left).localeCompare(observationKey(right));
-			return keyOrder || left.observedAt.localeCompare(right.observedAt);
-		}),
-	};
+	return withSnapshotObservations(current, [...merged.values()].sort((left, right) => {
+		const keyOrder = observationKey(left).localeCompare(observationKey(right));
+		return keyOrder || left.observedAt.localeCompare(right.observedAt);
+	}));
 }

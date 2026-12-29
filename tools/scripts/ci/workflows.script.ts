@@ -1054,7 +1054,22 @@ if (registryCandidate) {
 		|| !steps[build]?.run?.includes('python_worker_release="$PYTHON_WORKER_RELEASE"')) {
 		fail('registry-candidate.yml: check exact component build entry points at the verified commit before provisioning tools or dependencies');
 	} else ok('registry-candidate.yml preflights exact historical tooling and shares the selected Python build path');
-	const nativePreparation = /gh release download "\$tag"[^\n]*\n\s*\(cd "\$candidate" && env -u GH_TOKEN YAMPDF_RELEASE_WORKER_DIR="\$worker_inputs"[^\n]*\n\s*bun tools\/scripts\/package\/prepare-npm-candidate\.script\.ts\)/.test(stage);
+	const buildCommands = steps[build]?.run ?? '';
+	const workerDownload = buildCommands.indexOf(`gh release download "$tag" --dir "$worker_inputs" --pattern 'worker-assets.json' --pattern 'yampdf-worker-*'`);
+	const engineOptIn = buildCommands.indexOf('if [[ -n "$NPM_ENGINE_ARTIFACT" ]]; then');
+	const enginePreparation = buildCommands.indexOf('bun tools/scripts/package/prepare-preview-npm-candidate.script.ts');
+	const coldPreparation = buildCommands.indexOf('bun tools/scripts/package/prepare-npm-candidate.script.ts');
+	const candidateVerification = buildCommands.indexOf('"--verify-component=$component"');
+	const engineDownload = steps.findIndex(step => step.with?.name === '${{ inputs.npm_engine_artifact }}');
+	const nativePreparation = workerDownload >= 0 && workerDownload < engineOptIn && engineOptIn < enginePreparation
+		&& enginePreparation < coldPreparation && coldPreparation < candidateVerification
+		&& buildCommands.includes('test "$commit" = "$GITHUB_SHA"')
+		&& buildCommands.includes('test "$tag" = "$NPM_PROJECT_TAG"')
+		&& engineDownload > source && engineDownload < build
+		&& steps[engineDownload]?.uses === 'actions/download-artifact@v8'
+		&& steps[engineDownload]?.if === "inputs.npm_engine_artifact != ''"
+		&& steps[engineDownload]?.with?.path === '${{ runner.temp }}/npm-engine-manager'
+		&& !steps[engineDownload]?.with?.['run-id'] && !steps[engineDownload]?.with?.['github-token'];
 	const dependencySeed = /docker run "\$\{docker_args\[@\]\}" yampdf-toolbox bash -euc '\s+if \[\[ "\$1" != ts \]\]; then\s+bun install --frozen-lockfile\s+fi[\s\S]*?' seed "\$component" "\$python_worker_release"\s+git -C "\$candidate" diff --quiet HEAD --/.exec(stage);
 	if (!dependencySeed || dependencySeed.index >= stage.indexOf('--network none')) {
 		fail('registry-candidate.yml: seed the frozen candidate workspace before offline packaging or receipt verification');

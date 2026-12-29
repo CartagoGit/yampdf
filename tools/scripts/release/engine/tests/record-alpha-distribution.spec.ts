@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openRepositoryFixture } from '../../../cache/repository-cache.service.ts';
 import { ROOT } from '../git.helper.ts';
-import { runAlphaEvidence, updateDistributionEvidenceLedger as recordEvidence } from '../record-alpha-distribution.script.ts';
+import { inspectAlphaDocumentation, runAlphaEvidence, updateDistributionEvidenceLedger as recordEvidence } from '../record-alpha-distribution.script.ts';
 import type { AlphaDistributionEvidence } from '../alpha-distribution-gate.service.ts';
 
 const publicReceipt = { version: '0.18.2', integrity: 'test-integrity' };
@@ -80,4 +81,71 @@ test('a different release, commit, concurrent lock or edited ledger blocks recor
 test('an untrusted report cannot be submitted as a ledger recording and --record requires a live run', async () => {
 	await expect(runAlphaEvidence(['--tag=v0.48.0', '--matrix=claimed-report.json', '--record'])).rejects.toThrow();
 	await expect(runAlphaEvidence(['--tag=v0.48.0', '--record'])).rejects.toThrow('Usage:');
+});
+
+function documentationFixture() {
+	const f = fixture();
+	const sources = { python: 'pypi', java: 'maven-central', ruby: 'rubygems' } as const;
+	const definitions = Object.fromEntries(Object.keys(sources).map(id => [id, { kind: id, path: `sdks/${id}`, dependsOn: [] }]));
+	writeFileSync(join(f.path, 'releases/components.json'), JSON.stringify({ components: definitions }));
+	writeFileSync(join(f.path, 'releases/policy.json'), JSON.stringify({ versioning: { lifecycleStage: 'pre-alpha' } }));
+	for (const { path } of Object.values(definitions)) {
+		mkdirSync(join(f.path, path), { recursive: true });
+		writeFileSync(join(f.path, path, 'README.md'), `Package documentation for ${path}\n`);
+	}
+	const git = (...args: string[]) => execFileSync('git', args, { cwd: f.path, encoding: 'utf8' }).trim();
+	git('add', '.');
+	git('-c', 'user.name=Evidence fixture', '-c', 'user.email=evidence@example.test', 'commit', '-qm', 'Tagged package documentation');
+	const revision = git('rev-parse', 'HEAD');
+	const lanes = Object.entries(sources).map(([id, registry]) => ({
+		id, registry, packageName: 'yampdf', registryUrl: null, version: '0.1.0',
+		componentTag: `${id}/v0.1.0`, componentCommit: revision, availability: 'verified-publication' as const,
+		installation: null, recordedReceiptSha256: null, consumerCertification: 'pending' as const,
+	}));
+	return { ...f, plan: { ...f.plan, ledgerCommit: revision, lanes } };
+}
+
+test('overlaps two public documentation checks and cleans isolated copies even when one fails', async () => {
+	const f = documentationFixture();
+	const directories: string[] = [];
+	let active = 0;
+	let maximumActive = 0;
+	try {
+		const verification = await inspectAlphaDocumentation(f.plan, f.path, undefined, async (input, directory) => {
+			directories.push(directory);
+			maximumActive = Math.max(maximumActive, ++active);
+			try {
+				const archive = join(directory, 'documentation.tar');
+				writeFileSync(archive, input.id);
+				await new Promise<void>(resolve => setTimeout(resolve, input.id === 'python' ? 20 : 5));
+				expect(readFileSync(archive, 'utf8')).toBe(input.id);
+				if (input.id === 'java') throw new Error('Public metadata is unavailable');
+				return {
+					sourceSha256: createHash('sha256').update(input.sourceDocumentation).digest('hex'),
+					registryProofSha256: 'b'.repeat(64),
+					origin: 'https://example.test/registry', pagesUrl: 'https://example.test/docs/',
+					sourceUrl: 'https://example.test/source',
+				};
+			} finally { active--; }
+		});
+		expect(maximumActive).toBe(2);
+		expect(new Set(directories).size).toBe(3);
+		expect(directories.every(directory => !existsSync(directory))).toBe(true);
+		expect(verification.complete).toBe(false);
+		expect(verification.lanes.map(({ id, status }) => [id, status])).toEqual([
+			['python', 'verified'], ['java', 'failed'], ['ruby', 'verified'],
+		]);
+	} finally { f.dispose(); }
+});
+
+test('rejects missing mandatory candidate inputs before starting any public consumer', async () => {
+	const f = documentationFixture();
+	let started = false;
+	try {
+		await expect(runAlphaEvidence(
+			['--tag=v0.48.0', '--live', `--output=${join(f.path, 'matrix.json')}`],
+			f.path, () => f.plan, async () => { started = true; throw new Error('Consumer should not start'); },
+		)).rejects.toThrow('Provide the exact prepared artifacts with --python-candidate and --java-candidate');
+		expect(started).toBe(false);
+	} finally { f.dispose(); }
 });

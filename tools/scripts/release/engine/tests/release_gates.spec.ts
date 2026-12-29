@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { assertCertification, assertExactPullRequestRun, assertGreenChecks, assertMergedPromotion, assertSameTree, dispatchNativeSdkRelease, dispatchPreviewProof, dispatchPythonRelease, dispatchPythonWorkers, dispatchCratesRelease, dispatchNugetRelease, inspectNpmPublication, releasePlan, runRelease } from '../../release.script.ts';
 import { resolveTag, runTag } from '../tag.script.ts';
+import { assertPreAlphaQualificationReplacement, prepareAlphaQualificationRepairIntent } from '../planner.service.ts';
 import type { CommandResult, CommandRunner } from '../../release.script.ts';
 import { SURFACES } from '../../../ci/certification.script.ts';
 import { composerTagAt, loadRegistry, releasesFromGit, ROOT } from '../registry.helper.ts';
@@ -321,7 +322,7 @@ test('release tool never writes develop directly or invokes registry commands', 
 	expect(source).not.toContain("['push', 'origin', 'develop']");
 	expect(source).not.toContain("['merge', 'origin/main'");
 	expect(tagSource).toContain("['push', '--atomic', 'origin', ...refs]");
-	expect(tagSource).toContain("['ls-remote', '--tags', 'origin'");
+	expect(tagSource).toContain('readRemoteReleaseTagObjects(runCommand, ROOT, tags.map');
 });
 
 test('release plan forwards explicit prerelease selection to the canonical planner', () => {
@@ -1122,5 +1123,35 @@ test('NuGet dispatch carries independently versioned managed .NET source and ref
 			expect(writes[0]).toContain('promotion=79');
 			expect(writes[0]).toContain(`expected_main=${main}`);
 		}
+	}
+});
+
+test('a pinned pre-alpha successor requires a one-use Composer repair intent and a qualified numeric alias', () => {
+	const anchor = { tag: 'v0.58.0', commit: 'a'.repeat(40) };
+	const next = { tag: 'v0.59.0', revision: 'b'.repeat(40) };
+	const ledger = {
+		alphaQualificationTarget: anchor,
+		lastRelease: { tag: anchor.tag, revision: anchor.commit, versions: { php: '0.17.0' } },
+		components: { php: { releasedVersion: '0.17.0', releasedCommit: anchor.commit, composerAlias: { status: 'deferred' } } },
+	};
+	const intent = prepareAlphaQualificationRepairIntent(ledger, '0.17.1');
+	const prepared = { ...ledger, alphaQualificationRepair: intent };
+	expect(prepareAlphaQualificationRepairIntent(ledger, '0.17.1')).toEqual({ ...anchor, composerVersion: '0.17.1' });
+	expect(() => prepareAlphaQualificationRepairIntent(ledger, '0.17.0')).toThrow('newer PHP release');
+	expect(assertPreAlphaQualificationReplacement(prepared, next, '0.17.1', '0.17.1', false)).toBe(true);
+	expect(assertPreAlphaQualificationReplacement(ledger, { tag: anchor.tag, revision: anchor.commit }, '0.17.0', null, true)).toBe(false);
+	expect(assertPreAlphaQualificationReplacement({}, next, undefined, null, false)).toBe(false);
+	const mismatchedPhp = { ...ledger.components.php, releasedCommit: 'c'.repeat(40) };
+	const invalid = [
+		[{ ...prepared, components: { php: mismatchedPhp } }, next, '0.17.1', '0.17.1', false],
+		[ledger, next, '0.17.1', '0.17.1', false],
+		[prepared, next, '0.17.1', '0.17.1', true],
+		[prepared, next, '0.17.1', null, false],
+		[prepared, next, '0.17.2', '0.17.2', false],
+		[prepared, { ...next, tag: 'v0.57.0' }, '0.17.1', '0.17.1', false],
+		[{ ...prepared, lastRelease: { ...ledger.lastRelease, revision: 'c'.repeat(40) } }, next, '0.17.1', '0.17.1', false],
+	] as const;
+	for (const [state, release, version, alias, npmOnly] of invalid) {
+		expect(() => assertPreAlphaQualificationReplacement(state, release, version, alias, npmOnly)).toThrow('requires an exact Composer repair intent');
 	}
 });

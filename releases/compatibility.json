@@ -61,7 +61,7 @@
     "downloads": {
       "component": "downloads",
       "title": "YamPdf package downloads",
-      "version": "0.1.23",
+      "version": "0.1.24",
       "registry": null,
       "path": "apps/downloads",
       "coreVersion": "0.19.0",
@@ -115,11 +115,11 @@
     "php": {
       "component": "php",
       "title": "YamPdf PHP binding",
-      "version": "0.17.0",
+      "version": "0.17.1",
       "registry": "packagist",
       "path": "product/yampdf/bindings/php",
-      "coreVersion": "0.17.4",
-      "coreVersionRange": ">=0.17.0 <0.18.0",
+      "coreVersion": "0.19.0",
+      "coreVersionRange": ">=0.19.0 <0.20.0",
       "contractVersions": [
         0
       ],

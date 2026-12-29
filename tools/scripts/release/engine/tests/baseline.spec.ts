@@ -21,7 +21,7 @@ import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { loadRegistry, loadRegistryAt, topoOrder, type ComponentDef, type Registry } from '../registry.helper.ts';
 import { planRelease, resolveBaseline, compareVersions, loadPublishedState, manifestVersion, readManifestVersion, publishedVersion, nextPublishedVersion, type PolicyOptions, type ReleasePlan } from '../planner.service.ts';
-import { componentBaseline, versionFromTag, resolveRevision, git } from '../git.helper.ts';
+import { componentBaseline, versionFromTag, resolveRevision, git, readFile, readFiles } from '../git.helper.ts';
 import { formatPep440Version, parseVersion } from '../version.helper.ts';
 import { buildInputHash, dependenciesHash, implementationHash, packageHash } from '../fingerprint.service.ts';
 import { ROOT } from '../registry.helper.ts';
@@ -146,6 +146,43 @@ test('a component tag carries a plain version', () => {
 	expect(versionFromTag('core/v0.1.1')).toBe('0.1.1');
 	expect(versionFromTag('ts/v0.2.1')).toBe('0.2.1');
 	expect(versionFromTag('v0.6.1')).toBe('');
+});
+
+test('immutable Git batches preserve ordinary, empty, missing and unusual paths', () => {
+	const fixture = createFixture();
+	try {
+		const files: Record<string, string> = {
+			'odd paths/space name.txt': 'spaces stay exact\n',
+			'odd paths/naïve—file.txt': 'unicode stays exact\n',
+			'odd paths/line\nbreak.txt': 'newline stays exact\n',
+			'odd paths/empty blob': '',
+			'nested/child.txt': 'tree paths fall back exactly\n',
+		};
+		for (const [path, content] of Object.entries(files)) {
+			const absolute = join(fixture.root, path);
+			mkdirSync(dirname(absolute), { recursive: true });
+			writeFileSync(absolute, content);
+		}
+		git(['add', '-A'], fixture.root);
+		git(['commit', '-qm', 'fixture: add unusual batch paths'], fixture.root);
+		const revision = git(['rev-parse', 'HEAD'], fixture.root).trim();
+		const paths = [...Object.keys(files), 'nested', 'missing-blob', 'odd paths/missing blob'];
+		const expected = new Map<string, string | null>();
+		for (const path of paths) {
+			try {
+				expected.set(path, git(['show', `${revision}:${path}`], fixture.root));
+			} catch {
+				expected.set(path, null);
+			}
+		}
+		expect(readFile(revision, paths[1]!, fixture.root)).toBe(expected.get(paths[1]!) ?? null);
+		const batched = readFiles(revision, paths, fixture.root);
+		expect([...batched.keys()]).toEqual(paths);
+		expect(batched).toEqual(expected);
+		for (const path of paths) expect(readFile(revision, path, fixture.root)).toBe(expected.get(path) ?? null);
+	} finally {
+		fixture.cleanup();
+	}
 });
 
 test('an unknown binding baseline does not produce a claimed core update', () => {
@@ -532,6 +569,86 @@ test('an implementation-only correction advances the project patch', () => {
 		fixture.cleanup();
 	}
 });
+
+test('a pinned pre-alpha release resists unrelated advances and admits the next lifecycle plan', () => {
+	const fixture = createFixture();
+	try {
+		const { root, baseline, target, registry } = fixture;
+		const state = {
+			versions: {}, adopted: {}, revision: baseline,
+			alphaQualificationTarget: { tag: 'v0.0.1', commit: baseline },
+		};
+		const pending = planRelease(registry, state, baseline, target, policy, root);
+		expect(pending.blockers).toContain('Alpha qualification is pinned to v0.0.1. Prepare alpha when its public distribution passes.');
+		expect(planRelease(registry, state, baseline, baseline, policy, root).blockers).toEqual([]);
+		expect(planRelease(registry, { versions: {}, adopted: {}, revision: baseline }, baseline, target, policy, root).blockers).toEqual([]);
+
+		const prerelease = planRelease(registry, state, baseline, target, policy, root, { prerelease: 'alpha' });
+		expect(prerelease.blockers).toEqual([]);
+		expect(prerelease.project.prerelease).toBe('alpha');
+		expect(planRelease(registry, state, baseline, target, { ...policy, lifecycleStage: 'alpha' }, root).blockers).toEqual([]);
+
+		for (const bad of [null, { tag: 'v0.0.1', commit: target }, { tag: 'v0.0.2', commit: baseline }]) {
+			expect(planRelease(registry, { ...state, alphaQualificationTarget: bad }, baseline, target, policy, root).blockers)
+				.toContain('Alpha qualification target does not match the recorded pre-alpha release.');
+		}
+		git(['tag', 'v0.0.2', target], root);
+		expect(planRelease(registry, state, target, target, policy, root).blockers)
+			.toContain('Alpha qualification target does not match the recorded pre-alpha release.');
+	} finally {
+		fixture.cleanup();
+	}
+});
+
+test('a pinned deferred Composer failure allows only an explicit private draft', () => {
+	const fixture = makePhpAdoptionFixture();
+	try {
+		const { root, release } = fixture;
+		const statePath = 'releases/state.json';
+		const registryPath = 'releases/components.json';
+		const ledger = JSON.parse(readFileSync(join(root, statePath), 'utf8'));
+		const target = { tag: 'v0.27.0', commit: release };
+		ledger.alphaQualificationTarget = target;
+		ledger.components.php.composerAlias = { status: 'deferred' };
+		ledger.components.php.releasedCommit = release;
+		fixture.write(statePath, JSON.stringify(ledger));
+		const fixtureRegistry = JSON.parse(readFileSync(join(root, registryPath), 'utf8'));
+		fixtureRegistry.components.php.composerVersionAlias = true;
+		fixtureRegistry.components.php.composerAliasQualification = 'installed-default-render-v1';
+		fixture.write(registryPath, JSON.stringify(fixtureRegistry));
+		const manifestPath = 'bindings/php/composer.json';
+		const manifest = JSON.parse(readFileSync(join(root, manifestPath), 'utf8'));
+		manifest.name = 'yampdf/yampdf';
+		manifest.autoload = { 'psr-4': { 'YamPdf\\': 'src/' }, files: ['src/functions.php'] };
+		fixture.write(manifestPath, JSON.stringify(manifest));
+		fixture.commit('chore(release): pin the deferred test version');
+
+		copyReleaseEngineFixture(root);
+		const typescript = dirname(createRequire(import.meta.url).resolve('typescript/package.json'));
+		mkdirSync(join(root, 'node_modules'));
+		symlinkSync(typescript, join(root, 'node_modules/typescript'), process.platform === 'win32' ? 'junction' : 'dir');
+		const prepare = (...flags: string[]) => Bun.spawnSync([
+			process.execPath, '--no-install', join(root, 'tools/scripts/release/engine/prepare.script.ts'), '--json', ...flags,
+		], { cwd: root });
+		const ordinary = prepare('--dry-run');
+		expect(ordinary.exitCode).toBe(1);
+		expect(ordinary.stderr.toString()).toContain('pinned to v0.27.0');
+		const draft = prepare('--repair-alpha-qualification', '--dry-run');
+		expect(draft.exitCode, draft.stderr.toString()).toBe(0);
+		expect(JSON.parse(draft.stdout.toString()).changes.find(({ component }: { component: string }) => component === 'php')?.to).toBe('0.10.7');
+		expect(JSON.parse(readFileSync(join(root, statePath), 'utf8'))).toEqual(ledger);
+		expect(prepare('--repair-alpha-qualification', '--prerelease=alpha').exitCode).toBe(1);
+		const prepared = prepare('--repair-alpha-qualification');
+		expect(prepared.exitCode, prepared.stderr.toString()).toBe(0);
+		expect(JSON.parse(readFileSync(join(root, statePath), 'utf8'))).toMatchObject({
+			alphaQualificationTarget: target,
+			alphaQualificationRepair: { ...target, composerVersion: '0.10.7' },
+		});
+		expect(fixture.runGit(['tag', '--list', 'v0.28.0'])).toBe('');
+	} finally {
+		fixture.cleanup();
+	}
+}, 20_000);
 
 test('alpha Git history uses reachable numeric counters and replay ignores untagged manifest counters', () => {
 	const fixture = createFixture();

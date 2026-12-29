@@ -97,7 +97,9 @@ test('publishing scope requires the canonical main workflow and exact certified 
 	const gemSha256 = 'c'.repeat(64);
 	const read = (revision: string, file: string) => {
 		expect([revision, file]).toEqual([commit, 'releases/distribution.json']);
-		return JSON.stringify({ publishers: { ruby: { bootstrap: {
+		return JSON.stringify({ publishers: { ruby: {
+			mode: 'trusted-publisher', workflow: 'publish-rubygems.yml', environment: 'publish-rubygems', registryWriteAuthorized: true,
+			bootstrap: {
 			componentTag: 'ruby/v0.1.3', promotion: 97, workerTag: 'v0.45.0', gemSha256,
 		} } } });
 	};
@@ -120,8 +122,31 @@ test('publishing scope requires the canonical main workflow and exact certified 
 	for (const mismatch of [{ CANDIDATE_TAG: 'ruby/v0.1.4' }, { CANDIDATE_PR: '98' },
 		{ WORKER_TAG: 'v0.52.0' }, { BOOTSTRAP: 'false' }]) {
 		expect(() => authorizeRubyPublication({ ...environment, ...mismatch }, verify, read))
-			.toThrow('differs from the authorized first upload');
+			.toThrow('RubyGems publication');
 	}
 	expect(() => authorizeRubyPublication(environment, verify, () => '{}'))
 		.toThrow('differs from the authorized first upload');
+});
+
+
+test('only an exact catalog update can authorize a non-bootstrap RubyGems dispatch', () => {
+	const commitment = 'a'.repeat(40);
+	const environment = {
+		GITHUB_ACTIONS: 'true', GITHUB_REPOSITORY: 'CartagoGit/yampdf', GITHUB_REF: 'refs/heads/main',
+		GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_SHA: commitment,
+		GITHUB_WORKFLOW_REF: 'CartagoGit/yampdf/.github/workflows/publish-rubygems.yml@refs/heads/main',
+		CANDIDATE_TAG: 'ruby/v0.1.4', CANDIDATE_PR: '102', WORKER_TAG: 'v0.53.0', BOOTSTRAP: 'false',
+	};
+	const authority = { commit: commitment, promotion: 111, certifiedCandidate: 'b'.repeat(40), authorized: true };
+	const verify = () => authority;
+	const update = { componentTag: 'ruby/v0.1.4', promotion: 102, workerTag: 'v0.53.0', gemSha256: 'd'.repeat(64) };
+	const publisher = { mode: 'trusted-publisher', workflow: 'publish-rubygems.yml', environment: 'publish-rubygems', registryWriteAuthorized: true };
+	const read = (scope = update) => () => JSON.stringify({ publishers: { ruby: { ...publisher, updates: { [update.componentTag]: scope } } } });
+	expect(authorizeRubyPublication(environment, verify, read())).toEqual({ ...authority, gemSha256: update.gemSha256 });
+	expect(() => authorizeRubyPublication(environment, () => ({ ...authority, authorized: false }), read())).toThrow('lack certified owner authorization');
+	for (const change of [{ promotion: 97 }, { workerTag: 'v0.45.0' }, { componentTag: 'ruby/v0.1.5' }, { gemSha256: 'unknown' }]) {
+		expect(() => authorizeRubyPublication(environment, verify, read({ ...update, ...change }))).toThrow('exact update');
+	}
+	expect(() => authorizeRubyPublication({ ...environment, BOOTSTRAP: 'true' }, verify, read())).toThrow('first upload');
+	expect(() => authorizeRubyPublication(environment, verify, () => JSON.stringify({ publishers: { ruby: publisher } }))).toThrow('exact update');
 });

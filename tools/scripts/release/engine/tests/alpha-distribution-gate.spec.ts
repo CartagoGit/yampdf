@@ -50,6 +50,40 @@ test('accepts a reviewed exact receipt across the complete public distribution a
 	expect(alphaDistributionBlockers(plan, docs, evidence)).toEqual([]);
 });
 
+test('requires the committed native publication digest when both lanes have exact receipts', () => {
+	const recorded = {
+		...plan,
+		lanes: plan.lanes.map(lane => lane.registry === 'native-archive'
+			? { ...lane, availability: 'verified-publication' as const, recordedReceiptSha256: digest }
+			: lane),
+	};
+	const substituted = {
+		...evidence,
+		lanes: evidence.lanes.map(lane => lane.registry === 'native-archive'
+			? { ...lane, recordedReceiptSha256: 'c'.repeat(64) }
+			: lane),
+	};
+	expect(alphaDistributionBlockers(recorded, docs, evidence)).toEqual([]);
+	expect(alphaDistributionBlockers(recorded, docs, substituted)).toEqual([
+		'Missing exact ordinary public consumer evidence for c',
+		'Missing exact ordinary public consumer evidence for cpp',
+	]);
+	expect(() => projectAlphaDistributionEvidence(recorded, {
+		...consumerRun,
+		lanes: consumerRun.lanes.map(lane => lane.registry === 'native-archive'
+			? { ...lane, recordedReceiptSha256: 'c'.repeat(64) }
+			: lane),
+	}, docs, documentation)).toThrow('Missing exact ordinary public consumer evidence for c');
+});
+
+test('requires shared evidence for C and C++ discovered before the receipt is recorded', () => {
+	const split = {
+		...evidence,
+		lanes: evidence.lanes.map(lane => lane.id === 'cpp' ? { ...lane, recordedReceiptSha256: 'c'.repeat(64) } : lane),
+	};
+	expect(alphaDistributionBlockers(plan, docs, split)).toEqual(['C and C++ must share the same native publication evidence']);
+});
+
 test('rejects missing Ruby registration, unpublished Java, and missing first consumer proof', () => {
 	const missing = {
 		...plan,
@@ -147,10 +181,12 @@ test('rejects partial, stale or edited matrix runs and missing public documentat
 });
 
 test.each([
-	['0.49.0', 'production admission requires a recorded beta release'],
-	['0.49.0-beta.2', 'Missing verified distribution evidence for the exact beta release'],
-	['1.0.0', null],
-] as const)('checks the recorded predecessor v%s before production', (version, failure) => {
+	['0.49.0', 'production', null, 'production admission requires a recorded beta release'],
+	['0.49.0-beta.2', 'production', null, 'Missing verified distribution evidence for the exact beta release'],
+	['0.49.0-beta.2', 'production', 'c', 'No public consumer evidence for new distribution lane c'],
+	['0.49.0', 'alpha', 'cpp', 'No public consumer evidence for new distribution lane cpp'],
+	['1.0.0', 'production', null, null],
+] as const)('checks the recorded predecessor v%s before %s with new native lane %s', (version, stage, native, failure) => {
 	const fixture = openRepositoryFixture(ROOT);
 	const run = (...args: string[]) => git(args, fixture.path).trim();
 	const put = (path: string, value: object) => {
@@ -185,8 +221,9 @@ test.each([
 			components: { ts: { releasedVersion: '0.7.0', releasedCommit: previous } },
 			alphaDistributionEvidence: evidence,
 		});
-		const candidate = save('Prepare production candidate');
-		const check = () => assertLifecyclePublicDistributionAt(candidate, 'production', fixture.path);
+		if (native) put('docs/planning/support-matrix.json', { bindings: [{ id: native, registry: 'native-archive' }] });
+		const candidate = save('Prepare lifecycle candidate');
+		const check = () => assertLifecyclePublicDistributionAt(candidate, stage, fixture.path);
 		if (failure === null) expect(check).not.toThrow();
 		else expect(check).toThrow(failure);
 	} finally { fixture.dispose(); }

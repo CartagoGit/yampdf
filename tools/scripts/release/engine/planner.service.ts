@@ -33,6 +33,10 @@ export interface PublishedState {
 	/** Git revision of the last publication (the baseline for comparison). */
 	revision: string;
 	stage?: LifecycleStage;
+	/** Optional ledger pin. Validate its external JSON value before release planning. */
+	alphaQualificationTarget?: unknown;
+	deferredPinnedComposerVersion?: string;
+	pinnedComposerRepairVersion?: string;
 }
 
 export interface ComponentPlan {
@@ -85,6 +89,7 @@ export interface ReleasePlan {
 
 export interface ReleasePlanOptions {
 	prerelease?: PrereleaseChannel;
+	prepareAlphaQualificationRepair?: boolean;
 }
 
 export interface PolicyOptions {
@@ -149,6 +154,69 @@ export function readManifestVersion(raw: string, def: ComponentDef): string {
 	const m = new RegExp(`"${field}"\\s*:\\s*"([^"]+)"`).exec(raw);
 	if (!m) throw new Error(`${def.manifest}: no "${field}"`);
 	return m[1]!;
+}
+
+export interface AlphaQualificationLedger {
+	alphaQualificationTarget?: unknown;
+	alphaQualificationRepair?: unknown;
+	lastRelease?: { tag?: string; revision?: string; versions?: Record<string, string> };
+	components?: Record<string, unknown>;
+}
+
+function qualificationTarget(value: unknown): { tag: string; commit: string } | null {
+	if (typeof value !== 'object' || value === null
+		|| !('tag' in value) || typeof value.tag !== 'string' || !/^v0\.\d+\.\d+$/u.test(value.tag)
+		|| !('commit' in value) || typeof value.commit !== 'string' || !/^[a-f0-9]{40}$/u.test(value.commit)) return null;
+	return { tag: value.tag, commit: value.commit };
+}
+
+function deferredPinnedComposerVersion(ledger: AlphaQualificationLedger): string | undefined {
+	const pin = qualificationTarget(ledger.alphaQualificationTarget);
+	const php = ledger.components?.php as { releasedVersion?: unknown; releasedCommit?: unknown; composerAlias?: { status?: unknown } } | undefined;
+	const version = ledger.lastRelease?.versions?.php;
+	return pin && pin.tag === ledger.lastRelease?.tag && pin.commit === ledger.lastRelease.revision
+		&& version && tryParseVersion(version) && php?.releasedVersion === version && php.releasedCommit === pin.commit && php.composerAlias?.status === 'deferred'
+		? version : undefined;
+}
+
+function advancesComposerRepair(deferred: string | undefined, candidate: string | undefined): boolean {
+	return Boolean(deferred && candidate && tryParseVersion(candidate) && compareVersions(candidate, deferred) > 0);
+}
+
+function pinnedComposerRepairVersion(ledger: AlphaQualificationLedger): string | undefined {
+	const pin = qualificationTarget(ledger.alphaQualificationTarget);
+	const intent = ledger.alphaQualificationRepair;
+	if (typeof intent !== 'object' || intent === null || !('composerVersion' in intent) || typeof intent.composerVersion !== 'string') return undefined;
+	const origin = qualificationTarget(intent);
+	return pin && origin?.tag === pin.tag && origin.commit === pin.commit ? intent.composerVersion : undefined;
+}
+
+export function prepareAlphaQualificationRepairIntent(ledger: AlphaQualificationLedger, phpVersion: string | undefined) {
+	const pin = qualificationTarget(ledger.alphaQualificationTarget);
+	if (!pin || !phpVersion || !advancesComposerRepair(deferredPinnedComposerVersion(ledger), phpVersion)) {
+		throw new Error('A qualification repair draft needs a pinned deferred Composer version and a newer PHP release.');
+	}
+	return { ...pin, composerVersion: phpVersion };
+}
+
+/** Guard a pre-alpha tag or ledger update before it can move the project's qualification target. */
+export function assertPreAlphaQualificationReplacement(
+	ledger: AlphaQualificationLedger,
+	release: { tag: string; revision: string },
+	phpVersion: string | undefined,
+	qualifiedAlias: string | null,
+	npmOnly: boolean,
+): boolean {
+	if (ledger.alphaQualificationTarget === undefined) return false;
+	const pin = qualificationTarget(ledger.alphaQualificationTarget);
+	if (pin?.tag === release.tag && pin.commit === release.revision) return false;
+	const successor = qualificationTarget({ tag: release.tag, commit: release.revision });
+	if (!pin || !successor || compareVersions(successor.tag.slice(1), pin.tag.slice(1)) <= 0
+		|| npmOnly || !advancesComposerRepair(deferredPinnedComposerVersion(ledger), phpVersion)
+		|| !phpVersion || pinnedComposerRepairVersion(ledger) !== phpVersion || qualifiedAlias !== phpVersion) {
+		throw new Error('Replacing the pinned pre-alpha release requires an exact Composer repair intent, a newer qualified PHP alias and registry scope enabled.');
+	}
+	return true;
 }
 
 /** Compute the plan between two revisions. Pure: same inputs → same plan. */
@@ -411,6 +479,24 @@ export function planRelease(
 			plan.composerAlias = composerAliasQualificationAt(definition, plan.nextVersion, target, root);
 		}
 	}
+	const pin = qualificationTarget(published.alphaQualificationTarget);
+	const php = plans.find(component => component.component === 'php');
+	const repair = previousStage === 'pre-alpha' && stage === 'pre-alpha' && !prerelease && nextVersion !== projectVersion
+		&& registry.components.php?.composerAliasQualification === 'installed-default-render-v1'
+		&& php?.publish === true && advancesComposerRepair(published.deferredPinnedComposerVersion, php.nextVersion);
+	if (previousStage === 'pre-alpha' && published.alphaQualificationTarget !== undefined) {
+		const stableTag = prerelease ? highestVersionTag('v', ['--merged', target], root) : baselineTag;
+		if (!pin || pin.tag !== stableTag || pin.commit !== published.revision || tagRevision(pin.tag, root) !== pin.commit) {
+			blockers.push('Alpha qualification target does not match the recorded pre-alpha release.');
+		} else if (stage === 'pre-alpha' && !prerelease && nextVersion !== projectVersion
+			&& !(repair && (options.prepareAlphaQualificationRepair
+				|| (published.pinnedComposerRepairVersion === php?.nextVersion && php?.composerAlias?.status === 'qualified')))) {
+			blockers.push(`Alpha qualification is pinned to ${pin.tag}. Prepare alpha when its public distribution passes.`);
+		}
+	}
+	if (options.prepareAlphaQualificationRepair && (!pin || !repair)) {
+		blockers.push('A qualification repair draft needs a pinned deferred Composer version and a newer PHP release.');
+	}
 	return { baseline, target, project, components: plans, publishOrder, blockers, componentBaselines };
 }
 
@@ -448,7 +534,9 @@ export function loadPublishedState(root = process.cwd(), revision?: string): Pub
 			published?: Record<string, string>;
 			components?: Record<string, { adoptedCoreVersion?: string }>;
 			lastRelease?: { tag?: string; revision?: string; versions?: Record<string, string>; stage?: unknown };
-		};
+		} & AlphaQualificationLedger;
+		const deferredVersion = deferredPinnedComposerVersion(parsed);
+		const repairVersion = pinnedComposerRepairVersion(parsed);
 		const adopted = { ...(parsed.published ?? {}) };
 		for (const [id, component] of Object.entries(parsed.components ?? {})) {
 			if (typeof component.adoptedCoreVersion === 'string') adopted[id] = component.adoptedCoreVersion;
@@ -458,6 +546,9 @@ export function loadPublishedState(root = process.cwd(), revision?: string): Pub
 			adopted,
 			revision: parsed.lastRelease?.revision ?? '',
 			stage: stageFrom(parsed.lastRelease?.stage),
+			...(parsed.alphaQualificationTarget !== undefined ? { alphaQualificationTarget: parsed.alphaQualificationTarget } : {}),
+			...(deferredVersion ? { deferredPinnedComposerVersion: deferredVersion } : {}),
+			...(repairVersion ? { pinnedComposerRepairVersion: repairVersion } : {}),
 		};
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
