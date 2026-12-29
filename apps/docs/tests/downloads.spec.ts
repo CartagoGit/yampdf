@@ -8,8 +8,9 @@ import { buildDocs, buildDownloadsPages } from "../src/server/build.script.ts";
 import { resolveDownloadCatalog } from "../../../libs/package-downloads/downloads.registry.ts";
 import type { NativeDistributionLane } from "../../../libs/package-downloads/native-distribution.service.ts";
 import { selectPackageDownloads } from "../../../libs/package-downloads/downloads-query.service.ts";
-import { registryCounterUrl, type DownloadObservation, type DownloadSnapshot, type PackageIdentity } from "../../../libs/package-downloads/downloads.model.ts";
+import { statisticsIdentity, registryCounterUrl, type DownloadObservation, type DownloadSnapshot, type PackageIdentity, type SecondaryChannel } from "../../../libs/package-downloads/downloads.model.ts";
 import { DownloadsView } from "../../downloads/src/components/downloads-view.component.tsx";
+import { PREVIEW_LINK_THEMES } from "../../../libs/capabilities/preview-link.model.ts";
 import { docsBrowser } from "./browser-fixture.helper.ts";
 import { openOwnedPreviewBrowser } from "../../preview/tests/devtools-browser.helper.ts";
 
@@ -94,7 +95,7 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
     downloads: 33, provenance: { source: "rubygems", url: rubySource, responseSha256: "e".repeat(64), retrievedAt: generatedAt } });
   const snapshot: DownloadSnapshot = {
     schemaVersion: 1, generatedAt, requestedWindow: { start: "2026-12-01", end: day },
-    packages: testCatalog,
+    packages: testCatalog.map(statisticsIdentity),
     registryCounters: [packagist, rubygems, { ...rubygems, level: "version", version: ruby.currentVersion, downloads: 12 }],
     observations: [
       observation({ start: "2026-12-08", end: "2026-12-08", observedAt: "2026-12-09T01:00:00Z",
@@ -230,7 +231,7 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
     });
     try {
       const enginePath = browserPath();
-      for (const [width, route, locale] of [[1440, "downloads/", "en"], [390, "es/downloads/", "es"], [390, "es/downloads/ts/", "es"]] as const) {
+      for (const [width, route, locale] of [[1440, "downloads/", "en"], [390, "es/downloads/", "es"], [390, "es/downloads/ts/", "es"], [1440, "downloads/ts/", "en"]] as const) {
         const browser = await openOwnedPreviewBrowser({
           root, enginePath, url: new URL(`/yampdf/${route}`, server.url).href, profilePrefix: "docs-downloads-",
           width, height: 920, noSandbox: process.platform === "linux", defaultEvaluateTimeoutMs: 5_000,
@@ -254,6 +255,27 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
               packageCard:!!document.querySelector('.downloads__package-card') };
           })()`)).toEqual({ locale, total: "17", withinViewport: true, fits: true, detailsOpen: false,
             registrySection: true, assetSection: true, assetRows: 2, sourceLinks: 1, packageCard: route.endsWith("downloads/") });
+          if (route.endsWith("ts/")) {
+            const results = await browser.client.evaluate(`(async () => {
+              const panel = document.querySelector('[data-secondary-channels="ts"]');
+              panel.querySelector('summary').click();
+              const selector = document.querySelector('select#theme');
+              const checks = [];
+              for (const option of selector.options) {
+                selector.value = option.value;
+                selector.dispatchEvent(new Event('change', { bubbles: true }));
+                await new Promise(requestAnimationFrame);
+                checks.push({ theme:document.documentElement.dataset.theme, expanded:panel.open,
+                  fits:document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+                  channels:[...panel.querySelectorAll('dt')].map(item => item.textContent),
+                  links:panel.querySelectorAll('a').length });
+              }
+              return checks;
+            })()`);
+            expect(results).toEqual(PREVIEW_LINK_THEMES.map(theme => ({
+              theme, expanded: true, fits: true, channels: ["JSR", "GitHub Packages"], links: 0,
+            })));
+          }
           if (route.endsWith("downloads/")) {
             expect(await browser.client.evaluate(`(async () => {
               const toggle = async id => {
@@ -378,5 +400,41 @@ test("consumer evidence and exact publication link remain separate in both local
     expect(invalidHtml).toContain("Public installation proof pending");
     expect(invalidHtml).not.toContain(confirmed.publicEvidence.consumer.sha256);
     expect(invalidHtml).not.toContain(confirmed.publicEvidence.installUrl);
+  }
+});
+
+test("secondary channel details are localized and expose only verified links", () => {
+  const statuses: SecondaryChannel['status'][] = ["planned", "deferred", "absent", "unknown", "verified", "stale"];
+  const channels: SecondaryChannel[] = statuses.map((status, index) => ({
+    id: (["jsr", "conda-forge", "github-packages", "symfony", "laravel", "jsr"] as const)[index]!,
+    title: `Fixture ${status}`,
+    retrievedAt: status === "stale" ? "2026-03-01T10:20:00.000Z" : undefined,
+    status,
+    version: status === "verified" ? "0.99.0" : null,
+    targetVersion: status === "planned" ? "0.100.0" : null,
+    url: "https://example.test/channel",
+    docsUrl: "https://example.test/docs",
+    metric: { status: "unsupported", downloads: null },
+  }));
+  const phpPackage = catalog.find(({ componentId }) => componentId === "php")!;
+  const packageDetails = [
+    { item: { ...npmPackage, secondaryChannels: channels.slice(0, 5) }, packageId: "ts" },
+    { item: { ...phpPackage, secondaryChannels: [channels[5]!] }, packageId: "php" },
+  ];
+  for (const [locale, heading, publishedLabel, labels] of [
+    ["en", "Other distribution channels", "Published version", ["Planned", "Deferred", "Not available", "Status unknown", "Verified public channel", "Verification is out of date"]],
+    ["es", "Otros canales de distribución", "Versión publicada", ["Previsto", "Aplazado", "No disponible", "Estado desconocido", "Canal público verificado", "Verificación desactualizada"]],
+  ] as const) {
+    const html = packageDetails.map(({ item, packageId }) => render(h(DownloadsView, { locale, prefix: "/yampdf/", snapshot: null, catalog: [item], packageId }))).join("");
+    expect(html).toContain(heading);
+    labels.forEach((label) => expect(html).toContain(label));
+    expect(html).toContain("0.99.0");
+    expect(html).toContain("0.100.0");
+    expect(html).toContain("2026-03-01T10:20:00.000Z");
+    expect(html).toContain(locale === "en" ? "evidence is incomplete" : "están incompletas");
+    expect(html.match(/href="https:\/\/example\.test\/channel"/gu)).toHaveLength(1);
+    expect(html.match(/href="https:\/\/example\.test\/docs"/gu)).toHaveLength(1);
+    expect(html).toContain(publishedLabel);
+    expect(html).not.toContain("npm install");
   }
 });

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { PackageInstallation } from "../../../../libs/package-downloads/downloads.model.ts";
+import type { PackageInstallation, SecondaryChannel } from "../../../../libs/package-downloads/downloads.model.ts";
 import { resolvePackageDistributions } from "../../../../libs/package-downloads/downloads.registry.ts";
 
 function findRepositoryRoot(): string {
@@ -59,6 +59,7 @@ export type DistributionRow = {
   state: "published" | "verified" | "local";
   coreVersion: string | null;
   installation: PackageInstallation;
+  secondaryChannels?: readonly SecondaryChannel[];
 };
 
 export type DistributionModel = {
@@ -74,7 +75,7 @@ export function loadDistribution(
 ): DistributionModel {
   const support = JSON.parse(readFileSync(join(repositoryRoot, "docs/planning/support-matrix.json"), "utf8")) as Support;
   const rows = packageDistributions
-    .map(({ identity, configuredRegistry, plannedRegistry, carriedVersion, coreVersion, verifiedPublishedVersion, installation }) => {
+    .map(({ identity, secondaryChannels, configuredRegistry, plannedRegistry, carriedVersion, coreVersion, verifiedPublishedVersion, installation }) => {
       const { componentId: id, title, releasedVersion } = identity;
       const runtimes = (supportRuntimeIds[id] ?? [id]).flatMap((runtimeId) => {
         const profile = support.runtimeVersions[runtimeId];
@@ -103,6 +104,7 @@ export function loadDistribution(
         state: stateValue,
         coreVersion,
         installation,
+        ...(secondaryChannels ? { secondaryChannels } : {}),
       } satisfies DistributionRow;
     })
     .sort((a, b) => a.title.localeCompare(b.title));

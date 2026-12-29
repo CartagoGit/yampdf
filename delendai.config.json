@@ -320,10 +320,10 @@
 			"options": {}
 		},
 		// Orchestrator-runner runtime utilities.
-		// Available, but not enabled by the swarm preset.
+		// Enable independent Batuta reviews with host-configured providers.
 		// Options: docs/delendai/plugins/auto-generated/orchestrator-runner.md
 		"orchestrator-runner": {
-			"enabled": false,
+			"enabled": true,
 			"options": {}
 		},
 		// Performance bench/bundle/profile tools.
