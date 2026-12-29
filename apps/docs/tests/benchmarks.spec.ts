@@ -57,6 +57,12 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
     const comparison = data.comparisons.find(({ current, language }) => current && language === "javascript")
       ?? data.comparisons.find(({ current }) => current) ?? data.comparisons[0]!;
     const pythonComparison = data.comparisons.find(({ current, language }) => current && language === "python");
+    const pythonPackageRecords = pythonComparison ? pythonComparison.comparisonSetKey === null ? [pythonComparison] : data.comparisons.filter((item) => item.current
+      && item.status === "comparable" && item.language === pythonComparison.language
+      && item.workloadId === pythonComparison.workloadId
+      && item.comparisonSetKey === pythonComparison.comparisonSetKey) : [];
+    const pythonPackageCount = new Set(pythonPackageRecords
+      .map((item) => `${item.right.library}@${item.right.version}`)).size;
     expect(await Bun.file(join(output, "assets/benchmarks/evidence", comparison.summaryPath)).exists()).toBe(true);
     for (const pair of comparison.visuals) {
       expect(await Bun.file(join(output, "assets/benchmarks/evidence", pair.left)).exists()).toBe(true);
@@ -116,15 +122,29 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
                 canonicalWorkload: record.dataset.workloadId, profileId: record.dataset.profileId,
                 sourceVisible: document.body.innerText.includes(${JSON.stringify(locale === "es" ? "Paquete candidato" : "Candidate build")}),
                 firstSummaryVisible: Math.min(metric.bottom, innerHeight) - Math.max(metric.top, 0) >= 48,
+                packageOptions: document.querySelectorAll('[data-testid=bench-studio-package-selector] input[type=checkbox]').length,
                 canonicalQuery: url.searchParams.get('workload') === ${JSON.stringify(pythonComparison.workloadId)}
                   && url.searchParams.get('comparison') === ${JSON.stringify(pythonComparison.key)}
-                  && url.searchParams.get('alternative') === ${JSON.stringify(`${pythonComparison.right.library}@${pythonComparison.right.version}`)},
+                  && (url.searchParams.get('alternatives')?.split(',') ?? [url.searchParams.get('alternative')]).includes(${JSON.stringify(`${pythonComparison.right.library}@${pythonComparison.right.version}`)}),
                 fitsViewport: document.documentElement.scrollWidth <= document.documentElement.clientWidth };
             })()`);
             expect(pythonSelection).toEqual({ language: 'python', workload: pythonComparison.workloadId,
               canonicalWorkload: pythonComparison.workloadId, profileId: pythonComparison.profileTitle,
-              sourceVisible: true, firstSummaryVisible: true, canonicalQuery: true, fitsViewport: true });
+              sourceVisible: true, firstSummaryVisible: true, packageOptions: pythonPackageCount, canonicalQuery: true, fitsViewport: true });
             expect(await browser.client.evaluate('document.querySelector(".bench-studio__metric-card").getBoundingClientRect().top')).toBeLessThanOrEqual(800);
+            const legacySelection = await browser.client.evaluate(`(async () => {
+              const url = new URL(location.href);
+              url.searchParams.delete('alternatives');
+              url.searchParams.set('alternative', ${JSON.stringify(`${pythonComparison.right.library}@${pythonComparison.right.version}`)});
+              history.pushState(history.state, '', url);
+              window.dispatchEvent(new PopStateEvent('popstate'));
+              await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
+              return { language: document.querySelector('#bench-language').value,
+                checked: [...document.querySelectorAll('[data-testid=bench-studio-package-selector] input[type=checkbox]')].filter(input => input.checked).length,
+                package: document.querySelector('[data-testid=bench-studio-package-selector] input:checked')?.value ?? null };
+            })()`);
+            expect(legacySelection).toEqual({ language: 'python', checked: 1,
+              package: `${pythonComparison.right.library}@${pythonComparison.right.version}` });
             expect(await browser.client.evaluate(`(async () => {
               const select = document.querySelector('#bench-language');
               select.value = ${JSON.stringify(comparison.language)};
@@ -136,7 +156,10 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
           await browser.client.evaluate("document.querySelector('#bench-language').focus()");
           await browser.client.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
           await browser.client.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
-          expect(await browser.client.evaluate("document.activeElement?.id")).toBe("bench-alternative");
+          expect(await browser.client.evaluate("document.activeElement?.id")).toBe("bench-workload");
+          await browser.client.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+          await browser.client.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+          expect(await browser.client.evaluate("document.activeElement?.matches('[data-testid=bench-studio-package-selector] input[type=checkbox]')")).toBe(true);
           if (comparison.visuals.length) {
             expect(await browser.client.evaluate(`[...document.querySelectorAll('[data-testid=bench-studio-visuals] img')].map(img => img.loading)`))
               .toEqual(["lazy", "lazy"]);
