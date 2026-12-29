@@ -21,13 +21,15 @@ export function PreviewChrome({
 	locale = 'en', theme, assetBase = '/', responsiveLogo, translateInPlace = false, children,
 }: PreviewChromeProps) {
 	return <>
-		<a className="app-shell__skip" href="#preview-content">{PREVIEW_CHROME_TRANSLATIONS.skipToContent[locale]}</a>
+		<a className="app-shell__skip" href="#preview-content" data-i18n={translateInPlace ? 'skipToContent' : undefined}>
+			{PREVIEW_CHROME_TRANSLATIONS.skipToContent[locale]}
+		</a>
 		<AppHeader className="topbar app-bar app-shell__bar app-shell__bar--sticky" identity={
 			<AppIdentity assetBase={assetBase} responsiveLogo={responsiveLogo} locale={locale} name={PREVIEW_CHROME_TRANSLATIONS.brandMode[locale]}
 				description={PREVIEW_CHROME_TRANSLATIONS.subtitle[locale]} label={PREVIEW_CHROME_TRANSLATIONS.title[locale]} heading
 				translations={{ label: 'title', name: 'brandMode', description: 'subtitle' }} />
 		} controls={<PreferenceControls locale={locale} theme={theme} assetBase={assetBase} translateInPlace={translateInPlace} />} />
-		{children}
+		<main id="preview-content" className="workspace app-shell__workspace" tabIndex={-1}>{children}</main>
 		<AppFooter id="appFooter" />
 	</>;
 }

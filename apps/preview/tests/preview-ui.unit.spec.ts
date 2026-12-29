@@ -82,12 +82,12 @@ describe('byte size formatting', () => {
 
 describe('shared app-shell primitives', () => {
 	test('Preview chrome exposes a localized skip link and focusable workspace landmark', () => {
-		const english = render(h(PreviewChrome, { locale: 'en' }));
-		const spanish = render(h(PreviewChrome, { locale: 'es' }));
-		expect(english).toContain('class="app-shell__skip" href="#preview-content">Skip to preview workspace</a>');
-		expect(spanish).toContain('class="app-shell__skip" href="#preview-content">Saltar al espacio de vista previa</a>');
-		const serverSource = readFileSync(join(root, 'apps/preview/src/server/preview.script.ts'), 'utf8');
-		expect(serverSource).toContain("id: 'preview-content', class: 'workspace app-shell__workspace', tabIndex: -1");
+		for (const [locale, label] of [['en', 'Skip to workspace'], ['es', 'Saltar al área de trabajo']] as const) {
+			const chrome = render(h(PreviewChrome, { locale, translateInPlace: true }));
+			expect(t('skipToContent', locale)).toBe(label);
+			expect(chrome.startsWith(`<a class="app-shell__skip" href="#preview-content" data-i18n="skipToContent">${label}</a>`)).toBe(true);
+			expect(chrome).toMatch(/<main id="preview-content" class="workspace app-shell__workspace" tabindex="-1">/i);
+		}
 	});
 
 	test('keeps AppPanel and action wrappers semantic and forwards their original attributes', () => {

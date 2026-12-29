@@ -16,11 +16,12 @@ import { onePagePdf } from './synthetic-pdf.helper.ts';
 import { callWorkerAsync } from '../../../product/yampdf/bindings/ts/src/client.service.ts';
 import { capturePreviewStylesheet } from './preview-stylesheet.fixture.ts';
 import { resolvePackageDistributions } from '../../../libs/package-downloads/downloads.registry.ts';
+import { preparePreviewTestBrowser, verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import { PREVIEW_LINK_THEMES, createPreviewLinkQuery } from '../../../libs/capabilities/preview-link.model.ts';
 
 const ROOT = join(import.meta.dir, '../../..');
-const ENGINE = process.env.YAMPDF_ENGINE ?? join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+let enginePath: string;
 const IMAGE_EVIDENCE_FIXTURE_SOURCE = readFileSync(join(ROOT, 'product/yampdf/core/tests/render_image_evidence_spec.rs'), 'utf8');
 const IMAGE_EVIDENCE_PNG = /^const PNG_720X480_LOW_DENSITY: &str = "([^"]+)";/m.exec(IMAGE_EVIDENCE_FIXTURE_SOURCE)?.[1];
 if (!IMAGE_EVIDENCE_PNG) throw new Error('The shared 720x480 image evidence fixture is missing');
@@ -34,24 +35,59 @@ test('stylesheet fixture disposal waits for a server that is still starting', as
 	expect(existsSync(stylesheet.clientSourceRoot)).toBe(false);
 });
 
-test('Preview skip link is first keyboard target and focuses the workspace', async () => {
-	const server = await createPreviewServer({ port: 0 });
-	let browser: BrowserHarness | null = null;
-	try {
-		browser = await openBrowser(server.url, 1280, 800);
-		await browser.client.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
-		await browser.client.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
-		const firstFocus = await browser.client.evaluate(`({ className: document.activeElement?.className, href: document.activeElement?.getAttribute('href') })`);
-		expect(firstFocus).toEqual({ className: 'app-shell__skip', href: '#preview-content' });
-		await browser.client.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-		await browser.client.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-		await new Promise((resolve) => setTimeout(resolve, 50));
-		expect(await browser.client.evaluate('({ id: document.activeElement?.id, tabIndex: document.activeElement?.tabIndex })')).toEqual({ id: 'preview-content', tabIndex: -1 });
-	} finally {
-		await browser?.close();
-		server.stop();
-	}
-}, 60_000);
+function keyboardFor(client: CdpClient) {
+	return async (key: string, windowsVirtualKeyCode: number) => {
+		await client.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, windowsVirtualKeyCode });
+		await client.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode });
+	};
+}
+
+for (const [width, height, theme, locale, nextLocale] of [
+	[1280, 800, 'brand', 'en', 'es'],
+	[390, 844, 'dark', 'es', 'en'],
+] as const) {
+	test(`Preview skip link leads keyboard users into the workspace at ${width}px`, async () => {
+		const server = await createPreviewServer({ port: 0 });
+		let browser: BrowserHarness | null = null;
+		try {
+			const url = new URL(`?locale=${locale}&theme=${theme}`, server.url);
+			browser = await openBrowser(url.href, width, height);
+			const { client } = browser;
+			const keyboard = keyboardFor(client);
+			const labels = { en: 'Skip to workspace', es: 'Saltar al área de trabajo' };
+			await evaluateEventually(client, "Boolean(document.readyState === 'complete' && document.getElementById('lang')?.classList.contains('dd-native'))");
+			expect(await client.evaluate("document.querySelector('.app-shell__skip').getBoundingClientRect().bottom <= 0")).toBe(true);
+			const focusVisible = `(() => {
+				const active = document.activeElement;
+				const box = active.getBoundingClientRect();
+				return active.matches(':focus-visible') && active.contains(document.elementFromPoint(
+					box.x + box.width / 2, box.y + box.height / 2));
+			})()`;
+			await keyboard('Tab', 9);
+			expect(await client.evaluate(`document.activeElement.matches('a.app-shell__skip[href="#preview-content"]')`)).toBe(true);
+			expect(await client.evaluate(focusVisible)).toBe(true);
+			expect(await client.evaluate('document.activeElement.textContent')).toBe(labels[locale]);
+			await client.evaluate(`(() => {
+				const language = document.getElementById('lang');
+				language.value = '${nextLocale}';
+				language.dispatchEvent(new Event('change', { bubbles: true }));
+			})()`);
+			expect(await client.evaluate('document.activeElement.textContent')).toBe(labels[nextLocale]);
+			const loader = client.navigation.snapshot()?.loaderId;
+			await keyboard('Enter', 13);
+			// A fragment jump keeps the current document and emits no new loader-ready event.
+			await waitFor(async () => await client.evaluate("location.hash === '#preview-content'") ? true : null, 5_000);
+			expect(client.navigation.snapshot()?.loaderId).toBe(loader);
+			expect(await client.evaluate("document.activeElement.matches('main#preview-content:focus-visible') && document.activeElement.tabIndex === -1")).toBe(true);
+			await keyboard('Tab', 9);
+			expect(await client.evaluate("document.activeElement.matches('#preview-content *')")).toBe(true);
+			expect(await client.evaluate(focusVisible)).toBe(true);
+		} finally {
+			await browser?.close();
+			server.stop();
+		}
+	}, 60_000);
+}
 
 test('validated documentation links restore the operation SDK example, locale, and theme', async () => {
 	const server = await createPreviewServer({ port: 0 });
@@ -981,7 +1017,7 @@ async function openBrowser(
 	{ expectedPageUrl = url, startupTimeoutMs = 20_000, pages = 1 } = {},
 ): Promise<BrowserHarness> {
 	const owned = spawnOwnedPreviewBrowserProcess({
-		root: ROOT, profilePrefix: 's11-browser', enginePath: ENGINE, startupStderr: 'capture',
+		root: ROOT, profilePrefix: 's11-browser', enginePath, startupStderr: 'capture',
 		args: ['--no-sandbox', '--disable-dev-shm-usage', '--remote-debugging-port=0', `--window-size=${width},${height}`, url],
 	});
 	const { process: chrome, profile } = owned;
@@ -1594,12 +1630,10 @@ const INITIAL_SCENARIO = `
   };
 })()`;
 
-beforeAll(async () => {
-	if (!existsSync(ENGINE)) {
-		const provision = spawnSync('bun', [join(ROOT, 'tools/scripts/engine/fetch-engine.script.ts')], { cwd: ROOT, stdio: 'inherit', timeout: 180_000 });
-		if (provision.status !== 0) throw new Error('engine fetch failed');
-	}
-}, 200_000);
+beforeAll(() => {
+	enginePath = preparePreviewTestBrowser();
+	verifyPinnedPreviewTestBrowser(enginePath);
+}, 350_000);
 
 afterAll(() => {
 	const processList = spawnSync('pgrep', ['-af', 'chrome-headless-shell'], { encoding: 'utf8' });
@@ -1670,10 +1704,7 @@ for (const width of [1440, 390]) {
 			browser = await openBrowser(server.url, width, width < 500 ? 844 : 900);
 			await evaluateEventually(browser.client, "Boolean(document.readyState === 'complete' && document.getElementById('status')?.textContent.includes('Empty document loaded') && document.getElementById('imageOptimization'))");
 			const { client } = browser;
-			const keyboard = async (key: string, windowsVirtualKeyCode: number) => {
-				await client.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, windowsVirtualKeyCode });
-				await client.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode });
-			};
+			const keyboard = keyboardFor(client);
 			await client.evaluate("document.getElementById('editorTabOptions').click()");
 			await evaluateEventually(client, "!document.getElementById('editorOptionsPanel').hidden");
 			expect(await client.evaluate(`(() => {

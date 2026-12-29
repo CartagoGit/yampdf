@@ -12,17 +12,25 @@
 
 .app-shell {
 	&__skip {
-		position: absolute;
+		position: fixed;
 		inset: var(--space-3) auto auto var(--space-3);
 		z-index: 80;
+		box-sizing: border-box;
+		max-inline-size: calc(100% - 2 * var(--space-3));
 		padding: var(--space-2) var(--space-3);
 		color: var(--accent-ink);
 		background: var(--accent);
 		border-radius: var(--radius-md);
-		transform: translateY(-220%);
-		transition: transform var(--speed) var(--motion-standard);
+		transform: translateY(calc(-100% - var(--space-3)));
 
-		&:focus-visible { transform: translateY(0); outline: 2px solid var(--focus); outline-offset: 3px; }
+		&:focus { transform: none; outline: 2px solid var(--focus); outline-offset: 3px; }
+	}
+
+	&__workspace {
+		// Leave room for the sticky header when its controls wrap on narrow screens.
+		scroll-margin-block-start: 50vh;
+
+		&:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 	}
 
 	&__bar {
