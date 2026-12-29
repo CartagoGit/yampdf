@@ -5,6 +5,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { cacheLockPath, cacheRoot, isOwnedRepositoryCache, openRepositoryFixture, pruneRepositoryCaches } from '../cache/repository-cache.service.ts';
 import { rustTargetIdentity } from '../ci/rust-all-targets.script.ts';
+import { cargoToolboxImage, runToolboxCargo, verifyToolboxOutputs } from './cargo-route.service.ts';
 
 export type LocalCargoAction = 'build' | 'engine' | 'test' | 'image-corpus';
 export type LocalCargoProfile = 'debug' | 'release';
@@ -113,20 +114,18 @@ export function publishCargoArtifacts(
 	}
 }
 
-function publishBuild(crate: string, target: string, profile: LocalCargoProfile, engineOnly: boolean): void {
+function requiredArtifacts(engineOnly: boolean): string[] {
 	const executable = process.platform === 'win32' ? '.exe' : '';
-	const destination = join(crate, 'target', profile);
-	const source = crossTarget(target, profile);
 	const engine = 'yampdf-engine' + executable;
-	if (engineOnly) {
-		publishCargoArtifacts(source, destination, [engine], []);
-		return;
-	}
-	publishCargoArtifacts(source, destination, [cargoLibraryName(), 'yampdf' + executable, 'yampdf-worker' + executable, engine],
-		['libyampdf.a', 'libyampdf.rlib', 'yampdf.lib', 'yampdf.dll.lib', 'libyampdf.dll.a']);
+	return engineOnly ? [engine] : [cargoLibraryName(), 'yampdf' + executable, 'yampdf-worker' + executable, engine];
 }
 
-function executeCargo(root: string, action: LocalCargoAction, profile: LocalCargoProfile, target: string): number {
+function publishBuild(crate: string, target: string, profile: LocalCargoProfile, engineOnly: boolean): void {
+	publishCargoArtifacts(crossTarget(target, profile), join(crate, 'target', profile), requiredArtifacts(engineOnly),
+		engineOnly ? [] : ['libyampdf.a', 'libyampdf.rlib', 'yampdf.lib', 'yampdf.dll.lib', 'libyampdf.dll.a']);
+}
+
+function executeCargo(root: string, action: LocalCargoAction, profile: LocalCargoProfile, target: string, image?: string): number {
 	const crate = productPaths(root).core;
 	const testArgs = action === 'image-corpus'
 		? ['--offline', '--test', 'image_corpus_spec', 'export_deterministic_jpeg_source', '--', '--exact']
@@ -134,10 +133,19 @@ function executeCargo(root: string, action: LocalCargoAction, profile: LocalCarg
 	const engineOnly = action === 'engine';
 	const buildsArtifact = action === 'build' || engineOnly;
 	const args = [buildsArtifact ? 'build' : 'test', '--locked', ...(profile === 'release' ? ['--release'] : []),
-		...(engineOnly ? ['--bin', 'yampdf-engine'] : []), '--target-dir', target, ...testArgs];
-	const child = spawnSync('cargo', args, { cwd: crate, stdio: 'inherit', ...(engineOnly ? { timeout: 600_000 } : {}) });
-	if (child.error) throw child.error;
-	if (child.status !== 0 || !buildsArtifact) return child.status ?? 1;
+		...(engineOnly ? ['--bin', 'yampdf-engine'] : []), '--target-dir', image ? '/build/target' : target, ...testArgs];
+	if (image) {
+		if (!buildsArtifact) throw new Error('Unsupported toolbox action');
+		console.error(`Building with the Rust toolbox (${image})`);
+		const status = runToolboxCargo(image, crate, dirname(target), args);
+		if (status !== 0) return status;
+		verifyToolboxOutputs(crossTarget(target, profile), requiredArtifacts(engineOnly));
+	} else {
+		if (action === 'build') console.error('Building with host Cargo');
+		const child = spawnSync('cargo', args, { cwd: crate, stdio: 'inherit', ...(engineOnly ? { timeout: 600_000 } : {}) });
+		if (child.error) throw child.error;
+		if (child.status !== 0 || !buildsArtifact) return child.status ?? 1;
+	}
 	if (crossTarget(target, profile) === join(crate, 'target', profile)) return 0;
 
 	const shared = process.platform === 'linux' ? sharedCheckout(root) : null;
@@ -163,24 +171,39 @@ export function runLocalCargo(
 ): { status: number; out: string } {
 	const checkout = resolve(root);
 	const crate = productPaths(checkout).core;
-	const targetError = action === 'engine' ? engineTargetError(crate, env) : undefined;
+	let image: string | undefined;
+	try {
+		if (action === 'build' || action === 'engine') image = cargoToolboxImage(crate, env);
+		if (image) {
+			const unsupported = Object.keys(env).find(key => env[key] && (NATIVE_OVERRIDE.test(key)
+				|| /^(?:RUSTC|RUSTC_WRAPPER|RUSTC_WORKSPACE_WRAPPER|RUSTUP_TOOLCHAIN|CARGO_TARGET_.+_LINKER)$/u.test(key)));
+			if (unsupported) throw new Error(`The toolbox cannot use host compiler override ${unsupported}. Unset it or use host Cargo.`);
+		}
+	} catch (error) {
+		if (output === 'inherit') console.error(String(error));
+		return { status: 1, out: `${String(error)}\n` };
+	}
+	const targetError = action === 'engine' && !image ? engineTargetError(crate, env) : undefined;
 	if (targetError !== undefined) {
 		if (output === 'inherit') console.error(targetError);
 		return { status: 1, out: `${targetError}\n` };
 	}
 	const shared = process.platform === 'linux' ? sharedCheckout(checkout) : null;
 	// Hosted builds already have their own Cargo cache and documented target directory.
-	const lockAvailable = shared !== null && Bun.spawnSync(['flock', '--version'], { env }).exitCode === 0;
+	const lockAvailable = shared !== null && Bun.which('flock', { PATH: env.PATH }) !== null
+		&& Bun.spawnSync(['flock', '--version'], { env }).exitCode === 0;
 	const override = env.CARGO_TARGET_DIR || (env.CI === 'true' || !lockAvailable ? join(crate, 'target') : undefined);
 	const source = lockAvailable && !override ? rustTargetIdentity(checkout, crate) : null;
-	const versions = source ? toolchainIdentity(crate, env) : null;
+	const versions = image ? ['toolbox', image] : source ? toolchainIdentity(crate, env) : null;
 	const key = source && versions ? cargoTargetKey(source, profile, versions, env) : null;
 	const cachePath = shared && key ? join(cacheRoot(shared, 'all-targets'), key) : null;
 	const lifecycle = join(import.meta.dir, '../cache/repository-cache.script.ts');
 	const owned = shared && key && cachePath && (!existsSync(cachePath) || isOwnedRepositoryCache(shared, 'all-targets', key));
 	const fixture = !owned && !override ? openRepositoryFixture(shared ?? checkout) : undefined;
-	const target = owned ? cachePath! : override ? resolve(crate, override) : fixture!.path;
-	const invoke = [process.execPath, import.meta.path, '--execute', checkout, action, profile, target];
+	const base = owned ? cachePath! : override ? resolve(crate, override) : fixture!.path;
+	// Mount only the compiler's subdirectory. Cache lifecycle markers and the canonical target stay outside it.
+	const target = image ? join(base, `toolbox-${image.slice(7)}`, 'target') : base;
+	const invoke = [process.execPath, import.meta.path, '--execute', checkout, action, profile, target, ...(image ? [image] : [])];
 	try {
 		const command = owned ? [process.execPath, lifecycle, '--run-target', shared!, key!, '--', ...invoke] : invoke;
 		const [executable, ...args] = command;
@@ -204,9 +227,9 @@ if (import.meta.main) {
 	const [mode, root, ...options] = process.argv.slice(2);
 	if (!root) throw new Error('Missing local Cargo checkout');
 	if (mode === '--execute') {
-		const [action, profile, target] = options;
+		const [action, profile, target, image] = options;
 		if ((action !== 'build' && action !== 'engine' && action !== 'test' && action !== 'image-corpus') || !isProfile(profile) || !target) throw new Error('Invalid local Cargo command');
-		process.exitCode = executeCargo(root, action, profile, target);
+		process.exitCode = executeCargo(root, action, profile, target, image);
 	} else if (mode === '--publish') {
 		const [profile, target, action] = options;
 		if (!isProfile(profile) || !target || (action !== 'build' && action !== 'engine')) throw new Error('Invalid Cargo artifact publication');

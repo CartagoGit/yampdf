@@ -1,0 +1,93 @@
+import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
+import { assertTrustedCacheAncestry } from '../cache/repository-cache.service.ts';
+import { DOCKER, TOOLBOX_IMAGE } from '../toolbox/toolbox.script.ts';
+
+const IMAGE_ID = /^sha256:[a-f0-9]{64}$/u;
+const TRIPLE = 'x86_64-unknown-linux-gnu';
+const LOADER = '/lib64/ld-linux-x86-64.so.2';
+
+/** Only a missing executable may trigger automatic fallback. Build failures stay on their original route. */
+export function chooseCargoRoute(env: NodeJS.ProcessEnv, hasCargo: boolean, platform: string | undefined): 'host' | 'toolbox' {
+	const forced = env.YAMPDF_TOOLCHAIN?.trim();
+	if (forced && forced !== 'host' && forced !== 'toolbox') throw new Error('YAMPDF_TOOLCHAIN must be host or toolbox');
+	if (forced !== 'toolbox') {
+		if (hasCargo) return 'host';
+		if (forced === 'host' || env.CI === 'true') throw new Error('Host Cargo is required but missing from PATH');
+	}
+	if (platform !== 'linux-x64-glibc') throw new Error('The Rust toolbox requires a Linux x64 glibc host. Use host Cargo for this platform.');
+	if (env.CARGO_BUILD_TARGET && env.CARGO_BUILD_TARGET !== TRIPLE) {
+		throw new Error(`The Rust toolbox builds only ${TRIPLE}. Unset CARGO_BUILD_TARGET=${env.CARGO_BUILD_TARGET} or use host Cargo.`);
+	}
+	return 'toolbox';
+}
+
+function checkedDocker(args: string[], env: NodeJS.ProcessEnv): string {
+	const result = spawnSync(DOCKER, args, { env, encoding: 'utf8', timeout: 30_000 });
+	if (result.status !== 0) {
+		throw new Error(`Cannot use local ${TOOLBOX_IMAGE} via ${DOCKER}. Check the existing toolbox or use host Cargo. ${result.error?.message ?? result.stderr?.trim()}`);
+	}
+	return result.stdout.trim();
+}
+
+function containerUser(): string {
+	return `${process.getuid!()}:${process.getgid!()}`;
+}
+
+export function cargoToolboxImage(crate: string, env: NodeJS.ProcessEnv): string | undefined {
+	const hasCargo = Boolean(Bun.which('cargo', { cwd: crate, PATH: env.PATH }));
+	const needsPlatform = !hasCargo || env.YAMPDF_TOOLCHAIN?.trim() === 'toolbox';
+	if (chooseCargoRoute(env, hasCargo, needsPlatform ? nativeTargetForCurrentRuntime()?.id : undefined) === 'host') return undefined;
+	const id = checkedDocker(['image', 'inspect', '--format', '{{.Id}}', TOOLBOX_IMAGE], env);
+	if (!IMAGE_ID.test(id)) throw new Error('Invalid local toolbox image identity');
+	const manifest = readFileSync(join(import.meta.dir, '../../../docker/toolbox/Dockerfile'), 'utf8');
+	const version = /^ARG RUST_VERSION=(\d+\.\d+\.\d+)$/mu.exec(manifest)?.[1];
+	const versions = checkedDocker(['run', '--pull=never', '--rm', '--network=none', '--user', containerUser(),
+		id, 'sh', '-ec', 'cargo -vV; rustc -vV'], env).split('\n');
+	if (!version || !['cargo', 'rustc'].every(tool => versions.some(line => line.startsWith(`${tool} ${version} `)))
+		|| versions.filter(line => line === `host: ${TRIPLE}`).length !== 2) {
+		throw new Error('The local toolbox does not match the repository Rust pin and target');
+	}
+	return id;
+}
+
+export function toolboxCargoArgs(image: string, crate: string, workspace: string, env: NodeJS.ProcessEnv, name: string): string[] {
+	if (!IMAGE_ID.test(image) || /[,"\r\n]/u.test(crate + workspace)) throw new Error('Invalid toolbox image or bind path');
+	const offline = env.CARGO_NET_OFFLINE === 'true' || env.CARGO_NET_OFFLINE === '1';
+	const flags: string[] = [];
+	for (const [key, value] of Object.entries(env)) {
+		if (!value) continue;
+		if (/^(?:CARGO_BUILD_TARGET|CARGO_ENCODED_RUSTFLAGS|CARGO_PROFILE_.+|CARGO_TARGET_.+_RUSTFLAGS|RUSTFLAGS)$/u.test(key)) {
+			flags.push('--env', `${key}=${value}`);
+		}
+	}
+	return ['run', '--name', name, '--pull=never', '--rm', '--init', '--network', offline ? 'none' : 'bridge', '--user', containerUser(),
+		'--mount', `type=bind,src=${crate},dst=/work,readonly`, '--mount', `type=bind,src=${workspace},dst=/build`,
+		'--workdir', '/work', '--env', 'HOME=/tmp', '--env', 'CARGO_HOME=/build/cargo', '--env', 'CARGO_BUILD_JOBS=2',
+		...flags, image, 'cargo', ...(offline ? ['--offline'] : [])];
+}
+
+export function runToolboxCargo(image: string, crate: string, workspace: string, args: string[]): number {
+	mkdirSync(workspace, { recursive: true, mode: 0o700 });
+	assertTrustedCacheAncestry(workspace);
+	const name = `yampdf-local-cargo-${randomUUID()}`;
+	const command = toolboxCargoArgs(image, crate, workspace, process.env, name);
+	const result = spawnSync(DOCKER, [...command, ...args],
+		{ stdio: 'inherit', timeout: 600_000 });
+	if (result.error || result.signal) {
+		spawnSync(DOCKER, ['rm', '--force', name], { stdio: 'ignore', timeout: 15_000 });
+		if (result.error) throw result.error;
+	}
+	return result.status ?? 1;
+}
+
+/** A compatible architecture alone cannot establish that the host provides the required glibc symbols. */
+export function verifyToolboxOutputs(directory: string, names: readonly string[]): void {
+	for (const name of names) {
+		const result = spawnSync(LOADER, ['--list', join(directory, name)], { encoding: 'utf8', timeout: 15_000 });
+		if (result.status !== 0) throw new Error(`Cannot load toolbox output ${name} on this host: ${result.error?.message ?? result.stderr}`);
+	}
+}
