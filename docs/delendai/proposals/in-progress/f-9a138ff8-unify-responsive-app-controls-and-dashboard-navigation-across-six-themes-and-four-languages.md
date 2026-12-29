@@ -2,7 +2,7 @@
 id: f-9a138ff8
 title: "Unify responsive app controls and dashboard navigation across six themes and four languages"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-29
