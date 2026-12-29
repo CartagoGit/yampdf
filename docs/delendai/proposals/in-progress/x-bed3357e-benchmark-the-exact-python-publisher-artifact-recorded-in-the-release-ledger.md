@@ -2,7 +2,7 @@
 id: x-bed3357e
 title: "Benchmark the exact Python publisher artifact recorded in the release ledger"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
