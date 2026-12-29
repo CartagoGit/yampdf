@@ -2,7 +2,7 @@
 id: f-f8b169e5
 title: "Compile a browser WASM adapter for pure PDF inspection"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-29
