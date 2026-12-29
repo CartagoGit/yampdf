@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
+import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { NATIVE_DISTRIBUTION_SUPPORT_PATH, nativeDistributionLanes, nativeSdkInstallation, nativeSdkReleaseAsset, type DistributionSupportInventory } from '../../../libs/package-downloads/native-distribution.service.ts';
 import { matchesRubyPublicConsumer, rubyRegistryVersion } from '../../../libs/package-downloads/ruby-public-evidence.service.ts';
 import { githubReleaseAssetsUrl, loadPackageManifests, resolvePackageDistributions, type DistributionInputs } from '../../../libs/package-downloads/downloads.registry.ts';
@@ -539,8 +540,36 @@ export async function proveReleasedNativeSdk(tag: string, scratch: string, root 
 	};
 }
 
+type ConsumerWorkerJob =
+	| { kind: 'package'; args: Parameters<typeof attemptPublicConsumer> }
+	| { kind: 'native'; args: [source: NativeSource, scratch: string, root: string] };
+
+const consumerWorkerPurpose = 'yampdf-public-distribution-consumer';
+
+function runConsumerWorker(job: Extract<ConsumerWorkerJob, { kind: 'package' }>): Promise<PublicAttempt>;
+function runConsumerWorker(job: Extract<ConsumerWorkerJob, { kind: 'native' }>): Promise<NativeAttempt>;
+function runConsumerWorker(job: ConsumerWorkerJob): Promise<PublicAttempt | NativeAttempt> {
+	return new Promise((resolve, reject) => {
+		const worker = new Worker(new URL(import.meta.url), { workerData: { purpose: consumerWorkerPurpose, job } });
+		let result: PublicAttempt | NativeAttempt | undefined;
+		let failure: unknown;
+		worker.once('message', value => { result = value; });
+		worker.once('messageerror', error => { failure = error; });
+		worker.once('error', error => { failure = error; });
+		// The exit event follows message delivery and the worker's proof cleanup.
+		worker.once('exit', code => {
+			if (code === 0 && result && !failure) resolve(result);
+			else reject(failure ?? new Error('Public consumer worker exited without a successful response'));
+		});
+	});
+}
+
+const runPackageConsumer: typeof attemptPublicConsumer = (...args) => runConsumerWorker({ kind: 'package', args });
+const runNativeConsumer = (...args: Extract<ConsumerWorkerJob, { kind: 'native' }>['args']) =>
+	runConsumerWorker({ kind: 'native', args });
+
 export async function provePublicDistribution(
-	tag: string, options: LiveOptions, root = ROOT, attempt = attemptPublicConsumer, attemptNative = provePublicNativeSdk,
+	tag: string, options: LiveOptions, root = ROOT, attempt = runPackageConsumer, attemptNative = runNativeConsumer,
 ) {
 	const { assertPublicProofOutput } = await import('./public-consumer-proof.script.ts');
 	assertPublicProofOutput(root, options.output);
@@ -738,7 +767,11 @@ export function checkRecordedPublicDistribution(value: unknown, root = ROOT) {
 	return plan;
 }
 
-if (import.meta.main) {
+if (!isMainThread && workerData?.purpose === consumerWorkerPurpose && parentPort) {
+	const job = workerData.job as ConsumerWorkerJob;
+	const result = job.kind === 'package' ? await attemptPublicConsumer(...job.args) : await provePublicNativeSdk(...job.args);
+	parentPort.postMessage(result);
+} else if (import.meta.main) {
 	try {
 		const { values, positionals } = parseArgs({ options: { tag: { type: 'string' }, help: { type: 'boolean' }, live: { type: 'boolean' },
 			output: { type: 'string' }, 'verify-run': { type: 'string' }, component: { type: 'string' }, 'python-candidate': { type: 'string' }, 'java-candidate': { type: 'string' } } });

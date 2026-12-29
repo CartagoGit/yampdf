@@ -226,6 +226,33 @@ test('overlaps independent consumers, preserves report order and waits before re
 	expect(readdirSync(checkpoint)).toEqual(['parallel.json']);
 });
 
+test('the default worker returns a real verifier result without leaving child scratch', async () => {
+	const f = fixture();
+	const version = '0.1.0';
+	const sha256 = 'a'.repeat(64);
+	const archives = ['.jar', '.pom', '-sources.jar', '-javadoc.jar'].map(suffix => ({ name: `yampdf-java-${version}${suffix}`, sha256 }));
+	f.put('releases/state.json', { ...f.state, published: { ...f.state.published, java: version },
+		publicationReceipts: { ...f.state.publicationReceipts, java: {
+			schemaVersion: 1, kind: 'verified-maven-publication', registry: 'maven-central', package: 'io.yampdf:yampdf-java',
+			componentTag: `java/v${version}`, projectTag: 'v0.11.0', version, commit: f.componentCommit, archives,
+			publicConsumer: { protocol: 'maven-public-installed-default-render-v1', version, commit: f.componentCommit,
+				jarSha256: sha256, pomSha256: sha256, archiveSource: 'central', result: 'passed', scratchRemoved: true },
+		} },
+	});
+	f.commit('Record exact Maven publication fixture');
+	const checkpoint = join(f.root, '.cache/yampdf/checkpoints');
+	mkdirSync(checkpoint, { recursive: true });
+
+	const result = await provePublicDistribution('v0.12.0', { output: join(checkpoint, 'worker.json'), component: 'java' }, f.root);
+
+	expect(result.lanes.find(lane => lane.id === 'java')).toMatchObject({
+		availability: 'verified-publication', consumerCertification: 'unavailable',
+		reason: 'Exact Maven candidate bundle and receipt required',
+	});
+	expect(result.complete).toBe(false);
+	expect(readdirSync(checkpoint)).toEqual(['worker.json']);
+});
+
 test('reports required staged channels even when every enrolled lane passes', async () => {
 	const f = fixture(true, false, 'npm', true);
 	const checkpoint = join(f.root, '.cache/yampdf/checkpoints');

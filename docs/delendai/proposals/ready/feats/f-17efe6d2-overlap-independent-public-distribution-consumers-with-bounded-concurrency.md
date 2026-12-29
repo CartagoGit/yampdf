@@ -32,7 +32,7 @@ The live distribution matrix serializes every install and two-phase render befor
 - **Status**: pending
 - **Files**: `tools/scripts/package/public-distribution-matrix.script.ts`, `tools/scripts/package/public-distribution-matrix.spec.ts`, `docs/distribution.md`
 - **Gate**: type
-- **Decisions**: Use two concurrent isolated lane attempts. Preserve plan order, exact proof checks, native C/C++ attempt sharing and guaranteed cleanup.
+- **Decisions**: Use two concurrent isolated worker-thread lane attempts so synchronous toolbox commands do not block dispatch. Preserve plan order, exact proof checks, native C/C++ attempt sharing and guaranteed cleanup.
 - acceptance:
   - "Run `bun test tools/scripts/package/public-distribution-matrix.spec.ts`; prove concurrent independent lanes, a maximum of two in flight, ordered outcomes after failures, one shared native attempt and cleanup."
   - "Run `bun run typecheck` and `bun run validate`; retain existing exact public receipt and report check behavior."
