@@ -2,7 +2,7 @@
 id: c-d0e2acf2
 title: "Restore original review and integration evidence from retired work"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-29
