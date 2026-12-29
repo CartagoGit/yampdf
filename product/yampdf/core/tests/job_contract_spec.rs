@@ -529,3 +529,59 @@ fn compose_validates_the_sheet_before_opening_source_documents() {
     });
     assert!(matches!(validate_job(&job), Ok(Job::Compose(_))));
 }
+
+#[test]
+fn render_size_stays_positive_at_the_css_serialization_boundary_on_both_axes() {
+    for axis in 0..2 {
+        let mut size = ["100mm", "100mm"];
+        size[axis] = "0.0000004999999mm";
+        let mut job = json!({
+            "contractVersion": 0, "operation": "render", "html": "<p>x</p>", "size": size,
+        });
+        assert_eq!(refusal(&job).0, "INVALID_INPUT");
+        assert_eq!(execute(&job, &PlannerOptions::default()).err().unwrap().code, "INVALID_INPUT");
+
+        size[axis] = "0.0000005000001mm";
+        job["size"] = json!(size);
+        let Job::Render(job) = validate_job(&job).unwrap() else { panic!("expected render job") };
+        assert_eq!(size_mm(&job).unwrap().unwrap()[axis], 0.0000005000001);
+    }
+}
+
+#[test]
+fn direct_length_conversion_preserves_decimal_forms_outside_the_wire_syntax() {
+    for (length, expected) in [(".5mm", 0.5), ("1.mm", 1.0)] {
+        assert_eq!(length_to_mm(length).unwrap(), expected);
+        let job = json!({
+            "contractVersion": 0, "operation": "render", "html": "<p>x</p>",
+            "size": [length, "100mm"],
+        });
+        assert_eq!(refusal(&job).0, "INVALID_INPUT");
+    }
+}
+
+#[test]
+fn compose_rejects_offset_point_overflow_before_worker_or_planner_document_reads() {
+    for field in ["margin", "gap"] {
+        let mut job = json!({
+            "contractVersion": 0, "operation": "compose", "inputs": ["missing.pdf"],
+            "sheet": "Letter", "margin": "0mm", "gap": "0pt",
+        });
+        job[field] = json!(format!("1{}mm", "0".repeat(308)));
+        let (code, message) = refusal(&job);
+        assert_eq!(code, "INVALID_INPUT");
+        assert!(message.contains(field), "{message}");
+        assert_eq!(execute(&job, &PlannerOptions::default()).err().unwrap().code, "INVALID_INPUT");
+
+        let frame = yampdf::transport::worker_service::handle(&job.to_string(), None);
+        let header_len = u32::from_be_bytes(frame[..4].try_into().unwrap()) as usize;
+        let header: serde_json::Value = serde_json::from_slice(&frame[4..4 + header_len]).unwrap();
+        assert_eq!(header["code"], "INVALID_INPUT");
+        assert!(header["message"].as_str().unwrap().contains(field));
+    }
+    let job = json!({
+        "contractVersion": 0, "operation": "compose", "inputs": ["missing.pdf"],
+        "sheet": "A4", "gap": format!("1{}mm", "0".repeat(307)),
+    });
+    assert!(matches!(validate_job(&job), Ok(Job::Compose(_))));
+}

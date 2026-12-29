@@ -8,13 +8,12 @@
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
 
 use crate::contract::errors_constant::{YamPdfError, INVALID_INPUT, IO_ERROR, OVERFLOW, PDF_INVALID};
-use crate::contract::job_contract::physical_size_mm;
+pub use crate::contract::job_contract::sheet_to_pt;
 use crate::pdf::compose_import_service::{assert_resolvable, empty_resources, ComposeImporter};
 use crate::pdf::pdf_service::{
     effective_pdf_version, preserve_pdf_version, walk_page_ancestors_checked, PageBoxes,
 };
 
-const PT_PER_MM: f64 = 72.0 / 25.4;
 const TOL_PT: f64 = 0.3 * 72.0 / 25.4;
 
 /// Upper bound for the DECODED content of one page (bytes).
@@ -43,14 +42,6 @@ pub struct ComposeResult {
     pub pdf: Vec<u8>,
     pub sheets: usize,
     pub placements: Vec<Placement>,
-}
-
-/// Resolve a contract sheet spec (named format or ["210mm","297mm"]) to pt.
-pub fn sheet_to_pt(sheet: &serde_json::Value) -> Result<[f64; 2], YamPdfError> {
-    physical_size_mm(sheet)
-        .map(|size| size.map(|mm| mm * PT_PER_MM))
-        .filter(|size| size.iter().all(|pt| pt.is_finite()))
-        .ok_or_else(|| YamPdfError::new(INVALID_INPUT, "compose", "compose sheet needs two positive finite dimensions (named format or [w,h])"))
 }
 
 /// ONE affine transform: the page's own space to the sheet's space.
