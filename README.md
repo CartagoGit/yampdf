@@ -1,10 +1,12 @@
 # YamPdf
 
-![YamPdf · Language-Agnostic PDF Generation](assets/branding/banner.png)
+[![YamPdf · Open the dashboard](assets/branding/banner.png)](https://cartagogit.github.io/yampdf/)
+
+**[Open YamPdf](https://cartagogit.github.io/yampdf/)** · [Install an SDK](#install-yampdf) · [Release history](https://github.com/CartagoGit/yampdf/releases)
 
 **Real PDFs from your language, with real CSS.** A dependency you import and use: generate, repeat, merge and compose PDFs with modern HTML and CSS — no server, no global CLI, no daemon, and no invented template language.
 
-> **Alpha.** YamPdf runs locally through one Rust core. [Choose an SDK](https://cartagogit.github.io/yampdf/downloads/) and install it with your language’s tools. See the [verified package versions](docs/delendai/evidence/public-distribution-matrix.md#public-consumer-qualification-for-v0590) and [roadmap to beta](docs/planning/ROADMAP.md#alpha-to-beta).
+> **Alpha.** YamPdf runs locally through one Rust core. [Choose an SDK](https://cartagogit.github.io/yampdf/downloads/) and install it with your language’s tools. See the [public consumer checks](docs/delendai/evidence/public-distribution-matrix.md) and [roadmap to beta](docs/planning/ROADMAP.md#alpha-to-beta).
 
 ---
 
@@ -29,15 +31,23 @@ One Rust core (`product/yampdf/core/`) compiled once per platform, exposed throu
 
 ## Install YamPdf
 
-| Language | Package | Consumer guide |
+<!-- sdk-directory:start -->
+[Dashboard](https://cartagogit.github.io/yampdf/) · [Try a PDF](https://cartagogit.github.io/yampdf/playground/) · [Benchmarks](https://cartagogit.github.io/yampdf/benchmarks/) · [Downloads](https://cartagogit.github.io/yampdf/downloads/)
+
+| SDK | Public package | Consumer guide |
 |---|---|---|
-| Rust | [crates.io](https://crates.io/crates/yampdf) | [Rust](product/yampdf/core/README.md) |
-| JavaScript / TypeScript | [npm](https://www.npmjs.com/package/yampdf) | [JavaScript / TypeScript](product/yampdf/bindings/ts/README.md) |
-| Python | [PyPI](https://pypi.org/project/yampdf/) | [Python](product/yampdf/bindings/python/README.md) |
-| PHP | [Packagist](https://packagist.org/packages/yampdf/yampdf) | [PHP](product/yampdf/bindings/php/README.md) |
-| Go | [Go packages](https://pkg.go.dev/github.com/CartagoGit/yampdf/product/yampdf/bindings/go) | [Go](product/yampdf/bindings/go/README.md) |
-| C# / .NET | [NuGet](https://www.nuget.org/packages/YamPdf) | [.NET](product/yampdf/bindings/dotnet/src/README.md) |
-| Java / Kotlin | Certified source and archive. Maven Central publication is pending. | [Java](product/yampdf/bindings/java/README.md) |
+| Rust | [yampdf · crates.io](https://crates.io/crates/yampdf) | [Rust guide](product/yampdf/core/README.md) |
+| TypeScript/JavaScript | [yampdf · npm](https://www.npmjs.com/package/yampdf) | [TypeScript/JavaScript guide](product/yampdf/bindings/ts/README.md) |
+| Python | [yampdf · pypi](https://pypi.org/project/yampdf/) | [Python guide](product/yampdf/bindings/python/README.md) |
+| PHP | [yampdf/yampdf · packagist](https://packagist.org/packages/yampdf/yampdf) | [PHP guide](product/yampdf/bindings/php/README.md) |
+| Go | [github.com/CartagoGit/yampdf/product/yampdf/bindings/go · go-modules](https://pkg.go.dev/github.com/CartagoGit/yampdf/product/yampdf/bindings/go) | [Go guide](product/yampdf/bindings/go/README.md) |
+| .NET | [YamPdf · nuget.org](https://www.nuget.org/packages/YamPdf) | [.NET guide](product/yampdf/bindings/dotnet/src/README.md) |
+| Java | [io.github.cartagogit:yampdf-java · maven-central](https://central.sonatype.com/artifact/io.github.cartagogit/yampdf-java) | [Java guide](product/yampdf/bindings/java/README.md) |
+| Ruby | [yampdf · rubygems](https://rubygems.org/gems/yampdf) | [Ruby guide](product/yampdf/bindings/ruby/README.md) |
+| C / C++ | [Native SDK · Linux x64 glibc](https://cartagogit.github.io/yampdf/distribution/) | [C and C++ guide](product/yampdf/bindings/c/README.md) |
+<!-- sdk-directory:end -->
+
+Each SDK has its own version and supported operations. Check its guide before choosing a runtime.
 
 See the [distribution dashboard](https://cartagogit.github.io/yampdf/distribution/) for verified versions and runtime compatibility. The [local MCP guide](apps/external-mcp/README.md) covers agent-assisted onboarding.
 
