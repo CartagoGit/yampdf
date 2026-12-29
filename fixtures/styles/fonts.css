@@ -6,3 +6,9 @@
   src: local("Liberation Sans"), local("DejaVu Sans");
   font-weight: 400;
 }
+
+@font-face {
+  font-family: "Fixture Sans";
+  src: local("Liberation Sans Bold"), local("DejaVu Sans Bold");
+  font-weight: 700;
+}
