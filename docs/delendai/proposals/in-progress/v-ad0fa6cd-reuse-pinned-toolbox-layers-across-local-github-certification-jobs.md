@@ -2,7 +2,7 @@
 id: v-ad0fa6cd
 title: "Reuse pinned toolbox layers across local GitHub certification jobs"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-29
