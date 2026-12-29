@@ -2,7 +2,7 @@
 id: x-daa1b7cc
 title: "Bind lifecycle admission to the exact native distribution evidence"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
