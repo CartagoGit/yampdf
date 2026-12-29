@@ -122,12 +122,13 @@ describe('aggregated Python workload refresh', () => {
 		});
 		expect(refreshed.outcome).toBe('measured');
 		expect(executed).toEqual(['merge-10-ordered-memory', 'merge-10-ordered-file']);
-		expect(refreshed.manifest?.records).toHaveLength(3);
+		if (!refreshed.manifest) throw new Error('Expected the verified aggregate.');
+		expect(refreshed.manifest.records).toHaveLength(3);
 		for (const current of [javascript, memory, file]) {
 			expect(refreshed.manifest?.current[benchmarkComparisonSlotKey(current)]).toBe(benchmarkPlanKey(current));
 		}
 		const aggregateAttempt = refreshed.results[0]!.attempt;
-		const wrapper = { attempt: aggregateAttempt, lastGoodManifestSha256: manifestDigest(refreshed.manifest!),
+		const wrapper = { attempt: aggregateAttempt, lastGoodManifestSha256: manifestDigest(refreshed.manifest),
 			workloadAttempts: refreshed.results.map(({ attempt }) => ({ attempt, retained: true })) };
 		expect(verifyAttemptEnvelope(wrapper, refreshed.manifest)).toEqual(aggregateAttempt);
 	});
