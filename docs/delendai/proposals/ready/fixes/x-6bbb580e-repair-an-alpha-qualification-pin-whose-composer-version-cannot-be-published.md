@@ -31,7 +31,7 @@ The pinned v0.58.0 ledger carries PHP 0.17.0 with composerAlias.status deferred.
 
 ### S1 — Prepare, protect and record a qualified replacement for the deferred Composer lane
 - **Status**: pending
-- **Files**: `tools/scripts/release/engine/planner.service.ts`, `tools/scripts/release/engine/prepare.script.ts`, `tools/scripts/release/engine/tag.script.ts`, `tools/scripts/release/engine/record.script.ts`, `tools/scripts/release/engine/tests/baseline.spec.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/release/engine/tests/release-notes.spec.ts`, `docs/versioning.md`
+- **Files**: `tools/scripts/release/engine/planner.service.ts`, `tools/scripts/release/engine/prepare.script.ts`, `tools/scripts/release/engine/tag.script.ts`, `tools/scripts/release/engine/record.script.ts`, `tools/scripts/release/engine/tests/baseline.spec.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/release/engine/tests/release-notes.spec.ts`, `tools/scripts/release/engine/tests/composer-alias-qualification.spec.ts`, `docs/versioning.md`
 - **Gate**: type
 - **Decisions**: none
 - acceptance:
