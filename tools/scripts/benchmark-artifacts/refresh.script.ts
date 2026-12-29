@@ -1,3 +1,4 @@
+import { renderComparison, resolveRenderInputs } from './render-plan.service.ts';
 import { createHash } from 'node:crypto';
 import { cp, lstat, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -24,6 +25,8 @@ interface Args {
 	readonly worker?: string;
 	readonly workerManifest?: string;
 	readonly workerTag?: string;
+	readonly engine?: string;
+	readonly weasyprintWheelhouse?: string;
 }
 
 export function parseArgs(argv: readonly string[]): Args {
@@ -31,10 +34,10 @@ export function parseArgs(argv: readonly string[]): Args {
 	for (const token of argv) {
 		if (!token.startsWith('--') || !token.includes('=')) throw new Error(`Invalid argument: ${token}`);
 		const [key, ...parts] = token.slice(2).split('=');
-		if (!key) throw new Error(`Invalid argument: ${token}`);
+		if (!key || values.has(key)) throw new Error(`Invalid or duplicated option: --${key}`);
 		values.set(key, parts.join('='));
 	}
-	if ([...values.keys()].some((key) => !['profile', 'output', 'previous', 'language', 'wheel', 'wheel-receipt', 'worker', 'worker-manifest', 'worker-tag'].includes(key))) throw new Error('Unknown benchmark refresh option.');
+	if ([...values.keys()].some((key) => !['profile', 'output', 'previous', 'language', 'wheel', 'wheel-receipt', 'worker', 'worker-manifest', 'worker-tag', 'engine', 'weasyprint-wheelhouse'].includes(key))) throw new Error('Unknown benchmark refresh option.');
 	const profile = values.get('profile') ?? '';
 	const output = values.get('output') ?? '';
 	const languageValue = values.get('language') ?? 'javascript';
@@ -48,10 +51,15 @@ export function parseArgs(argv: readonly string[]): Args {
 		...(pathOption('wheel-receipt') ? { wheelReceipt: pathOption('wheel-receipt') } : {}),
 		...(pathOption('worker') ? { worker: pathOption('worker') } : {}),
 		...(pathOption('worker-manifest') ? { workerManifest: pathOption('worker-manifest') } : {}),
+		...(pathOption('engine') ? { engine: pathOption('engine') } : {}),
+		...(pathOption('weasyprint-wheelhouse') ? { weasyprintWheelhouse: pathOption('weasyprint-wheelhouse') } : {}),
 		...(values.has('worker-tag') ? { workerTag: values.get('worker-tag')! } : {}),
 	};
+	if (values.has('engine') || values.has('weasyprint-wheelhouse')) {
+		if (!values.get('engine')?.trim() || !values.get('weasyprint-wheelhouse')?.trim()) throw new Error('Invoice refresh requires both --engine and --weasyprint-wheelhouse.');
+	}
 	if (language === 'python' && (!result.wheel || !result.wheelReceipt || !result.worker || !result.workerManifest || !result.workerTag)) throw new Error('Python refresh requires exact --wheel, --wheel-receipt, --worker, --worker-manifest, and --worker-tag inputs.');
-	if (language === 'javascript' && ['wheel', 'wheel-receipt', 'worker', 'worker-manifest', 'worker-tag'].some((key) => values.has(key))) throw new Error('Local artifact inputs require --language=python.');
+	if (language === 'javascript' && ['wheel', 'wheel-receipt', 'worker', 'worker-manifest', 'worker-tag', 'engine', 'weasyprint-wheelhouse'].some((key) => values.has(key))) throw new Error('Local artifact inputs require --language=python.');
 	return result;
 }
 
@@ -81,6 +89,8 @@ export const BENCHMARK_RUNNER_INPUT_FILES = [
 	'libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts',
 	'libs/benchmark-contract/artifacts/refresh.service.ts',
 	'libs/benchmark-contract/artifacts/verify.service.ts',
+	'libs/benchmark-contract/artifacts/render-verification.service.ts',
+	'tools/scripts/benchmark-artifacts/render-plan.service.ts',
 	'libs/native/native.helper.ts',
 	'tools/scripts/benchmark/run.script.ts',
 	'tools/scripts/benchmark/benchmark.service.ts',
@@ -261,7 +271,7 @@ async function makePlan(resolved: Awaited<ReturnType<typeof resolveCurrentPublic
 	};
 }
 
-async function makePythonPlan(resolved: ResolvedPythonInputs, inputDigest: string, workloadId: string, root = ROOT): Promise<BenchmarkPlan> {
+async function makePythonPlan(resolved: ResolvedPythonInputs, inputDigest: string, workloadId: string, root: string, render?: Awaited<ReturnType<typeof resolveRenderInputs>>): Promise<BenchmarkPlan> {
 	const workload = selectWorkload(workloadId);
 	const identity = workloadIdentity(workload);
 	const dockerfile = await readFile(join(root, 'docker/toolbox/Dockerfile'), 'utf8');
@@ -271,8 +281,10 @@ async function makePythonPlan(resolved: ResolvedPythonInputs, inputDigest: strin
 		environment: process.env.GITHUB_ACTIONS === 'true' ? 'hosted' : 'local',
 		profile: 'smoke', workload: { id: workload.id, version: workload.version, digest: identity.workloadDigest as Sha256, semanticsDigest: identity.semanticsDigest as Sha256 },
 		inputDigest: inputDigest as Sha256,
-		participants: [resolved.packageIdentity, resolved.comparatorIdentity],
-		packageClosure: [{ name: 'pypdf', version: pins.pypdfVersion, filename: pins.pypdfWheelFilename, sha256: resolved.comparatorIdentity.sha256, integrity: `sha256:${pins.pypdfWheelSha256}` }],
+		...(render ? renderComparison(render, resolved.packageIdentity) : {
+			participants: [resolved.packageIdentity, resolved.comparatorIdentity],
+			packageClosure: [{ name: 'pypdf', version: pins.pypdfVersion, filename: pins.pypdfWheelFilename, sha256: resolved.comparatorIdentity.sha256, integrity: `sha256:${pins.pypdfWheelSha256}` }],
+		}),
 		toolbox: { imageId: await dockerImageId(), dockerfileSha256: sha256(dockerfile), platform: `${process.platform}-${process.arch}` },
 		runnerDigest: await benchmarkRunnerInputDigest(root),
 	};
@@ -323,7 +335,7 @@ interface VisualAttempt {
 	outputPath: string;
 	outputBytes: number;
 	outputDigest: string;
-	oracle?: { evidence?: { actual?: { boxes?: number[][] } } };
+	oracle?: { evidence?: { boxes?: number[][]; actual?: { boxes?: number[][] } } };
 }
 
 async function visualizeMeasuredPair(sourceRunDirectory: string, runId: string, summary: Record<string, unknown>, plan: BenchmarkPlan) {
@@ -355,8 +367,8 @@ async function visualizeMeasuredPair(sourceRunDirectory: string, runId: string, 
 		if (raster.status !== 0) throw new Error(`Benchmark page rasterization failed: ${raster.error?.message ?? raster.stderr}`);
 	}
 	const files = await readdir(directories.visuals);
-	const leftBoxes = left.oracle?.evidence?.actual?.boxes;
-	const rightBoxes = right.oracle?.evidence?.actual?.boxes;
+	const leftBoxes = left.oracle?.evidence?.actual?.boxes ?? left.oracle?.evidence?.boxes;
+	const rightBoxes = right.oracle?.evidence?.actual?.boxes ?? right.oracle?.evidence?.boxes;
 	return files.flatMap((file) => {
 		const match = /^yampdf-(\d+)\.png$/u.exec(file);
 		const rightName = file.replace(/^yampdf-/u, 'comparator-');
@@ -398,10 +410,10 @@ async function writeGitHubOutput(name: string, value: string): Promise<void> {
 	if (path) await writeFile(path, `${name}=${value}\n`, { flag: 'a' });
 }
 
-function createAttempt(plan: BenchmarkPlan | null, status: BenchmarkAttempt['status'], reason: string, candidateVersion: string | null, currentVersion: string | null): BenchmarkAttempt {
+function createAttempt(plan: BenchmarkPlan | null, status: BenchmarkAttempt['status'], reason: string, candidateVersion: string | null, currentVersion: string | null, fallbackWorkload = 'merge-10-ordered-memory'): BenchmarkAttempt {
 	return {
 		schemaVersion: plan ? 2 : 1, attemptedAt: new Date().toISOString(), profile: 'smoke',
-		workloadId: plan?.workload.id ?? 'merge-10-ordered-memory',
+		workloadId: plan?.workload.id ?? fallbackWorkload,
 		planKey: plan ? benchmarkPlanKey(plan) : sha256(reason), ...(plan ? { slotKey: benchmarkComparisonSlotKey(plan) } : {}), status, reason,
 		candidateVersion, currentVersion,
 	};
@@ -430,7 +442,7 @@ export async function refreshBenchmarks(args: Args, root = ROOT): Promise<{ outc
 	await mkdir(output, { recursive: true });
 	let previous: BenchmarkManifest | null = null;
 	let plan: BenchmarkPlan | null = null;
-	let plans: BenchmarkPlan[] = [];
+	const plans: BenchmarkPlan[] = [];
 	let staged: Awaited<ReturnType<typeof stageResolvedPublicNpmInputs>> | null = null;
 	let npmInputs: ResolvedNpmInputs | null = null;
 	let runnerStdout = '';
@@ -445,11 +457,13 @@ export async function refreshBenchmarks(args: Args, root = ROOT): Promise<{ outc
 		if (args.language === 'python') {
 			pythonInputs = await resolveCertifiedPythonInputs(args.wheel!, args.wheelReceipt!, args.worker!, args.workerManifest!, args.workerTag!);
 			candidateVersion = pythonInputs.packageIdentity.version;
-			for (const workloadId of PYTHON_REFRESH_WORKLOADS) {
+			const render = args.engine && args.weasyprintWheelhouse
+				? await resolveRenderInputs(root, args.engine, args.weasyprintWheelhouse) : undefined;
+			for (const workloadId of render ? ['render-invoice'] : PYTHON_REFRESH_WORKLOADS) {
 				const inputDirectory = join(output, '.plan-inputs', workloadId);
 				await mkdir(inputDirectory, { recursive: true });
 				const inputProof = await writeInputs(inputDirectory, selectWorkload(workloadId));
-				plans.push(await makePythonPlan(pythonInputs, inputProof.digest, workloadId, root));
+				plans.push(await makePythonPlan(pythonInputs, inputProof.digest, workloadId, root, render));
 			}
 		} else {
 			const state = parseJson<unknown>(await readFile(join(root, 'releases/state.json'), 'utf8'), 'Certified release ledger');
@@ -472,7 +486,9 @@ export async function refreshBenchmarks(args: Args, root = ROOT): Promise<{ outc
 			const runnerArgs = pythonInputs
 				? [
 					join(root, 'tools/scripts/benchmark/run.script.ts'), '--profile=smoke', '--language=python',
-					`--workload=${runPlan.workload.id}`, `--wheel=${pythonInputs.wheel}`, `--wheel-receipt=${pythonInputs.receiptPath}`,
+					`--workload=${runPlan.workload.id}`, `--wheel=${pythonInputs.wheel}`,
+					...(runPlan.renderEngine ? [`--engine=${args.engine}`, `--weasyprint-wheelhouse=${args.weasyprintWheelhouse}`] : []),
+					`--wheel-receipt=${pythonInputs.receiptPath}`,
 					`--worker=${pythonInputs.worker}`, `--worker-manifest=${pythonInputs.workerManifestPath}`, `--output=${runnerDirectory}`,
 				]
 				: [
@@ -512,9 +528,9 @@ export async function refreshBenchmarks(args: Args, root = ROOT): Promise<{ outc
 		const manifest = refreshed.manifest;
 		if (!manifest) throw new Error('Successful benchmark refresh batch produced no manifest.');
 		workloadAttempts = refreshed.results.map(({ attempt }) => ({ attempt, retained: true }));
-		await pruneOrphanRunDirectories(output, manifest);
 		await atomicJson(join(output, 'manifest.json'), manifest);
 		await verifyBenchmarkArtifact(output, 'smoke');
+		await pruneOrphanRunDirectories(output, manifest);
 		await rm(join(output, 'staging'), { recursive: true, force: true });
 		await rm(join(output, '.plan-inputs'), { recursive: true, force: true });
 		await rm(join(output, '.runner-work'), { recursive: true, force: true });
@@ -526,7 +542,9 @@ export async function refreshBenchmarks(args: Args, root = ROOT): Promise<{ outc
 	} catch (error) {
 		const status = error instanceof AwaitingPublicationVerification ? 'awaiting-verification' : 'failed';
 		if (error instanceof AwaitingPublicationVerification) candidateVersion = error.candidateVersion;
-		const attempt = createAttempt(plan, status, error instanceof Error ? error.message : String(error), candidateVersion, previousVersion(previous, plan?.workload.id ?? 'merge-10-ordered-memory', args.language));
+		const workloadId = plan?.workload.id ?? (args.engine ? 'render-invoice' : 'merge-10-ordered-memory');
+		const attempt = createAttempt(plan, status, error instanceof Error ? error.message : String(error),
+			candidateVersion, previousVersion(previous, workloadId, args.language), workloadId);
 		workloadAttempts = workloadAttempts.map(({ attempt: item }) => ({ attempt: item, retained: item.status === 'unchanged' }));
 		await Promise.all([
 			rm(join(output, 'staging'), { recursive: true, force: true }),

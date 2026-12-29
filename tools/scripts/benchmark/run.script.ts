@@ -7,7 +7,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import type { BenchmarkEvidence, BenchmarkSample } from '../../../libs/benchmark-contract/benchmark.model.ts';
 import type { BenchmarkWorkload } from '../../../libs/benchmark-contract/workload.registry.ts';
 import { evidenceDigest, workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
-import { verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
+import { resolveRenderInputs } from '../benchmark-artifacts/render-plan.service.ts';
 import { verifyCurrentPublicNpmReceipt } from '../benchmark-artifacts/provenance.service.ts';
 import { runFileMergeStress } from './file-merge-stress.service.ts';
 import { tryParseVersion } from '../release/engine/version.helper.ts';
@@ -57,9 +57,6 @@ interface Args {
 }
 interface CandidateReceipt { schemaVersion: number; component: string; commit: string; version: string; artifacts: Array<{ file: string; bytes?: number; sha256: string }> }
 interface WorkerManifest { schemaVersion: number; releaseTag: string; revision: string; coreVersion: string; assets: Array<{ target: string; filename: string; bytes?: number; sha256: string }> }
-interface EngineManifest { version: string; targets: Record<string, { url: string; sha256: string; archiveRoot: string; executable: string }> }
-interface WeasyWheel { name: string; version: string; filename: string; url: string; sha256: string; license: string }
-interface WeasyWheelLock { schemaVersion: number; comparator: string; version: string; target: string; source: string; wheels: WeasyWheel[] }
 interface NpmPackagePin { name: string; version: string; filename: string; tarball: string; integrity: string; sha256: string; license: string }
 interface NpmPackageLock { schemaVersion: number; comparator: string; version: string; source: string; registry: string; resolvedAt: string; packages: NpmPackagePin[] }
 interface JavaScriptBenchmarkState {
@@ -245,29 +242,10 @@ async function verifyInputs(args: Args, workload: BenchmarkWorkload) {
 	if (wheel.sha256 !== wheelAsset.sha256 || workerAsset.sha256 !== worker.sha256) {
 		throw new Error('YamPdf wheel or Linux worker digest does not match its adjacent verified receipt.');
 	}
-	let render: { enginePath: string; engineVersion: string; engineSha256: string; archiveSha256: string; wheelLock: WeasyWheelLock; wheelPaths: string[] } | null = null;
+	let render: Awaited<ReturnType<typeof resolveRenderInputs>> | null = null;
 	if (workload.operation === 'render') {
 		if (!args.engine || !args.weasyprintWheelhouse) throw new Error('render-invoice requires the admitted Chrome executable and offline WeasyPrint wheelhouse.');
-		const enginePath = await realpath(args.engine);
-		const engineHash = await hashFile(enginePath);
-		const [engineManifestText, wheelLockText] = await Promise.all([
-			readFile(join(ROOT, 'product/yampdf/core/toolchain/chrome-headless-shell.json'), 'utf8'),
-			readFile(join(ROOT, 'tools/scripts/benchmark/weasyprint-wheels.registry.json'), 'utf8'),
-		]);
-		const officialEngine = parseJson<EngineManifest>(engineManifestText, 'Chrome official toolchain manifest');
-		const target = officialEngine.targets['linux-x64-glibc'];
-		const engineProof = verifyPinnedPreviewTestBrowser(enginePath);
-		if (!target || engineProof.version !== officialEngine.version || engineProof.sha256 !== target.sha256 || basename(enginePath) !== target.executable || dirname(enginePath).split('/').at(-1) !== target.archiveRoot) throw new Error('Chrome executable is not the currently verified managed pin used by Preview.');
-		const wheelLock = parseJson<WeasyWheelLock>(wheelLockText, 'WeasyPrint wheel registry');
-		const comparatorWheel = wheelLock.wheels?.find(({ name }) => name.toLowerCase() === 'weasyprint');
-		if (wheelLock.schemaVersion !== 1 || wheelLock.comparator !== 'weasyprint' || !/^\d+(?:\.\d+){1,2}$/u.test(wheelLock.version) || wheelLock.target !== 'cpython-3.11-linux-x86_64-glibc' || !Array.isArray(wheelLock.wheels) || wheelLock.wheels.length === 0 || !comparatorWheel || comparatorWheel.version !== wheelLock.version || new Set(wheelLock.wheels.map(({filename}) => filename)).size !== wheelLock.wheels.length || wheelLock.wheels.some((entry) => !/^[a-f0-9]{64}$/u.test(entry.sha256) || new URL(entry.url).origin !== 'https://files.pythonhosted.org' || basename(new URL(entry.url).pathname) !== entry.filename)) throw new Error('WeasyPrint wheel lock is invalid or incomplete.');
-		const wheelhouse = await realpath(args.weasyprintWheelhouse);
-		const wheelPaths = await Promise.all(wheelLock.wheels.map(async (entry) => {
-			const path = await realpath(join(wheelhouse, entry.filename));
-			if (basename(path) !== entry.filename || (await hashFile(path)).sha256 !== entry.sha256) throw new Error(`Offline comparator wheel failed its locked SHA-256: ${entry.filename}`);
-			return path;
-		}));
-		render = { enginePath, engineVersion: engineProof.version, engineSha256: engineHash.sha256, archiveSha256: engineProof.sha256, wheelLock, wheelPaths };
+		render = await resolveRenderInputs(ROOT, args.engine, args.weasyprintWheelhouse);
 	}
 	const pins = parseToolboxPins(dockerfile);
 	const dockerfileSha256 = sha256(Buffer.from(dockerfile, 'utf8'));
@@ -905,7 +883,7 @@ async function runRenderWorkload(workload: BenchmarkWorkload, state: Awaited<Ret
 		const result: BenchmarkEvidence['result'] = invalid && typeof invalidReceiptDigest === 'string' ? { status: 'invalid-output', reason: `Geometry, text, or raster oracle failed for pair ${invalid.pair}.`, oracleReceiptDigest: invalidReceiptDigest }
 			: selected.some((attempt) => attempt.timedOut || attempt.pairOracleStatus === 'timed-out') ? { status: 'timed-out', reason: 'A participant or bounded oracle child timed out.' }
 			: failed > 0 ? { status: 'failed', reason: `${failed} of ${selected.length} render invocations did not pass all independent oracles and cleanup.` }
-			: { status: 'measured', failedAttempts: 0, observations: good.map((attempt) => ({ sample: { wallMs: participantElapsedMs(attempt.sampler)!,
+			: { status: 'measured', failedAttempts: 0, observations: good.map((attempt) => ({ sample: { pair: attempt.pair, wallMs: participantElapsedMs(attempt.sampler)!,
 				cpuMs: typeof attempt.sampler?.processTreeCpuMs === 'number' ? attempt.sampler.processTreeCpuMs : null,
 				peakProcessTreeBytes: typeof attempt.sampler?.peakProcessTreeBytes === 'number' ? attempt.sampler.peakProcessTreeBytes : null,
 				scratchBytes: null, outputBytes: attempt.outputBytes, outputDigest: `sha256:${attempt.outputDigest}` }, oracleReceiptDigest: String(attempt.pairOracle?.receiptDigest) })) };
@@ -914,6 +892,7 @@ async function runRenderWorkload(workload: BenchmarkWorkload, state: Awaited<Ret
 	const yampdf = evidence('yampdf'); const weasyprint = evidence('weasyprint');
 	const summary = { schemaVersion: 1, runId, createdAt: new Date().toISOString(), workload: { id: workload.id, version: workload.version, operation: workload.operation, profile: workload.profile, corpus: workload.corpus, semantics: workload.semantics }, identity: { ...identity, inputDigest, environment: env },
 		participants: { yampdf: { ...yampdf, package: state.wheel, worker: state.worker }, weasyprint: { ...weasyprint, comparator: state.render!.wheelLock, installation: comparatorInstall, packageDigest } },
+		oracles: { independent: true, checked: attempts.length },
 		pairing: { seed: '0x72656e64', order: pairs, sampleCount: SAMPLE_COUNT, warmups: 0, boundary: 'fresh constrained offline container per participant', sampleClock: 'participant helper monotonic elapsed time (package loading and operation); outer containerWallMs is retained in each attempt but excluded from samples' }, attempts, toolbox: state.toolbox, resourcePolicy: RENDER_RESOURCE_POLICY,
 		engine: { version: state.render!.engineVersion, archiveSha256: state.render!.archiveSha256, executableSha256: state.render!.engineSha256 }, limitations: ['One deterministic invoice workload and three cold pairs; this does not represent whole-tree SDK performance.', 'Raster tolerance is the declared 96dpi invoice threshold; links, forms, complex CSS and multipage pagination remain uncovered.', 'Comparator package source is official PyPI; the comparison is offline after verified wheel staging.'] };
 	await writeFile(join(runDir, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
