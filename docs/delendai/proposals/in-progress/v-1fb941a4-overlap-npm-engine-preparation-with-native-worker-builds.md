@@ -36,6 +36,7 @@ In successful npm publication 52322678962 the candidate rebuilt the engine manag
 - acceptance:
   - "Run `bun test tools/scripts/package/prepare-npm-candidate.spec.ts tools/scripts/package/registry-candidate.spec.ts tools/scripts/package/registry-publication-workflows.spec.ts`, `bun tools/scripts/ci/workflows.script.ts`, `bun run typecheck` and `bun run validate`. Reject noncanonical caller, cross-run or cross-attempt artifact, wrong git revision, missing target and bad engine digest."
   - "Run `bun tools/scripts/release/engine/plan.script.ts --json` on the committed candidate and confirm workflow-only edits do not create an npm version. Use `gh run view` to compare exact receipts, packaged Preview coverage, matrix scheduling and total hosted time with 52322678962. Confirm the already-built engine removes only the duplicate candidate compilation and the package content remains identical for the same certified inputs."
+- criterion-evidence: 1 pass tools/scripts/package/prepare-npm-candidate.spec.ts,tools/scripts/package/registry-candidate.spec.ts,tools/scripts/package/registry-publication-workflows.spec.ts @0234a63
 
 ## acceptance
 
