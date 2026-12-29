@@ -6,6 +6,29 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-12-29
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.19.0. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.19.0. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.18.0. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.17.0. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf Preview 0.11.0. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.30. See [component changelog](apps/runner/CHANGELOG.md).
+
+### Changed
+
+- Reuse the exact engine in packaged proof preparation
+- Qualify Maven in the exact candidate runner
+
+### Fixed
+
+- Keep Preview engine reuse out of npm versioning
+- Reject invalid physical PDF dimensions
+- Validate geometry in its final units
+- Preserve direct dimension syntax
+
 ## [0.57.0] - 2026-12-29
 
 Lifecycle stage: pre-alpha.

@@ -4,7 +4,7 @@ build-backend = "flit_core.buildapi"
 
 [project]
 name = "yampdf"
-version = "0.17.5"
+version = "0.18.0"
 description = "YamPdf Python binding (pre-alpha, contract v0): functional PDF generation from HTML/CSS over the native worker binary. Stdlib only; Python >=3.8; no downloads on import."
 readme = "README.md"
 license = "BSD-3-Clause"
@@ -20,4 +20,4 @@ Repository = "https://github.com/CartagoGit/yampdf"
 
 [tool.yampdf]
 # The core version range this binding is certified against.
-core = ">=0.18.0,<0.19.0"
+core = ">=0.19.0,<0.20.0"

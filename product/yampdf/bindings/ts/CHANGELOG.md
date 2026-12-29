@@ -4,6 +4,22 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: npm);
 nothing here is typed by hand.
 
+## 0.19.0 - 2026-12-29
+
+### Compatibility
+- Updated YamPdf Core to 0.19.0.
+- Changed production dependency requirements or locked versions.
+
+### Changed
+
+- Reuse the exact engine in packaged proof preparation
+
+### Fixed
+
+- Keep Preview engine reuse out of npm versioning
+- Reject invalid physical PDF dimensions
+- Validate geometry in its final units
+
 ## 0.18.5 - 2026-12-28
 
 ### Compatibility

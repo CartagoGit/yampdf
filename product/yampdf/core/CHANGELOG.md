@@ -4,6 +4,14 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: crates.io);
 nothing here is typed by hand.
 
+## 0.19.0 - 2026-12-29
+
+### Fixed
+
+- Reject invalid physical PDF dimensions
+- Validate geometry in its final units
+- Preserve direct dimension syntax
+
 ## 0.18.0 - 2026-12-28
 
 ### Fixed
