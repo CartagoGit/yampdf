@@ -2,7 +2,7 @@
 id: c-753c80c5
 title: "Prepare the v0.59.0 pre-alpha Composer qualification candidate"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
