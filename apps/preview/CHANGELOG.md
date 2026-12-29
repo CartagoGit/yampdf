@@ -4,6 +4,13 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.11.3 - 2026-12-29
+
+### Added
+
+- Share owner profiles and show versioned application footers
+- Add safe browser edition to Docs
+
 ## 0.11.2 - 2026-12-29
 
 ### Added
