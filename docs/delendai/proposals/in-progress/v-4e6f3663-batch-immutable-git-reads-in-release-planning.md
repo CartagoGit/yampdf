@@ -2,7 +2,7 @@
 id: v-4e6f3663
 title: "Batch immutable Git reads in release planning"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
