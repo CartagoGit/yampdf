@@ -2,7 +2,7 @@
 id: v-5dfe6e4f
 title: "Retain exact runtime CI proof for project-only release metadata"
 kind: perf
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-29
@@ -29,7 +29,7 @@ Candidate commit 612f0c7d changes only the private root version and the generate
 - global_gate: none
 
 ### S1 — Prove generated project metadata against its exact certified ancestor
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-c8a6dd68]
 - **Files**: `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.spec.ts`, `tools/scripts/release/engine/planner.service.ts`, `tools/scripts/release/engine/project-changelog.service.ts`, `tools/scripts/release/engine/prepare.script.ts`
 - **Gate**: type
@@ -37,6 +37,10 @@ Candidate commit 612f0c7d changes only the private root version and the generate
 - acceptance:
   - "Run `bun test tools/scripts/ci/certification.spec.ts` with positive 0.57.0 project-only preparation and negative alterations, missing evidence, unrelated commits and rollback coverage. Assert Docs and MCP retain their ordinary selection."
   - "Run `bun run validate` and `bun run typecheck`. Replay the exact preparation against certified retained evidence and compare the hosted release path without removing coverage."
+- shipped-in: `1a1a9cd61bb8`
+- ledger: {"activeMs":444380,"agent":"gpt-6.2-sol","at":"2026-12-29T02:34:48.380Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/v-5dfe6e4f-S1/retain-exact-runtime-ci-proof-for-project-only","wallMs":444380}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 pass tools/scripts/ci/certification.spec.ts @95cfde9
 
 ## acceptance
