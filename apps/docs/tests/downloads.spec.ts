@@ -254,6 +254,30 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
               packageCard:!!document.querySelector('.downloads__package-card') };
           })()`)).toEqual({ locale, total: "17", withinViewport: true, fits: true, detailsOpen: false,
             registrySection: true, assetSection: true, assetRows: 2, sourceLinks: 1, packageCard: route.endsWith("downloads/") });
+          if (route.endsWith("downloads/")) {
+            expect(await browser.client.evaluate(`(async () => {
+              const toggle = async id => {
+                document.querySelector('[data-sdk="' + id + '"]').click();
+                await new Promise(requestAnimationFrame);
+              };
+              const counts = () => [...document.querySelectorAll('[data-registry-total]')].map(el => el.textContent).sort();
+              const initial = counts();
+              await toggle('php');
+              const php = counts();
+              await toggle('ruby');
+              const both = counts();
+              const select = [...document.querySelectorAll('.downloads__filters select')].find(el =>
+                [...el.options].some(option => option.value === '${ruby.currentVersion}'));
+              select.value = '${ruby.currentVersion}';
+              select.dispatchEvent(new Event('change', { bubbles: true }));
+              await new Promise(requestAnimationFrame);
+              const version = counts();
+              await toggle('ruby');
+              const reset = counts();
+              await toggle('php');
+              return { initial, php, both, version, reset };
+            })()`)).toEqual({ initial: ['25','33'], php: ['25'], both: ['25','33'], version: ['12'], reset: ['25'] });
+          }
           const changeProvider = (provider: string) => browser.client.evaluate(`(async () => {
             const select = [...document.querySelectorAll('.downloads__filters select')]
               .find(select => [...select.options].some(option => option.value === 'github'));
