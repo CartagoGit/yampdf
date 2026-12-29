@@ -4,10 +4,10 @@ import { parseArgs } from 'node:util';
 import { openRepositoryFixture } from '../../cache/repository-cache.service.ts';
 import { checkRecordedPublicDistribution, planPublicDistribution, provePublicDistribution } from '../../package/public-distribution-matrix.script.ts';
 import { assertPublicProofOutput } from '../../package/public-consumer-proof.script.ts';
-import { alphaDocumentationPath, alphaSourceDocumentation, distributionEvidenceKey, missingAlphaBootstrapLanes, projectAlphaDistributionEvidence, type AlphaDistributionEvidence } from './alpha-distribution-gate.service.ts';
+import { alphaDocumentationPath, alphaSourceDocumentation, distributionEvidenceKey, missingAlphaBootstrapLanes, projectAlphaDistributionEvidence, releaseLifecycleStage, type AlphaDistributionEvidence } from './alpha-distribution-gate.service.ts';
 import { observeAlphaPublicDocumentation } from './alpha-public-documentation.service.ts';
 import { git, readFile, resolveRevision, ROOT } from './git.helper.ts';
-import { lifecycleStageAt, versionStage } from './lifecycle.helper.ts';
+import { lifecycleStageAt } from './lifecycle.helper.ts';
 import { loadTargetRegistry } from './registry.helper.ts';
 
 const usage = 'Usage: record-alpha-distribution.script.ts --tag=vPROJECT_VERSION [--inspect-documentation | --live --output=ABS_NEW_MATRIX_FILE [--python-candidate=DIR] [--java-candidate=DIR] [--record]]';
@@ -30,7 +30,7 @@ export function updateDistributionEvidenceLedger(plan: Plan, evidence: AlphaDist
 	if (evidence.releaseTag !== plan.release.tag || evidence.releaseCommit !== plan.release.commit) {
 		throw new Error('Admission evidence identifies a different release');
 	}
-	const evidenceKey = distributionEvidenceKey(versionStage(plan.release.version));
+	const evidenceKey = distributionEvidenceKey(releaseLifecycleStage(plan.release.commit, plan.release.version, root));
 	if (!evidenceKey) throw new Error('Admission evidence requires a pre-alpha, alpha, or beta release');
 	const { bytes, state } = committedLedger(plan, root);
 	const next = `${JSON.stringify({ ...state, [evidenceKey]: evidence }, null, 2)}\n`;
@@ -134,7 +134,7 @@ export async function runAlphaEvidence(
 	if (values.live && (!values.output || !isAbsolute(values.output) || values['inspect-documentation'])
 		|| !values.live && (values.output || values.record || candidates.pythonCandidate || candidates.javaCandidate)) throw new Error(usage);
 	const plan = planDistribution(values.tag, root);
-	const stage = versionStage(plan.release.version);
+	const stage = releaseLifecycleStage(plan.release.commit, plan.release.version, root);
 	if (!distributionEvidenceKey(stage) || lifecycleStageAt(plan.ledgerCommit, root) !== stage) {
 		throw new Error('Admission evidence requires the current recorded pre-alpha, alpha, or beta release');
 	}
@@ -169,7 +169,7 @@ export async function runAlphaEvidence(
 		: await inspectAlphaDocumentation(plan, root, run, observeDocumentation, { alreadyVerified });
 	if (!documentation.complete) return { ...documentation, matrix: values.output, ledgerUpdated: false };
 	const observations = Object.fromEntries(documentation.lanes.flatMap(lane => lane.status === 'verified' ? [[lane.id, lane.observation]] : []));
-	const evidence = projectAlphaDistributionEvidence(plan, run, alphaSourceDocumentation(plan, plan.ledgerCommit, root), observations);
+	const evidence = projectAlphaDistributionEvidence(plan, run, alphaSourceDocumentation(plan, plan.ledgerCommit, root), observations, root);
 	return { ...documentation, matrix: values.output, evidence,
 		ledgerUpdated: values.record === true && updateDistributionEvidenceLedger(plan, evidence, root) };
 }
