@@ -152,7 +152,7 @@ test('a later admitted worker qualifies a new PHP version and reanchors the defe
 		const versions = { core: '0.2.0', lib: '0.1.0', php: '0.1.1' };
 		const ledger = {
 			versions, published: {}, alphaQualificationTarget: anchor,
-			components: { php: { releasedVersion: versions.php, composerAlias: { status: 'deferred', reason: 'Prerequisite worker release' } } },
+			components: { php: { releasedVersion: versions.php, releasedCommit: anchor.commit, composerAlias: { status: 'deferred', reason: 'Prerequisite worker release' } } },
 			lastRelease: { tag: anchor.tag, revision: anchor.commit, versions },
 		};
 		fixture.write('releases/state.json', ledger);

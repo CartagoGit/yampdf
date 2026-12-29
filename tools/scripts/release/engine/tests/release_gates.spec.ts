@@ -1132,7 +1132,7 @@ test('a pinned pre-alpha successor requires a one-use Composer repair intent and
 	const ledger = {
 		alphaQualificationTarget: anchor,
 		lastRelease: { tag: anchor.tag, revision: anchor.commit, versions: { php: '0.17.0' } },
-		components: { php: { releasedVersion: '0.17.0', composerAlias: { status: 'deferred' } } },
+		components: { php: { releasedVersion: '0.17.0', releasedCommit: anchor.commit, composerAlias: { status: 'deferred' } } },
 	};
 	const intent = prepareAlphaQualificationRepairIntent(ledger, '0.17.1');
 	const prepared = { ...ledger, alphaQualificationRepair: intent };
@@ -1141,7 +1141,9 @@ test('a pinned pre-alpha successor requires a one-use Composer repair intent and
 	expect(assertPreAlphaQualificationReplacement(prepared, next, '0.17.1', '0.17.1', false)).toBe(true);
 	expect(assertPreAlphaQualificationReplacement(ledger, { tag: anchor.tag, revision: anchor.commit }, '0.17.0', null, true)).toBe(false);
 	expect(assertPreAlphaQualificationReplacement({}, next, undefined, null, false)).toBe(false);
+	const mismatchedPhp = { ...ledger.components.php, releasedCommit: 'c'.repeat(40) };
 	const invalid = [
+		[{ ...prepared, components: { php: mismatchedPhp } }, next, '0.17.1', '0.17.1', false],
 		[ledger, next, '0.17.1', '0.17.1', false],
 		[prepared, next, '0.17.1', '0.17.1', true],
 		[prepared, next, '0.17.1', null, false],
