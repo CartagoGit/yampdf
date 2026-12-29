@@ -2,7 +2,7 @@
 id: x-4834f7ed
 title: "Restore package downloads collector provenance fixtures"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
