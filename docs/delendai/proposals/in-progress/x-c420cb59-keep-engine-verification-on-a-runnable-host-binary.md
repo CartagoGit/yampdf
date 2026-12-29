@@ -2,7 +2,7 @@
 id: x-c420cb59
 title: "Keep engine verification on a runnable host binary"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
