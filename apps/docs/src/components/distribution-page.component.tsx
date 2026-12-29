@@ -2,6 +2,7 @@
 import { h } from "preact";
 import { AppPanel } from "../../../../libs/app-shell/app-panel.component.tsx";
 import { SiteLayout } from "./site-layout.component";
+import { InstallGuides } from "./install-guides.component";
 import { copy, type Locale } from "../i18n/site.constant";
 import type { DistributionModel } from "../data/distribution.service";
 
@@ -36,6 +37,7 @@ export function DistributionPage({
         <h1>{t.matrixTitle}</h1>
         <p class="lede">{t.matrixIntro}</p>
       </section>
+      <InstallGuides locale={locale} base={base} distribution={distribution} />
       <div class="stat-strip">
         <div>
           <strong>{distribution.supportStatus}</strong>
