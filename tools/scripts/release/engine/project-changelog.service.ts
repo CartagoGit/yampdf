@@ -1,12 +1,13 @@
 import { git, readFile, type Root } from './git.helper.ts';
 import { hashJson } from './hash.helper.ts';
-import { legacyComponentLayout, loadRegistryAt, productionInputPaths, type ComponentDef } from './registry.helper.ts';
+import { legacyComponentLayout, loadRegistryAt, productionInputPaths, type ComponentDef, type Registry } from './registry.helper.ts';
 import { dependenciesHash, matchesProductionInput } from './fingerprint.service.ts';
 import { insertReleaseAfterSection, replaceReleaseSection } from './changelog-section.service.ts';
 import type { CompatibilityEntry, CompatibilityManifest } from './compatibility.service.ts';
 import { versionFilePath, versionFileSource } from './version_files.service.ts';
 import { formatManifestVersion, parseVersion, tryParseVersion } from './version.helper.ts';
 import { nativeWorkerOptionalDependencies } from '../../../../libs/native/platform-package.service.ts';
+import type { ReleasePlan } from './planner.service.ts';
 
 const SECTIONS = ['Added', 'Changed', 'Fixed', 'Security'] as const;
 type Section = typeof SECTIONS[number];
@@ -197,4 +198,24 @@ export function insertProjectRelease(changelog: string, version: string, date: s
 		`${releaseHeading}${date}\n\n${summary.filter(Boolean).join('\n\n')}`);
 	if (inserted === null) throw new Error('CHANGELOG.md has no Unreleased heading');
 	return inserted;
+}
+
+
+export function preparedProjectManifest(manifest: string, version: string): string {
+	return manifest.replace(/("version"\s*:\s*")[^"]+("\s*)/u, `$1${version}$2`);
+}
+
+export function preparedProjectChangelog(changelog: string, plan: ReleasePlan, registry: Registry, date: string, root: Root): string {
+	const historical = loadRegistryAt(plan.baseline, root)?.components ?? {};
+	const productionPaths = [
+		'tools/scripts/package', 'docker/toolbox',
+		...Object.entries(registry.components).flatMap(([id, definition]) => componentReleasePaths(definition, historical[id])),
+		...Object.entries(historical).filter(([id]) => !registry.components[id]).flatMap(([, definition]) => componentReleasePaths(definition, definition)),
+	];
+	const scope = { productionPaths, additionalPaths: ['.github/dependabot.yml'] };
+	const components = plan.components.filter((component) => component.publish)
+		.map((component) => `- ${component.title} ${component.nextVersion}. See [component changelog](${registry.components[component.component]!.path}/CHANGELOG.md).`);
+	return insertProjectRelease(changelog, plan.project.nextVersion, date, [
+		`Lifecycle stage: ${plan.project.stage}.`, components.join('\n'), projectChangeNotes(plan.baseline, plan.target, scope, root),
+	]);
 }

@@ -6,7 +6,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { composerAliasQualificationAt, qualifiedComposerTagAt } from '../release/engine/composer-alias-qualification.service.ts';
 import { adoptedCoreVersionAtRelease } from '../release/engine/php-worker-adoption.service.ts';
 import { git, readFile, tagRevision } from '../release/engine/git.helper.ts';
-import { componentVersionAt } from '../release/engine/planner.service.ts';
+import { componentVersionAt, loadPublishedState, loadReleasePolicy, planRelease, resolveBaseline } from '../release/engine/planner.service.ts';
+import { preparedProjectChangelog, preparedProjectManifest } from '../release/engine/project-changelog.service.ts';
 import { compareVersions, tryParseVersion } from '../release/engine/version.helper.ts';
 import { decodeCertificationAuditJson, encodeCertificationAudit, evaluateCumulativeCertification } from './certification.service';
 import { loadRegistry, loadRegistryAt, productionInputPaths } from '../release/engine/registry.helper.ts';
@@ -386,6 +387,76 @@ function proveGitReleaseRecording(candidate: string, base: string, commits: read
 		});
 }
 
+const PROJECT_PREPARATION_PATHS = ['package.json', 'CHANGELOG.md'] as const;
+
+function isProjectPreparationPath(path: string): boolean {
+	return PROJECT_PREPARATION_PATHS.some(file => file === path)
+		|| (path.startsWith('docs/delendai/proposals/') && path.endsWith('.md'));
+}
+
+function proveProjectReleasePreparation(candidate: string, base: string, commits: readonly ICertificationCommit[], root: string): boolean {
+	const producers = commits.filter(commit => commit.parents.length === 1 && commit.changedPaths.includes('package.json'));
+	if (producers.length !== 1) return false;
+	const producer = producers[0]!;
+	const parent = producer.parents[0]!;
+	const tree = (revision: string) => git(['ls-tree', revision, '--', ...PROJECT_PREPARATION_PATHS], root);
+	const original = tree(parent);
+	const prepared = tree(producer.sha);
+	if (original === prepared || tree(base) !== original || tree(candidate) !== prepared) return false;
+	if (![original, prepared].every(entry => entry.trimEnd().split('\n').length === 2
+		&& entry.trimEnd().split('\n').every(line => line.startsWith('100644 blob ')))) return false;
+	// Combined merge diffs alone cannot rule out a rollback or a change inherited from a side branch.
+	const trees = new Map<string, string>([[parent, original], [producer.sha, prepared], [base, original], [candidate, prepared]]);
+	const treeAt = (revision: string) => {
+		const known = trees.get(revision);
+		if (known !== undefined) return known;
+		const value = tree(revision);
+		trees.set(revision, value);
+		return value;
+	};
+	if (!commits.every(commit => commit.parents.length > 0 && commit.parents.length <= 2 && commit.parents.every(previous => {
+		const paths = git(['diff', '--no-ext-diff', '--name-only', '-z', '--no-renames', previous, commit.sha, '--'], root).split('\0').filter(Boolean);
+		if (!paths.every(isProjectPreparationPath)) return false;
+		const from = treeAt(previous);
+		const to = treeAt(commit.sha);
+		return (from === original || from === prepared) && (from === to || (from === original && to === prepared));
+	}))) return false;
+
+	const before = readMetadataJson(parent, 'package.json', root);
+	const after = readMetadataJson(producer.sha, 'package.json', root);
+	const { version: oldVersion, ...oldManifest } = before;
+	const { version, ...manifest } = after;
+	if (before.private !== true || !isDeepStrictEqual(oldManifest, manifest)
+		|| typeof oldVersion !== 'string' || typeof version !== 'string'
+		|| !tryParseVersion(oldVersion) || !tryParseVersion(version) || compareVersions(version, oldVersion) <= 0) return false;
+	const originalManifest = readFile(parent, 'package.json', root);
+	if (!originalManifest || preparedProjectManifest(originalManifest, version) !== readFile(producer.sha, 'package.json', root)) return false;
+
+
+	const registry = loadRegistryAt(parent, root);
+	if (!registry) return false;
+	const published = loadPublishedState(root, parent);
+	const baseline = resolveBaseline(published, parent, root);
+	if (!baseline.source.startsWith('tag ') || baseline.revision !== published.revision
+		|| git(['cat-file', '-t', `refs/tags/${baseline.source.slice(4)}`], root).trim() !== 'tag') return false;
+	const policy = loadReleasePolicy(root, parent);
+	if (policy.lifecycleStage !== loadReleasePolicy(root, baseline.revision).lifecycleStage) return false;
+	const plan = planRelease(registry, published, baseline.revision, parent, policy, root);
+	if (plan.blockers.length || plan.publishOrder.length || plan.project.currentVersion !== oldVersion
+		|| plan.project.nextVersion !== version) return false;
+
+	const oldNotes = readFile(parent, 'CHANGELOG.md', root);
+	const notes = readFile(producer.sha, 'CHANGELOG.md', root);
+	if (!oldNotes || !notes || oldNotes.length > 4 * 1024 * 1024 || notes.length > 4 * 1024 * 1024) return false;
+	const heading = `## [${version}] - `;
+	if (oldNotes.split('\n').some(line => line.startsWith(heading))) return false;
+	const dates = notes.split('\n').filter(line => line.startsWith(heading)).map(line => line.slice(heading.length));
+	const date = dates[0];
+	if (dates.length !== 1 || !date || !/^\d{4}-\d{2}-\d{2}$/u.test(date)
+		|| new Date(date).toISOString().slice(0, 10) !== date) return false;
+	return preparedProjectChangelog(oldNotes, plan, registry, date, root) === notes;
+}
+
 /** Prove narrowly defined release metadata changes at the exact endpoints and along every relevant parent edge. */
 export function proveReleaseMetadataPaths(candidate: string, root = process.cwd()) {
 	const cache = new Map<string, readonly string[]>();
@@ -412,6 +483,17 @@ export function proveReleaseMetadataPaths(candidate: string, root = process.cwd(
 			}
 		} catch {
 			// A missing tag, malformed ledger or broken ancestry cannot prove a release recording.
+		}
+		if (changedPaths.includes('package.json') && changedPaths.every(isProjectPreparationPath)) {
+			try {
+				if (proveProjectReleasePreparation(candidate, base, commits, root)) {
+					paths = ['package.json'];
+					cache.set(base, paths);
+					return paths;
+				}
+			} catch {
+				// Incomplete metadata or history still requires the ordinary runtime jobs.
+			}
 		}
 		try {
 			const before = snapshot(base);

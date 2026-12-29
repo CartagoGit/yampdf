@@ -95,8 +95,11 @@ export interface PolicyOptions {
 	projectMinorForFeatures?: boolean;
 }
 
-export function loadReleasePolicy(root: Root = ROOT): PolicyOptions {
-	const policy = JSON.parse(readFileSync(join(root, 'releases/policy.json'), 'utf8')) as {
+export function loadReleasePolicy(root: Root = ROOT, revision?: string): PolicyOptions {
+	const path = 'releases/policy.json';
+	const raw = revision === undefined ? readFileSync(join(root, path), 'utf8') : readFile(revision, path, root);
+	if (raw === null) throw new Error('Release policy is missing at the requested revision');
+	const policy = JSON.parse(raw) as {
 		versioning: { preReleaseBumpAsMinor: boolean; lifecycleStage?: unknown; projectMinorForFeatures?: boolean };
 		propagation: { adoptDependencyAs: Bump; propagateBreakingToDependents: boolean };
 	};
@@ -435,10 +438,11 @@ function describe(delta: FingerprintDelta, api: ApiChange, rule: string): string
  * compares against what actually shipped — never against the parent of the
  * target commit.
  */
-export function loadPublishedState(root?: string): PublishedState {
-	const p = root ? `${root}/releases/state.json` : `${process.cwd()}/releases/state.json`;
+export function loadPublishedState(root = process.cwd(), revision?: string): PublishedState {
+	const path = 'releases/state.json';
 	try {
-		const raw = readFileSync(p, 'utf8');
+		const raw = revision === undefined ? readFileSync(join(root, path), 'utf8') : readFile(revision, path, root);
+		if (raw === null) throw new Error('Release ledger is missing at the requested revision');
 		const parsed = JSON.parse(raw) as {
 			versions?: Record<string, string>;
 			published?: Record<string, string>;
