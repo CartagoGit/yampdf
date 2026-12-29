@@ -31,7 +31,7 @@ Retired proposal x-8a66f90a and commit 3f17dbd9ef84c17e6e493f5c9ff4e321a466bc1b 
 
 ### S1 — Resolve a safe developer route for locked build and engine commands
 - **Status**: pending
-- **Files**: `new:tools/scripts/rust/cargo-route.service.ts`, `new:tools/scripts/rust/cargo-route.spec.ts`, `tools/scripts/rust/cargo-cache.service.ts`, `tools/scripts/toolbox/toolbox.script.ts`
+- **Files**: `new:tools/scripts/rust/cargo-route.service.ts`, `new:tools/scripts/rust/cargo-route.spec.ts`, `tools/scripts/rust/cargo-cache.service.ts`, `tools/scripts/toolbox/toolbox.script.ts`, `tools/scripts/engine/fetch-engine.spec.ts`
 - **Gate**: type
 - **Decisions**: Keep the host as default and respect YAMPDF_TOOLCHAIN=host or toolbox. Choose the existing local toolbox only for a missing host Cargo or explicit request on a compatible Linux x64 glibc runtime. Bind the inspected image identity to cache and execution, use caller ownership and bounded writable directories, protect source and preserve target locks, transactional output checks and engine-only builds. Keep route diagnostics off machine-readable stdout. Never retry a failed compiler through Docker.
 - acceptance:
