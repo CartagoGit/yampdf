@@ -2,7 +2,7 @@
 id: x-feebaeec
 title: "Keep a single pre-alpha release pinned through alpha qualification"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
