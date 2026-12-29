@@ -2,7 +2,7 @@
 id: c-bab8a528
 title: "Adopt the certified v0.58.0 worker for the Composer qualification repair"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
