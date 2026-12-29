@@ -2,7 +2,7 @@
 id: x-62eec4a3
 title: "Keep supervised synchronous PDF calls working on three-stream Deno Linux processes"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
