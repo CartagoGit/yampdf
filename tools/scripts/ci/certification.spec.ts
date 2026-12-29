@@ -29,6 +29,57 @@ test('core and bindings run independently, preserve cancellation and remain aggr
 	expect(jobs.ci?.needs).toContain('bindings-tier1');
 });
 
+test('Preview test groups own disjoint specs and the exact aggregate requires every group', async () => {
+	const source = await Bun.file(new URL('../../../.github/workflows/pr.yml', import.meta.url)).text();
+	const { jobs } = Bun.YAML.parse(source) as { jobs: Record<string, {
+		if: string; needs: string | string[];
+		strategy?: { 'fail-fast': boolean; matrix: { group: string[] } };
+		steps: { name?: string; run?: string; env?: Record<string, string>; 'continue-on-error'?: boolean }[];
+		'continue-on-error'?: boolean;
+	}> };
+	const preview = jobs['preview-tests']!;
+	const aggregate = jobs['preview-suite']!;
+	const script = preview.steps.find(({ name }) => name === 'Test Preview')!;
+	const required = aggregate.steps[0]!;
+	expect(preview.needs).toBe('changes');
+	expect(preview.strategy).toEqual({ 'fail-fast': false, matrix: { group: ['design', 'performance', 'remaining'] } });
+	expect(preview['continue-on-error']).toBeUndefined();
+	expect(script['continue-on-error']).toBeUndefined();
+	expect(script.env?.PREVIEW_GROUP).toBe('${{ matrix.group }}');
+	expect(aggregate.needs).toEqual(['changes', 'preview-tests']);
+	expect(aggregate.if).toBe("${{ !cancelled() && needs.changes.outputs.preview == 'true' }}");
+	expect(required.env?.PREVIEW_RESULT).toBe('${{ needs.preview-tests.result }}');
+	expect(required['continue-on-error']).toBeUndefined();
+	expect(jobs.ci?.needs).toContain('preview-suite');
+
+	const record = 'bun() { printf "%s\\n" "$*"; }\n';
+	const shell = (command: string, env: Record<string, string>) =>
+		Bun.spawnSync(['bash', '-e', '-o', 'pipefail', '-c', command], { env: { ...process.env, ...env } });
+	const executeGroup = (group: string) => shell(record + script.run!, { PREVIEW_GROUP: group });
+	for (const group of ['design', 'performance']) {
+		const result = executeGroup(group);
+		expect(result.exitCode).toBe(0);
+		expect(result.stdout.toString().trim()).toBe(`test --timeout 60000 apps/preview/tests/${group}.spec.ts`);
+	}
+	const remaining = executeGroup('remaining');
+	expect(remaining.exitCode).toBe(0);
+	const [serial, parallel] = remaining.stdout.toString().trim().split('\n');
+	for (const spec of ['merge-session', 'merge-performance', 'projection']) {
+		expect(serial).toContain(`apps/preview/tests/${spec}.spec.ts`);
+		expect(parallel).toContain(`--path-ignore-patterns apps/preview/tests/${spec}.spec.ts`);
+	}
+	for (const spec of ['design', 'performance']) {
+		expect(serial).not.toContain(`apps/preview/tests/${spec}.spec.ts`);
+		expect(parallel).toContain(`--path-ignore-patterns apps/preview/tests/${spec}.spec.ts`);
+	}
+	expect(parallel).toStartWith('test apps/preview/tests/ --timeout 60000 --parallel=2');
+	expect(executeGroup('unexpected').exitCode).toBe(1);
+
+	for (const result of ['success', 'failure', 'cancelled', 'skipped', '']) {
+		expect(shell(required.run!, { PREVIEW_RESULT: result }).exitCode).toBe(result === 'success' ? 0 : 1);
+	}
+});
+
 const CORE_SURFACE: ICertificationSurface = {
 	name: 'core',
 	pathPatterns: ['core/**'],
