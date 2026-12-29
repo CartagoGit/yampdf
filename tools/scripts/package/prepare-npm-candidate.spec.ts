@@ -17,6 +17,7 @@ function withWorkerInputs(run: () => void): void {
 test('native activation is verified after ensure and before preparing a TS candidate receipt', () => withWorkerInputs(() => {
 	const calls: string[][] = [];
 	expect(prepareNpmCandidate((command, args) => { calls.push([command, ...args]); return { status: 0 }; })).toBe(0);
+	expect(calls[1]).toEqual(['cargo', 'build', '--locked', '--release', '--manifest-path', 'product/yampdf/core/Cargo.toml', '--bin', 'yampdf-engine']);
 	const ensure = calls.findIndex(args => args.join(' ') === 'bun run fetch-engine');
 	const verify = calls.findIndex(args => args.join(' ') === 'bun run fetch-engine verify');
 	const receipt = calls.findIndex(args => args.includes('--prepare-component=ts'));
