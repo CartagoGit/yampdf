@@ -5,6 +5,8 @@ import { SiteLayout } from "./site-layout.component";
 import { InstallGuides } from "./install-guides.component";
 import { copy, type Locale } from "../i18n/site.constant";
 import type { DistributionModel } from "../data/distribution.service";
+import { SecondaryChannelsSection } from "../../../downloads/src/components/downloads-view.component.tsx";
+import { downloadsCopy } from "../../../downloads/src/components/downloads-copy.constant.ts";
 
 export function DistributionPage({
   locale,
@@ -99,6 +101,19 @@ export function DistributionPage({
           </tbody>
         </table>
       </div>
+      {distribution.rows.some((row) => row.secondaryChannels?.length) && (
+        <section class="runtime-matrix" aria-labelledby="secondary-distribution-title">
+          <h2 id="secondary-distribution-title">{downloadsCopy[locale].secondaryChannels}</h2>
+          <div class="runtime-matrix__grid">
+            {distribution.rows.map((row) => row.secondaryChannels?.length ? (
+              <AppPanel as="article" key={row.id} className="runtime-matrix__component">
+                <h3>{row.title}</h3>
+                <SecondaryChannelsSection channels={row.secondaryChannels} locale={locale} />
+              </AppPanel>
+            ) : null)}
+          </div>
+        </section>
+      )}
       <section class="runtime-matrix" aria-labelledby="runtime-compatibility">
         <h2 id="runtime-compatibility">{t.compatibility}</h2>
         <p>{t.compatibilityNote}</p>
