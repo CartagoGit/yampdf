@@ -22,7 +22,7 @@ import { originProjectTagDefersRegistryAliases, projectTagDefersRegistryAliases 
 import { assertPreAlphaQualificationReplacement, componentVersionAt, readManifestVersion, type AlphaQualificationLedger } from './planner.service.ts';
 import { git, readFile as readRevisionFile } from './git.helper.ts';
 import { canonicalManifestVersion } from './version.helper.ts';
-import { versionStage } from './lifecycle.helper.ts';
+import { lifecycleStageFromPolicy, versionStage } from './lifecycle.helper.ts';
 import { compactReleaseCandidates } from '../../cache/release-candidate-cache.service.ts';
 import { adoptedCoreVersionAtRelease } from './php-worker-adoption.service.ts';
 
@@ -54,6 +54,8 @@ if (!hasOrigin && projectTagDefersRegistryAliases(tag, releaseRevision, ROOT)) {
 const registry = loadRegistryAt(releaseRevision, ROOT);
 if (!registry) throw new Error(`No component registry at ${releaseRevision}`);
 const releaseLedger = JSON.parse(readRevisionFile(releaseRevision, 'releases/state.json') ?? '{}') as AlphaQualificationLedger;
+const taggedPolicy = readRevisionFile(releaseRevision, 'releases/policy.json');
+const taggedStage = taggedPolicy === null ? versionStage(tag.slice(1)) : lifecycleStageFromPolicy(taggedPolicy);
 const workingRegistry = loadRegistry(ROOT);
 const ledgerPath = join(ROOT, 'releases/state.json');
 const ledgerBefore = readFileSync(ledgerPath, 'utf8');
@@ -131,7 +133,7 @@ for (const [id, def] of Object.entries(registry.components)) {
 	};
 }
 
-if (versionStage(tag.slice(1)) === 'pre-alpha' && ledger.alphaQualificationTarget !== undefined) {
+if (taggedStage === 'pre-alpha' && ledger.alphaQualificationTarget !== undefined) {
 	const php = components.php as { composerTag?: string; composerAlias?: { status?: string } } | undefined;
 	const composerAlias = php?.composerAlias?.status === 'qualified' ? php.composerTag ?? null : null;
 	if (assertPreAlphaQualificationReplacement(ledger, { tag, revision: releaseRevision }, versions.php, composerAlias, deferRegistryAliases)) {

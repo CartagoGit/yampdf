@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto';
 import { expect, test } from 'bun:test';
 import { openRepositoryFixture } from '../../../cache/repository-cache.service.ts';
 import { git, ROOT } from '../git.helper.ts';
-import { alphaDistributionBlockers, assertLifecyclePublicDistributionAt, projectAlphaDistributionEvidence, type AlphaDistributionEvidence } from '../alpha-distribution-gate.service.ts';
+import { alphaDistributionBlockers, assertLifecyclePublicDistributionAt, projectAlphaDistributionEvidence, releaseLifecycleStage, type AlphaDistributionEvidence } from '../alpha-distribution-gate.service.ts';
+import { planPublicDistribution } from '../../../package/public-distribution-matrix.script.ts';
 
 const digest = 'a'.repeat(64);
 const commit = 'b'.repeat(40);
@@ -48,6 +49,31 @@ const evidence: AlphaDistributionEvidence = {
 
 test('accepts a reviewed exact receipt across the complete public distribution and documentation matrix', () => {
 	expect(alphaDistributionBlockers(plan, docs, evidence)).toEqual([]);
+});
+
+test('numeric releases use the exact tagged lifecycle policy and old tags retain the version fallback', () => {
+	const fixture = openRepositoryFixture(ROOT);
+	const run = (...args: string[]) => git(args, fixture.path).trim();
+	try {
+		run('init', '-b', 'develop');
+		mkdirSync(join(fixture.path, 'releases'), { recursive: true });
+		writeFileSync(join(fixture.path, 'releases/policy.json'), JSON.stringify({ versioning: { lifecycleStage: 'pre-alpha' } }));
+		run('add', '.');
+		run('-c', 'user.name=Lifecycle fixture', '-c', 'user.email=lifecycle@example.test', 'commit', '-m', 'Legacy numeric lifecycle');
+		const legacyRevision = run('rev-parse', 'HEAD');
+		writeFileSync(join(fixture.path, 'releases/policy.json'), JSON.stringify({ versioning: { lifecycleStage: 'alpha' } }));
+		run('add', '.');
+		run('-c', 'user.name=Lifecycle fixture', '-c', 'user.email=lifecycle@example.test', 'commit', '-m', 'Numeric alpha lifecycle');
+		const alphaRevision = run('rev-parse', 'HEAD');
+		const numeric = { ...plan, release: { tag: 'v0.60.0', commit: alphaRevision, version: '0.60.0', abiVersion: 0 } };
+		const exactEvidence = { ...evidence, releaseTag: numeric.release.tag, releaseCommit: alphaRevision };
+		expect(releaseLifecycleStage(legacyRevision, '0.59.0', fixture.path)).toBe('pre-alpha');
+		expect(releaseLifecycleStage(alphaRevision, '0.60.0', fixture.path)).toBe('alpha');
+		expect(alphaDistributionBlockers(numeric, docs, exactEvidence, fixture.path)).toEqual([]);
+		expect(alphaDistributionBlockers(numeric, docs, { ...exactEvidence, releaseTag: 'v0.59.0' }, fixture.path)).toEqual([
+			'Missing verified distribution evidence for the exact alpha release',
+		]);
+	} finally { fixture.dispose(); }
 });
 
 test('requires the committed native publication digest when both lanes have exact receipts', () => {
@@ -181,16 +207,17 @@ test('rejects partial, stale or edited matrix runs and missing public documentat
 });
 
 test.each([
-	['0.49.0', 'beta', null, 'beta admission requires a recorded alpha release'],
-	['0.49.0-alpha.2', 'beta', null, 'Missing verified distribution evidence for the exact alpha release'],
-	['0.49.0-alpha.2', 'beta', 'c', 'No public consumer evidence for new distribution lane c'],
-	['0.49.0-beta.2', 'beta', null, null],
-	['0.49.0', 'production', null, 'production admission requires a recorded beta release'],
-	['0.49.0-beta.2', 'production', null, 'Missing verified distribution evidence for the exact beta release'],
-	['0.49.0-beta.2', 'production', 'c', 'No public consumer evidence for new distribution lane c'],
-	['0.49.0', 'alpha', 'cpp', 'No public consumer evidence for new distribution lane cpp'],
-	['1.0.0', 'production', null, null],
-] as const)('checks the recorded predecessor v%s before %s with new native lane %s', (version, stage, native, failure) => {
+	['0.49.0', 'beta', null, 'beta admission requires a recorded alpha release', null],
+	['0.49.0-alpha.2', 'beta', null, 'Missing verified distribution evidence for the exact alpha release', null],
+	['0.49.0-alpha.2', 'beta', 'c', 'No public consumer evidence for new distribution lane c', null],
+	['0.49.0-beta.2', 'beta', null, null, null],
+	['0.49.0', 'production', null, 'production admission requires a recorded beta release', null],
+	['0.49.0-beta.2', 'production', null, 'Missing verified distribution evidence for the exact beta release', null],
+	['0.49.0-beta.2', 'production', 'c', 'No public consumer evidence for new distribution lane c', null],
+	['0.49.0', 'alpha', 'cpp', 'No public consumer evidence for new distribution lane cpp', null],
+	['1.0.0', 'production', null, null, null],
+	['0.49.0', 'beta', null, 'Missing verified distribution evidence for the exact alpha release', 'alpha'],
+] as const)('checks the recorded predecessor v%s before %s with new native lane %s', (version, stage, native, failure, taggedStage) => {
 	const fixture = openRepositoryFixture(ROOT);
 	const run = (...args: string[]) => git(args, fixture.path).trim();
 	const put = (path: string, value: object) => {
@@ -214,6 +241,7 @@ test.each([
 		put('releases/compatibility.json', { abiVersion: 0, components: { ts: { version: '0.7.0' } } });
 		put('releases/distribution.json', { publishers: {}, candidateFormats: { ts: { format: 'npm-tarball' } } });
 		put('docs/planning/support-matrix.json', { bindings: [] });
+		if (taggedStage) put('releases/policy.json', { versioning: { lifecycleStage: taggedStage } });
 		const previous = save('Certified preceding release');
 		const tag = `v${version}`;
 		for (const name of [tag, 'ts/v0.7.0']) {
@@ -227,6 +255,11 @@ test.each([
 		});
 		if (native) put('docs/planning/support-matrix.json', { bindings: [{ id: native, registry: 'native-archive' }] });
 		const candidate = save('Prepare lifecycle candidate');
+		if (taggedStage) {
+			const sourcePlan = planPublicDistribution(tag, fixture.path, candidate);
+			expect(sourcePlan.release.commit).toBe(previous);
+			expect(releaseLifecycleStage(sourcePlan.release.commit, version, fixture.path)).toBe(taggedStage);
+		}
 		const check = () => assertLifecyclePublicDistributionAt(candidate, stage, fixture.path);
 		if (failure === null) expect(check).not.toThrow();
 		else expect(check).toThrow(failure);
