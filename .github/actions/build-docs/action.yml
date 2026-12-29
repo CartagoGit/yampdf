@@ -127,66 +127,12 @@ runs:
     - name: Generate the pinned synthetic PDF fixtures
       shell: bash
       run: bun run fixtures:images
-    - name: Check toolbox cache support and calculate the key
-      id: toolbox-cache
-      continue-on-error: true
-      if: inputs.toolbox-layer-cache == 'true' && github.repository == 'CartagoGit/yampdf' && runner.environment == 'github-hosted' && runner.os == 'Linux' && runner.arch == 'X64'
-      shell: bash
-      env:
-        TOOLBOX_DIGEST: ${{ hashFiles('docker/toolbox/**', 'tools/scripts/toolbox/toolbox.script.ts', 'product/yampdf/core/toolchain/dart-sass.json', 'product/yampdf/bindings/java/pom.xml', 'libs/native/java-toolchain.helper.ts', 'libs/native/product-path.helper.ts') }}
-        TOOLBOX_CACHE_WRITER: ${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && inputs.revision == github.sha }}
-      run: |
-        driver_status=$(/usr/bin/docker info --format '{{json .DriverStatus}}' 2>/dev/null) || driver_status=
-        if [[ $driver_status != *io.containerd.snapshotter.v1* ]] || ! /usr/bin/docker buildx version >/dev/null 2>&1; then
-          echo "Toolbox layer cache unavailable on this Docker builder"
-          exit 0
-        fi
-        # The local cache adds another compressed copy of the toolbox layers.
-        free_kib=$(df --output=avail "$RUNNER_TEMP" | tail -n 1)
-        if (( free_kib < 8 * 1024 * 1024 )) || [[ ! $TOOLBOX_DIGEST =~ ^[0-9a-f]{64}$ ]]; then
-          echo "Toolbox layer cache unavailable without sufficient disk space and a valid input digest"
-          exit 0
-        fi
-        # Some system packages are mutable. A new UTC week forces a cold build.
-        echo "key=docs-toolbox-v1-linux-x64-$(date -u +%G-W%V)-$TOOLBOX_DIGEST" >> "$GITHUB_OUTPUT"
-        echo "path=$RUNNER_TEMP/yampdf-docs-toolbox-layers" >> "$GITHUB_OUTPUT"
-        echo "writer=$TOOLBOX_CACHE_WRITER" >> "$GITHUB_OUTPUT"
-    - name: Restore exact toolbox layers
-      id: toolbox-cache-restore
-      if: steps.toolbox-cache.outputs.key != ''
-      continue-on-error: true
-      uses: actions/cache/restore@v6
-      with:
-        path: ${{ steps.toolbox-cache.outputs.path }}
-        key: ${{ steps.toolbox-cache.outputs.key }}
     - name: Build the project toolbox
-      id: toolbox-build
-      shell: bash
-      env:
-        TOOLBOX_CACHE_PATH: ${{ steps.toolbox-cache.outputs.path }}
-        TOOLBOX_CACHE_HIT: ${{ steps.toolbox-cache-restore.outputs.cache-hit }}
-        TOOLBOX_CACHE_WRITER: ${{ steps.toolbox-cache.outputs.writer }}
-      run: |
-        if [[ $TOOLBOX_CACHE_HIT == true && -f $TOOLBOX_CACHE_PATH/index.json ]]; then
-          if bun run toolbox build "--local-cache-from=$TOOLBOX_CACHE_PATH"; then
-            exit 0
-          fi
-          echo "::warning::Could not build with restored toolbox layers. Retrying the cold build."
-        elif [[ $TOOLBOX_CACHE_HIT != true && $TOOLBOX_CACHE_WRITER == true && -n $TOOLBOX_CACHE_PATH && ! -e $TOOLBOX_CACHE_PATH ]]; then
-          if bun run toolbox build "--local-cache-to=$TOOLBOX_CACHE_PATH"; then
-            if [[ -f $TOOLBOX_CACHE_PATH/index.json ]]; then
-              size_kib=$(du -sk "$TOOLBOX_CACHE_PATH" | cut -f 1) || size_kib=
-              echo "Toolbox cache export size: ${size_kib:-unknown} KiB"
-              # Bound this pilot's share of the repository cache per upload.
-              if [[ $size_kib =~ ^[0-9]+$ ]] && (( size_kib <= 2 * 1024 * 1024 )); then
-                echo "exported=true" >> "$GITHUB_OUTPUT"
-              fi
-            fi
-            exit 0
-          fi
-          echo "::warning::Could not export toolbox layers. Retrying the cold build."
-        fi
-        bun run toolbox build
+      id: toolbox
+      uses: ./.github/actions/build-toolbox
+      with:
+        cache-mode: ${{ inputs.toolbox-layer-cache == 'true' && 'export' || 'off' }}
+        revision: ${{ inputs.revision }}
     - name: Verify the exact revision's SDK playground examples offline
       shell: bash
       env:
@@ -229,9 +175,9 @@ runs:
         if-no-files-found: error
         retention-days: 14
     - name: Save verified toolbox layers
-      if: success() && github.repository == 'CartagoGit/yampdf' && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && inputs.revision == github.sha && steps.toolbox-build.outputs.exported == 'true'
+      if: success() && github.repository == 'CartagoGit/yampdf' && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && inputs.revision == github.sha && steps.toolbox.outputs.exported == 'true'
       continue-on-error: true
       uses: actions/cache/save@v6
       with:
-        path: ${{ steps.toolbox-cache.outputs.path }}
-        key: ${{ steps.toolbox-cache.outputs.key }}
+        path: ${{ steps.toolbox.outputs.path }}
+        key: ${{ steps.toolbox.outputs.key }}

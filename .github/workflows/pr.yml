@@ -140,7 +140,9 @@ jobs:
       - name: Build native core + worker
         run: bun run build
       - name: Build toolbox image (qpdf + pypdf + Dart Sass + PHP)
-        run: bun run toolbox build
+        uses: ./.github/actions/build-toolbox
+        with:
+          cache-mode: read
       - name: Composer root package compatibility
         run: bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail
       - name: Check Go and .NET API snapshots from source
@@ -196,7 +198,9 @@ jobs:
           key: engine-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('product/yampdf/core/toolchain/chrome-headless-shell.json') }}
       - run: bun run fetch-engine
       - name: Build projection toolbox
-        run: bun run toolbox build
+        uses: ./.github/actions/build-toolbox
+        with:
+          cache-mode: read
       - name: Prepare the shared PDF image corpus
         run: bun run fixtures:images
       - run: bun test apps/preview/tests/ --timeout 60000
