@@ -44,8 +44,8 @@ Hosted Preview suite run 52415542331 failed at apps/preview/tests/projection.spe
 - ledger: {"activeMs":700943,"agent":"gpt-6-luna","at":"2026-12-29T01:24:14.943Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-c60236da-S1/make-preview-projection-cancellation-prove-and","wallMs":700943}
 - review-state: in_review
 - review-implementer: gpt-6-luna
-- criterion-evidence: 1 pass apps/preview/tests/projection.spec.ts @7971961
-- criterion-evidence: 3 pass apps/preview/tests/projection.spec.ts @7971961
+- criterion-evidence: 1 pass apps/preview/tests/projection.spec.ts @2cad3fa
+- criterion-evidence: 3 pass apps/preview/tests/projection.spec.ts @2cad3fa
 
 ## acceptance
 
