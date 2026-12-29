@@ -35,7 +35,7 @@
       },
     },
     "apps/external-mcp": {
-      "name": "@yampdf/mcp",
+      "name": "@yampdf/external-mcp",
       "dependencies": {
         "@modelcontextprotocol/server": "2.5.0",
       },
@@ -60,7 +60,7 @@
       },
     },
     "apps/runner": {
-      "name": "@yampdf/local-runner",
+      "name": "@yampdf/runner",
     },
     "libs/app-shell": {
       "name": "@yampdf/app-shell",
@@ -149,11 +149,11 @@
 
     "@yampdf/downloads": ["@yampdf/downloads@workspace:apps/downloads"],
 
-    "@yampdf/local-runner": ["@yampdf/local-runner@workspace:apps/runner"],
-
-    "@yampdf/mcp": ["@yampdf/mcp@workspace:apps/external-mcp"],
+    "@yampdf/external-mcp": ["@yampdf/external-mcp@workspace:apps/external-mcp"],
 
     "@yampdf/preview": ["@yampdf/preview@workspace:apps/preview"],
+
+    "@yampdf/runner": ["@yampdf/runner@workspace:apps/runner"],
 
     "bun-types": ["bun-types@1.4.5", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
 
