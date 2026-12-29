@@ -2,7 +2,7 @@
 id: v-ad0fa6cd
 title: "Reuse pinned toolbox layers across local GitHub certification jobs"
 kind: perf
-status: in-progress
+status: review
 type: proposal
 track: quality
 date: 2026-12-29
@@ -29,13 +29,17 @@ Docs measured 177.441 seconds cold versus 18.369 seconds to restore plus 32.704 
 - global_gate: none
 
 ### S1 — Share one exact toolbox cache writer and bounded certification readers
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:.github/actions/build-toolbox/action.yml`, `.github/actions/build-docs/action.yml`, `.github/workflows/pr.yml`, `tools/scripts/ci/workflows.script.ts`, `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.spec.ts`, `tools/scripts/toolbox/toolbox-build.spec.ts`
 - **Gate**: type
 - **Decisions**: Preserve the exact existing input digest and UTC-week key. One trusted canonical default-branch Docs writer saves only after verified success. Preview and bindings use exact read-only restoration, inspect local builder and disk capacity, build the known candidate toolbox with the existing named engine, and cold-build on mismatch or failure. Keep the existing size bound and avoid enabling the cache in registry or privileged publisher jobs.
 - acceptance:
   - "Run `bun tools/scripts/ci/workflows.script.ts` and `bun test tools/scripts/toolbox/toolbox-build.spec.ts` for ownership, weekly input identity, platform support, and safe cold fallback."
   - "Run `bun run validate` and `bun run typecheck`. Compare exact hosted cold and warm toolbox restore plus build timings for both selected CI jobs."
+- shipped-in: `dc9f8b744560`
+- ledger: {"activeMs":237173,"agent":"gpt-6.2-sol","at":"2026-12-29T01:23:23.173Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/v-ad0fa6cd-S1/reuse-pinned-toolbox-layers-across-local-github","wallMs":237173}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 pass tools/scripts/toolbox/toolbox-build.spec.ts @d2ae49a
 
 ## acceptance
