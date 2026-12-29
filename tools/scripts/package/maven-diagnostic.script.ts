@@ -38,7 +38,18 @@ export function admitMavenDiagnostic(request: MavenDiagnosticRequest, deps = def
 		&& prior.display_title === `Maven Central ${tag} (publish)`);
 	const jobs = parse(deps.read(`actions/runs/${run}/attempts/${attempt}/jobs?per_page=100`));
 	requireDiagnostic(Array.isArray(jobs.jobs) && jobs.total_count === jobs.jobs.length && jobs.total_count <= 100);
-	for (const name of ['candidate / stage-candidate', 'qualify']) requireDiagnostic(jobs.jobs.filter((job: any) => job.name === name && job.conclusion === 'success').length === 1);
+	const candidates = jobs.jobs.filter((job: any) => job.name === 'candidate / stage-candidate');
+	requireDiagnostic(candidates.length === 1 && candidates[0].conclusion === 'success');
+	const qualifier = jobs.jobs.filter((job: any) => job.name === 'qualify');
+	const qualificationSteps = ['Prove installed private candidate with isolated managed runtime', 'Admit exact candidate and same-run proof'];
+	const candidateSteps: unknown[] = Array.isArray(candidates[0].steps) ? candidates[0].steps : [];
+	const stepEvidence = qualificationSteps.map(name => candidateSteps.map(object).filter(step => step.name === name));
+	if (qualifier.length) {
+		requireDiagnostic(qualifier.length === 1 && qualifier[0].conclusion === 'success'
+			&& stepEvidence.every(matches => matches.length === 0));
+	} else {
+		requireDiagnostic(stepEvidence.every(matches => matches.length === 1 && matches[0]?.conclusion === 'success'));
+	}
 	const publish = jobs.jobs.filter((job: any) => job.name === 'publish');
 	requireDiagnostic(publish.length === 1 && publish[0].conclusion === 'failure' && Array.isArray(publish[0].steps)
 		&& publish[0].steps.filter((step: any) => step.name === 'Publish Maven artifacts' && step.conclusion === 'failure').length === 1);
