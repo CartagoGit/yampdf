@@ -36,6 +36,7 @@ The 0.18.5 npm run 52410284635 failed before publication in Preview candidate pr
 - acceptance:
   - "Run `bun test tools/scripts/package/npm-release.spec.ts tools/scripts/package/registry-publication-workflows.spec.ts` with pre-write failure, ambiguous submission, current and original source mismatch, newer lifecycle version, absent exact worker assets, and normal publishing fixtures."
   - "Run `bun run validate` and `bun run typecheck`. Demonstrate a read-only recovery plan for the original 0.18.5 release without writing any registry."
+- criterion-evidence: 1 pass tools/scripts/package/npm-release.spec.ts,tools/scripts/package/registry-publication-workflows.spec.ts @b17209a
 
 ## acceptance
 
