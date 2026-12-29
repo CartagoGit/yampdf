@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import type distribution from '../../../releases/distribution.json';
 import type state from '../../../releases/state.json';
@@ -11,6 +11,7 @@ import { projectTagDefersRegistryAliases } from '../release/engine/release-regis
 import { tryParseVersion } from '../release/engine/version.helper.ts';
 import { verifyRegistryCandidateProvenance } from './registry-candidate-provenance.script.ts';
 import { planRegistryReleaseAssets } from './registry-candidate.script.ts';
+import { admitCertifiedRubyBundle } from './ruby-registry-admission.script.ts';
 
 const usage = 'Usage: bun run release:publisher-plan --component=<id> [--candidate=<verified-directory> --tag=<component-tag> --promotion=<merged-pr>]\n'
 	+ 'Read-only onboarding and candidate verification. This command never authenticates to or writes a package registry.';
@@ -27,6 +28,28 @@ const candidateVerification = {
 	assets: planRegistryReleaseAssets,
 };
 
+type CandidateVerification = typeof candidateVerification & { ruby?: typeof admitCertifiedRubyBundle };
+
+async function verifyCandidateArchives(
+	component: Component,
+	candidate: CandidateRequest,
+	root: string,
+	verify: CandidateVerification,
+) {
+	const provenance = verify.provenance({ component, tag: candidate.tag, pullRequest: candidate.promotion }, root);
+	if (component === 'ruby') {
+		const admission = (verify.ruby ?? admitCertifiedRubyBundle)(resolve(root, candidate.directory), provenance, root);
+		return { provenance, status: 'awaiting-registry-verification' as const, archives: [{ kind: 'archive' as const, ...admission.archive }] };
+	}
+	const verified = await verify.assets(candidate.directory, {
+		component, tag: candidate.tag, promotion: candidate.promotion, commit: provenance.commit, version: provenance.version,
+	});
+	if (verified.commit !== provenance.commit || verified.certifiedCandidate !== provenance.certifiedCandidate) {
+		throw new Error('Candidate archive does not match the exact certified promotion');
+	}
+	return { provenance, status: verified.status, archives: verified.assets.filter(({ kind }) => kind === 'archive') };
+}
+
 function composerAliasDeferredByRelease(alias: string, revision: string, root: string): boolean {
 	if (git(['tag', '--list', alias], root).trim()) return false;
 	const manifest = readFile(revision, 'package.json', root);
@@ -37,7 +60,7 @@ function composerAliasDeferredByRelease(alias: string, revision: string, root: s
 }
 
 export async function planRegistryPublication(componentValue: string, candidate?: CandidateRequest, root = ROOT,
-	verify = candidateVerification) {
+	verify: CandidateVerification = candidateVerification) {
 	const catalog = JSON.parse(readFileSync(join(root, 'releases/distribution.json'), 'utf8')) as typeof distribution;
 	if (!Object.hasOwn(catalog.publishers, componentValue)) throw new Error(`Unknown publisher component: ${componentValue}`);
 	const component = componentValue as Component;
@@ -103,17 +126,11 @@ export async function planRegistryPublication(componentValue: string, candidate?
 	};
 	let verifiedCandidate = null;
 	if (candidate) {
-		const provenance = verify.provenance({ component, tag: candidate.tag, pullRequest: candidate.promotion }, root);
-		const verified = await verify.assets(candidate.directory, {
-			component, tag: candidate.tag, promotion: candidate.promotion, commit: provenance.commit, version: provenance.version,
-		});
-		if (verified.commit !== provenance.commit || verified.certifiedCandidate !== provenance.certifiedCandidate) {
-			throw new Error('Candidate archive does not match the exact certified promotion');
-		}
+		const { provenance, status, archives } = await verifyCandidateArchives(component, candidate, root, verify);
 		verifiedCandidate = {
 			version: provenance.version, tag: provenance.tag, commit: provenance.commit,
 			promotion: provenance.pullRequest, certifiedCandidate: provenance.certifiedCandidate,
-			status: verified.status, archives: verified.assets.filter(({ kind }) => kind === 'archive'),
+			status, archives,
 		};
 	}
 	return {
