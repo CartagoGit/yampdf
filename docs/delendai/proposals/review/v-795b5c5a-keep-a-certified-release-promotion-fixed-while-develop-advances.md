@@ -2,7 +2,7 @@
 id: v-795b5c5a
 title: "Keep a certified release promotion fixed while develop advances"
 kind: perf
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-29
@@ -29,13 +29,17 @@ The release qualification ledger now pins component identities, but the GitHub p
 - global_gate: none
 
 ### S1 — Rehearse a fixed candidate and document exact evidence invariants
-- **Status**: pending
+- **Status**: review
 - **Files**: `docs/versioning.md`
 - **Gate**: type
 - **Decisions**: Evaluate a single temporary release ref created from a successfully certified develop candidate, allowing normal develop merges. Model exact candidate, PR merge, source ancestry, fresh main and registry scope as mandatory invariants. Require automatic ref and control worktree cleanup after merge or safe abort. Compare against keeping the current direct develop PR and look for existing DelendAI support before implementing a parallel mechanism. Obtain independent review of any required policy and workflow migration before activation.
 - acceptance:
   - "Use `gh run view` and a disposable Git fixture to reproduce pending develop certification cancellation, moving-head promotion, and the proposed fixed candidate with an unrelated later develop merge."
   - "Run `bun run validate` and record a policy-compatible migration plan, threat and failure cases, exact inputs/outputs and cleanup steps. Verify all candidate and main protection checks remain required and no production or registry action occurs."
+- shipped-in: `958122ccccd0`
+- ledger: {"activeMs":331844,"agent":"gpt-6-luna","at":"2026-12-29T09:01:52.844Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/v-795b5c5a-S1/keep-a-certified-release-promotion-fixed-while","wallMs":331844}
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
