@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { NATIVE_DISTRIBUTION_SUPPORT_PATH, type DistributionSupportInventory } from '../../../../libs/package-downloads/native-distribution.service.ts';
 import { missingDistributionBootstrapLanes } from '../../package/public-distribution-bootstrap.service.ts';
 import { planPublicDistribution, type provePublicDistribution } from '../../package/public-distribution-matrix.script.ts';
 import { ROOT, readFile } from './git.helper.ts';
@@ -58,7 +59,9 @@ function matchesLane(evidence: AlphaLaneEvidence, lane: DistributionLane): boole
 		&& evidence.componentTag === lane.componentTag
 		&& evidence.componentCommit === lane.componentCommit
 		&& digest(evidence.recordedReceiptSha256)
-		&& (lane.registry === 'native-archive' || evidence.recordedReceiptSha256 === lane.recordedReceiptSha256);
+		&& (evidence.recordedReceiptSha256 === lane.recordedReceiptSha256
+			|| (lane.registry === 'native-archive' && lane.availability === 'pending-native-distribution'
+				&& lane.recordedReceiptSha256 === null));
 }
 
 /** Validate a reviewed public-evidence projection against the exact release and candidate documentation. */
@@ -89,6 +92,11 @@ export function alphaDistributionBlockers(
 			continue;
 		}
 		byId.set(lane.id, lane);
+	}
+	const nativePair = plan.lanes.filter(lane => lane.registry === 'native-archive' && (lane.id === 'c' || lane.id === 'cpp'));
+	if (nativePair.length === 2) {
+		const [c99, cpp11] = nativePair.map(lane => byId.get(lane.id)?.recordedReceiptSha256);
+		if (digest(c99) && digest(cpp11) && c99 !== cpp11) blockers.push('C and C++ must share the same native publication evidence');
 	}
 	for (const lane of plan.lanes) {
 		const proof = byId.get(lane.id);
@@ -182,10 +190,16 @@ export function assertLifecyclePublicDistributionAt(revision: string, stage: Lif
 
 	const registry = loadTargetRegistry(revision, root).components;
 	const priorRegistries = new Map(plan.lanes.map(lane => [lane.id, lane.registry]));
-	const introduced = Object.entries(registry).filter(([id, definition]) =>
-		definition.publishable && definition.registry !== null && priorRegistries.get(id) !== definition.registry);
+	const introduced = new Set(Object.entries(registry).filter(([id, definition]) =>
+		definition.publishable && definition.registry !== null && priorRegistries.get(id) !== definition.registry).map(([id]) => id));
+	const inventoryText = readFile(revision, NATIVE_DISTRIBUTION_SUPPORT_PATH, root);
+	if (inventoryText === null) throw new Error(`${stage} admission requires the candidate distribution support inventory`);
+	const inventory = JSON.parse(inventoryText) as DistributionSupportInventory;
+	for (const { id, registry: channel } of inventory.bindings) {
+		if (channel === 'native-archive' && priorRegistries.get(id) !== channel) introduced.add(id);
+	}
 	const documentation = alphaSourceDocumentation(plan, revision, root);
 	const blockers = alphaDistributionBlockers(plan, documentation, state?.[evidenceKey]);
-	for (const [id] of introduced) blockers.push(`No public consumer evidence for new distribution lane ${id}`);
+	for (const id of introduced) blockers.push(`No public consumer evidence for new distribution lane ${id}`);
 	if (blockers.length > 0) throw new Error(`${stage} distribution is not ready:\n- ${blockers.join('\n- ')}`);
 }
