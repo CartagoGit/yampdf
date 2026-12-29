@@ -2,7 +2,7 @@
 id: x-326551df
 title: "Seed the locked workspace for offline packaged Preview proof"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-29
@@ -29,7 +29,7 @@ Run 52410284635 installed Bun dependencies in the workflow checkout but mounted 
 - global_gate: none
 
 ### S1 — Install the certified workspace once on each Preview preparation path
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [v-ea4345ad]
 - **Files**: `.github/workflows/preview-sdk-proof.yml`, `tools/scripts/ci/preview-sdk-workflow.spec.ts`
 - **Gate**: type
@@ -37,6 +37,9 @@ Run 52410284635 installed Bun dependencies in the workflow checkout but mounted 
 - acceptance:
   - "Run `bun test tools/scripts/ci/preview-sdk-workflow.spec.ts` with the real Bash workflow block. Require the exact-receipt path to install before offline verification, the historical path to reuse the existing install, and a dirty seed to stop before the offline worker container runs."
   - "Run `bun tools/scripts/ci/workflows.script.ts`, `bun run typecheck`, `bun run validate` and `git diff --check`. Reuse the prior exact certified source compatibility check with the same toolbox and frozen lockfile."
+- shipped-in: `6586df4e0c83`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
