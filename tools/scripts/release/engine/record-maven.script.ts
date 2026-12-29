@@ -60,10 +60,10 @@ export function validateMavenPublisherJobs(page: { total_count: number; jobs: Ma
 		qualify?: object;
 	} } | null;
 	const candidate = workflow?.jobs?.candidate;
-	const integrated = candidate?.with?.qualify_maven === true;
-	ensure(candidate?.uses === './.github/workflows/registry-candidate.yml'
-		&& (integrated ? workflow?.jobs?.qualify === undefined : workflow?.jobs?.qualify && candidate.with?.qualify_maven === undefined),
-		'Unknown Maven qualification workflow');
+	ensure(candidate?.uses === './.github/workflows/registry-candidate.yml', 'Unknown Maven candidate workflow');
+	const integrated = candidate.with?.qualify_maven === true && workflow?.jobs?.qualify === undefined;
+	const standalone = candidate.with?.qualify_maven === undefined && Boolean(workflow?.jobs?.qualify);
+	ensure(integrated || standalone, 'Unknown Maven qualification workflow');
 	const stage = requireSuccess(jobs, 'candidate / stage-candidate');
 	requireSuccess(jobs, 'publish');
 	requireSuccess(jobs, 'public-consumer');
