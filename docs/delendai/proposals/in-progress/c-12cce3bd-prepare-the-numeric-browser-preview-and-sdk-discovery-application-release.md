@@ -2,7 +2,7 @@
 id: c-12cce3bd
 title: "Prepare the numeric browser Preview and SDK discovery application release"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
