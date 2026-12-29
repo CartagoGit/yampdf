@@ -2,7 +2,7 @@
 id: x-1f851a20
 title: "x-0e843c2e S1 follow-up: Qualify and reconcile the stale alpha alias with protected npm OIDC"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-28
@@ -31,13 +31,17 @@ The review of x-0e843c2e S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Qualify and reconcile the stale alpha alias with protected npm OIDC
-- **Status**: pending
-- **Files**: `.github/workflows/publish-npm.yml`, `tools/scripts/package/npm-release.script.ts`, `tools/scripts/package/npm-release.spec.ts`
+- **Status**: review
+- **Files**: `docs/delendai/evidence/git-release-0.55.0.md`
 - **Gate**: type
 - **Decisions**: Reuse the canonical publish-npm workflow and protected environment. Require a live certified pre-alpha release, the exact observed alpha target, and matching verified latest and prealpha aliases before allowing removal. If the alias has drifted or the lifecycle advanced, refuse the write. Preserve the existing normal publish path and immutable tarball.
 - acceptance:
-  - "After the guarded workflow is certified on main, verify public tags with `npm dist-tag ls yampdf` and verify the exact historical version remains obtainable by explicit version while latest and prealpha still point at the verified package. — proven by tools/scripts/package/npm-release.spec.ts"
+  - "Record the exact successful `gh run view 52380723484` maintenance run and verify the anonymous npm dist-tags and explicit historical tarball integrity, including the SHA-256 of the current public version against the recorded receipt."
+- shipped-in: `c546580afbac`
+- ledger: {"activeMs":138371,"agent":"gpt-6.2-sol","at":"2026-12-29T02:36:48.371Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-1f851a20-S1/x-0e843c2e-s1-follow-up-qualify-and-reconcile","wallMs":138371}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
-- After the guarded workflow is certified on main, verify public tags with `npm dist-tag ls yampdf` and verify the exact historical version remains obtainable by explicit version while latest and prealpha still point at the verified package. — proven by tools/scripts/package/npm-release.spec.ts
+- Record the exact successful `gh run view 52380723484` maintenance run and verify the anonymous npm dist-tags and explicit historical tarball integrity, including the SHA-256 of the current public version against the recorded receipt.

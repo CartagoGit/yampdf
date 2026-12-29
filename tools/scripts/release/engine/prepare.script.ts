@@ -13,7 +13,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { loadRegistry, loadRegistryAt, projectRootComposerManifest, ROOT } from './registry.helper.ts';
+import { loadRegistry, projectRootComposerManifest, ROOT } from './registry.helper.ts';
 import { git, readFile, tagRevision } from './git.helper.ts';
 import { planRelease, loadPublishedState, resolveBaseline, loadReleasePolicy } from './planner.service.ts';
 import type { ComponentDef } from './registry.helper.ts';
@@ -21,7 +21,7 @@ import { readCoreRequirement, satisfiesRange } from './compatibility.service.ts'
 import { applyBump, compareVersions, formatManifestVersion, formatPep440Version, formatVersion, parseVersion, tryParseVersion } from './version.helper.ts';
 import { readReleaseSectionBody, removeReleaseSection } from './changelog-section.service.ts';
 import { writeComponentChangelogs } from './changelog_files.service.ts';
-import { componentReleasePaths, insertProjectRelease, projectChangeNotes } from './project-changelog.service.ts';
+import { preparedProjectChangelog, preparedProjectManifest } from './project-changelog.service.ts';
 import { managedWorkerAdoptionFromWorkingTree, phpCoreAdoptionFromWorkingTree } from './php-worker-adoption.service.ts';
 
 const args = process.argv.slice(2);
@@ -178,7 +178,7 @@ if (projectManifest.version !== currentVersion && projectManifest.version !== ne
 	&& !supersede && !isPublishedPrereleaseRecovery(projectManifest.version)) {
 	throw new Error(`package.json carries ${projectManifest.version}; expected ${currentVersion} or ${nextVersion}`);
 }
-const projectManifestAfter = projectManifestBefore.replace(/("version"\s*:\s*")[^"]+("\s*)/u, `$1${nextVersion}$2`);
+const projectManifestAfter = preparedProjectManifest(projectManifestBefore, nextVersion);
 
 function prepareProject(): void {
 	if (!tagRevision(`v${nextVersion}`, ROOT)) {
@@ -186,18 +186,7 @@ function prepareProject(): void {
 		const changelog = supersede
 			? removeReleaseSection(existingChangelog, (heading) => heading.startsWith(`## [${supersede}] - `))
 			: existingChangelog;
-		const historical = loadRegistryAt(plan.baseline)?.components ?? {};
-		const productionPaths = [
-			'tools/scripts/package', 'docker/toolbox',
-			...Object.entries(registry.components).flatMap(([id, definition]) => componentReleasePaths(definition, historical[id])),
-			...Object.entries(historical).filter(([id]) => !registry.components[id]).flatMap(([, definition]) => componentReleasePaths(definition, definition)),
-		];
-		const scope = { productionPaths, additionalPaths: ['.github/dependabot.yml'] };
-		const components = plan.components.filter((component) => component.publish)
-			.map((component) => `- ${component.title} ${component.nextVersion}. See [component changelog](${registry.components[component.component]!.path}/CHANGELOG.md).`);
-		const updated = insertProjectRelease(changelog, nextVersion, new Date().toISOString().slice(0, 10), [
-			`Lifecycle stage: ${stage}.`, components.join('\n'), projectChangeNotes(plan.baseline, plan.target, scope, ROOT),
-		]);
+		const updated = preparedProjectChangelog(changelog, plan, registry, new Date().toISOString().slice(0, 10), ROOT);
 		if (updated !== existingChangelog) writeFileSync(changelogPath, updated);
 	}
 	if (projectManifestAfter !== projectManifestBefore) writeFileSync(projectManifestPath, projectManifestAfter);

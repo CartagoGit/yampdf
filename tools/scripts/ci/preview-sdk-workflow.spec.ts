@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -26,7 +26,11 @@ test('the packaged Preview workflow has valid Bash in every runnable step', () =
 const stubs = String.raw`
 git() {
 	if [[ "$*" == *'rev-parse --verify HEAD' ]]; then
-		printf '%s\n' "$WORKSPACE_COMMIT"
+		if [[ "$2" == "$RUNNER_TEMP/yampdf-proof-source" ]]; then
+			printf '%s\n' "$PROJECT_COMMIT"
+		elif [[ -v WORKSPACE_COMMIT ]]; then
+			printf '%s\n' "$WORKSPACE_COMMIT"
+		fi
 	fi
 	if [[ "$*" == *' diff --quiet '* && -v DIRTY_SOURCE && "$DIRTY_SOURCE" == true ]]; then
 		return 1
@@ -50,8 +54,19 @@ bun() {
 		printf '%s\n' "$kind browser provisioned" >> "$PREPARATION_TRACE"
 		return 0
 	fi
-	if [[ "$1" == */prepare-npm-candidate.script.ts ]]; then
+	if [[ "$1" == */prepare-npm-candidate.script.ts || "$1" == */prepare-preview-npm-candidate.script.ts ]]; then
 		[[ "$PWD" == "$RUNNER_TEMP/yampdf-proof-source" ]]
+		if [[ "$1" == */prepare-preview-npm-candidate.script.ts ]]; then
+			[[ "$#" == 2 ]]
+			local binary="$PWD/product/yampdf/core/target/release/yampdf-engine"
+			local sha
+			sha=$(sha256sum -- "$binary" | cut -d ' ' -f 1)
+			[[ "$2" == "--staged-engine-sha256=$sha" && -x "$binary" ]]
+			printf '%s\n' 'verified staged engine' >> "$PREPARATION_TRACE"
+		else
+			[[ "$#" == 1 ]]
+			if [[ -v PREPARATION_TRACE ]]; then printf '%s\n' 'cold npm engine preparation' >> "$PREPARATION_TRACE"; fi
+		fi
 		mkdir -p "$PWD/node_modules"
 		touch "$PWD/node_modules/workspace-seeded"
 		if [[ -v PREPARATION_TRACE ]]; then
@@ -218,6 +233,53 @@ for (const scenario of ['exact', 'historical', 'bad-checksum', 'occupied-source'
 			const stagedArchive = join(source, '.cache/yampdf/registry-candidates/synthetic-revision/ts', archive);
 			expect(readFileSync(stagedArchive, 'utf8')).toBe(contents[archive]);
 			expect(result.stdout.toString()).toContain('--verify-component=ts');
+		} finally {
+			rmSync(scratch, { recursive: true, force: true });
+		}
+	});
+}
+
+for (const scenario of ['exact', 'historical', 'missing', 'occupied', 'dirty'] as const) {
+	test(`standalone packaged Preview reuses only a fresh exact engine (${scenario})`, () => {
+		const scratch = mkdtempSync(join(tmpdir(), 'yampdf preview engine '));
+		try {
+			const workspace = join(scratch, 'workspace');
+			const source = join(scratch, 'yampdf-proof-source');
+			const engine = 'product/yampdf/core/target/release/yampdf-engine';
+			const trace = join(scratch, 'trace');
+			const workspaceEngine = join(workspace, engine);
+			const staged = join(source, engine);
+			mkdirSync(join(workspace, 'product/yampdf/core/target/release'), { recursive: true });
+			mkdirSync(source);
+			writeFileSync(join(source, 'bun.lock'), '{}');
+			writeFileSync(trace, '');
+			if (scenario !== 'missing') writeFileSync(workspaceEngine, 'exact engine executable', { mode: 0o755 });
+			if (scenario === 'occupied') {
+				mkdirSync(join(source, 'product/yampdf/core/target/release'), { recursive: true });
+				writeFileSync(staged, 'previous stage');
+			}
+			const result = Bun.spawnSync(['bash', '-euc', `${stubs}\n${prepare}`], {
+				cwd: workspace,
+				env: {
+					PATH: process.env.PATH, GITHUB_WORKSPACE: workspace, RUNNER_TEMP: scratch,
+					GITHUB_ENV: join(scratch, 'github-env'), NPM_CANDIDATE_ARTIFACT: '',
+					PROJECT_COMMIT: 'synthetic-revision', WORKSPACE_COMMIT: scenario === 'historical' ? 'newer-revision' : 'synthetic-revision',
+					DIRTY_SOURCE: String(scenario === 'dirty'), PREPARATION_TRACE: trace,
+				},
+			});
+			if (scenario === 'missing' || scenario === 'occupied' || scenario === 'dirty') {
+				expect(result.exitCode).not.toBe(0);
+				expect(readFileSync(trace, 'utf8')).toBe('');
+				if (scenario === 'occupied') expect(readFileSync(staged, 'utf8')).toBe('previous stage');
+				return;
+			}
+			expect(result.exitCode, result.stderr.toString()).toBe(0);
+			const traceOutput = readFileSync(trace, 'utf8');
+			expect(traceOutput).toContain('candidate npm preparation');
+			expect(traceOutput.includes('verified staged engine')).toBe(scenario === 'exact');
+			expect(traceOutput.includes('cold npm engine preparation')).toBe(scenario === 'historical');
+			if (scenario === 'exact') expect(readFileSync(staged, 'utf8')).toBe('exact engine executable');
+			else expect(existsSync(staged)).toBe(false);
 		} finally {
 			rmSync(scratch, { recursive: true, force: true });
 		}

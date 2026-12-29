@@ -9,7 +9,8 @@
 //!
 //! cargo test --release --test compose_spec -- --test-threads=1
 use lopdf::{Dictionary, Document, Object, Stream};
-use yampdf::compose_service::{compose, ComposeOptions};
+use serde_json::json;
+use yampdf::compose_service::{compose, sheet_to_pt, ComposeOptions};
 use yampdf::pdf_service::inspect;
 
 /// Real content-stream operators, long enough that Flate compression
@@ -345,4 +346,36 @@ fn compose_rejects_a_contents_array_with_a_non_stream_member() {
         "the error must name the cause: {}",
         err.message
     );
+}
+
+#[test]
+fn sheet_conversion_preserves_named_and_equivalent_unit_dimensions() {
+    let named = sheet_to_pt(&json!("A4")).unwrap();
+    let explicit = sheet_to_pt(&json!(["21cm", "297mm"])).unwrap();
+    assert_eq!(named, explicit);
+    let inch = sheet_to_pt(&json!(["1in", "72pt"])).unwrap();
+    assert!((inch[0] - inch[1]).abs() < 1e-9);
+    assert_eq!(sheet_to_pt(&json!([".5mm", "1.mm"])).unwrap(), sheet_to_pt(&json!(["0.5mm", "1mm"])).unwrap());
+
+    let point_overflow = format!("1{}mm", "0".repeat(308));
+    for sheet in [json!(["100mm", "0mm"]), json!([point_overflow, "100mm"]), json!("css")] {
+        assert_eq!(sheet_to_pt(&sheet).unwrap_err().code, "INVALID_INPUT");
+    }
+}
+
+#[test]
+fn compose_rejects_invalid_numeric_geometry_before_reading_pdf_content() {
+    for (sheet_pt, margin_pt, gap_pt) in [
+        ([0.0, 100.0], 0.0, 0.0),
+        ([100.0, f64::NAN], 0.0, 0.0),
+        ([f64::INFINITY, 100.0], 0.0, 0.0),
+        ([100.0, 100.0], f64::INFINITY, 0.0),
+        ([100.0, 100.0], 0.0, f64::NAN),
+    ] {
+        let options = ComposeOptions { sheet_pt, margin_pt, gap_pt };
+        let error = compose(&[b"invalid PDF".to_vec()], &options, "compose").err().unwrap();
+        assert_eq!(error.code, "INVALID_INPUT");
+    }
+    let options = ComposeOptions { sheet_pt: sheet_to_pt(&json!("A4")).unwrap(), margin_pt: 0.0, gap_pt: 0.0 };
+    assert_eq!(compose(&[compressed_page()], &options, "compose").unwrap().sheets, 1);
 }

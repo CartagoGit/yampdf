@@ -1,5 +1,8 @@
 import { expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
+import { loadPublishedState, loadReleasePolicy, planRelease } from '../release/engine/planner.service.ts';
+import { preparedProjectChangelog } from '../release/engine/project-changelog.service.ts';
+import { loadRegistryAt } from '../release/engine/registry.helper.ts';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -373,6 +376,95 @@ test('an exact Git release recording retains independently certified runtime cov
 		write(after);
 		expect(selected(commit('Restore carried version while recording'))).toEqual(['bindings', 'core', 'docs', 'preview']);
 	} finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('exact project-only preparation retains only runtime certification', () => {
+	const root = mkdtempSync(join(tmpdir(), 'yampdf-ci-project-preparation-'));
+	const git = (...args: string[]) => {
+		const result = Bun.spawnSync(['git', ...args], { cwd: root });
+		if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+		return result.stdout.toString().trim();
+	};
+	const write = (path: string, value: string | Record<string, unknown>) =>
+		writeFileSync(join(root, path), typeof value === 'string' ? value : JSON.stringify(value));
+	const commit = (title: string) => {
+		git('add', '.');
+		git('commit', '-m', title);
+		return git('rev-parse', 'HEAD');
+	};
+	try {
+		git('init', '-b', 'main');
+		git('config', 'user.name', 'CI fixture');
+		git('config', 'user.email', 'fixture@example.invalid');
+		git('config', 'core.hooksPath', '/dev/null');
+		git('config', 'commit.gpgsign', 'false');
+		git('config', 'tag.gpgsign', 'false');
+		mkdirSync(join(root, 'releases'));
+		const manifest = { name: 'workspace', private: true, version: '0.56.1' };
+		const notes = '# Changelog\n\n## [Unreleased]\n\n## [0.56.1] - 2026-12-28\n';
+
+		write('package.json', manifest);
+		write('CHANGELOG.md', notes);
+		write('releases/components.json', { schemaVersion: 1, components: {} });
+		write('releases/policy.json', {
+			versioning: { lifecycleStage: 'pre-alpha', projectMinorForFeatures: true },
+			propagation: { adoptDependencyAs: 'patch', propagateBreakingToDependents: true },
+		});
+		const baseline = commit('Publish the previous project version');
+		git('tag', '-a', 'v0.56.1', baseline, '-m', 'Previous project release');
+		write('releases/state.json', { versions: {}, lastRelease: { revision: baseline, stage: 'pre-alpha' } });
+		mkdirSync(join(root, 'tools/scripts/package'), { recursive: true });
+		write('tools/scripts/package/release-fixture.ts', '// Release verification');
+		const base = commit('feat(release): Shorten release verification');
+		const registry = loadRegistryAt(base, root)!;
+		const plan = planRelease(registry, loadPublishedState(root, base), baseline, base, loadReleasePolicy(root, base), root);
+		expect(plan.project.nextVersion).toBe('0.57.0');
+		const generated = preparedProjectChangelog(notes, plan, registry, '2026-12-29', root);
+		write('package.json', { ...manifest, version: '0.57.0' });
+		write('CHANGELOG.md', generated);
+		const prepared = commit('chore(release): Prepare the project');
+		const surfaces = SURFACES.filter(({ name }) => name !== 'offlinePlatform');
+		const retainedRecords = surfaces.map(surface => record(surface, base, 'success', [baseline, base]));
+		const evaluate = (candidateSha: string, retained = retainedRecords) => evaluateCumulativeCertification({
+			candidateSha, sourceRun: 'fixture-run', commits: readCertificationHistory(candidateSha, root),
+			surfaces, retainedRecords: retained, jobResults: [], changedPathsSince: compareCertificationTrees(candidateSha, root),
+			releaseMetadataPaths: proveReleaseMetadataPaths(candidateSha, root),
+		});
+		const selected = (candidate: string) => evaluate(candidate).surfaces.filter(surface => surface.selected).map(surface => surface.name);
+		const all = ['bindings', 'core', 'docs', 'mcp', 'preview'];
+		expect(selected(prepared)).toEqual(['docs', 'mcp']);
+		expect(evaluate(prepared, []).surfaces.every(surface => surface.selected)).toBe(true);
+
+		for (const [label, changes] of [
+			['Wrong generated notes', { 'CHANGELOG.md': generated.replace('- Shorten release verification', '- An unrelated change') }],
+			['Unplanned bump', { 'package.json': { ...manifest, version: '0.58.0' }, 'CHANGELOG.md': generated.replace('0.57.0', '0.58.0') }],
+			['Public root', { 'package.json': { ...manifest, version: '0.57.0', private: false } }],
+			['Different dependencies', { 'package.json': { ...manifest, version: '0.57.0', dependencies: { 'fixture-dependency': '1.0.0' } } }],
+			['Changed component ledger', { 'releases/state.json': { versions: { preview: '0.10.8' }, lastRelease: { revision: baseline, stage: 'pre-alpha' } } }],
+			['Changed lockfile', { 'bun.lock': 'changed lockfile' }],
+			['Unrelated content', { 'unrelated.txt': 'added alongside release metadata' }],
+		] as [string, Record<string, string | Record<string, unknown>>][]) {
+			git('reset', '--hard', base);
+			write('package.json', { ...manifest, version: '0.57.0' });
+			write('CHANGELOG.md', generated);
+			for (const [path, value] of Object.entries(changes)) write(path, value);
+			expect(selected(commit(label))).toEqual(all);
+		}
+
+		git('reset', '--hard', prepared);
+		write('package.json', manifest);
+		write('CHANGELOG.md', notes);
+		const rollback = commit('Roll back release preparation');
+		expect(selected(rollback)).toEqual(all);
+		const tree = git('rev-parse', `${base}^{tree}`);
+		const merge = git('commit-tree', tree, '-p', base, '-p', prepared, '-m', 'Discard preparation during merge');
+		expect(selected(merge)).toEqual(all);
+
+		git('tag', '-d', 'v0.56.1');
+		expect(selected(prepared)).toEqual(all);
+	} finally {
+		rmSync(root, { force: true, recursive: true });
+	}
 });
 
 test('site application patch metadata preserves runtime evidence and still requires Docs and MCP', () => {
@@ -817,7 +909,9 @@ test.each([
 	['libs/benchmark-contract/artifacts/verify.service.ts', ['docs']],
 	['apps/docs/tests/shell-handoff.spec.ts', ['docs']],
 	['.github/actions/build-docs/action.yml', ['docs']],
-	['.github/actions/build-toolbox/action.yml', ['bindings', 'docs', 'preview']],
+	['.github/actions/release-engine-checks/action.yml', []],
+	['.github/workflows/pr.yml', ['bindings', 'core', 'docs', 'mcp', 'offlinePlatform', 'preview']],
+	['.github/actions/build-toolbox/action.yml', ['bindings', 'core', 'docs', 'preview']],
 	['docs/planning/support-matrix.json', ['docs']],
 	['libs/package-downloads/downloads-cli.service.ts', ['docs']],
 	['apps/runner/src/host.service.ts', ['bindings']],
@@ -860,6 +954,19 @@ test.each([
 	});
 	expect(result.surfaces.filter(({ selected }) => selected).map(({ name }) => name)).toEqual(expected);
 	expect(result.covered).toBe(expected.length === 0);
+});
+
+test('the gate-only action cannot replace missing runtime certification', () => {
+	const candidateSha = 'candidate';
+	const result = evaluateCumulativeCertification({
+		candidateSha,
+		sourceRun: 'candidate-run',
+		commits: [{ sha: candidateSha, parents: [], changedPaths: ['.github/actions/release-engine-checks/action.yml'] }],
+		surfaces: SURFACES,
+		jobResults: [],
+	});
+	expect(result.surfaces.every(({ selected }) => selected)).toBeTrue();
+	expect(result.covered).toBeFalse();
 });
 
 test('PHP matrix changes inherit unaffected evidence and require current binding evidence', () => {

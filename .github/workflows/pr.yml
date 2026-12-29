@@ -69,7 +69,7 @@ jobs:
       - name: PHP runtime matrix helper tests
         run: bun test tools/scripts/package/php-runtime-matrix.spec.ts --bail
       - name: Release Engine tests (versioning rules are mechanical)
-        run: bun test tools/scripts/release/engine/tests/ --timeout 60000
+        uses: ./.github/actions/release-engine-checks
       - name: Registry candidate verification tests
         # The optional Java signing rehearsal remains a separate toolbox exercise.
         run: bun test tools/scripts/package/registry-candidate.spec.ts --test-name-pattern '^(?!.*Maven rehearsal bundle)' --bail
@@ -101,7 +101,9 @@ jobs:
       - name: Provision pinned engine (verified SHA-256)
         run: bun run fetch-engine
       - name: Build toolbox image (qpdf oracle for fixtures + pdf-parity)
-        run: bun run toolbox build
+        uses: ./.github/actions/build-toolbox
+        with:
+          cache-mode: read
       - name: Prepare the shared PDF image corpus
         run: bun run fixtures:images
       - name: Rust core tests (real renders + lopdf, sequential)
@@ -203,7 +205,22 @@ jobs:
           cache-mode: read
       - name: Prepare the shared PDF image corpus
         run: bun run fixtures:images
-      - run: bun test apps/preview/tests/ --timeout 60000
+      - name: Test Preview
+        shell: bash
+        run: |
+          # These specs check shared scratch directories and must run without other specs.
+          serial_specs=(
+            apps/preview/tests/merge-session.spec.ts
+            apps/preview/tests/merge-performance.spec.ts
+            apps/preview/tests/projection.spec.ts
+          )
+          parallel_exclusions=()
+          for spec in "${serial_specs[@]}"; do
+            test -f "$spec"
+            parallel_exclusions+=(--path-ignore-patterns "$spec")
+          done
+          bun test --timeout 60000 "${serial_specs[@]}"
+          bun test apps/preview/tests/ --timeout 60000 --parallel=2 "${parallel_exclusions[@]}"
 
   # Native capability discovery and the MCP stdio protocol need no renderer.
   mcp-suite:

@@ -8,7 +8,7 @@ use std::{sync::atomic::{AtomicBool, Ordering}, time::{Duration, Instant}};
 use serde_json::{json, Value};
 
 use crate::contract::errors_constant::{YamPdfError, CANCELLED, INVALID_INPUT, IO_ERROR};
-use crate::contract::job_contract::{validate_job, EnginePolicy, FileRepeatRequest, Job, RenderJob, REPEAT_FILE_HINT, REPEAT_PAGE_LIMIT};
+use crate::contract::job_contract::{compose_offsets_pt, contract_sheet_to_pt, validate_job, EnginePolicy, FileRepeatRequest, Job, RenderJob, REPEAT_FILE_HINT, REPEAT_PAGE_LIMIT};
 use crate::engine::engine_service::{ApprovedEngine, resolve_validated_engine};
 use crate::engine::engine_manager_service::provisioning_deadline;
 use crate::pdf::pdf_service::{interleave, merge, optimize_owned_rendered_pdf, page_indices_in_order, preflight_repeat_destination, repeat_to_path, LargeRepeatLimits, LargeRepeatResult};
@@ -65,15 +65,14 @@ pub(crate) fn execute_controlled(input: &Value, opts: &PlannerOptions, cancel: &
             Ok(rendered)
         }
         Job::Compose(cj) => {
+            let sheet_pt = contract_sheet_to_pt(cj.get("sheet").unwrap())?;
+            let [margin_pt, gap_pt] = compose_offsets_pt(&cj)?;
             let inputs = cj.get("inputs").and_then(|v| v.as_array()).unwrap();
             let mut bufs = Vec::new();
             for (i, v) in inputs.iter().enumerate() {
                 let p = v.as_str().unwrap_or("");
                 bufs.push(std::fs::read(p).map_err(|_| YamPdfError::new(crate::contract::errors_constant::RESOURCE_MISSING, "compose", format!("pdf not found: {p} (input {i})")))?);
             }
-            let sheet_pt = crate::pdf::compose_service::sheet_to_pt(cj.get("sheet").unwrap())?;
-            let margin_pt = match cj.get("margin") { Some(v) => crate::contract::job_contract::length_to_mm(v.as_str().unwrap_or(""))? * 72.0 / 25.4, None => 0.0 };
-            let gap_pt = match cj.get("gap") { Some(v) => crate::contract::job_contract::length_to_mm(v.as_str().unwrap_or(""))? * 72.0 / 25.4, None => 0.0 };
             let res = crate::pdf::compose_service::compose(&bufs, &crate::pdf::compose_service::ComposeOptions { sheet_pt, margin_pt, gap_pt }, "compose")?;
             Ok(res.pdf)
         }

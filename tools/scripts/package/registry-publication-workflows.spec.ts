@@ -58,6 +58,62 @@ test('Python verifies the exact attached worker bundle before building the regis
 	expect(steps.indexOf(readiness!)).toBeLessThan(steps.indexOf(build!));
 });
 
+test('Maven qualification and read-only rehearsal require their own callers', () => {
+	const workflow = Bun.YAML.parse(workflows['registry-candidate.yml']!) as {
+		jobs: { 'stage-candidate': { steps: { run?: string }[] } };
+	};
+	const guard = workflow.jobs['stage-candidate'].steps[0]?.run;
+	expect(guard).toBeDefined();
+	for (const [requested, canonical, rehearsal, direct, status] of [
+		['false', 'false', 'false', 'false', 0],
+		['true', 'true', 'false', 'false', 0],
+		['true', 'false', 'false', 'true', 1],
+		['false', 'false', 'true', 'true', 0],
+		['false', 'true', 'true', 'false', 1],
+	] as const) {
+		const result = spawnSync('bash', ['-ec', guard!], { env: {
+			EXPECTED_MAIN: '', QUALIFY_MAVEN: requested, MAVEN_CALLER: canonical, REHEARSE_MAVEN: rehearsal, MAVEN_REHEARSAL_CALLER: direct,
+		} });
+		expect(result.status).toBe(status);
+	}
+});
+
+test('registry preparation checks out the certified source for both cached and cold toolbox modes', () => {
+	const workflow = Bun.YAML.parse(workflows['registry-candidate.yml']!) as {
+		jobs: { 'stage-candidate': { steps: { id?: string; run?: string }[] } };
+	};
+	const source = workflow.jobs['stage-candidate'].steps.find(step => step.id === 'source');
+	expect(source?.run).toBeDefined();
+	const directory = temporary();
+	const repository = join(directory, 'repo');
+	const runner = join(directory, 'runner');
+	mkdirSync(repository);
+	mkdirSync(runner);
+	const git = (cwd: string, ...args: string[]) => {
+		const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
+		expect(result.status).toBe(0);
+		return result.stdout.trim();
+	};
+	git(repository, 'init', '-q');
+	git(repository, '-c', 'user.name=YamPdf Test', '-c', 'user.email=test@example.test', 'commit', '--allow-empty', '-qm', 'certified');
+	const certified = git(repository, 'rev-parse', 'HEAD');
+	git(repository, '-c', 'user.name=YamPdf Test', '-c', 'user.email=test@example.test', 'commit', '--allow-empty', '-qm', 'control');
+
+	for (const [manualCache, candidatePath] of [
+		['true', join(repository, '.cache/yampdf/registry-source')],
+		['false', join(runner, 'yampdf-registry-source')],
+	] as const) {
+		const output = join(directory, `output-${manualCache}`);
+		const result = spawnSync('bash', ['-ec', source!.run!], {
+			cwd: repository,
+			env: { ...process.env, RUNNER_TEMP: runner, GITHUB_WORKSPACE: repository, GITHUB_OUTPUT: output, CANDIDATE_COMMIT: certified, MANUAL_CACHE: manualCache },
+		});
+		expect(result.status).toBe(0);
+		expect(readFileSync(output, 'utf8')).toBe(`path=${candidatePath}\nmanual_cache=${manualCache}\n`);
+		expect(git(candidatePath, 'rev-parse', 'HEAD')).toBe(certified);
+	}
+});
+
 for (const [description, name, before, after] of [
 	['optional event binding', 'publish-pypi.yml', '      expected_main: ${{ inputs.expected_main }}', '      expected_main: ignored'],
 	['early main race rejection', 'registry-candidate.yml', '!= "$GITHUB_SHA"', '== "$GITHUB_SHA"'],
@@ -83,7 +139,13 @@ for (const [description, name, before, after] of [
 	['NuGet submission missing', 'publish-nuget.yml', '--submission-proof=$RUNNER_TEMP/nuget-submission.json', '--wrong-output=$RUNNER_TEMP/nuget-submission.json'],
 	['NuGet submission lost on failure', 'publish-nuget.yml', 'if: always()\n        with:\n          name: nuget-submission-', 'if: success()\n        with:\n          name: nuget-submission-'],
 	['registry secrets', 'publish-maven.yml', '    with:', '    secrets: inherit\n    with:'],
-	['Maven private proof', 'publish-maven.yml', '--origin=candidate --allow-downloads', '--origin=public --allow-downloads'],
+	['Maven private proof', 'registry-candidate.yml', '--origin=candidate --allow-downloads', '--origin=public --allow-downloads'],
+	['Maven candidate caller', 'registry-candidate.yml', 'CartagoGit/yampdf/.github/workflows/publish-maven.yml@refs/heads/main', 'CartagoGit/yampdf/.github/workflows/other.yml@refs/heads/main'],
+	['Maven historical toolbox', 'registry-candidate.yml', "inputs.expected_main == '' || steps.provenance.outputs.commit != github.sha", "inputs.expected_main != '' && steps.provenance.outputs.commit == github.sha"],
+	['Maven independent qualification output', 'publish-maven.yml', "needs.candidate.outputs.maven_authorized == 'true'", "needs.candidate.outputs.maven_authorized != 'true'"],
+	['Maven exact proof attempt', 'registry-candidate.yml', "'maven-candidate-rehearsal', github.run_id, github.run_attempt", "'maven-candidate-rehearsal', github.run_id, 0"],
+	['Maven distinct rehearsal artifact', 'registry-candidate.yml', "'maven-candidate-rehearsal'", "'maven-candidate-proof'"],
+	['Maven rehearsal cannot admit publication', 'registry-candidate.yml', "id: maven-admission\n        if: inputs.qualify_maven == true", "id: maven-admission\n        if: inputs.qualify_maven == true || inputs.rehearse_maven == true"],
 	['Maven public proof', 'publish-maven.yml', '--origin=public --allow-downloads', '--origin=candidate --allow-downloads'],
 	['Maven deployment recovery', 'publish-maven.yml', '--recover-journal', '--unprotected-retry'],
 	['Maven signing fingerprint', 'publish-maven.yml', 'vars.MAVEN_GPG_FINGERPRINT', 'vars.WRONG_FINGERPRINT'],

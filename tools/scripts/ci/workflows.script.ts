@@ -10,7 +10,7 @@
 // YAML validity is checked by the validate gate; this audits the CI design.
 // Usage: bun tools/scripts/ci/workflows.script.ts
 import { readFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { join, dirname, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { auditRegistryRehearsalWorkflows, rehearsalWorkflowNames } from '../package/registry-publication-rehearsal.script.ts';
@@ -238,16 +238,25 @@ if (pr) {
 	if (phpMatrixTests?.length !== 1 || phpMatrixTests[0]?.if || phpMatrixTests[0]?.['continue-on-error']) {
 		fail('pr.yml: the always-run gate must execute the PHP runtime matrix helper tests unconditionally');
 	}
+	const coreJob = workflow.jobs['core-suite'];
 	const bindingsJob = workflow.jobs['bindings-tier1'];
 	const bindingsSteps = bindingsJob?.steps ?? [];
 	// Both jobs build their own inputs. The aggregate still requires both jobs independently.
-	for (const job of [workflow.jobs['core-suite'], bindingsJob]) {
+	for (const job of [coreJob, bindingsJob]) {
 		if (job?.needs !== 'changes') {
 			fail('pr.yml: core-suite and bindings-tier1 must start independently after changes');
 		}
 	}
-	const toolboxBuildIndexes = bindingsSteps.flatMap((step, index) =>
-		step.uses === toolboxAction && step.with?.['cache-mode'] === 'read' && !step.if && !step['continue-on-error'] ? [index] : []);
+	const isToolboxReader = (step: typeof bindingsSteps[number]): boolean =>
+		step.uses === toolboxAction && step.with?.['cache-mode'] === 'read' && !step.if && !step['continue-on-error'];
+	const coreSteps = coreJob?.steps ?? [];
+	const coreToolboxes = coreSteps.filter(({ uses }) => uses === toolboxAction);
+	if (coreToolboxes.length !== 1 || !isToolboxReader(coreToolboxes[0]!)
+		|| !['bun run test:fixtures', 'bun run test:pdf'].every(command =>
+			coreSteps.findIndex(step => step.run?.trim() === command && !step.if && !step['continue-on-error']) > coreSteps.indexOf(coreToolboxes[0]!))) {
+		fail('pr.yml: Core must build the read-only toolbox before both qpdf verification suites');
+	} else ok('Core uses the shared read-only toolbox before its PDF verification');
+	const toolboxBuildIndexes = bindingsSteps.flatMap((step, index) => isToolboxReader(step) ? [index] : []);
 	const composerCompatibilitySteps = bindingsSteps.flatMap((step, index) => step.run?.trim() === 'bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail' ? [{ step, index }] : []);
 	const composerCompatibility = composerCompatibilitySteps[0];
 	if (toolboxBuildIndexes.length !== 1 || composerCompatibilitySteps.length !== 1
@@ -404,13 +413,12 @@ if (pr) {
 		|| docsToolbox?.with?.['cache-mode'] !== "\${{ inputs.toolbox-layer-cache == 'true' && 'export' || 'off' }}"
 		|| docsToolbox.with.revision !== '${{ inputs.revision }}'
 		|| sharedToolbox.runs?.using !== 'composite' || sharedToolbox.inputs?.['cache-mode']?.default !== 'off'
-		|| previewToolboxes.length !== 1 || previewToolboxes[0]?.with?.['cache-mode'] !== 'read'
-		|| previewToolboxes[0]?.if || previewToolboxes[0]?.['continue-on-error']
+		|| previewToolboxes.length !== 1 || !isToolboxReader(previewToolboxes[0]!)
 		|| cacheSupport < 0 || cacheRestore <= cacheSupport || sharedBuildIndex <= cacheRestore
 		|| cacheSave <= artifact || artifact <= (orderedDocsSteps.at(-1) ?? -1)
 		|| sharedSteps[cacheSupport]?.['continue-on-error'] !== true
 		|| sharedSteps[cacheSupport]?.if !== `(inputs.cache-mode == 'read' || inputs.cache-mode == 'export') && ${host}`
-		|| sharedSteps[cacheSupport]?.env?.TOOLBOX_CACHE_WRITER !== `\${{ inputs.cache-mode == 'export' && ${writer} }}`
+		|| sharedSteps[cacheSupport]?.env?.TOOLBOX_CACHE_WRITER !== `\${{ inputs.cache-mode == 'export' && inputs.source-prefix == '' && ${writer} }}`
 		|| !restore?.uses?.startsWith('actions/cache/restore@')
 		|| restore.if !== "steps.toolbox-cache.outputs.key != ''" || restore['continue-on-error'] !== true
 		|| sharedSteps.some(({ uses }) => uses?.startsWith('actions/cache/save@'))
@@ -419,7 +427,7 @@ if (pr) {
 		|| save?.if !== `success() && github.repository == 'CartagoGit/yampdf' && ${writer} && steps.toolbox.outputs.exported == 'true'`
 		|| save['continue-on-error'] !== true || !hasExactCacheArgs(restore, 'toolbox-cache') || !hasExactCacheArgs(save, 'toolbox')) {
 		fail('The shared toolbox must have a cold fallback, exact read-only certification clients, and only the verified Docs cache writer');
-	} else ok('Docs, Preview and bindings share exact toolbox restoration with one verified writer');
+	} else ok('Docs, Core, Preview and bindings share exact toolbox restoration with one verified writer');
 	const offline = workflow.jobs['offline-platform-suite'];
 	const offlineMatrix = offline?.strategy?.matrix?.include ?? [];
 	const offlineAcl = offline?.steps?.filter(({ uses }) => uses === windowsCacheAclAction);
@@ -735,10 +743,64 @@ function withBlockOf(step: string): string | null {
 }
 
 const RELEASE_ENGINE_SUITE = /tools\/scripts\/release\/engine\/tests(?:\/|\b)/;
+const releaseEngineActionPath = '.github/actions/release-engine-checks';
+const RELEASE_ENGINE_GATE_COMMAND = /^bun test tools\/scripts\/release\/engine\/tests\/ --timeout [1-9]\d*(?: --parallel=[1-9]\d*)?$/;
 
-function releaseEngineJobProblems(job: string): string[] {
+interface ReleaseGateStep {
+	uses?: string;
+	run?: string;
+	shell?: string;
+	if?: unknown;
+	'continue-on-error'?: unknown;
+	with?: Record<string, unknown>;
+}
+
+interface ReleaseGateJob {
+	steps?: readonly ReleaseGateStep[];
+	needs?: readonly string[];
+	if?: unknown;
+	'continue-on-error'?: unknown;
+}
+
+interface ReleaseGateAction {
+	runs?: { using?: string; steps?: readonly ReleaseGateStep[] };
+}
+
+function usesReleaseEngineAction({ uses }: ReleaseGateStep): boolean {
+	return Boolean(uses && (uses.startsWith('./') || uses.startsWith('$/'))
+		&& posix.normalize(uses.slice(2)).replace(/\/$/, '') === releaseEngineActionPath);
+}
+
+function releaseEngineGateProblems(
+	action: ReleaseGateAction,
+	jobs: Record<string, ReleaseGateJob>,
+	callerCount: number,
+): string[] {
+	const problems: string[] = [];
+	const actionSteps = action.runs?.steps ?? [];
+	const command = actionSteps[0];
+	if (action.runs?.using !== 'composite' || actionSteps.length !== 1 || !command
+		|| command.shell !== 'bash' || !RELEASE_ENGINE_GATE_COMMAND.test(command.run ?? '')
+		|| Object.keys(command).some((key) => !['name', 'run', 'shell'].includes(key))) {
+		problems.push('Release Engine action must run the complete suite in one unconditional Bash step');
+	}
+	const gate = jobs.gate;
+	const gateSteps = gate?.steps ?? [];
+	const call = gateSteps.findIndex(usesReleaseEngineAction);
+	const checkout = gateSteps.slice(0, Math.max(call, 0)).reverse().find(({ uses }) => uses?.startsWith('actions/checkout@'));
+	const checkoutOverride = ['ref', 'repository', 'path'].some((key) => Object.hasOwn(checkout?.with ?? {}, key));
+	if (callerCount !== 1 || call < 0 || !gate || gate.if !== undefined || gate['continue-on-error'] !== undefined
+		|| gateSteps[call]?.if !== undefined || gateSteps[call]?.['continue-on-error'] !== undefined
+		|| !checkout || checkoutOverride || checkout.if !== undefined || checkout['continue-on-error'] !== undefined
+		|| !jobs.ci?.needs?.includes('gate')) {
+		problems.push('Release Engine action must run once after exact checkout in the unconditional gate required by ci');
+	}
+	return problems;
+}
+
+function releaseEngineJobProblems(job: string, compositeCommand?: string): string[] {
 	const steps = stepsOf(job);
-	const releaseCommands: string[] = [];
+	const releaseCommands = compositeCommand ? [compositeCommand] : [];
 	for (const step of steps) {
 		for (const command of runCommandsOf(step)) {
 			for (const executable of command.split(/\s*(?:&&|\|\||;|\|)\s*/)) {
@@ -791,11 +853,45 @@ function syntheticReleaseProblems(workflow: string): string[] {
 	return job === undefined ? ['synthetic job was not parsed'] : releaseEngineJobProblems(job);
 }
 
+const releaseGateAction = Bun.YAML.parse(readFileSync(join(ROOT, releaseEngineActionPath, 'action.yml'), 'utf8')) as ReleaseGateAction;
+const releaseGateJobs = pr ? (Bun.YAML.parse(pr) as { jobs: Record<string, ReleaseGateJob> }).jobs : {};
+let releaseGateCallerCount = 0;
+for (const filename of new Bun.Glob('.github/{workflows,actions}/**/*.{yml,yaml}').scanSync({ cwd: ROOT, onlyFiles: true })) {
+	const definition = Bun.YAML.parse(readFileSync(join(ROOT, filename), 'utf8')) as
+		| (ReleaseGateAction & { jobs?: Record<string, ReleaseGateJob> })
+		| undefined;
+	const jobs = Object.values(definition?.jobs ?? {});
+	releaseGateCallerCount += jobs.flatMap(({ steps }) => steps ?? []).filter(usesReleaseEngineAction).length;
+	releaseGateCallerCount += (definition?.runs?.steps ?? []).filter(usesReleaseEngineAction).length;
+}
+const releaseGateProblems = releaseEngineGateProblems(releaseGateAction, releaseGateJobs, releaseGateCallerCount);
+for (const problem of releaseGateProblems) fail(problem);
+if (!releaseGateProblems.length) ok('Release Engine composite is confined to the mandatory gate');
+
+const releaseGateFixture = {
+	gate: { steps: [{ uses: 'actions/checkout@v7' }, { uses: `./${releaseEngineActionPath}` }] },
+	ci: { needs: ['gate'] },
+};
+if (!releaseEngineGateProblems(releaseGateAction, releaseGateFixture, 2).length
+	|| !releaseEngineGateProblems(releaseGateAction, {
+		...releaseGateFixture, gate: { ...releaseGateFixture.gate, if: false },
+	}, 1).length
+	|| !releaseEngineGateProblems(releaseGateAction, {
+		...releaseGateFixture,
+		gate: { steps: [{ uses: 'actions/checkout@v7', with: { ref: 'main' } }, releaseGateFixture.gate.steps[1]!] },
+	}, 1).length
+	|| !releaseEngineGateProblems({
+		runs: { using: 'composite', steps: [{ shell: 'bash', run: 'bun test tools/scripts/release/engine/tests/ --timeout 60000 --test-name-pattern partial' }] },
+	}, releaseGateFixture, 1).length) {
+	fail('workflow audit self-probe: an altered Release Engine action or caller was accepted');
+} else ok('workflow audit rejects duplicate or conditional callers, overridden checkout, and partial Release Engine tests');
+
 for (const name of ['pr.yml', 'nightly.yml', 'release.yml']) {
 	const workflow = read(name);
 	if (!workflow) continue;
 	for (const [job, body] of jobsOf(workflow)) {
-		for (const problem of releaseEngineJobProblems(body)) {
+		const compositeCommand = name === 'pr.yml' && job === 'gate' ? releaseGateAction.runs?.steps?.[0]?.run : undefined;
+		for (const problem of releaseEngineJobProblems(body, compositeCommand)) {
 			fail(`${name} job '${job}': ${problem}`);
 		}
 	}
@@ -911,6 +1007,7 @@ if (registryCandidate) {
 	const workflow = Bun.YAML.parse(registryCandidate) as {
 		jobs?: Record<string, { steps?: Array<{
 			id?: string; uses?: string; run?: string; if?: string; env?: Record<string, string>;
+			with?: Record<string, string>; 'working-directory'?: string;
 			'continue-on-error'?: boolean | string;
 		}> }>;
 	};
@@ -919,7 +1016,24 @@ if (registryCandidate) {
 	const tooling = steps.findIndex(({ id }) => id === 'tooling');
 	const nativeSetup = steps.findIndex(({ uses }) => uses?.startsWith('actions/setup-node@'));
 	const rustSetup = steps.findIndex(({ uses }) => uses?.startsWith('dtolnay/rust-toolchain@'));
-	const build = steps.findIndex(({ run }) => run?.includes('bun run toolbox build'));
+	const source = steps.findIndex(({ id }) => id === 'source');
+	const cachedToolbox = steps.findIndex(({ uses }) => uses === toolboxAction);
+	const coldToolbox = steps.findIndex(({ run }) => run === 'bun run toolbox build');
+	const build = steps.findIndex(({ env }) => env?.CANDIDATE_PATH !== undefined);
+	const manualRoute = "${{ github.event_name == 'workflow_dispatch' && inputs.release_orchestrated != true && github.workflow_ref == format('{0}/.github/workflows/registry-candidate.yml@{1}', github.repository, github.ref) }}";
+	if (source <= tooling || cachedToolbox <= source || coldToolbox <= source || build <= Math.max(cachedToolbox, coldToolbox)
+		|| steps[source]?.if || steps[source]?.['continue-on-error']
+		|| steps[source]?.env?.CANDIDATE_COMMIT !== '${{ steps.provenance.outputs.commit }}'
+		|| steps[source]?.env?.MANUAL_CACHE !== manualRoute
+		|| !steps[source]?.run?.includes('git -C "$candidate" checkout --detach "$CANDIDATE_COMMIT"')
+		|| steps[cachedToolbox]?.if !== "steps.source.outputs.manual_cache == 'true'"
+		|| steps[cachedToolbox]?.with?.['cache-mode'] !== 'read'
+		|| steps[cachedToolbox]?.with?.['source-prefix'] !== '.cache/yampdf/registry-source/'
+		|| steps[coldToolbox]?.if !== "steps.source.outputs.manual_cache != 'true'"
+		|| steps[coldToolbox]?.['working-directory'] !== '${{ steps.source.outputs.path }}'
+		|| steps[build]?.env?.CANDIDATE_PATH !== '${{ steps.source.outputs.path }}') {
+		fail('registry-candidate.yml: build the exact candidate toolbox and confine layer restoration to manual read-only staging');
+	} else ok('registry-candidate.yml uses read-only toolbox layers for direct dispatch and a cold build for workflow calls');
 	const preflight = steps[tooling];
 	const requiredPreflight = [
 		`commit=$(jq -er '.commit' "$provenance")`,

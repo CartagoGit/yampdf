@@ -43,6 +43,23 @@ test.each(['io.yampdf', 'io.github.cartagogit'])('admits exact failed deployment
 	const admitted = admitMavenDiagnostic(request, deps);
 	expect(admitted).toMatchObject({ ...request, package: packageName, commit, journalIdentity: journal.identity, bundleSha256: digest });
 });
+
+test.each([
+	{ result: 'success', duplicate: false, legacy: false, admitted: true },
+	{ result: 'skipped', duplicate: false, legacy: false, admitted: false },
+	{ result: 'success', duplicate: true, legacy: false, admitted: false },
+	{ result: 'success', duplicate: false, legacy: true, admitted: false },
+])('checks read-only candidate qualification evidence $result $duplicate $legacy', ({ result, duplicate, legacy, admitted }) => {
+	const f = fixture();
+	if (!legacy) f.jobs.jobs.splice(1, 1);
+	f.jobs.total_count = f.jobs.jobs.length;
+	const proof = { name: 'Prove installed private candidate with isolated managed runtime', conclusion: 'success' };
+	const admission = { name: 'Admit exact candidate and same-run proof', conclusion: result };
+	f.jobs.jobs[0]!.steps = duplicate ? [proof, proof, admission] : [proof, admission];
+	const diagnose = () => admitMavenDiagnostic(request, f.deps);
+	if (admitted) expect(diagnose()).toMatchObject({ ...request, commit });
+	else expect(diagnose).toThrow();
+});
 for (const [label, mutate] of [
 	['head', (f: ReturnType<typeof fixture>) => { f.run.head_sha = commit; }],
 	['attempt', (f: ReturnType<typeof fixture>) => { f.run.run_attempt++; }],

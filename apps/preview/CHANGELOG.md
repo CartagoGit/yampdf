@@ -4,6 +4,16 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.11.0 - 2026-12-29
+
+### Compatibility
+- Updated YamPdf Core to 0.19.0.
+
+### Fixed
+
+- Reject invalid physical PDF dimensions
+- Validate geometry in its final units
+
 ## 0.10.7 - 2026-12-29
 
 ### Changed
