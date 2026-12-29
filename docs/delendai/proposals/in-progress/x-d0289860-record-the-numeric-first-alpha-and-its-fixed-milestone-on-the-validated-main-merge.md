@@ -2,7 +2,7 @@
 id: x-d0289860
 title: "Record the numeric first alpha and its fixed milestone on the validated main merge"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
