@@ -2,7 +2,7 @@
 id: x-5bbf81b7
 title: "Generate the repository package directory from verified distribution identities"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
