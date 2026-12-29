@@ -2,7 +2,7 @@
 id: f-b6e5133e
 title: "Link certified Maven, NuGet and RubyGems artifacts to the GitHub Packages sidebar"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
