@@ -36,6 +36,7 @@ Run 52457463776 started all five runners before the exact public receipt was on 
 - acceptance:
   - "Run `bun test tools/scripts/package/public-npm-native-proof.spec.ts tools/scripts/package/public-npm-native-admission.spec.ts`, `bun tools/scripts/ci/workflows.script.ts`, `bun run typecheck` and `bun run validate`. Test the observed publish-before-receipt ordering, same receipt replay, other registry receipts, project-only releases reusing the npm version, and a valid new npm receipt."
   - "Use `gh run view` to verify that an ineligible event starts no native runners and that the next ordinary receipt runs the same five targets and uploads the same evidence as an admitted manual dispatch."
+- criterion-evidence: 1 pass tools/scripts/package/public-npm-native-proof.spec.ts,tools/scripts/package/public-npm-native-admission.spec.ts @be1cd61
 
 ## acceptance
 
