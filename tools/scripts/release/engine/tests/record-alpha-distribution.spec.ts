@@ -42,6 +42,22 @@ test('recording adds only the verified alpha evidence and is byte-idempotent on 
 	} finally { f.dispose(); }
 });
 
+test('recording a numeric alpha release writes the beta admission evidence key from its tagged policy', () => {
+	const f = fixture();
+	try {
+		writeFileSync(join(f.path, 'releases/policy.json'), JSON.stringify({ versioning: { lifecycleStage: 'alpha' } }));
+		const git = (...args: string[]) => execFileSync('git', args, { cwd: f.path, encoding: 'utf8' }).trim();
+		git('add', 'releases/policy.json');
+		git('-c', 'user.name=Evidence fixture', '-c', 'user.email=evidence@example.test', 'commit', '-qm', 'Numeric alpha release policy');
+		const revision = git('rev-parse', 'HEAD');
+		const plan = { ...f.plan, ledgerCommit: revision,
+			release: { ...f.plan.release, tag: 'v0.60.0', version: '0.60.0', commit: revision } };
+		const nextEvidence = { ...evidence, releaseTag: plan.release.tag, releaseCommit: revision };
+		expect(recordEvidence(plan, nextEvidence, f.path)).toBe(true);
+		expect(JSON.parse(readFileSync(f.ledger, 'utf8'))).toEqual({ ...f.initial, betaDistributionEvidence: nextEvidence });
+	} finally { f.dispose(); }
+});
+
 test.each([
 	['alpha', 'betaDistributionEvidence'],
 	['beta', 'productionDistributionEvidence'],

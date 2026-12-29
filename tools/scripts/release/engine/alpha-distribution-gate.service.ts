@@ -3,7 +3,7 @@ import { NATIVE_DISTRIBUTION_SUPPORT_PATH, type DistributionSupportInventory } f
 import { missingDistributionBootstrapLanes } from '../../package/public-distribution-bootstrap.service.ts';
 import { planPublicDistribution, type provePublicDistribution } from '../../package/public-distribution-matrix.script.ts';
 import { ROOT, readFile } from './git.helper.ts';
-import { versionStage, type LifecycleStage } from './lifecycle.helper.ts';
+import { lifecycleStageFromPolicy, versionStage, type LifecycleStage } from './lifecycle.helper.ts';
 import { loadTargetRegistry } from './registry.helper.ts';
 
 type DistributionPlan = ReturnType<typeof planPublicDistribution>;
@@ -17,6 +17,16 @@ const admissionByTarget = {
 } as const;
 
 export type DistributionEvidenceKey = typeof admissionByTarget[keyof typeof admissionByTarget]['evidenceKey'];
+
+/** Prefer lifecycle policy at the exact tagged source; old tags without policy retain version-derived behavior. */
+export function releaseLifecycleStage(revision: string, version: string, root = ROOT): LifecycleStage {
+	const policy = readFile(revision, 'releases/policy.json', root);
+	return policy === null ? versionStage(version) : lifecycleStageFromPolicy(policy);
+}
+
+function planLifecycleStage(plan: DistributionPlan, root = ROOT): LifecycleStage {
+	return releaseLifecycleStage(plan.release.commit, plan.release.version, root);
+}
 
 export function distributionEvidenceKey(stage: LifecycleStage): DistributionEvidenceKey | undefined {
 	return Object.values(admissionByTarget).find(({ precedingStage }) => precedingStage === stage)?.evidenceKey;
@@ -69,6 +79,7 @@ export function alphaDistributionBlockers(
 	plan: DistributionPlan,
 	sourceDocumentation: Readonly<Record<string, string>>,
 	evidence: AlphaDistributionEvidence | undefined,
+	root = ROOT,
 ): string[] {
 	const blockers: string[] = [];
 	const required = new Set(plan.lanes.map(({ id }) => id));
@@ -82,7 +93,7 @@ export function alphaDistributionBlockers(
 	if (!evidence || evidence.schemaVersion !== 1 || evidence.releaseTag !== plan.release.tag
 		|| evidence.releaseCommit !== plan.release.commit || !digest(evidence.matrixSha256)
 		|| !Array.isArray(evidence.lanes)) {
-		return [...blockers, `Missing verified distribution evidence for the exact ${versionStage(plan.release.version)} release`];
+		return [...blockers, `Missing verified distribution evidence for the exact ${planLifecycleStage(plan, root)} release`];
 	}
 
 	const byId = new Map<string, AlphaLaneEvidence>();
@@ -126,10 +137,11 @@ export function projectAlphaDistributionEvidence(
 	run: DistributionRun,
 	sourceDocumentation: Readonly<Record<string, string>>,
 	documentation: Readonly<Record<string, AlphaDocumentationObservation>>,
+	root = ROOT,
 ): AlphaDistributionEvidence {
 	if (run.kind !== 'public-distribution-consumer-run' || run.schemaVersion !== 1 || !run.complete
 		|| run.release.tag !== plan.release.tag || run.release.commit !== plan.release.commit) {
-		throw new Error(`Admission requires a complete consumer run for the exact ${versionStage(plan.release.version)} release`);
+		throw new Error(`Admission requires a complete consumer run for the exact ${planLifecycleStage(plan, root)} release`);
 	}
 	const lanes = run.lanes.map((lane): AlphaLaneEvidence => {
 		const docs = documentation[lane.id];
@@ -152,7 +164,7 @@ export function projectAlphaDistributionEvidence(
 		schemaVersion: 1, releaseTag: run.release.tag, releaseCommit: run.release.commit,
 		matrixSha256: sha256Json(run), lanes,
 	};
-	const failures = alphaDistributionBlockers(plan, sourceDocumentation, receipt);
+	const failures = alphaDistributionBlockers(plan, sourceDocumentation, receipt, root);
 	if (failures.length > 0) throw new Error(failures.join('\n'));
 	return receipt;
 }
@@ -183,7 +195,7 @@ export function assertLifecyclePublicDistributionAt(revision: string, stage: Lif
 	const tag = state?.lastRelease?.tag;
 	if (typeof tag !== 'string' || !tag.startsWith('v')) throw new Error(`${stage} admission requires a recorded preceding release`);
 	const plan = planPublicDistribution(tag, root, revision);
-	const previousStage = versionStage(plan.release.version);
+	const previousStage = planLifecycleStage(plan, root);
 	if (previousStage === stage) return;
 	if (previousStage !== precedingStage) throw new Error(`${stage} admission requires a recorded ${precedingStage} release`);
 
@@ -198,7 +210,7 @@ export function assertLifecyclePublicDistributionAt(revision: string, stage: Lif
 		if (channel === 'native-archive' && priorRegistries.get(id) !== channel) introduced.add(id);
 	}
 	const documentation = alphaSourceDocumentation(plan, revision, root);
-	const blockers = alphaDistributionBlockers(plan, documentation, state?.[evidenceKey]);
+	const blockers = alphaDistributionBlockers(plan, documentation, state?.[evidenceKey], root);
 	for (const id of introduced) blockers.push(`No public consumer evidence for new distribution lane ${id}`);
 	if (blockers.length > 0) throw new Error(`${stage} distribution is not ready:\n- ${blockers.join('\n- ')}`);
 }
