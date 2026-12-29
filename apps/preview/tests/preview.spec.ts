@@ -432,10 +432,10 @@ describe('preview server (localhost only, real core)', () => {
 	});
 	test('health reports the released Preview version and engine status', async () => {
 		const r = await fetch(`${server.url}/api/health`);
-		const j = await r.json() as { ok: boolean; version: string; engine: { available: boolean } };
+		const j = await r.json() as { ok: boolean; version: string; engine: { available: boolean; state: string } };
 		expect(r.status).toBe(200);
 		expect(j.ok).toBe(true);
-		expect(j.engine.available).toBe(true);
+		expect(j.engine).toMatchObject({ available: true, state: 'verified' });
 		expect(j.version).toBe(PREVIEW_VERSION);
 	});
 	test('native auxiliary output and deadlines stay bounded and kill descendants', async () => {

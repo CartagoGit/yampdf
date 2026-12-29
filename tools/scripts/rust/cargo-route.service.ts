@@ -73,7 +73,8 @@ export function toolboxCargoArgs(image: string, crate: string, workspace: string
 export function runToolboxCargo(image: string, crate: string, workspace: string, args: string[]): number {
 	mkdirSync(workspace, { recursive: true, mode: 0o700 });
 	assertTrustedCacheAncestry(workspace);
-	const name = `yampdf-local-cargo-${randomUUID()}`;
+	const owner = process.env.YAMPDF_AUX_OWNER && process.env.YAMPDF_PREVIEW_CARGO_CONTAINER;
+	const name = owner && /^yampdf-local-cargo-[a-f0-9-]{36}$/u.test(owner) ? owner : `yampdf-local-cargo-${randomUUID()}`;
 	const command = toolboxCargoArgs(image, crate, workspace, process.env, name);
 	const result = spawnSync(DOCKER, [...command, ...args],
 		{ stdio: 'inherit', timeout: 600_000 });
