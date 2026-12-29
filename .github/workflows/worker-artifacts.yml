@@ -19,7 +19,14 @@ on:
         description: Permit the certified main-branch call from the release flow
         required: true
         type: boolean
+      prepare_npm_engine:
+        description: Build the temporary npm engine manager in the canonical Linux worker job
+        type: boolean
+        default: false
     outputs:
+      npm_engine_artifact:
+        description: Exact same-attempt Actions artifact containing the npm engine manager
+        value: ${{ jobs.certify-source.outputs.npm_engine_artifact }}
       certified_commit:
         description: Certified source revision used for every worker build
         value: ${{ jobs.certify-source.outputs.commit }}
@@ -63,7 +70,18 @@ jobs:
     outputs:
       commit: ${{ steps.provenance.outputs.commit }}
       matrix: ${{ steps.matrix.outputs.value }}
+      npm_engine_artifact: ${{ steps.provenance.outputs.npm_engine_artifact }}
     steps:
+      - name: Require the canonical npm engine caller
+        id: npm-engine-caller
+        env:
+          PREPARE_NPM_ENGINE: ${{ inputs.prepare_npm_engine == true }}
+          NPM_ENGINE_CALLER: ${{ github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.workflow_ref == 'CartagoGit/yampdf/.github/workflows/publish-npm.yml@refs/heads/main' && github.event.inputs.recover_unpublished != 'true' && github.event.inputs.retire_legacy_alpha != 'true' && inputs.release_orchestrated == true && inputs.project_rehearsal != true }}
+        run: |
+          if [[ "$PREPARE_NPM_ENGINE" == true && "$NPM_ENGINE_CALLER" != true ]]; then
+            echo 'The npm engine artifact requires the canonical npm release caller.' >&2
+            exit 1
+          fi
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
@@ -80,6 +98,7 @@ jobs:
           PROMOTION: ${{ inputs.promotion }}
           REHEARSAL: ${{ inputs.rehearsal }}
           PROJECT_REHEARSAL: ${{ inputs.project_rehearsal }}
+          PREPARE_NPM_ENGINE: ${{ inputs.prepare_npm_engine == true }}
         run: |
           if [[ "$REHEARSAL" == true ]]; then
             echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
@@ -110,6 +129,13 @@ jobs:
           fi
           git merge-base --is-ancestor "$commit" refs/remotes/origin/main
           git cat-file -e "$commit:tools/scripts/package/worker-artifacts.script.ts"
+          if [[ "$PREPARE_NPM_ENGINE" == true ]]; then
+            if [[ "$commit" != "$GITHUB_SHA" ]]; then
+              echo 'The npm engine build requires the exact workflow revision.' >&2
+              exit 1
+            fi
+            echo "npm_engine_artifact=npm-engine-manager-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+          fi
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
       - name: Generate the supported native build matrix
         id: matrix
@@ -160,7 +186,14 @@ jobs:
         if: ${{ !endsWith(matrix.triple, '-pc-windows-msvc') }}
         env:
           TARGET_TRIPLE: ${{ matrix.triple }}
-        run: cargo build --locked --offline --release --target "$TARGET_TRIPLE" --bin yampdf-worker --manifest-path product/yampdf/core/Cargo.toml
+          WORKER_TARGET: ${{ matrix.target }}
+          PREPARE_NPM_ENGINE: ${{ inputs.prepare_npm_engine == true }}
+        run: |
+          binaries=(--bin yampdf-worker)
+          if [[ "$PREPARE_NPM_ENGINE" == true && "$WORKER_TARGET" == linux-x64-glibc ]]; then
+            binaries+=(--bin yampdf-engine)
+          fi
+          cargo build --locked --offline --release --target "$TARGET_TRIPLE" "${binaries[@]}" --manifest-path product/yampdf/core/Cargo.toml
       - name: Build the release worker with deterministic MSVC linkage
         if: ${{ endsWith(matrix.triple, '-pc-windows-msvc') }}
         shell: pwsh
@@ -180,6 +213,35 @@ jobs:
         with:
           name: worker-${{ matrix.target }}
           path: ${{ runner.temp }}/worker-proof/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Record the exact npm engine artifact receipt
+        if: inputs.prepare_npm_engine == true && matrix.target == 'linux-x64-glibc'
+        env:
+          CERTIFIED_COMMIT: ${{ needs.certify-source.outputs.commit }}
+          PROJECT_TAG: ${{ inputs.project_tag }}
+          TS_TAG: ${{ inputs.ts_tag }}
+          PROMOTION: ${{ inputs.promotion }}
+          WORKER_TARGET: ${{ matrix.target }}
+          TARGET_TRIPLE: ${{ matrix.triple }}
+        run: |
+          directory="$RUNNER_TEMP/npm-engine-manager"
+          binary="product/yampdf/core/target/$TARGET_TRIPLE/release/yampdf-engine"
+          test "$(git rev-parse HEAD)" = "$CERTIFIED_COMMIT"
+          git diff --quiet "$CERTIFIED_COMMIT" --
+          [[ -f "$binary" && ! -L "$binary" && -s "$binary" && -x "$binary" ]]
+          mkdir "$directory"
+          install -m 0755 "$binary" "$directory/yampdf-engine"
+          digest=$(sha256sum "$directory/yampdf-engine" | cut -d ' ' -f 1)
+          jq -n --arg commit "$CERTIFIED_COMMIT" --arg projectTag "$PROJECT_TAG" --arg tsTag "$TS_TAG" \
+            --arg promotion "$PROMOTION" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
+            --arg target "$WORKER_TARGET" --arg sha256 "$digest" \
+            '{schemaVersion: 1, $commit, $projectTag, $tsTag, $promotion, $run, $attempt, $target, $sha256}' > "$directory/receipt.json"
+      - uses: actions/upload-artifact@v7
+        if: inputs.prepare_npm_engine == true && matrix.target == 'linux-x64-glibc'
+        with:
+          name: ${{ needs.certify-source.outputs.npm_engine_artifact }}
+          path: ${{ runner.temp }}/npm-engine-manager/
           if-no-files-found: error
           retention-days: 7
 

@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { prepareNpmCandidate } from './prepare-npm-candidate.script.ts';
-import { preparePreviewNpmCandidate } from './prepare-preview-npm-candidate.script.ts';
+import { preparePreviewNpmCandidate, stageWorkerEngine } from './prepare-preview-npm-candidate.script.ts';
 
 function withWorkerInputs(run: () => void): void {
 	const before = process.env.YAMPDF_RELEASE_WORKER_DIR;
@@ -98,3 +98,47 @@ test('staged exact engine skips Cargo but still verifies Chromium before prepari
 		rmSync(root, { force: true, recursive: true });
 	}
 }));
+
+
+test('admits only a regular engine with an exact same-attempt native receipt', () => {
+	const root = mkdtempSync(join(tmpdir(), 'yampdf-npm-worker-engine-'));
+	try {
+		const artifact = join(root, 'artifact');
+		mkdirSync(artifact);
+		mkdirSync(join(root, 'releases'));
+		writeFileSync(join(root, 'releases', 'components.json'), JSON.stringify({ components: {
+			core: { path: 'core' }, ts: { path: 'ts' }, python: { path: 'python' }, php: { path: 'php' },
+		} }));
+		const artifactBinary = join(artifact, 'yampdf-engine');
+		const receiptPath = join(artifact, 'receipt.json');
+		const contents = 'synthetic native engine manager';
+		const digest = createHash('sha256').update(contents).digest('hex');
+		const identity = { commit: 'a'.repeat(40), projectTag: 'v0.60.0', tsTag: 'ts/v0.18.6', promotion: '23', run: '52400000001', attempt: '2' };
+		const receipt = { schemaVersion: 1, ...identity, target: 'linux-x64-glibc', sha256: digest };
+		writeFileSync(artifactBinary, contents);
+		for (const override of [
+			{ run: '52400000000' }, { attempt: '1' }, { commit: 'b'.repeat(40) }, { promotion: '22' },
+			{ projectTag: 'v0.59.0' }, { tsTag: 'ts/v0.18.5' }, { target: undefined }, { target: 'linux-x64-musl' },
+		]) {
+			writeFileSync(receiptPath, JSON.stringify({ ...receipt, ...override }));
+			expect(() => stageWorkerEngine(artifact, identity, root)).toThrow('does not match the exact release and run attempt');
+		}
+		writeFileSync(receiptPath, JSON.stringify({ ...receipt, sha256: 'b'.repeat(64) }));
+		expect(() => stageWorkerEngine(artifact, identity, root)).toThrow('digest does not match');
+		writeFileSync(receiptPath, JSON.stringify(receipt));
+		if (process.platform !== 'win32') {
+			rmSync(artifactBinary);
+			writeFileSync(artifactBinary + '-real', contents);
+			symlinkSync(artifactBinary + '-real', artifactBinary);
+			expect(() => stageWorkerEngine(artifact, identity, root)).toThrow('digest does not match');
+			rmSync(artifactBinary);
+			writeFileSync(artifactBinary, contents);
+		}
+		expect(stageWorkerEngine(artifact, identity, root)).toBe(digest);
+		const staged = join(root, 'core', 'target', 'release', process.platform === 'win32' ? 'yampdf-engine.exe' : 'yampdf-engine');
+		expect(readFileSync(staged, 'utf8')).toBe(contents);
+		expect(() => stageWorkerEngine(artifact, identity, root)).toThrow('EEXIST');
+	} finally {
+		rmSync(root, { force: true, recursive: true });
+	}
+});
