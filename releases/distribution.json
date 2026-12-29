@@ -1,5 +1,48 @@
 {
   "schemaVersion": 1,
+  "secondaryChannels": {
+    "jsr": {
+      "component": "ts",
+      "title": "JSR",
+      "packageName": "@cartagogit/yampdf",
+      "setup": "pending",
+      "authorized": false,
+      "nextStep": "Confirm scope ownership, create the package and link CartagoGit/yampdf before configuring GitHub Actions OIDC."
+    },
+    "github-packages": {
+      "component": "ts",
+      "title": "GitHub Packages",
+      "packageName": "@cartagogit/yampdf",
+      "setup": "deferred",
+      "authorized": false,
+      "nextStep": "Keep npm as the public default. Reconsider authenticated installation only for an enterprise deployment."
+    },
+    "conda-forge": {
+      "component": "python",
+      "title": "conda-forge",
+      "packageName": "yampdf",
+      "build": 0,
+      "setup": "pending",
+      "authorized": false,
+      "nextStep": "Confirm maintainers and obtain consent for a staged-recipes submission and community feedstock review."
+    },
+    "symfony": {
+      "component": "php",
+      "title": "Symfony Flex",
+      "packageName": "yampdf/yampdf",
+      "setup": "pending",
+      "authorized": false,
+      "nextStep": "Test the optional bundle in a clean Symfony app and obtain consent before submitting a Flex recipe."
+    },
+    "laravel": {
+      "component": "php",
+      "title": "Laravel",
+      "packageName": "yampdf/yampdf",
+      "setup": "pending",
+      "authorized": false,
+      "nextStep": "Qualify provider discovery in a clean Laravel app and verify plain Composer compatibility in the same PHP package."
+    }
+  },
   "candidateFormats": {
     "core": {
       "format": "crate"
