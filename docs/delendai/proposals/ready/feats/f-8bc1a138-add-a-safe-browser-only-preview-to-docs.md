@@ -32,19 +32,19 @@ The Docs playground currently shows generated SDK source and saved outputs, then
 
 ### S1 — Add localized, sandboxed HTML/CSS preview in the Docs playground
 - **Status**: pending
-- **Files**: `apps/docs/src/components/playground-page.component.tsx`, `apps/docs/src/client/site-controls.ui.ts`, `new:apps/docs/src/client/browser-preview.ui.ts`, `new:apps/docs/src/components/browser-preview-copy.constant.ts`, `apps/docs/src/styles/_dashboard.scss`, `apps/docs/tests/playground.spec.ts`
+- **Files**: `apps/docs/src/components/playground-page.component.tsx`, `apps/docs/src/client/site-controls.ui.ts`, `new:apps/docs/src/components/browser-preview-copy.constant.ts`, `apps/docs/src/styles/_dashboard.scss`, `apps/docs/tests/playground.spec.ts`, `new:apps/preview/src/browser/browser-preview.ui.ts`, `new:apps/preview/src/browser/browser-preview.model.ts`, `new:apps/preview/src/browser/_browser-preview.scss`, `new:apps/preview/tests/browser-preview.spec.ts`
 - **Gate**: type
 - **Decisions**: Use the existing Preview resume template as read-only initial HTML/CSS sample data; do not execute its projection code.
 Render only a sanitized allowlist of static HTML in an opaque sandboxed iframe with restrictive CSP; strip links, forms, scripts and resource-bearing elements/attributes.
 Keep verified SDK examples, saved PDF outputs and the existing explicit local Preview handoff. State that the browser-only panel previews static HTML/CSS and does not generate PDFs.
 Localize all new visible labels in English, Spanish, French and Portuguese using a page-local copy module.
 - acceptance:
-  - "`bun test apps/docs/tests/playground.spec.ts` verifies browser edits update the static preview, all four locales render localized labels, dangerous HTML/CSS cannot execute or navigate, and existing SDK/PDF/local-handoff behavior remains available."
+  - "`bun test apps/preview/tests/browser-preview.spec.ts apps/docs/tests/playground.spec.ts` verifies safe edit/update, all four locales, script/network/navigation/form restrictions, user-initiated print, and preservation of SDK/PDF/local handoff behavior."
   - "`bun run validate` passes the Docs structure, browser bundle, styling and workflow validation gates."
 
 ## acceptance
 
-- `bun test apps/docs/tests/playground.spec.ts` verifies browser edits update the static preview, all four locales render localized labels, dangerous HTML/CSS cannot execute or navigate, and existing SDK/PDF/local-handoff behavior remains available.
+- `bun test apps/preview/tests/browser-preview.spec.ts apps/docs/tests/playground.spec.ts` verifies safe edit/update, all four locales, script/network/navigation/form restrictions, user-initiated print, and preservation of SDK/PDF/local handoff behavior.
 - `bun run validate` passes the Docs structure, browser bundle, styling and workflow validation gates.
 
 ## Ledger
