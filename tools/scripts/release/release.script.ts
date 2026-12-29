@@ -864,9 +864,10 @@ function dispatchRegistryRelease(runner: CommandRunner, mainSha: string, registr
 	}
 	const mode = registry.mode(verified);
 	const fields = 'databaseId,displayTitle,status,conclusion';
+	// Non-Ruby component tags must peel to this main commit; Ruby grants may certify an earlier source commit.
 	const runs = parseJson<{ databaseId: number; displayTitle: string; status: string; conclusion: string | null; headSha?: string }[]>(
 		invoke(runner, 'gh', ['run', 'list', '--workflow', workflow, '--branch', 'main', '--event', 'workflow_dispatch',
-			...(component === 'dotnet' ? ['--commit', mainSha] : []), '--limit', ruby ? String(RUBY_HISTORY_LIMIT) : '100',
+			...(ruby ? [] : ['--commit', mainSha]), '--limit', ruby ? String(RUBY_HISTORY_LIMIT) : '100',
 			'--json', ruby ? `${fields},headSha` : fields]),
 		'Registry workflow history');
 	if (ruby && !rubyDispatchHistoryClear(runner, runs, mainSha, ruby.source, tag)) {
