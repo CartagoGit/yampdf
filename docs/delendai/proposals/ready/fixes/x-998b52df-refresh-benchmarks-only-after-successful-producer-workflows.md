@@ -32,12 +32,12 @@ The benchmark workflow listens for any completed npm, worker or registry candida
 - **Status**: pending
 - **Files**: `.github/workflows/benchmarks.yml`, `.github/workflows/docs.yml`, `tools/scripts/ci/workflows.script.ts`
 - **Gate**: type
-- **Decisions**: none
+- **Decisions**: Require the matching unexpired benchmark-evidence artifact for a successful automatic benchmark trigger or the exact benchmark-attempt run and attempt artifact for an eligible failed trigger. Preserve explicit Docs checks and all existing downstream verification of artifact contents.
 - acceptance:
-  - "Run `bun tools/scripts/ci/workflows.script.ts` to enforce the canonical successful upstream run condition and require a live benchmark-evidence artifact from the exact triggering run before expensive Docs work."
+  - "Run `bun tools/scripts/ci/workflows.script.ts` to enforce the canonical successful upstream run condition and require the matching live evidence or attempt artifact from the exact triggering run before expensive Docs work."
   - "Run `bun test tools/scripts/ci/certification.spec.ts` and `bun run validate`. Scheduled and manual benchmarks and explicit Docs verification remain available."
 
 ## acceptance
 
-- Run `bun tools/scripts/ci/workflows.script.ts` to enforce the canonical successful upstream run condition and require a live benchmark-evidence artifact from the exact triggering run before expensive Docs work.
+- Run `bun tools/scripts/ci/workflows.script.ts` to enforce the canonical successful upstream run condition and require the matching live evidence or attempt artifact from the exact triggering run before expensive Docs work.
 - Run `bun test tools/scripts/ci/certification.spec.ts` and `bun run validate`. Scheduled and manual benchmarks and explicit Docs verification remain available.
