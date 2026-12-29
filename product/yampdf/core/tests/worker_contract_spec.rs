@@ -1348,6 +1348,41 @@ fn spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime() {
 #[cfg(target_os = "linux")]
 #[test]
 fn sync_worker_supervisor_times_out_its_owned_group() {
+    check_supervisor_timeout(false);
+    check_supervisor_timeout(true);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn stdio_supervisor_keeps_framed_output_separate_from_private_status() {
+    use std::{fs, os::unix::fs::PermissionsExt};
+
+    let dir = repeat_test_directory();
+    let worker = dir.0.join("fixture");
+    let supervisor = env!("CARGO_BIN_EXE_yampdf-worker");
+    let probe = Command::new(supervisor)
+        .args(["--sdk-supervisor-version", "--stdio"]).output().unwrap();
+    assert!(probe.status.success());
+    assert_eq!(probe.stdout, b"stdio-v1\n");
+    let run = || Command::new(supervisor)
+        .args(["--sdk-supervise-stdio-v1", "2000"]).arg(&worker)
+        .stdin(Stdio::null()).output().unwrap();
+    let missing = run();
+    assert_eq!(serde_json::from_slice::<Value>(&missing.stderr).unwrap()["code"], "ENGINE_UNAVAILABLE");
+    fs::write(&worker, r#"#!/bin/sh
+echo '{"exit":0}' >&2
+printf '\000\001\377'
+exit 37
+"#).unwrap();
+    fs::set_permissions(&worker, fs::Permissions::from_mode(0o700)).unwrap();
+    let result = run();
+    assert!(result.status.success());
+    assert_eq!(result.stdout, [0, 1, 255]);
+    assert_eq!(serde_json::from_slice::<Value>(&result.stderr).unwrap(), json!({"exit": 37}));
+}
+
+#[cfg(target_os = "linux")]
+fn check_supervisor_timeout(stdio: bool) {
     use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, time::{Duration, Instant}};
 
     let dir = repeat_test_directory();
@@ -1363,10 +1398,15 @@ wait "$child"
     fs::set_permissions(&worker, fs::Permissions::from_mode(0o700)).unwrap();
     let mut control = WorkerChild::new(Command::new("sleep").arg("4").spawn().unwrap(), false);
     let started = Instant::now();
+    let launch = if stdio {
+        r#"exec timeout --kill-after=1s 4s "$@" 2>"$YAMPDF_TEST_WORKER_STATUS""#
+    } else {
+        r#"exec timeout --kill-after=1s 4s "$@" 3>"$YAMPDF_TEST_WORKER_STATUS""#
+    };
     let status = Command::new("/bin/sh")
-        .args(["-c", r#"exec timeout --kill-after=1s 4s "$@" 3>"$YAMPDF_TEST_WORKER_STATUS""#, "supervisor-fixture"])
+        .args(["-c", launch, "supervisor-fixture"])
         .arg(env!("CARGO_BIN_EXE_yampdf-worker"))
-        .args(["--sdk-supervise-v1", "500"])
+        .args([if stdio { "--sdk-supervise-stdio-v1" } else { "--sdk-supervise-v1" }, "500"])
         .arg(worker)
         .env("YAMPDF_TEST_WORKER_IDENTITIES", &identities)
         .env("YAMPDF_TEST_WORKER_STATUS", &status_file)
