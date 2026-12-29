@@ -21,6 +21,25 @@ const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex
 const sdkArchive = { file: 'sdk.tgz', bytes: sdk.length, sha256: sha256(sdk) };
 const workerArchive = { file: 'worker.tgz', bytes: worker.length, sha256: sha256(worker) };
 
+test('reusing the npm engine preserves attached workers and offline candidate verification', () => {
+	const workflow = Bun.YAML.parse(readFileSync(new URL('../../../.github/workflows/registry-candidate.yml', import.meta.url), 'utf8')) as {
+		jobs: Record<string, { steps: { run?: string }[] }>;
+	};
+	const run = workflow.jobs['stage-candidate']?.steps.find(step => step.run?.includes('--worker-engine-artifact='))?.run ?? '';
+	const download = run.indexOf(`gh release download "$tag" --dir "$worker_inputs" --pattern 'worker-assets.json' --pattern 'yampdf-worker-*'`);
+	const staged = run.indexOf('bun tools/scripts/package/prepare-preview-npm-candidate.script.ts');
+	const cold = run.indexOf('bun tools/scripts/package/prepare-npm-candidate.script.ts');
+	const offline = run.search(/docker run "\$\{docker_args\[@\]\}" --network none yampdf-toolbox \\\n\s+bun tools\/scripts\/package\/registry-candidate\.script\.ts "--verify-component=\$component"/);
+	expect(download).toBeGreaterThan(-1);
+	expect(staged).toBeGreaterThan(download);
+	expect(cold).toBeGreaterThan(staged);
+	expect(offline).toBeGreaterThan(cold);
+	for (const start of [staged, cold]) {
+		expect(run.slice(start - 200, start)).toContain('env -u GH_TOKEN YAMPDF_RELEASE_WORKER_DIR="$worker_inputs"');
+	}
+	expect(run).toContain('"--worker-engine-artifact=$RUNNER_TEMP/npm-engine-manager" "$commit" "$tag" "$NPM_TS_TAG" "$NPM_PROMOTION"');
+});
+
 test('the certified workspace is seeded by the real shell path before offline candidate packaging', () => {
 	const workflow = Bun.YAML.parse(readFileSync(new URL('../../../.github/workflows/registry-candidate.yml', import.meta.url), 'utf8')) as {
 		jobs: Record<string, { steps: { run?: string }[] }>;
