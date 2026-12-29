@@ -24,7 +24,7 @@ import { managedWorkerAdoptionFromWorkingTree, phpCoreAdoptionAt, phpCoreAdoptio
 const registry = loadRegistry(ROOT);
 const ledger = JSON.parse(readFileSync(join(ROOT, 'releases/state.json'), 'utf8')) as {
 	versions: Record<string, string>;
-	components?: Record<string, { adoptedCoreVersion?: string; releasedVersion?: string; releasedCommit?: string }>;
+	components?: Record<string, { adoptedCoreVersion?: string; releasedCommit?: string }>;
 };
 
 test('ranges: the supported grammar is evaluated exactly', () => {
@@ -66,11 +66,10 @@ test('PHP compatibility uses its certified worker adoption, independently of the
 	const admitted = phpCoreAdoptionFromWorkingTree(ROOT);
 	expect(php.coreVersion).toBe(admitted);
 	if (released?.adoptedCoreVersion) {
-		// The released ledger records the immutable tagged package; a prepared
-		// candidate may already adopt a newer published worker of its own.
+		// Worker adoption can land before version preparation. Verify the
+		// historical worker against the exact released package commit.
 		expect(released.releasedCommit).toBeTruthy();
 		expect(phpCoreAdoptionAt(released.releasedCommit!, ROOT)).toBe(released.adoptedCoreVersion);
-		if (released.releasedVersion === ledger.versions.php) expect(admitted).toBe(released.adoptedCoreVersion);
 	}
 	expect(php.coreVersion).not.toBeNull();
 });
