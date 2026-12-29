@@ -2,7 +2,7 @@
 id: v-af31aa32
 title: "Reuse certified npm worker artifacts for packaged Preview proof"
 kind: perf
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-29
@@ -29,13 +29,19 @@ For published project v0.56.1, Preview run 52421001045 select-workers job 162156
 - global_gate: none
 
 ### S1 — Discover and authenticate one earlier complete certified worker lane
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/package/preview-sdk-proof.service.ts`, `tools/scripts/package/preview-sdk-proof-receipt.spec.ts`
 - **Gate**: type
 - **Decisions**: Keep bounded discovery for the two exact canonical workflow paths, screening previous source fingerprint before fetching expensive promotion details where possible. Map each trusted path to its own unique source certification, eight supported target jobs, and assembly job namespace. Only consider completed workflow_dispatch attempts from canonical repository and head repository on main at an exact earlier ancestor release; canonical npm may have a failed aggregate only with complete successful worker evidence from that exact attempt and failure confined to downstream non-worker work. Require unique exact attempt-specific artifact name and authenticated artifact source/ZIP digest, unchanged project promotion, annotated tag, manifest, inventory, original build receipt/revision, per-file checksums and current fingerprint. Never adopt from an expired artifact, cancelled or incomplete workflow/lane, or failed/missing/duplicate worker or assembly/upload jobs. Preserve the normal fresh build when nothing passes.
 - acceptance:
   - "Run `bun test tools/scripts/package/preview-sdk-proof-receipt.spec.ts` with a canonical npm attempt whose downstream packaged Preview job failed after successful source certification, all eight worker builds and uploaded assembly. Admit only the exact old worker artifact while verifying the new release and preserving original receipts; keep the existing standalone success case."
   - "Run `bun test tools/scripts/package/preview-sdk-proof-receipt.spec.ts` with missing, failed, duplicate and cancelled worker lane evidence, mismatched source/path/branch/repository/attempt, expired or tampered artifacts and changed fingerprints. Require rejection and fresh fallback. Run `bun run typecheck` and `bun run validate`."
+- shipped-in: `9c1b2e3a4081`
+- ledger: {"activeMs":296493,"agent":"gpt-6.2-sol","at":"2026-12-29T01:11:38.493Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/v-af31aa32-S1/reuse-certified-npm-worker-lane","wallMs":296493}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass tools/scripts/package/preview-sdk-proof-receipt.spec.ts @c49fde2
+- criterion-evidence: 2 pass tools/scripts/package/preview-sdk-proof-receipt.spec.ts @c49fde2
 
 ## acceptance
 
