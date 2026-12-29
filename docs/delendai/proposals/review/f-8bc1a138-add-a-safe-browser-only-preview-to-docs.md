@@ -2,7 +2,7 @@
 id: f-8bc1a138
 title: "Add a safe browser-only Preview to Docs"
 kind: feat
-status: ready
+status: review
 type: proposal
 track: general
 date: 2026-12-29
@@ -31,7 +31,7 @@ The Docs playground currently shows generated SDK source and saved outputs, then
 - global_gate: none
 
 ### S1 — Add localized, sandboxed HTML/CSS preview in the Docs playground
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/docs/src/components/playground-page.component.tsx`, `apps/docs/src/client/site-controls.ui.ts`, `new:apps/docs/src/components/browser-preview-copy.constant.ts`, `apps/docs/src/styles/_dashboard.scss`, `apps/docs/tests/playground.spec.ts`, `new:apps/preview/src/browser/browser-preview.ui.ts`, `new:apps/preview/src/browser/browser-preview.model.ts`, `new:apps/preview/src/browser/_browser-preview.scss`, `new:apps/preview/tests/browser-preview.spec.ts`
 - **Gate**: type
 - **Decisions**: Use the existing Preview resume template as read-only initial HTML/CSS sample data; do not execute its projection code.
@@ -41,6 +41,9 @@ Localize all new visible labels in English, Spanish, French and Portuguese using
 - acceptance:
   - "`bun test apps/preview/tests/browser-preview.spec.ts apps/docs/tests/playground.spec.ts` verifies safe edit/update, all four locales, script/network/navigation/form restrictions, user-initiated print, and preservation of SDK/PDF/local handoff behavior."
   - "`bun run validate` passes the Docs structure, browser bundle, styling and workflow validation gates."
+- shipped-in: `e58367ab035e`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
@@ -50,4 +53,4 @@ Localize all new visible labels in English, Spanish, French and Portuguese using
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6-luna","at":"2026-12-29T22:33:39.542Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6-luna/f-8bc1a138-all-G2/docs-browser-preview"}
+- ledger: {"activeMs":345458,"agent":"gpt-6-luna","at":"2026-12-29T22:33:39.542Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6-luna/f-8bc1a138-all-G2/docs-browser-preview","wallMs":987458}
