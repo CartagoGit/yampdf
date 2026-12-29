@@ -2,7 +2,7 @@
 id: c-1278bfeb
 title: "Prepare the next certified pre-alpha patch"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
