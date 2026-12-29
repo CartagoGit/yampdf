@@ -35,12 +35,12 @@ The read-only Release Engine plan from v0.57.0 to d077c302 currently proposes np
 - **Decisions**: Restore the certified production entry point byte for byte. Use its existing command executor to reuse a verified engine in the Preview adapter, skipping only the engine Cargo invocation. Require a regular exact staged digest before any command runs. Route historical preparation to the normal cold entry point. Keep package fingerprints over the real production inputs.
 - acceptance:
   - "Run `bun test tools/scripts/package/prepare-npm-candidate.spec.ts tools/scripts/ci/preview-sdk-workflow.spec.ts`, `bun run typecheck` and `bun run validate`; verify exact and historical routing plus corrupt and missing staged engine cases."
-  - "Run `bun tools/scripts/release/engine/plan.script.ts --json` on the committed candidate. Require no npm release and no propagated runner bump from this Preview-only change while preserving the project patch plan."
+  - "Run `bun tools/scripts/release/engine/plan.script.ts --json` on the committed candidate. Require no npm release and no propagated runner bump from this Preview-only change, with no lifecycle transition or ledger edits."
 
 ## acceptance
 
 - Run `bun test tools/scripts/package/prepare-npm-candidate.spec.ts tools/scripts/ci/preview-sdk-workflow.spec.ts`, `bun run typecheck` and `bun run validate`; verify exact and historical routing plus corrupt and missing staged engine cases.
-- Run `bun tools/scripts/release/engine/plan.script.ts --json` on the committed candidate. Require no npm release and no propagated runner bump from this Preview-only change while preserving the project patch plan.
+- Run `bun tools/scripts/release/engine/plan.script.ts --json` on the committed candidate. Require no npm release and no propagated runner bump from this Preview-only change, with no lifecycle transition or ledger edits.
 
 ## Ledger
 
