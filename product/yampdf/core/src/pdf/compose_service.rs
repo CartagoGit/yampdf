@@ -8,7 +8,7 @@
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
 
 use crate::contract::errors_constant::{YamPdfError, INVALID_INPUT, IO_ERROR, OVERFLOW, PDF_INVALID};
-use crate::contract::job_contract::{format_to_mm, length_to_mm};
+use crate::contract::job_contract::physical_size_mm;
 use crate::pdf::compose_import_service::{assert_resolvable, empty_resources, ComposeImporter};
 use crate::pdf::pdf_service::{
     effective_pdf_version, preserve_pdf_version, walk_page_ancestors_checked, PageBoxes,
@@ -47,17 +47,10 @@ pub struct ComposeResult {
 
 /// Resolve a contract sheet spec (named format or ["210mm","297mm"]) to pt.
 pub fn sheet_to_pt(sheet: &serde_json::Value) -> Result<[f64; 2], YamPdfError> {
-    if let Some(arr) = sheet.as_array() {
-        if arr.len() == 2 {
-            let w = length_to_mm(arr[0].as_str().unwrap_or(""))? * PT_PER_MM;
-            let h = length_to_mm(arr[1].as_str().unwrap_or(""))? * PT_PER_MM;
-            return Ok([w, h]);
-        }
-    }
-    if let Some([w, h]) = format_to_mm(sheet) {
-        return Ok([w * PT_PER_MM, h * PT_PER_MM]);
-    }
-    Err(YamPdfError::new(INVALID_INPUT, "compose", "compose sheet needs two dimensions (named format or [w,h])"))
+    physical_size_mm(sheet)
+        .map(|size| size.map(|mm| mm * PT_PER_MM))
+        .filter(|size| size.iter().all(|pt| pt.is_finite()))
+        .ok_or_else(|| YamPdfError::new(INVALID_INPUT, "compose", "compose sheet needs two positive finite dimensions (named format or [w,h])"))
 }
 
 /// ONE affine transform: the page's own space to the sheet's space.
@@ -286,8 +279,10 @@ pub fn compose(inputs: &[Vec<u8>], opts: &ComposeOptions, op: &str) -> Result<Co
     }
     let [sheet_w, sheet_h] = opts.sheet_pt;
     let (margin, gap) = (opts.margin_pt, opts.gap_pt);
-    if sheet_w <= 0.0 || sheet_h <= 0.0 || margin < 0.0 || gap < 0.0 {
-        return Err(YamPdfError::new(INVALID_INPUT, op, "sheet dimensions must be positive; margin/gap non-negative"));
+    if opts.sheet_pt.iter().any(|pt| !pt.is_finite() || *pt <= 0.0)
+        || [margin, gap].iter().any(|pt| !pt.is_finite() || *pt < 0.0)
+    {
+        return Err(YamPdfError::new(INVALID_INPUT, op, "sheet dimensions must be positive and finite; margin/gap non-negative and finite"));
     }
     let usable_w = sheet_w - 2.0 * margin;
     let usable_h = sheet_h - 2.0 * margin;

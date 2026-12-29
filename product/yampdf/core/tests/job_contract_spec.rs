@@ -8,7 +8,7 @@
 //!
 //! cargo test --release --test job_contract_spec -- --test-threads=1
 use serde_json::json;
-use yampdf::contract::job_contract::{validate_job, ImageOptimization, Job};
+use yampdf::contract::job_contract::{length_to_mm, margin_mm, size_mm, validate_job, ImageOptimization, Job};
 use yampdf::planner_service::{execute, PlannerOptions};
 
 /// A batch whose documents array holds `entry` where a job belongs.
@@ -462,4 +462,70 @@ fn the_repeat_and_compose_fields_are_refused_too() {
     let (code, message) = refusal(&compose);
     assert_eq!(code, "INVALID_INPUT", "the refusal must carry the stable code");
     assert!(message.contains("inputs"), "the refusal must name the field: {message}");
+}
+
+#[test]
+fn render_rejects_nonrepresentable_physical_dimensions_before_engine_startup() {
+    let parse_overflow = format!("1{}mm", "0".repeat(309));
+    let unit_overflow = format!("1{}in", "0".repeat(307));
+    let underflow = format!("0.{}1mm", "0".repeat(324));
+    for size in ["0mm", "00.000in", &parse_overflow, &unit_overflow, &underflow] {
+        let job = json!({
+            "contractVersion": 0, "operation": "render", "html": "<p>x</p>",
+            "size": ["100mm", size],
+        });
+        let (code, message) = refusal(&job);
+        assert_eq!(code, "INVALID_INPUT");
+        assert!(message.contains("size"), "{message}");
+        assert_eq!(execute(&job, &PlannerOptions::default()).err().unwrap().code, "INVALID_INPUT");
+    }
+    for length in [&parse_overflow, &unit_overflow] {
+        assert_eq!(length_to_mm(length).unwrap_err().code, "INVALID_INPUT");
+        let job = json!({
+            "contractVersion": 0, "operation": "render", "html": "<p>x</p>", "margin": length,
+        });
+        assert_eq!(refusal(&job).0, "INVALID_INPUT");
+    }
+}
+
+#[test]
+fn render_preserves_named_and_css_sizes_and_accepts_zero_margin() {
+    for (size, expected) in [
+        (json!("A4"), Some([210.0, 297.0])),
+        (json!("css"), None),
+        (json!([" 2.54cm ", "1in"]), Some([25.4, 25.4])),
+    ] {
+        let job = json!({
+            "contractVersion": 0, "operation": "render", "html": "<p>x</p>",
+            "size": size, "margin": " 00.000pt ",
+        });
+        let Job::Render(mut job) = validate_job(&job).unwrap() else { panic!("expected render job") };
+        assert_eq!(size_mm(&job).unwrap(), expected);
+        assert_eq!(margin_mm(&job).unwrap(), Some(0.0));
+        job.size = Some(json!(["0mm", "100mm"]));
+        assert_eq!(size_mm(&job).unwrap_err().code, "INVALID_INPUT");
+        job.size = Some(json!(["1mm", "100mm", "100mm"]));
+        assert_eq!(size_mm(&job).unwrap_err().code, "INVALID_INPUT");
+    }
+}
+
+#[test]
+fn compose_validates_the_sheet_before_opening_source_documents() {
+    let point_overflow = format!("1{}mm", "0".repeat(308));
+    assert!(length_to_mm(&point_overflow).unwrap().is_finite());
+    for size in ["0cm", &point_overflow] {
+        let job = json!({
+            "contractVersion": 0, "operation": "compose", "inputs": ["missing.pdf"],
+            "sheet": [size, "100mm"], "margin": "0mm", "gap": "0pt",
+        });
+        let (code, message) = refusal(&job);
+        assert_eq!(code, "INVALID_INPUT");
+        assert!(message.contains("sheet"), "{message}");
+        assert_eq!(execute(&job, &PlannerOptions::default()).err().unwrap().code, "INVALID_INPUT");
+    }
+    let job = json!({
+        "contractVersion": 0, "operation": "compose", "inputs": ["fixture.pdf"],
+        "sheet": "Letter", "margin": "0mm", "gap": "0.00in",
+    });
+    assert!(matches!(validate_job(&job), Ok(Job::Compose(_))));
 }
