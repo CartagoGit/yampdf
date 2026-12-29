@@ -2,7 +2,7 @@
 id: f-a8b38463
 title: "Compare multiple verified packages in language-specific benchmarks"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-29
@@ -32,7 +32,7 @@ The Pages Benchmarks view currently compares one alternative package at a time a
 - global_gate: none
 
 ### S1 — S1
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/benchmarks/src/components/studio-view.component.spec.ts`, `apps/benchmarks/src/data/studio-evidence.service.ts`, `apps/benchmarks/src/data/studio.model.ts`, `apps/benchmarks/src/styles/studio.scss`, `apps/benchmarks/tests/studio.spec.ts`, `apps/docs/tests/benchmarks.spec.ts`
 - **Gate**: none
 - **Decisions**: none
@@ -40,6 +40,10 @@ The Pages Benchmarks view currently compares one alternative package at a time a
   - "`bun test apps/benchmarks/src/components/studio-view.component.spec.ts apps/benchmarks/tests/studio.spec.ts apps/docs/tests/benchmarks.spec.ts` verifies package cohorts, actual timing and size medians, optimization-candidate labels, localized controls, responsive viewports, keyboard access and existing single-package links."
   - "`bun run typecheck` passes."
   - "`git diff --check` passes."
+- shipped-in: `608a8ee98e86`
+- ledger: {"activeMs":448108,"agent":"gpt-6-luna","at":"2026-12-29T23:12:50.108Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-a8b38463-S1/compare-multiple-verified-packages-in-language","wallMs":448108}
+- review-state: in_review
+- review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass apps/benchmarks/src/components/studio-view.component.spec.ts,apps/benchmarks/tests/studio.spec.ts,apps/docs/tests/benchmarks.spec.ts @7ef8851
 
 ## acceptance
