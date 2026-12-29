@@ -36,6 +36,7 @@ Docs measured 177.441 seconds cold versus 18.369 seconds to restore plus 32.704 
 - acceptance:
   - "Run `bun tools/scripts/ci/workflows.script.ts` and `bun test tools/scripts/toolbox/toolbox-build.spec.ts` for ownership, weekly input identity, platform support, and safe cold fallback."
   - "Run `bun run validate` and `bun run typecheck`. Compare exact hosted cold and warm toolbox restore plus build timings for both selected CI jobs."
+- criterion-evidence: 1 pass tools/scripts/toolbox/toolbox-build.spec.ts @d2ae49a
 
 ## acceptance
 
