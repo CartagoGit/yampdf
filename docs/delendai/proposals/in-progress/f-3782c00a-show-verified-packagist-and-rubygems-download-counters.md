@@ -36,6 +36,7 @@ The live collector artifact 18121004782 only measures npm and GitHub. Packagist 
 - acceptance:
   - "Run `bun test tools/scripts/package/downloads-collect.spec.ts libs/package-downloads/tests/downloads-cli.spec.ts apps/docs/tests/downloads.spec.ts`, `bun run typecheck` and `bun run validate`. Cover official identity, exact Ruby version isolation, valid zero, unavailable responses and last-good retention, cumulative counter decreases, legacy schema compatibility, source filtering and bilingual rendering."
   - "Run `bun tools/scripts/package/downloads-collect.script.ts --days 1 --output ABSOLUTE_CHECKPOINT_JSON` and inspect the captured provider provenance and counts through `bun run apps/runner/src/yampdf.script.ts downloads --snapshot ABSOLUTE_CHECKPOINT_JSON --json`. Keep publication and alpha gates untouched."
+- criterion-evidence: 1 pass tools/scripts/package/downloads-collect.spec.ts,libs/package-downloads/tests/downloads-cli.spec.ts,apps/docs/tests/downloads.spec.ts @d1728c7
 
 ## acceptance
 
