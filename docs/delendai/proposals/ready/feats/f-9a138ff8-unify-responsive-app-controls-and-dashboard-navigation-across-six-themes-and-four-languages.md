@@ -37,10 +37,19 @@ The dashboard promotes a loopback dependency, narrow screens lose usable space a
   - "Run `bun test libs/app-shell/tests apps/docs/tests apps/preview/tests/preview-ui.unit.spec.ts` with route, translation, contrast and mobile checks. Inspect the built site in pinned Chromium."
   - "Run `bun run typecheck` and `bun run validate`. Preserve all existing language URLs and the current package when switching locale."
 
+### S2 — Measure ordered file and in-memory PDF merges independently in the certified Python comparison lane
+- **Status**: pending
+- **Files**: `tools/scripts/benchmark-artifacts/refresh.script.ts`, `tools/scripts/benchmark-artifacts/tests/refresh.spec.ts`, `tools/scripts/benchmark-artifacts/README.md`
+- **Gate**: type
+- **Decisions**: Use the existing pinned toolbox, verified package identities, canonical workloads, separate input receipts and current plan slots. Preserve previous evidence on failure.
+- acceptance:
+  - "Run `bun test tools/scripts/benchmark-artifacts/tests/` to cover separate workload slots, idempotency, failed refreshes and current versions. Verify live locally when certified inputs are available."
+
 ## acceptance
 
 - Run `bun test libs/app-shell/tests apps/docs/tests apps/preview/tests/preview-ui.unit.spec.ts` with route, translation, contrast and mobile checks. Inspect the built site in pinned Chromium.
 - Run `bun run typecheck` and `bun run validate`. Preserve all existing language URLs and the current package when switching locale.
+- Run `bun test tools/scripts/benchmark-artifacts/tests/` to cover separate workload slots, idempotency, failed refreshes and current versions. Verify live locally when certified inputs are available.
 
 ## Ledger
 
