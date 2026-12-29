@@ -36,6 +36,8 @@ GitHub runs 52470135219, 52469663080 and 52469069791 completed their selected su
 - acceptance:
   - "Add a realistic full-history v3 regression in tools/scripts/ci/certification.spec.ts above the legacy 1 MiB dictionary limit and prove exact round-trip under the existing 2 MiB wire limit."
   - "Keep legacy v1/v2 readers and strict bounds on the wire, reconstruction, entry counts, and digest validation. Run `bun test tools/scripts/ci/certification.spec.ts`, `bun run typecheck` and `bun run validate`. Verify the integrated GitHub certification and its downloadable artifact."
+- criterion-evidence: 1 pass tools/scripts/ci/certification.spec.ts @5cd5464
+- criterion-evidence: 2 pass tools/scripts/ci/certification.spec.ts @5cd5464
 
 ## acceptance
 
