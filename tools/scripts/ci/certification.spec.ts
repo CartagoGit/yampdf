@@ -817,6 +817,7 @@ test.each([
 	['libs/benchmark-contract/artifacts/verify.service.ts', ['docs']],
 	['apps/docs/tests/shell-handoff.spec.ts', ['docs']],
 	['.github/actions/build-docs/action.yml', ['docs']],
+	['.github/actions/build-toolbox/action.yml', ['bindings', 'docs', 'preview']],
 	['docs/planning/support-matrix.json', ['docs']],
 	['libs/package-downloads/downloads-cli.service.ts', ['docs']],
 	['apps/runner/src/host.service.ts', ['bindings']],
