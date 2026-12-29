@@ -2,7 +2,7 @@
 id: v-e15ad2de
 title: "Reuse the freshly built exact engine in packaged Preview"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
