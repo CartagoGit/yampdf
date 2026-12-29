@@ -6,6 +6,18 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.57.0] - 2026-12-29
+
+Lifecycle stage: pre-alpha.
+
+### Added
+
+- Recover retained npm candidates through certified OIDC
+
+### Changed
+
+- Admit certified npm worker artifacts
+
 ## [0.56.1] - 2026-12-29
 
 Lifecycle stage: pre-alpha.

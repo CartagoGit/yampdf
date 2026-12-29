@@ -2,7 +2,7 @@
 id: c-566b16ca
 title: "Prepare the workflow recovery pre-alpha minor"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-29
@@ -29,13 +29,17 @@ The mechanical release plan on the integrated recovery feature selects a pre-alp
 - global_gate: none
 
 ### S1 — Generate only the planned project release metadata
-- **Status**: pending
+- **Status**: review
 - **Files**: `package.json`, `CHANGELOG.md`, `releases/state.json`, `releases/compatibility.json`
 - **Gate**: type
 - **Decisions**: Keep the Release Engine plan as the sole authority. This project-only release must schedule no component publisher.
 - acceptance:
   - "Run `bun tools/scripts/release/engine/prepare.script.ts --dry-run --json` and confirm pre-alpha with no changed component."
   - "Run `bun tools/scripts/release/engine/prepare.script.ts`, `bun run validate` and `bun run typecheck`. Reapply the preparation and verify the tracked tree is unchanged."
+- shipped-in: `612f0c7d6dcc`
+- ledger: {"activeMs":72022,"agent":"gpt-6.2-sol","at":"2026-12-29T01:45:06.022Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-566b16ca-S1/prepare-the-workflow-recovery-pre-alpha-minor","wallMs":72022}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
