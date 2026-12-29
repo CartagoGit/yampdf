@@ -2,7 +2,7 @@
 id: c-d0c1f82b
 title: "Record the certified browser Preview release and hand off its Pages build"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
