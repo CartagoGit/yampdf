@@ -116,6 +116,7 @@ interface ViewerScrollAnchor extends PdfViewerReadingAnchor {
 	readonly publicationId: string;
 }
 
+const VIEWER_WINDOW_INTERVAL_MS = 50;
 const VIEWER_CRISP_DELAY_MS = 140;
 const SHA256_HEX = /^[0-9a-f]{64}$/u;
 function pdfIsBytes(value: ArrayBuffer | PdfRangeSource): value is ArrayBuffer { return value instanceof ArrayBuffer; }
@@ -162,6 +163,7 @@ export class PdfViewerController {
 	private crispTimer: ReturnType<typeof setTimeout> | null = null;
 	private idleRasterTimer: ReturnType<typeof setTimeout> | null = null;
 	private windowTimer: ReturnType<typeof setTimeout> | null = null;
+	private windowRenderPending = false;
 	private rasterController: AbortController | null = null;
 	private zoom = 1;
 	private activePage = 1;
@@ -411,7 +413,10 @@ export class PdfViewerController {
 			if (documentRevision !== this.documentRevision || renderRevision !== this.renderRevision) return null;
 			throw error;
 		} finally {
-			if (this.rasterController === controller) this.rasterController = null;
+			if (this.rasterController === controller) {
+				this.rasterController = null;
+				if (this.windowRenderPending) this.scheduleWindowRender();
+			}
 		}
 		if (documentRevision !== this.documentRevision || renderRevision !== this.renderRevision) return null;
 		return {
@@ -737,6 +742,7 @@ export class PdfViewerController {
 		this.crispTimer = null;
 		this.idleRasterTimer = null;
 		this.windowTimer = null;
+		this.windowRenderPending = false;
 	}
 
 	private currentRasterBudget(mode?: 'active' | 'idle'): PdfRasterBudget {
@@ -801,11 +807,17 @@ export class PdfViewerController {
 	}
 
 	private scheduleWindowRender(): void {
-		if (this.windowTimer) clearTimeout(this.windowTimer);
+		if (this.suppressBackgroundUntilPublish) return;
+		this.windowRenderPending = true;
+		if (this.windowTimer !== null || this.rasterController) return;
 		this.windowTimer = setTimeout(() => {
 			this.windowTimer = null;
+			// A raster started after this timer was scheduled will drain the request.
+			if (this.rasterController) return;
+			this.windowRenderPending = false;
+			if (this.suppressBackgroundUntilPublish) return;
 			void this.render().catch(this.dependencies.reportFailure);
-		}, 50);
+		}, VIEWER_WINDOW_INTERVAL_MS);
 	}
 
 	private applyZoom(value: number): void {

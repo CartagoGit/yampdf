@@ -2257,6 +2257,8 @@ describe('2000-page preview performance truth', () => {
 		let browser: Awaited<ReturnType<typeof openPerformanceBrowser>> | null = null;
 		try {
 			browser = await openPerformanceBrowser(server.url);
+			await waitFor(async () => await browser!.client.evaluate(`Array.from(document.getElementById('examples')?.options ?? [])
+				.some((option) => option.value === 'mixed')`) === true ? true : null, 15_000);
 			const previousPublication = await browser.client.evaluate(`(() => {
 				const select = document.getElementById('examples');
 				const previous = document.documentElement.dataset.committedPublicationId ?? '';
@@ -2362,6 +2364,18 @@ describe('2000-page preview performance truth', () => {
 					? sheet(1)?.querySelector('canvas')
 					: null, 'first local PDF canvas', 15000);
 				const top = () => viewer.getBoundingClientRect().top + viewer.clientTop;
+				await new Promise(resolve => setTimeout(resolve, 250));
+				const nextPageWasUnpainted = !sheet(2)?.querySelector('canvas');
+				viewer.scrollTop += sheet(1).getBoundingClientRect().bottom - top() + 30;
+				let paintedWhileScrolling = false;
+				for (let frame = 0; frame < 36; frame++) {
+					viewer.scrollTop += 2;
+					await new Promise(requestAnimationFrame);
+					if (sheet(2)?.querySelector('canvas')) {
+						paintedWhileScrolling = canvasEvidence().some(({ page, nonBlank }) => page === 2 && nonBlank);
+						if (paintedWhileScrolling) break;
+					}
+				}
 				const sample = () => {
 					const box = sheet(1)?.getBoundingClientRect();
 					if (!box || box.bottom <= top() || box.top >= top() + viewer.clientHeight) return null;
@@ -2385,9 +2399,16 @@ describe('2000-page preview performance truth', () => {
 						if (state) frames.push(state);
 					}
 				}
-				return { frames, publicationId: pages.dataset.renderedPublicationId };
-			})()`, 25_000) as { frames: Array<{ painted: boolean; sameCanvas: boolean; opaque: boolean }>; publicationId: string };
+				return { frames, nextPageWasUnpainted, paintedWhileScrolling, publicationId: pages.dataset.renderedPublicationId };
+			})()`, 25_000) as {
+				frames: Array<{ painted: boolean; sameCanvas: boolean; opaque: boolean }>;
+				nextPageWasUnpainted: boolean;
+				paintedWhileScrolling: boolean;
+				publicationId: string;
+			};
 			expect(result.publicationId).toStartWith('local:');
+			expect(result.nextPageWasUnpainted).toBe(true);
+			expect(result.paintedWhileScrolling).toBe(true);
 			expect(result.frames.length).toBeGreaterThanOrEqual(12);
 			expect(result.frames.every(({ painted }) => painted)).toBe(true);
 			expect(result.frames.every(({ sameCanvas }) => sameCanvas)).toBe(true);
