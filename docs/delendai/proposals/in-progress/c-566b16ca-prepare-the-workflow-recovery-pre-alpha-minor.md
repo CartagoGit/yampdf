@@ -2,7 +2,7 @@
 id: c-566b16ca
 title: "Prepare the workflow recovery pre-alpha minor"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
