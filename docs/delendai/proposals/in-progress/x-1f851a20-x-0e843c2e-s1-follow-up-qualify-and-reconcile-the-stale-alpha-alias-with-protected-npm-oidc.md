@@ -2,7 +2,7 @@
 id: x-1f851a20
 title: "x-0e843c2e S1 follow-up: Qualify and reconcile the stale alpha alias with protected npm OIDC"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-28
