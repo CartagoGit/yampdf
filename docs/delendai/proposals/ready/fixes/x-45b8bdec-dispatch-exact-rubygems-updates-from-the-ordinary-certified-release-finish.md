@@ -32,14 +32,16 @@ The ordinary release finish dispatches several registries but skips Ruby, even w
 - **Status**: pending
 - **Files**: `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `.github/workflows/publish-rubygems.yml`, `tools/scripts/package/ruby-registry-admission.script.ts`, `tools/scripts/package/ruby-registry-admission.spec.ts`, `docs/distribution.md`
 - **Gate**: type
-- **Decisions**: Use the catalog at the exact workflow revision, the original Ruby promotion and the pinned worker. Preserve historical recovery, protect the expected workflow revision and archive digest, and withhold automatic retries after any matching publication attempt.
+- **Decisions**: Treat first authorization of the current Ruby component as its own release event. Keep package and workflow commits distinct. Refuse prior or ambiguous submission attempts across main releases and never bootstrap or retry automatically.
 - acceptance:
-  - "Run `bun test tools/scripts/release/engine/tests/release_gates.spec.ts tools/scripts/package/ruby-registry-admission.spec.ts`. Verify a single matching dispatch after tagging, no dispatch when unchanged, missing or mismatched authorization, npm-only or previous attempt, and refusal of mismatched workflow and archive expectations."
+  - "Run `bun test tools/scripts/release/engine/tests/release_gates.spec.ts tools/scripts/package/ruby-registry-admission.spec.ts`. Verify a single matching dispatch after tagging, no dispatch when neither component nor grant changes, missing or mismatched authorization, npm-only or previous attempt, and refusal of mismatched workflow and archive expectations."
+  - "Run `bun test tools/scripts/release/engine/tests/release_gates.spec.ts`. For a still-current independent version, verify that its first exact catalog grant is a release event. Require the original promotion, source and worker together with live certified main. Defer on ambiguous or matching attempts across workflow releases and on subsequent catalog replays."
   - "Run `git diff --check` and verify the release runbook documents the automatic dispatch limits."
 
 ## acceptance
 
-- Run `bun test tools/scripts/release/engine/tests/release_gates.spec.ts tools/scripts/package/ruby-registry-admission.spec.ts`. Verify a single matching dispatch after tagging, no dispatch when unchanged, missing or mismatched authorization, npm-only or previous attempt, and refusal of mismatched workflow and archive expectations.
+- Run `bun test tools/scripts/release/engine/tests/release_gates.spec.ts tools/scripts/package/ruby-registry-admission.spec.ts`. Verify a single matching dispatch after tagging, no dispatch when neither component nor grant changes, missing or mismatched authorization, npm-only or previous attempt, and refusal of mismatched workflow and archive expectations.
+- Run `bun test tools/scripts/release/engine/tests/release_gates.spec.ts`. For a still-current independent version, verify that its first exact catalog grant is a release event. Require the original promotion, source and worker together with live certified main. Defer on ambiguous or matching attempts across workflow releases and on subsequent catalog replays.
 - Run `git diff --check` and verify the release runbook documents the automatic dispatch limits.
 
 ## Ledger
