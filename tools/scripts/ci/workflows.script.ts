@@ -285,8 +285,43 @@ if (pr) {
 	const docsJob = workflow.jobs['docs-suite'];
 	const docsAction = './.github/actions/build-docs';
 	const docsWorkflow = read('docs.yml');
+	const pagesWorkflow = read('pages.yml');
+	const pagesReleaseWorkflow = read('pages-release.yml');
+	if (docsWorkflow && pagesWorkflow && pagesReleaseWorkflow) {
+		const docsDefinition = Bun.YAML.parse(docsWorkflow) as { 'run-name'?: string };
+		const handoffDefinition = Bun.YAML.parse(pagesReleaseWorkflow) as {
+			'on'?: { push?: { branches?: string[]; paths?: string[] } };
+			permissions?: Record<string, string>;
+			jobs?: { 'release-handoff'?: { if?: string; steps?: DocsStep[] } };
+		};
+		const handoffSteps = handoffDefinition.jobs?.['release-handoff']?.steps ?? [];
+		const parsedPages = Bun.YAML.parse(pagesWorkflow) as {
+			'run-name'?: string;
+			jobs?: { build?: { outputs?: Record<string, string>; steps?: DocsStep[] }; deploy?: { if?: string } };
+		};
+		const latestLedgerCheck = parsedPages.jobs?.build?.steps?.find(({ name }) => name === 'Verify release and docs artifact identity')?.run;
+		const plannerStep = handoffSteps.find(({ run }) => run?.includes('pages-release.script.ts'))?.run;
+		if (docsDefinition['run-name'] !== "docs ${{ inputs.release_tag || 'refresh' }} ${{ inputs.distribution_ledger_sha || github.sha }}"
+			|| parsedPages['run-name'] !== 'pages ${{ inputs.release_tag }} ${{ inputs.docs_run_id }}'
+			|| handoffDefinition.on?.push?.branches?.join(',') !== 'develop'
+			|| handoffDefinition.on?.push?.paths?.join(',') !== 'releases/state.json'
+			|| handoffDefinition.permissions?.actions !== 'write'
+			|| !handoffDefinition.jobs?.['release-handoff']?.if?.includes("github.repository == 'CartagoGit/yampdf'")
+			|| !plannerStep?.includes('actions/workflows/pages-release.yml/runs?branch=develop&event=push')
+			|| !plannerStep.includes('select(.head_sha == $sha and .id < $current)')
+			|| !handoffSteps.some(({ run }) => run?.includes('gh workflow run docs.yml') && run.includes('--ref main'))
+			|| !handoffSteps.some(({ run, if: condition }) => run?.includes('gh workflow run pages.yml')
+				&& run.includes('--ref develop') && condition?.includes("steps.docs.outputs.docs_run_id != ''"))
+			|| !latestLedgerCheck?.includes('refs/remotes/origin/develop:releases/state.json')
+			|| !latestLedgerCheck.includes('git log -1 --format=%H refs/remotes/origin/develop -- releases/state.json')
+			|| !latestLedgerCheck.includes('previous_success')
+			|| parsedPages.jobs?.build?.outputs?.eligible !== '${{ steps.identity.outputs.eligible }}'
+			|| parsedPages.jobs?.deploy?.if !== "needs.build.outputs.eligible == 'true'") {
+			fail('Pages release handoff must be event-driven from certified ledger changes, identity-keyed, and dispatch Pages only after the exact Docs run succeeds');
+		} else ok('Pages handoff dispatches only a new ledger release, verifies Docs success, and rejects stale manual Pages identities');
+	}
 	type DocsStep = {
-		id?: string; run?: string; shell?: string; uses?: string; if?: string; 'continue-on-error'?: boolean | string;
+		id?: string; name?: string; run?: string; shell?: string; uses?: string; if?: string; 'continue-on-error'?: boolean | string;
 		with?: Record<string, string | boolean>; env?: Record<string, string>;
 	};
 	const docsBuild = Bun.YAML.parse(readFileSync(join(ROOT, docsAction, 'action.yml'), 'utf8')) as {

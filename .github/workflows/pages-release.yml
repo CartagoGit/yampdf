@@ -1,0 +1,104 @@
+name: Pages release handoff
+on:
+  push:
+    branches: [develop]
+    paths: [releases/state.json]
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: pages-release-handoff
+  cancel-in-progress: false
+jobs:
+  release-handoff:
+    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: '${{ github.sha }}', fetch-depth: 0, persist-credentials: false }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.3 }
+      - name: Plan and validate the release transition
+        id: plan
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+          CURRENT_RUN: ${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BEFORE_SHA" =~ ^[a-f0-9]{40}$ && "$AFTER_SHA" =~ ^[a-f0-9]{40}$ ]]
+          git fetch --no-tags origin develop main
+          test "$(git rev-parse refs/remotes/origin/develop)" = "$AFTER_SHA"
+          git show "$BEFORE_SHA:releases/state.json" > "$RUNNER_TEMP/before-state.json"
+          git show "$AFTER_SHA:releases/state.json" > "$RUNNER_TEMP/after-state.json"
+          bun tools/scripts/ci/pages-release.script.ts "$RUNNER_TEMP/before-state.json" "$RUNNER_TEMP/after-state.json"
+          source "$GITHUB_OUTPUT"
+          if [[ "$dispatch" != true ]]; then exit 0; fi
+          [[ "$release_revision" =~ ^[a-f0-9]{40}$ ]]
+          test "$(git cat-file -t "refs/tags/$release_tag")" = tag
+          tag_sha=$(git rev-parse "refs/tags/$release_tag^{commit}")
+          test "$tag_sha" = "$release_revision"
+          git merge-base --is-ancestor "$tag_sha" refs/remotes/origin/main
+          # A rerun or duplicate delivery of this ledger commit is a no-op; recovery stays manual.
+          history=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pages-release.yml/runs?branch=develop&event=push&per_page=100")
+          prior=$(jq -er --arg sha "$AFTER_SHA" --argjson current "$CURRENT_RUN" '[.workflow_runs[] | select(.head_sha == $sha and .id < $current)] | length' <<< "$history")
+          if (( prior > 0 )); then echo 'Duplicate ledger event already handled; skip.'; echo 'dispatch=false' >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "tag_sha=$tag_sha" >> "$GITHUB_OUTPUT"
+      - name: Dispatch Docs on the exact released main commit
+        if: steps.plan.outputs.dispatch == 'true'
+        id: docs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.plan.outputs.release_tag }}
+          RELEASE_REVISION: ${{ steps.plan.outputs.tag_sha }}
+          LEDGER_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_title="docs $RELEASE_TAG $LEDGER_SHA"
+          gh workflow run docs.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            --field "release_tag=$RELEASE_TAG" --field "distribution_ledger_sha=$LEDGER_SHA"
+          run_id=''
+          for attempt in $(seq 1 60); do
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/docs.yml/runs?branch=main&event=workflow_dispatch&per_page=100")
+            mapfile -t matches < <(jq -r --arg sha "$RELEASE_REVISION" --arg title "$run_title" \
+              '[.workflow_runs[] | select(.head_sha == $sha and .display_title == $title)] | .[].id' <<< "$runs")
+            if (( ${#matches[@]} == 1 )); then run_id=${matches[0]}; break; fi
+            if (( ${#matches[@]} > 1 )); then echo 'Ambiguous Docs dispatch history; stopping for manual recovery.' >&2; exit 1; fi
+            sleep 10
+          done
+          [[ "$run_id" =~ ^[1-9][0-9]*$ ]]
+          for attempt in $(seq 1 480); do
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id")
+            [[ "$(jq -r .repository.full_name <<< "$run")" = "$GITHUB_REPOSITORY" ]]
+            [[ "$(jq -r .path <<< "$run")" = '.github/workflows/docs.yml' ]]
+            [[ "$(jq -r .head_branch <<< "$run")" = main ]]
+            [[ "$(jq -r .head_sha <<< "$run")" = "$RELEASE_REVISION" ]]
+            [[ "$(jq -r .event <<< "$run")" = workflow_dispatch ]]
+            status=$(jq -r .status <<< "$run")
+            if [[ "$status" = completed ]]; then
+              [[ "$(jq -r .conclusion <<< "$run")" = success ]]
+              echo "docs_run_id=$run_id" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo 'Docs run did not complete successfully; Pages was not dispatched.' >&2
+          exit 1
+      - name: Dispatch Pages on develop after verified Docs success
+        if: steps.docs.outputs.docs_run_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.plan.outputs.release_tag }}
+          DOCS_RUN_ID: ${{ steps.docs.outputs.docs_run_id }}
+          EXPECTED_DEVELOP_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          live_develop=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/develop" --jq .object.sha)
+          test "$live_develop" = "$EXPECTED_DEVELOP_SHA"
+          gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref develop \
+            --field "release_tag=$RELEASE_TAG" --field "docs_run_id=$DOCS_RUN_ID"
