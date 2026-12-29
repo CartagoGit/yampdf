@@ -40,7 +40,7 @@ const PHP_RUNTIME_MATRIX_PATHS = [
 ];
 const CORE_PREVIEW_EXCLUDED_PATHS = [...BENCHMARK_ONLY_PATHS, ...PHP_RUNTIME_MATRIX_PATHS];
 const TOOLBOX_ACTION = '.github/actions/build-toolbox/**';
-const CORE_PATHS = ['core/**', 'product/yampdf/core/**', 'fixtures/**', 'rust-toolchain*', 'docker/**', ...TOOL_PATHS];
+const CORE_PATHS = ['core/**', 'product/yampdf/core/**', 'fixtures/**', 'rust-toolchain*', 'docker/**', TOOLBOX_ACTION, ...TOOL_PATHS];
 const BINDING_PATHS = [...CORE_PATHS, 'composer.json', 'bindings/**', 'product/yampdf/bindings/**'];
 const { components } = loadRegistry();
 const runner = components.runner;
@@ -63,14 +63,14 @@ export const SURFACES = [
 	},
 	{
 		name: 'bindings',
-		pathPatterns: [...BINDING_PATHS, TOOLBOX_ACTION, ...(runner ? [`${runner.path}/tests/**`] : [])],
+		pathPatterns: [...BINDING_PATHS, ...(runner ? [`${runner.path}/tests/**`] : [])],
 		excludedPathPatterns: BENCHMARK_ONLY_PATHS,
 		productionInputs: [...SDK_PRODUCTION_INPUTS, ...(runner ? productionInputPaths(runner) : [])],
 		requiredJobNames: ['bindings-tier1'],
 	},
 	{
 		name: 'preview',
-		pathPatterns: [...CORE_PATHS, TOOLBOX_ACTION, 'bindings/**', 'product/yampdf/bindings/**', 'apps/preview/**', 'assets/preview/**', 'assets/branding/**'],
+		pathPatterns: [...CORE_PATHS, 'bindings/**', 'product/yampdf/bindings/**', 'apps/preview/**', 'assets/preview/**', 'assets/branding/**'],
 		excludedPathPatterns: CORE_PREVIEW_EXCLUDED_PATHS,
 		productionInputs: preview ? productionInputPaths(preview) : [],
 		requiredJobNames: ['preview-suite'],
