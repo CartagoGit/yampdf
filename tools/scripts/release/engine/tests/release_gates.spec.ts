@@ -516,6 +516,10 @@ test.each(['component release', 'later catalog grant'])('ordinary finish dispatc
 	const baseline = '1'.repeat(40);
 	const component = later ? '2'.repeat(40) : main;
 	const originalCandidate = '3'.repeat(40);
+	const beforeSource = '4'.repeat(40);
+	const olderMain = '5'.repeat(40);
+	const unknown = '6'.repeat(40);
+	const legacyTitle = 'RubyGems candidate rehearsal';
 	const promotion = later ? 38 : 42;
 	const workflow = 'publish-rubygems.yml';
 	const path = `.github/workflows/${workflow}`;
@@ -536,6 +540,7 @@ test.each(['component release', 'later catalog grant'])('ordinary finish dispatc
 	let update: typeof scope | undefined = scope;
 	const previous = later ? '0.1.5' : '0.1.4';
 	let priorGrant = false;
+	let olderCatalog: string | null = null;
 	let receipt = '0.1.4';
 	let releasedVersion = '0.1.5';
 	let local = component;
@@ -556,7 +561,14 @@ test.each(['component release', 'later catalog grant'])('ordinary finish dispatc
 			if (args[1] === `${baseline}:releases/distribution.json`) {
 				return ok(JSON.stringify({ publishers: { ruby: { updates: priorGrant ? { [tag]: scope } : {} } } }));
 			}
+			if (args[1] === `${olderMain}:releases/distribution.json`) {
+				return olderCatalog === null ? { status: 1, stdout: '', stderr: 'missing' } : ok(olderCatalog);
+			}
 			if (args[0] === 'merge-base' && args[1] === '--is-ancestor') {
+				if (args[2] === beforeSource && args[3] === component) return ok('');
+				if (args[2] === unknown) return { status: 128, stdout: '', stderr: 'unknown revision' };
+				if (later && args[2] === olderMain && args[3] === component) return { ...ok(''), status: 1 };
+				if (later && ((args[2] === component && args[3] === olderMain) || (args[2] === olderMain && args[3] === main))) return ok('');
 				expect([[baseline, main], [component, baseline]]).toContainEqual(args.slice(2));
 				return ok('');
 			}
@@ -610,14 +622,25 @@ test.each(['component release', 'later catalog grant'])('ordinary finish dispatc
 	remote = 'e'.repeat(40);
 	expect(finish).toThrow('annotated tag');
 	remote = component;
-	for (const ambiguous of [{ headSha: 'invalid' }, { displayTitle: '' }, { displayTitle: 'RubyGems candidate rehearsal' }]) {
+	for (const ambiguous of [{ headSha: 'invalid' }, { displayTitle: '' }, { displayTitle: legacyTitle },
+		{ headSha: unknown, displayTitle: legacyTitle }]) {
 		runs[0] = { ...rehearsal, ...ambiguous };
 		finish();
 	}
-	runs.length = 100;
+	runs.length = 500;
 	finish();
 	runs.length = 1;
+	const bootstrapOnly = { ...publisher, bootstrap: { componentTag: 'ruby/v0.1.3' } };
+	if (later) {
+		runs[0] = { ...rehearsal, headSha: olderMain, displayTitle: legacyTitle };
+		for (olderCatalog of [null, 'broken', '{}', JSON.stringify({
+			publishers: { ruby: { ...bootstrapOnly, updates: { [tag]: scope } } },
+		})]) finish();
+		olderCatalog = JSON.stringify({ publishers: { ruby: bootstrapOnly } });
+		runs.push({ ...rehearsal, headSha: olderMain, displayTitle: legacyTitle });
+	}
 	runs[0] = rehearsal;
+	runs.push({ ...rehearsal, headSha: beforeSource, displayTitle: legacyTitle });
 	expect(dispatches()).toEqual([]);
 	const start = scenario.calls.length;
 	finish();

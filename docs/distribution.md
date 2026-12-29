@@ -505,9 +505,11 @@ workflow, `expected_component` for the original package source, and
 `expected_gem_sha256` for the exact archive.
 
 The engine checks publication history across main revisions. Any previous
-publication attempt for the version, ambiguous run title or incomplete
-history blocks automatic retries. A clearly identified rehearsal alone does
-not block publication. For a separately authorized manual recovery, use the
+publication attempt for the version or incomplete history blocks automatic
+retries. A clearly identified rehearsal alone does not block publication.
+For older runs with ambiguous titles the engine requires Git evidence that
+the run predates the package source or its certified catalog lacked a grant
+for this gem. For a separately authorized manual recovery, use the
 original tag, promotion and worker, `publish=true`, `bootstrap=false` and omit
 the three automatic expectations. The public recorder verifies the original
 candidate and successful publishing attempt, attestation and public consumer

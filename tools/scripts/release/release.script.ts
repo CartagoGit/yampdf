@@ -764,13 +764,43 @@ function rubyDispatchSource(runner: CommandRunner, mainSha: string, ledger: Rele
 	return pin.releaseTag === scope.workerTag ? { ...scope, source } : null;
 }
 
-/** A failed or unidentified attempt on any main revision can already have submitted the gem. */
-function rubyDispatchHistoryClear(runs: readonly { headSha?: string; displayTitle: string }[], tag: string): boolean {
-	if (!Array.isArray(runs) || runs.length >= 100) return false;
+const RUBY_HISTORY_LIMIT = 500;
+
+/** Before run-name, rehearsal and publication shared a title. Only immutable source evidence can exclude a run. */
+function excludesRubyPublication(runner: CommandRunner, revision: string, mainSha: string, source: string, tag: string): boolean {
+	if (revision === mainSha) return false;
+	const ancestor = (before: string, after: string) => runner('git', ['merge-base', '--is-ancestor', before, after]).status;
+	if (revision !== source && ancestor(revision, source) === 0) return true;
+	if (ancestor(revision, mainSha) !== 0 || (revision !== source && ancestor(source, revision) !== 0)) return false;
+	const historical = runner('git', ['show', `${revision}:releases/distribution.json`]);
+	if (historical.status !== 0) return false;
+	try {
+		const catalog = parseJson<{ publishers?: { ruby?: { workflow?: string; environment?: string;
+			bootstrap?: { componentTag?: string }; updates?: Record<string, unknown> } } }>(historical.stdout, 'Historical Ruby publisher catalog');
+		const publisher = catalog.publishers?.ruby;
+		if (publisher?.workflow !== 'publish-rubygems.yml' || publisher.environment !== 'publish-rubygems'
+			|| publisher.bootstrap?.componentTag !== RUBY_BOOTSTRAP_TAG) return false;
+		const updates = publisher.updates;
+		return updates === undefined || (updates !== null && typeof updates === 'object'
+			&& !Array.isArray(updates) && !Object.hasOwn(updates, tag));
+	} catch {
+		// An unreadable historical catalog cannot rule out a submission.
+		return false;
+	}
+}
+
+function rubyDispatchHistoryClear(runner: CommandRunner, runs: readonly { headSha?: string; displayTitle: string }[],
+	mainSha: string, source: string, tag: string): boolean {
+	if (!Array.isArray(runs) || runs.length >= RUBY_HISTORY_LIMIT) return false;
+	const excluded = new Set<string>();
 	return runs.every(run => {
-		if (!SHA.test(run?.headSha ?? '') || typeof run.displayTitle !== 'string') return false;
+		if (!run?.headSha || !SHA.test(run.headSha) || typeof run.displayTitle !== 'string') return false;
 		const title = /^RubyGems (ruby\/v\S+) \((publish|rehearse)\)$/u.exec(run.displayTitle);
-		return Boolean(title && rubyVersionAtComponentTag(title[1]!) && (title[1] !== tag || title[2] === 'rehearse'));
+		if (title && rubyVersionAtComponentTag(title[1]!)) return title[1] !== tag || title[2] === 'rehearse';
+		if (excluded.has(run.headSha)) return true;
+		if (!excludesRubyPublication(runner, run.headSha, mainSha, source, tag)) return false;
+		excluded.add(run.headSha);
+		return true;
 	});
 }
 
@@ -817,9 +847,10 @@ function dispatchRegistryRelease(runner: CommandRunner, mainSha: string, registr
 	const fields = 'databaseId,displayTitle,status,conclusion';
 	const runs = parseJson<{ databaseId: number; displayTitle: string; status: string; conclusion: string | null; headSha?: string }[]>(
 		invoke(runner, 'gh', ['run', 'list', '--workflow', workflow, '--branch', 'main', '--event', 'workflow_dispatch',
-			...(component === 'dotnet' ? ['--commit', mainSha] : []), '--limit', '100', '--json', ruby ? `${fields},headSha` : fields]),
+			...(component === 'dotnet' ? ['--commit', mainSha] : []), '--limit', ruby ? String(RUBY_HISTORY_LIMIT) : '100',
+			'--json', ruby ? `${fields},headSha` : fields]),
 		'Registry workflow history');
-	if (ruby && !rubyDispatchHistoryClear(runs, tag)) {
+	if (ruby && !rubyDispatchHistoryClear(runner, runs, mainSha, ruby.source, tag)) {
 		console.log(`RubyGems ${tag} has a previous attempt or ambiguous history. Verify it before recovery.`);
 		return false;
 	}
