@@ -36,6 +36,7 @@ The release-wide plan already checks exact ordinary registry versions and compon
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/alpha-distribution-gate.spec.ts tools/scripts/package/public-distribution-matrix.spec.ts`, `bun run typecheck` and `bun run validate`. Reject recorded native digest substitution, inconsistent C/C++ evidence and a native lane introduced at the transition. Preserve historical fresh native proof acceptance and exact matching receipt acceptance."
   - "Run `bun tools/scripts/package/public-distribution-matrix.script.ts --tag=v0.58.0` and `bun tools/scripts/release/engine/plan.script.ts --json` on the committed candidate. Explain remaining authoritative blockers without publishing or forcing a package version."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/alpha-distribution-gate.spec.ts,tools/scripts/package/public-distribution-matrix.spec.ts @8b09d94
 
 ## acceptance
 
