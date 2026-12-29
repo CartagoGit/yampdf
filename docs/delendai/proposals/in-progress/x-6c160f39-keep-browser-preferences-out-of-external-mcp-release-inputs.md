@@ -2,7 +2,7 @@
 id: x-6c160f39
 title: "Keep browser preferences out of external MCP release inputs"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
