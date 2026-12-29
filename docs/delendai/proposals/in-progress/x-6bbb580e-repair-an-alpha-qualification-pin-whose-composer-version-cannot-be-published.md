@@ -2,7 +2,7 @@
 id: x-6bbb580e
 title: "Repair an alpha qualification pin whose Composer version cannot be published"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
