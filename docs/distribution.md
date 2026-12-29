@@ -99,7 +99,7 @@ To re-run the isolated public consumers, supply an absolute new JSON path inside
 bun tools/scripts/package/public-distribution-matrix.script.ts --tag=vPROJECT_VERSION --live --output=/absolute/checkout/.cache/yampdf/checkpoints/distribution.json
 ```
 
-The live runner uses the existing toolbox and checks one registry at a time. Add `--component=ID` to run a single lane, or supply `--python-candidate=DIR` and `--java-candidate=DIR` when you have their exact retained candidate artifacts. These artifacts establish identity; the consumer still downloads from the public registry. A missing candidate, missing publication, unavailable producer, failed integrity check or skipped lane keeps the release incomplete and returns exit code 1. The plan and report list required channels staged for their first publication under `pendingBootstrap`. The report remains incomplete while any of these channels still needs to join the public matrix. The JSON report is still saved with the eligible measurements and their hashes. The Rust lane uses the same read-only consumer as the protected crates.io workflow. The C and C++ lanes still require public native archive admission.
+The live runner uses the existing toolbox and schedules up to two lane checks concurrently. Each independent proof runs on a worker thread so synchronous toolbox commands can overlap. The report preserves catalog order. C and C++ share one native archive proof. Add `--component=ID` to run a single lane, or supply `--python-candidate=DIR` and `--java-candidate=DIR` when you have their exact retained candidate artifacts. These artifacts establish identity; the consumer still downloads from the public registry. A missing candidate, missing publication, unavailable producer, failed integrity check or skipped lane keeps the release incomplete and returns exit code 1. The plan and report list required channels staged for their first publication under `pendingBootstrap`. The report remains incomplete while any of these channels still needs to join the public matrix. The JSON report is still saved with the eligible measurements and their hashes. The Rust lane uses the same read-only consumer as the protected crates.io workflow. The C and C++ lanes still require public native archive admission.
 
 An ordinary certified release dispatches the native SDK attachment after a new
 core component tag is published. C99 and C++11 share the Linux x64 glibc
@@ -130,7 +130,7 @@ This command performs read-only provenance and artifact verification. It never a
 
 ## Publication after the component release
 
-A registry workflow may be dispatched by the ordinary release finish when the newly changed component version has its own annotated tag pointing to the same certified main merge. Each dispatched provider receives the exact main commit as `expected_main`. The candidate stage checks that the workflow revision and the verified component tag both match the dispatched commit before it stages an archive. A project release carrying an unchanged or older unpublished component leaves that registry untouched. The separately authorized first-package and recovery paths use the protected workflow and the exact component tag and original promotion. Package publishing does not run on an hourly schedule.
+A registry workflow may be dispatched by the ordinary release finish when the newly changed component version has its own annotated tag pointing to the same certified main merge. Each dispatched provider receives the exact main commit as `expected_main`. The candidate stage checks the workflow revision and the verified component tag before staging an archive. An unchanged component stays idle unless the release introduces the [first exact Ruby grant](#rubygems-candidate-rehearsal) for the still-current version. That grant binds the original component promotion and worker separately from the newly certified workflow commit. The separately authorized first-package and recovery paths use the protected workflow and the exact component tag and original promotion. Package publishing does not run on an hourly schedule.
 
 GitHub release metadata and private candidate archives identify what was built. A public registry receipt and an ordinary isolated consumer establish what can be installed from the public registry. Before alpha, record the first public package, current package and installation documentation, and real public-consumer evidence for every supported ecosystem in the [public distribution matrix](delendai/evidence/public-distribution-matrix.md).
 
@@ -494,7 +494,24 @@ publisher into a trusted publisher for the gem. Later uploads use that trusted p
 For an approved update, the certified catalog must contain an entry under
 `publishers.ruby.updates` keyed by the exact Ruby component tag. Each entry
 binds `componentTag`, `promotion`, `workerTag` and `gemSha256`. The update
-dispatch uses `bootstrap=false`. The public recorder verifies the original
+dispatch uses `bootstrap=false`. Ordinary `release finish` only dispatches a
+new Ruby version on its first exact catalog authorization. The gem embeds
+its source revision, so its digest usually becomes available after promotion.
+Qualify the exact tag first and certify the catalog entry in a later release.
+For this case the still-current Ruby version must match the ledger and its
+original annotated tag. The entry must be absent from the previous release
+catalog. The workflow receives `expected_main` for the newly certified
+workflow, `expected_component` for the original package source, and
+`expected_gem_sha256` for the exact archive.
+
+The engine checks publication history across main revisions. Any previous
+publication attempt for the version or incomplete history blocks automatic
+retries. A clearly identified rehearsal alone does not block publication.
+For older runs with ambiguous titles the engine requires Git evidence that
+the run predates the package source or its certified catalog lacked a grant
+for this gem. For a separately authorized manual recovery, use the
+original tag, promotion and worker, `publish=true`, `bootstrap=false` and omit
+the three automatic expectations. The public recorder verifies the original
 candidate and successful publishing attempt, attestation and public consumer
 before advancing the current Ruby receipt and preserving earlier receipts.
 Use the canonical component tag and original package promotion when recording.

@@ -297,6 +297,35 @@ function record(
 	};
 }
 
+test('release engine specs can inherit runtime coverage through the always-on release gate', async () => {
+	const workflow = Bun.YAML.parse(await Bun.file(new URL('../../../.github/workflows/pr.yml', import.meta.url)).text()) as {
+		jobs: { gate: { if?: string; steps: { uses?: string }[] }; ci: { needs: string[] } };
+	};
+	const action = Bun.YAML.parse(await Bun.file(new URL('../../../.github/actions/release-engine-checks/action.yml', import.meta.url)).text()) as {
+		runs: { steps: { run?: string }[] };
+	};
+	expect(workflow.jobs.gate.if).toBeUndefined();
+	expect(workflow.jobs.gate.steps).toContainEqual(expect.objectContaining({ uses: './.github/actions/release-engine-checks' }));
+	expect(workflow.jobs.ci.needs).toContain('gate');
+	expect(action.runs.steps.some(({ run }) => run?.startsWith('bun test tools/scripts/release/engine/tests/ '))).toBeTrue();
+
+	const surfaces = SURFACES.filter(({ name }) => ['core', 'bindings', 'preview'].includes(name));
+	const inherited = surfaces.map(surface => record(surface, 'base'));
+	const plan = (changedPaths: string[], retainedRecords = inherited) => evaluateCumulativeCertification({
+		candidateSha: 'candidate', sourceRun: 'candidate-run', surfaces, retainedRecords, jobResults: [],
+		commits: [
+			{ sha: 'base', parents: [], changedPaths: [] },
+			{ sha: 'candidate', parents: ['base'], changedPaths },
+		],
+	});
+	const specs = ['tools/scripts/release/engine/tests/baseline.spec.ts', 'tools/scripts/release/engine/tests/fixtures/probe.spec.ts'];
+	expect(plan(specs).surfaces.every(({ selected, covered }) => !selected && covered)).toBeTrue();
+	expect(plan(specs, []).surfaces.every(({ selected, covered }) => selected && !covered)).toBeTrue();
+	for (const runtime of ['tools/scripts/release/engine/git.helper.ts', 'tools/scripts/release/engine/tests/runtime.ts', 'product/yampdf/core/src/lib.rs']) {
+		expect(plan([...specs, runtime]).surfaces.every(({ selected, covered }) => selected && !covered)).toBeTrue();
+	}
+});
+
 test('an exact Git release recording retains independently certified runtime coverage', () => {
 	const root = mkdtempSync(join(tmpdir(), 'yampdf-ci-release-recording-'));
 	const git = (...args: string[]) => {

@@ -201,7 +201,7 @@ test('a later admitted worker qualifies a new PHP version and reanchors the defe
 		const path = join(fixture.root, 'releases/state.json');
 		const originalLedger = readFileSync(path, 'utf8');
 		const record = () => Bun.spawnSync([
-			process.execPath, join(fixture.root, 'tools/scripts/release/engine/record.script.ts'), `--revision=${qualified}`, `--tag=${projectTag}`,
+			process.execPath, '--no-install', join(fixture.root, 'tools/scripts/release/engine/record.script.ts'), `--revision=${qualified}`, `--tag=${projectTag}`,
 		], { cwd: fixture.root });
 		expect(record().exitCode).not.toBe(0);
 		expect(readFileSync(path, 'utf8')).toBe(originalLedger);
