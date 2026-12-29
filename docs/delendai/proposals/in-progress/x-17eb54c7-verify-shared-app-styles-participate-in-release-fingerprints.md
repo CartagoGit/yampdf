@@ -2,7 +2,7 @@
 id: x-17eb54c7
 title: "Verify shared app styles participate in release fingerprints"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
