@@ -11,8 +11,8 @@ final class VersionConstant
 {
     public const BINDING = "php";
     public const BINDING_VERSION = "0.17.0";
-    public const CORE_VERSION = "0.17.4";
-    public const CORE_VERSION_RANGE = ">=0.17.0 <0.18.0";
+    public const CORE_VERSION = "0.19.0";
+    public const CORE_VERSION_RANGE = ">=0.19.0 <0.20.0";
     public const CONTRACT_VERSION = 0;
     public const WORKER_PROTOCOL_VERSION = 0;
     public const ABI_VERSION = 0;
