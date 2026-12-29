@@ -19,6 +19,22 @@ removed the historical `alpha` alias. Anonymous npm metadata confirmed
 `latest` and `prealpha` at `0.18.4` and the explicit historical version
 `0.14.0-alpha.1` remained available.
 
+A fresh anonymous registry check on 2026-12-29 confirmed that the `alpha`
+alias remains absent and both `latest` and `prealpha` resolve to `0.18.4`.
+The explicit historical and current tarballs downloaded successfully and
+matched their registry-published integrity values.
+[Public tags](https://registry.npmjs.org/-/package/yampdf/dist-tags) ·
+[Historical version](https://registry.npmjs.org/yampdf/0.14.0-alpha.1) ·
+[Current version](https://registry.npmjs.org/yampdf/0.18.4)
+
+| Downloaded archive | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `yampdf-0.14.0-alpha.1.tgz` | 56,176 | `bb5ae605f0b4296be1d54e616dae0896bfdc6fd64240aca75780cd513b1e2d45` |
+| `yampdf-0.18.4.tgz` | 57,695 | `b08e8dbf5e7191a8e09da3dc94a4d8046a031748a0c65fe7f995361d357ab427` |
+
+The `0.18.4` SHA-256 also matches the verified npm receipt in
+[`releases/state.json`](../../../releases/state.json).
+
 The owner authorized the separate
 [initial RubyGems publication](https://github.com/CartagoGit/yampdf/actions/runs/52380485801)
 of the exact `ruby/v0.1.3` archive from its original promotion. Its public
