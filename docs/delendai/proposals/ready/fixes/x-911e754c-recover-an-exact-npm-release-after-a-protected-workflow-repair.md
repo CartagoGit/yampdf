@@ -30,7 +30,7 @@ The 0.18.5 npm run 52410284635 failed before publication in Preview candidate pr
 
 ### S1 — Admit only an explicitly authorized exact npm recovery on certified protected main
 - **Status**: pending
-- **Files**: `.github/workflows/publish-npm.yml`, `tools/scripts/release/release.script.ts`, `tools/scripts/package/npm-release.script.ts`, `tools/scripts/package/npm-release.spec.ts`, `tools/scripts/package/registry-publication-workflows.spec.ts`
+- **Files**: `.github/workflows/publish-npm.yml`, `.github/workflows/preview-sdk-proof.yml`, `tools/scripts/release/release.script.ts`, `tools/scripts/package/npm-release.script.ts`, `tools/scripts/package/npm-release.spec.ts`, `tools/scripts/package/registry-publication-workflows.spec.ts`, `tools/scripts/ci/preview-sdk-workflow.spec.ts`, `tools/scripts/ci/workflows.script.ts`
 - **Gate**: type
 - **Decisions**: Distinguish original certified SDK source and later protected workflow revision. Require exact annotated project and component tags, original merged promotion and successful source certification, a separately certified current main workflow, a terminal existing attempt proved to have stopped before registry mutation, and a live absent npm version. Fail closed on missing job evidence, any ambiguous submission, or tag conflicts. When a certified matching worker release is already public, verify its exact digests and reuse it read-only instead of rebuilding or reattaching it. Preserve the regular offline Preview proof, package integrity check, OIDC environment and lifecycle channel behavior.
 - acceptance:
