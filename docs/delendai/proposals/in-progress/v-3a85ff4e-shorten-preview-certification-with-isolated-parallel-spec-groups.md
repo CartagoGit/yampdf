@@ -2,7 +2,7 @@
 id: v-3a85ff4e
 title: "Shorten Preview certification with isolated parallel spec groups"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
