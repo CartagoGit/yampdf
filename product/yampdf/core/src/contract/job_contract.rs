@@ -265,52 +265,94 @@ fn fail(operation: &str, msg: impl Into<String>) -> YamPdfError {
 }
 
 fn is_length(v: &Value) -> bool {
-    let Some(raw) = v.as_str() else { return false };
-    let s = raw.trim();
-    // ^[0-9]+(\.[0-9]+)?(mm|cm|in|pt)$
-    let bytes = s.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() && bytes[i].is_ascii_digit() { i += 1; }
-    if i == 0 { return false; }
-    if i < bytes.len() && bytes[i] == b'.' {
-        i += 1;
-        let start = i;
-        while i < bytes.len() && bytes[i].is_ascii_digit() { i += 1; }
-        if i == start { return false; }
-    }
-    let unit = &s[i..];
-    matches!(unit, "mm" | "cm" | "in" | "pt")
-}
-
-fn is_format(v: &Value) -> bool {
-    matches!(v.as_str(), Some("A4" | "A3" | "A5" | "Letter" | "Legal" | "css"))
+    v.as_str().is_some_and(|value| contract_length_to_mm(value).is_ok())
 }
 
 fn valid_size(v: &Value) -> bool {
-    if let Some(arr) = v.as_array() {
-        return arr.len() == 2 && arr.iter().all(is_length);
-    }
-    is_format(v)
+    v.as_str() == Some("css") || render_size_mm(v, true).is_some()
 }
 
-/// Parse a contract length string to millimeters.
+/// Parse a nonnegative, finite length string to millimeters.
 pub fn length_to_mm(value: &str) -> Result<f64, YamPdfError> {
-    let trimmed = value.trim();
-    let unit_start = trimmed
-        .find(|c: char| c.is_alphabetic())
-        .ok_or_else(|| fail("units", format!("bad length: {value}")))?;
-    let (num, unit) = trimmed.split_at(unit_start);
-    let n: f64 = num.parse().map_err(|_| fail("units", format!("bad length: {value}")))?;
-    if num.is_empty() || !num.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
-        return Err(fail("units", format!("bad length: {value}")));
+    parse_length_mm(value, false)
+}
+
+fn contract_length_to_mm(value: &str) -> Result<f64, YamPdfError> {
+    parse_length_mm(value, true)
+}
+
+fn parse_length_mm(value: &str, wire_syntax: bool) -> Result<f64, YamPdfError> {
+    let bad_length = || fail("units", format!("bad length: {value}"));
+    let value = value.trim();
+    let end = value.bytes().take_while(|b| b.is_ascii_digit() || *b == b'.').count();
+    let (number, unit) = value.split_at(end);
+    // The direct helper historically accepts decimal points next to the unit or
+    // at the start; wire lengths require a digit on either side of the point.
+    if wire_syntax && (number.starts_with('.') || number.ends_with('.')) {
+        return Err(bad_length());
     }
-    match unit {
-        "mm" => Ok(n),
-        "cm" => Ok(n * 10.0),
-        "in" => Ok(n * 25.4),
-        "pt" => Ok(n * 25.4 / 72.0),
-        _ => Err(fail("units", format!("bad unit: {value}"))),
+    let number: f64 = number.parse().map_err(|_| bad_length())?;
+    let factor = match unit {
+        "mm" => 1.0,
+        "cm" => 10.0,
+        "in" => 25.4,
+        "pt" => 25.4 / 72.0,
+        _ => return Err(fail("units", format!("bad unit: {value}"))),
+    };
+    let mm = number * factor;
+    if !mm.is_finite() {
+        return Err(bad_length());
     }
+    Ok(mm)
+}
+
+fn physical_size_mm(size: &Value, wire_syntax: bool) -> Option<[f64; 2]> {
+    if let Some(dimensions) = size.as_array() {
+        let [width, height] = dimensions.as_slice() else { return None };
+        let width = parse_length_mm(width.as_str()?, wire_syntax).ok()?;
+        let height = parse_length_mm(height.as_str()?, wire_syntax).ok()?;
+        return (width > 0.0 && height > 0.0).then_some([width, height]);
+    }
+    format_to_mm(size)
+}
+
+pub(crate) fn page_css_length(mm: f64) -> String {
+    format!("{mm:.6}mm")
+}
+
+fn render_size_mm(size: &Value, wire_syntax: bool) -> Option<[f64; 2]> {
+    // Reject a dimension that would become zero in the generated @page rule.
+    physical_size_mm(size, wire_syntax)
+        .filter(|size| size.iter().all(|mm| page_css_length(*mm) != "0.000000mm"))
+}
+
+const PT_PER_MM: f64 = 72.0 / 25.4;
+
+/// Resolve a contract sheet spec (named format or ["210mm","297mm"]) to pt.
+pub fn sheet_to_pt(sheet: &Value) -> Result<[f64; 2], YamPdfError> {
+    sheet_size_pt(sheet, false)
+}
+
+pub(crate) fn contract_sheet_to_pt(sheet: &Value) -> Result<[f64; 2], YamPdfError> {
+    sheet_size_pt(sheet, true)
+}
+
+fn sheet_size_pt(sheet: &Value, wire_syntax: bool) -> Result<[f64; 2], YamPdfError> {
+    physical_size_mm(sheet, wire_syntax)
+        .map(|size| size.map(|mm| mm * PT_PER_MM))
+        .filter(|size| size.iter().all(|pt| pt.is_finite()))
+        .ok_or_else(|| fail("compose", "compose sheet needs two positive finite dimensions (named format or [w,h])"))
+}
+
+pub(crate) fn compose_offsets_pt(job: &Value) -> Result<[f64; 2], YamPdfError> {
+    let read = |field: &str| {
+        let Some(value) = job.get(field) else { return Ok(0.0) };
+        value.as_str().and_then(|value| contract_length_to_mm(value).ok())
+            .map(|mm| mm * PT_PER_MM)
+            .filter(|pt| pt.is_finite())
+            .ok_or_else(|| fail("compose", format!("{field} must be a nonnegative length with units and finite in points")))
+    };
+    Ok([read("margin")?, read("gap")?])
 }
 
 /// Named format → [widthMm, heightMm]; "css" → None (honor @page).
@@ -328,15 +370,9 @@ pub fn format_to_mm(size: &Value) -> Option<[f64; 2]> {
 /// Effective page size in mm for a validated render job (None = honor CSS).
 pub fn size_mm(job: &RenderJob) -> Result<Option<[f64; 2]>, YamPdfError> {
     let Some(size) = &job.size else { return Ok(None) };
-    if let Some(arr) = size.as_array() {
-        // A validated job carries a size of exactly two lengths, but this
-        // function is PUBLIC: a hand-built job must not make it panic.
-        let bad = || fail("size", "size must be [width,height] with units");
-        let w = arr.get(0).and_then(|v| v.as_str()).ok_or_else(bad)?;
-        let h = arr.get(1).and_then(|v| v.as_str()).ok_or_else(bad)?;
-        return Ok(Some([length_to_mm(w)?, length_to_mm(h)?]));
-    }
-    Ok(format_to_mm(size))
+    if size.as_str() == Some("css") { return Ok(None); }
+    render_size_mm(size, false).map(Some)
+        .ok_or_else(|| fail("size", "size must be [width,height] with positive finite dimensions or a named format"))
 }
 
 /// Effective page margin in mm for a validated render job (None = no margin).
@@ -471,7 +507,7 @@ fn parse_render(j: &Value, operation: &str) -> Result<RenderJob, YamPdfError> {
     }
     if let Some(size) = j.get("size") {
         if !valid_size(size) {
-            return Err(fail(operation, "size must be [width,height] with units or a named format"));
+            return Err(fail(operation, "size must be [width,height] with positive finite dimensions or a named format"));
         }
     }
     if let Some(m) = j.get("margin") {
@@ -557,18 +593,13 @@ pub fn validate_job(input: &Value) -> Result<Job, YamPdfError> {
         Some("compose") => {
             typed_field(input, "inputs", "compose", |v| v.is_array())?;
             typed_field(input, "sheet", "compose", |v| v.is_array() || v.is_string())?;
-            typed_field(input, "margin", "compose", |v| v.is_string())?;
-            typed_field(input, "gap", "compose", |v| v.is_string())?;
             let inputs = input.get("inputs").and_then(|v| v.as_array())
                 .filter(|a| !a.is_empty() && a.iter().all(|p| p.is_string()))
                 .ok_or_else(|| fail("compose", "compose requires a non-empty inputs array of PDF paths"))?;
             let _ = inputs;
             let sheet = input.get("sheet").ok_or_else(|| fail("compose", "compose requires a sheet"))?;
-            let ok_arr = sheet.as_array().map(|a| a.len() == 2 && a.iter().all(is_length)).unwrap_or(false);
-            let ok_fmt = sheet.as_str().map(|s| matches!(s, "A4"|"A3"|"A5"|"Letter"|"Legal")).unwrap_or(false);
-            if !ok_arr && !ok_fmt { return Err(fail("compose", "compose sheet must be [width,height] with units or a named format")); }
-            if let Some(m) = input.get("margin") { if !is_length(m) { return Err(fail("compose", "margin must be a length with units")); } }
-            if let Some(g) = input.get("gap") { if !is_length(g) { return Err(fail("compose", "gap must be a length with units")); } }
+            contract_sheet_to_pt(sheet)?;
+            compose_offsets_pt(input)?;
             Ok(Job::Compose(input.clone()))
         }
         other => Err(fail(operation, format!("unsupported operation in v0 planner: {}", other.unwrap_or("")))),

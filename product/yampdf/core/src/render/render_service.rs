@@ -28,7 +28,7 @@ use crate::engine::engine_service::{ensure_engine, no_sandbox, system_chromium_s
 use crate::io::process_guard::{create_private_file, TempDir};
 use crate::io::source_reader_service::read_source;
 use crate::contract::errors_constant::{classify_engine_failure, YamPdfError, CANCELLED, ENGINE_UNAVAILABLE, IO_ERROR, RENDER_TIMEOUT, RESOURCE_MISSING};
-use crate::contract::job_contract::{margin_mm, size_mm, RenderJob};
+use crate::contract::job_contract::{margin_mm, page_css_length, size_mm, RenderJob};
 use crate::styles::styles_service::{
     prepare_render_stylesheet, rebase_stylesheet, RenderStylesheet, StylesheetSourceBudget,
 };
@@ -1092,7 +1092,7 @@ fn inject_last_style(src: &str, css: &str) -> String {
 
 fn page_size_rule(job: &RenderJob) -> Result<Option<String>, YamPdfError> {
     let Some([width, height]) = size_mm(job)? else { return Ok(None) };
-    Ok(Some(format!("@page{{size:{width:.6}mm {height:.6}mm;}}")))
+    Ok(Some(format!("@page{{size:{} {};}}", page_css_length(width), page_css_length(height))))
 }
 
 /// The base URL of the staged document: the directory the document CAME
