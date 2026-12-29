@@ -39,6 +39,8 @@ The owner explicitly requests wider distribution and practical future automation
 - acceptance:
   - "Run `bun test libs/package-downloads/tests/distribution-channels.spec.ts libs/package-downloads/tests/downloads-cli.spec.ts tools/scripts/package/distribution-channels.spec.ts tools/scripts/package/downloads-collect.spec.ts apps/docs/tests/downloads.spec.ts apps/docs/tests/distribution.spec.ts --bail`; injected channel metadata/receipts must cover planned/absent/verified/stale/unknown, per-channel version differences, incompatible counters, genuine zero, normalized identity mismatch and no auth/write. Preserve every npm/PHP legacy receipt and installation command."
   - "Run `bun run typecheck` and `bun run validate`; read-only CLI/help must perform no external write/account/key access, and inspect generated EN/ES download/distribution pages in existing themes using fixture snapshots. No new channel is public/authorized merely because its descriptor exists."
+- shipped-in: `9ac1c9e52469`
+- ledger: {"activeMs":594929,"agent":"gpt-6.3-astra","at":"2026-12-29T23:39:54.929Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.3-astra/f-536afda6-S1/secondary-discovery","wallMs":22243929}
 
 ### S2 — Add only the missing channel rehearsal tools to the one cumulative toolbox
 - **Status**: pending
