@@ -69,6 +69,18 @@ Retired proposal x-8a66f90a and commit 3f17dbd9ef84c17e6e493f5c9ff4e321a466bc1b 
   - "Run `bun test tools/scripts/rust/cargo-cache.spec.ts` for offline image generation, test-only mounts, host ownership and cleanup on failure."
   - "Run `bun tools/scripts/rust/parity.script.ts` through the compatible route and confirm native parity and no unexpected host writes."
 
+### S5 — Provide the OpenSSL development files required by the optional signing worker in the existing toolbox
+- **Status**: pending
+- **DependsOn**: [S3]
+- **Files**: `docker/toolbox/Dockerfile`, `tools/scripts/toolbox/toolbox-build.spec.ts`, `docs/packaging.md`
+- **Gate**: e2e
+- **Decisions**: Cargo.lock resolves openssl-sys 0.9.119 without openssl-src. The pdf-signatures graph enables no vendored feature. The installed Debian toolbox provides libssl3 and pkg-config but lacks openssl.pc and openssl/ssl.h. Add the matching pinned libssl-dev package to the existing shared image and document the distinction between build headers and runtime libraries. Keep the standard worker free of signing dependencies and preserve the package checksum and notice checks. Qualify through a coordinated rebuild in isolation.
+- acceptance:
+  - "Run `bun test tools/scripts/toolbox/toolbox-build.spec.ts` to cover the existing build recipe and the signing prerequisites."
+  - "Run `bun run toolbox build` followed by `bun run toolbox run --offline pkg-config --modversion openssl` on the isolated qualification host. Verify OpenSSL 3 and the development headers in the existing image."
+  - "Run `YAMPDF_TOOLCHAIN=toolbox bun run package:signing` and `bun run smoke:signing` in a clean local stage. Verify standard and signing archive separation, checksums, additional notices and the synthetic signing consumer."
+  - "Run `bun run validate` to retain the repository policy and packaging checks."
+
 ## acceptance
 
 - Run `bun test tools/scripts/rust/cargo-route.spec.ts tools/scripts/rust/cargo-cache.spec.ts tools/scripts/engine/fetch-engine.spec.ts` for explicit, missing, unavailable and incompatible routes, locked arguments, target isolation, ownership, failed builds and verifier checks.
@@ -80,6 +92,10 @@ Retired proposal x-8a66f90a and commit 3f17dbd9ef84c17e6e493f5c9ff4e321a466bc1b 
 - Run `bun run package` in disposable local stages with host Cargo and with the compatible toolbox. Verify the default, signing and native SDK archives, notices and SBOM.
 - Run `bun test tools/scripts/rust/cargo-cache.spec.ts` for offline image generation, test-only mounts, host ownership and cleanup on failure.
 - Run `bun tools/scripts/rust/parity.script.ts` through the compatible route and confirm native parity and no unexpected host writes.
+- Run `bun test tools/scripts/toolbox/toolbox-build.spec.ts` to cover the existing build recipe and the signing prerequisites.
+- Run `bun run toolbox build` followed by `bun run toolbox run --offline pkg-config --modversion openssl` on the isolated qualification host. Verify OpenSSL 3 and the development headers in the existing image.
+- Run `YAMPDF_TOOLCHAIN=toolbox bun run package:signing` and `bun run smoke:signing` in a clean local stage. Verify standard and signing archive separation, checksums, additional notices and the synthetic signing consumer.
+- Run `bun run validate` to retain the repository policy and packaging checks.
 
 ## Ledger
 
