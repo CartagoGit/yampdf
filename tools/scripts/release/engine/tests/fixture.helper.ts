@@ -17,7 +17,8 @@
 // That is what makes the hermeticity proof possible — the suite can only
 // be green if it read the fixture.
 // Tools convention §3.1 (TS+Bun).
-import { cpSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, symlinkSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -25,6 +26,19 @@ import { loadRegistry, ROOT, type Registry } from '../registry.helper.ts';
 
 /** Copy the release command sources used by isolated CLI fixtures. */
 export function copyReleaseEngineFixture(root: string): void {
+	// Temporary repositories sit outside the workspace dependency tree.
+	// Use the locked compiler even in a fresh runner with no registry cache.
+	const dependencies = join(root, 'node_modules');
+	const compiler = join(dependencies, 'typescript');
+	if (!existsSync(compiler)) {
+		const installed = dirname(createRequire(import.meta.url).resolve('typescript/package.json'));
+		mkdirSync(dependencies, { recursive: true });
+		// A broad fixture commit must never capture an absolute path on the host.
+		const info = join(root, '.git', 'info');
+		mkdirSync(info, { recursive: true });
+		appendFileSync(join(info, 'exclude'), '\n/node_modules/\n');
+		symlinkSync(installed, compiler, process.platform === 'win32' ? 'junction' : 'dir');
+	}
 	for (const path of [
 		'tools/scripts/release/engine',
 		'libs/native/platform-package.service.ts',

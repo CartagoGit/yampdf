@@ -297,6 +297,35 @@ function record(
 	};
 }
 
+test('release engine specs can inherit runtime coverage through the always-on release gate', async () => {
+	const workflow = Bun.YAML.parse(await Bun.file(new URL('../../../.github/workflows/pr.yml', import.meta.url)).text()) as {
+		jobs: { gate: { if?: string; steps: { uses?: string }[] }; ci: { needs: string[] } };
+	};
+	const action = Bun.YAML.parse(await Bun.file(new URL('../../../.github/actions/release-engine-checks/action.yml', import.meta.url)).text()) as {
+		runs: { steps: { run?: string }[] };
+	};
+	expect(workflow.jobs.gate.if).toBeUndefined();
+	expect(workflow.jobs.gate.steps).toContainEqual(expect.objectContaining({ uses: './.github/actions/release-engine-checks' }));
+	expect(workflow.jobs.ci.needs).toContain('gate');
+	expect(action.runs.steps.some(({ run }) => run?.startsWith('bun test tools/scripts/release/engine/tests/ '))).toBeTrue();
+
+	const surfaces = SURFACES.filter(({ name }) => ['core', 'bindings', 'preview'].includes(name));
+	const inherited = surfaces.map(surface => record(surface, 'base'));
+	const plan = (changedPaths: string[], retainedRecords = inherited) => evaluateCumulativeCertification({
+		candidateSha: 'candidate', sourceRun: 'candidate-run', surfaces, retainedRecords, jobResults: [],
+		commits: [
+			{ sha: 'base', parents: [], changedPaths: [] },
+			{ sha: 'candidate', parents: ['base'], changedPaths },
+		],
+	});
+	const specs = ['tools/scripts/release/engine/tests/baseline.spec.ts', 'tools/scripts/release/engine/tests/fixtures/probe.spec.ts'];
+	expect(plan(specs).surfaces.every(({ selected, covered }) => !selected && covered)).toBeTrue();
+	expect(plan(specs, []).surfaces.every(({ selected, covered }) => selected && !covered)).toBeTrue();
+	for (const runtime of ['tools/scripts/release/engine/git.helper.ts', 'tools/scripts/release/engine/tests/runtime.ts', 'product/yampdf/core/src/lib.rs']) {
+		expect(plan([...specs, runtime]).surfaces.every(({ selected, covered }) => selected && !covered)).toBeTrue();
+	}
+});
+
 test('an exact Git release recording retains independently certified runtime coverage', () => {
 	const root = mkdtempSync(join(tmpdir(), 'yampdf-ci-release-recording-'));
 	const git = (...args: string[]) => {
@@ -934,6 +963,8 @@ test.each([
 	['.github/actions/build-toolbox/action.yml', ['bindings', 'core', 'docs', 'preview']],
 	['docs/planning/support-matrix.json', ['docs']],
 	['libs/package-downloads/downloads-cli.service.ts', ['docs']],
+	['libs/package-downloads/downloads.registry.ts', ['docs', 'mcp']],
+	['releases/compatibility.json', ['bindings', 'core', 'docs', 'mcp', 'preview']],
 	['apps/runner/src/host.service.ts', ['bindings']],
 	['apps/runner/tests/host.spec.ts', ['bindings']],
 	['composer.json', ['bindings']],
@@ -947,7 +978,7 @@ test.each([
 	['apps/external-mcp/tests/mcp.spec.ts', ['mcp']],
 	['apps/external-mcp/README.md', []],
 	['libs/native/platform-package.service.ts', ['bindings', 'preview']],
-	['libs/native/java-toolchain.helper.ts', ['bindings', 'core', 'preview']],
+	['libs/native/java-toolchain.helper.ts', ['bindings', 'core', 'mcp', 'preview']],
 	['libs/native/java-toolchain.helper.spec.ts', ['bindings', 'core', 'preview']],
 	['libs/native/chrome-toolchain.helper.ts', ['bindings', 'core', 'docs', 'preview']],
 	['libs/native/native.helper.ts', ['bindings', 'core', 'preview']],

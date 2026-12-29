@@ -26,14 +26,16 @@ export type SiteAppVersions = {
 export function describeSiteApps(
   revision: string,
   projectVersion: string,
-  versions: Readonly<Record<"benchmarks" | "downloads", string>>,
+  versions: Readonly<{ docs?: string; benchmarks: string; downloads: string }>,
   distributionLedgerRevision?: string,
 ): SiteAppVersions {
   if (!/^[a-f0-9]{40}$/u.test(revision)) throw new Error("Docs build requires an exact source revision");
   if (distributionLedgerRevision !== undefined && !/^[a-f0-9]{40}$/u.test(distributionLedgerRevision)) {
     throw new Error("Docs build requires an exact distribution ledger revision");
   }
-  for (const [component, version] of Object.entries({ docs: projectVersion, ...versions })) {
+  // Before the first independent Docs release the site carried the project version.
+  const { docs = projectVersion, benchmarks, downloads } = versions;
+  for (const [component, version] of Object.entries({ project: projectVersion, docs, benchmarks, downloads })) {
     if (!versionPattern.test(version)) throw new Error(`Invalid Docs build version for ${component}`);
   }
   const application = (id: keyof typeof applicationPages, version: string) => ({
@@ -49,8 +51,8 @@ export function describeSiteApps(
     ...(distributionLedgerRevision && { distributionLedgerRevision }),
     projectVersion,
     applications: {
-      docs: application("docs", projectVersion),
-      playground: application("playground", projectVersion),
+      docs: application("docs", docs),
+      playground: application("playground", docs),
       benchmarks: application("benchmarks", versions.benchmarks),
       downloads: application("downloads", versions.downloads),
     },
@@ -74,7 +76,7 @@ export async function readSiteAppVersions(
   ]);
   const { version } = JSON.parse(project);
   const { versions } = JSON.parse(ledger);
-  return describeSiteApps(revision, version, { benchmarks: versions.benchmarks, downloads: versions.downloads }, distributionLedgerRevision);
+  return describeSiteApps(revision, version, versions, distributionLedgerRevision);
 }
 
 export async function verifyBuiltAppRoutes(output: string, manifest: SiteAppVersions): Promise<void> {

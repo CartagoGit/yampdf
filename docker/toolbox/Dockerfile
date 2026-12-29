@@ -156,14 +156,17 @@ RUN curl -fsSL --retry 4 --connect-timeout 15 --max-time 90 \
 
 ARG MAVEN_VERSION=3.9.16
 ARG MAVEN_SHA512=831a8591fe20c8243b1dbe7d71e3244f31d1665b0804b2e825e38cbbe5ce0cafb8338851f90780735568773e0a6cd07bbec107cda0b896b008b861075358b6f6
-# Apache retains pinned versions in its release archive after CDN retirement.
-RUN (curl -fsSL --retry 4 --connect-timeout 15 --max-time 90 --proto '=https' --proto-redir '=https' \
-       "https://downloads.apache.org/maven/maven-3/${MAVEN_VERSION}/binaries/apache-maven-${MAVEN_VERSION}-bin.tar.gz" \
-       -o /tmp/maven.tar.gz \
-     || curl -fsSL --retry 4 --connect-timeout 15 --max-time 90 --proto '=https' --proto-redir '=https' \
-       "https://archive.apache.org/dist/maven/maven-3/${MAVEN_VERSION}/binaries/apache-maven-${MAVEN_VERSION}-bin.tar.gz" \
-       -o /tmp/maven.tar.gz) \
-    && printf '%s  /tmp/maven.tar.gz\n' "${MAVEN_SHA512}" | sha512sum --check - \
+# Prefer Central. Apache archives pinned versions after CDN retirement.
+RUN set -eu; \
+    for mirror in \
+      "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/${MAVEN_VERSION}" \
+      "https://downloads.apache.org/maven/maven-3/${MAVEN_VERSION}/binaries" \
+      "https://archive.apache.org/dist/maven/maven-3/${MAVEN_VERSION}/binaries"; do \
+      if curl -fsSL --retry 1 --connect-timeout 8 --max-time 40 --proto '=https' --proto-redir '=https' \
+        "$mirror/apache-maven-${MAVEN_VERSION}-bin.tar.gz" -o /tmp/maven.tar.gz; then break; fi; \
+      rm -f /tmp/maven.tar.gz; \
+    done; \
+    printf '%s  /tmp/maven.tar.gz\n' "${MAVEN_SHA512}" | sha512sum --check - \
     && tar -xzf /tmp/maven.tar.gz -C /opt \
     && ln -s "/opt/apache-maven-${MAVEN_VERSION}/bin/mvn" /usr/local/bin/mvn \
     && rm /tmp/maven.tar.gz
@@ -274,9 +277,9 @@ RUN python3 -m venv /opt/yampdf-publisher \
     && /opt/yampdf-publisher/bin/python -m twine --version \
     && rm -f /tmp/yampdf-publisher-requirements.txt
 
-# Build independent C and C++ consumers of the installed native SDK.
+# Build independent C/C++ consumers and package-proof ZIP fixtures.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      cmake=3.25.1-1 g++=4:12.2.0-3 \
+      cmake=3.25.1-1 g++=4:12.2.0-3 zip=3.0-13+deb12u1 \
     && rm -rf /var/lib/apt/lists/*
 
 # The default toolbox remains the shared base. The isolated Ruby proof jobs

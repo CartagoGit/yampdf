@@ -7,11 +7,11 @@ use std::{sync::atomic::{AtomicBool, Ordering}, time::{Duration, Instant}};
 
 use serde_json::{json, Value};
 
-use crate::contract::errors_constant::{YamPdfError, CANCELLED, INVALID_INPUT, IO_ERROR};
+use crate::contract::errors_constant::{YamPdfError, CANCELLED, INVALID_INPUT, IO_ERROR, PDF_INVALID};
 use crate::contract::job_contract::{compose_offsets_pt, contract_sheet_to_pt, validate_job, EnginePolicy, FileRepeatRequest, Job, RenderJob, REPEAT_FILE_HINT, REPEAT_PAGE_LIMIT};
 use crate::engine::engine_service::{ApprovedEngine, resolve_validated_engine};
 use crate::engine::engine_manager_service::provisioning_deadline;
-use crate::pdf::pdf_service::{interleave, merge, optimize_owned_rendered_pdf, page_indices_in_order, preflight_repeat_destination, repeat_to_path, LargeRepeatLimits, LargeRepeatResult};
+use crate::pdf::pdf_service::{inspect, interleave, merge, optimize_owned_rendered_pdf, page_indices_in_order, preflight_repeat_destination, repeat_to_path, LargeRepeatLimits, LargeRepeatResult};
 use crate::render::render_service::{attach_unique_pdf_image_matches, reset_pdf_image_matches, owned_staging_dir, render_options, stage_render, RenderImageEvidence, RenderSession};
 
 const DEFAULT_RECYCLE: u64 = 250;
@@ -277,6 +277,9 @@ fn run_documents_controlled(
                 return Err(YamPdfError::new(CANCELLED, operation, "render cancelled"));
             }
             let rendered = rendered?;
+            if let Some(size) = render_options.size_mm {
+                verify_rendered_size(&rendered.pdf, size, operation)?;
+            }
             out.push(RenderedDocument { pdf: rendered.pdf, evidence: rendered.image_evidence });
             used += 1;
         }
@@ -285,6 +288,31 @@ fn run_documents_controlled(
     if let Some(mut session) = session.take() { session.close(); }
     result?;
     Ok(out)
+}
+
+fn verify_rendered_size(pdf: &[u8], [width, height]: [f64; 2], operation: &str) -> Result<(), YamPdfError> {
+    // Chromium quantizes CSS lengths before serializing PDF points.
+    const PRINT_ROUNDING_MM: f64 = 0.5;
+    let inspected = inspect(pdf, operation)?;
+    if inspected.pages == 0 {
+        return Err(YamPdfError::new(PDF_INVALID, operation, "rendered PDF has no pages"));
+    }
+    for (index, (actual_width, actual_height)) in inspected.boxes_mm.into_iter().enumerate() {
+        let matches = actual_width > 0.0 && actual_height > 0.0
+            && (actual_width - width).abs() <= PRINT_ROUNDING_MM
+            && (actual_height - height).abs() <= PRINT_ROUNDING_MM;
+        if !matches {
+            return Err(YamPdfError::new(
+                INVALID_INPUT,
+                operation,
+                format!(
+                    "rendered page {} measures {actual_width:.3} × {actual_height:.3} mm; expected {width:.3} × {height:.3} mm. Check @page rules or use size: 'css' to keep template geometry",
+                    index + 1,
+                ),
+            ));
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn file_repeat_remaining(deadline: Instant, cancel: &AtomicBool) -> Result<Duration, YamPdfError> {

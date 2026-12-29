@@ -279,6 +279,17 @@ release tags, or evidence. The current direct `develop` PR remains the
 supported path until an independently reviewed migration changes the policy
 and all consumers together.
 
+The read-only evidence rehearsal in
+`tools/scripts/release/engine/fixed-promotion-evidence.service.ts` checks the
+pin against supplied ref observations before PR creation and before merging.
+It checks the PR and binds separate artifacts to the run and attempt for the
+original develop push and the PR test merge. The PR workflow run identifies
+the head commit, while its certification artifact identifies the test merge. The protected merge can have a different commit ID, but must
+have the same ordered parents and tree as the tested merge. Run the fixture
+with `bun test tools/scripts/release/engine/tests/fixed-promotion-evidence.spec.ts`.
+This function does not acquire authenticated observations, lock refs or
+authorize a live merge. The existing direct promotion remains in effect.
+
 ### Enter alpha
 
 Before changing the lifecycle from pre-alpha to alpha, qualify each required

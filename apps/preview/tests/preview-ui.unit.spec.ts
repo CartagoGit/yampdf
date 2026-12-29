@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import { h } from 'preact';
+import { render } from 'preact-render-to-string';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { STRINGS, LANGS, t } from '../src/client/i18n.ui.ts';
@@ -11,6 +13,7 @@ import { PREVIEW_LINK_THEMES } from '../../../libs/capabilities/preview-link.mod
 import { calculatePdfPageScales } from '../src/client/pdfview.ui.ts';
 import { formatByteSize } from '../src/client/file-size.ui.ts';
 import { readPreviewStyleSource, readPreviewViewSource } from './view-source.helper.ts';
+import { PreviewChrome } from '../../../libs/app-shell/preview-chrome.component.tsx';
 
 const root = join(import.meta.dir, '../../..');
 
@@ -78,6 +81,15 @@ describe('byte size formatting', () => {
 });
 
 describe('shared app-shell primitives', () => {
+	test('Preview chrome exposes a localized skip link and focusable workspace landmark', () => {
+		for (const [locale, label] of [['en', 'Skip to workspace'], ['es', 'Saltar al área de trabajo']] as const) {
+			const chrome = render(h(PreviewChrome, { locale, translateInPlace: true }));
+			expect(t('skipToContent', locale)).toBe(label);
+			expect(chrome.startsWith(`<a class="app-shell__skip" href="#preview-content" data-i18n="skipToContent">${label}</a>`)).toBe(true);
+			expect(chrome).toMatch(/<main id="preview-content" class="workspace app-shell__workspace" tabindex="-1">/i);
+		}
+	});
+
 	test('keeps AppPanel and action wrappers semantic and forwards their original attributes', () => {
 		const source = readPreviewViewSource();
 		const appShell = source.slice(source.indexOf('export function AppPanel'), source.indexOf('export function AppActionButton'));

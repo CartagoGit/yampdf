@@ -116,7 +116,11 @@ function rustDependencyLock(lock: string, manifest: string): string {
 
 /** Match a declared production path without counting files that do not ship. */
 export function matchesProductionInput(path: string, file: string): boolean {
-	return (path === '' || file === path || file.startsWith(`${path}/`)) && !NEVER_SHIPS.test(file);
+	if (path !== '' && file !== path && !file.startsWith(`${path}/`)) return false;
+	// The Docs workspace is an application. Keep ignoring nested documentation
+	// and tests within it, just as we do for every other production tree.
+	const relative = file.startsWith('apps/docs/') ? file.slice('apps/docs/'.length) : file;
+	return !NEVER_SHIPS.test(relative);
 }
 
 function productionFiles(revision: string, def: ComponentDef, root?: Root): string[] {

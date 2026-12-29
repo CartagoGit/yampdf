@@ -38,6 +38,27 @@ test('owned workspaces refuse to remove a replacement with a copied ownership ma
  expect(readFileSync(join(workspace.path, 'unrelated'), 'utf8')).toBe('retain');
 }));
 
+linuxTest('owned cache creation rejects replaceable ancestors while trusted sticky parent works', () => fixture(root => {
+ chmodSync(root, 0o777);
+ expect(() => markRepositoryCache(root, 'all-targets', key(1), false)).toThrow('replaceable cache ancestor');
+ expect(existsSync(join(root, '.cache'))).toBe(false);
+ chmodSync(root, 0o1777);
+ expect(existsSync(markRepositoryCache(root, 'all-targets', key(1), false))).toBe(true);
+}));
+
+linuxTest('concurrent fixture creators safely adopt only the existing trusted parent', async () => {
+ const root = mkdtempSync(join(tmpdir(), 'yampdf-concurrent-fixture-parent-'));
+ const module = join(import.meta.dir, 'repository-cache.service.ts');
+ try {
+  const processes = Array.from({ length: 4 }, () => Bun.spawn([process.execPath, '-e', `
+   import { createRepositoryFixture } from ${JSON.stringify(module)};
+   createRepositoryFixture(${JSON.stringify(root)});
+  `], { stdout: 'pipe', stderr: 'pipe' }));
+  expect(await Promise.all(processes.map(child => child.exited))).toEqual([0, 0, 0, 0]);
+  expect(inventoryRepositoryCaches(root).filter(entry => entry.kind === 'generated-test-tmp')).toHaveLength(4);
+ } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 linuxTest('deterministic retention protects current, recent and active while pruning owned old caches only', () => fixture(root => {
  const now = Date.now();
  for (const n of [1, 2, 3, 4]) {

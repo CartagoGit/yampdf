@@ -91,22 +91,32 @@ test('publication observer retries transient absence, but never retries conflict
 	expect(calls).toBe(1);
 });
 
-test('post-upload observation covers delayed indexing and remains bounded', async () => {
-	const archive = inspectNugetArchive(packageFile(signed), version, true);
-	const success = { status: 'verified' as const, archive, repositorySignaturesVerified: true as const };
+test('post-upload observation preserves the historical timeout and caps missing or transient reads', async () => {
 	let calls = 0;
+	let elapsed = 0;
 	const pauses: number[] = [];
-	const pause = async (ms: number) => { pauses.push(ms); };
-	expect(await awaitNugetPublication(async () => ++calls === 10 ? success : { status: 'missing' }, pause)).toEqual(success);
-	expect(pauses).toHaveLength(9);
-	pauses.length = 0;
-	calls = 0;
 	await expect(awaitNugetPublication(async () => {
 		calls++;
+		if (calls % 2 === 0) throw new NugetTransientError('temporarily unavailable');
 		return { status: 'missing' };
-	}, pause)).rejects.toThrow('bounded observation window');
-	expect(calls).toBe(14);
-	expect(pauses.reduce((total, ms) => total + ms, 0)).toBe(300_000);
+	}, async ms => { pauses.push(ms); elapsed += ms; }, () => elapsed))
+		.rejects.toThrow(/^Exact public NuGet package did not become visible within the bounded observation window$/);
+	expect(calls).toBe(34);
+	expect(pauses).toEqual([2000, 4000, 8000, 16000, ...Array(29).fill(30_000)]);
+	expect(elapsed).toBe(900_000);
+});
+
+test('slow registry reads count against the deadline and a late timer never starts another request', async () => {
+	let elapsed = 0, calls = 0;
+	const pauses: number[] = [];
+	await expect(awaitNugetPublication(async () => {
+		calls++;
+		elapsed += 20_000;
+		return { status: 'missing' };
+	}, async ms => { pauses.push(ms); elapsed += ms + 1; }, () => elapsed)).rejects.toThrow('bounded observation window');
+	expect(calls).toBeLessThan(34);
+	expect(pauses.at(-1)).toBeLessThan(30_000);
+	expect(elapsed).toBe(900_001);
 });
 
 import { publishNugetCandidate, validateNugetConsumerProof, type AdmittedNugetCandidate, type NugetPublicationDependencies } from './nuget-publication.script.ts';
@@ -129,13 +139,15 @@ function publicationFixture() {
 	const observed = { status: 'verified' as const, archive: inspectNugetArchive(packageFile(signed), version, true), repositorySignaturesVerified: true as const };
 	const request = { directory: candidate.directory, tag: candidate.tag, promotion: candidate.promotion, proof: '/fixture/proof.json', submissionProof: join(candidate.directory, 'submission.json'), apply: false };
 	const calls: string[] = [];
+	const messages: string[] = [];
 	const deps: NugetPublicationDependencies = { admit: async () => candidate, observe: async () => observed,
+		report: message => { messages.push(message); },
 		context: () => { calls.push('context'); return { commit: 'd'.repeat(40), run: 1, attempt: 2 }; },
 		source: commit => { calls.push('authority'); return { commit, promotion: 76, certifiedCandidate: 'e'.repeat(40), authorized: true }; },
 		proof: () => { calls.push('proof'); validateNugetConsumerProof(proof, candidate, 'private', identity.sha256); return 'a'.repeat(64); },
 		ancestor: () => { calls.push('ancestor'); }, credential: () => { calls.push('credential'); return 'synthetic-temporary-token'; },
 		upload: (scratch, file) => { calls.push('upload'); expect(readFileSync(join(scratch, file))).toEqual(readFileSync(candidate.path)); }, pause: async () => {} };
-	return { candidate, proof, observed, request, calls, deps };
+	return { candidate, proof, observed, request, calls, messages, deps };
 }
 
 test('actual NuGet proof requires exact installed manifest, package, worker, engine, operations and physically offline warm', () => {
@@ -163,10 +175,26 @@ test('an apply without an absolute journal destination fails before credentials 
 test('missing public package obtains one credential only after exact approval and observes immutable signed content', async () => {
 	const { request, deps, calls, observed } = publicationFixture();
 	let reads = 0;
+	deps.pause = async () => { throw new Error('Already visible package must not wait'); };
 	deps.observe = async () => ++reads === 1 ? { status: 'missing' } : observed;
 	expect(await publishNugetCandidate({ ...request, apply: true }, undefined, deps)).toMatchObject({ uploaded: true, observation: { status: 'verified' } });
 	expect(calls).toEqual(['proof', 'context', 'authority', 'ancestor', 'authority', 'credential', 'upload']);
 	expect(reads).toBe(2);
+});
+
+test('an accepted submission can take nine minutes to become public with just one upload', async () => {
+	const { request, deps, calls, messages, observed } = publicationFixture();
+	let elapsed = 0;
+	deps.pause = async ms => { elapsed += ms; };
+	deps.observe = async () => {
+		if (elapsed >= 540_000) return observed;
+		if (elapsed > 0) expect(JSON.parse(readFileSync(request.submissionProof, 'utf8')).status).toBe('accepted');
+		return { status: 'missing' };
+	};
+	expect(await publishNugetCandidate({ ...request, apply: true }, undefined, deps)).toMatchObject({ uploaded: true, observation: observed });
+	expect(elapsed).toBe(540_000);
+	expect(calls.filter(action => action === 'credential' || action === 'upload')).toEqual(['credential', 'upload']);
+	expect(messages).toEqual([expect.stringContaining(`NuGet accepted YamPdf ${version}. Waiting for the signed public package.`)]);
 });
 
 test('NuGet denied proof or unauthorized main never obtains credentials or uploads', async () => {
@@ -189,7 +217,7 @@ test('only allowlisted upload failure diagnostics survive raw secret-bearing sub
 });
 
 for (const status of ['accepted', 'uncertain', 'rejected', 'already-public'] as const) test(`trusted NuGet durable submission journal ${status} before visibility wait`, async () => {
-	const { request, deps, observed, candidate } = publicationFixture();
+	const { request, deps, observed, candidate, messages } = publicationFixture();
 	const path = join(candidate.directory, 'submission.json');
 	let reads = 0, uploads = 0;
 	deps.observe = async () => {
@@ -213,4 +241,7 @@ for (const status of ['accepted', 'uncertain', 'rejected', 'already-public'] as 
 	expect(raw).not.toContain('synthetic-temporary-token');
 	expect(JSON.parse(raw)).toMatchObject({ kind: 'nuget-submission', schemaVersion: 1, status, candidateArchive: candidate.identity, privateProofSha256: 'a'.repeat(64), run: 1, attempt: 2 });
 	expect(uploads).toBe(status === 'already-public' ? 0 : 1);
+	if (status === 'accepted') expect(messages).toEqual([expect.stringContaining('recover this attempt without resubmitting')]);
+	else if (status === 'uncertain') expect(messages).toEqual([expect.stringContaining('outcome uncertain (timeout)')]);
+	else expect(messages).toEqual([]);
 });

@@ -59,6 +59,52 @@ fn explicit_wide_size_overrides_css_page_orientation() {
 }
 
 #[test]
+fn explicit_size_rejects_conflicting_important_page_size() {
+    if !engine() { return; }
+    let job = json!({
+        "contractVersion": 0,
+        "operation": "render",
+        "enginePolicy": "offline",
+        "html": "<style>@page{size:A5 portrait !important;margin:0}</style><main>Label</main>",
+        "size": ["50mm", "30mm"],
+    });
+    let error = execute(&job, &opts()).unwrap_err();
+    assert_eq!(error.code, "INVALID_INPUT");
+    assert!(error.message.contains("page 1"), "{}", error.message);
+}
+
+#[test]
+fn explicit_size_rejects_later_conflicting_page_but_css_mode_preserves_it() {
+    if !engine() { return; }
+    let html = concat!(
+        "<style>@page{size:50mm 30mm;margin:0}",
+        "@page alternate{size:70mm 90mm !important}",
+        ".alternate{page:alternate}</style>",
+        "<main>First label</main><main class=alternate>Second label</main>",
+    );
+    let mut job = json!({
+        "contractVersion": 0,
+        "operation": "render",
+        "enginePolicy": "offline",
+        "html": html,
+        "size": ["50mm", "30mm"],
+    });
+    let error = execute(&job, &opts()).unwrap_err();
+    assert_eq!(error.code, "INVALID_INPUT");
+    assert!(error.message.contains("page 2"), "{}", error.message);
+    assert!(error.message.contains("size: 'css'"), "{}", error.message);
+
+    job["size"] = json!("css");
+    let pdf = execute(&job, &opts()).unwrap();
+    let info = inspect(&pdf, "inspect").unwrap();
+    assert_eq!(info.pages, 2);
+    for ((width, height), (expected_width, expected_height)) in info.boxes_mm.into_iter().zip([(50.0, 30.0), (70.0, 90.0)]) {
+        assert!((width - expected_width).abs() <= 0.5 && (height - expected_height).abs() <= 0.5,
+            "unexpected CSS page size: {width:.3} × {height:.3} mm");
+    }
+}
+
+#[test]
 fn batch_interleaves_corresponding_pages_without_losing_geometry() {
     if !engine() { return; }
     let job = json!({
