@@ -72,3 +72,9 @@ test('accepts regional browser languages without weakening explicit link validat
   expect(docsLocaleSwitch('/yampdf', 'pt', 'pt/downloads/go', 'fr')).toBe('/yampdf/fr/downloads/go/');
   expect(docsLocaleSwitch('/yampdf', 'es', 'es', 'pt')).toBe('/yampdf/pt/');
 });
+
+test.each(PREVIEW_LINK_LOCALES)('distinguishes all channel states from missing evidence in %s', (locale) => {
+  const { secondaryChannelStatuses: statuses, secondaryMissingProof } = downloadsCopy[locale];
+  expect(Object.keys(statuses).sort()).toEqual(['absent', 'deferred', 'planned', 'stale', 'unknown', 'verified']);
+  expect(new Set([...Object.values(statuses), secondaryMissingProof]).size).toBe(7);
+});
