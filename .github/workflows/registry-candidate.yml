@@ -19,6 +19,10 @@ on:
         description: Permit the certified main-branch call from the release flow
         required: true
         type: boolean
+      qualify_maven:
+        description: Run the private Maven consumer in the read-only candidate job
+        type: boolean
+        default: false
     outputs:
       certified_commit:
         description: Certified source revision for the candidate archive
@@ -26,6 +30,9 @@ on:
       artifact_name:
         description: Exact same-run Actions artifact containing candidate archives and receipt
         value: ${{ jobs.stage-candidate.outputs.artifact_name }}
+      maven_authorized:
+        description: Exact Maven candidate and private consumer passed admission
+        value: ${{ jobs.stage-candidate.outputs.maven_authorized }}
   workflow_dispatch:
     inputs:
       component:
@@ -54,12 +61,19 @@ jobs:
     outputs:
       commit: ${{ steps.provenance.outputs.commit }}
       artifact_name: ${{ steps.artifact-name.outputs.value }}
+      maven_authorized: ${{ steps.maven-admission.outputs.authorized }}
     steps:
       - name: Require the expected main revision
         id: release-event
         env:
           EXPECTED_MAIN: ${{ inputs.expected_main }}
+          QUALIFY_MAVEN: ${{ inputs.qualify_maven == true }}
+          MAVEN_CALLER: ${{ github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.workflow_ref == 'CartagoGit/yampdf/.github/workflows/publish-maven.yml@refs/heads/main' && github.event.inputs.mode == 'publish' && inputs.release_orchestrated == true && inputs.component == 'java' }}
         run: |
+          if [[ "$QUALIFY_MAVEN" == true && "$MAVEN_CALLER" != true ]]; then
+            echo 'Private Maven qualification requires the canonical Maven publisher.' >&2
+            exit 1
+          fi
           if [[ -n "$EXPECTED_MAIN" && "$EXPECTED_MAIN" != "$GITHUB_SHA" ]]; then
             echo 'The workflow revision differs from the certified release event.' >&2
             exit 1
@@ -237,5 +251,38 @@ jobs:
         with:
           name: ${{ steps.artifact-name.outputs.value }}
           path: ${{ runner.temp }}/yampdf-registry-artifact/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Build current canonical toolbox for historical Maven qualification
+        if: inputs.qualify_maven == true && (inputs.expected_main == '' || steps.provenance.outputs.commit != github.sha)
+        run: bun run toolbox build
+      - name: Prove installed private candidate with isolated managed runtime
+        if: inputs.qualify_maven == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAVEN_TAG: ${{ inputs.tag }}
+          MAVEN_PR: ${{ inputs.promotion }}
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/yampdf-registry-artifact"
+          (cd "$directory" && sha256sum --strict --check SHA256SUMS)
+          bun tools/scripts/package/maven-public-consumer-proof.script.ts "--candidate=$directory" "--tag=$MAVEN_TAG" "--promotion=$MAVEN_PR" --origin=candidate --allow-downloads > "$RUNNER_TEMP/maven-candidate-proof.json"
+      - name: Admit exact candidate and same-run proof
+        id: maven-admission
+        if: inputs.qualify_maven == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAVEN_TAG: ${{ inputs.tag }}
+          MAVEN_PR: ${{ inputs.promotion }}
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/yampdf-registry-artifact"
+          bun tools/scripts/package/maven-publication.script.ts "--candidate=$directory" "--tag=$MAVEN_TAG" "--promotion=$MAVEN_PR" "--proof=$RUNNER_TEMP/maven-candidate-proof.json" > "$RUNNER_TEMP/maven-admission.json"
+          jq -er '"authorized=" + (.authorized | tostring)' "$RUNNER_TEMP/maven-admission.json" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: inputs.qualify_maven == true
+        with:
+          name: maven-candidate-proof-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/maven-candidate-proof.json
           if-no-files-found: error
           retention-days: 30

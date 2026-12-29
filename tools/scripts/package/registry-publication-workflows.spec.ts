@@ -58,6 +58,20 @@ test('Python verifies the exact attached worker bundle before building the regis
 	expect(steps.indexOf(readiness!)).toBeLessThan(steps.indexOf(build!));
 });
 
+test('only the canonical Maven publisher may request candidate qualification', () => {
+	const workflow = Bun.YAML.parse(workflows['registry-candidate.yml']!) as {
+		jobs: { 'stage-candidate': { steps: { run?: string }[] } };
+	};
+	const guard = workflow.jobs['stage-candidate'].steps[0]?.run;
+	expect(guard).toBeDefined();
+	for (const [requested, canonical, status] of [
+		['false', 'false', 0], ['true', 'true', 0], ['true', 'false', 1],
+	] as const) {
+		const result = spawnSync('bash', ['-ec', guard!], { env: { EXPECTED_MAIN: '', QUALIFY_MAVEN: requested, MAVEN_CALLER: canonical } });
+		expect(result.status).toBe(status);
+	}
+});
+
 test('registry preparation checks out the certified source for both cached and cold toolbox modes', () => {
 	const workflow = Bun.YAML.parse(workflows['registry-candidate.yml']!) as {
 		jobs: { 'stage-candidate': { steps: { id?: string; run?: string }[] } };
@@ -119,7 +133,11 @@ for (const [description, name, before, after] of [
 	['NuGet submission missing', 'publish-nuget.yml', '--submission-proof=$RUNNER_TEMP/nuget-submission.json', '--wrong-output=$RUNNER_TEMP/nuget-submission.json'],
 	['NuGet submission lost on failure', 'publish-nuget.yml', 'if: always()\n        with:\n          name: nuget-submission-', 'if: success()\n        with:\n          name: nuget-submission-'],
 	['registry secrets', 'publish-maven.yml', '    with:', '    secrets: inherit\n    with:'],
-	['Maven private proof', 'publish-maven.yml', '--origin=candidate --allow-downloads', '--origin=public --allow-downloads'],
+	['Maven private proof', 'registry-candidate.yml', '--origin=candidate --allow-downloads', '--origin=public --allow-downloads'],
+	['Maven candidate caller', 'registry-candidate.yml', 'CartagoGit/yampdf/.github/workflows/publish-maven.yml@refs/heads/main', 'CartagoGit/yampdf/.github/workflows/other.yml@refs/heads/main'],
+	['Maven historical toolbox', 'registry-candidate.yml', "inputs.expected_main == '' || steps.provenance.outputs.commit != github.sha", "inputs.expected_main != '' && steps.provenance.outputs.commit == github.sha"],
+	['Maven independent qualification output', 'publish-maven.yml', "needs.candidate.outputs.maven_authorized == 'true'", "needs.candidate.outputs.maven_authorized != 'true'"],
+	['Maven exact proof attempt', 'registry-candidate.yml', 'name: maven-candidate-proof-${{ github.run_id }}-${{ github.run_attempt }}', 'name: maven-candidate-proof-${{ github.run_id }}'],
 	['Maven public proof', 'publish-maven.yml', '--origin=public --allow-downloads', '--origin=candidate --allow-downloads'],
 	['Maven deployment recovery', 'publish-maven.yml', '--recover-journal', '--unprotected-retry'],
 	['Maven signing fingerprint', 'publish-maven.yml', 'vars.MAVEN_GPG_FINGERPRINT', 'vars.WRONG_FINGERPRINT'],

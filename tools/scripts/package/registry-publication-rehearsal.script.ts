@@ -115,13 +115,46 @@ interface WorkflowJob {
 	steps?: WorkflowStep[];
 }
 interface WorkflowTrigger {
-	inputs?: Record<string, { required?: boolean; type?: string }>;
+	inputs?: Record<string, { required?: boolean; type?: string; default?: unknown }>;
+	outputs?: Record<string, { value?: string }>;
 }
 interface RehearsalWorkflow {
 	env?: Record<string, unknown>;
 	on?: Record<string, WorkflowTrigger>;
 	permissions?: Record<string, string>;
 	jobs?: Record<string, WorkflowJob>;
+}
+
+function auditMavenCandidateQualification(workflow: RehearsalWorkflow): void {
+	const call = workflow.on?.workflow_call;
+	const job = workflow.jobs?.['stage-candidate'];
+	const steps = job?.steps ?? [];
+	const guard = steps[0];
+	const enable = 'inputs.qualify_maven == true';
+	const caller = "${{ github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.workflow_ref == 'CartagoGit/yampdf/.github/workflows/publish-maven.yml@refs/heads/main' && github.event.inputs.mode == 'publish' && inputs.release_orchestrated == true && inputs.component == 'java' }}";
+	const [historicalBuild, proof, admission, upload] = steps.slice(-4);
+	if (call?.inputs?.qualify_maven?.type !== 'boolean' || call.inputs.qualify_maven.default !== false
+		|| workflow.on?.workflow_dispatch?.inputs?.qualify_maven
+		|| call.outputs?.maven_authorized?.value !== '${{ jobs.stage-candidate.outputs.maven_authorized }}'
+		|| !job || job.environment || job.secrets || Object.values(job.permissions ?? {}).some(grant => grant !== 'read')
+		|| job.outputs?.maven_authorized !== '${{ steps.maven-admission.outputs.authorized }}'
+		|| JSON.stringify(workflow).includes('secrets.')
+		|| guard?.env?.QUALIFY_MAVEN !== '${{ inputs.qualify_maven == true }}' || guard.env.MAVEN_CALLER !== caller
+		|| !guard.run?.includes('[[ "$QUALIFY_MAVEN" == true && "$MAVEN_CALLER" != true ]]')
+		|| historicalBuild?.if !== `${enable} && (inputs.expected_main == '' || steps.provenance.outputs.commit != github.sha)`
+		|| historicalBuild.run !== 'bun run toolbox build'
+		|| proof?.name !== 'Prove installed private candidate with isolated managed runtime' || proof.if !== enable
+		|| !proof.run?.includes('sha256sum --strict --check SHA256SUMS')
+		|| !proof.run.includes('maven-public-consumer-proof.script.ts') || !proof.run.includes('--origin=candidate --allow-downloads')
+		|| admission?.id !== 'maven-admission' || admission.name !== 'Admit exact candidate and same-run proof' || admission.if !== enable
+		|| !admission.run?.includes('maven-publication.script.ts') || !admission.run.includes('--proof=$RUNNER_TEMP/maven-candidate-proof.json')
+		|| admission.run.includes('--publish') || !admission.run.includes('(.authorized | tostring)')
+		|| upload?.if !== enable || upload.uses !== 'actions/upload-artifact@v7'
+		|| upload.with?.name !== 'maven-candidate-proof-${{ github.run_id }}-${{ github.run_attempt }}'
+		|| upload.with.path !== '${{ runner.temp }}/maven-candidate-proof.json' || upload.with['if-no-files-found'] !== 'error'
+		|| steps.slice(-4).some(step => step['continue-on-error'] || step.with?.['run-id'] || step.with?.['github-token'])) {
+		throw new Error('Maven qualification must prove and admit the exact same-run candidate without registry authority');
+	}
 }
 
 /** Shared by CI and mutation tests: only approved publish jobs may acquire registry authority. */
@@ -153,6 +186,7 @@ export function auditRegistryRehearsalWorkflows(sources: Record<string, string>)
 					|| !provenance.run?.includes('[[ -n "$EXPECTED_MAIN" && "$EXPECTED_MAIN" != "$commit" ]]')
 					|| !provenance.run.includes('exit 1')
 					|| !provenance.run.includes('echo "commit=$commit" >> "$GITHUB_OUTPUT"')) throw new Error('missing certified component revision guard');
+				auditMavenCandidateQualification(workflow);
 				continue;
 			}
 			if (!common) {
@@ -253,24 +287,23 @@ export function auditRegistryRehearsalWorkflows(sources: Record<string, string>)
 			}
 			if (name === 'publish-maven.yml') {
 				const jobs = workflow.jobs;
-				if (!jobs || Object.keys(jobs).sort().join(',') !== 'candidate,diagnose,public-consumer,publish,qualify') throw new Error('unexpected Maven jobs');
-				const publish = jobs.publish!, qualify = jobs.qualify!, diagnose = jobs.diagnose!;
+				if (!jobs || Object.keys(jobs).sort().join(',') !== 'candidate,diagnose,public-consumer,publish') throw new Error('unexpected Maven jobs');
+				const publish = jobs.publish!, diagnose = jobs.diagnose!;
 				for (const job of Object.values(jobs)) {
 					const mode = job === diagnose ? 'diagnose' : 'publish';
-					const guard = `github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main' && inputs.mode == '${mode}'${job === publish ? " && needs.qualify.outputs.authorized == 'true'" : ''}`;
+					const guard = `github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main' && inputs.mode == '${mode}'${job === publish ? " && needs.candidate.outputs.maven_authorized == 'true'" : ''}`;
 					if (job.secrets || Object.values(job.permissions ?? {}).some(grant => grant !== 'read') || job !== publish && job !== diagnose && job.environment || job.if !== guard)
 						throw new Error('Maven registry authority outside guarded or mode-exclusive job');
 				}
 				const policy = distribution.publishers.java;
 				if (policy.registryWriteAuthorized !== true || policy.signingKeyVerified !== true || !policy.verifiedNamespace || !/^[A-F0-9]{40}$/u.test(policy.signingFingerprint)
-					|| publish.environment !== 'publish-maven' || publish.needs?.join(',') !== 'candidate,qualify'
-					|| !publish.if?.includes("needs.qualify.outputs.authorized == 'true'") || !publish.if?.includes("inputs.mode == 'publish'")
-					|| qualify.outputs?.authorized !== '${{ steps.admission.outputs.authorized }}') throw new Error('Maven owner authorization or qualification differs');
+					|| publish.environment !== 'publish-maven' || publish.needs?.join(',') !== 'candidate') throw new Error('Maven owner authorization or qualification differs');
 				if (jobs.candidate!.uses !== './.github/workflows/registry-candidate.yml' || jobs.candidate!.with?.component !== 'java'
 					|| jobs.candidate!.with?.tag !== '${{ inputs.tag }}' || jobs.candidate!.with?.promotion !== '${{ inputs.promotion }}'
-					|| jobs.candidate!.with?.release_orchestrated !== true || jobs['public-consumer']!.needs?.join(',') !== 'candidate,publish')
+					|| jobs.candidate!.with?.release_orchestrated !== true || jobs.candidate!.with?.qualify_maven !== true
+					|| jobs['public-consumer']!.needs?.join(',') !== 'candidate,publish')
 					throw new Error('Maven candidate or public proof identity');
-				for (const job of [qualify, publish, jobs['public-consumer']!]) {
+				for (const job of [publish, jobs['public-consumer']!]) {
 					const steps = job.steps ?? [];
 					if (!steps.some(step => step.uses === 'actions/download-artifact@v8' && step.with?.name === '${{ needs.candidate.outputs.artifact_name }}')
 						|| steps.some(step => step['continue-on-error'] || step.with?.['run-id'] || step.with?.['github-token'])) throw new Error('Maven same-run artifact admission differs');
@@ -299,10 +332,8 @@ export function auditRegistryRehearsalWorkflows(sources: Record<string, string>)
 					|| JSON.stringify(admissionStep.env) !== JSON.stringify(diagnosticEnvironment) || JSON.stringify(statusStep.env) !== JSON.stringify(authenticatedEnvironment)
 					|| receiptStep?.uses !== 'actions/upload-artifact@v7' || receiptStep.with?.name !== 'maven-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}'
 					|| diagnosticSteps.some(step => step.if || step['continue-on-error'] || step.with?.['run-id'] || step.with?.['github-token'])) throw new Error('Maven diagnostic authentication or read-only mode differs');
-				const qualifyCommands = qualify.steps?.flatMap(step => step.run ? [step.run] : []).join('\n') ?? '';
 				const publicCommands = jobs['public-consumer']!.steps?.flatMap(step => step.run ? [step.run] : []).join('\n') ?? '';
-				if (!qualifyCommands.includes('--origin=candidate --allow-downloads') || !qualifyCommands.includes('maven-publication.script.ts')
-					|| !publicCommands.includes('--origin=public --allow-downloads') || !source.includes('cancel-in-progress: false'))
+				if (!publicCommands.includes('--origin=public --allow-downloads') || !source.includes('cancel-in-progress: false'))
 					throw new Error('missing Maven proof or serialized publication');
 				continue;
 			}
