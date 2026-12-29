@@ -2,12 +2,14 @@
 id: v-771d4d2a
 title: "Shorten Preview certification with balanced isolated groups"
 kind: perf
-status: review
+status: done
 type: proposal
 track: quality
 date: 2026-12-29
 delendai-version: 0.4.53
 createdAt: 2026-12-29T07:42:08.828Z
+shipped-in:
+  - "4a6bd6c5d755"
 ---
 
 # v-771d4d2a — Shorten Preview certification with balanced isolated groups
@@ -29,7 +31,7 @@ GitHub run 52473136587 finished in 8m27s. Preview was the last required job, at 
 - global_gate: none
 
 ### S1 — Balance measured Preview groups and certify explicit complete results
-- **Status**: review
+- **Status**: done
 - **Files**: `.github/workflows/pr.yml`, `tools/scripts/ci/workflows.script.ts`, `tools/scripts/ci/certification.spec.ts`
 - **Gate**: type
 - **Decisions**: none
@@ -38,9 +40,12 @@ GitHub run 52473136587 finished in 8m27s. Preview was the last required job, at 
   - "Use `gh run view RUN --json jobs,createdAt,updatedAt,conclusion` on an exact hosted push with full Preview selection. Compare the total build and test wall time with GitHub run 52473136587 and retain the simpler execution when the measured result does not improve the critical path."
 - shipped-in: `4a6bd6c5d755`
 - ledger: {"activeMs":173785,"agent":"gpt-6.2-sol","at":"2026-12-29T07:53:19.785Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/v-771d4d2a-S1/shorten-preview-certification-with-balanced","wallMs":173785}
-- review-state: in_review
+- review-state: delegated
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6-luna
+- follow-up: v-e72a3ca9
 - criterion-evidence: 1 pass tools/scripts/ci/certification.spec.ts @9555d42
+- review-log: requested_changes by gpt-6-luna — unmet: Use `gh run view RUN --json jobs,createdAt,updatedAt,conclusion` on an exact hosted push with full Preview selection. Compare the total build and test wall time with GitHub run 52473136587 and retain the simpler execution when the measured result does not improve the critical path. => Exact hosted run 52476853372 on 3903080edab41e5f8e5ff0e01ec0c9a9cb2f1993 completed successfully with the same 473 observed Preview test invocations. The saved comparison records Preview 485s vs 425s, active CI 515s vs 460s, and elapsed CI 567s vs 507s; remaining Preview group was 475s. The grouped workflow therefore did not improve the critical path and the acceptance line requires retaining the simpler execution. Restore single-runner Preview workflow, then retain the focused coverage and certification guards.
 
 ## acceptance
 
