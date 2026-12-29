@@ -36,6 +36,7 @@ The benchmark workflow listens for any completed npm, worker or registry candida
 - acceptance:
   - "Run `bun tools/scripts/ci/workflows.script.ts` to enforce the canonical successful upstream run condition and require the matching live evidence or attempt artifact from the exact triggering run before expensive Docs work."
   - "Run `bun test tools/scripts/ci/certification.spec.ts` and `bun run validate`. Scheduled and manual benchmarks and explicit Docs verification remain available."
+- criterion-evidence: 2 pass tools/scripts/ci/certification.spec.ts @80fb4a5
 
 ## acceptance
 
