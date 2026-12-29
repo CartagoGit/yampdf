@@ -45,4 +45,4 @@ The swarm preset explicitly disables orchestrator-runner. A read-only free revie
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"activeMs":61057,"agent":"gpt-6.3-astra","at":"2026-12-29T16:43:30.943Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-07b5c5e2-all/review-runner","wallMs":15000057}
+- ledger: {"activeMs":243057,"agent":"gpt-6.3-astra","at":"2026-12-29T16:43:30.943Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"},{"model":"gpt-6.2-sol","role":"subagent"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-07b5c5e2-all/review-runner","wallMs":25237057}
