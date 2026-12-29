@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { auditRegistryRehearsalWorkflows, rehearsalWorkflowNames } from '../package/registry-publication-rehearsal.script.ts';
 import { SURFACES } from './certification.script';
 import { decodeCertificationAuditJson, evaluateCumulativeCertification } from './certification.service';
+import { matchesNativeConsumerPath, nativeConsumerPaths, NATIVE_CONSUMER_PLATFORMS } from './native-consumer-certification.service.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const WF = join(ROOT, '.github/workflows');
@@ -980,12 +981,11 @@ if (windowsCacheAcl) {
 
 const nativeConsumer = read('native-consumer.yml');
 if (nativeConsumer) {
-	const matrixTargets = ['linux-x64-glibc', 'linux-arm64-glibc', 'macos-arm64', 'macos-x64']
-		.every((target) => nativeConsumer.includes(`runtime_target: ${target}`));
+	const matrixTargets = NATIVE_CONSUMER_PLATFORMS.filter(({ target }) => target !== 'windows-x64')
+		.every(({ target }) => nativeConsumer.includes(`runtime_target: ${target}`));
 	const installEnv = /name: Install one SDK and provision the matching worker[\s\S]*?YAMPDF_EXPECTED_TARGET: \$\{\{ matrix\.runtime_target \}\}[\s\S]*?YAMPDF_NO_SANDBOX: \$\{\{ matrix\.no_sandbox \}\}/.test(nativeConsumer);
 	const windowsEnv = /name: Install one SDK and provision the matching worker[\s\S]*?YAMPDF_EXPECTED_TARGET: windows-x64[\s\S]*?YAMPDF_NO_SANDBOX: '0'/.test(nativeConsumer);
-	const triggers = ['product/yampdf/core/toolchain/dart-sass.json', 'product/yampdf/core/src/styles/**', 'product/yampdf/core/src/io/verified_download_service.rs']
-		.every((path) => nativeConsumer.includes(`      - '${path}'`));
+	const paths = nativeConsumerPaths(nativeConsumer);
 	const workflow = Bun.YAML.parse(nativeConsumer) as {
 		jobs?: Record<string, { steps?: Array<{ name?: string; uses?: string; if?: string; 'continue-on-error'?: boolean | string }> }>;
 	};
@@ -994,10 +994,17 @@ if (nativeConsumer) {
 	const aclStep = steps[provision + 1];
 	if (provision < 0 || aclStep?.uses !== windowsCacheAclAction || aclStep.if || aclStep['continue-on-error']
 		|| !nativeConsumer.includes("      - '.github/actions/verify-native-windows-cache/action.yml'")
-		|| !nativeConsumer.includes("      - 'product/yampdf/core/src/io/user_cache_service.rs'")) {
+		|| !matchesNativeConsumerPath('product/yampdf/core/src/io/user_cache_service.rs', paths)) {
 		fail('native-consumer.yml: the Windows job must verify the shared cache ACL immediately after provisioning');
 	}
-	if (!matrixTargets || !installEnv || !windowsEnv || !triggers) fail('native-consumer.yml: install-step platform environment or Sass/proxy trigger contract is incomplete');
+	const triggers = ['product/yampdf/core/toolchain/dart-sass.json', 'product/yampdf/core/src/styles/styles_service.rs',
+		'product/yampdf/core/src/io/verified_download_service.rs', 'product/yampdf/bindings/ts/src/client.service.ts',
+		'libs/app-shell/preview-chrome.component.tsx', 'apps/preview/tests/design.spec.ts', 'bun.lock']
+		.every((path) => matchesNativeConsumerPath(path, paths));
+	const exactReceipts = (nativeConsumer.match(/name: Record exact native consumer proof/gu) ?? []).length === 2
+		&& nativeConsumer.includes('java-installed.log') && nativeConsumer.includes('java-environment.log')
+		&& (nativeConsumer.match(/consumer-\$\{\{ github.sha \}\}-\$\{\{ github.run_attempt \}\}/gu) ?? []).length === 2;
+	if (!matrixTargets || !installEnv || !windowsEnv || !triggers || !exactReceipts) fail('native-consumer.yml: install-step platform environment or Sass/proxy trigger contract is incomplete');
 	else ok('native-consumer.yml preserves per-platform install environment and Sass/proxy trigger coverage');
 }
 
