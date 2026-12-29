@@ -10,6 +10,8 @@ import { SiteLayout } from "./site-layout.component";
 import { operationTitle } from "../../../../libs/app-shell/operation-titles.constant.ts";
 import { copy, type Locale } from "../i18n/site.constant";
 import { localPreviewHref } from "../../../../libs/app-shell/navigation.service.ts";
+import { BROWSER_PREVIEW_COPY } from "./browser-preview-copy.constant.ts";
+import { BROWSER_PREVIEW_TEMPLATE } from "../../../preview/src/browser/browser-preview.model.ts";
 
 export type PlaygroundResult = {
   sdkVersion: string;
@@ -80,6 +82,7 @@ export function PlaygroundPage({
   examples: readonly PlaygroundExample[];
 }) {
   const t = copy[locale];
+  const browserPreview = BROWSER_PREVIEW_COPY[locale];
   const initial = examples[0];
   if (!initial) throw new Error("The SDK catalog has no generated playground examples");
   const title = (id: string, fallback: string) => operationTitle(locale, id, fallback);
@@ -141,6 +144,38 @@ export function PlaygroundPage({
             </div>
           </AppPanel>
         </div>
+        <section class="browser-preview" data-browser-preview
+          data-ready={browserPreview.ready}
+          data-updated={browserPreview.updated}
+          data-print-unavailable={browserPreview.printUnavailable}
+          data-print-started={browserPreview.printStarted}
+          data-too-long={browserPreview.tooLong}>
+          <div class="browser-preview__heading">
+            <h2>{browserPreview.title}</h2>
+            <p><strong>{BROWSER_PREVIEW_TEMPLATE.name[locale]}.</strong> {browserPreview.description}</p>
+            <p>{browserPreview.staticNote}</p>
+          </div>
+          <div class="browser-preview__workspace">
+            <AppPanel className="browser-preview__editors">
+              <label class="browser-preview__field">
+                <span>{browserPreview.htmlLabel}</span>
+                <textarea data-browser-preview-html maxLength={16_000} spellcheck={false}>{BROWSER_PREVIEW_TEMPLATE.html}</textarea>
+              </label>
+              <label class="browser-preview__field">
+                <span>{browserPreview.cssLabel}</span>
+                <textarea data-browser-preview-css maxLength={16_000} spellcheck={false}>{BROWSER_PREVIEW_TEMPLATE.css}</textarea>
+              </label>
+              <div class="browser-preview__actions">
+                <AppActionButton type="button" data-browser-preview-print disabled>{browserPreview.print}</AppActionButton>
+                <p class="browser-preview__status" data-browser-preview-status role="status" aria-live="polite" />
+              </div>
+            </AppPanel>
+            <AppPanel className="browser-preview__result">
+              <iframe class="browser-preview__frame" data-browser-preview-frame title={browserPreview.frameTitle}
+                sandbox="allow-same-origin allow-modals" referrerPolicy="no-referrer" />
+            </AppPanel>
+          </div>
+        </section>
         {examples.map((example) => (
           <template
             data-playground-record

@@ -39,8 +39,7 @@ export function SiteLayout({
     return routePath === prefix || routePath.startsWith(prefix + "/");
   }) ?? "docs";
   const labels = { docs: t.footerDescription, playground: t.navPlayground, downloads: t.navDownloads, benchmarks: t.navBenchmarks };
-  const component = section === "playground" ? "docs" : section;
-  const version = applications[section].version;
+  const { component, version } = applications[section];
   const repository = "https://github.com/CartagoGit/yampdf";
   const themeBootstrap = useContext(DocsThemeBootstrap);
   const alternatives = PREVIEW_LINK_LOCALES.filter((target) => target !== locale)
