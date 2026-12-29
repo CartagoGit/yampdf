@@ -2,7 +2,7 @@
 id: x-07b5c5e2
 title: "Enable the DelendAI runner required for independent Batuta reviews"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-29
