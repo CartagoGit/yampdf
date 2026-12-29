@@ -50,10 +50,19 @@
     align-items: end;
     gap: clamp(1rem, 3vw, 2rem);
     padding: clamp(1.1rem, 2.5vw, 1.8rem);
-    border: 1px solid var(--bench-line);
-    border-radius: calc(var(--bench-radius) * 1.35);
-    background: linear-gradient(132deg, color-mix(in srgb, var(--bench-teal) 14%, var(--bench-panel)), var(--bench-panel) 62%);
-    box-shadow: 0 1.5rem 4rem color-mix(in srgb, var(--bench-ink) 9%, transparent);
+    position: relative;
+    border-block: 1px solid var(--bench-line);
+    padding-inline: var(--space-3);
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: -1px var(--space-4) auto auto;
+      width: 14px;
+      height: 23px;
+      background: var(--brand-red);
+      clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%);
+    }
   }
 
   &__hero-copy > p:last-child { max-width: 46rem; margin: .4rem 0 0; color: var(--bench-muted); font-size: clamp(.9rem, 1.3vw, 1rem); line-height: 1.45; }
@@ -66,7 +75,7 @@
   &__selection {
     @include primitives.panel-surface($background: var(--bench-panel), $border: 1px solid var(--bench-line), $radius: var(--bench-radius), $shadow: none);
     display: grid;
-    grid-template-columns: repeat(3, minmax(8rem, 1fr)) minmax(13rem, 1.1fr);
+    grid-template-columns: 1fr 1.1fr 1.55fr minmax(10rem, 1fr);
     align-items: end;
     gap: .65rem .8rem;
     margin: .8rem 0;
@@ -241,7 +250,7 @@
   &__chart-row > strong { text-align: end; font-variant-numeric: tabular-nums; }
   &__chart-track { height: .7rem; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--bench-line) 55%, var(--bench-panel)); }
   &__chart-fill { display: block; height: 100%; min-width: 0; border-radius: inherit; background: var(--bench-accent); }
-  &__chart-fill--right { background: var(--bench-teal); }
+  &__chart-fill--right { background: var(--bench-ink); }
   &__reproduction { @include primitives.panel-surface($background: var(--bench-panel), $border: 1px solid var(--bench-line), $radius: var(--bench-radius), $shadow: none); margin-top: 1.2rem; padding: clamp(1rem, 3vw, 1.6rem); }
   &__reproduction > div { display: grid; justify-items: start; gap: .35rem; }
   &__reproduction > div span { color: var(--bench-muted); font-size: .78rem; font-weight: 750; }

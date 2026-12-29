@@ -347,9 +347,9 @@ describe('themes are token-based (tanit aesthetic, logo palette)', () => {
 		for (const hex of ['#0A1E5E', '#3FE0D0', '#F7F0E3', '#2E6FD8', '#E63946']) {
 			expect(roots).toContain(hex);
 		}
-		expect(roots).toContain('--THEME-SWATCH-BRAND: #7FD6CC');
+		expect(roots).toContain('--THEME-SWATCH-BRAND: #3FE0D0');
 		expect(roots).toContain('--THEME-SWATCH-LIGHT: #2E6FD8');
-		expect(roots).toContain('--THEME-SWATCH-DARK: #3FE0D0');
+		expect(roots).toContain('--THEME-SWATCH-DARK: #A3BFFC');
 		expect(brand).toContain('--ACCENT: VAR(--THEME-SWATCH-BRAND)');
 		expect(brand).toContain('--ACCENT-2: #7898C8');
 	});
@@ -365,8 +365,8 @@ describe('themes are token-based (tanit aesthetic, logo palette)', () => {
 		// tanit-style motion + radii tokens
 		expect(css).toContain('--motion-standard: cubic-bezier(.2, .9, .2, 1)');
 		expect(css).toContain('--radius-lg');
-		expect(css).toContain('--font-ui: "Ubuntu Condensed"');
-		expect(css).toContain('--font-display: "URW Palladio L"');
+		expect(css).toContain('--font-ui: "Segoe UI"');
+		expect(css).toContain('--font-display: "Avenir Next"');
 		expect(css).toContain('--font-code: "Ubuntu Mono"');
 		expect(css).toContain('grid-template-columns: repeat(2, minmax(0, 144px))');
 		expect(css).toContain('color: var(--icon-idle)');
