@@ -2,7 +2,7 @@
 id: x-b898fb38
 title: "Identify timed-out Preview projection phases"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-28
@@ -38,6 +38,7 @@ In hosted job 162095554198 the validated 1280px server draft returned RUNTIME_TI
   - "Scenario: a controlled timed-out child reports its phase and finite elapsed time without user source, data or host subprocess details, and the same timer, abort and cleanup invariants hold."
   - "Scenario: the browser reports a correlated terminal projection response promptly, ignores unrelated/stale failures, and still requires a new rendered publication for success. Run `bun test apps/preview/tests/projection.spec.ts apps/preview/tests/design.spec.ts` with the already prepared native worker, browser, toolbox and fixtures."
   - "Run `bun run typecheck`, `bun run validate` and `git diff --check`. The change must preserve the code, operation and HTTP 504 contract for RUNTIME_TIMEOUT."
+- criterion-evidence: 2 fail apps/preview/tests/projection.spec.ts,apps/preview/tests/design.spec.ts @5e89ba6
 
 ## acceptance
 

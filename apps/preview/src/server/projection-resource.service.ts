@@ -77,6 +77,7 @@ export type ProjectionContainerRunInput = ProjectionContainerPaths & ProjectionC
 
 export interface ProjectionContainerRunOptions {
 	readonly deadline?: ProjectionDeadline;
+	readonly phase?: string;
 	readonly timeoutMs?: number;
 	readonly signal?: AbortSignal;
 	readonly preserveStdoutBytes?: boolean;
@@ -102,6 +103,7 @@ interface PipeCollector {
 export interface ProjectionProcessOptions {
 	readonly environment: ProjectionContainerPlan['environment'];
 	readonly timeoutMs: number;
+	readonly phase?: string;
 	readonly signal?: AbortSignal;
 	readonly containerName?: string;
 	readonly deadline?: ProjectionDeadline;
@@ -210,11 +212,19 @@ export function startProjectionDeadline(timeoutMs?: number): ProjectionDeadline 
 	return started.deadline;
 }
 
+function elapsedProjectionMilliseconds(startedAtMs: number): number {
+	const elapsed = performance.now() - startedAtMs;
+	return Number.isFinite(elapsed) ? Math.max(0, Math.round(elapsed)) : 0;
+}
+
 export function remainingProjectionTime(deadline: ProjectionDeadline, phase: string, reserveMs = 0): number {
 	const reading = readProjectionDeadline(deadline);
 	if (!reading.ok) throw projectionError(reading.code, reading.message);
 	const available = Math.floor(reading.remainingMs - reserveMs);
-	if (available < 1) throw projectionError('RUNTIME_TIMEOUT', `Projection deadline expired during ${phase}`);
+	if (available < 1) {
+		const elapsedMs = Math.max(0, Math.round(reading.nowMs - deadline.startedAtMs));
+		throw projectionError('RUNTIME_TIMEOUT', `Projection deadline expired during ${phase} after ${elapsedMs} ms`);
+	}
 	return available;
 }
 
@@ -512,6 +522,7 @@ export async function runProjectionProcess(
 		? Bun.spawn([SETSID, command, ...args], { ...spawnOptions, stdin: 'ignore' })
 		: Bun.spawn([SETSID, command, ...args], { ...spawnOptions, stdin: 'pipe' });
 	let termination: TerminationReason | undefined;
+	const startedAtMs = options.deadline?.startedAtMs ?? performance.now();
 	let removal: Promise<void> | undefined;
 	let stdoutCollector: PipeCollector | undefined;
 	let stderrCollector: PipeCollector | undefined;
@@ -547,7 +558,7 @@ export async function runProjectionProcess(
 	if (options.signal?.aborted) onAbort();
 	const timer = setTimeout(() => terminate({
 		code: 'RUNTIME_TIMEOUT',
-		message: `Projection exceeded ${options.timeoutMs} ms`,
+		message: `Projection deadline expired during ${options.phase ?? 'contained process execution'} after ${elapsedProjectionMilliseconds(startedAtMs)} ms`,
 	}), options.timeoutMs);
 	const stdinComplete = stdinWriter?.written.catch(() => {
 		terminate({ code: 'IO_ERROR', message: 'Projection stdin could not be written' });
@@ -594,6 +605,7 @@ async function assertToolboxAvailable(
 		const result = await runProjectionProcess(DOCKER, ['image', 'inspect', plan.image], {
 			environment: plan.environment,
 			timeoutMs,
+			phase: 'toolbox image inspection',
 			signal,
 		});
 		if (result.exitCode !== 0) throw projectionError('RUNTIME_UNAVAILABLE', `YamPdf toolbox image ${plan.image} is unavailable`);
@@ -624,6 +636,7 @@ export async function runProjectionContainer(
 	const result = await runProjectionProcess(plan.command, plan.args, {
 		environment: plan.environment,
 		timeoutMs: remainingProjectionTime(deadline, 'container startup', totalCleanupReserve),
+		phase: options.phase,
 		signal: options.signal,
 		containerName: plan.containerName,
 		deadline,

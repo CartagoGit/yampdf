@@ -1794,20 +1794,44 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			&& downloadPdf.headers.get('content-disposition')?.includes('attachment') === true;
 		const browserFetch = window.fetch.bind(window);
 		let simulatedProjectionCalls = 0;
+		const projectionResponses = [];
 		window.fetch = async (input, init) => {
 			const target = typeof input === 'string' ? input : input.url;
 			if (String(target).endsWith('/api/projection')) {
-				simulatedProjectionCalls++;
-				return new Response(JSON.stringify({ ok: false, code: 'SIMULATED' }), {
-					status: 500,
+				const sequence = ++simulatedProjectionCalls;
+				const stale = sequence === 1;
+				const status = stale ? 409 : 504;
+				const code = stale ? 'STALE_RENDER' : 'RUNTIME_TIMEOUT';
+				const response = new Response(JSON.stringify({
+					ok: false,
+					code,
+					operation: 'projection',
+					message: stale
+						? 'a newer projection superseded this request'
+						: 'Projection deadline expired during toolbox image inspection after 13846 ms',
+				}), {
+					status,
 					headers: { 'content-type': 'application/json' },
 				});
+				projectionResponses.push({ sequence, status: response.status, code });
+				return response;
 			}
 			return browserFetch(input, init);
 		};
+		await fetch('/api/projection', { method: 'POST', body: '{}'});
 		await approveServerProjection('projection-failure');
 		click('render');
-		await waitFor(() => simulatedProjectionCalls > 0 && !byId('render').classList.contains('is-busy'), 15000, 'projection-failure-complete');
+		await waitFor(() => {
+			const request = projectionResponses.find(({ sequence }) => sequence === 2);
+			return request?.status === 504 && request.code === 'RUNTIME_TIMEOUT'
+				&& !byId('render').classList.contains('is-busy')
+				&& byId('status').textContent.includes('[RUNTIME_TIMEOUT]')
+				? true : null;
+		}, 3000, 'projection-timeout-terminal-response');
+		const projectionFailureRequest = projectionResponses.find(({ sequence }) => sequence === 2) ?? null;
+		const projectionStaleResponseIgnored = projectionResponses[0]?.sequence === 1
+			&& projectionResponses[0]?.status === 409 && projectionResponses[0]?.code === 'STALE_RENDER'
+			&& byId('status').textContent.includes('[RUNTIME_TIMEOUT]');
 		window.fetch = browserFetch;
 		const previousFinalAfterProjectionFailure = await waitFor(async () => {
 			const publication = await readCommittedPublication(finalExpectedTemplateId);
@@ -2011,6 +2035,8 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			finalExportBytesValid,
 			projectionFailureExportReady,
 			projectionFailurePreservesFinal,
+			projectionFailureRequest,
+			projectionStaleResponseIgnored,
 			draftMatchesFinal,
 		};
 	})()).then(
@@ -2657,6 +2683,8 @@ describe('browser acceptance at 1440px and 390px', () => {
 				finalExportBytesValid: true,
 				projectionFailureExportReady: true,
 				projectionFailurePreservesFinal: true,
+				projectionFailureRequest: { sequence: 2, status: 504, code: 'RUNTIME_TIMEOUT' },
+				projectionStaleResponseIgnored: true,
 				draftMatchesFinal: true,
 			};
 			for (const [key, expected] of Object.entries(requiredState)) {
