@@ -293,3 +293,23 @@ test('checks the returned digest and resumes a partial attachment without replac
 		expect(fixture.uploads.map(({ name }) => name)).toEqual([filename, `${filename}.sha256`, `${filename}.sha256`]);
 	});
 });
+
+test('historical recovery rejects an earlier possible or unobservable registry write', async () => {
+	const { assertNpmRecoveryBeforeRegistry } = await import('../release/release.script.ts');
+	const source = 'a'.repeat(40);
+	const run = 123;
+	const attempt = 2;
+	const job = (name: string, conclusion: string, steps: unknown[] = []) => ({
+		name, conclusion, steps, status: 'completed', head_sha: source, run_id: run, run_attempt: attempt,
+	});
+	const proof = job('packaged-preview-proof / package-execution', 'failure');
+	const publish = job('publish-npm', 'skipped');
+	const archive = job('attach-npm-assets', 'skipped');
+	expect(() => assertNpmRecoveryBeforeRegistry([proof, publish, archive], run, attempt, source)).not.toThrow();
+	for (const jobs of [[proof, archive], [proof, publish, archive, publish],
+		[proof, { ...publish, run_attempt: 1 }, archive], [proof, { ...publish, head_sha: 'b'.repeat(40) }, archive],
+		[proof, job('publish-npm', 'failure'), archive], [proof, job('publish-npm', 'skipped', [{}]), archive],
+		[proof, publish, job('attach-npm-assets', 'success')]]) {
+		expect(() => assertNpmRecoveryBeforeRegistry(jobs, run, attempt, source)).toThrow('no earlier registry write');
+	}
+});
