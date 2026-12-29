@@ -36,6 +36,7 @@ GitHub run 52473136587 finished in 8m27s. Preview was the last required job, at 
 - acceptance:
   - "Run `bun tools/scripts/ci/workflows.script.ts` and `bun test tools/scripts/ci/certification.spec.ts`. Preserve the exact full Preview spec inventory, run its scratch-sensitive specs in isolation, and prove that any required group failure, skip or cancellation prevents exact candidate certification."
   - "Use `gh run view RUN --json jobs,createdAt,updatedAt,conclusion` on an exact hosted push with full Preview selection. Compare the total build and test wall time with GitHub run 52473136587 and retain the simpler execution when the measured result does not improve the critical path."
+- criterion-evidence: 1 pass tools/scripts/ci/certification.spec.ts @9555d42
 
 ## acceptance
 
