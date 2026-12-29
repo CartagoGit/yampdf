@@ -2,7 +2,7 @@
 id: f-b6e5133e
 title: "Link certified Maven, NuGet and RubyGems artifacts to the GitHub Packages sidebar"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-29
@@ -29,12 +29,15 @@ The owner requested repository-linked GitHub Packages. External publications alo
 - global_gate: none
 
 ### S1 — Verify archived bytes and publish only approved release receipts with Actions
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:.github/workflows/github-packages.yml`, `new:tools/scripts/package/github-packages.script.ts`, `new:tools/scripts/package/github-packages.spec.ts`, `docs/packaging.md`
 - **Gate**: type
 - **Decisions**: Use the protected default branch and exact annotated project and component tags on main. Read the certified ledger, verify immutable public archives, publish with ephemeral GitHub credentials, and check matching repository association and versions. Leave incompatible registries linked in the SDK directory.
 - acceptance:
   - "Run `bun test tools/scripts/package/github-packages.spec.ts` and verify downloaded packages before publication."
+- shipped-in: `d86381b5dc59`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -43,4 +46,4 @@ The owner requested repository-linked GitHub Packages. External publications alo
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-29T21:01:26.046Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/f-b6e5133e-all/github-packages"}
+- ledger: {"activeMs":318000,"agent":"gpt-6.3-astra","at":"2026-12-29T21:01:26.046Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"},{"model":"gpt-6.2-sol","role":"subagent"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/f-b6e5133e-all/github-packages","wallMs":318000}
