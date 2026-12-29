@@ -36,6 +36,7 @@ Maven Central publication run 52264021114 built the canonical toolbox twice befo
 - acceptance:
   - "Run `bun test tools/scripts/package/registry-publication-workflows.spec.ts tools/scripts/package/maven-diagnostic.spec.ts`, `bun tools/scripts/ci/workflows.script.ts`, `bun run typecheck` and `bun run validate`. Reject wrong caller, wrong package, wrong revision reuse, incomplete proof and cross-run artifact attempts."
   - "Rehearse the same exact Maven candidate and the cold/warm installed consumer in read-only CI. Compare private qualification with `gh run view 52264021114`; require unchanged admission evidence and exactly one cold toolbox build for a matching revision."
+- criterion-evidence: 1 pass tools/scripts/package/registry-publication-workflows.spec.ts,tools/scripts/package/maven-diagnostic.spec.ts @25a6655
 
 ## acceptance
 
