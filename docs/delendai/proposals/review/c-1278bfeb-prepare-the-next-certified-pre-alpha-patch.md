@@ -2,7 +2,7 @@
 id: c-1278bfeb
 title: "Prepare the next certified pre-alpha patch"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-29
@@ -36,6 +36,8 @@ The then-current registry workflows stopped before uploading, while the certifie
 - acceptance:
   - "Run `bun tools/scripts/release/engine/prepare.script.ts --dry-run --json` and verify the mechanical plan retains pre-alpha and changes only the intended product and Preview versions."
   - "Run `bun tools/scripts/release/engine/prepare.script.ts`, `bun run validate` and `bun run typecheck`. Check the generated manifest, ledger and changelog are reproducible."
+- shipped-in: `d8982dd56720`
+- ledger: {"activeMs":147205,"agent":"gpt-6.2-sol","at":"2026-12-29T00:35:05.205Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-1278bfeb-S1/prepare-the-next-certified-pre-alpha-patch","wallMs":147205}
 
 ## acceptance
 
