@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, rm, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { attachNpmAssets, historicAlphaAliasAction, missingReleaseAssets, npmChannel, npmLatest, npmRegistryAction } from './npm-release.script.ts';
+import { assertNpmRecoveryChannel, attachNpmAssets, historicAlphaAliasAction, missingReleaseAssets, npmChannel, npmLatest, npmRegistryAction } from './npm-release.script.ts';
 
 test('assigns every release its lifecycle tag', () => {
 	expect(npmChannel('v0.21.0')).toBe('prealpha');
@@ -312,4 +312,11 @@ test('historical recovery rejects an earlier possible or unobservable registry w
 		[proof, publish, job('attach-npm-assets', 'success')]]) {
 		expect(() => assertNpmRecoveryBeforeRegistry(jobs, run, attempt, source)).toThrow('no earlier registry write');
 	}
+});
+
+test('historical recovery cannot move a channel back or override a lifecycle promotion', () => {
+	const base = { prealpha: '0.18.4', latest: '0.18.4' };
+	expect(() => assertNpmRecoveryChannel(base, '0.18.5', 'prealpha', 'pre-alpha', 'pre-alpha')).not.toThrow();
+	expect(() => assertNpmRecoveryChannel({ ...base, prealpha: '0.18.6' }, '0.18.5', 'prealpha', 'pre-alpha', 'pre-alpha')).toThrow('older release');
+	expect(() => assertNpmRecoveryChannel(base, '0.18.5', 'prealpha', 'pre-alpha', 'alpha')).toThrow('older release');
 });

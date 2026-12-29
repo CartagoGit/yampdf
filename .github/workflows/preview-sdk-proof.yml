@@ -213,17 +213,23 @@ jobs:
             exit 1
           fi
           source_workspace_ready=false
-          if [[ -n "$NPM_CANDIDATE_ARTIFACT" && "$(git -C "$GITHUB_WORKSPACE" rev-parse --verify HEAD)" == "$PROJECT_COMMIT" ]]; then
+          if [[ -n "$NPM_CANDIDATE_ARTIFACT" ]]; then
             if [[ -e "$source_engine_cache" || -L "$source_engine_cache" ]]; then
               echo "Refusing to replace an existing candidate engine cache" >&2
               exit 1
             fi
-            # The exact release engine was already built above. Verify its
-            # browser pin and stage the same cache for offline SDK preparation.
-            bun run fetch-engine
-            bun run fetch-engine verify
-            mkdir -p "$source/.cache/yampdf"
-            cp -a -- "$engine_cache" "$source_engine_cache"
+            if [[ "$(git -C "$GITHUB_WORKSPACE" rev-parse --verify HEAD)" == "$PROJECT_COMMIT" ]]; then
+              bun run fetch-engine
+              bun run fetch-engine verify
+              mkdir -p "$source/.cache/yampdf"
+              cp -a -- "$engine_cache" "$source_engine_cache"
+            else
+              # Install the historical project's locked dependencies without replacing its admitted tarball.
+              (cd "$source" && bun install --frozen-lockfile && bun run fetch-engine && bun run fetch-engine verify)
+              source_workspace_ready=true
+              mkdir -p "$GITHUB_WORKSPACE/.cache/yampdf"
+              cp -a -- "$source_engine_cache" "$engine_cache"
+            fi
           else
             (cd "$source" && YAMPDF_RELEASE_WORKER_DIR="$worker_inputs" \
               bun "$GITHUB_WORKSPACE/tools/scripts/package/prepare-npm-candidate.script.ts")

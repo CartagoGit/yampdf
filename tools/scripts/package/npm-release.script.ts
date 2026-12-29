@@ -1,13 +1,14 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { lstat, readFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseWorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
 import { assertLiveReleaseStage, lifecycleStageAt, LIFECYCLE_STAGES, versionStage, type LifecycleStage } from '../release/engine/lifecycle.helper.ts';
 import { ROOT } from '../release/engine/registry.helper.ts';
 import { git } from '../release/engine/git.helper.ts';
+import { readRegistryWorkflowArchive, registryEvidenceSha256 } from '../release/engine/registry-workflow-artifact.service.ts';
 import { verifyRegistryWorkflowSource } from '../release/release.script.ts';
 import { compareParsedVersions, tryParseVersion } from '../release/engine/version.helper.ts';
 import { npmCoreVersionAt, readNpmWorkerManifest, verifyNpmWorkerFile, verifyNpmWorkerManifestIdentity } from './npm-worker-input.service.ts';
@@ -71,6 +72,16 @@ export function historicAlphaAliasAction(
 	if (tags.alpha === undefined) return 'absent';
 	if (tags.alpha !== historicalAlphaVersion) throw new Error('The npm alpha alias changed since the historical observation');
 	return 'remove';
+}
+
+export function assertNpmRecoveryChannel(
+	tags: Record<string, unknown>, version: string, channel: NpmChannel,
+	sourceStage: LifecycleStage, protectedStage: LifecycleStage,
+): void {
+	if (sourceStage !== protectedStage || channel !== channelForStage(protectedStage)
+		|| npmLatest(tags, version, channel, protectedStage) !== version) {
+		throw new Error('npm recovery would change the active lifecycle channel to an older release');
+	}
 }
 
 async function publicNpmTags(): Promise<Record<string, unknown>> {
@@ -262,6 +273,53 @@ async function planNpmPublish(tsTag: string, commit: string, directory: string) 
 	return { action, filename, channel, version, integrity };
 }
 
+async function planNpmRecovery(tsTag: string, commit: string, directory: string, protectedCommit: string) {
+	if (protectedCommit === commit || !githubReleaseRevisionPattern.test(protectedCommit)) {
+		throw new Error('npm recovery requires a separate protected workflow revision');
+	}
+	const plan = await planNpmPublish(tsTag, commit, directory);
+	if (plan.action !== 'publish') throw new Error('npm recovery requires a missing version of an existing package');
+	assertNpmRecoveryChannel(await publicNpmTags(), plan.version, plan.channel, lifecycleStageAt(commit, ROOT), lifecycleStageAt(protectedCommit, ROOT));
+	return plan;
+}
+
+async function stageNpmRecovery(tsTag: string, commit: string, output: string, run: string, attempt: string, protectedCommit: string) {
+	const version = tsTag.startsWith('ts/v') ? tsTag.slice('ts/v'.length) : '';
+	if (!tryParseVersion(version) || !/^[1-9]\d*$/u.test(run) || !/^[1-9]\d*$/u.test(attempt)) {
+		throw new Error('Invalid npm recovery archive identity');
+	}
+	const name = `registry-candidate-${run}-${attempt}`;
+	const archive = readRegistryWorkflowArchive(Number(run), name, commit);
+	const temporary = await mkdtemp(join(dirname(output), 'npm-recovery-'));
+	try {
+		const zipPath = join(temporary, 'archive.zip');
+		const directory = join(temporary, 'candidate');
+		await writeFile(zipPath, archive.zip, { flag: 'wx', mode: 0o600 });
+		const expected = [`yampdf-${version}.tgz`, 'SHA256SUMS', 'receipt.json', 'provenance.json'];
+		const members = execFileSync('unzip', ['-Z1', zipPath], { encoding: 'utf8', timeout: 10_000, maxBuffer: 64 * 1024 }).trimEnd().split('\n');
+		if (members.length !== expected.length || expected.some(file => !members.includes(file))) {
+			throw new Error('Unexpected npm recovery artifact inventory');
+		}
+		await mkdir(directory, { mode: 0o700 });
+		const actual = new Map<string, string>();
+		for (const file of expected) {
+			const bytes = execFileSync('unzip', ['-p', zipPath, file], { timeout: 10_000, maxBuffer: 8 * 1024 * 1024 });
+			if (bytes.length === 0) throw new Error('An npm recovery artifact member is empty');
+			if (file !== 'SHA256SUMS') actual.set(file, registryEvidenceSha256(bytes));
+			await writeFile(join(directory, file), bytes, { flag: 'wx', mode: 0o600 });
+		}
+		const sums = (await readFile(join(directory, 'SHA256SUMS'), 'utf8')).trimEnd().split('\n');
+		if (sums.length !== actual.size || [...actual].some(([file, sha]) => !sums.includes(`${sha}  ${file}`))) {
+			throw new Error('npm recovery archive checksums disagree with its certified members');
+		}
+		const plan = await planNpmRecovery(tsTag, commit, directory, protectedCommit);
+		await rename(directory, output);
+		return { ...plan, artifact: { id: archive.id, name, sha256: archive.sha256 } };
+	} finally {
+		await rm(temporary, { recursive: true, force: true });
+	}
+}
+
 export async function attachNpmAssets(
 	tsTag: string, commit: string, directory: string, plannedIntegrity: string, token: string, request: Request = fetch,
 	wait: Wait = (milliseconds, signal) => sleep(milliseconds, undefined, { signal }),
@@ -355,6 +413,19 @@ if (import.meta.main) {
 			throw new Error('npm attachment requires the exact certified main workflow in the canonical YamPdf repository');
 		}
 		await attachNpmAssets(tag, revision, resolve(path), extra[0], token);
+	} else if (command === 'attach-npm-recovery' && tag && revision && path && extra.length === 2 && extra[0] && extra[1]) {
+		const [integrity, protectedCommit] = extra;
+		const token = process.env.GH_TOKEN;
+		if (process.env.GITHUB_REPOSITORY !== repository || process.env.GITHUB_REF !== 'refs/heads/main'
+			|| process.env.GITHUB_SHA !== protectedCommit || revision === protectedCommit
+			|| !githubReleaseRevisionPattern.test(protectedCommit) || !token) {
+			throw new Error('npm recovery attachment requires the certified protected workflow in the canonical YamPdf repository');
+		}
+		await attachNpmAssets(tag, revision, resolve(path), integrity, token);
+	} else if (command === 'stage-recovery' && tag && revision && path && extra.length === 3 && extra[0] && extra[1] && extra[2]) {
+		console.log(JSON.stringify(await stageNpmRecovery(tag, revision, resolve(path), extra[0], extra[1], extra[2])));
+	} else if (command === 'recovery-plan' && tag && revision && path && extra.length === 1 && extra[0]) {
+		console.log(JSON.stringify(await planNpmRecovery(tag, revision, resolve(path), extra[0])));
 	} else if (command === 'plan' && tag && revision && path && extra.length === 0) {
 		console.log(JSON.stringify(await planNpmPublish(tag, revision, resolve(path))));
 	} else if (command === 'latest' && tag && revision && path && extra.length === 0) {
@@ -362,7 +433,7 @@ if (import.meta.main) {
 	} else if (command === 'legacy-alpha-action' && tag && revision && path && extra.length === 1 && extra[0]) {
 		console.log(await certifiedAlphaAliasAction(tag, revision, path, extra[0]));
 	} else if (command === '--help') {
-		console.log('Usage: npm-release.script.ts attach PROJECT_TAG SHA WORKER_DIRECTORY | attach-npm TS_TAG SHA REGISTRY_CANDIDATE_DIRECTORY INTEGRITY | plan TS_TAG SHA REGISTRY_CANDIDATE_DIRECTORY | latest VERSION CHANNEL CERTIFIED_COMMIT | legacy-alpha-action PROJECT_TAG CERTIFIED_COMMIT PROMOTION TS_TAG');
+		console.log('Usage: npm-release.script.ts attach PROJECT_TAG SHA WORKER_DIRECTORY | attach-npm TS_TAG SHA REGISTRY_CANDIDATE_DIRECTORY INTEGRITY | plan TS_TAG SHA REGISTRY_CANDIDATE_DIRECTORY | stage-recovery TS_TAG SHA OUTPUT RUN ATTEMPT PROTECTED_SHA | recovery-plan TS_TAG SHA REGISTRY_CANDIDATE_DIRECTORY PROTECTED_SHA | attach-npm-recovery TS_TAG SHA REGISTRY_CANDIDATE_DIRECTORY INTEGRITY PROTECTED_SHA | latest VERSION CHANNEL CERTIFIED_COMMIT | legacy-alpha-action PROJECT_TAG CERTIFIED_COMMIT PROMOTION TS_TAG');
 	} else {
 		throw new Error('Pass --help for the certified npm release commands');
 	}

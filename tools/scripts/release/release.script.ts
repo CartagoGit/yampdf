@@ -502,7 +502,7 @@ interface HistoricalNpmJob {
 
 export function assertNpmRecoveryBeforeRegistry(
 	jobs: readonly HistoricalNpmJob[], run: number, attempt: number, source: string,
-): void {
+): boolean {
 	const publish = jobs.filter(job => job.name === 'publish-npm');
 	const archive = jobs.filter(job => job.name === 'attach-npm-assets');
 	const proof = jobs.filter(job => job.name === 'packaged-preview-proof / package-execution');
@@ -512,6 +512,8 @@ export function assertNpmRecoveryBeforeRegistry(
 		|| ![...publish, ...archive].every(job => job.conclusion === 'skipped' && Array.isArray(job.steps) && job.steps.length === 0)) {
 		throw new Error('npm recovery requires conclusive evidence that no earlier registry write was possible');
 	}
+	const candidate = jobs.filter(job => job.name === 'registry-candidate / stage-candidate');
+	return candidate.length === 1 && candidate[0]!.conclusion === 'success';
 }
 
 /** Read-only recovery admission. It never dispatches or mutates a public release. */
@@ -524,7 +526,7 @@ export async function inspectHistoricalNpmRecovery(
 			|| !['failure', 'cancelled', 'timed_out'].includes(run.conclusion ?? ''))) {
 		throw new Error('npm recovery requires a publicly absent version and a bounded terminal original dispatch history');
 	}
-	if (workflowCommit === observed.mainSha
+	if (!SHA.test(workflowCommit) || workflowCommit === observed.mainSha
 		|| runner('git', ['merge-base', '--is-ancestor', observed.mainSha, workflowCommit]).status !== 0) {
 		throw new Error('npm recovery requires a later protected workflow commit');
 	}
@@ -557,12 +559,27 @@ export async function inspectHistoricalNpmRecovery(
 			if (!Array.isArray(audit.jobs) || audit.total_count !== audit.jobs.length || audit.total_count > 100) {
 				throw new Error('Original npm workflow job inventory is incomplete');
 			}
-			assertNpmRecoveryBeforeRegistry(audit.jobs, run.databaseId, attempt, observed.mainSha);
-			confirmed.push({ run: run.databaseId, attempt });
+			const candidateReady = assertNpmRecoveryBeforeRegistry(audit.jobs, run.databaseId, attempt, observed.mainSha);
+			confirmed.push({ run: run.databaseId, attempt, candidateReady });
 		}
 	}
 	return { projectTag: observed.projectTag, componentTag: observed.componentTag, source: observed.mainSha,
 		promotion: observed.promotion, workflowCommit, workflowPromotion: protectedWorkflow.promotion, confirmed };
+}
+
+async function dispatchHistoricalNpmRecovery(runner: CommandRunner, projectVersion: string, workflowCommit: string, read: NpmRegistryRead): Promise<void> {
+	const plan = await inspectHistoricalNpmRecovery(runner, projectVersion, workflowCommit, read);
+	const workflow = Bun.YAML.parse(invoke(runner, 'git', ['show', `${workflowCommit}:.github/workflows/publish-npm.yml`])) as {
+		on?: { workflow_dispatch?: { inputs?: Record<string, { type?: string }> } };
+	} | null;
+	if (workflow?.on?.workflow_dispatch?.inputs?.recover_unpublished?.type !== 'boolean'
+		|| workflow.on.workflow_dispatch.inputs.recovery_workflow?.type !== 'string') {
+		throw new Error('The certified main workflow does not support historical npm recovery');
+	}
+	const output = invoke(runner, 'gh', ['workflow', 'run', 'publish-npm.yml', '--ref', 'main',
+		'-f', `project_tag=${plan.projectTag}`, '-f', `ts_tag=${plan.componentTag}`, '-f', `promotion=${plan.promotion}`,
+		'-f', 'recover_unpublished=true', '-f', `recovery_workflow=${plan.workflowCommit}`]);
+	console.log(output || `Requested protected npm recovery for ${plan.componentTag}.`);
 }
 
 function previewProofFingerprint(runner: CommandRunner, commit: string): string | undefined {
@@ -927,13 +944,16 @@ export function runRelease(
 	if (command === 'npm-recovery-plan' && version && options[1] && args.length === 3) {
 		return inspectHistoricalNpmRecovery(runner, version, options[1], read).then(plan => { console.log(JSON.stringify(plan, null, 2)); });
 	}
+	if (command === 'npm-recover' && version && options[1] && args.length === 3) {
+		return dispatchHistoricalNpmRecovery(runner, version, options[1], read);
+	}
 	if (command === 'npm-retry' && version && args.length === 2) return retryNpmPublication(runner, version, read);
 	if (command === 'reconcile' && args.slice(1).every((arg) => arg === '--apply' || arg === '--json')) {
 		fetchOriginTags(runner);
 		console.log(invoke(runner, 'bun', ['tools/scripts/release/engine/publish.script.ts', '--all', ...args.slice(1)]));
 		return;
 	}
-	throw new Error('usage: release.script.ts open [engine-version] [--prerelease=alpha|beta] | finish <engine-version> [--npm-only] | npm-status <engine-version> | npm-retry <engine-version> | npm-recovery-plan <engine-version> <workflow-commit> | reconcile [--apply] [--json]');
+	throw new Error('usage: release.script.ts open [engine-version] [--prerelease=alpha|beta] | finish <engine-version> [--npm-only] | npm-status <engine-version> | npm-retry <engine-version> | npm-recovery-plan <engine-version> <workflow-commit> | npm-recover <engine-version> <workflow-commit> | reconcile [--apply] [--json]');
 }
 
 if (import.meta.main) {
