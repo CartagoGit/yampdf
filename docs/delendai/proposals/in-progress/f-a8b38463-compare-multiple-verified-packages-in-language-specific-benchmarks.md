@@ -40,6 +40,7 @@ The Pages Benchmarks view currently compares one alternative package at a time a
   - "`bun test apps/benchmarks/src/components/studio-view.component.spec.ts apps/benchmarks/tests/studio.spec.ts apps/docs/tests/benchmarks.spec.ts` verifies package cohorts, actual timing and size medians, optimization-candidate labels, localized controls, responsive viewports, keyboard access and existing single-package links."
   - "`bun run typecheck` passes."
   - "`git diff --check` passes."
+- criterion-evidence: 1 pass apps/benchmarks/src/components/studio-view.component.spec.ts,apps/benchmarks/tests/studio.spec.ts,apps/docs/tests/benchmarks.spec.ts @7ef8851
 
 ## acceptance
 
