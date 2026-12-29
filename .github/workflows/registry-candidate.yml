@@ -35,6 +35,10 @@ on:
         value: ${{ jobs.stage-candidate.outputs.maven_authorized }}
   workflow_dispatch:
     inputs:
+      rehearse_maven:
+        description: Prove a certified Java archive using the candidate toolbox without publication admission
+        type: boolean
+        default: false
       component:
         description: Component ID from releases/distribution.json
         required: true
@@ -69,9 +73,15 @@ jobs:
           EXPECTED_MAIN: ${{ inputs.expected_main }}
           QUALIFY_MAVEN: ${{ inputs.qualify_maven == true }}
           MAVEN_CALLER: ${{ github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.workflow_ref == 'CartagoGit/yampdf/.github/workflows/publish-maven.yml@refs/heads/main' && github.event.inputs.mode == 'publish' && inputs.release_orchestrated == true && inputs.component == 'java' }}
+          REHEARSE_MAVEN: ${{ inputs.rehearse_maven == true }}
+          MAVEN_REHEARSAL_CALLER: ${{ github.repository == 'CartagoGit/yampdf' && github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.workflow_ref == format('CartagoGit/yampdf/.github/workflows/registry-candidate.yml@{0}', github.ref) && inputs.release_orchestrated != true && inputs.component == 'java' }}
         run: |
           if [[ "$QUALIFY_MAVEN" == true && "$MAVEN_CALLER" != true ]]; then
             echo 'Private Maven qualification requires the canonical Maven publisher.' >&2
+            exit 1
+          fi
+          if [[ "$REHEARSE_MAVEN" == true && "$MAVEN_REHEARSAL_CALLER" != true ]]; then
+            echo 'Maven rehearsal requires a direct Java candidate dispatch on the default branch.' >&2
             exit 1
           fi
           if [[ -n "$EXPECTED_MAIN" && "$EXPECTED_MAIN" != "$GITHUB_SHA" ]]; then
@@ -257,7 +267,7 @@ jobs:
         if: inputs.qualify_maven == true && (inputs.expected_main == '' || steps.provenance.outputs.commit != github.sha)
         run: bun run toolbox build
       - name: Prove installed private candidate with isolated managed runtime
-        if: inputs.qualify_maven == true
+        if: inputs.qualify_maven == true || inputs.rehearse_maven == true
         env:
           GH_TOKEN: ${{ github.token }}
           MAVEN_TAG: ${{ inputs.tag }}
@@ -280,9 +290,9 @@ jobs:
           bun tools/scripts/package/maven-publication.script.ts "--candidate=$directory" "--tag=$MAVEN_TAG" "--promotion=$MAVEN_PR" "--proof=$RUNNER_TEMP/maven-candidate-proof.json" > "$RUNNER_TEMP/maven-admission.json"
           jq -er '"authorized=" + (.authorized | tostring)' "$RUNNER_TEMP/maven-admission.json" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
-        if: inputs.qualify_maven == true
+        if: inputs.qualify_maven == true || inputs.rehearse_maven == true
         with:
-          name: maven-candidate-proof-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ format('{0}-{1}-{2}', inputs.qualify_maven == true && 'maven-candidate-proof' || 'maven-candidate-rehearsal', github.run_id, github.run_attempt) }}
           path: ${{ runner.temp }}/maven-candidate-proof.json
           if-no-files-found: error
           retention-days: 30

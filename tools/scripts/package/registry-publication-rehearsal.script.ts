@@ -131,26 +131,32 @@ function auditMavenCandidateQualification(workflow: RehearsalWorkflow): void {
 	const steps = job?.steps ?? [];
 	const guard = steps[0];
 	const enable = 'inputs.qualify_maven == true';
+	const proofEnabled = `${enable} || inputs.rehearse_maven == true`;
 	const caller = "${{ github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.workflow_ref == 'CartagoGit/yampdf/.github/workflows/publish-maven.yml@refs/heads/main' && github.event.inputs.mode == 'publish' && inputs.release_orchestrated == true && inputs.component == 'java' }}";
+	const rehearsalCaller = "${{ github.repository == 'CartagoGit/yampdf' && github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.workflow_ref == format('CartagoGit/yampdf/.github/workflows/registry-candidate.yml@{0}', github.ref) && inputs.release_orchestrated != true && inputs.component == 'java' }}";
+	const rehearsal = workflow.on?.workflow_dispatch?.inputs?.rehearse_maven;
 	const [historicalBuild, proof, admission, upload] = steps.slice(-4);
 	if (call?.inputs?.qualify_maven?.type !== 'boolean' || call.inputs.qualify_maven.default !== false
 		|| workflow.on?.workflow_dispatch?.inputs?.qualify_maven
+		|| call.inputs.rehearse_maven || rehearsal?.type !== 'boolean' || rehearsal.default !== false
 		|| call.outputs?.maven_authorized?.value !== '${{ jobs.stage-candidate.outputs.maven_authorized }}'
 		|| !job || job.environment || job.secrets || Object.values(job.permissions ?? {}).some(grant => grant !== 'read')
 		|| job.outputs?.maven_authorized !== '${{ steps.maven-admission.outputs.authorized }}'
 		|| JSON.stringify(workflow).includes('secrets.')
 		|| guard?.env?.QUALIFY_MAVEN !== '${{ inputs.qualify_maven == true }}' || guard.env.MAVEN_CALLER !== caller
 		|| !guard.run?.includes('[[ "$QUALIFY_MAVEN" == true && "$MAVEN_CALLER" != true ]]')
+		|| guard.env.REHEARSE_MAVEN !== '${{ inputs.rehearse_maven == true }}' || guard.env.MAVEN_REHEARSAL_CALLER !== rehearsalCaller
+		|| !guard.run.includes('[[ "$REHEARSE_MAVEN" == true && "$MAVEN_REHEARSAL_CALLER" != true ]]')
 		|| historicalBuild?.if !== `${enable} && (inputs.expected_main == '' || steps.provenance.outputs.commit != github.sha)`
 		|| historicalBuild.run !== 'bun run toolbox build'
-		|| proof?.name !== 'Prove installed private candidate with isolated managed runtime' || proof.if !== enable
+		|| proof?.name !== 'Prove installed private candidate with isolated managed runtime' || proof.if !== proofEnabled
 		|| !proof.run?.includes('sha256sum --strict --check SHA256SUMS')
 		|| !proof.run.includes('maven-public-consumer-proof.script.ts') || !proof.run.includes('--origin=candidate --allow-downloads')
 		|| admission?.id !== 'maven-admission' || admission.name !== 'Admit exact candidate and same-run proof' || admission.if !== enable
 		|| !admission.run?.includes('maven-publication.script.ts') || !admission.run.includes('--proof=$RUNNER_TEMP/maven-candidate-proof.json')
 		|| admission.run.includes('--publish') || !admission.run.includes('(.authorized | tostring)')
-		|| upload?.if !== enable || upload.uses !== 'actions/upload-artifact@v7'
-		|| upload.with?.name !== 'maven-candidate-proof-${{ github.run_id }}-${{ github.run_attempt }}'
+		|| upload?.if !== proofEnabled || upload.uses !== 'actions/upload-artifact@v7'
+		|| upload.with?.name !== "${{ format('{0}-{1}-{2}', inputs.qualify_maven == true && 'maven-candidate-proof' || 'maven-candidate-rehearsal', github.run_id, github.run_attempt) }}"
 		|| upload.with.path !== '${{ runner.temp }}/maven-candidate-proof.json' || upload.with['if-no-files-found'] !== 'error'
 		|| steps.slice(-4).some(step => step['continue-on-error'] || step.with?.['run-id'] || step.with?.['github-token'])) {
 		throw new Error('Maven qualification must prove and admit the exact same-run candidate without registry authority');

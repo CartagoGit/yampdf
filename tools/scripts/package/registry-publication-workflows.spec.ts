@@ -58,16 +58,22 @@ test('Python verifies the exact attached worker bundle before building the regis
 	expect(steps.indexOf(readiness!)).toBeLessThan(steps.indexOf(build!));
 });
 
-test('only the canonical Maven publisher may request candidate qualification', () => {
+test('Maven qualification and read-only rehearsal require their own callers', () => {
 	const workflow = Bun.YAML.parse(workflows['registry-candidate.yml']!) as {
 		jobs: { 'stage-candidate': { steps: { run?: string }[] } };
 	};
 	const guard = workflow.jobs['stage-candidate'].steps[0]?.run;
 	expect(guard).toBeDefined();
-	for (const [requested, canonical, status] of [
-		['false', 'false', 0], ['true', 'true', 0], ['true', 'false', 1],
+	for (const [requested, canonical, rehearsal, direct, status] of [
+		['false', 'false', 'false', 'false', 0],
+		['true', 'true', 'false', 'false', 0],
+		['true', 'false', 'false', 'true', 1],
+		['false', 'false', 'true', 'true', 0],
+		['false', 'true', 'true', 'false', 1],
 	] as const) {
-		const result = spawnSync('bash', ['-ec', guard!], { env: { EXPECTED_MAIN: '', QUALIFY_MAVEN: requested, MAVEN_CALLER: canonical } });
+		const result = spawnSync('bash', ['-ec', guard!], { env: {
+			EXPECTED_MAIN: '', QUALIFY_MAVEN: requested, MAVEN_CALLER: canonical, REHEARSE_MAVEN: rehearsal, MAVEN_REHEARSAL_CALLER: direct,
+		} });
 		expect(result.status).toBe(status);
 	}
 });
@@ -137,7 +143,9 @@ for (const [description, name, before, after] of [
 	['Maven candidate caller', 'registry-candidate.yml', 'CartagoGit/yampdf/.github/workflows/publish-maven.yml@refs/heads/main', 'CartagoGit/yampdf/.github/workflows/other.yml@refs/heads/main'],
 	['Maven historical toolbox', 'registry-candidate.yml', "inputs.expected_main == '' || steps.provenance.outputs.commit != github.sha", "inputs.expected_main != '' && steps.provenance.outputs.commit == github.sha"],
 	['Maven independent qualification output', 'publish-maven.yml', "needs.candidate.outputs.maven_authorized == 'true'", "needs.candidate.outputs.maven_authorized != 'true'"],
-	['Maven exact proof attempt', 'registry-candidate.yml', 'name: maven-candidate-proof-${{ github.run_id }}-${{ github.run_attempt }}', 'name: maven-candidate-proof-${{ github.run_id }}'],
+	['Maven exact proof attempt', 'registry-candidate.yml', "'maven-candidate-rehearsal', github.run_id, github.run_attempt", "'maven-candidate-rehearsal', github.run_id, 0"],
+	['Maven distinct rehearsal artifact', 'registry-candidate.yml', "'maven-candidate-rehearsal'", "'maven-candidate-proof'"],
+	['Maven rehearsal cannot admit publication', 'registry-candidate.yml', "id: maven-admission\n        if: inputs.qualify_maven == true", "id: maven-admission\n        if: inputs.qualify_maven == true || inputs.rehearse_maven == true"],
 	['Maven public proof', 'publish-maven.yml', '--origin=public --allow-downloads', '--origin=candidate --allow-downloads'],
 	['Maven deployment recovery', 'publish-maven.yml', '--recover-journal', '--unprotected-retry'],
 	['Maven signing fingerprint', 'publish-maven.yml', 'vars.MAVEN_GPG_FINGERPRINT', 'vars.WRONG_FINGERPRINT'],
