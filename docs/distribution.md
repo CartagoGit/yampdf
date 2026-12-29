@@ -130,7 +130,7 @@ This command performs read-only provenance and artifact verification. It never a
 
 ## Publication after the component release
 
-A registry workflow may be dispatched by the ordinary release finish when the newly changed component version has its own annotated tag pointing to the same certified main merge. Each dispatched provider receives the exact main commit as `expected_main`. The candidate stage checks that the workflow revision and the verified component tag both match the dispatched commit before it stages an archive. A project release carrying an unchanged or older unpublished component leaves that registry untouched. The separately authorized first-package and recovery paths use the protected workflow and the exact component tag and original promotion. Package publishing does not run on an hourly schedule.
+A registry workflow may be dispatched by the ordinary release finish when the newly changed component version has its own annotated tag pointing to the same certified main merge. Each dispatched provider receives the exact main commit as `expected_main`. The candidate stage checks the workflow revision and the verified component tag before staging an archive. An unchanged component stays idle unless the release introduces the [first exact Ruby grant](#rubygems-candidate-rehearsal) for the still-current version. That grant binds the original component promotion and worker separately from the newly certified workflow commit. The separately authorized first-package and recovery paths use the protected workflow and the exact component tag and original promotion. Package publishing does not run on an hourly schedule.
 
 GitHub release metadata and private candidate archives identify what was built. A public registry receipt and an ordinary isolated consumer establish what can be installed from the public registry. Before alpha, record the first public package, current package and installation documentation, and real public-consumer evidence for every supported ecosystem in the [public distribution matrix](delendai/evidence/public-distribution-matrix.md).
 
@@ -495,17 +495,21 @@ For an approved update, the certified catalog must contain an entry under
 `publishers.ruby.updates` keyed by the exact Ruby component tag. Each entry
 binds `componentTag`, `promotion`, `workerTag` and `gemSha256`. The update
 dispatch uses `bootstrap=false`. Ordinary `release finish` only dispatches a
-new Ruby version when the certified main catalog already authorizes that exact
-promotion, worker and gem. It passes both `expected_main` and
-`expected_gem_sha256`. Any previous publication attempt for the version on
-that commit blocks automatic retries, including a failed attempt that may
-have submitted the gem. A rehearsal alone does not block publication.
+new Ruby version on its first exact catalog authorization. The gem embeds
+its source revision, so its digest usually becomes available after promotion.
+Qualify the exact tag first and certify the catalog entry in a later release.
+For this case the still-current Ruby version must match the ledger and its
+original annotated tag. The entry must be absent from the previous release
+catalog. The workflow receives `expected_main` for the newly certified
+workflow, `expected_component` for the original package source, and
+`expected_gem_sha256` for the exact archive.
 
-The gem embeds its source revision. If its digest becomes available only
-after promotion, qualify the exact tag first and certify the catalog entry
-in a later promotion. Use the protected recovery workflow with the original
-tag, promotion and worker, `publish=true`, `bootstrap=false` and neither
-automatic expectation. The public recorder verifies the original
+The engine checks publication history across main revisions. Any previous
+publication attempt for the version, ambiguous run title or incomplete
+history blocks automatic retries. A clearly identified rehearsal alone does
+not block publication. For a separately authorized manual recovery, use the
+original tag, promotion and worker, `publish=true`, `bootstrap=false` and omit
+the three automatic expectations. The public recorder verifies the original
 candidate and successful publishing attempt, attestation and public consumer
 before advancing the current Ruby receipt and preserving earlier receipts.
 Use the canonical component tag and original package promotion when recording.

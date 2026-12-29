@@ -126,10 +126,12 @@ export function authorizeRubyPublication(env = process.env, verify = verifyRegis
 	const { gemSha256 } = readRubyPublicationScope(JSON.parse(raw), {
 		componentTag: env.CANDIDATE_TAG ?? '', promotion: Number(env.CANDIDATE_PR), workerTag: env.WORKER_TAG ?? '',
 	}, env.BOOTSTRAP === 'true');
-	// Historical recovery deliberately uses the original package promotion on a later certified main.
-	if (env.EXPECTED_MAIN || env.EXPECTED_GEM_SHA256) {
+	// A later grant certifies the publisher separately from the independently promoted gem.
+	if (env.EXPECTED_MAIN || env.EXPECTED_COMPONENT || env.EXPECTED_GEM_SHA256) {
 		ensure(env.BOOTSTRAP === 'false' && env.EXPECTED_MAIN === GITHUB_SHA
-			&& authority.promotion === Number(env.CANDIDATE_PR) && env.EXPECTED_GEM_SHA256 === gemSha256,
+			&& /^[a-f0-9]{40}$/u.test(env.EXPECTED_COMPONENT ?? '')
+			&& (env.EXPECTED_COMPONENT === GITHUB_SHA) === (authority.promotion === Number(env.CANDIDATE_PR))
+			&& env.EXPECTED_GEM_SHA256 === gemSha256,
 			'RubyGems automatic update differs from the certified main, promotion or archive');
 	}
 	return { ...authority, gemSha256 };
@@ -146,8 +148,8 @@ if (import.meta.main) {
 		ensure(!authority || (tag === process.env.CANDIDATE_TAG && promotion === process.env.CANDIDATE_PR),
 			'Ruby bundle arguments differ from the authorized dispatch');
 		const provenance = verifyRegistryCandidateProvenance({ component: 'ruby', tag, pullRequest: Number(promotion) });
-		ensure(!authority || !process.env.EXPECTED_MAIN || provenance.commit === process.env.EXPECTED_MAIN,
-			'RubyGems automatic update source differs from the certified main');
+		ensure(!authority || !process.env.EXPECTED_COMPONENT || provenance.commit === process.env.EXPECTED_COMPONENT,
+			'RubyGems automatic update source differs from the certified package');
 		const admission = admitCertifiedRubyBundle(candidate, provenance, ROOT, authority ? process.env.WORKER_TAG : undefined);
 		ensure(!authority || admission.archive.sha256 === authority.gemSha256, 'Ruby gem bytes differ from the authorized archive');
 		console.log(JSON.stringify(admission, null, 2));

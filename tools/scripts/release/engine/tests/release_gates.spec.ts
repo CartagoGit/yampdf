@@ -510,29 +510,37 @@ test('npm-only finish never starts the native SDK attachment', () => {
 	expect(calls.some(call => call.includes('publish-native-sdk.yml'))).toBe(false);
 });
 
-test('ordinary finish dispatches only an exact Ruby update and never repeats a publication attempt', () => {
+test.each(['component release', 'later catalog grant'])('ordinary finish dispatches Ruby once on the %s', timing => {
 	const { main, projectVersion } = nativePromotion;
+	const later = timing === 'later catalog grant';
+	const baseline = '1'.repeat(40);
+	const component = later ? '2'.repeat(40) : main;
+	const originalCandidate = '3'.repeat(40);
+	const promotion = later ? 38 : 42;
 	const workflow = 'publish-rubygems.yml';
 	const path = `.github/workflows/${workflow}`;
 	const source = readFileSync(join(ROOT, path), 'utf8');
 	const definition = Bun.YAML.parse(source) as { 'run-name': string; on: { workflow_dispatch: { inputs: Record<string, unknown> } } };
 	expect(definition['run-name']).toBe("RubyGems ${{ inputs.component_tag }} (${{ inputs.publish && 'publish' || 'rehearse' }})");
 	expect(definition.on.workflow_dispatch.inputs).toMatchObject({
-		expected_main: { type: 'string' }, expected_gem_sha256: { type: 'string' },
+		expected_main: { type: 'string' }, expected_component: { type: 'string' }, expected_gem_sha256: { type: 'string' },
 	});
 	expect(source.match(/EXPECTED_GEM_SHA256: \$\{\{ inputs.expected_gem_sha256 \}\}/gu)).toHaveLength(2);
 	const tag = 'ruby/v0.1.5';
-	const scope = { componentTag: tag, promotion: 42, workerTag: 'v0.45.0', gemSha256: 'd'.repeat(64) };
+	const scope = { componentTag: tag, promotion, workerTag: 'v0.45.0', gemSha256: 'd'.repeat(64) };
 	const publisher = { mode: 'trusted-publisher', workflow, environment: 'publish-rubygems', registryWriteAuthorized: true };
 	const workerManifest = 'bindings/ruby/worker-assets.json';
 	const scenario = finishRunner(nativePromotion);
 	const rehearsal = { headSha: main, displayTitle: `RubyGems ${tag} (rehearse)`, status: 'completed', conclusion: 'success' };
 	const runs = [rehearsal];
 	let update: typeof scope | undefined = scope;
-	let previous = '0.1.4';
+	const previous = later ? '0.1.5' : '0.1.4';
+	let priorGrant = false;
 	let receipt = '0.1.4';
-	let local = main;
-	let remote = main;
+	let releasedVersion = '0.1.5';
+	let local = component;
+	let remote = component;
+	let originalMerge = component;
 	const ok = (stdout: string) => ({ status: 0, stdout, stderr: '' });
 	const runner: CommandRunner = (command, args) => {
 		if (command === 'git') {
@@ -541,18 +549,36 @@ test('ordinary finish dispatches only an exact Ruby update and never repeats a p
 				return ok(JSON.stringify({ publishers: { ruby: { ...publisher, updates: { [tag]: update } } } }));
 			}
 			if (args[0] === 'show' && args[1] === `${main}:releases/state.json`) return ok(JSON.stringify({
-				versions: { ruby: '0.1.5' }, lastRelease: { versions: { ruby: previous } },
+				versions: { ruby: '0.1.5' }, lastRelease: { revision: baseline, versions: { ruby: previous } },
+				components: { ruby: { releasedVersion, releasedCommit: component } },
 				publicationReceipts: { ruby: { kind: 'verified-rubygems-publication', version: receipt } },
 			}));
-			if (args[1] === `${main}:releases/components.json`) return ok(JSON.stringify({ components: { ruby: { workerManifest } } }));
-			if (args[1] === `${main}:${workerManifest}`) return ok(JSON.stringify({ releaseTag: scope.workerTag }));
+			if (args[1] === `${baseline}:releases/distribution.json`) {
+				return ok(JSON.stringify({ publishers: { ruby: { updates: priorGrant ? { [tag]: scope } : {} } } }));
+			}
+			if (args[0] === 'merge-base' && args[1] === '--is-ancestor') {
+				expect([[baseline, main], [component, baseline]]).toContainEqual(args.slice(2));
+				return ok('');
+			}
+			if (later && args[1] === `${component}:releases/state.json`) {
+				return ok(JSON.stringify({ versions: { ruby: '0.1.5' }, lastRelease: { versions: { ruby: '0.1.4' } } }));
+			}
+			if (args[1] === `${component}:releases/components.json`) return ok(JSON.stringify({ components: { ruby: { workerManifest } } }));
+			if (args[1] === `${component}:${workerManifest}`) return ok(JSON.stringify({ releaseTag: scope.workerTag }));
+			if (args[0] === 'rev-parse' && [`${originalCandidate}^{tree}`, `${component}^{tree}`].includes(args[1]!)) return ok('9'.repeat(40));
 			if (args[0] === 'rev-parse' && args[1] === `refs/tags/${tag}^{commit}`) return ok(local);
 			if (args[0] === 'ls-remote' && args[3] === `refs/tags/${tag}`) {
 				return ok(`${'f'.repeat(40)}\trefs/tags/${tag}\n${remote}\trefs/tags/${tag}^{}`);
 			}
 		}
+		if (later && command === 'gh' && args[0] === 'pr' && args[1] === 'view') {
+			expect(args[2]).toBe(String(update?.promotion));
+			return ok(JSON.stringify({ number: promotion, state: 'MERGED', headRefName: 'develop', baseRefName: 'main',
+				headRefOid: originalCandidate, mergeCommit: { oid: originalMerge } }));
+		}
 		if (command === 'gh' && args[0] === 'run' && args.includes(workflow)) {
-			expect(args.join(' ')).toContain(`--branch main --event workflow_dispatch --commit ${main}`);
+			expect(args.join(' ')).toContain('--branch main --event workflow_dispatch');
+			expect(args).not.toContain('--commit');
 			return ok(JSON.stringify(runs));
 		}
 		return scenario.runner(command, args);
@@ -560,9 +586,17 @@ test('ordinary finish dispatches only an exact Ruby update and never repeats a p
 	const finish = () => runRelease(['finish', projectVersion], runner);
 	const dispatches = () => scenario.calls.filter(call => call.startsWith('gh workflow run '));
 	runRelease(['finish', projectVersion, '--npm-only'], runner);
-	previous = '0.1.5';
+	priorGrant = true;
 	finish();
-	previous = '0.1.4';
+	priorGrant = false;
+	if (later) {
+		releasedVersion = '0.1.4';
+		finish();
+		releasedVersion = '0.1.5';
+		originalMerge = main;
+		expect(finish).toThrow('exact merged develop candidate');
+		originalMerge = component;
+	}
 	receipt = '0.1.5';
 	finish();
 	receipt = '0.1.4';
@@ -572,23 +606,28 @@ test('ordinary finish dispatches only an exact Ruby update and never repeats a p
 	update = scope;
 	local = 'a'.repeat(40);
 	finish();
-	local = main;
+	local = component;
 	remote = 'e'.repeat(40);
 	expect(finish).toThrow('annotated tag');
-	remote = main;
-	runs[0] = { ...rehearsal, headSha: 'a'.repeat(40) };
-	expect(finish).toThrow('bounded exact RubyGems dispatch history');
+	remote = component;
+	for (const ambiguous of [{ headSha: 'invalid' }, { displayTitle: '' }, { displayTitle: 'RubyGems candidate rehearsal' }]) {
+		runs[0] = { ...rehearsal, ...ambiguous };
+		finish();
+	}
+	runs.length = 100;
+	finish();
+	runs.length = 1;
 	runs[0] = rehearsal;
 	expect(dispatches()).toEqual([]);
 	const start = scenario.calls.length;
 	finish();
-	const expected = `gh workflow run ${workflow} --ref main -f component_tag=${tag} -f promotion=42 -f worker_tag=${scope.workerTag} -f publish=true -f bootstrap=false -f expected_gem_sha256=${scope.gemSha256} -f expected_main=${main}`;
+	const expected = `gh workflow run ${workflow} --ref main -f component_tag=${tag} -f promotion=${promotion} -f worker_tag=${scope.workerTag} -f publish=true -f bootstrap=false -f expected_component=${component} -f expected_gem_sha256=${scope.gemSha256} -f expected_main=${main}`;
 	expect(dispatches()).toEqual([expected]);
 	const tagged = scenario.calls.findIndex((call, index) => index >= start && call.startsWith('bun tools/scripts/release/engine/tag.script.ts'));
 	expect(tagged).toBeGreaterThanOrEqual(start);
 	expect(scenario.calls.indexOf(expected)).toBeGreaterThan(tagged);
 	for (const [status, conclusion] of [['queued', ''], ['completed', 'success'], ['completed', 'failure']] as const) {
-		runs[0] = { headSha: main, displayTitle: `RubyGems ${tag} (publish)`, status, conclusion };
+		runs[0] = { headSha: baseline, displayTitle: `RubyGems ${tag} (publish)`, status, conclusion };
 		finish();
 	}
 	expect(dispatches()).toEqual([expected]);

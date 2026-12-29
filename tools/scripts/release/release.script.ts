@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { SURFACES } from '../ci/certification.script.ts';
 import { decodeCertificationAudit } from '../ci/certification.service.ts';
 import { compareVersions, tryParseVersion } from './engine/version.helper.ts';
-import { configuredRubyPublicationScope, RUBY_BOOTSTRAP_TAG } from '../package/ruby-publication-scope.service.ts';
+import { configuredRubyPublicationScope, RUBY_BOOTSTRAP_TAG, rubyVersionAtComponentTag } from '../package/ruby-publication-scope.service.ts';
 import { updatePromotionCache } from '../cache/promotion-cache.service.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -334,6 +334,7 @@ function getMergedPromotion(runner: CommandRunner, version: string): Promotion {
 }
 
 interface ReleaseLedgerAtMain {
+	readonly components?: Readonly<Record<string, { readonly releasedVersion?: string; readonly releasedCommit?: string }>>;
 	readonly versions?: Readonly<Record<string, string>>;
 	readonly lastRelease?: { readonly revision?: string; readonly versions?: Readonly<Record<string, string>> };
 	readonly publicationReceipts?: Readonly<Record<string, { readonly version?: string; readonly kind?: string }>>;
@@ -733,7 +734,47 @@ function nugetSubmissionMayHaveStarted(runner: CommandRunner, runId: number): bo
 	});
 }
 
-/** Dispatch the independent component release created by this exact certified main merge. */
+/** The gem embeds its source SHA. Its first exact grant can be certified in a later release. */
+function rubyDispatchSource(runner: CommandRunner, mainSha: string, ledger: ReleaseLedgerAtMain, catalog: unknown, tag: string) {
+	const scope = configuredRubyPublicationScope(catalog, tag);
+	const version = ledger.versions?.ruby;
+	const previous = ledger.lastRelease?.versions?.ruby;
+	const baseline = ledger.lastRelease?.revision;
+	const receipt = ledger.publicationReceipts?.ruby;
+	if (!scope || tag === RUBY_BOOTSTRAP_TAG || !version || !previous || compareVersions(version, previous) < 0
+		|| !baseline || !SHA.test(baseline) || baseline === mainSha || !receipt?.version
+		|| receipt.kind !== 'verified-rubygems-publication' || compareVersions(version, receipt.version) <= 0) return null;
+	const prior = parseJson<{ publishers?: { ruby?: { updates?: Record<string, unknown> } } }>(
+		invoke(runner, 'git', ['show', `${baseline}:releases/distribution.json`]), 'Previous Ruby publisher catalog');
+	if (Object.hasOwn(prior.publishers?.ruby?.updates ?? {}, tag)) return null;
+	invoke(runner, 'git', ['merge-base', '--is-ancestor', baseline, mainSha]);
+	let source = mainSha;
+	if (version === previous) {
+		const released = ledger.components?.ruby;
+		if (released?.releasedVersion !== version || !released.releasedCommit || !SHA.test(released.releasedCommit)) return null;
+		source = released.releasedCommit;
+		invoke(runner, 'git', ['merge-base', '--is-ancestor', source, baseline]);
+		const original = parseJson<ReleaseLedgerAtMain>(invoke(runner, 'git', ['show', `${source}:releases/state.json`]), 'Original Ruby ledger');
+		if (original.versions?.ruby !== version || original.lastRelease?.versions?.ruby === version) return null;
+	}
+	const definitions = parseJson<{ components: { ruby: { workerManifest: string } } }>(
+		invoke(runner, 'git', ['show', `${source}:releases/components.json`]), 'Ruby component registry');
+	const pin = parseJson<{ releaseTag: string }>(invoke(runner, 'git', ['show',
+		`${source}:${definitions.components.ruby.workerManifest}`]), 'Ruby worker manifest');
+	return pin.releaseTag === scope.workerTag ? { ...scope, source } : null;
+}
+
+/** A failed or unidentified attempt on any main revision can already have submitted the gem. */
+function rubyDispatchHistoryClear(runs: readonly { headSha?: string; displayTitle: string }[], tag: string): boolean {
+	if (!Array.isArray(runs) || runs.length >= 100) return false;
+	return runs.every(run => {
+		if (!SHA.test(run?.headSha ?? '') || typeof run.displayTitle !== 'string') return false;
+		const title = /^RubyGems (ruby\/v\S+) \((publish|rehearse)\)$/u.exec(run.displayTitle);
+		return Boolean(title && rubyVersionAtComponentTag(title[1]!) && (title[1] !== tag || title[2] === 'rehearse'));
+	});
+}
+
+/** Dispatch the independent component or its newly certified exact Ruby grant. */
 function dispatchRegistryRelease(runner: CommandRunner, mainSha: string, registry: RegistryDispatch, certified?: Promotion): boolean {
 	const { component, workflow, environment, label, receiptKind } = registry;
 	const path = `.github/workflows/${workflow}`;
@@ -743,48 +784,46 @@ function dispatchRegistryRelease(runner: CommandRunner, mainSha: string, registr
 	if (publisher?.registryWriteAuthorized !== true || publisher.workflow !== workflow || publisher.environment !== environment) return false;
 	const ledger = parseJson<ReleaseLedgerAtMain>(invoke(runner, 'git', ['show', `${mainSha}:releases/state.json`]), 'Registry release ledger');
 	const version = ledger.versions?.[component];
-	if (!version || version === ledger.lastRelease?.versions?.[component]) return false;
+	if (!version || (component !== 'ruby' && version === ledger.lastRelease?.versions?.[component])) return false;
 	assertVersion(version);
 	const receipt = ledger.publicationReceipts?.[component];
 	const verified = receipt?.kind === receiptKind;
 	if (verified && receipt?.version === version) return false;
 	const tag = `${component}/v${version}`;
-	const ruby = component === 'ruby' ? configuredRubyPublicationScope(catalog, tag) : null;
-	if (component === 'ruby') {
-		const previous = ledger.lastRelease?.versions?.ruby;
-		if (!ruby || tag === RUBY_BOOTSTRAP_TAG || !previous || compareVersions(version, previous) <= 0
-			|| !verified || !receipt.version || compareVersions(version, receipt.version) <= 0) return false;
-		const definitions = parseJson<{ components: { ruby: { workerManifest: string } } }>(
-			invoke(runner, 'git', ['show', `${mainSha}:releases/components.json`]), 'Ruby component registry');
-		const pin = parseJson<{ releaseTag: string }>(invoke(runner, 'git', ['show',
-			`${mainSha}:${definitions.components.ruby.workerManifest}`]), 'Ruby worker manifest');
-		if (pin.releaseTag !== ruby.workerTag) return false;
-	}
+	const ruby = component === 'ruby' ? rubyDispatchSource(runner, mainSha, ledger, catalog, tag) : null;
+	if (component === 'ruby' && !ruby) return false;
 	if (invoke(runner, 'git', ['ls-remote', '--heads', 'origin', 'refs/heads/main']) !== `${mainSha}\trefs/heads/main`) throw new Error(`${label} dispatch requires exact live main`);
 	const commit = invoke(runner, 'git', ['rev-parse', `refs/tags/${tag}^{commit}`]);
-	if (commit !== mainSha) return false;
-	exactRemoteTagTarget(runner, tag, mainSha);
+	if (commit !== (ruby?.source ?? mainSha)) return false;
+	exactRemoteTagTarget(runner, tag, commit);
 	if (registry.requiredSourcePaths?.some(path => invoke(runner, 'git', ['ls-tree', '--name-only', mainSha, '--', path]) !== path)) return false;
 	const matches = allPromotions(runner).filter(pr => pr.mergeCommit?.oid === mainSha);
 	if (matches.length !== 1) throw new Error(`${label} component requires one exact merged promotion`);
 	const promotion = matches[0]!;
 	if (ruby) {
-		if (!certified || promotion.number !== ruby.promotion || certified.number !== ruby.promotion) return false;
+		if (!certified || promotion.number !== certified.number) return false;
 		assertMergedPromotion(promotion, certified.headRefOid, mainSha);
+		if (commit === mainSha) {
+			if (promotion.number !== ruby.promotion) return false;
+		} else {
+			const original = parseJson<Promotion>(invoke(runner, 'gh', ['pr', 'view', String(ruby.promotion), '--json',
+				'number,state,baseRefName,headRefName,headRefOid,mergeCommit']), 'Original Ruby promotion');
+			if (original.number !== ruby.promotion || !SHA.test(original.headRefOid)) return false;
+			assertMergedPromotion(original, original.headRefOid, commit);
+			assertSameTree(invoke(runner, 'git', ['rev-parse', `${original.headRefOid}^{tree}`]), invoke(runner, 'git', ['rev-parse', `${commit}^{tree}`]));
+		}
 	}
 	const mode = registry.mode(verified);
 	const fields = 'databaseId,displayTitle,status,conclusion';
 	const runs = parseJson<{ databaseId: number; displayTitle: string; status: string; conclusion: string | null; headSha?: string }[]>(
 		invoke(runner, 'gh', ['run', 'list', '--workflow', workflow, '--branch', 'main', '--event', 'workflow_dispatch',
-			...(component === 'dotnet' || ruby ? ['--commit', mainSha] : []), '--limit', '100', '--json', ruby ? `${fields},headSha` : fields]),
+			...(component === 'dotnet' ? ['--commit', mainSha] : []), '--limit', '100', '--json', ruby ? `${fields},headSha` : fields]),
 		'Registry workflow history');
-	if (ruby && (!Array.isArray(runs) || runs.length >= 100 || runs.some(run => run?.headSha !== mainSha
-		|| typeof run.displayTitle !== 'string' || !run.displayTitle.trim()))) {
-		throw new Error('Unable to identify a bounded exact RubyGems dispatch history');
+	if (ruby && !rubyDispatchHistoryClear(runs, tag)) {
+		console.log(`RubyGems ${tag} has a previous attempt or ambiguous history. Verify it before recovery.`);
+		return false;
 	}
 	const prior = runs.filter(run => run.displayTitle === `${label} ${tag} (${mode})`);
-	// A failed job may already have pushed the gem. Recovery needs an independent check.
-	if (ruby && prior.length) return false;
 	if (prior.some(run => run.status !== 'completed' || !['failure', 'cancelled'].includes(run.conclusion ?? ''))) return false;
 	if (component === 'dotnet') {
 		try {
@@ -799,7 +838,7 @@ function dispatchRegistryRelease(runner: CommandRunner, mainSha: string, registr
 	}
 	const inputs = ruby
 		? [`component_tag=${tag}`, `promotion=${ruby.promotion}`, `worker_tag=${ruby.workerTag}`, 'publish=true', 'bootstrap=false',
-			`expected_gem_sha256=${ruby.gemSha256}`]
+			`expected_component=${ruby.source}`, `expected_gem_sha256=${ruby.gemSha256}`]
 		: [`tag=${tag}`, `promotion=${promotion.number}`, `mode=${mode}`];
 	invoke(runner, 'gh', ['workflow', 'run', workflow, '--ref', 'main', ...inputs.flatMap(input => ['-f', input]), '-f', `expected_main=${mainSha}`]);
 	return true;

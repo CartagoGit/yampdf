@@ -18,7 +18,11 @@ on:
         required: false
         type: string
       expected_main:
-        description: Exact main and package commit for an automatic update
+        description: Exact certified main workflow commit for an automatic update
+        required: false
+        type: string
+      expected_component:
+        description: Original certified Ruby source commit for an automatic update
         required: false
         type: string
       expected_gem_sha256:
@@ -68,6 +72,7 @@ jobs:
           WORKER_TAG: ${{ inputs.worker_tag }}
           BOOTSTRAP: ${{ inputs.bootstrap }}
           EXPECTED_MAIN: ${{ inputs.expected_main }}
+          EXPECTED_COMPONENT: ${{ inputs.expected_component }}
           EXPECTED_GEM_SHA256: ${{ inputs.expected_gem_sha256 }}
         run: |
           set -euo pipefail
@@ -77,7 +82,7 @@ jobs:
         id: source
         env:
           GH_TOKEN: ${{ github.token }}
-          EXPECTED_MAIN: ${{ inputs.expected_main }}
+          EXPECTED_COMPONENT: ${{ inputs.expected_component }}
           CANDIDATE_TAG: ${{ inputs.component_tag }}
           CANDIDATE_PR: ${{ inputs.promotion }}
         run: |
@@ -87,7 +92,7 @@ jobs:
             [[ "$GITHUB_REPOSITORY" == CartagoGit/yampdf && -n "$CANDIDATE_TAG" && -n "$CANDIDATE_PR" ]]
             provenance="$RUNNER_TEMP/yampdf-ruby-provenance.json"
             bun tools/scripts/package/registry-candidate-provenance.script.ts ruby "$CANDIDATE_TAG" "$CANDIDATE_PR" > "$provenance"
-            [[ -z "$EXPECTED_MAIN" || "$(jq -er '.commit' "$provenance")" == "$EXPECTED_MAIN" ]]
+            [[ -z "$EXPECTED_COMPONENT" || "$(jq -er '.commit' "$provenance")" == "$EXPECTED_COMPONENT" ]]
             source="$RUNNER_TEMP/yampdf-ruby-source"
             git worktree add --detach "$source" "$(jq -er '.commit' "$provenance")"
           fi
@@ -204,6 +209,7 @@ jobs:
           RUBYGEMS_OWNER_ID: ${{ vars.YAMPDF_RUBYGEMS_OWNER_ID }}
           BOOTSTRAP: ${{ inputs.bootstrap }}
           EXPECTED_MAIN: ${{ inputs.expected_main }}
+          EXPECTED_COMPONENT: ${{ inputs.expected_component }}
           EXPECTED_GEM_SHA256: ${{ inputs.expected_gem_sha256 }}
         run: |
           set -euo pipefail
