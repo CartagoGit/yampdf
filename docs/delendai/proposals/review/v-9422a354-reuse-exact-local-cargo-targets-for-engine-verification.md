@@ -2,7 +2,7 @@
 id: v-9422a354
 title: "Reuse exact local Cargo targets for engine verification"
 kind: perf
-status: ready
+status: review
 type: proposal
 track: quality
 date: 2026-12-29
@@ -29,13 +29,18 @@ Recording the public native SDK from a clean worktree compiled the engine manage
 - global_gate: none
 
 ### S1 — Route the engine helper through locked single-binary Cargo reuse
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/engine/fetch-engine.script.ts`, `tools/scripts/rust/cargo-cache.service.ts`, `tools/scripts/rust/cargo-cache.spec.ts`
 - **Gate**: type
 - **Decisions**: none
 - acceptance:
   - "Run `bun test tools/scripts/rust/cargo-cache.spec.ts` with exact source, incompatible cache identity and failed artifact publication cases."
   - "Run `bun run fetch-engine verify` from two isolated equivalent worktrees, measuring warm command time and owned cache size while preserving activation verification. Run `bun run validate` and `bun run typecheck`."
+- shipped-in: `cb5cb0deb4ac`
+- ledger: {"activeMs":281858,"agent":"gpt-6.2-sol","at":"2026-12-29T01:14:01.858Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/v-9422a354-S1/reuse-exact-local-cargo-targets-for-engine","wallMs":281858}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass tools/scripts/rust/cargo-cache.spec.ts @a6cad9c
 
 ## acceptance
 
