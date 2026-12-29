@@ -2,7 +2,7 @@
 id: c-92baf2a9
 title: "Record the partial v0.58.0 public distribution qualification"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
