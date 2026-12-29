@@ -2,7 +2,7 @@
 id: x-4fe53d04
 title: "Resolve release fixture dependencies from the locked checkout offline"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-29
@@ -29,13 +29,16 @@ On 915b43d5e push job 162605478121 failed to resolve TypeScript in the pre-alpha
 - global_gate: none
 
 ### S1 — Share offline dependency setup across temporary release repositories
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/release/engine/tests/fixture.helper.ts`, `tools/scripts/release/engine/tests/baseline.spec.ts`, `tools/scripts/release/engine/tests/release-notes.spec.ts`, `tools/scripts/release/engine/tests/project-changelog.spec.ts`, `tools/scripts/release/engine/tests/composer-alias-qualification.spec.ts`
 - **Gate**: type
 - **Decisions**: Use the project's installed TypeScript in every copy of the test engine and explicitly prevent implicit installs in the child processes. Retain the exact pre-alpha rejection checks.
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/ --timeout 60000 --parallel=2` with an isolated empty Bun install cache and confirm all release tests pass without automatic installation."
   - "Run `bun run validate` and verify the release still changes only PHP and Downloads."
+- shipped-in: `3bacee4f3b45`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -45,4 +48,4 @@ On 915b43d5e push job 162605478121 failed to resolve TypeScript in the pre-alpha
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-29T15:42:32.121Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-4fe53d04-all/offline-release-fixtures"}
+- ledger: {"activeMs":3362000,"agent":"gpt-6.3-astra","at":"2026-12-29T15:42:32.121Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"},{"model":"gpt-6.2-sol","role":"subagent"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-4fe53d04-all/offline-release-fixtures","wallMs":9832000}
