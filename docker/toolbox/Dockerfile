@@ -294,3 +294,44 @@ RUN ldconfig \
     && /usr/local/bin/ruby -rjson -rnet/http -ropenssl -e 'puts RUBY_VERSION'
 
 FROM toolbox-base AS toolbox
+
+# Secondary channel rehearsals are Linux x86_64 only. Keep tool updates after
+# the SDK layers and outside the separate Ruby qualification target.
+ARG DENO_VERSION=2.9.10
+ARG DENO_SHA256=8ce63c0f2940d01c56d01c24669876398f2308ace98791f0648e882e09cb2b63
+ARG DENO_LICENSE_SHA256=f62497fffecc0852960c8d3e6934b9db86d16396e9b604072e923892cae3a588
+ARG MICROMAMBA_VERSION=2.10.0
+ARG MICROMAMBA_BUILD=1
+ARG MICROMAMBA_SHA256=ac4e93e4e20c41525042e7c789efc6a3a615a954dfed52afebe83ddafe4199ad
+ARG RATTLER_BUILD_VERSION=0.82.0
+ARG RATTLER_BUILD_SHA256=900b33d1e8a1616f818c7246842b96c6803f6866e655dbb8213ee9ca7bff00ff
+
+# Deno (MIT), micromamba (BSD-3-Clause, MIT and OpenSSL notices in the
+# distribution), rattler-build (BSD-3-Clause). Keep upstream notices intact.
+RUN <<'CHANNELS'
+set -eu
+test "$(dpkg --print-architecture)" = amd64
+scratch="$(mktemp -d)"
+trap 'rm -rf "$scratch"' EXIT
+cd "$scratch"
+fetch() {
+    curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --connect-timeout 15 --max-time 180 -o "$1" "$3"
+    printf '%s  %s\n' "$2" "$1" | sha256sum --check -
+}
+docs=/usr/local/share/doc
+fetch deno.zip "$DENO_SHA256" "https://github.com/denoland/deno/releases/download/v${DENO_VERSION}/deno-x86_64-unknown-linux-gnu.zip"
+fetch LICENSE.md "$DENO_LICENSE_SHA256" "https://raw.githubusercontent.com/denoland/deno/v${DENO_VERSION}/LICENSE.md"
+unzip -q deno.zip deno
+install -m 755 deno /usr/local/bin/
+install -Dm 644 LICENSE.md "$docs/deno/LICENSE.md"
+
+fetch micromamba.tar.bz2 "$MICROMAMBA_SHA256" "https://github.com/mamba-org/micromamba-releases/releases/download/${MICROMAMBA_VERSION}-${MICROMAMBA_BUILD}/micromamba-linux-64.tar.bz2"
+python3 -m tarfile -e micromamba.tar.bz2 mamba
+install -m 755 mamba/bin/micromamba /usr/local/bin/
+cp -R mamba/info/licenses "$docs/micromamba"
+
+fetch rattler.tar.gz "$RATTLER_BUILD_SHA256" "https://github.com/prefix-dev/rattler-build/releases/download/v${RATTLER_BUILD_VERSION}/rattler-build-x86_64-unknown-linux-musl.tar.gz"
+tar -xzf rattler.tar.gz --strip-components=1
+install -m 755 rattler-build /usr/local/bin/
+install -Dm 644 LICENSE "$docs/rattler-build/LICENSE"
+CHANNELS
