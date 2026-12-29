@@ -2,7 +2,7 @@
 id: v-22be18a4
 title: "Schedule the longest certified native worker earlier"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
