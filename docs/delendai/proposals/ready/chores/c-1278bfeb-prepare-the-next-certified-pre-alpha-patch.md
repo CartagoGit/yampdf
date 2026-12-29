@@ -30,7 +30,7 @@ The then-current registry workflows stopped before uploading, while the certifie
 
 ### S1 — Generate the exact release candidate metadata and changelogs
 - **Status**: pending
-- **Files**: `package.json`, `CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `releases/state.json`, `releases/compatibility.json`
+- **Files**: `package.json`, `CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `apps/preview/src/server/version.constant.ts`, `releases/state.json`, `releases/compatibility.json`
 - **Gate**: type
 - **Decisions**: none
 - acceptance:
