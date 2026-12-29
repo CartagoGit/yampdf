@@ -33,7 +33,7 @@ Preview Pages can compile a browser-target Rust module only if the pure in-proce
 
 ### S1 — Build and browser-test pure PDF inspection in WASM
 - **Status**: pending
-- **Files**: `new:product/yampdf/browser-wasm/Cargo.toml`, `new:product/yampdf/browser-wasm/Cargo.lock`, `new:product/yampdf/browser-wasm/build.rs`, `new:product/yampdf/browser-wasm/src/lib.rs`, `new:tools/scripts/wasm/browser-inspect.script.ts`
+- **Files**: `new:product/yampdf/browser-wasm/Cargo.toml`, `new:product/yampdf/browser-wasm/Cargo.lock`, `new:product/yampdf/browser-wasm/build.rs`, `new:product/yampdf/browser-wasm/src/lib.rs`, `new:product/yampdf/browser-wasm/src/contract.rs`, `new:product/yampdf/browser-wasm/src/io.rs`, `new:product/yampdf/browser-wasm/src/pdf.rs`, `new:tools/scripts/wasm/browser-inspect.script.ts`
 - **Gate**: type
 - **Decisions**: Keep the adapter in a new support crate outside the release-managed core path. Import the shared core contract, process guard, save, image-deduplication, and PDF-service modules by path, and expose only in-memory page inspection. The browser test uses the repository-pinned headless shell from the local cache with DNS/network access blocked. It uses the existing one-page synthetic signature fixture and removes all temporary build/test output. No Docs/Preview app integration, workflow, release, or state changes.
 - acceptance:
