@@ -8,6 +8,10 @@ import { createPreviewLinkQuery, parsePreviewLinkQuery } from "../../../libs/cap
 import { resolvePackageDistributions } from "../../../libs/package-downloads/downloads.registry.ts";
 import { buildSdkOperationExample } from "../../../libs/capabilities/sdk-operation-examples.service.ts";
 import { PlaygroundPage, type PlaygroundExample } from "../src/components/playground-page.component";
+import { BROWSER_PREVIEW_COPY } from "../src/components/browser-preview-copy.constant.ts";
+import { BROWSER_PREVIEW_TEMPLATE } from "../../preview/src/browser/browser-preview.model.ts";
+import { SiteVersions } from "../src/components/site-layout.component.tsx";
+import type { SiteAppVersions } from "../src/data/app-versions.service.ts";
 import { buildDocs } from "../src/server/build.script";
 import { docsBrowser } from "./browser-fixture.helper.ts";
 import { openOwnedPreviewBrowser } from "../../preview/tests/devtools-browser.helper.ts";
@@ -16,6 +20,11 @@ const root = resolve(import.meta.dir, "../../..");
 const browserPath = docsBrowser(root);
 const catalog = await compileCapabilityCatalog(root);
 const dist = resolve(import.meta.dir, "../dist");
+
+function renderPlayground(props: Parameters<typeof PlaygroundPage>[0]): string {
+  const manifest = JSON.parse(readFileSync(resolve(dist, "app-versions.json"), "utf8")) as SiteAppVersions;
+  return render(h(SiteVersions.Provider, { value: manifest }, h(PlaygroundPage, props)));
+}
 
 beforeAll(async () => {
   await buildDocs("/yampdf");
@@ -118,6 +127,20 @@ test("static playground routes carry generated samples without a loopback depend
   expect(spanish).toContain('lang="es"');
 });
 
+test("the browser Preview panel uses localized UI and the reusable Preview sample in all Docs locales", () => {
+  for (const locale of ["en", "es", "fr", "pt"] as const) {
+    const route = locale === "en" ? "playground" : `${locale}/playground`;
+    const html = readFileSync(resolve(dist, route, "index.html"), "utf8");
+    expect(html).toContain(BROWSER_PREVIEW_COPY[locale].title);
+    expect(html).toContain(BROWSER_PREVIEW_COPY[locale].staticNote);
+    expect(html).toContain(BROWSER_PREVIEW_TEMPLATE.name[locale]);
+    expect(html).toContain('sandbox="allow-same-origin allow-modals"');
+    expect(html).toContain('data-browser-preview-html');
+    expect(html).toContain('data-browser-preview-css');
+    expect(html).not.toContain('src="http://127.0.0.1:4780');
+  }
+});
+
 
 test("localized example records expose the verified install or source channel", () => {
   const channels = new Map(resolvePackageDistributions(root).map(({ identity, installation }) => [identity.componentId, installation]));
@@ -158,6 +181,96 @@ function serveBuiltDocs() {
     },
   });
 }
+
+test("the Pages browser edition previews safe edits without executing, requesting, or navigating", async () => {
+  const base = "/yampdf/";
+  let blockedRequests = 0;
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(request) {
+      const path = new URL(request.url).pathname;
+      if (path === "/__blocked") {
+        blockedRequests++;
+        return new Response("blocked probe");
+      }
+      if (!path.startsWith(base)) return new Response(null, { status: 404 });
+      const file = Bun.file(resolve(dist, path.slice(base.length), path.endsWith("/") ? "index.html" : ""));
+      return await file.exists() ? new Response(file) : new Response(null, { status: 404 });
+    },
+  });
+  const browser = await openOwnedPreviewBrowser({
+    root, enginePath: browserPath(), url: new URL(`${base}playground/`, server.url).href,
+    profilePrefix: "docs-browser-edition-", width: 1440, height: 900, noSandbox: process.platform === "linux",
+    defaultEvaluateTimeoutMs: 5_000,
+    evaluateTimeoutMessage: () => "Browser edition evaluation timed out",
+    startupStderr: "capture",
+    startupError: (error, width, height, diagnostics) => `Browser edition at ${width}x${height}: ${error} ${diagnostics}`,
+    readyExpression: 'document.querySelector("[data-browser-preview-frame]")?.contentDocument?.body !== undefined && document.querySelector("[data-browser-preview-frame]")?.contentDocument?.body !== null',
+  });
+  try {
+    const target = new URL("/__blocked", server.url).href;
+    const updated = await browser.client.evaluate(`(() => {
+      const root = document.querySelector('[data-browser-preview]');
+      const html = root.querySelector('[data-browser-preview-html]');
+      const css = root.querySelector('[data-browser-preview-css]');
+      const frame = root.querySelector('[data-browser-preview-frame]');
+      const malicious = '<main><h1>Safe edit</h1><a href="${target}">external link</a><form action="${target}"><input name="x"></form><img src="${target}"><script>window.__browserPreviewRan = true</script><meta http-equiv="refresh" content="0;url=${target}"></main>';
+      html.value = malicious;
+      css.value = '@import url("${target}"); h1{background-image:url("${target}")}';
+      html.dispatchEvent(new Event('input', { bubbles: true }));
+      css.dispatchEvent(new Event('input', { bubbles: true }));
+      return new Promise(resolve => setTimeout(() => {
+        const doc = frame.contentDocument;
+        return resolve({
+          title: doc.body.textContent.includes('Safe edit'),
+          dangerousElements: ['a','form','input','img','script','meta'].some(tag => doc.body.querySelector(tag) !== null),
+          scriptRan: frame.contentWindow.__browserPreviewRan === true,
+          sandbox: frame.getAttribute('sandbox'),
+          csp: doc.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content,
+          src: frame.getAttribute('src'),
+          frameLocation: frame.contentWindow.location.href,
+          printButton: document.querySelector('[data-browser-preview-print]').disabled,
+        });
+      }, 350));
+    })()`) as {
+      title: boolean; dangerousElements: boolean; scriptRan: boolean; sandbox: string; csp: string;
+      src: string | null; frameLocation: string; printButton: boolean;
+    };
+    expect(updated.title).toBe(true);
+    expect(updated.dangerousElements).toBe(false);
+    expect(updated.scriptRan).toBe(false);
+    expect(updated.sandbox.split(" ")).not.toContain("allow-scripts");
+    expect(updated.sandbox.split(" ")).not.toContain("allow-forms");
+    expect(updated.sandbox.split(" ")).not.toContain("allow-top-navigation");
+    expect(updated.csp).toContain("connect-src 'none'");
+    expect(updated.csp).toContain("frame-src 'none'");
+    expect(updated.src).toBeNull();
+    expect(updated.frameLocation).toBe("about:srcdoc");
+    expect(updated.printButton).toBe(false);
+    expect(blockedRequests).toBe(0);
+
+    const printSpyInstalled = await browser.client.evaluate(`(() => {
+      const frame = document.querySelector('[data-browser-preview-frame]');
+      frame.contentWindow.print = () => { frame.dataset.printInvoked = 'true'; };
+      const button = document.querySelector('[data-browser-preview-print]');
+      button.scrollIntoView({ block: 'center' });
+      const rect = button.getBoundingClientRect();
+      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    })()`) as { x: number; y: number };
+    await browser.client.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: printSpyInstalled.x, y: printSpyInstalled.y });
+    await browser.client.send("Input.dispatchMouseEvent", { type: "mousePressed", x: printSpyInstalled.x, y: printSpyInstalled.y, button: "left", buttons: 1, clickCount: 1 });
+    await browser.client.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: printSpyInstalled.x, y: printSpyInstalled.y, button: "left", buttons: 0, clickCount: 1 });
+    expect(await browser.client.evaluate(`({
+      printInvoked: document.querySelector('[data-browser-preview-frame]').dataset.printInvoked === 'true',
+      status: document.querySelector('[data-browser-preview-status]').textContent,
+    })`)).toMatchObject({ printInvoked: true, status: "Print dialog requested. Choose Save as PDF in your browser." });
+    expect(blockedRequests).toBe(0);
+  } finally {
+    await browser.close();
+    server.stop();
+  }
+}, 30_000);
 
 test.each([["en", 1360], ["es", 390]] as const)("dashboard opens hosted examples without starting the local studio in %s", async (locale, width) => {
   const base = "/yampdf/";
@@ -291,7 +404,7 @@ test("maps verified result fragments, source and local handoff to the same selec
     previewQuery: "?operation=inspect&language=php&example=inspect-pages&theme=brand",
     result: { kind: "json", sdkVersion: "1.2.3", runtime: "PHP 8.2.36", report: '{"pages":1}' },
   };
-  const html = render(h(PlaygroundPage, { locale: "es", base: "/yampdf/", routePath: "es/playground", examples: [merge, inspect] }));
+  const html = renderPlayground({ locale: "es", base: "/yampdf/", routePath: "es/playground", examples: [merge, inspect] });
   for (const command of ["npm install", "pip install", "composer require"]) expect(html).not.toContain(command);
   expect(html).toContain("Resultado del ejemplo");
   expect(html).toContain('<a href="https://example.com/yampdf.zip">Archivo de release verificado 1.2.3</a>');
@@ -318,7 +431,7 @@ test("published SDK recipes retain exact commands in both locales without leakin
       setup: { installation: { kind: "published", version: "1.2.3", url, command }, prerequisites: [], needsWorker: false, needsBrowser: false },
       previewQuery: `?operation=merge&language=${language}&example=merge-documents&theme=brand`, executionTargets: [],
     };
-    const html = render(h(PlaygroundPage, { locale, base: "/yampdf/", routePath: locale === "es" ? "es/playground" : "playground", examples: [example] }));
+    const html = renderPlayground({ locale, base: "/yampdf/", routePath: locale === "es" ? "es/playground" : "playground", examples: [example] });
     expect(html).toContain('data-sdk-setup="published"');
     expect(html).toContain(`<code>${command}</code>`);
     expect(html).toContain(`<a href="${url}">${locale === "en" ? "Published package" : "Paquete publicado"} 1.2.3</a>`);

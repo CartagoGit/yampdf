@@ -44,6 +44,11 @@ export function checkBytes(bytes: Uint8Array, archive: Archive) {
 	}
 }
 
+export function assertPublicMirror(metadata: { repository?: { full_name: string } | null; visibility?: string }) {
+	if (metadata.repository?.full_name !== repository) throw new Error('Package not linked to the source repository');
+	if (metadata.visibility !== 'public') throw new Error('Set package visibility to public in GitHub Packages before retrying');
+}
+
 async function linked(channel: Channel, version: string, token: string) {
 	const { type, id } = channels[channel];
 	const endpoint = 'https://api.github.com/users/CartagoGit/packages/' + type + '/' + id;
@@ -51,9 +56,8 @@ async function linked(channel: Channel, version: string, token: string) {
 	const response = await fetch(endpoint, { headers, redirect: 'error' });
 	if (response.status === 404) return false;
 	if (!response.ok) throw new Error('Package lookup failed ' + response.status);
-	const metadata = await response.json() as { repository?: { full_name: string }; visibility: string };
-	if (metadata.repository?.full_name !== repository) throw new Error('Package not linked to the source repository');
-	console.log(channel, version, metadata.visibility);
+	assertPublicMirror(await response.json());
+	console.log(channel, version, 'public');
 	const versions = await fetch(endpoint + '/versions?per_page=100', { headers, redirect: 'error' });
 	if (!versions.ok) throw new Error('Version lookup failed ' + versions.status);
 	return (await versions.json() as { name: string }[]).some(row => row.name === version);

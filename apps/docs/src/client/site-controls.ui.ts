@@ -169,3 +169,20 @@ if (playground) {
     }
   }
 }
+
+const browserPreview = document.querySelector<HTMLElement>("[data-browser-preview]");
+if (browserPreview) {
+  const labels = {
+    ready: browserPreview.dataset.ready ?? "",
+    updated: browserPreview.dataset.updated ?? "",
+    printUnavailable: browserPreview.dataset.printUnavailable ?? "",
+    printStarted: browserPreview.dataset.printStarted ?? "",
+    tooLong: browserPreview.dataset.tooLong ?? "",
+  };
+  void import("../../../preview/src/browser/browser-preview.ui.ts")
+    .then(({ mountBrowserPreview }) => mountBrowserPreview(browserPreview, labels))
+    .catch(() => {
+      const status = browserPreview.querySelector<HTMLElement>("[data-browser-preview-status]");
+      if (status) status.textContent = labels.printUnavailable;
+    });
+}

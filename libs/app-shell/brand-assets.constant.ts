@@ -1,6 +1,7 @@
 export const BRAND_ASSET_DIRECTORY = 'assets/branding';
 
 export const BRAND_ASSETS = {
+  portfolio: { filename: 'cartago-current.svg', contentType: 'image/svg+xml' },
   favicon: { filename: 'favicon.svg', contentType: 'image/svg+xml' },
   logo: { filename: 'logo.png', contentType: 'image/png' },
   banner: { filename: 'banner.png', contentType: 'image/png' },

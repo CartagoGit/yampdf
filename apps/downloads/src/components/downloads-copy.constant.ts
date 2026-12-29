@@ -52,6 +52,7 @@ const nativeLanguageNames: Readonly<Record<string, string>> = { c: 'C', cpp: 'C+
 
 export const downloadsCopy = {
 	en: {
+		languages: 'Languages', allLanguages: 'All languages', registryTotals: 'Total by registry',
     title: 'Package activity', packages: 'Packages', packageOverview: 'Registry packages and native SDK status.',
 		nativeLanguageNames, nativeArchive: 'Native SDK', nativePending: 'Public installation pending',
 		nativeCoreVersion: 'Core version', previousNativeVersion: 'Last verified installer', nativeCoreRelease: 'Core release on GitHub',
@@ -93,6 +94,7 @@ export const downloadsCopy = {
 		statuses: englishStatuses,
 	},
 	es: {
+		languages: 'Lenguajes', allLanguages: 'Todos los lenguajes', registryTotals: 'Total por registro',
     title: 'Actividad de paquetes', packages: 'Paquetes', packageOverview: 'Estado de los paquetes y de los SDK nativos.',
 		nativeLanguageNames, nativeArchive: 'SDK nativo', nativePending: 'Instalación pública pendiente',
 		nativeCoreVersion: 'Versión del núcleo', previousNativeVersion: 'Último instalador verificado', nativeCoreRelease: 'Release del núcleo en GitHub',
@@ -134,6 +136,7 @@ export const downloadsCopy = {
 		statuses: spanishStatuses,
 	},
 	fr: {
+		languages: 'Langages', allLanguages: 'Tous les langages', registryTotals: 'Total par registre',
 		title: 'Activité des paquets', packages: 'Paquets', packageOverview: 'État des paquets de registre et des SDK natifs.',
 		nativeLanguageNames, nativeArchive: 'SDK natif', nativePending: 'Installation publique en attente',
 		nativeCoreVersion: 'Version du noyau', previousNativeVersion: 'Dernier installateur vérifié', nativeCoreRelease: 'Version du noyau sur GitHub',
@@ -174,6 +177,7 @@ export const downloadsCopy = {
 		levels: { package: 'Paquet', version: 'Version', 'native-asset': 'Fichier de version' }, statuses: frenchStatuses,
 	},
 	pt: {
+		languages: 'Linguagens', allLanguages: 'Todas as linguagens', registryTotals: 'Total por registro',
 		title: 'Atividade dos pacotes', packages: 'Pacotes', packageOverview: 'Estado dos pacotes nos registos e dos SDKs nativos.',
 		nativeLanguageNames, nativeArchive: 'SDK nativo', nativePending: 'Instalação pública pendente',
 		nativeCoreVersion: 'Versão do núcleo', previousNativeVersion: 'Último instalador verificado', nativeCoreRelease: 'Versão do núcleo no GitHub',

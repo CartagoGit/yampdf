@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { artifacts, checkBytes } from './github-packages.script.ts';
+import { artifacts, assertPublicMirror, checkBytes } from './github-packages.script.ts';
 
 const { publicationReceipts, published } = JSON.parse(readFileSync('releases/state.json', 'utf8'));
 
@@ -33,4 +33,15 @@ test('the mirror reacts to verified version changes and keeps recovery separate'
 	expect(workflow.jobs.select.steps[1].run).toContain('$now[.] != $previous[0].published[.]');
 	expect(workflow.jobs.mirror.permissions).toEqual({ contents: 'read', packages: 'write' });
 	expect(workflow.jobs.mirror.steps.filter((step: { if?: string }) => step.if?.includes('matrix.channel =='))).toHaveLength(3);
+});
+
+test('authenticated package metadata must prove public visibility and repository ownership', () => {
+	const repository = { full_name: 'CartagoGit/yampdf' };
+	expect(() => assertPublicMirror({ repository, visibility: 'public' })).not.toThrow();
+	for (const visibility of ['private', 'internal', undefined]) {
+		expect(() => assertPublicMirror({ repository, visibility })).toThrow('visibility');
+	}
+	for (const other of [null, { full_name: 'another/repository' }]) {
+		expect(() => assertPublicMirror({ repository: other, visibility: 'public' })).toThrow('not linked');
+	}
 });
