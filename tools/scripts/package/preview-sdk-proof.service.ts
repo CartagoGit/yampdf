@@ -279,31 +279,74 @@ interface PreviewWorkerReuseServices {
 
 const workerBundleLimit = 128 * 1024 * 1024;
 const canonicalWorkerRepository = 'CartagoGit/yampdf';
+const previewWorkerWorkflow = '.github/workflows/preview-sdk-proof.yml';
+const npmWorkerWorkflow = '.github/workflows/publish-npm.yml';
+const workerRecipe = `${canonicalWorkerRepository}/.github/workflows/worker-artifacts.yml`;
+const npmPreviewJob = 'packaged-preview-proof / package-execution';
+
+interface WorkerWorkflowJob {
+	readonly name?: string;
+	readonly status?: string;
+	readonly conclusion?: string;
+	readonly run_id?: number;
+	readonly run_attempt?: number;
+	readonly head_sha?: string;
+	readonly steps?: readonly WorkerWorkflowJob[];
+}
+
+function uniqueSuccessfulJob(jobs: readonly WorkerWorkflowJob[], match: (name: string) => boolean) {
+	const matched = jobs.filter(job => typeof job?.name === 'string' && match(job.name));
+	const [job] = matched;
+	return matched.length === 1 && job?.status === 'completed' && job.conclusion === 'success' ? job : undefined;
+}
 
 function verifyPreviousWorkerWorkflow(
 	run: number, attempt: number, commit: string, read: (path: string) => Buffer,
-): void {
+) {
 	const path = `actions/runs/${run}/attempts/${attempt}`;
 	const workflow = JSON.parse(read(path).toString('utf8'));
+	const npm = workflow.path === npmWorkerWorkflow;
 	if (workflow.id !== run || workflow.run_attempt !== attempt || workflow.status !== 'completed'
-		|| workflow.conclusion !== 'success' || workflow.head_sha !== commit || workflow.head_branch !== 'main'
-		|| workflow.path !== '.github/workflows/preview-sdk-proof.yml' || workflow.event !== 'workflow_dispatch'
+		|| (workflow.conclusion !== 'success' && !(npm && workflow.conclusion === 'failure'))
+		|| workflow.head_sha !== commit || workflow.head_branch !== 'main'
+		|| (!npm && workflow.path !== previewWorkerWorkflow) || workflow.event !== 'workflow_dispatch'
 		|| workflow.repository?.full_name !== canonicalWorkerRepository || workflow.head_repository?.full_name !== canonicalWorkerRepository) {
-		throw new Error('Expected the successful workflow attempt for the original worker release');
+		throw new Error('Expected a trusted workflow attempt for the original worker release');
 	}
-	const { total_count: totalCount, jobs } = JSON.parse(read(`${path}/jobs?per_page=100`).toString('utf8'));
+	const { total_count: totalCount, jobs } = JSON.parse(read(`${path}/jobs?per_page=100`).toString('utf8')) as {
+		total_count: number;
+		jobs: WorkerWorkflowJob[];
+	};
 	if (!Number.isSafeInteger(totalCount) || !Array.isArray(jobs) || jobs.length !== totalCount || totalCount > 100) {
 		throw new Error('Invalid original worker workflow job list');
 	}
-	const successful = (match: (name: string) => boolean) => {
-		const matched = jobs.filter(job => typeof job?.name === 'string' && match(job.name));
-		return matched.length === 1 && matched[0].status === 'completed' && matched[0].conclusion === 'success';
-	};
-	if (!successful(name => name === 'prepare-workers / certify-source')
-		|| !successful(name => name === 'prepare-workers / assemble-artifacts')
-		|| !nativePlatformTargets().every(({ id }) => successful(name => name.startsWith(`prepare-workers / build-worker (${id},`)))) {
+	const prefix = npm ? 'build-worker-artifacts /' : 'prepare-workers /';
+	const source = uniqueSuccessfulJob(jobs, name => name === `${prefix} certify-source`);
+	const assembly = uniqueSuccessfulJob(jobs, name => name === `${prefix} assemble-artifacts`);
+	const targets = nativePlatformTargets();
+	if (!source || !assembly || !targets.every(({ id }) => uniqueSuccessfulJob(jobs, name => name.startsWith(`${prefix} build-worker (${id},`)))) {
 		throw new Error('Original worker artifact lacks successful target and assembly evidence');
 	}
+	if (!npm) return previewWorkerWorkflow;
+
+	const recipes: unknown = workflow.referenced_workflows;
+	const resolved = Array.isArray(recipes) && recipes.filter(recipe => typeof recipe?.path === 'string' && recipe.path.startsWith(`${workerRecipe}@`));
+	if (!resolved || resolved.length !== 1 || resolved[0].path !== `${workerRecipe}@${commit}`
+		|| resolved[0].sha !== commit || resolved[0].ref !== 'refs/heads/main'
+		|| jobs.filter(job => job?.name?.startsWith(`${prefix} `)).length !== targets.length + 2
+		|| jobs.some(job => job?.run_id !== run || job.run_attempt !== attempt || job.head_sha !== commit || job.status !== 'completed')
+		|| !Array.isArray(source.steps) || !uniqueSuccessfulJob(source.steps, name => name === 'Verify the certified promotion and project tag')
+		|| !Array.isArray(assembly.steps) || !uniqueSuccessfulJob(assembly.steps, name => name === 'Assemble and verify all certified target artifacts')
+		|| !uniqueSuccessfulJob(assembly.steps, name => /^Run actions\/upload-artifact@v[0-9]+$/u.test(name))) {
+		throw new Error('Expected the original npm attempt and its exact successful worker recipe');
+	}
+	const failures = jobs.filter(job => job.conclusion !== 'success' && job.conclusion !== 'skipped');
+	if (workflow.conclusion === 'success' ? failures.length !== 0
+		: failures.length !== 1 || failures[0]?.name !== npmPreviewJob || failures[0].conclusion !== 'failure'
+			|| jobs.filter(job => job.name === npmPreviewJob).length !== 1) {
+		throw new Error('Original npm attempt has a failure outside the downstream packaged Preview job');
+	}
+	return npmWorkerWorkflow;
 }
 
 /** Stage verified original worker bytes and receipts without assigning them a new build revision. */
@@ -323,7 +366,7 @@ export async function admitPreviewWorkerReuse(input: PreviewWorkerReuseInput, se
 	}
 
 	const read = services.read ?? (path => path.endsWith('/zip') ? readRegistryGithub(path, archiveLimit) : readRegistryGithub(path));
-	verifyPreviousWorkerWorkflow(workflowRun, attempt, previous.commit, read);
+	const workflowPath = verifyPreviousWorkerWorkflow(workflowRun, attempt, previous.commit, read);
 	const artifactName = `certified-workers-${previous.tag}-${workflowRun}-${attempt}`;
 	const archive = readRegistryWorkflowArchive(workflowRun, artifactName, previous.commit, read);
 	if (archive.zip.length === 0 || archive.zip.length > archiveLimit) throw new Error('Original worker artifact exceeds the archive limit');
@@ -358,7 +401,7 @@ export async function admitPreviewWorkerReuse(input: PreviewWorkerReuseInput, se
 		await rename(bundle, output);
 		return {
 			schemaVersion: 1, kind: 'verified-preview-worker-reuse', buildInputs, current, previous,
-			workflowRun, attempt, artifact: { name: artifactName, id: archive.id, sha256: archive.sha256 }, manifest,
+			workflowRun, attempt, workflowPath, artifact: { name: artifactName, id: archive.id, sha256: archive.sha256 }, manifest,
 		} as const;
 	} finally {
 		await rm(temporary, { recursive: true, force: true });
@@ -373,14 +416,25 @@ export async function findPreviewWorkerReuse(
 	const verify = services.verifyProjectRelease ?? verifyPreviewProjectRehearsal;
 	const certified = verify(current, repositoryRoot);
 	const read = services.read ?? (path => path.endsWith('/zip') ? readRegistryGithub(path, archiveLimit) : readRegistryGithub(path));
-	const path = 'actions/workflows/preview-sdk-proof.yml/runs?branch=main&event=workflow_dispatch&status=success&per_page=8';
-	const { workflow_runs: runs } = JSON.parse(read(path).toString('utf8'));
-	if (!Array.isArray(runs) || runs.length > 8) throw new Error('Invalid previous Preview workflow run list');
+	const sources = [[previewWorkerWorkflow, 'success'], [npmWorkerWorkflow, 'completed']] as const;
+	const runs = sources.flatMap(([workflow, status]) => {
+		try {
+			const path = `actions/workflows/${basename(workflow)}/runs?branch=main&event=workflow_dispatch&status=${status}&per_page=8`;
+			const { workflow_runs: candidates } = JSON.parse(read(path).toString('utf8'));
+			if (!Array.isArray(candidates) || candidates.length > 8) throw new Error('Invalid worker workflow run list');
+			return candidates.filter(run => Number.isSafeInteger(run?.id) && run.id > 0);
+		} catch (error) {
+			console.error(`Preview worker reuse could not list ${workflow}: ${error instanceof Error ? error.message : String(error)}`);
+			return [];
+		}
+	}).sort((left, right) => right.id - left.id);
+	const currentBuildInputs = fingerprintPreviewWorkerBuild(certified.commit, repositoryRoot);
 	for (const run of runs) {
-		if (!Number.isSafeInteger(run?.id) || run.id <= 0 || !Number.isSafeInteger(run.run_attempt) || run.run_attempt <= 0
+		if (!Number.isSafeInteger(run.run_attempt) || run.run_attempt <= 0
 			|| typeof run.head_sha !== 'string' || !revisionPattern.test(run.head_sha) || run.head_sha === certified.commit) continue;
 		try {
 			git(['merge-base', '--is-ancestor', run.head_sha, certified.commit], repositoryRoot);
+			if (fingerprintPreviewWorkerBuild(run.head_sha, repositoryRoot) !== currentBuildInputs) continue;
 			const { version } = JSON.parse(git(['show', `${run.head_sha}:package.json`], repositoryRoot));
 			if (typeof version !== 'string' || !tryParseVersion(version)) continue;
 			const promotions = JSON.parse(read(`commits/${run.head_sha}/pulls?per_page=100`).toString('utf8'));
@@ -414,6 +468,7 @@ async function verifyRetainedWorkerProjection(
 		|| previous.commit !== manifest.revision || previous.commit === current.commit || !Number.isSafeInteger(previous.pullRequest)
 		|| !Number.isSafeInteger(receipt.workflowRun) || (receipt.workflowRun as number) <= 0
 		|| !Number.isSafeInteger(receipt.attempt) || (receipt.attempt as number) <= 0
+		|| (receipt.workflowPath !== undefined && receipt.workflowPath !== previewWorkerWorkflow && receipt.workflowPath !== npmWorkerWorkflow)
 		|| artifact.name !== `certified-workers-${previous.tag}-${receipt.workflowRun}-${receipt.attempt}`
 		|| !Number.isSafeInteger(artifact.id) || (artifact.id as number) <= 0
 		|| typeof artifact.sha256 !== 'string' || !digestPattern.test(artifact.sha256)
