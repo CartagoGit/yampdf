@@ -1,8 +1,9 @@
 name: package downloads
 
 on:
-  schedule:
-    - cron: '17 6 * * *'
+  push:
+    branches: [develop]
+    paths: [releases/state.json]
   workflow_dispatch:
 
 permissions:
@@ -13,7 +14,28 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  versions:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0, persist-credentials: false }
+      - id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          changed=true
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            git show "$BEFORE:releases/state.json" > "$RUNNER_TEMP/previous.json"
+            changed=$(jq -r --slurpfile previous "$RUNNER_TEMP/previous.json" '
+              .published != $previous[0].published or .lastRelease.tag != $previous[0].lastRelease.tag' releases/state.json)
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
   collect:
+    needs: versions
+    if: needs.versions.outputs.changed == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
