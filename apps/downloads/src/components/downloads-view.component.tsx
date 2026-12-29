@@ -5,7 +5,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { AppSelect } from '../../../../libs/app-shell/app-select.component.tsx';
 import { AppPanel } from '../../../../libs/app-shell/app-panel.component.tsx';
 import { AppActionButton, AppActionLink } from '../../../../libs/app-shell/app-action.component.tsx';
-import { CANONICAL_RELEASE_REPOSITORY, type DownloadObservation, type DownloadRegistry, type DownloadSnapshot, type PackageIdentity } from '../../../../libs/package-downloads/downloads.model.ts';
+import { CANONICAL_RELEASE_REPOSITORY, STATISTICS_SOURCES, isStatisticsSource, snapshotObservations, type DownloadObservation, type DownloadRegistry, type DownloadSnapshot, type PackageIdentity } from '../../../../libs/package-downloads/downloads.model.ts';
 import type { NativeDistributionLane } from '../../../../libs/package-downloads/native-distribution.service.ts';
 import { selectPackageDownloads } from '../../../../libs/package-downloads/downloads-query.service.ts';
 import { downloadsCopy, type DownloadsLocale } from './downloads-copy.constant.ts';
@@ -66,15 +66,13 @@ function intervalLabel(observation: DownloadObservation, text: typeof downloadsC
 		case 'daily': return text.dailyInterval;
 		case 'weekly': return text.weeklyInterval;
 		case 'seven-day-version': return text.versionInterval;
-		case 'cumulative': return text.cumulativeInterval;
+		case 'cumulative': return observation.level === 'native-asset' ? text.cumulativeInterval : text.registryCumulativeInterval;
 		default: return text.noInterval;
 	}
 }
 
 function providerLabel(provider: DownloadRegistry | null, text: typeof downloadsCopy[DownloadsLocale]): string {
-	if (provider === 'npm') return text.npmProvider;
-	if (provider === 'github') return text.githubProvider;
-	return text.noProvider;
+	return provider ? text.providers[provider] : text.noProvider;
 }
 
 function DownloadChart({ observations, locale }: { observations: readonly DownloadObservation[]; locale: DownloadsLocale }) {
@@ -281,7 +279,7 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 			&& item.sourceReleaseTag === selected.projectReleaseTag)));
 	const displayedObservations = [...registryObservations, ...releaseAssetObservations];
 	const exportValue = report ? { ...report, observations: displayedObservations } : null;
-	const versions = [...new Set((snapshot?.observations ?? [])
+	const versions = [...new Set((snapshot ? snapshotObservations(snapshot) : [])
 		.filter((item) => !packageId || item.componentId === packageId || item.componentId === 'project')
 		.flatMap(({ version, sourceReleaseTag }) => [version, sourceReleaseTag])
 		.filter((value): value is string => Boolean(value)))].sort();
@@ -327,9 +325,10 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 				<label>{text.provider}
 					<AppSelect class="downloads__select" disabled={!interactive} value={registry ?? ''} onChange={(event) => {
 						const next = event.currentTarget.value;
-						setRegistry(next === 'github' || next === 'npm' ? next : null);
+						setRegistry(isStatisticsSource(next) ? next : null);
 					}}>
-						<option value="">{text.allSources}</option><option value="npm">npm</option><option value="github">GitHub</option>
+						<option value="">{text.allSources}</option>
+						{STATISTICS_SOURCES.map(source => <option key={source} value={source}>{text.providers[source]}</option>)}
 					</AppSelect>
 				</label>
 				{versions.length > 0 && <label>{text.filterVersion}

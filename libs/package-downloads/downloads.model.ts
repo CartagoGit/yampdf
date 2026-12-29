@@ -1,4 +1,26 @@
-export type DownloadRegistry = 'npm' | 'github';
+export const LEGACY_STATISTICS_SOURCES = ['npm', 'github'] as const;
+export const REGISTRY_COUNTER_SOURCES = ['packagist', 'rubygems'] as const;
+export const STATISTICS_SOURCES = [...LEGACY_STATISTICS_SOURCES, ...REGISTRY_COUNTER_SOURCES] as const;
+export type DownloadRegistry = typeof STATISTICS_SOURCES[number];
+export type RegistryCounterSource = typeof REGISTRY_COUNTER_SOURCES[number];
+
+export function isStatisticsSource(value: string): value is DownloadRegistry {
+	return STATISTICS_SOURCES.some(source => source === value);
+}
+
+export function isRegistryCounterSource(value: unknown): value is RegistryCounterSource {
+	return REGISTRY_COUNTER_SOURCES.some(source => source === value);
+}
+
+export function registryCounterUrl(source: RegistryCounterSource, packageName: string, version: string): string | null {
+	if (source === 'packagist') {
+		return /^[a-z0-9][a-z0-9_.-]{0,62}\/[a-z0-9][a-z0-9_.-]{0,62}$/u.test(packageName)
+			? `https://packagist.org/packages/${packageName}/stats.json` : null;
+	}
+	return /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/u.test(packageName) && /^\d[A-Za-z0-9._-]{0,62}$/u.test(version)
+		? `https://rubygems.org/api/v1/downloads/${packageName}-${version}.json` : null;
+}
+
 export const PACKAGE_REGISTRY_ORIGINS = {
 	npm: 'https://www.npmjs.com',
 	pypi: 'https://pypi.org',
@@ -112,7 +134,21 @@ export interface DownloadSnapshot {
 	readonly requestedWindow: { readonly start: string; readonly end: string };
 	readonly packages: readonly PackageIdentity[];
 	readonly observations: readonly DownloadObservation[];
+	/** Cumulative registry counters stay separate so released schema-v1 readers can still load the snapshot. */
+	readonly registryCounters?: readonly DownloadObservation[];
 }
+
+export function snapshotObservations(snapshot: DownloadSnapshot): readonly DownloadObservation[] {
+	return snapshot.registryCounters?.length ? [...snapshot.observations, ...snapshot.registryCounters] : snapshot.observations;
+}
+
+export function matchesRegistryCounterPackage(item: DownloadObservation, identity: PackageIdentity): boolean {
+	return identity.published && identity.currentVersion !== null
+		&& item.registry === identity.registry && item.componentId === identity.componentId && item.packageName === identity.packageName
+		&& (item.level === 'package' ? item.version === null
+			: item.level === 'version' && item.registry === 'rubygems' && item.version === identity.currentVersion);
+}
+
 
 export interface DownloadWindow {
 	readonly start: string;

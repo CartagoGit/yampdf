@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { expect, test } from 'bun:test';
 import type { DownloadSnapshot, PackageIdentity } from '../../../libs/package-downloads/downloads.model.ts';
-import { collectDownloadSnapshot, detectCumulativeCounterResets, markSnapshotStale } from '../../../libs/package-downloads/downloads.service.ts';
+import { collectDownloadSnapshot, detectCumulativeCounterResets, markSnapshotStale, mergeDownloadSnapshots } from '../../../libs/package-downloads/downloads.service.ts';
 import { CANONICAL_RELEASE_REPOSITORY, githubReleaseAssetsUrl, githubReleaseUrl, npmRangeUrl, npmVersionsUrl, resolvePackageIdentities } from '../../../libs/package-downloads/downloads.registry.ts';
+import { parseDownloadSnapshot } from '../../../libs/package-downloads/downloads-query.service.ts';
 import { requestedWindow } from './downloads-collect.script.ts';
 import state from '../../../releases/state.json';
 
@@ -299,4 +300,79 @@ test('validates bounded UTC windows and provider URL identities', async () => {
 	expect(githubReleaseAssetsUrl(42, 1)).toContain('api.github.com/repos/CartagoGit/yampdf/');
 	expect(() => githubReleaseAssetsUrl(42, 11)).toThrow(RangeError);
 	await expect(collectDownloadSnapshot([], { start: '2026-02-31', end: '2026-03-01' })).rejects.toThrow('Invalid UTC');
+});
+
+const phpIdentity: PackageIdentity = {
+	...npmIdentity, componentId: 'php', registry: 'packagist', packageName: 'yampdf/yampdf',
+	currentVersion: '0.16.3', knownVersions: ['0.16.3'],
+};
+const rubyIdentity: PackageIdentity = {
+	...npmIdentity, componentId: 'ruby', registry: 'rubygems',
+	currentVersion: '0.1.3', knownVersions: ['0.1.3'],
+};
+const packagistStats = 'https://packagist.org/packages/yampdf/yampdf/stats.json';
+const rubyStats = 'https://rubygems.org/api/v1/downloads/yampdf-0.1.3.json';
+
+test('collects independent official cumulative counters without creating daily rows', async () => {
+	const source = stubFetch({
+		[packagistStats]: { downloads: { total: 25, monthly: 23, daily: 2 }, date: '2026-12-10' },
+		[rubyStats]: { total_downloads: 190, version_downloads: 0 },
+	});
+	const snapshot = await collectDownloadSnapshot([phpIdentity, rubyIdentity], window, {
+		fetch: source.fetch, now: () => new Date(generatedAt),
+	});
+	expect(source.calls).toEqual([packagistStats, rubyStats]);
+	expect(snapshot.observations.every(item => item.registry === null)).toBe(true);
+	const counters = snapshot.registryCounters!;
+	expect(counters.map(({ registry, level, version, downloads, status }) => [registry, level, version, downloads, status])).toEqual([
+		['packagist', 'package', null, 25, 'measured'],
+		['rubygems', 'package', null, 190, 'measured'],
+		['rubygems', 'version', '0.1.3', 0, 'reportable-zero'],
+	]);
+	expect(counters.every(item => item.interval === 'cumulative' && item.start === null && item.confirmedCompleteDays.length === 0)).toBe(true);
+	expect(counters[0]?.note).toContain('2026-12-10');
+});
+
+test('scopes registry cache to the exact endpoint and expires old evidence', async () => {
+	const now = () => new Date(generatedAt);
+	const nextDay = new Date('2026-12-15T12:00:00Z');
+	const previous = await collectDownloadSnapshot([rubyIdentity], window, {
+		now, fetch: stubFetch({
+			[rubyStats]: Response.json({ total_downloads: 190, version_downloads: 7 }, { headers: { etag: '"verified"' } }),
+		}).fetch,
+	});
+	const cached = await collectDownloadSnapshot([rubyIdentity], window, {
+		previous, now: () => nextDay,
+		fetch: async (url, init) => {
+			expect(url).toBe(rubyStats);
+			expect(new Headers(init?.headers).get('if-none-match')).toBe('"verified"');
+			expect(init?.credentials).toBe('omit');
+			return new Response(null, { status: 304 });
+		},
+	});
+	expect(cached.registryCounters).toEqual(previous.registryCounters);
+	const missing = await collectDownloadSnapshot([rubyIdentity], window, { now: () => nextDay, fetch: stubFetch({}).fetch });
+	expect(missing.registryCounters?.map(item => [item.status, item.downloads])).toEqual([['unreported', null], ['unreported', null]]);
+	expect(mergeDownloadSnapshots(previous, missing, nextDay).registryCounters?.map(item => item.status)).toEqual(['stale', 'stale']);
+	expect(mergeDownloadSnapshots(previous, missing, new Date('2027-04-01')).registryCounters).toEqual(missing.registryCounters);
+	const decreased = await collectDownloadSnapshot([rubyIdentity], window, {
+		now: () => nextDay, fetch: stubFetch({ [rubyStats]: { total_downloads: 4, version_downloads: -1 } }).fetch,
+	});
+	expect(mergeDownloadSnapshots(previous, decreased, nextDay).registryCounters?.map(item => item.status)).toEqual(['counter-reset', 'stale']);
+	const newerRuby = { ...rubyIdentity, currentVersion: '0.1.4', knownVersions: ['0.1.3', '0.1.4'] };
+	const newer = await collectDownloadSnapshot([newerRuby], window, {
+		previous, now: () => nextDay, fetch: async (url, init) => {
+			expect(String(url)).toEndWith('yampdf-0.1.4.json');
+			expect(new Headers(init?.headers).has('if-none-match')).toBe(false);
+			return new Response(null, { status: 404 });
+		},
+	});
+	const merged = mergeDownloadSnapshots(previous, newer, nextDay);
+	expect(parseDownloadSnapshot(merged).registryCounters?.map(item => [item.version, item.downloads]))
+		.toEqual([[null, null], ['0.1.4', null]]);
+	const unopened = stubFetch({});
+	await collectDownloadSnapshot([{ ...rubyIdentity, published: false }, { ...phpIdentity, packageName: '../wrong' }], window, {
+		fetch: unopened.fetch, now,
+	});
+	expect(unopened.calls).toEqual([]);
 });
