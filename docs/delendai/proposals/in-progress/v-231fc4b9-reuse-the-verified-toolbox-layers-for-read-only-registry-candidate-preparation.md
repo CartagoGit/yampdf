@@ -2,7 +2,7 @@
 id: v-231fc4b9
 title: "Reuse the verified toolbox layers for read-only registry candidate preparation"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
