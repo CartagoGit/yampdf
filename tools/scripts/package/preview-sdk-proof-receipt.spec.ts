@@ -330,6 +330,22 @@ test('admits only an exact earlier worker artifact with matching native build in
 		const jobs = ['prepare-workers / certify-source', 'prepare-workers / assemble-artifacts',
 			...targets.map(({ id }) => `prepare-workers / build-worker (${id}, matrix)`),
 		].map(name => ({ name, status: 'completed', conclusion: 'success' }));
+		const sourceStep = { name: 'Verify the certified promotion and project tag', status: 'completed', conclusion: 'success' };
+		const assemblyStep = { ...sourceStep, name: 'Assemble and verify all certified target artifacts' };
+		const uploadStep = { ...sourceStep, name: 'Run actions/upload-artifact@v7' };
+		const npmWorkflow = {
+			...workflow, path: '.github/workflows/publish-npm.yml' as const, conclusion: 'failure',
+			referenced_workflows: [{ path: `${repository}/.github/workflows/worker-artifacts.yml@${prior.commit}`,
+				ref: 'refs/heads/main', sha: prior.commit }],
+		};
+		const npmJobs = jobs.map((job, index) => ({
+			...job, name: job.name.replace('prepare-workers', 'build-worker-artifacts'), run_id: run,
+			run_attempt: attempt, head_sha: prior.commit,
+			steps: index === 0 ? [sourceStep] : index === 1 ? [assemblyStep, uploadStep] : [],
+		}));
+		const downstream = { ...npmJobs[0]!, name: 'packaged-preview-proof / package-execution', conclusion: 'failure', steps: [] };
+		npmJobs.push(downstream);
+		let useNpmAttempt = false;
 		const artifact = {
 			id: artifactId, name: artifactName, expired: false, digest: `sha256:${digestOf(zip)}`,
 			workflow_run: { id: run, head_sha: prior.commit },
@@ -340,11 +356,17 @@ test('admits only an exact earlier worker artifact with matching native build in
 		let promotions = [promotion];
 		const read = (path: string) => {
 			if (path.startsWith('actions/workflows/preview-sdk-proof.yml/runs?')) {
-				return fromJson({ workflow_runs: [{ ...workflow, head_sha: current.commit }, workflow] });
+				return fromJson({ workflow_runs: useNpmAttempt ? [] : [{ ...workflow, head_sha: current.commit }, workflow] });
+			}
+			if (path === 'actions/workflows/publish-npm.yml/runs?branch=main&event=workflow_dispatch&status=completed&per_page=8') {
+				return fromJson({ workflow_runs: useNpmAttempt ? [npmWorkflow] : [] });
 			}
 			if (path === `commits/${prior.commit}/pulls?per_page=100`) return fromJson(promotions);
-			if (path === `actions/runs/${run}/attempts/${attempt}`) return fromJson(workflow);
-			if (path === `actions/runs/${run}/attempts/${attempt}/jobs?per_page=100`) return fromJson({ total_count: jobs.length, jobs });
+			if (path === `actions/runs/${run}/attempts/${attempt}`) return fromJson(useNpmAttempt ? npmWorkflow : workflow);
+			if (path === `actions/runs/${run}/attempts/${attempt}/jobs?per_page=100`) {
+				const selected = useNpmAttempt ? npmJobs : jobs;
+				return fromJson({ total_count: selected.length, jobs: selected });
+			}
 			if (path === `actions/runs/${run}/artifacts?per_page=100`) return fromJson({ total_count: 1, artifacts: [artifact] });
 			if (path === `actions/artifacts/${artifactId}/zip`) return zip;
 			throw new Error(`Unexpected fixture endpoint: ${path}`);
@@ -376,14 +398,59 @@ test('admits only an exact earlier worker artifact with matching native build in
 		promotions = [promotion];
 
 		workflow.conclusion = 'failure';
-		await expect(admit()).rejects.toThrow('successful workflow attempt');
+		await expect(admit()).rejects.toThrow('trusted workflow attempt');
 		workflow.conclusion = 'success';
 		workflow.head_sha = current.commit;
-		await expect(admit()).rejects.toThrow('successful workflow attempt');
+		await expect(admit()).rejects.toThrow('trusted workflow attempt');
 		workflow.head_sha = prior.commit;
 		jobs.at(-1)!.conclusion = 'skipped';
 		await expect(admit()).rejects.toThrow('successful target and assembly evidence');
 		jobs.at(-1)!.conclusion = 'success';
+
+		useNpmAttempt = true;
+		const npmOutput = join(directory, 'restored-npm');
+		await expect(discover(npmOutput)).resolves.toEqual({ ...result, workflowPath: npmWorkflow.path });
+		for (const [name, content] of files) expect(readFileSync(join(npmOutput, name)).equals(content)).toBe(true);
+		const npmTarget = npmJobs[2]!;
+		for (const conclusion of ['failure', 'cancelled', 'skipped']) {
+			npmTarget.conclusion = conclusion;
+			await expect(admit()).rejects.toThrow('successful target and assembly evidence');
+		}
+		npmTarget.conclusion = 'success';
+		npmJobs.push(npmTarget);
+		await expect(admit()).rejects.toThrow('successful target and assembly evidence');
+		npmJobs.pop();
+		npmJobs.splice(2, 1);
+		await expect(discover(retry.output)).resolves.toBeUndefined();
+		npmJobs.splice(2, 0, npmTarget);
+		npmTarget.status = 'in_progress';
+		await expect(admit()).rejects.toThrow('successful target and assembly evidence');
+		npmTarget.status = 'completed';
+		for (const identity of [{ run_attempt: attempt - 1 }, { head_sha: current.commit }]) {
+			const original = { ...npmTarget };
+			Object.assign(npmTarget, identity);
+			await expect(admit()).rejects.toThrow('exact successful worker recipe');
+			Object.assign(npmTarget, original);
+		}
+		uploadStep.conclusion = 'failure';
+		await expect(admit()).rejects.toThrow('exact successful worker recipe');
+		uploadStep.conclusion = 'success';
+		npmWorkflow.referenced_workflows[0]!.sha = current.commit;
+		await expect(admit()).rejects.toThrow('exact successful worker recipe');
+		npmWorkflow.referenced_workflows[0]!.sha = prior.commit;
+		downstream.name = 'publish-npm';
+		await expect(admit()).rejects.toThrow('outside the downstream packaged Preview job');
+		downstream.name = 'packaged-preview-proof / package-execution';
+		npmWorkflow.conclusion = 'cancelled';
+		await expect(admit()).rejects.toThrow('trusted workflow attempt');
+		npmWorkflow.conclusion = 'failure';
+		for (const identity of [{ path: '.github/workflows/untrusted.yml' }, { head_branch: 'develop' },
+			{ head_repository: { full_name: 'Elsewhere/yampdf' } }, { run_attempt: attempt + 1 }]) {
+			const original = { ...npmWorkflow };
+			Object.assign(npmWorkflow, identity);
+			await expect(admit()).rejects.toThrow('trusted workflow attempt');
+			Object.assign(npmWorkflow, original);
+		}
 		artifact.expired = true;
 		await expect(admit()).rejects.toThrow('Artifact source differs');
 		await expect(discover(retry.output)).resolves.toBeUndefined();
