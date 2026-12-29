@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { nativePlatformTargets } from '../../../../../libs/native/platform-package.service.ts';
@@ -8,7 +8,8 @@ import { buildCompatibility, readCoreRequirement } from '../compatibility.servic
 import { git } from '../git.helper.ts';
 import { componentVersionAt, planRelease, type PolicyOptions } from '../planner.service.ts';
 import { admitManagedWorkerManifest, adoptedCoreVersionAtRelease, managedWorkerAdoptionFromWorkingTree } from '../php-worker-adoption.service.ts';
-import { loadRegistry, ROOT, type ComponentDef, type Registry } from '../registry.helper.ts';
+import { preAlphaFixturePolicy } from './fixture.helper.ts';
+import { loadRegistry, type ComponentDef, type Registry } from '../registry.helper.ts';
 
 const policy: PolicyOptions = { preReleaseBumpAsMinor: false, adoptDependencyAs: 'patch', propagateBreakingToDependents: true };
 const sdkIds = ['go', 'dotnet', 'java'] as const;
@@ -45,7 +46,7 @@ function fixture() {
 	run('init', '-q', '-b', 'main');
 	run('config', 'user.name', 'YamPdf fixture'); run('config', 'user.email', 'fixture@example.invalid'); run('config', 'commit.gpgsign', 'false');
 	writeRegistry(); ledger();
-	write('releases/policy.json', readFileSync(join(ROOT, 'releases/policy.json'), 'utf8'));
+	write('releases/policy.json', JSON.stringify(preAlphaFixturePolicy()));
 	write('package.json', '{"version":"0.1.0"}\n');
 	write('core/Cargo.toml', '[package]\nname = "fixture-core"\nversion = "0.1.0"\n');
 	write('core/src/lib.rs', 'pub fn render() -> String { String::from("old") }\n');
