@@ -10,7 +10,7 @@ namespace YamPdf;
 final class VersionConstant
 {
     public const BINDING = "php";
-    public const BINDING_VERSION = "0.17.0";
+    public const BINDING_VERSION = "0.17.1";
     public const CORE_VERSION = "0.19.0";
     public const CORE_VERSION_RANGE = ">=0.19.0 <0.20.0";
     public const CONTRACT_VERSION = 0;

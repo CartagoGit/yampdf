@@ -2,7 +2,7 @@
 id: c-753c80c5
 title: "Prepare the v0.59.0 pre-alpha Composer qualification candidate"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-29
@@ -29,7 +29,7 @@ The pinned v0.58.0 Composer alias was permanently deferred. The one-use repair r
 - global_gate: none
 
 ### S1 — Generate exact metadata and measure the installed PHP package
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [c-bab8a528, x-6bbb580e]
 - **Files**: `CHANGELOG.md`, `apps/downloads/CHANGELOG.md`, `apps/downloads/package.json`, `composer.json`, `package.json`, `product/yampdf/bindings/php/CHANGELOG.md`, `product/yampdf/bindings/php/composer.json`, `product/yampdf/bindings/php/src/VersionConstant.php`, `releases/compatibility.json`, `releases/state.json`
 - **Gate**: type
@@ -38,6 +38,10 @@ The pinned v0.58.0 Composer alias was permanently deferred. The one-use repair r
   - "Run `bun tools/scripts/release/engine/prepare.script.ts --repair-alpha-qualification --dry-run --json` then the same command without dry-run; verify exact versions, old pin and unchanged public receipts."
   - "Run `bun tools/scripts/package/php-default-render-proof.script.ts --allow-downloads --record` on the committed candidate and confirm the exact cold installed default render before committing the proof."
   - "Run `bun run release:plan --json`, `bun run validate` and `bun run typecheck`; verify the planned Composer alias is qualified and potential public promotion remains subject to existing gates."
+- shipped-in: `cd46144d52a6`
+- ledger: {"activeMs":199735,"agent":"gpt-6.2-sol","at":"2026-12-29T08:47:14.735Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-753c80c5-S1/prepare-the-v0-59-0-pre-alpha-composer","wallMs":199735}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 

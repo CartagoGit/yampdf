@@ -6,6 +6,29 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.59.0] - 2026-12-29
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf PHP binding 0.17.1. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf package downloads 0.1.24. See [component changelog](apps/downloads/CHANGELOG.md).
+
+### Added
+
+- Show verified Packagist and RubyGems counters
+
+### Changed
+
+- Overlap npm engine and native worker builds
+- Schedule the longest worker first
+- Admit public npm receipts before native qualification
+- Reuse certified Preview smoke workers
+
+### Fixed
+
+- Verify admission before accepting hosted npm evidence
+- Verify the public worker manifest before native npm install
+
 ## [0.58.0] - 2026-12-29
 
 Lifecycle stage: pre-alpha.
