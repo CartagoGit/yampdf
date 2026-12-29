@@ -2,7 +2,7 @@
 id: v-093b82cf
 title: "Use the shared read-only toolbox cache in Core certification"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
