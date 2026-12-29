@@ -2,7 +2,7 @@
 id: c-aad6ac61
 title: "Record the verified YamPdf 0.57.0 Git release"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-29
@@ -29,13 +29,17 @@ The project-only promotion carries the verified npm recovery workflow and releas
 - global_gate: none
 
 ### S1 — Record the exact tagged promotion in the release ledger
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/state.json`, `new:docs/delendai/evidence/git-release-0.57.0.md`
 - **Gate**: type
 - **Decisions**: Bring in exact certified main ancestry in the owned unit and use the Release Engine recorder. Evidence must distinguish the published project release from npm recovery readiness.
 - acceptance:
   - "Run `bun tools/scripts/release/engine/record.script.ts --tag=v0.57.0 --revision=fa4a82ff7648fbe58e5991791f83bb508590ab20` twice, compare the ledger bytes and confirm all prior public receipts are unchanged."
   - "Run `gh release view v0.57.0`, `bun run validate` and `git diff --check`. Confirm exact main ancestry and the independent component version mapping."
+- shipped-in: `bd693568742e`
+- ledger: {"activeMs":316634,"agent":"gpt-6.2-sol","at":"2026-12-29T02:12:27.634Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-aad6ac61-S1/record-the-verified-yampdf-0-57-0-git-release","wallMs":316634}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
