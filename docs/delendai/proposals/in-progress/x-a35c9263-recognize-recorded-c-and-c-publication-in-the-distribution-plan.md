@@ -36,6 +36,7 @@ The ledger records public 0.18.0 after independent attestation and installation,
 - acceptance:
   - "Run `bun test tools/scripts/package/public-distribution-matrix.spec.ts tools/scripts/release/engine/tests/record-alpha-distribution.spec.ts` with exact receipts and forged identity or digest fixtures."
   - "Run `bun run validate` and `bun run typecheck`. The current public 0.18.0 archive is observable from both native lanes while the fresh milestone consumer requirement remains unchanged."
+- criterion-evidence: 1 pass tools/scripts/package/public-distribution-matrix.spec.ts,tools/scripts/release/engine/tests/record-alpha-distribution.spec.ts @e8b80db
 
 ## acceptance
 
