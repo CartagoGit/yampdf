@@ -178,6 +178,81 @@ test('live matrix runs only admitted lanes, binds registry bytes and cleans inte
  expect(readdirSync(checkout)).toEqual(['matrix.json']);
 });
 
+test('overlaps independent consumers, preserves report order and waits before removing scratch', async () => {
+	const f = fixture(true, true);
+	f.put('releases/state.json', { ...f.state, published: { ...f.state.published, core: '0.2.0' },
+		publicationReceipts: { ...f.state.publicationReceipts, core: {
+			schemaVersion: 1, kind: 'verified-crates-publication', registry: 'crates.io', package: 'yampdf',
+			componentTag: 'core/v0.2.0', version: '0.2.0', commit: f.componentCommit, archiveSha256: 'a'.repeat(64),
+		} },
+	});
+	f.commit('Record exact crate publication fixture');
+	const checkpoint = join(f.root, '.cache/yampdf/checkpoints');
+	mkdirSync(checkpoint, { recursive: true });
+	const finished: string[] = [];
+	let active = 0;
+	let highestActive = 0;
+	let nativeAttempts = 0;
+	const observe = async (id: string, path: string, milliseconds: number) => {
+		active++;
+		highestActive = Math.max(highestActive, active);
+		try {
+			writeFileSync(path, id);
+			await new Promise<void>(resolve => setTimeout(resolve, milliseconds));
+			expect(readFileSync(path, 'utf8')).toBe(id);
+		} finally {
+			active--;
+			finished.push(id);
+		}
+	};
+	const result = await provePublicDistribution('v0.12.0', { output: join(checkpoint, 'parallel.json') }, f.root,
+		async (lane, _receipt, proofPath) => {
+			await observe(lane.id, proofPath, lane.id === 'core' ? 45 : 5);
+			if (lane.id === 'ts') throw new Error('npm consumer failed');
+			return { unavailable: 'Crate consumer fixture unavailable' };
+		},
+		async (_source, scratch) => {
+			nativeAttempts++;
+			await observe('native', join(scratch, 'native-marker'), 5);
+			return { unavailable: 'Native fixture unavailable' };
+		});
+	expect(highestActive).toBe(2);
+	expect(active).toBe(0);
+	expect(nativeAttempts).toBe(1);
+	expect(finished[0]).toBe('ts');
+	expect(result.lanes.map(({ id, consumerCertification }) => [id, consumerCertification])).toEqual([
+		['core', 'unavailable'], ['ts', 'failed'], ['java', 'unavailable'], ['c', 'unavailable'], ['cpp', 'unavailable'],
+	]);
+	expect(readdirSync(checkpoint)).toEqual(['parallel.json']);
+});
+
+test('the default worker returns a real verifier result without leaving child scratch', async () => {
+	const f = fixture();
+	const version = '0.1.0';
+	const sha256 = 'a'.repeat(64);
+	const archives = ['.jar', '.pom', '-sources.jar', '-javadoc.jar'].map(suffix => ({ name: `yampdf-java-${version}${suffix}`, sha256 }));
+	f.put('releases/state.json', { ...f.state, published: { ...f.state.published, java: version },
+		publicationReceipts: { ...f.state.publicationReceipts, java: {
+			schemaVersion: 1, kind: 'verified-maven-publication', registry: 'maven-central', package: 'io.yampdf:yampdf-java',
+			componentTag: `java/v${version}`, projectTag: 'v0.11.0', version, commit: f.componentCommit, archives,
+			publicConsumer: { protocol: 'maven-public-installed-default-render-v1', version, commit: f.componentCommit,
+				jarSha256: sha256, pomSha256: sha256, archiveSource: 'central', result: 'passed', scratchRemoved: true },
+		} },
+	});
+	f.commit('Record exact Maven publication fixture');
+	const checkpoint = join(f.root, '.cache/yampdf/checkpoints');
+	mkdirSync(checkpoint, { recursive: true });
+
+	const result = await provePublicDistribution('v0.12.0', { output: join(checkpoint, 'worker.json'), component: 'java' }, f.root);
+
+	expect(result.lanes.find(lane => lane.id === 'java')).toMatchObject({
+		availability: 'verified-publication', consumerCertification: 'unavailable',
+		reason: 'Exact Maven candidate bundle and receipt required',
+	});
+	expect(result.complete).toBe(false);
+	expect(readdirSync(checkpoint)).toEqual(['worker.json']);
+});
+
 test('reports required staged channels even when every enrolled lane passes', async () => {
 	const f = fixture(true, false, 'npm', true);
 	const checkpoint = join(f.root, '.cache/yampdf/checkpoints');
