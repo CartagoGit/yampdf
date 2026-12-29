@@ -2,7 +2,7 @@
 id: x-1ebd2f9e
 title: "Distinguish the conditional public npm consumer matrix from failed promotion checks"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
