@@ -83,8 +83,8 @@ The dashboard promotes a loopback dependency, narrow screens lose usable space a
 
 ### S7 — Carry the banner typography, linework and shapes into the shared interface
 - **Status**: pending
-- **DependsOn**: [S6]
-- **Files**: `libs/app-shell/_theme.scss`, `libs/app-shell/_chrome.scss`, `libs/app-shell/_primitives.scss`, `apps/docs/src/styles/_dashboard.scss`, `apps/benchmarks/src/styles/studio.scss`, `apps/docs/tests/site-shell.spec.ts`
+- **DependsOn**: [S6, S1]
+- **Files**: `libs/app-shell/_theme.scss`, `libs/app-shell/_chrome.scss`, `libs/app-shell/_primitives.scss`, `apps/docs/src/styles/_dashboard.scss`, `apps/benchmarks/src/styles/studio.scss`, `apps/docs/tests/site-shell.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/preview-ui.unit.spec.ts`
 - **Gate**: type
 - **Decisions**: Use shared shape and type scales, visible focus and restrained editorial accents for every theme.
 - acceptance:
