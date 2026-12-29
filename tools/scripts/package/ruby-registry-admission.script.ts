@@ -9,6 +9,8 @@ import { registryEvidenceSha256 } from '../release/engine/registry-workflow-arti
 import { verifyRegistryCandidateProvenance } from './registry-candidate-provenance.script.ts';
 import { rubyCandidateSbom, rubyRehearsalPublisher, rubyVersionFromLedger, stagedRubyPublisher } from './ruby-registry-candidate.script.ts';
 
+import { readRubyPublicationScope } from './ruby-publication-scope.service.ts';
+
 const digest = /^[a-f0-9]{64}$/u;
 const target = 'linux-x64-glibc';
 type Provenance = ReturnType<typeof verifyRegistryCandidateProvenance>;
@@ -92,12 +94,13 @@ export function admitRubyBundle(directory: string, provenance: Provenance, manif
 		receiptSha256: registryEvidenceSha256(receiptBytes), proofSha256: registryEvidenceSha256(proofBytes), registryWrites: 0 };
 }
 
-export function admitCertifiedRubyBundle(candidate: string, provenance: Provenance) {
+export function admitCertifiedRubyBundle(candidate: string, provenance: Provenance, expectedWorkerTag?: string) {
 	const { ruby, core } = loadTargetRegistry(provenance.commit).components;
 	ensure(ruby?.workerManifest && core?.path, 'Missing the certified Ruby worker declaration');
 	const raw = readFile(provenance.commit, ruby.workerManifest);
 	ensure(raw, 'Missing the certified Ruby worker manifest');
 	const manifest = parseWorkerAssetManifest(JSON.parse(raw));
+	ensure(expectedWorkerTag === undefined || manifest.releaseTag === expectedWorkerTag, 'Certified Ruby worker differs from the authorized worker tag');
 	const browser = readFile(manifest.revision, `${core.path}/toolchain/chrome-headless-shell.json`, ROOT);
 	ensure(browser, 'Missing the certified Ruby worker browser pin');
 	const pin = JSON.parse(browser);
@@ -118,12 +121,11 @@ export function authorizeRubyPublication(env = process.env, verify = verifyRegis
 	ensure(authority.authorized, 'RubyGems registry writes lack certified owner authorization');
 	const raw = read(GITHUB_SHA, 'releases/distribution.json');
 	ensure(raw, 'Missing the certified Ruby publication scope');
-	const scope = JSON.parse(raw).publishers?.ruby?.bootstrap;
-	const gemSha256: unknown = scope?.gemSha256;
-	ensure(scope && env.BOOTSTRAP === 'true'
-		&& env.CANDIDATE_TAG === scope.componentTag && env.CANDIDATE_PR === String(scope.promotion)
-		&& env.WORKER_TAG === scope.workerTag && typeof gemSha256 === 'string' && digest.test(gemSha256),
-		'RubyGems publication differs from the authorized first upload');
+	ensure(env.BOOTSTRAP === 'true' || env.BOOTSTRAP === 'false', 'RubyGems publication requires an explicit bootstrap mode');
+	ensure(/^[1-9]\d*$/u.test(env.CANDIDATE_PR ?? ''), 'RubyGems publication requires an exact candidate promotion');
+	const { gemSha256 } = readRubyPublicationScope(JSON.parse(raw), {
+		componentTag: env.CANDIDATE_TAG ?? '', promotion: Number(env.CANDIDATE_PR), workerTag: env.WORKER_TAG ?? '',
+	}, env.BOOTSTRAP === 'true');
 	return { ...authority, gemSha256 };
 }
 
@@ -138,7 +140,7 @@ if (import.meta.main) {
 		ensure(!authority || (tag === process.env.CANDIDATE_TAG && promotion === process.env.CANDIDATE_PR),
 			'Ruby bundle arguments differ from the authorized dispatch');
 		const provenance = verifyRegistryCandidateProvenance({ component: 'ruby', tag, pullRequest: Number(promotion) });
-		const admission = admitCertifiedRubyBundle(candidate, provenance);
+		const admission = admitCertifiedRubyBundle(candidate, provenance, authority ? process.env.WORKER_TAG : undefined);
 		ensure(!authority || admission.archive.sha256 === authority.gemSha256, 'Ruby gem bytes differ from the authorized archive');
 		console.log(JSON.stringify(admission, null, 2));
 	} catch (error) {

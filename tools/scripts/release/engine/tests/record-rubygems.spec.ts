@@ -1,9 +1,11 @@
 import { expect, test } from 'bun:test';
 import {
-	buildRubyPublicationReceipt, updateRubyLedger, validateRubyAttestationOutput, validateRubyBootstrapScope,
+	buildRubyPublicationReceipt, updateRubyLedger, validateRubyAttestationOutput,
 	validateRubyPrivatePublicMatch, validateRubyPublicationRun, validateRubyPublishJobs, parseRubyRecorderArgs,
 	validateRubyGemsRegistryBundles,
 } from '../record-rubygems.script.ts';
+
+import { readRubyPublicationScope } from '../../../package/ruby-publication-scope.service.ts';
 
 const commit = 'a'.repeat(40);
 const sha = (letter: string) => letter.repeat(64);
@@ -72,11 +74,12 @@ const receiptInput = () => ({
 });
 const receipt = () => buildRubyPublicationReceipt(receiptInput());
 
-test('requires the exact release scope and explicit record flag', () => {
+test('requires an exact tag, promotion, and workflow attempt', () => {
 	const base = ['--tag=ruby/v0.1.3', '--promotion=97', '--run=52380485801', '--attempt=1'];
 	expect(parseRubyRecorderArgs(base).record).toBe(false);
 	expect(parseRubyRecorderArgs([...base, '--record']).record).toBe(true);
-	expect(() => parseRubyRecorderArgs([...base, '--tag=ruby/v0.1.4'])).toThrow();
+	expect(parseRubyRecorderArgs([...base, '--tag=ruby/v0.1.4', '--promotion=102']).tag).toBe('ruby/v0.1.4');
+	expect(() => parseRubyRecorderArgs([...base, '--tag=ruby/latest'])).toThrow();
 	expect(() => parseRubyRecorderArgs([...base, '--record=true'])).toThrow();
 });
 
@@ -126,15 +129,12 @@ test('authorizes only the exact bootstrap tag, promotion, worker and gem digest'
 		workflow: 'publish-rubygems.yml', environment: 'publish-rubygems',
 		bootstrap: { componentTag: 'ruby/v0.1.3', promotion: 97, workerTag: 'v0.45.0', gemSha256: archive.sha256 },
 	} } };
-	expect(() => validateRubyBootstrapScope(catalog, {
-		componentTag: 'ruby/v0.1.3', promotion: 97, workerTag: 'v0.45.0', gemSha256: archive.sha256,
-	})).not.toThrow();
+	const expected = { componentTag: 'ruby/v0.1.3', promotion: 97, workerTag: 'v0.45.0' };
+	expect(readRubyPublicationScope(catalog, expected, true).gemSha256).toBe(archive.sha256);
 	for (const change of [{ registryWriteAuthorized: false }, { workflow: 'other.yml' },
 		{ bootstrap: { ...catalog.publishers.ruby.bootstrap, promotion: 98 } },
-		{ bootstrap: { ...catalog.publishers.ruby.bootstrap, gemSha256: sha('0') } }]) {
-		expect(() => validateRubyBootstrapScope({ publishers: { ruby: { ...catalog.publishers.ruby, ...change } } }, {
-			componentTag: 'ruby/v0.1.3', promotion: 97, workerTag: 'v0.45.0', gemSha256: archive.sha256,
-		})).toThrow();
+		{ bootstrap: { ...catalog.publishers.ruby.bootstrap, gemSha256: 'invalid' } }]) {
+		expect(() => readRubyPublicationScope({ publishers: { ruby: { ...catalog.publishers.ruby, ...change } } }, expected, true)).toThrow();
 	}
 });
 
@@ -161,14 +161,14 @@ test('accepts the registry native Sigstore DSSE bundle shape and refuses incompl
 
 test('matches public Ruby installed proof to the private archive and provenance', () => {
 	expect(() => validateRubyPrivatePublicMatch({
-		componentCommit: commit, privateArchive: archive, publicArchive, privateConsumer, publicConsumer,
+		version: '0.1.3', componentCommit: commit, privateArchive: archive, publicArchive, privateConsumer, publicConsumer,
 	})).not.toThrow();
 	expect(() => validateRubyPrivatePublicMatch({
-		componentCommit: commit, privateArchive: archive, publicArchive, privateConsumer,
+		version: '0.1.3', componentCommit: commit, privateArchive: archive, publicArchive, privateConsumer,
 		publicConsumer: { ...publicConsumer, packageSha256: sha('0') },
 	})).toThrow();
 	expect(() => validateRubyPrivatePublicMatch({
-		componentCommit: commit, privateArchive: archive, publicArchive, privateConsumer,
+		version: '0.1.3', componentCommit: commit, privateArchive: archive, publicArchive, privateConsumer,
 		publicConsumer: { ...publicConsumer, worker: { ...privateConsumer.worker, sha256: sha('0') } },
 	})).toThrow();
 	expect(() => buildRubyPublicationReceipt({ ...receiptInput(), publicArchive: { ...publicArchive, sha256: sha('0') } })).toThrow();
@@ -185,7 +185,7 @@ test('records only the exact current Ruby release and preserves immutable receip
 	expect(JSON.parse(updated)).toEqual({
 		...ledger,
 		components: { ...ledger.components, ruby: { ...ledger.components.ruby, publishedVersion: '0.1.3' } },
-		published: { ts: '0.18.4' },
+		published: { ts: '0.18.4', ruby: '0.1.3' },
 		publicationReceipts: { ...ledger.publicationReceipts, ruby: current },
 		publicationHistory: { ruby: { '0.1.3': current } },
 	});
@@ -198,4 +198,43 @@ test('records only the exact current Ruby release and preserves immutable receip
 	expect(() => updateRubyLedger(JSON.stringify({ ...ledger,
 		components: { ...ledger.components, ruby: { ...ledger.components.ruby, publishedVersion: '0.1.3' } },
 	}), current)).toThrow('already recorded without its immutable receipt');
+});
+
+
+test('records an exact later gem while retaining the bootstrap receipt', () => {
+	const previous = receipt();
+	const version = '0.1.4-alpha.1';
+	const gemVersion = '0.1.4.alpha.1';
+	const componentCommit = 'f'.repeat(40);
+	const digest = sha('5');
+	const worker = { ...privateConsumer.worker, releaseTag: 'v0.53.0' };
+	const [newPrivateProof, newPublicProof] = [privateConsumer, publicConsumer].map(proof => ({
+		...proof, commit: componentCommit, version: gemVersion, packageSha256: digest, worker,
+	}));
+	const newInput = {
+		...receiptInput(), componentCommit, promotion: 102,
+		authorizedScope: { componentTag: `ruby/v${version}`, promotion: 102, workerTag: worker.releaseTag, gemSha256: digest },
+		privateArchive: { ...archive, name: `yampdf-${gemVersion}.gem`, sha256: digest },
+		publicArchive: { ...publicArchive, name: `yampdf-${gemVersion}.gem`, sha256: digest, url: `https://rubygems.org/gems/yampdf-${gemVersion}.gem` },
+		privateConsumer: newPrivateProof!,
+		publicConsumer: { ...newPublicProof!,
+			publicMetadata: { ...publicConsumer.publicMetadata, sha256: digest,
+				url: `https://rubygems.org/api/v2/rubygems/yampdf/versions/${gemVersion}.json?platform=ruby`,
+				source: `https://github.com/CartagoGit/yampdf/tree/${componentCommit}/product/yampdf/bindings/ruby`,
+			},
+			phases: publicConsumer.phases.map(phase => ({ ...phase, stdout: phase.stdout.replace('0.1.3', gemVersion) })),
+		},
+	};
+	const current = buildRubyPublicationReceipt(newInput);
+	const ledger = { components: { ruby: { releasedVersion: version, releasedCommit: componentCommit, publishedVersion: '0.1.3' } },
+		published: { ruby: '0.1.3' }, publicationReceipts: { ruby: previous }, publicationHistory: { ruby: { '0.1.3': previous } } };
+	const updated = updateRubyLedger(JSON.stringify(ledger), current);
+	expect(JSON.parse(updated)).toMatchObject({
+		components: { ruby: { publishedVersion: version } }, published: { ruby: version },
+		publicationReceipts: { ruby: current }, publicationHistory: { ruby: { '0.1.3': previous, [version]: current } },
+	});
+	expect(updateRubyLedger(updated, current)).toBe(updated);
+	expect(() => updateRubyLedger(JSON.stringify({ ...ledger, publicationHistory: {} }), current)).toThrow('publication history');
+	expect(() => updateRubyLedger(JSON.stringify({ ...ledger, publicationReceipts: {} }), current)).toThrow('first receipt');
+	expect(() => buildRubyPublicationReceipt({ ...newInput, authorizedScope: { ...newInput.authorizedScope, workerTag: 'v0.45.0' } })).toThrow('worker differs');
 });
