@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import type { DownloadSnapshot } from './downloads.model.ts';
+import { isStatisticsSource, type DownloadSnapshot } from './downloads.model.ts';
 import { parseDownloadSnapshot, selectPackageDownloads, STATISTICS_SOURCES, type DownloadsFilters, type DownloadsReport } from './downloads-query.service.ts';
 
 export { parseDownloadSnapshot } from './downloads-query.service.ts';
@@ -11,7 +11,7 @@ export interface DownloadsCliReport extends DownloadsReport {
 }
 
 const MAX_SNAPSHOT_BYTES = 4 * 1024 * 1024;
-const usage = 'Usage: yampdf downloads [--package <id-or-name>] [--registry npm|github] [--days 1..90] [--version <version-or-project-tag>] [--json] [--snapshot <file>]';
+const usage = `Usage: yampdf downloads [--package <id-or-name>] [--registry ${STATISTICS_SOURCES.join('|')}] [--days 1..90] [--version <version-or-project-tag>] [--json] [--snapshot <file>]`;
 
 export interface DownloadsCliOptions {
 	readonly cwd?: string;
@@ -48,7 +48,7 @@ function formatHuman(value: DownloadsCliReport): string {
 	];
 	if (value.filters.packages.length) lines.push(`Package filter: ${value.filters.packages.join(', ')}`);
 	if (value.filters.registry) lines.push(`Source filter: ${value.filters.registry}`);
-	if (value.filters.days !== null) lines.push(`Daily window: last ${value.coverage.selectedDays} day(s) selected (${value.coverage.requestedDays} available in this snapshot); cumulative asset counts remain lifetime counters`);
+	if (value.filters.days !== null) lines.push(`Daily window: last ${value.coverage.selectedDays} day(s) selected (${value.coverage.requestedDays} available in this snapshot); cumulative counts retain their provider intervals`);
 	if (value.filters.version) lines.push(`Version filter: ${value.filters.version}`);
 	if (value.observations.length === 0) {
 		lines.push('No observations matched these filters. No download total is inferred.');
@@ -97,8 +97,8 @@ export async function runDownloadsCommand(args: readonly string[], options: Down
 		return 0;
 	}
 	const registry = values.registry ?? null;
-	if (registry !== null && !STATISTICS_SOURCES.includes(registry as typeof STATISTICS_SOURCES[number])) {
-		stderr(`${usage}\n--registry must be npm or github`);
+	if (registry !== null && !isStatisticsSource(registry)) {
+		stderr(`${usage}\n--registry must be one of ${STATISTICS_SOURCES.join(', ')}`);
 		return 2;
 	}
 	const days = values.days === undefined ? null : Number(values.days);
@@ -108,7 +108,7 @@ export async function runDownloadsCommand(args: readonly string[], options: Down
 	}
 	const filters: DownloadsFilters = {
 		packages: [...new Set(values.package ?? [])],
-		registry: registry as DownloadsFilters['registry'],
+		registry,
 		days,
 		version: values.version ?? null,
 	};

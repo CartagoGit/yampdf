@@ -1,9 +1,14 @@
-import { CANONICAL_RELEASE_REPOSITORY, PACKAGE_REGISTRY_ORIGINS, type DownloadObservation, type DownloadSnapshot, type PackageIdentity, type PackageRegistry } from './downloads.model.ts';
+import {
+	CANONICAL_RELEASE_REPOSITORY, LEGACY_STATISTICS_SOURCES, PACKAGE_REGISTRY_ORIGINS, STATISTICS_SOURCES,
+	isRegistryCounterSource, matchesRegistryCounterPackage, registryCounterUrl, snapshotObservations,
+	type DownloadObservation, type DownloadRegistry, type DownloadSnapshot, type PackageIdentity, type PackageRegistry,
+} from './downloads.model.ts';
+
+export { STATISTICS_SOURCES };
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/u;
 const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u;
 const GITHUB_REPOSITORY_URL = `https://github.com/${CANONICAL_RELEASE_REPOSITORY}`;
-export const STATISTICS_SOURCES = ['npm', 'github'] as const;
 const LEVELS = ['package', 'version', 'native-asset'] as const;
 const STATUSES = ['measured', 'reportable-zero', 'not-yet-published', 'unreported', 'stale', 'unavailable', 'partial', 'limited-history', 'counter-reset'] as const;
 const INTERVALS = ['daily', 'weekly', 'seven-day-version', 'cumulative'] as const;
@@ -11,7 +16,7 @@ const PROJECT_RELEASE_SOURCES = ['verified-npm-publication', 'latest-git-release
 
 export interface DownloadsFilters {
 	readonly packages: readonly string[];
-	readonly registry: 'npm' | 'github' | null;
+	readonly registry: DownloadRegistry | null;
 	readonly days: number | null;
 	readonly version: string | null;
 }
@@ -105,12 +110,12 @@ function validPackage(value: unknown): value is PackageIdentity {
 		&& isStringOrNull(item.releaseUrl) && validPublicEvidence(item);
 }
 
-function validObservation(value: unknown): value is DownloadObservation {
+function validObservation(value: unknown, providers: readonly string[]): value is DownloadObservation {
 	const item = object(value);
 	if (!item || typeof item.componentId !== 'string' || !isStringOrNull(item.packageName)
 		|| !isStringOrNull(item.version) || !LEVELS.includes(item.level as typeof LEVELS[number])
 		|| !isStringOrNull(item.assetName) || (item.sourceReleaseTag !== undefined && !isStringOrNull(item.sourceReleaseTag))
-		|| !(item.registry === null || (typeof item.registry === 'string' && STATISTICS_SOURCES.includes(item.registry as typeof STATISTICS_SOURCES[number])))
+		|| !(item.registry === null || (typeof item.registry === 'string' && providers.includes(item.registry)))
 		|| !STATUSES.includes(item.status as typeof STATUSES[number])
 		|| !(item.downloads === null || (typeof item.downloads === 'number' && Number.isSafeInteger(item.downloads) && item.downloads >= 0))
 		|| item.unit !== 'downloads'
@@ -122,7 +127,7 @@ function validObservation(value: unknown): value is DownloadObservation {
 	if (item.provenance !== null) {
 		const provenance = object(item.provenance);
 		if (!provenance || typeof provenance.source !== 'string'
-			|| !STATISTICS_SOURCES.includes(provenance.source as typeof STATISTICS_SOURCES[number])
+			|| !providers.includes(provenance.source)
 			|| typeof provenance.url !== 'string' || !/^https:\/\//u.test(provenance.url)
 			|| typeof provenance.responseSha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(provenance.responseSha256)
 			|| !validTimestamp(provenance.retrievedAt)) return false;
@@ -135,16 +140,35 @@ function validObservation(value: unknown): value is DownloadObservation {
 	return true;
 }
 
+function validRegistryCounter(value: unknown, packages: readonly PackageIdentity[]): value is DownloadObservation {
+	if (!validObservation(value, STATISTICS_SOURCES) || !isRegistryCounterSource(value.registry)
+		|| value.interval !== 'cumulative' || value.start !== null || value.end !== null || value.completeThrough !== null
+		|| value.confirmedCompleteDays.length !== 0 || value.assetName !== null || value.sourceReleaseTag != null) return false;
+	const identity = packages.find(item => matchesRegistryCounterPackage(value, item));
+	if (!identity?.packageName || !identity.currentVersion) return false;
+	const url = registryCounterUrl(value.registry, identity.packageName, identity.currentVersion);
+	if (!url || (value.downloads !== null && value.provenance === null)) return false;
+	return value.provenance === null || (value.provenance.source === value.registry && value.provenance.url === url);
+}
+
 export function parseDownloadSnapshot(value: unknown): DownloadSnapshot {
 	const snapshot = object(value);
 	const window = object(snapshot?.requestedWindow);
 	if (!snapshot || snapshot.schemaVersion !== 1 || !validTimestamp(snapshot.generatedAt)
 		|| !window || !validDay(window.start) || !validDay(window.end) || window.start > window.end
 		|| !Array.isArray(snapshot.packages) || !snapshot.packages.every(validPackage)
-		|| !Array.isArray(snapshot.observations) || !snapshot.observations.every(validObservation)) {
+		|| !Array.isArray(snapshot.observations) || !snapshot.observations.every(item => validObservation(item, LEGACY_STATISTICS_SOURCES))) {
 		throw new Error('snapshot does not match package-downloads schemaVersion 1');
 	}
-	return snapshot as unknown as DownloadSnapshot;
+	const parsed = snapshot as unknown as DownloadSnapshot;
+	if (parsed.registryCounters !== undefined) {
+		const counters = parsed.registryCounters;
+		if (!Array.isArray(counters) || !counters.every(item => validRegistryCounter(item, parsed.packages))
+			|| new Set(counters.map(item => JSON.stringify([item.componentId, item.registry, item.level, item.version]))).size !== counters.length) {
+			throw new Error('registryCounters do not match package-downloads schemaVersion 1');
+		}
+	}
+	return parsed;
 }
 
 export function selectPackageDownloads(snapshot: DownloadSnapshot, filters: DownloadsFilters, now: Date): DownloadsReport {
@@ -159,7 +183,9 @@ export function selectPackageDownloads(snapshot: DownloadSnapshot, filters: Down
 	const selectedDays = filters.days ?? snapshotDays;
 	const requestedDays = Math.min(selectedDays, snapshotDays);
 	const cutoff = new Date(windowEndMs - (requestedDays - 1) * 86_400_000).toISOString().slice(0, 10);
-	const observations = snapshot.observations.filter((item) => {
+	const counterComponents = new Set((snapshot.registryCounters ?? []).map(item => item.componentId));
+	const observations = snapshotObservations(snapshot).filter((item) => {
+		if (item.registry === null && item.level === 'package' && counterComponents.has(item.componentId)) return false;
 		if (filters.packages.length > 0 && !selectedIds.has(item.componentId)) return false;
 		if (filters.registry !== null && item.registry !== filters.registry) return false;
 		if (filters.version !== null && item.version !== filters.version && item.sourceReleaseTag !== filters.version) return false;
