@@ -37,10 +37,14 @@ function containerUser(): string {
 	return `${process.getuid!()}:${process.getgid!()}`;
 }
 
-export function cargoToolboxImage(crate: string, env: NodeJS.ProcessEnv): string | undefined {
+export function localCargoRoute(crate: string, env: NodeJS.ProcessEnv): 'host' | 'toolbox' {
 	const hasCargo = Boolean(Bun.which('cargo', { cwd: crate, PATH: env.PATH }));
 	const needsPlatform = !hasCargo || env.YAMPDF_TOOLCHAIN?.trim() === 'toolbox';
-	if (chooseCargoRoute(env, hasCargo, needsPlatform ? nativeTargetForCurrentRuntime()?.id : undefined) === 'host') return undefined;
+	return chooseCargoRoute(env, hasCargo, needsPlatform ? nativeTargetForCurrentRuntime()?.id : undefined);
+}
+
+export function cargoToolboxImage(crate: string, env: NodeJS.ProcessEnv): string | undefined {
+	if (localCargoRoute(crate, env) === 'host') return undefined;
 	const id = checkedDocker(['image', 'inspect', '--format', '{{.Id}}', TOOLBOX_IMAGE], env);
 	if (!IMAGE_ID.test(id)) throw new Error('Invalid local toolbox image identity');
 	const manifest = readFileSync(join(import.meta.dir, '../../../docker/toolbox/Dockerfile'), 'utf8');
@@ -54,9 +58,12 @@ export function cargoToolboxImage(crate: string, env: NodeJS.ProcessEnv): string
 	return id;
 }
 
-export function toolboxCargoArgs(image: string, crate: string, workspace: string, env: NodeJS.ProcessEnv, name: string): string[] {
+export function toolboxCargoArgs(image: string, crate: string, workspace: string, env: NodeJS.ProcessEnv, name: string, hostPaths = false): string[] {
 	if (!IMAGE_ID.test(image) || /[,"\r\n]/u.test(crate + workspace)) throw new Error('Invalid toolbox image or bind path');
 	const offline = env.CARGO_NET_OFFLINE === 'true' || env.CARGO_NET_OFFLINE === '1';
+	// Cargo bakes both absolute paths into test binaries executed on the developer host.
+	const source = hostPaths ? crate : '/work';
+	const build = hostPaths ? workspace : '/build';
 	const flags: string[] = [];
 	for (const [key, value] of Object.entries(env)) {
 		if (!value) continue;
@@ -65,23 +72,28 @@ export function toolboxCargoArgs(image: string, crate: string, workspace: string
 		}
 	}
 	return ['run', '--name', name, '--pull=never', '--rm', '--init', '--network', offline ? 'none' : 'bridge', '--user', containerUser(),
-		'--mount', `type=bind,src=${crate},dst=/work,readonly`, '--mount', `type=bind,src=${workspace},dst=/build`,
-		'--workdir', '/work', '--env', 'HOME=/tmp', '--env', 'CARGO_HOME=/build/cargo', '--env', 'CARGO_BUILD_JOBS=2',
+		'--mount', `type=bind,src=${crate},dst=${source},readonly`, '--mount', `type=bind,src=${workspace},dst=${build}`,
+		'--workdir', source, '--env', 'HOME=/tmp', '--env', `CARGO_HOME=${build}/cargo`, '--env', 'CARGO_BUILD_JOBS=2',
 		...flags, image, 'cargo', ...(offline ? ['--offline'] : [])];
 }
 
-export function runToolboxCargo(image: string, crate: string, workspace: string, args: string[]): number {
+export function runToolboxCargo(image: string, crate: string, workspace: string, args: string[],
+	options: { hostPaths?: boolean; offline?: boolean; messages?: (text: string) => void } = {},
+): number {
 	mkdirSync(workspace, { recursive: true, mode: 0o700 });
 	assertTrustedCacheAncestry(workspace);
 	const owner = process.env.YAMPDF_AUX_OWNER && process.env.YAMPDF_PREVIEW_CARGO_CONTAINER;
 	const name = owner && /^yampdf-local-cargo-[a-f0-9-]{36}$/u.test(owner) ? owner : `yampdf-local-cargo-${randomUUID()}`;
-	const command = toolboxCargoArgs(image, crate, workspace, process.env, name);
+	const env = options.offline ? { ...process.env, CARGO_NET_OFFLINE: 'true' } : process.env;
+	const command = toolboxCargoArgs(image, crate, workspace, env, name, options.hostPaths);
 	const result = spawnSync(DOCKER, [...command, ...args],
-		{ stdio: 'inherit', timeout: 600_000 });
+		{ stdio: options.messages ? ['ignore', 'pipe', 'inherit'] : 'inherit', encoding: 'utf8',
+			maxBuffer: 64 * 1024 * 1024, timeout: 600_000 });
 	if (result.error || result.signal) {
 		spawnSync(DOCKER, ['rm', '--force', name], { stdio: 'ignore', timeout: 15_000 });
 		if (result.error) throw result.error;
 	}
+	if (result.status === 0 && options.messages) options.messages(result.stdout);
 	return result.status ?? 1;
 }
 

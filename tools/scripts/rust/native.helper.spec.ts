@@ -241,7 +241,8 @@ test.skipIf(process.env.YAMPDF_TEST_CARGO_TOOLBOX !== '1')('Preview builds just 
 
 		// Abort only after the actual build container has started its Rust build script.
 		writeFileSync(join(crate, 'build.rs'), `fn main() {
-			std::fs::write("/build/started", std::env::var("HOSTNAME").unwrap()).unwrap();
+			let cache = std::path::PathBuf::from(std::env::var_os("CARGO_HOME").unwrap());
+			std::fs::write(cache.parent().unwrap().join("started"), std::env::var("HOSTNAME").unwrap()).unwrap();
 			std::thread::sleep(std::time::Duration::from_secs(20));
 		}`);
 		rmSync(manager);

@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { cacheLockPath, cacheRoot, isOwnedRepositoryCache, openRepositoryFixture, pruneRepositoryCaches } from '../cache/repository-cache.service.ts';
@@ -132,6 +132,54 @@ function publishBuild(crate: string, target: string, profile: LocalCargoProfile,
 		action !== 'build' ? [] : ['libyampdf.a', 'libyampdf.rlib', 'yampdf.lib', 'yampdf.dll.lib', 'libyampdf.dll.a']);
 }
 
+/** Test executables need the real checkout, browser, fixtures and host Docker for Sass.
+ * Never grant the compiler container access to the Docker socket or the user's home. */
+export function toolboxTestBinaries(messages: string, deps: string): Map<string, string> {
+	const tests = new Map<string, string>();
+	for (const line of messages.split('\n')) {
+		if (!line.startsWith('{')) continue;
+		const artifact = JSON.parse(line);
+		if (artifact.reason !== 'compiler-artifact' || artifact.profile?.test !== true || !artifact.executable) continue;
+		const path = artifact.executable;
+		if (typeof artifact.target?.name !== 'string' || typeof path !== 'string' || dirname(path) !== deps || realpathSync(path) !== path || !lstatSync(path).isFile()) {
+			throw new Error('Unexpected Cargo test executable outside the test target');
+		}
+		tests.set(path, artifact.target.name);
+	}
+	if (!tests.size) throw new Error('Cargo produced no runnable test binaries');
+	return tests;
+}
+
+function runToolboxTests(image: string, crate: string, target: string, profile: LocalCargoProfile, corpus: boolean): number {
+	const workspace = dirname(target);
+	const args = ['test', '--locked', ...(profile === 'release' ? ['--release'] : []), '--target-dir', target];
+	const deps = join(crossTarget(target, profile), 'deps');
+	let messages = '';
+	const status = runToolboxCargo(image, crate, workspace, [...args, '--no-run', '--message-format=json-render-diagnostics',
+		...(corpus ? ['--test', 'image_corpus_spec'] : [])], {
+		hostPaths: true, offline: corpus, messages: text => { messages = text; },
+	});
+	if (status !== 0) return status;
+	const tests = toolboxTestBinaries(messages, deps);
+	if (corpus && (tests.size !== 1 || !process.env.YAMPDF_CORPUS_JPEG_OUT || ![...tests.values()].includes('image_corpus_spec'))) {
+		throw new Error('Expected one JPEG fixture exporter and an output path');
+	}
+	const serial = ['--test-threads=1'];
+	for (const [binary, name] of tests) {
+		// This suite invokes rustc at runtime to build its synthetic engine.
+		if (name === 'engine_startup_spec') {
+			const code = runToolboxCargo(image, crate, workspace, [...args, '--test', name, '--', ...serial], { hostPaths: true, offline: true });
+			if (code !== 0) return code;
+			continue;
+		}
+		const child = spawnSync(binary, corpus ? ['export_deterministic_jpeg_source', '--exact'] : serial,
+			{ cwd: crate, stdio: 'inherit', timeout: 600_000 });
+		if (child.error) throw child.error;
+		if (child.status !== 0) return child.status ?? 1;
+	}
+	return corpus ? 0 : runToolboxCargo(image, crate, workspace, [...args, '--doc', '--', ...serial], { hostPaths: true, offline: true });
+}
+
 function executeCargo(root: string, action: LocalCargoAction, profile: LocalCargoProfile, target: string, image?: string): number {
 	const crate = productPaths(root).core;
 	const testArgs = action === 'image-corpus'
@@ -141,11 +189,12 @@ function executeCargo(root: string, action: LocalCargoAction, profile: LocalCarg
 	const selection = action === 'library' ? ['--lib']
 		: action === 'engine' || action === 'worker' ? ['--bin', 'yampdf-' + action] : [];
 	const args = [buildsArtifact ? 'build' : 'test', '--locked', ...(profile === 'release' ? ['--release'] : []),
-		...selection, '--target-dir', image ? '/build/target' : target, ...testArgs];
+		...selection, '--target-dir', target, ...testArgs];
 	if (image) {
-		if (!buildsArtifact) throw new Error('Unsupported toolbox action');
+		if (!buildsArtifact) return runToolboxTests(image, crate, target, profile, action === 'image-corpus');
 		console.error(`Building with the Rust toolbox (${image})`);
-		const status = runToolboxCargo(image, crate, dirname(target), args);
+		// Keep source and registry paths stable between build, offline fixture generation and tests.
+		const status = runToolboxCargo(image, crate, dirname(target), args, { hostPaths: true });
 		if (status !== 0) return status;
 		verifyToolboxOutputs(crossTarget(target, profile), requiredArtifacts(action));
 	} else {
@@ -181,7 +230,7 @@ export function runLocalCargo(
 	const crate = productPaths(checkout).core;
 	let image: string | undefined;
 	try {
-		if (isBuildAction(action)) image = cargoToolboxImage(crate, env);
+		image = cargoToolboxImage(crate, env);
 		if (image) {
 			const unsupported = Object.keys(env).find(key => env[key] && (NATIVE_OVERRIDE.test(key)
 				|| /^(?:RUSTC|RUSTC_WRAPPER|RUSTC_WORKSPACE_WRAPPER|RUSTUP_TOOLCHAIN|CARGO_TARGET_.+_LINKER)$/u.test(key)));
@@ -202,7 +251,7 @@ export function runLocalCargo(
 		&& Bun.spawnSync(['flock', '--version'], { env }).exitCode === 0;
 	const override = env.CARGO_TARGET_DIR || (env.CI === 'true' || !lockAvailable ? join(crate, 'target') : undefined);
 	const source = lockAvailable && !override ? rustTargetIdentity(checkout, crate) : null;
-	const versions = image ? ['toolbox', image] : source ? toolchainIdentity(crate, env) : null;
+	const versions = image ? ['toolbox', image, crate] : source ? toolchainIdentity(crate, env) : null;
 	const key = source && versions ? cargoTargetKey(source, profile, versions, env) : null;
 	const cachePath = shared && key ? join(cacheRoot(shared, 'all-targets'), key) : null;
 	const lifecycle = join(import.meta.dir, '../cache/repository-cache.script.ts');

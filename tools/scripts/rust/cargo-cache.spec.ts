@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, symlinkSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { cacheRoot, CACHE_OWNER_FILE, inventoryRepositoryCaches, markRepositoryCache } from '../cache/repository-cache.service.ts';
-import { cargoTargetKey, publishCargoArtifacts } from './cargo-cache.service.ts';
+import { cargoTargetKey, publishCargoArtifacts, runLocalCargo, toolboxTestBinaries } from './cargo-cache.service.ts';
 
 test('local Cargo target identities distinguish inputs, compilers, profiles and build overrides', () => {
 	const key = cargoTargetKey('tree-one', 'release', ['cargo', 'rustc'], {});
@@ -136,3 +136,59 @@ fi
 		expect(readFileSync(canonical, 'utf8')).toBe('fixture');
 	} finally { rmSync(root, { recursive: true, force: true }); }
 }, 30_000);
+
+test('toolbox test discovery allows only emitted unit and integration test binaries in the exact target', () => {
+	const root = mkdtempSync(join(tmpdir(), 'yampdf-test-discovery-'));
+	try {
+		const deps = join(root, 'deps');
+		mkdirSync(deps);
+		const path = join(deps, 'example');
+		writeFileSync(path, 'fixture');
+		const artifact = (executable: string | null, test = true) => JSON.stringify({
+			reason: 'compiler-artifact', executable, profile: { test }, target: { name: 'example' },
+		});
+		const input = [artifact(null), artifact('/outside', false), artifact(path), artifact(path)].join('\n');
+		expect([...toolboxTestBinaries(input, deps)]).toEqual([[path, 'example']]);
+		expect(() => toolboxTestBinaries(artifact(path, false), deps)).toThrow('no runnable');
+		expect(() => toolboxTestBinaries(artifact(join(root, 'outside')), deps)).toThrow('outside');
+		if (process.platform !== 'win32') {
+			symlinkSync(path, join(deps, 'link'));
+			expect(() => toolboxTestBinaries(artifact(join(deps, 'link')), deps)).toThrow('outside');
+		}
+	} finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test.skipIf(process.env.YAMPDF_TEST_CARGO_TOOLBOX !== '1')('offline toolbox runs fixture and normal tests with the original checkout paths and caller ownership', () => {
+	const root = mkdtempSync(join(tmpdir(), 'yampdf-cargo-tests-'));
+	try {
+		const crate = join(root, 'core');
+		for (const directory of ['core/tests', 'core/src', 'releases']) mkdirSync(join(root, directory), { recursive: true });
+		writeFileSync(join(root, 'releases/components.json'), JSON.stringify({ components: {
+			core: { path: 'core' }, ts: { path: 'ts' }, python: { path: 'python' }, php: { path: 'php' },
+		} }));
+		writeFileSync(join(crate, 'Cargo.toml'), '[package]\nname = "fixture"\nversion = "1.0.0"\nedition = "2021"\n');
+		writeFileSync(join(crate, 'Cargo.lock'), 'version = 4\n\n[[package]]\nname = "fixture"\nversion = "1.0.0"\n');
+		writeFileSync(join(crate, 'src/lib.rs'), '/// ```\n/// assert_eq!(fixture::value(), 42);\n/// ```\npub fn value() -> u32 { 42 }\n');
+		writeFileSync(join(crate, 'tests/image_corpus_spec.rs'), `
+			#[test] fn export_deterministic_jpeg_source() {
+				assert_eq!(std::env::current_dir().unwrap(), std::path::Path::new(env!("CARGO_MANIFEST_DIR")));
+				if let Some(path) = std::env::var_os("YAMPDF_CORPUS_JPEG_OUT") { std::fs::write(path, "exported").unwrap(); }
+			}
+			#[test] fn test_failure_is_observable() { assert!(std::env::var_os("FIXTURE_FAIL").is_none()); }
+		`);
+		const jpeg = join(root, 'export.jpg');
+		const env = { ...process.env, CARGO_NET_OFFLINE: 'true', YAMPDF_TOOLCHAIN: 'toolbox', CARGO_TARGET_DIR: join(crate, 'target') };
+		const exported = runLocalCargo(root, 'image-corpus', 'debug', 'pipe', { ...env, YAMPDF_CORPUS_JPEG_OUT: jpeg, FIXTURE_FAIL: '1' });
+		expect(exported.status, exported.out).toBe(0);
+		expect(readFileSync(jpeg, 'utf8')).toBe('exported');
+		expect(lstatSync(jpeg).uid).toBe(process.getuid!());
+		const normal = runLocalCargo(root, 'test', 'debug', 'pipe', env);
+		expect(normal.status, normal.out).toBe(0);
+		expect(normal.out).toContain('2 passed');
+		expect(normal.out).toContain('1 passed');
+		const failed = runLocalCargo(root, 'test', 'debug', 'pipe', { ...env, FIXTURE_FAIL: '1' });
+		expect(failed.status).not.toBe(0);
+		expect(failed.out).toContain('test_failure_is_observable');
+		expect(existsSync(join(crate, 'target/debug'))).toBe(false);
+	} finally { rmSync(root, { recursive: true, force: true }); }
+}, 120_000);
