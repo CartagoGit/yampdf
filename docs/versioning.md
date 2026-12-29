@@ -96,6 +96,20 @@ bun tools/scripts/release/engine/changelog.script.ts    # render the changelog e
 Everything the engine does is reproducible: the same revisions always yield
 the same plan.
 
+### Qualifying the first alpha
+
+The release ledger can pin the annotated pre-alpha project tag and its exact
+commit as `alphaQualificationTarget`. While that release is being qualified,
+the planner blocks a superseding pre-alpha release. Normal work and verified
+receipts continue to land on `develop`. Once the public distribution gate accepts
+the pinned release, prepare the first alpha through the usual promotion.
+
+A package proof remains usable when its registry, package version, component
+tag, source commit, verified artifact bytes and applicable documentation match.
+A new project commit alone has no effect on that package identity. The alpha
+gate still requires the complete matrix for the pinned release and checks the
+candidate's current public documentation.
+
 ## 4.1 What each component needs, and what you are running
 
 `releases/compatibility.json` is GENERATED (never hand-edited) and states, for

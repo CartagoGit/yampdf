@@ -533,6 +533,36 @@ test('an implementation-only correction advances the project patch', () => {
 	}
 });
 
+test('a pinned pre-alpha release resists unrelated advances and admits the next lifecycle plan', () => {
+	const fixture = createFixture();
+	try {
+		const { root, baseline, target, registry } = fixture;
+		const state = {
+			versions: {}, adopted: {}, revision: baseline,
+			alphaQualificationTarget: { tag: 'v0.0.1', commit: baseline },
+		};
+		const pending = planRelease(registry, state, baseline, target, policy, root);
+		expect(pending.blockers).toContain('Alpha qualification is pinned to v0.0.1. Prepare alpha when its public distribution passes.');
+		expect(planRelease(registry, state, baseline, baseline, policy, root).blockers).toEqual([]);
+		expect(planRelease(registry, { versions: {}, adopted: {}, revision: baseline }, baseline, target, policy, root).blockers).toEqual([]);
+
+		const prerelease = planRelease(registry, state, baseline, target, policy, root, { prerelease: 'alpha' });
+		expect(prerelease.blockers).toEqual([]);
+		expect(prerelease.project.prerelease).toBe('alpha');
+		expect(planRelease(registry, state, baseline, target, { ...policy, lifecycleStage: 'alpha' }, root).blockers).toEqual([]);
+
+		for (const bad of [null, { tag: 'v0.0.1', commit: target }, { tag: 'v0.0.2', commit: baseline }]) {
+			expect(planRelease(registry, { ...state, alphaQualificationTarget: bad }, baseline, target, policy, root).blockers)
+				.toContain('Alpha qualification target does not match the recorded pre-alpha release.');
+		}
+		git(['tag', 'v0.0.2', target], root);
+		expect(planRelease(registry, state, target, target, policy, root).blockers)
+			.toContain('Alpha qualification target does not match the recorded pre-alpha release.');
+	} finally {
+		fixture.cleanup();
+	}
+});
+
 test('alpha Git history uses reachable numeric counters and replay ignores untagged manifest counters', () => {
 	const fixture = createFixture();
 	try {
