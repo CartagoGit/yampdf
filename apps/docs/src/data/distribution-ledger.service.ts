@@ -73,9 +73,11 @@ function verifyReleaseLedger(root: string, sourceRevision: string, ledgerRevisio
   const components = readJsonAt<DistributionInputs["components"]>(root, sourceRevision, "releases/components.json");
   const distribution = readJsonAt<DistributionInputs["distribution"]>(root, sourceRevision, "releases/distribution.json");
   const compatibility = readJsonAt<NonNullable<DistributionInputs["compatibility"]>>(root, sourceRevision, "releases/compatibility.json");
+  // A historical ledger can predate entries in the current component registry.
+  const sourceVersions: Readonly<Record<string, string>> = sourceState.versions;
   for (const componentId of Object.keys(components.components) as Array<keyof typeof components.components>) {
     const definition = components.components[componentId];
-    const version = sourceState.versions[componentId];
+    const version = sourceVersions[componentId];
     const ledgerComponent = ledgerState.components[componentId as keyof ReleaseState["components"]];
     if (!version || !ledgerComponent || ledgerComponent.releasedVersion !== version) {
       throw new Error(`Distribution ledger changed the carried ${componentId} release identity`);
