@@ -2,7 +2,7 @@
 id: x-38157401
 title: "Use the public worker manifest as native npm release evidence"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
