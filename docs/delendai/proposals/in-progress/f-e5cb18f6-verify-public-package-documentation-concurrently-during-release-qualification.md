@@ -36,6 +36,7 @@ Release admission currently awaits each public documentation archive serially, p
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/record-alpha-distribution.spec.ts` with deterministic evidence of two active observers, stable result order, independent temporary extraction and cleanup after failures, and mandatory candidate preflight before running consumers."
   - "Run `bun run typecheck` and `bun run validate`. Keep the exact existing live admission checks, digest matching and matrix semantics."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/record-alpha-distribution.spec.ts @58f540c
 
 ## acceptance
 
