@@ -2,7 +2,7 @@
 id: f-3782c00a
 title: "Show verified Packagist and RubyGems download counters"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: distribution
 date: 2026-12-29
