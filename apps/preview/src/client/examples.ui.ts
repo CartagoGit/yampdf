@@ -1,4 +1,4 @@
-// YamPdf preview — examples gallery. Built-in bilingual named examples plus
+// YamPdf preview — examples gallery. Built-in localized named examples plus
 // user examples persisted through a storage adapter (localStorage in browser,
 // in-memory in tests). No business data leaves the machine.
 import {
@@ -6,6 +6,7 @@ import {
 	assertUniqueRecordName,
 	createRecordId,
 	findRecordNameCollision,
+	normalizeLocalizedName,
 	normalizeRecordName,
 	type StorageAdapter,
 	type StyleLanguage,
@@ -52,7 +53,8 @@ function normalizeExample(value: unknown, archiveVersion = TEMPLATE_ARCHIVE_VERS
 	if (!value || typeof value !== 'object') return null;
 	const raw = value as Partial<Example>;
 	if (typeof raw.html !== 'string' || typeof raw.css !== 'string' || !validPageSize(raw.size)) return null;
-	if (!raw.name || typeof raw.name.en !== 'string' || typeof raw.name.es !== 'string') return null;
+	const name = normalizeLocalizedName(raw.name);
+	if (!name) return null;
 	const canonicalTemplateId = resolveBuiltinTemplateId(raw.id, archiveVersion)
 		?? resolveBuiltinTemplateId(raw.templateId, archiveVersion);
 	if (raw.builtin === true && canonicalTemplateId === null) return null;
@@ -61,10 +63,6 @@ function normalizeExample(value: unknown, archiveVersion = TEMPLATE_ARCHIVE_VERS
 		? sourceRecordId ?? createRecordId('user')
 		: canonicalTemplateId ?? sourceRecordId ?? createRecordId('user');
 	const templateId = canonicalTemplateId ?? normalizedTemplateId(raw.templateId) ?? recordId;
-	const name = {
-		en: raw.name.en.normalize('NFKC').trim(),
-		es: raw.name.es.normalize('NFKC').trim(),
-	};
 	if (!normalizeRecordName(name.en) || !normalizeRecordName(name.es)) return null;
 	const styleType = raw.styleType ?? 'css';
 	if (!STYLE_TYPES.has(styleType)) return null;

@@ -3,6 +3,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { evidenceDigest } from '../corpus.service.ts';
 import type { BenchmarkFileReceipt, BenchmarkManifest, BenchmarkPlan, Sha256, VerifiedBenchmarkRecord } from './benchmark-artifacts.model.ts';
 import { benchmarkPlanKey, parseBenchmarkManifest, sha256 } from './refresh.service.ts';
+import { verifyRenderRunSummary } from './render-verification.service.ts';
 
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const MAX_RUN_BYTES = 64 * 1024 * 1024;
@@ -48,6 +49,9 @@ function participantEvidence(summary: Record<string, unknown>, id: string): { ve
 		const pkg = object(participant.package);
 		version = pkg?.version;
 		digest = normalizedDigest(pkg?.wheelSha256);
+	} else if (id === 'weasyprint') {
+		version = object(participant.comparator)?.version;
+		digest = normalizedDigest(participant.packageDigest);
 	} else {
 		throw new Error(`The hosted smoke verifier does not yet admit ${id}.`);
 	}
@@ -171,7 +175,7 @@ export function verifyRunSummary(summaryValue: unknown, plan: BenchmarkPlan, raw
 			|| actual.status !== 'measured' || actual.failedAttempts !== 0) {
 			throw new Error(`Run summary does not contain a complete measured result for ${expected.id}@${expected.version}.`);
 		}
-		if (expected.id === 'pdf-lib') {
+	if (expected.id === 'pdf-lib') {
 			const actualPins = actual.packages.map((pkg) => ({ name: pkg.name, version: pkg.version, filename: pkg.filename, sha256: normalizedDigest(pkg.sha256), integrity: pkg.integrity }))
 				.sort((left, right) => String(left.name).localeCompare(String(right.name)));
 			const expectedPins = plan.packageClosure.map((pkg) => ({ ...pkg })).sort((left, right) => left.name.localeCompare(right.name));
@@ -188,7 +192,9 @@ export function verifyRunSummary(summaryValue: unknown, plan: BenchmarkPlan, raw
 	}
 	const oracles = object(summary.oracles);
 	if (!oracles || oracles.independent !== true || oracles.checked !== attempts.length) throw new Error('Run summary does not account for every independent qpdf output check.');
-	verifyPairedSamples(summary, plan, attempts.filter((attempt) => attempt !== null), raw);
+	const completeAttempts = attempts.filter((attempt): attempt is Record<string, unknown> => attempt !== null);
+	if (plan.workload.id.startsWith('render-')) verifyRenderRunSummary(summary, plan, completeAttempts, raw);
+	else verifyPairedSamples(summary, plan, completeAttempts, raw);
 }
 
 async function filesUnder(directory: string, root: string, result: BenchmarkFileReceipt[], total: { bytes: number }): Promise<void> {
@@ -277,7 +283,8 @@ export async function verifyBenchmarkArtifact(root: string, profile?: string): P
 			const bytes = await readBenchmarkFile(root, receipt);
 			const name = receipt.path.slice(runPrefix.length);
 			if (receipt.path === summary.path) report = JSON.parse(bytes.toString('utf8'));
-			else if (name.startsWith('attempts/') || name.startsWith('oracles/')) raw.set(name, JSON.parse(bytes.toString('utf8')));
+			else if (name.startsWith('attempts/') || name.startsWith('oracles/')
+				|| (record.workloadId.startsWith('render-') && name === 'inputs/manifest.json')) raw.set(name, JSON.parse(bytes.toString('utf8')));
 		}
 		if (object(report)?.runId !== record.runId) throw new Error('Benchmark manifest and summary run IDs differ.');
 		verifyRunSummary(report, record.plan, raw);

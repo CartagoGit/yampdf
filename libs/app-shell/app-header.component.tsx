@@ -45,9 +45,9 @@ interface AppIdentityProps {
   translations?: { label?: string; name?: string; description?: string };
 }
 
-export function AppBrandBanner({ assetBase = '/' }: { assetBase?: string }) {
+export function AppBrandBanner({ assetBase = '/', loading = 'lazy' }: { assetBase?: string; loading?: 'lazy' | 'eager' }) {
   return <img className="app-shell__banner-image" src={brandAssetHref(assetBase, 'banner')}
-    width={1672} height={698} alt="YamPdf" loading="lazy" decoding="async" />;
+    width={1672} height={698} alt="YamPdf" loading={loading} decoding="async" />;
 }
 
 export function AppIdentity({

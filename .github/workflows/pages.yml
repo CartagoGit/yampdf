@@ -51,9 +51,12 @@ jobs:
           manifest="$RUNNER_TEMP/docs-site/app-versions.json"
           jq -e --arg revision "$tag_sha" --arg version "${RELEASE_TAG#v}" '
             .schemaVersion == 1 and .revision == $revision and .projectVersion == $version
-            and (.applications | (type == "object" and length > 0)
-              and all(.[]; (.routes | keys == ["en","es"]
-                and (.en | type == "string") and (.es | type == "string"))))
+            and (.applications | (.docs.routes | keys) as $locales
+              | (type == "object" and length > 0)
+                and ($locales | contains(["en","es"]))
+                and all($locales[]; test("^[a-z]{2}(-[a-z0-9]+)*$"))
+                and all(.[]; (.routes | keys) == $locales
+                  and all(.routes[]; type == "string")))
           ' "$manifest" > /dev/null
           ledger_sha=$(jq -er '.distributionLedgerRevision | select(test("^[a-f0-9]{40}$"))' "$manifest")
           git merge-base --is-ancestor "$ledger_sha" refs/remotes/origin/develop
@@ -67,7 +70,11 @@ jobs:
             test -s "$RUNNER_TEMP/docs-site/${route:+$route/}index.html"
           done <<< "$routes"
           test -s "$RUNNER_TEMP/docs-site/index.html"
-          for route in es/index.html downloads/ts/index.html benchmarks/index.html es/benchmarks/index.html; do test -s "$RUNNER_TEMP/docs-site/$route"; done
+          while IFS= read -r prefix; do
+            for route in index.html downloads/ts/index.html benchmarks/index.html playground/index.html; do
+              test -s "$RUNNER_TEMP/docs-site/${prefix:+$prefix/}$route"
+            done
+          done < <(jq -r '.applications.docs.routes[]' "$manifest")
           cp -a "$RUNNER_TEMP/docs-site/." apps-docs-dist
       - uses: actions/upload-pages-artifact@v5
         with: { path: apps-docs-dist }

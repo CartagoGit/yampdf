@@ -4,7 +4,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: clamp(var(--space-4), 3vw, var(--space-8));
-  padding: clamp(var(--space-5), 5vw, var(--space-8)) clamp(var(--space-4), 3vw, var(--space-6));
+  padding: var(--section-gap) var(--page-gutter);
 
   &__heading,
   &__section-heading {
@@ -20,9 +20,7 @@
     }
 
     h1 {
-      font-size: clamp(2.2rem, 5vw, 4rem);
-      overflow-wrap: anywhere;
-      line-height: 1.06;
+      @include primitives.page-title;
     }
 
     h2 {

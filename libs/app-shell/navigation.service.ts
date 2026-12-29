@@ -24,7 +24,7 @@ export function docsBasePath(value: string): string {
 }
 
 export function docsRoutePath(locale: PreviewLinkLocale, page: string): string {
-  return [locale === 'es' ? locale : '', page].filter(Boolean).join('/');
+  return [locale === 'en' ? '' : locale, page].filter(Boolean).join('/');
 }
 
 export function docsHref(base: string, locale: PreviewLinkLocale, page = ''): string {
@@ -32,10 +32,11 @@ export function docsHref(base: string, locale: PreviewLinkLocale, page = ''): st
   return `${docsBasePath(base)}${path ? `${path}/` : ''}`;
 }
 
-/** Route paths from the static builder already include the Spanish prefix. */
-export function docsLocaleSwitch(base: string, locale: PreviewLinkLocale, routePath: string): string {
-  const page = locale === 'es' ? routePath.replace(/^es(?:\/|$)/u, '') : routePath;
-  return docsHref(base, locale === 'es' ? 'en' : 'es', page);
+export function docsLocaleSwitch(base: string, locale: PreviewLinkLocale, routePath: string, target: PreviewLinkLocale): string {
+  const prefix = docsRoutePath(locale, '');
+  const page = prefix && (routePath === prefix || routePath.startsWith(prefix + '/'))
+    ? routePath.slice(prefix.length + 1) : routePath;
+  return docsHref(base, target, page);
 }
 
 export function docsNavigation(

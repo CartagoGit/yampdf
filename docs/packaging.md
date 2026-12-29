@@ -1,4 +1,14 @@
-# Packaging (pre-alpha, contract v0)
+# Packaging (contract v0)
+
+## GitHub Packages
+
+The [SDK directory](../README.md#install-yampdf) links to the primary registries. GitHub lists only packages hosted on its own service. Use the primary registry for ordinary installations.
+
+The GitHub Packages workflow compares verified publication versions on develop. A new Maven Central, NuGet or RubyGems receipt selects only its matching mirror. The job checks the primary project and component tags against main and verifies the archive sizes and SHA-256 values before uploading. It checks the linked repository and version afterwards. An existing linked version is skipped.
+
+For an existing receipt, open **Actions → GitHub Packages → Run workflow**, select **develop**, choose **java**, **dotnet** or **ruby**, and run it once. Check the reported visibility in the job log. A private package needs an explicit visibility change in its package settings before it is public. Do not copy a personal token into this workflow. The job uses the ephemeral GitHub Actions token.
+
+GitHub requires a scoped name for npm. The existing unscoped npm package remains the canonical install. PyPI, Packagist, crates.io and Go modules retain their original channels. C and C++ share a native archive under the corresponding core release.
 
 ## What ships today
 

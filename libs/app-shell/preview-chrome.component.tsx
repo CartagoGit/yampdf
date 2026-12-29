@@ -4,11 +4,11 @@ import { h } from 'preact';
 import { Fragment, type ComponentChildren } from 'preact';
 import { AppFooter, AppHeader, AppIdentity } from './app-header.component.tsx';
 import { PREVIEW_CHROME_TRANSLATIONS } from './preview-chrome.constant.ts';
-import type { PreviewLinkTheme } from '../capabilities/preview-link.model.ts';
+import type { PreviewLinkLocale, PreviewLinkTheme } from '../capabilities/preview-link.model.ts';
 import { PreferenceControls } from './preferences.component.tsx';
 
 export interface PreviewChromeProps {
-	readonly locale?: 'en' | 'es';
+	readonly locale?: PreviewLinkLocale;
 	readonly theme?: PreviewLinkTheme;
 	readonly assetBase?: string;
 	readonly responsiveLogo?: boolean;

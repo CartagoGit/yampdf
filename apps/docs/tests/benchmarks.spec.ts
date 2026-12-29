@@ -1,13 +1,18 @@
+import { existsSync } from "node:fs";
+import { studioArtifactPath } from "../../benchmarks/src/data/studio-evidence.service.ts";
 import { expect, test } from "bun:test";
+import { PREVIEW_LINK_LOCALES } from "../../../libs/capabilities/preview-link-preferences.constant.ts";
+import { docsRoutePath, docsHref } from "../../../libs/app-shell/navigation.service.ts";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { ensureTestChrome } from "../../../libs/native/chrome-toolchain.helper.ts";
+import { docsBrowser } from "./browser-fixture.helper.ts";
 import { openOwnedPreviewBrowser } from "../../preview/tests/devtools-browser.helper.ts";
 import type { StudioData } from "../../benchmarks/src/data/studio.model.ts";
 import { buildDocs } from "../src/server/build.script.ts";
 
 const root = resolve(import.meta.dir, "../../..");
+const browserPath = docsBrowser(root, existsSync(join(studioArtifactPath(root), "manifest.json")));
 const base = "/yampdf/";
 
 test("Benchmarks shares the Docs localization and consumes verified static evidence", async () => {
@@ -15,10 +20,8 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
   try {
     await buildDocs(base, output);
     const data = await Bun.file(join(output, "assets/benchmarks/data.json")).json() as StudioData;
-    for (const [route, locale, localizedAlternate, alternateLocale] of [
-      ["benchmarks/", "en", "es/benchmarks/", "es"],
-      ["es/benchmarks/", "es", "benchmarks/", "en"],
-    ] as const) {
+    for (const locale of PREVIEW_LINK_LOCALES) {
+      const route = docsRoutePath(locale, "benchmarks") + "/";
       const page = await Bun.file(join(output, route, "index.html")).text();
       const alternateLinks: Array<{ href: string | null; locale: string | null }> = [];
       const alternateChoices: Array<{ href: string | null; locale: string | null }> = [];
@@ -40,7 +43,8 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
         .transform(new Response(page)).text();
       expect(documentLocales).toEqual([locale]);
       expect(selectedLocales).toEqual([locale]);
-      const expectedAlternate = [{ href: base + localizedAlternate, locale: alternateLocale }];
+      const expectedAlternate = PREVIEW_LINK_LOCALES.filter((target) => target !== locale)
+        .map((target) => ({ href: docsHref(base, target, "benchmarks"), locale: target }));
       expect(alternateLinks).toEqual(expectedAlternate);
       expect(alternateChoices).toEqual(expectedAlternate);
       expect(page).toContain(`href="${base + route}" aria-current="page"`);
@@ -69,7 +73,7 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
       },
     });
     try {
-      const enginePath = ensureTestChrome(root);
+      const enginePath = browserPath();
       for (const { width, route, locale } of [
         { width: 390, route: "es/benchmarks/", locale: "es" },
         { width: 1440, route: "benchmarks/", locale: "en" },
@@ -110,7 +114,7 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
               const url = new URL(location.href);
               return { language: select.value, workload: document.querySelector('#bench-workload').value,
                 canonicalWorkload: record.dataset.workloadId, profileId: record.dataset.profileId,
-                sourceVisible: document.body.innerText.includes(${JSON.stringify(locale === "es" ? "Candidato sin publicar" : "Unpublished candidate")}),
+                sourceVisible: document.body.innerText.includes(${JSON.stringify(locale === "es" ? "Paquete candidato" : "Candidate build")}),
                 firstSummaryVisible: Math.min(metric.bottom, innerHeight) - Math.max(metric.top, 0) >= 48,
                 canonicalQuery: url.searchParams.get('workload') === ${JSON.stringify(pythonComparison.workloadId)}
                   && url.searchParams.get('comparison') === ${JSON.stringify(pythonComparison.key)}
@@ -156,6 +160,40 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
               })()`);
               expect(visibleImages).toEqual([next.left, next.right].map((path) => `${base}assets/benchmarks/evidence/${path}`));
             }
+          }
+          const current = data.comparisons.filter(({ current }) => current);
+          // Reopening the same record preserves its page. Changing the record resets it.
+          let activeKey = comparison.key;
+          for (const item of current) {
+            const expectedVisual = activeKey === item.key && item.visuals[1] ? item.visuals[1] : item.visuals[0];
+            const result = await browser.client.evaluate(`(async () => {
+              const actions = [...document.querySelectorAll('.bench-coverage__action')];
+              const button = actions.find(node => !node.closest('details') && node.getClientRects().length &&
+                node.getAttribute('aria-label')?.includes(${JSON.stringify(item.workloadId + ", " + item.language + ", ")}) &&
+                node.getAttribute('aria-label')?.includes(${JSON.stringify("vs " + item.right.library + " " + item.right.version)}));
+              if (!button) return null;
+              button.click();
+              const details = document.querySelector('[data-testid=bench-studio-record-status]');
+              for (let frame = 0; frame < 60; frame++) {
+                if (document.activeElement === details &&
+                  document.querySelector('#bench-workload').value === ${JSON.stringify(item.workloadId)} &&
+                  details.dataset.workloadId === ${JSON.stringify(item.workloadId)}) break;
+                await new Promise(requestAnimationFrame);
+              }
+              return {
+                focused: document.activeElement === details,
+                selected: new URL(location.href).searchParams.get('comparison'),
+                visiblePage: document.querySelector('.bench-studio__visual-pair img')?.getAttribute('src') ?? null,
+                runCount: document.querySelectorAll('.bench-studio__chart-measure').length,
+                workload: document.querySelector('#bench-workload').value,
+                noOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+              };
+            })()`);
+            expect(result).toMatchObject({ focused: true, selected: item.key, workload: item.workloadId, noOverflow: true,
+              runCount: item.status === 'comparable' ? item.left.observations.length : 0,
+              visiblePage: expectedVisual ? `${base}assets/benchmarks/evidence/${expectedVisual.left}` : null,
+            });
+            activeKey = item.key;
           }
         } finally {
           await browser.close();

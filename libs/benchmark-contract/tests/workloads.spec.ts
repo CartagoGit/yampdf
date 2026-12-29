@@ -155,3 +155,16 @@ test('unsupported, missing, timed-out, failed and incorrect outputs do not becom
 		...evidence, result: { status: 'measured', observations: [], failedAttempts: 1 },
 	})).toBe('invalid-evidence');
 });
+
+test('paired document fixtures bind their own expected text and geometry', () => {
+	for (const [id, widthMm, heightMm, title] of [
+		['render-resume', 210, 297, 'Andrea Martín'], ['render-ticket', 210, 148.5, 'Forum des métiers'],
+		['render-receipt', 80, 150, 'Mercado Central'], ['render-statement', 210, 297, 'Account statement'],
+		['render-label', 100, 60, 'Etiqueta de envío'], ['render-media', 210, 297, 'Media inventory'],
+	] as const) {
+		const fixture = workload(id);
+		expect(createDocument(fixture, 0)).toMatchObject({ widthMm, heightMm });
+		expect(createDocumentExpectedText(fixture, 0)).toContain(title);
+		expect(fixture.semantics).toEqual(workload('render-invoice').semantics);
+	}
+});
