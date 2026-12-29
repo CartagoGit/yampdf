@@ -2,7 +2,7 @@
 id: x-8515c2da
 title: "Fit the certification v3 dictionary within its bounded wire format"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-29
