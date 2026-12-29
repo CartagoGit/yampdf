@@ -551,79 +551,84 @@ export async function provePublicDistribution(
 	if (options.component && !plan.lanes.some(lane => lane.id === options.component)) throw new Error('Unknown distribution component');
 	const { publicationReceipts } = readTaggedJson<DistributionInputs['state']>(plan.ledgerCommit, 'releases/state.json', root);
 	const scratch = mkdtempSync(join(dirname(options.output), '.matrix-proofs-'));
-	const lanes = [];
 	let nativeRun: Promise<NativeAttempt> | undefined;
 	const startedAt = new Date().toISOString();
-	try {
-		for (const lane of plan.lanes) {
-			if (options.component && options.component !== lane.id) {
-				lanes.push({ ...lane, consumerCertification: 'not-selected' as const });
-				continue;
-			}
-			if (lane.registry === 'native-archive') {
-				try {
-					const source = resolveNativeSource(lane, plan.release, root);
-					if (!source) {
-						lanes.push({ ...lane, consumerCertification: 'unavailable' as const, reason: 'Exact core release has no native publication channel' });
-						continue;
-					}
-					const native = await (nativeRun ??= attemptNative(source, scratch, root));
-					if (!native.evidence || !native.consumer || !native.publicEvidenceSha256 || !native.attestationBundleSha256) {
-						lanes.push({ ...lane, consumerCertification: 'unavailable' as const, reason: native.unavailable ?? 'No exact public native receipt' });
-						continue;
-					}
-					const standard = lane.id === 'c' ? 'c99' : lane.id === 'cpp' ? 'c++11' : null;
-					const consumers = Array.isArray(native.consumer.consumers) ? native.consumer.consumers.map(object) : [];
-					const language = standard ? consumers.find(value => value.standard === standard) : null;
-					if (!language || native.evidence.coreTag !== source.coreTag || native.evidence.commit !== source.commit
-						|| native.evidence.version !== source.version || native.evidence.target !== nativeChannel.target
-						|| native.consumer.scratchRemoved !== true || native.consumer.consumerNetwork !== 'none') {
-						throw new Error('Public native SDK lane lacks its exact independent consumer');
-					}
-					const asset = nativeSdkReleaseAsset(lane, nativeChannel.repository, nativeChannel.target);
-					if (native.evidence.archive.name !== asset.filename || !sha256(native.evidence.archive.sha256)
-						|| !sha256(native.publicEvidenceSha256)) throw new Error('Public native archive identity changed');
-					const observed = Array.isArray(language.invocations) ? language.invocations.map(object).map(invocation => ({
-						phase: invocation.phase, engineSource: invocation.engineSource, launchToExitMs: invocation.launchToExitMs,
-						documents: Array.isArray(invocation.documents) ? invocation.documents.map(object).map(({ pages, geometry, sha256 }) =>
-							({ pages, geometry, sha256 })) : [],
-					})) : [];
-					const proof = { schemaVersion: 1, kind: 'native-sdk-public-cmake-consumer', id: lane.id, standard,
-						source, archiveUrl: asset.downloadUrl, archive: native.evidence.archive,
-						archiveInventorySha256: native.evidence.inventorySha256, sbomSha256: native.evidence.sbomSha256,
-						attestation: { repository: nativeChannel.repository, workflow: nativeChannel.workflow,
-							sourceCommit: source.commit, bundleSha256: native.attestationBundleSha256 },
-						compilerVersion: language.compilerVersion, observed, scratchRemoved: true, network: { build: 'none', warm: 'none' } };
-					const observedLane = { ...lane, availability: 'verified-publication' as const, registryUrl: asset.releaseUrl,
-						installation: nativeSdkInstallation(asset, lane.id, native.evidence.archive.sha256), consumerCertification: 'passed' as const, proof,
-						recordedReceiptSha256: native.publicEvidenceSha256, proofSha256: publicDigest(JSON.stringify(proof)) };
-					verifyNativeReportLane(lane, observedLane, proof, plan.release, root);
-					lanes.push(observedLane);
-				} catch (error) {
-					lanes.push({ ...lane, consumerCertification: 'failed' as const,
-						reason: error instanceof Error ? error.message.split('\n')[0] : 'Public native consumer could not safely complete' });
-				}
-				continue;
-			}
-			if (lane.availability !== 'verified-publication') {
-				lanes.push({ ...lane, consumerCertification: 'unavailable' as const, reason: 'No exact public receipt for this release' });
-				continue;
-			}
-			const receipt = object(publicationReceipts?.[lane.id as keyof typeof publicationReceipts]);
+	const observeLane = async (lane: MatrixLane) => {
+		if (options.component && options.component !== lane.id) {
+			return { ...lane, consumerCertification: 'not-selected' as const };
+		}
+		if (lane.registry === 'native-archive') {
 			try {
-				const result = await attempt(lane, receipt, join(scratch, `${lane.id}.json`), options, root);
-				if (result.unavailable) {
-					lanes.push({ ...lane, consumerCertification: 'unavailable' as const, reason: result.unavailable });
-				} else if (result.proof && matchesPublicConsumer(lane, receipt, result.proof)) {
-					lanes.push({ ...lane, consumerCertification: 'passed' as const, proof: result.proof,
-						proofSha256: createHash('sha256').update(JSON.stringify(result.proof)).digest('hex') });
-				} else {
-					lanes.push({ ...lane, consumerCertification: 'failed' as const, reason: 'Public consumer evidence differs from the exact published receipt' });
+				const source = resolveNativeSource(lane, plan.release, root);
+				if (!source) {
+					return { ...lane, consumerCertification: 'unavailable' as const, reason: 'Exact core release has no native publication channel' };
 				}
-			} catch {
-				lanes.push({ ...lane, consumerCertification: 'failed' as const, reason: 'Public consumer could not safely complete' });
+				const native = await (nativeRun ??= attemptNative(source, scratch, root));
+				if (!native.evidence || !native.consumer || !native.publicEvidenceSha256 || !native.attestationBundleSha256) {
+					return { ...lane, consumerCertification: 'unavailable' as const, reason: native.unavailable ?? 'No exact public native receipt' };
+				}
+				const standard = lane.id === 'c' ? 'c99' : lane.id === 'cpp' ? 'c++11' : null;
+				const consumers = Array.isArray(native.consumer.consumers) ? native.consumer.consumers.map(object) : [];
+				const language = standard ? consumers.find(value => value.standard === standard) : null;
+				if (!language || native.evidence.coreTag !== source.coreTag || native.evidence.commit !== source.commit
+					|| native.evidence.version !== source.version || native.evidence.target !== nativeChannel.target
+					|| native.consumer.scratchRemoved !== true || native.consumer.consumerNetwork !== 'none') {
+					throw new Error('Public native SDK lane lacks its exact independent consumer');
+				}
+				const asset = nativeSdkReleaseAsset(lane, nativeChannel.repository, nativeChannel.target);
+				if (native.evidence.archive.name !== asset.filename || !sha256(native.evidence.archive.sha256)
+					|| !sha256(native.publicEvidenceSha256)) throw new Error('Public native archive identity changed');
+				const observed = Array.isArray(language.invocations) ? language.invocations.map(object).map(invocation => ({
+					phase: invocation.phase, engineSource: invocation.engineSource, launchToExitMs: invocation.launchToExitMs,
+					documents: Array.isArray(invocation.documents) ? invocation.documents.map(object).map(({ pages, geometry, sha256 }) =>
+						({ pages, geometry, sha256 })) : [],
+				})) : [];
+				const proof = { schemaVersion: 1, kind: 'native-sdk-public-cmake-consumer', id: lane.id, standard,
+					source, archiveUrl: asset.downloadUrl, archive: native.evidence.archive,
+					archiveInventorySha256: native.evidence.inventorySha256, sbomSha256: native.evidence.sbomSha256,
+					attestation: { repository: nativeChannel.repository, workflow: nativeChannel.workflow,
+						sourceCommit: source.commit, bundleSha256: native.attestationBundleSha256 },
+					compilerVersion: language.compilerVersion, observed, scratchRemoved: true, network: { build: 'none', warm: 'none' } };
+				const observedLane = { ...lane, availability: 'verified-publication' as const, registryUrl: asset.releaseUrl,
+					installation: nativeSdkInstallation(asset, lane.id, native.evidence.archive.sha256), consumerCertification: 'passed' as const, proof,
+					recordedReceiptSha256: native.publicEvidenceSha256, proofSha256: publicDigest(JSON.stringify(proof)) };
+				verifyNativeReportLane(lane, observedLane, proof, plan.release, root);
+				return observedLane;
+			} catch (error) {
+				return { ...lane, consumerCertification: 'failed' as const,
+					reason: error instanceof Error ? error.message.split('\n')[0] : 'Public native consumer could not safely complete' };
 			}
 		}
+		if (lane.availability !== 'verified-publication') {
+			return { ...lane, consumerCertification: 'unavailable' as const, reason: 'No exact public receipt for this release' };
+		}
+		const receipt = object(publicationReceipts?.[lane.id as keyof typeof publicationReceipts]);
+		try {
+			const result = await attempt(lane, receipt, join(scratch, `${lane.id}.json`), options, root);
+			if (result.unavailable) {
+				return { ...lane, consumerCertification: 'unavailable' as const, reason: result.unavailable };
+			} else if (result.proof && matchesPublicConsumer(lane, receipt, result.proof)) {
+				return { ...lane, consumerCertification: 'passed' as const, proof: result.proof,
+					proofSha256: createHash('sha256').update(JSON.stringify(result.proof)).digest('hex') };
+			} else {
+				return { ...lane, consumerCertification: 'failed' as const, reason: 'Public consumer evidence differs from the exact published receipt' };
+			}
+		} catch {
+			return { ...lane, consumerCertification: 'failed' as const, reason: 'Public consumer could not safely complete' };
+		}
+	};
+	const lanes: Awaited<ReturnType<typeof observeLane>>[] = [];
+	try {
+		// Isolate proof files and bound concurrent registry work while retaining report order.
+		const concurrentConsumers = 2;
+		let nextIndex = 0;
+		const observeNext = async () => {
+			while (nextIndex < plan.lanes.length) {
+				const index = nextIndex++;
+				lanes[index] = await observeLane(plan.lanes[index]!);
+			}
+		};
+		await Promise.all(Array.from({ length: concurrentConsumers }, observeNext));
 	} finally { rmSync(scratch, { recursive: true, force: true }); }
 	const result = { ...plan, kind: 'public-distribution-consumer-run', startedAt, finishedAt: new Date().toISOString(),
 		complete: plan.pendingBootstrap.length === 0 && lanes.every(lane => lane.consumerCertification === 'passed'), lanes };
