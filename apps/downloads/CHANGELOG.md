@@ -4,6 +4,19 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.27 - 2026-12-29
+
+### Added
+
+- Share owner profiles and show versioned application footers
+- Generate language installation guides from public SDK evidence
+- Filter SDK totals and adapt report tables to narrow screens
+- Add safe browser edition to Docs
+
+### Fixed
+
+- Verify and display the independent browser Preview release
+
 ## 0.1.26 - 2026-12-29
 
 ### Added

@@ -8,13 +8,13 @@
     "php": "0.17.1",
     "go": "0.2.13",
     "dotnet": "0.2.13",
-    "preview": "0.11.2",
+    "preview": "0.11.3",
     "java": "0.3.8",
     "runner": "0.1.31",
-    "downloads": "0.1.26",
-    "benchmarks": "0.1.12",
+    "downloads": "0.1.27",
+    "benchmarks": "0.1.13",
     "ruby": "0.1.4",
-    "docs": "0.1.1",
+    "docs": "0.1.2",
     "external-mcp": "0.1.0"
   },
   "published": {
