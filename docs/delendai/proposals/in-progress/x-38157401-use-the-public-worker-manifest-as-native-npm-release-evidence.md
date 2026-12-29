@@ -36,6 +36,7 @@ The macOS Intel lane in run 52458455368 and the macOS ARM lane in run 5246023026
 - acceptance:
   - "Run `bun test tools/scripts/package/public-npm-native-proof.spec.ts tools/scripts/package/public-npm-native-admission.spec.ts tools/scripts/package/public-npm-hosted-proof.spec.ts`, `bun run typecheck` and `bun run validate`. Require the actual public asset, reject tag and revision drift, and preserve the separate metadata check for an active project release using an earlier worker."
   - "Run `gh run view` for one read-only public npm matrix against v0.58.0 and verify all native receipts with `bun tools/scripts/package/public-npm-hosted-proof.script.ts`. Preserve the two original failed attempts as baseline evidence."
+- criterion-evidence: 1 pass tools/scripts/package/public-npm-native-proof.spec.ts,tools/scripts/package/public-npm-native-admission.spec.ts,tools/scripts/package/public-npm-hosted-proof.spec.ts @52483e7
 
 ## acceptance
 
