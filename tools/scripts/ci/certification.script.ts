@@ -38,6 +38,7 @@ const PHP_RUNTIME_MATRIX_PATHS = [
 	'tools/scripts/package/php-runtime-matrix.spec.ts',
 ];
 const CORE_PREVIEW_EXCLUDED_PATHS = [...BENCHMARK_ONLY_PATHS, ...PHP_RUNTIME_MATRIX_PATHS];
+const TOOLBOX_ACTION = '.github/actions/build-toolbox/**';
 const CORE_PATHS = ['core/**', 'product/yampdf/core/**', 'fixtures/**', 'rust-toolchain*', 'docker/**', ...TOOL_PATHS];
 const BINDING_PATHS = [...CORE_PATHS, 'composer.json', 'bindings/**', 'product/yampdf/bindings/**'];
 const { components } = loadRegistry();
@@ -61,14 +62,14 @@ export const SURFACES = [
 	},
 	{
 		name: 'bindings',
-		pathPatterns: [...BINDING_PATHS, ...(runner ? [`${runner.path}/tests/**`] : [])],
+		pathPatterns: [...BINDING_PATHS, TOOLBOX_ACTION, ...(runner ? [`${runner.path}/tests/**`] : [])],
 		excludedPathPatterns: BENCHMARK_ONLY_PATHS,
 		productionInputs: [...SDK_PRODUCTION_INPUTS, ...(runner ? productionInputPaths(runner) : [])],
 		requiredJobNames: ['bindings-tier1'],
 	},
 	{
 		name: 'preview',
-		pathPatterns: [...CORE_PATHS, 'bindings/**', 'product/yampdf/bindings/**', 'apps/preview/**', 'assets/preview/**', 'assets/branding/**'],
+		pathPatterns: [...CORE_PATHS, TOOLBOX_ACTION, 'bindings/**', 'product/yampdf/bindings/**', 'apps/preview/**', 'assets/preview/**', 'assets/branding/**'],
 		excludedPathPatterns: CORE_PREVIEW_EXCLUDED_PATHS,
 		productionInputs: preview ? productionInputPaths(preview) : [],
 		requiredJobNames: ['preview-suite'],
@@ -84,7 +85,7 @@ export const SURFACES = [
 			'tools/scripts/docs/**', 'tools/scripts/engine/**',
 			'docker/**', 'docs/planning/support-matrix.json', 'releases/**',
 			'package.json', 'bun.lock', 'tsconfig.json', 'rust-toolchain*', 'LICENSE',
-			'.github/workflows/pr.yml', '.github/workflows/docs.yml', '.github/actions/build-docs/**',
+			'.github/workflows/pr.yml', '.github/workflows/docs.yml', '.github/actions/build-docs/**', TOOLBOX_ACTION,
 		],
 		productionInputs: ['libs/app-shell', 'libs/benchmark-contract', 'libs/capabilities', 'libs/package-downloads'],
 		requiredJobNames: ['docs-suite'],

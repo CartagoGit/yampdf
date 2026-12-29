@@ -44,7 +44,7 @@ test.each(invalidOptions.map((args) => ({ args })))('rejects invalid cache optio
 	expect(() => toolboxBuildArgs(root, args)).toThrow('Invalid toolbox build option');
 });
 
-const action = Bun.YAML.parse(readFileSync(join(root, '.github/actions/build-docs/action.yml'), 'utf8')) as {
+const action = Bun.YAML.parse(readFileSync(join(root, '.github/actions/build-toolbox/action.yml'), 'utf8')) as {
 	runs: { steps: { id?: string; run?: string }[] };
 };
 const build = action.runs.steps.find(({ id }) => id === 'toolbox-build')!.run!;
@@ -73,9 +73,9 @@ test.each([
 	{ scenario: 'oversized export is not saved', supported: true, hit: '', writer: true, index: false, calls: ['to'], oversized: true },
 	{ scenario: 'cold fallback on failed import', supported: true, hit: 'true', writer: false, index: true, calls: ['from', ''], cacheFailed: true },
 	{ scenario: 'cold fallback on failed export with a partial index', supported: true, hit: '', writer: true, index: false, calls: ['to', ''], cacheFailed: true },
-	{ scenario: 'cold failure fails Docs', supported: false, hit: '', writer: false, index: false, calls: [''], coldFailed: true },
+	{ scenario: 'cold failure fails certification', supported: false, hit: '', writer: false, index: false, calls: [''], coldFailed: true },
 ])('$scenario', ({ supported, hit, writer, index, calls, exported, oversized, cacheFailed, coldFailed }) => {
-	const temp = mkdtempSync(join(tmpdir(), 'docs-toolbox-'));
+	const temp = mkdtempSync(join(tmpdir(), 'yampdf-toolbox-test-'));
 	try {
 		const layers = join(temp, 'layers');
 		const output = join(temp, 'output');

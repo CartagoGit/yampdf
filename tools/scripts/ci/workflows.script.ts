@@ -19,6 +19,7 @@ import { decodeCertificationAuditJson, evaluateCumulativeCertification } from '.
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const WF = join(ROOT, '.github/workflows');
+const toolboxAction = './.github/actions/build-toolbox';
 const windowsCacheAclAction = './.github/actions/verify-native-windows-cache';
 let failures = 0;
 const ok = (m: string) => console.log(`  ok  ${m}`);
@@ -245,7 +246,8 @@ if (pr) {
 			fail('pr.yml: core-suite and bindings-tier1 must start independently after changes');
 		}
 	}
-	const toolboxBuildIndexes = bindingsSteps.flatMap((step, index) => step.run?.trim() === 'bun run toolbox build' ? [index] : []);
+	const toolboxBuildIndexes = bindingsSteps.flatMap((step, index) =>
+		step.uses === toolboxAction && step.with?.['cache-mode'] === 'read' && !step.if && !step['continue-on-error'] ? [index] : []);
 	const composerCompatibilitySteps = bindingsSteps.flatMap((step, index) => step.run?.trim() === 'bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail' ? [{ step, index }] : []);
 	const composerCompatibility = composerCompatibilitySteps[0];
 	if (toolboxBuildIndexes.length !== 1 || composerCompatibilitySteps.length !== 1
@@ -296,8 +298,8 @@ if (pr) {
 	];
 	const orderedDocsSteps = docsCommands.map((command) => docsSteps.findIndex((step) =>
 		(command === 'bun run toolbox build'
-			? step.id === 'toolbox-build' && step.run?.trim().endsWith(`\n${command}`)
-			: step.run?.trim() === command) && step.shell === 'bash' && !step.if && !step['continue-on-error']));
+			? step.id === 'toolbox' && step.uses === toolboxAction
+			: step.run?.trim() === command && step.shell === 'bash') && !step.if && !step['continue-on-error']));
 	const docsCheckout = docsJob?.steps?.findIndex(({ uses }) => uses?.startsWith('actions/checkout@')) ?? -1;
 	const actionSteps = docsJob?.steps?.filter(({ uses }) => uses === docsAction) ?? [];
 	const docsActionIndex = docsJob?.steps?.findIndex(({ uses }) => uses === docsAction) ?? -1;
@@ -380,34 +382,44 @@ if (pr) {
 			&& step.with?.path === 'apps/docs/dist/' && step.with['if-no-files-found'] === 'error')) {
 		fail('Docs certification must keep the exact docs-suite job, run the shared browser and static build action once, and retain its artifact');
 	} else ok('Docs shares one checked browser and static build across certification and snapshot refreshes');
-	const cacheSupport = docsSteps.findIndex((step) => step.id === 'toolbox-cache');
-	const cacheRestore = docsSteps.findIndex((step) => step.id === 'toolbox-cache-restore');
-	const toolboxBuild = docsSteps.findIndex((step) => step.id === 'toolbox-build');
+	const sharedToolbox = Bun.YAML.parse(readFileSync(join(ROOT, toolboxAction, 'action.yml'), 'utf8')) as typeof docsBuild;
+	const sharedSteps = sharedToolbox.runs?.steps ?? [];
+	const cacheSupport = sharedSteps.findIndex((step) => step.id === 'toolbox-cache');
+	const cacheRestore = sharedSteps.findIndex((step) => step.id === 'toolbox-cache-restore');
+	const sharedBuildIndex = sharedSteps.findIndex((step) => step.id === 'toolbox-build');
 	const artifact = docsSteps.findIndex((step) => step.uses?.startsWith('actions/upload-artifact@'));
 	const cacheSave = docsSteps.findIndex((step) => step.uses?.startsWith('actions/cache/save@'));
-	const cacheArgs = {
-		path: '${{ steps.toolbox-cache.outputs.path }}',
-		key: '${{ steps.toolbox-cache.outputs.key }}',
-	};
 	const writer = "github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && inputs.revision == github.sha";
-	const restore = docsSteps[cacheRestore];
+	const host = "github.repository == 'CartagoGit/yampdf' && runner.environment == 'github-hosted' && runner.os == 'Linux' && runner.arch == 'X64'";
+	const docsToolbox = docsSteps.find(({ id }) => id === 'toolbox');
+	const previewToolboxes = (workflow.jobs['preview-suite']?.steps ?? []).filter(({ uses }) => uses === toolboxAction);
+	const restore = sharedSteps[cacheRestore];
 	const save = docsSteps[cacheSave];
+	const hasExactCacheArgs = (step: DocsStep | undefined, source: string): boolean =>
+		step?.with?.path === `\${{ steps.${source}.outputs.path }}`
+		&& step.with.key === `\${{ steps.${source}.outputs.key }}` && !Object.hasOwn(step.with, 'restore-keys');
 	if (docsBuild.inputs?.['toolbox-layer-cache']?.default !== 'false'
 		|| actionSteps[0]?.with?.['toolbox-layer-cache'] !== 'true'
 		|| refreshSteps[refreshAction]?.with?.['toolbox-layer-cache'] !== undefined
-		|| cacheSupport < 0 || cacheRestore <= cacheSupport || toolboxBuild <= cacheRestore
+		|| docsToolbox?.with?.['cache-mode'] !== "\${{ inputs.toolbox-layer-cache == 'true' && 'export' || 'off' }}"
+		|| docsToolbox.with.revision !== '${{ inputs.revision }}'
+		|| sharedToolbox.runs?.using !== 'composite' || sharedToolbox.inputs?.['cache-mode']?.default !== 'off'
+		|| previewToolboxes.length !== 1 || previewToolboxes[0]?.with?.['cache-mode'] !== 'read'
+		|| previewToolboxes[0]?.if || previewToolboxes[0]?.['continue-on-error']
+		|| cacheSupport < 0 || cacheRestore <= cacheSupport || sharedBuildIndex <= cacheRestore
 		|| cacheSave <= artifact || artifact <= (orderedDocsSteps.at(-1) ?? -1)
-		|| docsSteps[cacheSupport]?.['continue-on-error'] !== true
-		|| docsSteps[cacheSupport]?.if !== "inputs.toolbox-layer-cache == 'true' && github.repository == 'CartagoGit/yampdf' && runner.environment == 'github-hosted' && runner.os == 'Linux' && runner.arch == 'X64'"
-		|| docsSteps[cacheSupport]?.env?.TOOLBOX_CACHE_WRITER !== `\${{ ${writer} }}`
+		|| sharedSteps[cacheSupport]?.['continue-on-error'] !== true
+		|| sharedSteps[cacheSupport]?.if !== `(inputs.cache-mode == 'read' || inputs.cache-mode == 'export') && ${host}`
+		|| sharedSteps[cacheSupport]?.env?.TOOLBOX_CACHE_WRITER !== `\${{ inputs.cache-mode == 'export' && ${writer} }}`
 		|| !restore?.uses?.startsWith('actions/cache/restore@')
 		|| restore.if !== "steps.toolbox-cache.outputs.key != ''" || restore['continue-on-error'] !== true
-		|| save?.if !== `success() && github.repository == 'CartagoGit/yampdf' && ${writer} && steps.toolbox-build.outputs.exported == 'true'`
-		|| save['continue-on-error'] !== true
-		|| ![restore, save].every((step) => step.with?.path === cacheArgs.path && step.with?.key === cacheArgs.key
-			&& !Object.hasOwn(step.with, 'restore-keys'))) {
-		fail('Docs toolbox cache must be exact, best effort and opt-in, with saves restricted to verified default-branch pushes');
-	} else ok('Docs toolbox cache preserves its cold fallback and verified default-branch-only saves');
+		|| sharedSteps.some(({ uses }) => uses?.startsWith('actions/cache/save@'))
+		|| sharedSteps[sharedBuildIndex]?.if || sharedSteps[sharedBuildIndex]?.['continue-on-error']
+		|| !sharedSteps[sharedBuildIndex]?.run?.trim().endsWith('\nbun run toolbox build')
+		|| save?.if !== `success() && github.repository == 'CartagoGit/yampdf' && ${writer} && steps.toolbox.outputs.exported == 'true'`
+		|| save['continue-on-error'] !== true || !hasExactCacheArgs(restore, 'toolbox-cache') || !hasExactCacheArgs(save, 'toolbox')) {
+		fail('The shared toolbox must have a cold fallback, exact read-only certification clients, and only the verified Docs cache writer');
+	} else ok('Docs, Preview and bindings share exact toolbox restoration with one verified writer');
 	const offline = workflow.jobs['offline-platform-suite'];
 	const offlineMatrix = offline?.strategy?.matrix?.include ?? [];
 	const offlineAcl = offline?.steps?.filter(({ uses }) => uses === windowsCacheAclAction);
@@ -826,7 +838,7 @@ function previewToolboxProblem(workflow: string): string | null {
 			return "pr.yml job 'preview-suite': run bun run toolbox build in an earlier step before preview tests";
 		}
 		if (!/^\s*if:/m.test(step) && !/^\s*continue-on-error:/m.test(step)
-			&& commands.some((command) => TOOLBOX_BUILD.test(command))) {
+			&& (commands.some((command) => TOOLBOX_BUILD.test(command)) || step.includes(`uses: ${toolboxAction}\n`))) {
 			ready = true;
 		}
 	}
@@ -838,7 +850,7 @@ if (pr) {
 	if (problem) fail(problem);
 	else ok('pr.yml preview-suite builds the toolbox before projection tests');
 
-	const withoutBuild = pr.replace(/^\s*run: bun run toolbox build\s*$/gm, '');
+	const withoutBuild = pr.replace(/^\s*run: bun run toolbox build\s*$/gm, '').replaceAll(`uses: ${toolboxAction}`, '');
 	if (!previewToolboxProblem(withoutBuild)?.includes("job 'preview-suite'")) {
 		fail('workflow audit self-probe: preview-suite accepted projection tests without a toolbox build');
 	} else ok('workflow audit rejects preview-suite without its toolbox build');
@@ -850,7 +862,7 @@ for (const name of ['pr.yml', 'nightly.yml', 'release.yml']) {
 	for (const [job, body] of jobsOf(t)) {
 		// Comments are not commands: judge only executable/config lines.
 		const code = body.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
-		if (NEEDS_TOOLBOX.test(code) && !/bun run toolbox build/.test(code)) {
+		if (NEEDS_TOOLBOX.test(code) && !/bun run toolbox build/.test(code) && !code.includes(`uses: ${toolboxAction}`)) {
 			fail(`${name} job '${job}': consumes the toolbox (PHP/worker-parity/qpdf oracle) but never builds the image — a fresh runner would fail`);
 		}
 	}

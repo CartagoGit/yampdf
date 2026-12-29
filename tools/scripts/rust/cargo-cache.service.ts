@@ -46,6 +46,15 @@ function crossTarget(target: string, profile: LocalCargoProfile): string {
 	return triple ? join(target, basename(triple, '.json'), profile) : join(target, profile);
 }
 
+function engineTargetError(crate: string, env: NodeJS.ProcessEnv): string | undefined {
+	const target = env.CARGO_BUILD_TARGET;
+	if (!target) return undefined;
+	const compiler = spawnSync(env.RUSTC || 'rustc', ['-vV'], { cwd: crate, env, encoding: 'utf8' });
+	const host = /^host: (\S+)$/mu.exec(compiler.stdout ?? '')?.[1];
+	if (compiler.status === 0 && target === host) return undefined;
+	return `The local engine must use the host target${host ? ` (${host})` : ''}. Unset CARGO_BUILD_TARGET=${target} before building it.`;
+}
+
 export function cargoLibraryName(): string {
 	return process.platform === 'win32' ? 'yampdf.dll' : process.platform === 'darwin' ? 'libyampdf.dylib' : 'libyampdf.so';
 }
@@ -153,8 +162,13 @@ export function runLocalCargo(
 	root: string, action: LocalCargoAction, profile: LocalCargoProfile, output: Output = 'inherit', env = process.env,
 ): { status: number; out: string } {
 	const checkout = resolve(root);
-	const shared = process.platform === 'linux' ? sharedCheckout(checkout) : null;
 	const crate = productPaths(checkout).core;
+	const targetError = action === 'engine' ? engineTargetError(crate, env) : undefined;
+	if (targetError !== undefined) {
+		if (output === 'inherit') console.error(targetError);
+		return { status: 1, out: `${targetError}\n` };
+	}
+	const shared = process.platform === 'linux' ? sharedCheckout(checkout) : null;
 	// Hosted builds already have their own Cargo cache and documented target directory.
 	const lockAvailable = shared !== null && Bun.spawnSync(['flock', '--version'], { env }).exitCode === 0;
 	const override = env.CARGO_TARGET_DIR || (env.CI === 'true' || !lockAvailable ? join(crate, 'target') : undefined);
