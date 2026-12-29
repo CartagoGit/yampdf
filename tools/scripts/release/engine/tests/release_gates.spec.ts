@@ -1230,7 +1230,10 @@ test('Python bootstrap dispatch is independently versioned and refuses duplicate
 			if (args[0] === 'ls-remote') return ok(`${'c'.repeat(40)}\trefs/tags/${tag}\n${mode === 'historical' ? source : main}\trefs/tags/${tag}^{}`);
 			if (args[0] === 'merge-base') return ok('');
 			if (args[0] === 'pr') return ok(JSON.stringify([{number:75,mergeCommit:{oid:mode==='historical'?source:main}}]));
-			if (args[0] === 'run') return ok(JSON.stringify(['duplicate','active','failure','cancelled'].includes(mode)?[{displayTitle:`PyPI ${tag} (publish)`,status:mode==='active'?'in_progress':'completed',conclusion:mode==='duplicate'?'success':mode==='active'?null:mode}]:[]));
+			if (args[0] === 'run') {
+				expect(args.slice(args.indexOf('--commit'), args.indexOf('--commit') + 2)).toEqual(['--commit', main]);
+				return ok(JSON.stringify(['duplicate','active','failure','cancelled'].includes(mode)?[{displayTitle:`PyPI ${tag} (publish)`,status:mode==='active'?'in_progress':'completed',conclusion:mode==='duplicate'?'success':mode==='active'?null:mode}]:[]));
+			}
 			if (args[0] === 'workflow') return ok('');
 			throw new Error('Unexpected mocked command');
 		};
@@ -1262,7 +1265,10 @@ test('Crates bootstrap and OIDC dispatch is independently versioned and refuses 
 			if (args[0] === 'ls-remote') return ok(`${'c'.repeat(40)}\trefs/tags/${tag}\n${mode === 'historical' ? source : main}\trefs/tags/${tag}^{}`);
 			if (args[0] === 'merge-base') return ok('');
 			if (args[0] === 'pr') return ok(JSON.stringify([{number:75,mergeCommit:{oid:mode==='historical'?source:main}}]));
-			if (args[0] === 'run') return ok(JSON.stringify(['duplicate','active','failure','cancelled'].includes(mode)?[{displayTitle:`crates.io ${tag} (bootstrap)`,status:mode==='active'?'in_progress':'completed',conclusion:mode==='duplicate'?'success':mode==='active'?null:mode}]:[]));
+			if (args[0] === 'run') {
+				expect(args.slice(args.indexOf('--commit'), args.indexOf('--commit') + 2)).toEqual(['--commit', main]);
+				return ok(JSON.stringify(['duplicate','active','failure','cancelled'].includes(mode)?[{displayTitle:`crates.io ${tag} (bootstrap)`,status:mode==='active'?'in_progress':'completed',conclusion:mode==='duplicate'?'success':mode==='active'?null:mode}]:[]));
+			}
 			if (args[0] === 'workflow') return ok('');
 			throw new Error('Unexpected mocked command');
 		};
