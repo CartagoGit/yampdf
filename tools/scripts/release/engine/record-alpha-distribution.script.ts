@@ -3,6 +3,7 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { openRepositoryFixture } from '../../cache/repository-cache.service.ts';
 import { checkRecordedPublicDistribution, planPublicDistribution, provePublicDistribution } from '../../package/public-distribution-matrix.script.ts';
+import { assertPublicProofOutput } from '../../package/public-consumer-proof.script.ts';
 import { alphaDocumentationPath, alphaSourceDocumentation, distributionEvidenceKey, missingAlphaBootstrapLanes, projectAlphaDistributionEvidence, type AlphaDistributionEvidence } from './alpha-distribution-gate.service.ts';
 import { observeAlphaPublicDocumentation } from './alpha-public-documentation.service.ts';
 import { git, readFile, resolveRevision, ROOT } from './git.helper.ts';
@@ -60,14 +61,22 @@ export function updateDistributionEvidenceLedger(plan: Plan, evidence: AlphaDist
 }
 
 type ObserveDocumentation = typeof observeAlphaPublicDocumentation;
+type DocumentationObservation = Awaited<ReturnType<ObserveDocumentation>>;
+
 export async function inspectAlphaDocumentation(
 	plan: Plan, root = ROOT, run?: DistributionRun, observe: ObserveDocumentation = observeAlphaPublicDocumentation,
+	options: { deferNative?: boolean; alreadyVerified?: ReadonlyMap<string, DocumentationObservation> } = {},
 ) {
 	const { state } = committedLedger(plan, root);
 	const expected = alphaSourceDocumentation(plan, plan.ledgerCommit, root);
 	const scratch = openRepositoryFixture(root);
 	const pendingBootstrap = missingAlphaBootstrapLanes(plan);
 	const observeLane = async (lane: Plan['lanes'][number]) => {
+		if (lane.registry === 'native-archive' && options.deferNative) {
+			return { id: lane.id, status: 'pending-native-proof' as const };
+		}
+		const verified = options.alreadyVerified?.get(lane.id);
+		if (verified && verified.sourceSha256 === expected[lane.id]) return { id: lane.id, status: 'verified' as const, observation: verified };
 		const observedLane = run?.lanes.find(({ id }) => id === lane.id);
 		if (lane.availability !== 'verified-publication' && observedLane?.availability !== 'verified-publication') {
 			return { id: lane.id, status: 'pending-publication' as const };
@@ -86,7 +95,7 @@ export async function inspectAlphaDocumentation(
 				declaresPackageReadme: definition.packageReadme !== undefined,
 				receipt: state.publicationReceipts?.[lane.id] ?? {},
 				nativeProof: typeof proof?.archiveUrl === 'string' ? { archiveUrl: proof.archiveUrl, archive: proof.archive }
-					: lane.nativeArchive && lane.installation ? { archiveUrl: lane.installation.url, archive: lane.nativeArchive } : undefined,
+					: !run && lane.nativeArchive && lane.installation ? { archiveUrl: lane.installation.url, archive: lane.nativeArchive } : undefined,
 			}, directory);
 			if (observation.sourceSha256 !== expected[lane.id]) {
 				throw new Error('Published documentation identifies an older SDK README or packaging guide');
@@ -113,6 +122,7 @@ export async function inspectAlphaDocumentation(
 
 export async function runAlphaEvidence(
 	args: readonly string[], root = ROOT, planDistribution = planPublicDistribution, proveDistribution = provePublicDistribution,
+	observeDocumentation = observeAlphaPublicDocumentation,
 ) {
 	const { values, positionals } = parseArgs({ args: [...args], options: { tag: { type: 'string' }, help: { type: 'boolean' },
 		'inspect-documentation': { type: 'boolean' }, live: { type: 'boolean' }, output: { type: 'string' }, record: { type: 'boolean' },
@@ -120,6 +130,7 @@ export async function runAlphaEvidence(
 	if (values.help && args.length === 1) return { help: usage };
 	if (values.help || positionals.length || !values.tag?.startsWith('v')) throw new Error(usage);
 	const candidates = { pythonCandidate: values['python-candidate'], javaCandidate: values['java-candidate'] };
+	if (Object.values(candidates).some(path => path !== undefined && !isAbsolute(path))) throw new Error('Candidate paths must be absolute');
 	if (values.live && (!values.output || !isAbsolute(values.output) || values['inspect-documentation'])
 		|| !values.live && (values.output || values.record || candidates.pythonCandidate || candidates.javaCandidate)) throw new Error(usage);
 	const plan = planDistribution(values.tag, root);
@@ -128,7 +139,7 @@ export async function runAlphaEvidence(
 		throw new Error('Admission evidence requires the current recorded pre-alpha or beta release');
 	}
 	if (!values.live) return values['inspect-documentation']
-		? inspectAlphaDocumentation(plan, root)
+		? inspectAlphaDocumentation(plan, root, undefined, observeDocumentation)
 		: { kind: 'alpha-distribution-plan', release: plan.release, ledgerCommit: plan.ledgerCommit, pendingBootstrap: missingAlphaBootstrapLanes(plan), lanes: plan.lanes };
 	if (values.record) {
 		const branch = git(['branch', '--show-current'], root).trim();
@@ -144,9 +155,18 @@ export async function runAlphaEvidence(
 	const missing = requiredCandidates.filter(([id, , candidate]) =>
 		!candidate && plan.lanes.some(lane => lane.id === id && lane.availability === 'verified-publication'));
 	if (missing.length) throw new Error(`Provide the exact prepared artifacts with ${missing.map(([, flag]) => flag).join(' and ')} before starting public consumer checks`);
+	assertPublicProofOutput(root, values.output!);
+	const preflight = await inspectAlphaDocumentation(plan, root, undefined, observeDocumentation, { deferNative: true });
+	if (preflight.lanes.some(lane => lane.status === 'failed' || lane.status === 'pending-publication')) {
+		return { ...preflight, matrix: null, ledgerUpdated: false };
+	}
+	if (resolveRevision('HEAD', root) !== plan.ledgerCommit) throw new Error('Release ledger commit changed during public documentation preflight');
 	const run = await proveDistribution(values.tag, { output: values.output!, ...candidates }, root);
+	if (run.ledgerCommit !== plan.ledgerCommit) throw new Error('Public consumer matrix used a different release ledger commit');
 	checkRecordedPublicDistribution(run, root);
-	const documentation = await inspectAlphaDocumentation(plan, root, run);
+	const alreadyVerified = new Map(preflight.lanes.flatMap(lane => lane.status === 'verified' ? [[lane.id, lane.observation] as const] : []));
+	const documentation = preflight.complete ? preflight
+		: await inspectAlphaDocumentation(plan, root, run, observeDocumentation, { alreadyVerified });
 	if (!documentation.complete) return { ...documentation, matrix: values.output, ledgerUpdated: false };
 	const observations = Object.fromEntries(documentation.lanes.flatMap(lane => lane.status === 'verified' ? [[lane.id, lane.observation]] : []));
 	const evidence = projectAlphaDistributionEvidence(plan, run, alphaSourceDocumentation(plan, plan.ledgerCommit, root), observations);

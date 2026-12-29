@@ -149,3 +149,79 @@ test('rejects missing mandatory candidate inputs before starting any public cons
 		expect(started).toBe(false);
 	} finally { f.dispose(); }
 });
+
+test('live admission checks public documentation before it starts a consumer or creates its report', async () => {
+	const f = documentationFixture();
+	const checkpoint = join(f.path, '.cache/yampdf/checkpoints');
+	mkdirSync(checkpoint, { recursive: true });
+	const output = join(checkpoint, 'matrix.json');
+	try {
+		const result = await runAlphaEvidence([
+			'--tag=v0.48.0', '--live', `--output=${output}`,
+			`--python-candidate=${f.path}`, `--java-candidate=${f.path}`,
+		], f.path, () => f.plan, async () => {
+			throw new Error('Public consumer started despite failed documentation');
+		}, async input => {
+			if (input.id === 'java') throw new Error('Public SDK documentation page returned HTTP 404');
+			return {
+				sourceSha256: createHash('sha256').update(input.sourceDocumentation).digest('hex'),
+				registryProofSha256: 'b'.repeat(64), origin: 'https://example.test/registry',
+				pagesUrl: 'https://example.test/docs/', sourceUrl: 'https://example.test/source',
+			};
+		});
+		expect(result).toMatchObject({ complete: false, matrix: null, ledgerUpdated: false, lanes: [
+			{ id: 'python', status: 'verified' }, { id: 'java', status: 'failed' }, { id: 'ruby', status: 'verified' },
+		] });
+		expect(existsSync(output)).toBe(false);
+		expect(JSON.parse(readFileSync(f.ledger, 'utf8'))).toEqual(f.initial);
+	} finally { f.dispose(); }
+});
+
+test('native documentation waits for live proof while verified registry observations stay available', async () => {
+	const f = documentationFixture();
+	const plan = { ...f.plan, lanes: [...f.plan.lanes, { ...f.plan.lanes[0]!, id: 'c', registry: 'native-archive',
+		availability: 'pending-native-distribution' as const }] };
+	const observed: string[] = [];
+	try {
+		const observe: NonNullable<Parameters<typeof inspectAlphaDocumentation>[3]> = async input => {
+			observed.push(input.id);
+			return {
+				sourceSha256: createHash('sha256').update(input.sourceDocumentation).digest('hex'),
+				registryProofSha256: 'b'.repeat(64), origin: 'https://example.test/registry',
+				pagesUrl: 'https://example.test/docs/', sourceUrl: 'https://example.test/source',
+			};
+		};
+		const first = await inspectAlphaDocumentation(plan, f.path, undefined, observe, { deferNative: true });
+		expect(first.lanes.at(-1)).toMatchObject({ id: 'c', status: 'pending-native-proof' });
+		const alreadyVerified = new Map(first.lanes.flatMap(lane => lane.status === 'verified' ? [[lane.id, lane.observation] as const] : []));
+		const next = await inspectAlphaDocumentation(plan, f.path, undefined, observe, { alreadyVerified });
+		expect(next.lanes.slice(0, -1)).toEqual(first.lanes.slice(0, -1));
+		expect(next.lanes.at(-1)).toMatchObject({ id: 'c', status: 'pending-publication' });
+		expect(observed).toEqual(['python', 'java', 'ruby']);
+		expect(next.complete).toBe(false);
+	} finally { f.dispose(); }
+});
+
+test('live admission stops before installs if HEAD changes during documentation preflight', async () => {
+	const f = documentationFixture();
+	const checkpoint = join(f.path, '.cache/yampdf/checkpoints');
+	mkdirSync(checkpoint, { recursive: true });
+	const output = join(checkpoint, 'drift.json');
+	try {
+		await expect(runAlphaEvidence([
+			'--tag=v0.48.0', '--live', `--output=${output}`,
+			`--python-candidate=${f.path}`, `--java-candidate=${f.path}`,
+		], f.path, () => f.plan, async () => {
+			throw new Error('Public consumer started despite release ledger drift');
+		}, async input => {
+			if (input.id === 'java') execFileSync('git', ['-c', 'user.name=Evidence fixture', '-c', 'user.email=evidence@example.test',
+				'commit', '--allow-empty', '--quiet', '-m', 'Concurrent change'], { cwd: f.path });
+			return {
+				sourceSha256: createHash('sha256').update(input.sourceDocumentation).digest('hex'),
+				registryProofSha256: 'b'.repeat(64), origin: 'https://example.test/registry',
+				pagesUrl: 'https://example.test/docs/', sourceUrl: 'https://example.test/source',
+			};
+		})).rejects.toThrow('Release ledger commit changed during public documentation preflight');
+		expect(existsSync(output)).toBe(false);
+	} finally { f.dispose(); }
+});
