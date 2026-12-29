@@ -14,7 +14,7 @@ Described reference machine (CPU, RAM, OS, engine, font, fixtures, date); p50/p9
 
 **Implemented (S12)**: `.github/workflows/pr.yml` (cumulative changed-surface
 certification, an always-on aggregator and cancellation of obsolete pull-request runs),
-`nightly.yml` (cron, declared Tier-1 runtime matrix, package smoke, bench
+`nightly.yml` (project release event, declared Tier-1 runtime matrix, package smoke, bench
 artifacts), `release.yml` (workflow_dispatch only, dry-run artifacts, no
 publication). Structural audit: `bun tools/scripts/ci/workflows.script.ts`.
 The table below is the design contract the workflows implement.
@@ -99,7 +99,7 @@ runner reference](https://docs.github.com/en/actions/reference/runners/github-ho
 
 - PR: format/lint, unit tests and core contracts on Linux; if ABI/runtime changes, smoke of JS/PHP/Python and main platforms. Wrapper changes, their tests and core smoke. Documentation: links/schema. Reduced visual regression. One aggregator job always executed for branch protection, even if jobs are skipped per change. Cancel obsolete PRs. No secrets for forks. Target: docs PR <1 min, adapter PR 2–5 min, core PR 5–15 min (goals to measure, not promises).
 - Main: compile artifacts for active targets, integration, expanded visual regression, clean installation.
-- Nightly/scheduled: Linux x64 glibc Tier-1 runtime matrix, heavy tests, security scanning and comparable benchmarks. Other platforms have separate surface evidence. Target 20–60 min.
+- Extended checks on numeric project publication: Linux x64 glibc Tier-1 runtime matrix, heavy tests, security scanning and comparable benchmarks. Other platforms have separate surface evidence. Target 20–60 min.
 - Release: reproducible build when viable, SBOM, signing, final-package test, validation of all announced targets, license review, authorized publication and post-publication smoke. Failure blocks target/release, do not hide failure. Target 30–120 min.
 - Engine update: validate candidate separately from core; test new version with supported cores and rollback; approval/signed metadata. **A Chromium update never republishes every SDK**: the engine ships as a signed update manifest consumed by the runtime manager, decoupled from adapter releases.
 

@@ -308,7 +308,7 @@ export class TemplateFeatureService {
 		const presets = allDataPresets(this.dependencies.storage);
 		this.quickSearchItems = records.map((example) => ({
 			button: this.quickItem(example, compatibleDataPresets(presets, example.id).length),
-			searchKey: templateSearchKey(`${example.id} ${example.name.en} ${example.name.es}`),
+			searchKey: templateSearchKey(`${example.id} ${Object.values(example.name).join(' ')}`),
 		}));
 		this.quickList.replaceChildren(...this.quickSearchItems.map(({ button }) => button));
 		this.filterQuickItems();

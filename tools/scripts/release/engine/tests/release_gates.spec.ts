@@ -8,7 +8,8 @@
 import { test, expect } from 'bun:test';
 import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
+import * as ts from 'typescript';
 import { assertCertification, assertExactPullRequestRun, assertGreenChecks, assertMergedPromotion, assertSameTree, dispatchNativeSdkRelease, dispatchPreviewProof, dispatchPythonRelease, dispatchPythonWorkers, dispatchCratesRelease, dispatchNugetRelease, inspectNpmPublication, releasePlan, runRelease } from '../../release.script.ts';
 import { resolveTag, runTag } from '../tag.script.ts';
 import { assertPreAlphaQualificationReplacement, prepareAlphaQualificationRepairIntent } from '../planner.service.ts';
@@ -53,16 +54,33 @@ test('every runnable application has its own private workspace, changelog and Gi
 
 test('Docs and external MCP include their shared runtime sources', () => {
 	for (const [id, inputs] of Object.entries({
-		docs: ['libs/app-shell', 'libs/benchmark-contract', 'libs/package-downloads', 'apps/benchmarks/src', 'apps/downloads/src'],
+		docs: ['libs/capabilities', 'libs/app-shell', 'libs/benchmark-contract', 'libs/package-downloads', 'apps/benchmarks/src', 'apps/downloads/src'],
 		'external-mcp': [
 			'libs/native/java-toolchain.helper.ts', 'libs/native/product-path.helper.ts', 'libs/package-downloads/downloads.registry.ts',
 			'product/yampdf/bindings/ts/src/worker-frame.service.ts', 'product/yampdf/bindings/ts/src/version.constant.ts',
 		],
 	})) {
-		for (const path of ['libs/capabilities', 'product/yampdf/core/contract/capability.registry.json', ...inputs]) {
+		for (const path of ['product/yampdf/core/contract/capability.registry.json', ...inputs]) {
 			expect(registry.components[id]?.productionInputs, id).toContain(path);
 		}
 	}
+});
+
+test('MCP tracks its transitive capability imports without browser preferences', () => {
+	const directory = 'apps/external-mcp/src';
+	const sources = new Set(readdirSync(join(ROOT, directory)).filter((file) => file.endsWith('.ts')).map((file) => directory + '/' + file));
+	const capability = (file: string) => file.startsWith('libs/capabilities/');
+	for (const source of sources) {
+		const file = join(ROOT, source);
+		for (const entry of ts.preProcessFile(readFileSync(file, 'utf8')).importedFiles) {
+			if (!entry.fileName.startsWith('.')) continue;
+			const path = relative(ROOT, resolve(dirname(file), entry.fileName)).replaceAll('\\', '/');
+			if (capability(path)) sources.add(path);
+		}
+	}
+	const inputs = registry.components['external-mcp']!.productionInputs!;
+	expect(inputs).not.toContain('libs/capabilities');
+	expect(inputs.filter(capability).sort()).toEqual([...sources].filter(capability).sort());
 });
 
 test('Staged SDKs preserve independent ledger release identities', () => {
@@ -1212,7 +1230,10 @@ test('Python bootstrap dispatch is independently versioned and refuses duplicate
 			if (args[0] === 'ls-remote') return ok(`${'c'.repeat(40)}\trefs/tags/${tag}\n${mode === 'historical' ? source : main}\trefs/tags/${tag}^{}`);
 			if (args[0] === 'merge-base') return ok('');
 			if (args[0] === 'pr') return ok(JSON.stringify([{number:75,mergeCommit:{oid:mode==='historical'?source:main}}]));
-			if (args[0] === 'run') return ok(JSON.stringify(['duplicate','active','failure','cancelled'].includes(mode)?[{displayTitle:`PyPI ${tag} (publish)`,status:mode==='active'?'in_progress':'completed',conclusion:mode==='duplicate'?'success':mode==='active'?null:mode}]:[]));
+			if (args[0] === 'run') {
+				expect(args.slice(args.indexOf('--commit'), args.indexOf('--commit') + 2)).toEqual(['--commit', main]);
+				return ok(JSON.stringify(['duplicate','active','failure','cancelled'].includes(mode)?[{displayTitle:`PyPI ${tag} (publish)`,status:mode==='active'?'in_progress':'completed',conclusion:mode==='duplicate'?'success':mode==='active'?null:mode}]:[]));
+			}
 			if (args[0] === 'workflow') return ok('');
 			throw new Error('Unexpected mocked command');
 		};
@@ -1244,7 +1265,10 @@ test('Crates bootstrap and OIDC dispatch is independently versioned and refuses 
 			if (args[0] === 'ls-remote') return ok(`${'c'.repeat(40)}\trefs/tags/${tag}\n${mode === 'historical' ? source : main}\trefs/tags/${tag}^{}`);
 			if (args[0] === 'merge-base') return ok('');
 			if (args[0] === 'pr') return ok(JSON.stringify([{number:75,mergeCommit:{oid:mode==='historical'?source:main}}]));
-			if (args[0] === 'run') return ok(JSON.stringify(['duplicate','active','failure','cancelled'].includes(mode)?[{displayTitle:`crates.io ${tag} (bootstrap)`,status:mode==='active'?'in_progress':'completed',conclusion:mode==='duplicate'?'success':mode==='active'?null:mode}]:[]));
+			if (args[0] === 'run') {
+				expect(args.slice(args.indexOf('--commit'), args.indexOf('--commit') + 2)).toEqual(['--commit', main]);
+				return ok(JSON.stringify(['duplicate','active','failure','cancelled'].includes(mode)?[{displayTitle:`crates.io ${tag} (bootstrap)`,status:mode==='active'?'in_progress':'completed',conclusion:mode==='duplicate'?'success':mode==='active'?null:mode}]:[]));
+			}
 			if (args[0] === 'workflow') return ok('');
 			throw new Error('Unexpected mocked command');
 		};
@@ -1340,15 +1364,18 @@ test('a pinned pre-alpha successor requires a one-use Composer repair intent and
 	}
 });
 
-test('only an inactive public npm matrix with its own successful admission may skip', () => {
+for (const [workflow, selector, consumer] of [
+	['Public npm native consumer', 'admit-public-receipt', '${{ matrix.target }} ordinary npm consumer'],
+	['GitHub Packages', 'select', 'mirror'],
+	['package downloads', 'versions', 'collect'],
+] as const) test(`only inactive ${workflow} jobs with their own successful admission may skip`, () => {
 	const required = ['ci', 'gate'].map((name) => ({ name, state: 'SUCCESS' }));
-	const workflow = 'Public npm native consumer';
 	const url = 'https://github.com/CartagoGit/yampdf/actions/runs/43/job/';
-	const admission = { workflow, name: 'admit-public-receipt', link: url + '1', state: 'SUCCESS' };
-	const matrix = { workflow, name: '${{ matrix.target }} ordinary npm consumer', link: url + '2', state: 'SKIPPED' };
+	const admission = { workflow, name: selector, link: url + '1', state: 'SUCCESS' };
+	const matrix = { workflow, name: consumer, link: url + '2', state: 'SKIPPED' };
 	assertGreenChecks([...required, admission, matrix]);
 	expect(() => assertGreenChecks([...required, matrix])).toThrow('SKIPPED');
-	for (const change of [{ link: url.replace('/43/', '/44/') + '1' }, { workflow: 'other' }, { state: 'FAILURE' }]) {
+	for (const change of [{ link: matrix.link }, { name: 'other' }, { link: url.replace('/43/', '/44/') + '1' }, { workflow: 'other' }, { state: 'FAILURE' }]) {
 		expect(() => assertGreenChecks([...required, { ...admission, ...change }, matrix])).toThrow();
 	}
 	for (const change of [{ state: 'FAILURE' }, { state: 'CANCELLED' }, { name: 'linux-x64 ordinary npm consumer' }, { workflow: 'other' }]) {

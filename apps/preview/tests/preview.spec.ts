@@ -999,7 +999,12 @@ describe('preview server (localhost only, real core)', () => {
 		expect(spanish).toContain('src="/assets/branding/logo.png"');
 		expect(spanish).toContain('src="/assets/branding/banner.png"');
 		expect((spanish.match(/<title>/g) ?? []).length).toBe(1);
-		for (const query of ['', '?locale=en', '?locale=fr', '?locale=es&locale=en']) {
+		for (const [locale, title] of [['fr', 'Aperçu YamPdf'], ['pt', 'Pré-visualização do YamPdf']]) {
+			const localized = await route(`?locale=${locale}`);
+			expect(localized).toContain(`<html lang="${locale}"`);
+			expect(localized).toContain(`<title>${title}</title>`);
+		}
+		for (const query of ['', '?locale=en', '?locale=zz', '?locale=es&locale=en']) {
 			const html = await route(query);
 			expect(html).toContain('<html lang="en"');
 			expect(html).toContain('<title>YamPdf Preview</title>');

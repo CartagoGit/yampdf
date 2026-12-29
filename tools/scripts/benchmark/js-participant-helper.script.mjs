@@ -38,14 +38,17 @@ async function main() {
 			pdfLibDocument: typeof pdfLib.PDFDocument?.create }));
 		return;
 	}
-	if (process.argv.length !== 5) throw new Error('usage: participant_helper.script.mjs <yampdf|pdf-lib> <manifest.json> <output.pdf>');
-	const [, , participant, manifestPath, outputPath] = process.argv;
+	if (process.argv.length !== 6) throw new Error('usage: participant_helper.script.mjs <yampdf|pdf-lib> <source-count> <manifest.json> <output.pdf>');
+	const [, , participant, count, manifestPath, outputPath] = process.argv;
+	const expected = Number(count);
+	if (!Number.isSafeInteger(expected) || expected < 2) throw new Error('Invalid memory-merge source count.');
 	if (participant !== 'yampdf' && participant !== 'pdf-lib') throw new Error(`Unsupported JavaScript participant: ${participant}`);
 	const cpuBefore = cgroupCpuUsec();
 	const started = process.hrtime.bigint();
 	const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-	if (manifest.inputMode !== 'memory' || !Array.isArray(manifest.sourcesBase64) || manifest.sourcesBase64.length !== 10) {
-		throw new Error('JavaScript memory-merge input differs from the declared ten-source corpus.');
+	if (manifest.inputMode !== 'memory' || !Array.isArray(manifest.sourcesBase64) || manifest.sourcesBase64.length !== expected
+		|| manifest.workloadId !== `merge-${expected}-ordered-memory` || manifest.sourceDigests?.length !== expected) {
+		throw new Error('JavaScript memory-merge input differs from the declared source count or workload.');
 	}
 	const sourceBytes = manifest.sourcesBase64.map((base64) => {
 		if (typeof base64 !== 'string') throw new Error('Memory source is not base64 text.');

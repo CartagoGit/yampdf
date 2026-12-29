@@ -6,9 +6,13 @@
 type PdfJsModule = typeof import('pdfjs-dist/build/pdf.mjs');
 let pdfJsModule: Promise<PdfJsModule> | null = null;
 
+// The same lazy viewer runs at the local server root and under the repository Pages prefix.
+const viewerBase = typeof document === 'undefined' ? '/' :
+	document.querySelector<HTMLElement>('[data-reader-assets]')?.dataset.readerAssets ?? '/';
+
 async function loadPdfJs(): Promise<PdfJsModule> {
 	return pdfJsModule ??= import('pdfjs-dist/build/pdf.mjs').then((module) => {
-		module.GlobalWorkerOptions.workerSrc ||= '/pdf.worker.js';
+		module.GlobalWorkerOptions.workerSrc ||= viewerBase + 'pdf.worker.js';
 		return module;
 	}).catch((error) => {
 		pdfJsModule = null;
@@ -19,7 +23,7 @@ async function loadPdfJs(): Promise<PdfJsModule> {
 /** Reset the worker after a failed viewer start without loading PDF.js at bootstrap. */
 export async function retryPdfJsWorker(attempt: number): Promise<void> {
 	const pdfjs = await loadPdfJs();
-	pdfjs.GlobalWorkerOptions.workerSrc = `/pdf.worker.js?retry=${Date.now()}-${attempt}`;
+	pdfjs.GlobalWorkerOptions.workerSrc = `${viewerBase}pdf.worker.js?retry=${Date.now()}-${attempt}`;
 	const workerModule = import(pdfjs.GlobalWorkerOptions.workerSrc) as Promise<{ WorkerMessageHandler: unknown }>;
 	Object.defineProperty(pdfjs.PDFWorker, '_setupFakeWorkerGlobal', {
 		value: workerModule.then((module) => module.WorkerMessageHandler),
@@ -32,11 +36,11 @@ export async function retryPdfJsWorker(attempt: number): Promise<void> {
  * wasm decoders) from same-origin URLs — served by the preview from
  * node_modules, never a CDN, never a runtime download. */
 const PDFJS_RESOURCES = {
-	standardFontDataUrl: '/pdfjs/standard_fonts/',
-	cMapUrl: '/pdfjs/cmaps/',
+	standardFontDataUrl: viewerBase + 'pdfjs/standard_fonts/',
+	cMapUrl: viewerBase + 'pdfjs/cmaps/',
 	cMapPacked: true,
-	iccUrl: '/pdfjs/iccs/',
-	wasmUrl: '/pdfjs/wasm/',
+	iccUrl: viewerBase + 'pdfjs/iccs/',
+	wasmUrl: viewerBase + 'pdfjs/wasm/',
 };
 
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist/types/src/display/api';
@@ -423,6 +427,13 @@ async function loadCachedDocument(
 		cachedDocument = cached;
 		return cached;
 	});
+}
+
+/** Use the already parsed document when navigating a local file in the web reader. */
+export async function cachedPageCount(bytes: ArrayBuffer, digest: string, signal: AbortSignal): Promise<number> {
+	const cached = await loadCachedDocument(bytes, 0, '', digest, signal);
+	const pdf = await waitForCurrentPdfWork(cached.document, cached, signal);
+	return pdf.numPages;
 }
 
 /** Inspect disposable upload bytes without disturbing the live viewer cache. */

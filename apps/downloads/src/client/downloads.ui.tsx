@@ -1,5 +1,6 @@
 /** @jsx h */
 import { h, hydrate } from 'preact';
+import { resolveAppLocale } from '../../../../libs/capabilities/preview-link-preferences.constant.ts';
 import { parseDownloadSnapshot } from '../../../../libs/package-downloads/downloads-query.service.ts';
 import { DownloadsView, type DownloadsData } from '../components/downloads-view.component.tsx';
 
@@ -10,7 +11,7 @@ async function initialize(container: HTMLElement, path: string, prefix: string):
 	if (!response.ok) return;
 	const data = await response.json() as DownloadsData;
 	const snapshot = data.snapshot ? parseDownloadSnapshot(data.snapshot) : null;
-	const locale = document.documentElement.lang === 'es' ? 'es' : 'en';
+	const locale = resolveAppLocale(document.documentElement.lang);
 	const packageId = container.dataset.package;
 	hydrate(h(DownloadsView, { locale, prefix, snapshot, catalog: data.catalog, nativeChannels: data.nativeChannels, ...(packageId && { packageId }) }), container);
 }

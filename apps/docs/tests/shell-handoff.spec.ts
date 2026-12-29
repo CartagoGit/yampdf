@@ -1,16 +1,24 @@
-import { expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { ensureTestChrome } from "../../../libs/native/chrome-toolchain.helper.ts";
+import { docsBrowser } from "./browser-fixture.helper.ts";
 import { PreviewCdpClient, openOwnedPreviewBrowser } from "../../preview/tests/devtools-browser.helper.ts";
 import { findDevToolsPages } from "../../preview/tests/devtools-target.helper.ts";
 import { createPreviewServer } from "../../preview/src/server/preview.script.ts";
 import { buildDocs } from "../src/server/build.script.ts";
 
 const root = resolve(import.meta.dir, "../../..");
+const browserPath = docsBrowser(root);
 const docsBase = "/yampdf/";
 const previewPort = 4780;
+let previewServer: Awaited<ReturnType<typeof createPreviewServer>>;
+
+// The first local Preview startup may also need to compile the native worker.
+beforeAll(async () => {
+  previewServer = await createPreviewServer({ port: previewPort });
+}, 330_000);
+afterAll(() => previewServer?.stop());
 
 async function waitFor<T>(read: () => Promise<T | null>, timeoutMs: number, message: string): Promise<T> {
   const deadline = Date.now() + timeoutMs;
@@ -25,11 +33,10 @@ async function waitFor<T>(read: () => Promise<T | null>, timeoutMs: number, mess
 test("an explicit Docs browser handoff opens Preview with the selected app state", async () => {
   const output = await mkdtemp(join(tmpdir(), "yampdf-docs-handoff-"));
   let docsServer: ReturnType<typeof Bun.serve> | undefined;
-  let previewServer: Awaited<ReturnType<typeof createPreviewServer>> | undefined;
   let browser: Awaited<ReturnType<typeof openOwnedPreviewBrowser>> | undefined;
   let previewClient: PreviewCdpClient | undefined;
   try {
-    await buildDocs(docsBase, output);
+    await buildDocs(docsBase, output, { localStudio: true });
     docsServer = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
@@ -41,8 +48,7 @@ test("an explicit Docs browser handoff opens Preview with the selected app state
         return await file.exists() ? new Response(file) : new Response(null, { status: 404 });
       },
     });
-    previewServer = await createPreviewServer({ port: previewPort });
-    const enginePath = ensureTestChrome(root);
+    const enginePath = browserPath();
     browser = await openOwnedPreviewBrowser({
       root,
       enginePath,
@@ -101,7 +107,7 @@ test("an explicit Docs browser handoff opens Preview with the selected app state
       accessedPreview: false,
     });
     expect(new URL(selectedHref.href).origin).toBe(previewServer.url);
-    expect(await findDevToolsPages(browser.profile, (page) => page.url.startsWith(previewServer!.url))).toHaveLength(0);
+    expect(await findDevToolsPages(browser.profile, (page) => page.url.startsWith(previewServer.url))).toHaveLength(0);
 
     const bounds = await browser.client.evaluate(`(() => {
       const link = document.querySelector('[data-playground-preview]');
@@ -114,7 +120,7 @@ test("an explicit Docs browser handoff opens Preview with the selected app state
     await browser.client.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: bounds.x, y: bounds.y, button: "left", buttons: 0, clickCount: 1 });
 
     const previewPage = await waitFor(async () =>
-      (await findDevToolsPages(browser!.profile, (page) => page.url.startsWith(previewServer!.url)))[0] ?? null,
+      (await findDevToolsPages(browser!.profile, (page) => page.url.startsWith(previewServer.url)))[0] ?? null,
       10_000,
       `The explicit Docs click did not open Preview; targets: ${JSON.stringify(await findDevToolsPages(browser.profile, () => true))}`,
     );
@@ -141,7 +147,6 @@ test("an explicit Docs browser handoff opens Preview with the selected app state
   } finally {
     previewClient?.close();
     await browser?.close();
-    await previewServer?.stop();
     docsServer?.stop(true);
     await rm(output, { recursive: true, force: true });
   }

@@ -9,14 +9,18 @@
       "templateId": "badge",
       "name": {
         "en": "Keynote speaker",
-        "es": "Ponente principal"
+        "es": "Ponente principal",
+        "fr": "Conférencier principal",
+        "pt": "Orador principal"
       },
       "suggestedFor": [
         "badge"
       ],
       "help": {
         "en": "Projects two localized rows for keynote speaker while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para ponente principal conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para ponente principal conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour conférencier principal tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para orador principal mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -25,11 +29,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -38,7 +46,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -46,7 +56,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -54,11 +66,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -81,14 +97,18 @@
       "templateId": "badge",
       "name": {
         "en": "Workshop host",
-        "es": "Moderador del taller"
+        "es": "Moderador del taller",
+        "fr": "Animateur de l’atelier",
+        "pt": "Anfitrião da oficina"
       },
       "suggestedFor": [
         "badge"
       ],
       "help": {
         "en": "Projects two localized rows for workshop host while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para moderador del taller conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para moderador del taller conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour animateur de l’atelier tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para anfitrião da oficina mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -97,11 +117,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -110,7 +134,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -118,7 +144,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -126,11 +154,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -153,14 +185,18 @@
       "templateId": "badge",
       "name": {
         "en": "Community guest",
-        "es": "Invitado de la comunidad"
+        "es": "Invitado de la comunidad",
+        "fr": "Invité de la communauté",
+        "pt": "Convidado da comunidade"
       },
       "suggestedFor": [
         "badge"
       ],
       "help": {
         "en": "Projects two localized rows for community guest while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para invitado de la comunidad conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para invitado de la comunidad conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour invité de la communauté tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para convidado da comunidade mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -169,11 +205,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -182,7 +222,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -190,7 +232,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -198,11 +242,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -225,14 +273,18 @@
       "templateId": "case-study",
       "name": {
         "en": "Courtyard house",
-        "es": "Casa patio"
+        "es": "Casa patio",
+        "fr": "Maison à patio",
+        "pt": "Casa com pátio"
       },
       "suggestedFor": [
         "case-study"
       ],
       "help": {
         "en": "Projects two localized rows for courtyard house while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para casa patio conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para casa patio conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour maison à patio tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para casa com pátio mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -241,11 +293,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -254,7 +310,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -262,7 +320,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -270,11 +330,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -297,14 +361,18 @@
       "templateId": "case-study",
       "name": {
         "en": "Studio conversion",
-        "es": "Reconversión de estudio"
+        "es": "Reconversión de estudio",
+        "fr": "Transformation du studio",
+        "pt": "Conversão do estúdio"
       },
       "suggestedFor": [
         "case-study"
       ],
       "help": {
         "en": "Projects two localized rows for studio conversion while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para reconversión de estudio conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para reconversión de estudio conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour transformation du studio tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para conversão do estúdio mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -313,11 +381,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -326,7 +398,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -334,7 +408,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -342,11 +418,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -369,14 +449,18 @@
       "templateId": "case-study",
       "name": {
         "en": "Civic pavilion",
-        "es": "Pabellón cívico"
+        "es": "Pabellón cívico",
+        "fr": "Pavillon citoyen",
+        "pt": "Pavilhão cívico"
       },
       "suggestedFor": [
         "case-study"
       ],
       "help": {
         "en": "Projects two localized rows for civic pavilion while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para pabellón cívico conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para pabellón cívico conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour pavillon citoyen tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para pavilhão cívico mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -385,11 +469,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -398,7 +486,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -406,7 +496,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -414,11 +506,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -441,14 +537,18 @@
       "templateId": "catalog",
       "name": {
         "en": "Lighting collection",
-        "es": "Colección de iluminación"
+        "es": "Colección de iluminación",
+        "fr": "Collection luminaires",
+        "pt": "Coleção de iluminação"
       },
       "suggestedFor": [
         "catalog"
       ],
       "help": {
         "en": "Projects two localized rows for lighting collection while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para colección de iluminación conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para colección de iluminación conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour collection luminaires tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para coleção de iluminação mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -457,11 +557,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -470,7 +574,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -478,7 +584,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -486,11 +594,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -513,14 +625,18 @@
       "templateId": "catalog",
       "name": {
         "en": "Objects collection",
-        "es": "Colección de objetos"
+        "es": "Colección de objetos",
+        "fr": "Collection d’objets",
+        "pt": "Coleção de objetos"
       },
       "suggestedFor": [
         "catalog"
       ],
       "help": {
         "en": "Projects two localized rows for objects collection while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para colección de objetos conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para colección de objetos conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour collection d’objets tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para coleção de objetos mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -529,11 +645,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -542,7 +662,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -550,7 +672,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -558,11 +682,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -585,14 +713,18 @@
       "templateId": "catalog",
       "name": {
         "en": "Field kit",
-        "es": "Kit de campo"
+        "es": "Kit de campo",
+        "fr": "Kit de terrain",
+        "pt": "Kit de campo"
       },
       "suggestedFor": [
         "catalog"
       ],
       "help": {
         "en": "Projects two localized rows for field kit while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para kit de campo conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para kit de campo conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour kit de terrain tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para kit de campo mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -601,11 +733,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -614,7 +750,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -622,7 +760,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -630,11 +770,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -657,14 +801,18 @@
       "templateId": "certificate",
       "name": {
         "en": "Ecology workshop",
-        "es": "Taller de ecología"
+        "es": "Taller de ecología",
+        "fr": "Atelier d’écologie",
+        "pt": "Oficina de ecologia"
       },
       "suggestedFor": [
         "certificate"
       ],
       "help": {
         "en": "Projects two localized rows for ecology workshop while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para taller de ecología conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para taller de ecología conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour atelier d’écologie tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para oficina de ecologia mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -673,11 +821,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -686,7 +838,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -694,7 +848,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -702,11 +858,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -732,14 +892,18 @@
       "templateId": "certificate",
       "name": {
         "en": "Urban garden study",
-        "es": "Estudio de huerto urbano"
+        "es": "Estudio de huerto urbano",
+        "fr": "Étude d’un jardin urbain",
+        "pt": "Estudo de um jardim urbano"
       },
       "suggestedFor": [
         "certificate"
       ],
       "help": {
         "en": "Projects two localized rows for urban garden study while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para estudio de huerto urbano conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para estudio de huerto urbano conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour étude d’un jardin urbain tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para estudo de um jardim urbano mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -748,11 +912,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -761,7 +929,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -769,7 +939,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -777,11 +949,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -807,14 +983,18 @@
       "templateId": "certificate",
       "name": {
         "en": "Climate literacy",
-        "es": "Alfabetización climática"
+        "es": "Alfabetización climática",
+        "fr": "Sensibilisation au climat",
+        "pt": "Literacia climática"
       },
       "suggestedFor": [
         "certificate"
       ],
       "help": {
         "en": "Projects two localized rows for climate literacy while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para alfabetización climática conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para alfabetización climática conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour sensibilisation au climat tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para literacia climática mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -823,11 +1003,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -836,7 +1020,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -844,7 +1030,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -852,11 +1040,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -882,14 +1074,18 @@
       "templateId": "event-ticket",
       "name": {
         "en": "Opening night",
-        "es": "Noche de apertura"
+        "es": "Noche de apertura",
+        "fr": "Soirée d’ouverture",
+        "pt": "Noite de inauguração"
       },
       "suggestedFor": [
         "event-ticket"
       ],
       "help": {
         "en": "Projects two localized rows for opening night while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para noche de apertura conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para noche de apertura conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour soirée d’ouverture tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para noite de inauguração mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -898,11 +1094,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -911,7 +1111,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -919,7 +1121,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -927,11 +1131,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -957,14 +1165,18 @@
       "templateId": "event-ticket",
       "name": {
         "en": "Weekend pass",
-        "es": "Pase de fin de semana"
+        "es": "Pase de fin de semana",
+        "fr": "Pass week-end",
+        "pt": "Passe de fim de semana"
       },
       "suggestedFor": [
         "event-ticket"
       ],
       "help": {
         "en": "Projects two localized rows for weekend pass while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para pase de fin de semana conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para pase de fin de semana conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour pass week-end tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para passe de fim de semana mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -973,11 +1185,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -986,7 +1202,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -994,7 +1212,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -1002,11 +1222,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -1032,14 +1256,18 @@
       "templateId": "event-ticket",
       "name": {
         "en": "Studio session",
-        "es": "Sesión de estudio"
+        "es": "Sesión de estudio",
+        "fr": "Session en studio",
+        "pt": "Sessão de estúdio"
       },
       "suggestedFor": [
         "event-ticket"
       ],
       "help": {
         "en": "Projects two localized rows for studio session while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para sesión de estudio conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para sesión de estudio conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour session en studio tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para sessão de estúdio mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -1048,11 +1276,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -1061,7 +1293,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -1069,7 +1303,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -1077,11 +1313,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -1107,14 +1347,18 @@
       "templateId": "invoice",
       "name": {
         "en": "Research retainer",
-        "es": "Anticipo de investigación"
+        "es": "Anticipo de investigación",
+        "fr": "Accompagnement de recherche",
+        "pt": "Avença de investigação"
       },
       "suggestedFor": [
         "invoice"
       ],
       "help": {
         "en": "Projects two localized rows for research retainer while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para anticipo de investigación conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para anticipo de investigación conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour accompagnement de recherche tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para avença de investigação mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -1123,11 +1367,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -1136,7 +1384,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -1144,7 +1394,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -1152,11 +1404,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -1179,14 +1435,18 @@
       "templateId": "invoice",
       "name": {
         "en": "Print production",
-        "es": "Producción impresa"
+        "es": "Producción impresa",
+        "fr": "Production imprimée",
+        "pt": "Produção gráfica"
       },
       "suggestedFor": [
         "invoice"
       ],
       "help": {
         "en": "Projects two localized rows for print production while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para producción impresa conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para producción impresa conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour production imprimée tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para produção gráfica mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -1195,11 +1455,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -1208,7 +1472,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -1216,7 +1482,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -1224,11 +1492,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -1251,14 +1523,18 @@
       "templateId": "invoice",
       "name": {
         "en": "Site audit",
-        "es": "Auditoría del espacio"
+        "es": "Auditoría del espacio",
+        "fr": "Audit de site",
+        "pt": "Auditoria do local"
       },
       "suggestedFor": [
         "invoice"
       ],
       "help": {
         "en": "Projects two localized rows for site audit while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para auditoría del espacio conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para auditoría del espacio conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour audit de site tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para auditoria do local mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -1267,11 +1543,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -1280,7 +1560,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -1288,7 +1570,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -1296,11 +1580,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -1323,14 +1611,18 @@
       "templateId": "label",
       "name": {
         "en": "Amber reserve",
-        "es": "Reserva ámbar"
+        "es": "Reserva ámbar",
+        "fr": "Réserve ambrée",
+        "pt": "Reserva âmbar"
       },
       "suggestedFor": [
         "label"
       ],
       "help": {
         "en": "Projects two localized rows for amber reserve while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para reserva ámbar conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para reserva ámbar conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour réserve ambrée tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para reserva âmbar mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -1339,11 +1631,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -1352,7 +1648,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -1360,7 +1658,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -1368,11 +1668,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -1398,14 +1702,18 @@
       "templateId": "label",
       "name": {
         "en": "Studio blend",
-        "es": "Mezcla de estudio"
+        "es": "Mezcla de estudio",
+        "fr": "Mélange du studio",
+        "pt": "Mistura do estúdio"
       },
       "suggestedFor": [
         "label"
       ],
       "help": {
         "en": "Projects two localized rows for studio blend while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para mezcla de estudio conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para mezcla de estudio conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour mélange du studio tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para mistura do estúdio mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -1414,11 +1722,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -1427,7 +1739,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -1435,7 +1749,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -1443,11 +1759,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -1473,14 +1793,18 @@
       "templateId": "label",
       "name": {
         "en": "Collector edition",
-        "es": "Edición de coleccionista"
+        "es": "Edición de coleccionista",
+        "fr": "Édition collector",
+        "pt": "Edição de colecionador"
       },
       "suggestedFor": [
         "label"
       ],
       "help": {
         "en": "Projects two localized rows for collector edition while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para edición de coleccionista conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para edición de coleccionista conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour édition collector tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para edição de colecionador mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -1489,11 +1813,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -1502,7 +1830,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -1510,7 +1840,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -1518,11 +1850,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -1548,14 +1884,18 @@
       "templateId": "labels",
       "name": {
         "en": "Daily dispatch",
-        "es": "Envío diario"
+        "es": "Envío diario",
+        "fr": "Envoi quotidien",
+        "pt": "Envio diário"
       },
       "suggestedFor": [
         "labels"
       ],
       "help": {
         "en": "Projects two localized rows for daily dispatch while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para envío diario conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para envío diario conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour envoi quotidien tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para envio diário mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -1564,11 +1904,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -1577,7 +1921,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -1585,7 +1931,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -1593,11 +1941,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -1620,14 +1972,18 @@
       "templateId": "labels",
       "name": {
         "en": "Sample set",
-        "es": "Lote de muestras"
+        "es": "Lote de muestras",
+        "fr": "Jeu d’échantillons",
+        "pt": "Conjunto de amostras"
       },
       "suggestedFor": [
         "labels"
       ],
       "help": {
         "en": "Projects two localized rows for sample set while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para lote de muestras conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para lote de muestras conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour jeu d’échantillons tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para conjunto de amostras mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -1636,11 +1992,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -1649,7 +2009,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -1657,7 +2019,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -1665,11 +2029,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -1692,14 +2060,18 @@
       "templateId": "labels",
       "name": {
         "en": "Archive box",
-        "es": "Caja de archivo"
+        "es": "Caja de archivo",
+        "fr": "Boîte d’archives",
+        "pt": "Caixa de arquivo"
       },
       "suggestedFor": [
         "labels"
       ],
       "help": {
         "en": "Projects two localized rows for archive box while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para caja de archivo conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para caja de archivo conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour boîte d’archives tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para caixa de arquivo mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -1708,11 +2080,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -1721,7 +2097,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -1729,7 +2107,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -1737,11 +2117,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -1764,14 +2148,18 @@
       "templateId": "lookbook",
       "name": {
         "en": "Spring editorial",
-        "es": "Editorial de primavera"
+        "es": "Editorial de primavera",
+        "fr": "Dossier de printemps",
+        "pt": "Edição de primavera"
       },
       "suggestedFor": [
         "lookbook"
       ],
       "help": {
         "en": "Projects two localized rows for spring editorial while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para editorial de primavera conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para editorial de primavera conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour dossier de printemps tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para edição de primavera mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -1780,11 +2168,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -1793,7 +2185,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -1801,7 +2195,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -1809,11 +2205,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -1839,14 +2239,18 @@
       "templateId": "lookbook",
       "name": {
         "en": "Material study",
-        "es": "Estudio de materiales"
+        "es": "Estudio de materiales",
+        "fr": "Étude des matériaux",
+        "pt": "Estudo de materiais"
       },
       "suggestedFor": [
         "lookbook"
       ],
       "help": {
         "en": "Projects two localized rows for material study while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para estudio de materiales conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para estudio de materiales conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour étude des matériaux tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para estudo de materiais mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -1855,11 +2259,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -1868,7 +2276,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -1876,7 +2286,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -1884,11 +2296,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -1914,14 +2330,18 @@
       "templateId": "lookbook",
       "name": {
         "en": "Night study",
-        "es": "Estudio nocturno"
+        "es": "Estudio nocturno",
+        "fr": "Étude nocturne",
+        "pt": "Estudo noturno"
       },
       "suggestedFor": [
         "lookbook"
       ],
       "help": {
         "en": "Projects two localized rows for night study while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para estudio nocturno conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para estudio nocturno conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour étude nocturne tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para estudo noturno mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -1930,11 +2350,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -1943,7 +2367,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -1951,7 +2377,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -1959,11 +2387,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -1989,14 +2421,18 @@
       "templateId": "magazine",
       "name": {
         "en": "Architecture issue",
-        "es": "Número de arquitectura"
+        "es": "Número de arquitectura",
+        "fr": "Numéro architecture",
+        "pt": "Edição de arquitetura"
       },
       "suggestedFor": [
         "magazine"
       ],
       "help": {
         "en": "Projects two localized rows for architecture issue while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para número de arquitectura conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para número de arquitectura conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour numéro architecture tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para edição de arquitetura mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -2005,11 +2441,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -2018,7 +2458,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -2026,7 +2468,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -2034,11 +2478,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -2061,14 +2509,18 @@
       "templateId": "magazine",
       "name": {
         "en": "Garden issue",
-        "es": "Número de jardines"
+        "es": "Número de jardines",
+        "fr": "Numéro jardin",
+        "pt": "Edição de jardinagem"
       },
       "suggestedFor": [
         "magazine"
       ],
       "help": {
         "en": "Projects two localized rows for garden issue while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para número de jardines conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para número de jardines conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour numéro jardin tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para edição de jardinagem mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -2077,11 +2529,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -2090,7 +2546,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -2098,7 +2556,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -2106,11 +2566,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -2133,14 +2597,18 @@
       "templateId": "magazine",
       "name": {
         "en": "Makers issue",
-        "es": "Número de creadores"
+        "es": "Número de creadores",
+        "fr": "Numéro artisans",
+        "pt": "Edição de criadores"
       },
       "suggestedFor": [
         "magazine"
       ],
       "help": {
         "en": "Projects two localized rows for makers issue while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para número de creadores conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para número de creadores conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour numéro artisans tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para edição de criadores mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -2149,11 +2617,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -2162,7 +2634,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -2170,7 +2644,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -2178,11 +2654,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -2205,14 +2685,18 @@
       "templateId": "menu",
       "name": {
         "en": "Seasonal menu",
-        "es": "Menú de temporada"
+        "es": "Menú de temporada",
+        "fr": "Menu de saison",
+        "pt": "Menu sazonal"
       },
       "suggestedFor": [
         "menu"
       ],
       "help": {
         "en": "Projects two localized rows for seasonal menu while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para menú de temporada conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para menú de temporada conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour menu de saison tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para menu sazonal mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -2221,11 +2705,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -2234,7 +2722,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -2242,7 +2732,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -2250,11 +2742,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -2277,14 +2773,18 @@
       "templateId": "menu",
       "name": {
         "en": "Garden lunch",
-        "es": "Almuerzo del huerto"
+        "es": "Almuerzo del huerto",
+        "fr": "Déjeuner au jardin",
+        "pt": "Almoço no jardim"
       },
       "suggestedFor": [
         "menu"
       ],
       "help": {
         "en": "Projects two localized rows for garden lunch while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para almuerzo del huerto conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para almuerzo del huerto conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour déjeuner au jardin tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para almoço no jardim mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -2293,11 +2793,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -2306,7 +2810,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -2314,7 +2820,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -2322,11 +2830,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -2349,14 +2861,18 @@
       "templateId": "menu",
       "name": {
         "en": "Evening tasting",
-        "es": "Degustación nocturna"
+        "es": "Degustación nocturna",
+        "fr": "Dégustation en soirée",
+        "pt": "Prova ao final do dia"
       },
       "suggestedFor": [
         "menu"
       ],
       "help": {
         "en": "Projects two localized rows for evening tasting while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para degustación nocturna conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para degustación nocturna conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour dégustation en soirée tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para prova ao final do dia mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -2365,11 +2881,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -2378,7 +2898,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -2386,7 +2908,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -2394,11 +2918,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -2421,14 +2949,18 @@
       "templateId": "mixed",
       "name": {
         "en": "Studio practice",
-        "es": "Práctica de estudio"
+        "es": "Práctica de estudio",
+        "fr": "Pratique en studio",
+        "pt": "Prática de estúdio"
       },
       "suggestedFor": [
         "mixed"
       ],
       "help": {
         "en": "Projects two localized rows for studio practice while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para práctica de estudio conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para práctica de estudio conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour pratique en studio tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para prática de estúdio mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -2437,11 +2969,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -2450,7 +2986,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -2458,7 +2996,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -2466,11 +3006,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -2493,14 +3037,18 @@
       "templateId": "mixed",
       "name": {
         "en": "Mixed-use renewal",
-        "es": "Rehabilitación de uso mixto"
+        "es": "Rehabilitación de uso mixto",
+        "fr": "Renouvellement à usage mixte",
+        "pt": "Requalificação de uso misto"
       },
       "suggestedFor": [
         "mixed"
       ],
       "help": {
         "en": "Projects two localized rows for mixed-use renewal while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para rehabilitación de uso mixto conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para rehabilitación de uso mixto conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour renouvellement à usage mixte tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para requalificação de uso misto mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -2509,11 +3057,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -2522,7 +3074,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -2530,7 +3084,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -2538,11 +3094,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -2565,14 +3125,18 @@
       "templateId": "mixed",
       "name": {
         "en": "Research digest",
-        "es": "Resumen de investigación"
+        "es": "Resumen de investigación",
+        "fr": "Synthèse de recherche",
+        "pt": "Resumo de investigação"
       },
       "suggestedFor": [
         "mixed"
       ],
       "help": {
         "en": "Projects two localized rows for research digest while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para resumen de investigación conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para resumen de investigación conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour synthèse de recherche tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para resumo de investigação mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -2581,11 +3145,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -2594,7 +3162,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -2602,7 +3172,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -2610,11 +3182,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -2637,14 +3213,18 @@
       "templateId": "portfolio",
       "name": {
         "en": "Civic work",
-        "es": "Obra cívica"
+        "es": "Obra cívica",
+        "fr": "Projet civique",
+        "pt": "Projeto cívico"
       },
       "suggestedFor": [
         "portfolio"
       ],
       "help": {
         "en": "Projects two localized rows for civic work while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para obra cívica conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para obra cívica conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour projet civique tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para projeto cívico mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -2653,11 +3233,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -2666,7 +3250,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -2674,7 +3260,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -2682,11 +3270,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -2709,14 +3301,18 @@
       "templateId": "portfolio",
       "name": {
         "en": "Interior series",
-        "es": "Serie de interiores"
+        "es": "Serie de interiores",
+        "fr": "Série décoration intérieure",
+        "pt": "Série de interiores"
       },
       "suggestedFor": [
         "portfolio"
       ],
       "help": {
         "en": "Projects two localized rows for interior series while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para serie de interiores conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para serie de interiores conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour série décoration intérieure tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para série de interiores mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -2725,11 +3321,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -2738,7 +3338,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -2746,7 +3348,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -2754,11 +3358,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -2781,14 +3389,18 @@
       "templateId": "portfolio",
       "name": {
         "en": "Product direction",
-        "es": "Dirección de producto"
+        "es": "Dirección de producto",
+        "fr": "Direction produit",
+        "pt": "Direção de produto"
       },
       "suggestedFor": [
         "portfolio"
       ],
       "help": {
         "en": "Projects two localized rows for product direction while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para dirección de producto conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para dirección de producto conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour direction produit tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para direção de produto mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -2797,11 +3409,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -2810,7 +3426,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -2818,7 +3436,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -2826,11 +3446,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -2853,14 +3477,18 @@
       "templateId": "proposal",
       "name": {
         "en": "Community renewal",
-        "es": "Renovación comunitaria"
+        "es": "Renovación comunitaria",
+        "fr": "Renouveau communautaire",
+        "pt": "Renovação comunitária"
       },
       "suggestedFor": [
         "proposal"
       ],
       "help": {
         "en": "Projects two localized rows for community renewal while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para renovación comunitaria conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para renovación comunitaria conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour renouveau communautaire tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para renovação comunitária mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -2869,11 +3497,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -2882,7 +3514,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -2890,7 +3524,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -2898,11 +3534,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -2925,14 +3565,18 @@
       "templateId": "proposal",
       "name": {
         "en": "Research studio",
-        "es": "Estudio de investigación"
+        "es": "Estudio de investigación",
+        "fr": "Studio de recherche",
+        "pt": "Estúdio de investigação"
       },
       "suggestedFor": [
         "proposal"
       ],
       "help": {
         "en": "Projects two localized rows for research studio while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para estudio de investigación conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para estudio de investigación conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour studio de recherche tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para estúdio de investigação mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -2941,11 +3585,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -2954,7 +3602,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -2962,7 +3612,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -2970,11 +3622,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -2997,14 +3653,18 @@
       "templateId": "proposal",
       "name": {
         "en": "Retail concept",
-        "es": "Concepto comercial"
+        "es": "Concepto comercial",
+        "fr": "Concept de vente",
+        "pt": "Conceito de retalho"
       },
       "suggestedFor": [
         "proposal"
       ],
       "help": {
         "en": "Projects two localized rows for retail concept while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para concepto comercial conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para concepto comercial conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour concept de vente tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para conceito de retalho mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -3013,11 +3673,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -3026,7 +3690,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -3034,7 +3700,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -3042,11 +3710,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -3069,14 +3741,18 @@
       "templateId": "recipe",
       "name": {
         "en": "Herb flatbread",
-        "es": "Pan plano con hierbas"
+        "es": "Pan plano con hierbas",
+        "fr": "Pain plat aux herbes",
+        "pt": "Pão achatado com ervas"
       },
       "suggestedFor": [
         "recipe"
       ],
       "help": {
         "en": "Projects two localized rows for herb flatbread while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para pan plano con hierbas conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para pan plano con hierbas conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour pain plat aux herbes tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para pão achatado com ervas mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -3085,11 +3761,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -3098,7 +3778,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -3106,7 +3788,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -3114,11 +3798,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -3141,14 +3829,18 @@
       "templateId": "recipe",
       "name": {
         "en": "Garden bowl",
-        "es": "Bol del huerto"
+        "es": "Bol del huerto",
+        "fr": "Bol du jardin",
+        "pt": "Taça do jardim"
       },
       "suggestedFor": [
         "recipe"
       ],
       "help": {
         "en": "Projects two localized rows for garden bowl while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para bol del huerto conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para bol del huerto conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour bol du jardin tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para taça do jardim mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -3157,11 +3849,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -3170,7 +3866,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -3178,7 +3876,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -3186,11 +3886,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -3213,14 +3917,18 @@
       "templateId": "recipe",
       "name": {
         "en": "Citrus cake",
-        "es": "Pastel de cítricos"
+        "es": "Pastel de cítricos",
+        "fr": "Gâteau aux agrumes",
+        "pt": "Bolo de citrinos"
       },
       "suggestedFor": [
         "recipe"
       ],
       "help": {
         "en": "Projects two localized rows for citrus cake while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para pastel de cítricos conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para pastel de cítricos conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour gâteau aux agrumes tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para bolo de citrinos mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -3229,11 +3937,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -3242,7 +3954,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -3250,7 +3964,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -3258,11 +3974,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -3285,14 +4005,18 @@
       "templateId": "report",
       "name": {
         "en": "Operations quarter",
-        "es": "Trimestre de operaciones"
+        "es": "Trimestre de operaciones",
+        "fr": "Trimestre des opérations",
+        "pt": "Trimestre de operações"
       },
       "suggestedFor": [
         "report"
       ],
       "help": {
         "en": "Projects two localized rows for operations quarter while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para trimestre de operaciones conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para trimestre de operaciones conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour trimestre des opérations tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para trimestre de operações mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -3301,11 +4025,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -3314,7 +4042,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -3322,7 +4052,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -3330,11 +4062,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -3357,14 +4093,18 @@
       "templateId": "report",
       "name": {
         "en": "Impact review",
-        "es": "Revisión de impacto"
+        "es": "Revisión de impacto",
+        "fr": "Bilan d’impact",
+        "pt": "Avaliação de impacto"
       },
       "suggestedFor": [
         "report"
       ],
       "help": {
         "en": "Projects two localized rows for impact review while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para revisión de impacto conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para revisión de impacto conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour bilan d’impact tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para avaliação de impacto mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -3373,11 +4113,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -3386,7 +4130,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -3394,7 +4140,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -3402,11 +4150,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -3429,14 +4181,18 @@
       "templateId": "report",
       "name": {
         "en": "Research summary",
-        "es": "Resumen de investigación"
+        "es": "Resumen de investigación",
+        "fr": "Résumé de recherche",
+        "pt": "Síntese de investigação"
       },
       "suggestedFor": [
         "report"
       ],
       "help": {
         "en": "Projects two localized rows for research summary while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para resumen de investigación conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para resumen de investigación conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour résumé de recherche tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para síntese de investigação mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -3445,11 +4201,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -3458,7 +4218,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -3466,7 +4228,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -3474,11 +4238,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -3501,14 +4269,18 @@
       "templateId": "shipping-label",
       "name": {
         "en": "Priority parcel",
-        "es": "Paquete prioritario"
+        "es": "Paquete prioritario",
+        "fr": "Colis prioritaire",
+        "pt": "Encomenda prioritária"
       },
       "suggestedFor": [
         "shipping-label"
       ],
       "help": {
         "en": "Projects two localized rows for priority parcel while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para paquete prioritario conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para paquete prioritario conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour colis prioritaire tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para encomenda prioritária mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -3517,11 +4289,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -3530,7 +4306,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -3538,7 +4316,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -3546,11 +4326,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -3576,14 +4360,18 @@
       "templateId": "shipping-label",
       "name": {
         "en": "Studio sample",
-        "es": "Muestra de estudio"
+        "es": "Muestra de estudio",
+        "fr": "Échantillon du studio",
+        "pt": "Amostra do estúdio"
       },
       "suggestedFor": [
         "shipping-label"
       ],
       "help": {
         "en": "Projects two localized rows for studio sample while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para muestra de estudio conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para muestra de estudio conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour échantillon du studio tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para amostra do estúdio mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -3592,11 +4380,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -3605,7 +4397,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -3613,7 +4407,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -3621,11 +4417,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -3651,14 +4451,18 @@
       "templateId": "shipping-label",
       "name": {
         "en": "International proof",
-        "es": "Prueba internacional"
+        "es": "Prueba internacional",
+        "fr": "Épreuve internationale",
+        "pt": "Prova internacional"
       },
       "suggestedFor": [
         "shipping-label"
       ],
       "help": {
         "en": "Projects two localized rows for international proof while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para prueba internacional conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para prueba internacional conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour épreuve internationale tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para prova internacional mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -3667,11 +4471,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -3680,7 +4488,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -3688,7 +4498,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -3696,11 +4508,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -3726,14 +4542,18 @@
       "templateId": "unicode",
       "name": {
         "en": "Global launch",
-        "es": "Lanzamiento global"
+        "es": "Lanzamiento global",
+        "fr": "Lancement mondial",
+        "pt": "Lançamento global"
       },
       "suggestedFor": [
         "unicode"
       ],
       "help": {
         "en": "Projects two localized rows for global launch while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para lanzamiento global conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para lanzamiento global conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour lancement mondial tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para lançamento global mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -3742,11 +4562,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -3755,7 +4579,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -3763,7 +4589,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -3771,11 +4599,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -3798,14 +4630,18 @@
       "templateId": "unicode",
       "name": {
         "en": "Multilingual type",
-        "es": "Tipografía multilingüe"
+        "es": "Tipografía multilingüe",
+        "fr": "Typographie multilingue",
+        "pt": "Tipografia multilingue"
       },
       "suggestedFor": [
         "unicode"
       ],
       "help": {
         "en": "Projects two localized rows for multilingual type while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para tipografía multilingüe conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para tipografía multilingüe conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour typographie multilingue tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para tipografia multilingue mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -3814,11 +4650,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -3827,7 +4667,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -3835,7 +4677,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -3843,11 +4687,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -3870,14 +4718,18 @@
       "templateId": "unicode",
       "name": {
         "en": "Universal access",
-        "es": "Acceso universal"
+        "es": "Acceso universal",
+        "fr": "Accès universel",
+        "pt": "Acesso universal"
       },
       "suggestedFor": [
         "unicode"
       ],
       "help": {
         "en": "Projects two localized rows for universal access while preserving the template base document.",
-        "es": "Proyecta dos filas localizadas para acceso universal conservando el documento base de la plantilla."
+        "es": "Proyecta dos filas localizadas para acceso universal conservando el documento base de la plantilla.",
+        "fr": "Projette deux lignes localisées pour accès universel tout en conservant le document de base du modèle.",
+        "pt": "Projeta duas linhas localizadas para acesso universal mantendo o documento base do modelo."
       },
       "schema": [
         {
@@ -3886,11 +4738,15 @@
           "required": true,
           "label": {
             "en": "Variant copy",
-            "es": "Texto de variante"
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
           },
           "help": {
             "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante."
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
           }
         },
         {
@@ -3899,7 +4755,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -3907,7 +4765,9 @@
           "type": "image",
           "label": {
             "en": "Image",
-            "es": "Imagen"
+            "es": "Imagen",
+            "fr": "Image",
+            "pt": "Imagem"
           }
         },
         {
@@ -3915,11 +4775,15 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           },
           "help": {
             "en": "Optional per-item override.",
-            "es": "Sustitución opcional por fila."
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
           }
         }
       ],
@@ -3942,14 +4806,18 @@
       "templateId": "resume",
       "name": {
         "en": "Operations coordinator",
-        "es": "Coordinación de operaciones"
+        "es": "Coordinación de operaciones",
+        "fr": "Coordinateur des opérations",
+        "pt": "Coordenador de operações"
       },
       "suggestedFor": [
         "resume"
       ],
       "help": {
         "en": "Uses editable synthetic resume details in English and Spanish.",
-        "es": "Usa datos ficticios y editables de un currículum en inglés y español."
+        "es": "Usa datos ficticios y editables de un currículum en inglés y español.",
+        "fr": "Utilise des informations fictives modifiables de CV en anglais et en espagnol.",
+        "pt": "Usa dados fictícios e editáveis de currículo em inglês e espanhol."
       },
       "schema": [
         {
@@ -3958,7 +4826,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -3967,7 +4837,9 @@
           "required": true,
           "label": {
             "en": "Name",
-            "es": "Nombre"
+            "es": "Nombre",
+            "fr": "Nom",
+            "pt": "Nome"
           }
         },
         {
@@ -3976,7 +4848,9 @@
           "required": true,
           "label": {
             "en": "Contact",
-            "es": "Contacto"
+            "es": "Contacto",
+            "fr": "Coordonnées",
+            "pt": "Contacto"
           }
         },
         {
@@ -3985,7 +4859,9 @@
           "required": true,
           "label": {
             "en": "Experience heading",
-            "es": "Título de experiencia"
+            "es": "Título de experiencia",
+            "fr": "Titre de l’expérience",
+            "pt": "Título da experiência"
           }
         },
         {
@@ -3994,7 +4870,9 @@
           "required": true,
           "label": {
             "en": "Role",
-            "es": "Puesto"
+            "es": "Puesto",
+            "fr": "Poste",
+            "pt": "Função"
           }
         },
         {
@@ -4003,7 +4881,9 @@
           "required": true,
           "label": {
             "en": "Organization and dates",
-            "es": "Organización y fechas"
+            "es": "Organización y fechas",
+            "fr": "Organisation et dates",
+            "pt": "Organização e datas"
           }
         },
         {
@@ -4012,7 +4892,9 @@
           "required": true,
           "label": {
             "en": "First achievement",
-            "es": "Primer logro"
+            "es": "Primer logro",
+            "fr": "Premier accomplissement",
+            "pt": "Primeira conquista"
           }
         },
         {
@@ -4021,7 +4903,9 @@
           "required": true,
           "label": {
             "en": "Second achievement",
-            "es": "Segundo logro"
+            "es": "Segundo logro",
+            "fr": "Deuxième accomplissement",
+            "pt": "Segunda conquista"
           }
         },
         {
@@ -4030,7 +4914,9 @@
           "required": true,
           "label": {
             "en": "Education heading",
-            "es": "Título de formación"
+            "es": "Título de formación",
+            "fr": "Titre de la formation",
+            "pt": "Título da formação"
           }
         },
         {
@@ -4039,7 +4925,9 @@
           "required": true,
           "label": {
             "en": "Studies and graduation date",
-            "es": "Estudios y fecha de graduación"
+            "es": "Estudios y fecha de graduación",
+            "fr": "Études et date d’obtention du diplôme",
+            "pt": "Estudos e data de conclusão"
           }
         },
         {
@@ -4048,7 +4936,9 @@
           "required": true,
           "label": {
             "en": "Skills heading",
-            "es": "Título de competencias"
+            "es": "Título de competencias",
+            "fr": "Titre des compétences",
+            "pt": "Título das competências"
           }
         },
         {
@@ -4057,7 +4947,9 @@
           "required": true,
           "label": {
             "en": "Skills",
-            "es": "Competencias"
+            "es": "Competencias",
+            "fr": "Compétences",
+            "pt": "Competências"
           }
         },
         {
@@ -4065,7 +4957,9 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           }
         }
       ],
@@ -4106,14 +5000,18 @@
       "templateId": "resume",
       "name": {
         "en": "Product designer",
-        "es": "Diseño de producto"
+        "es": "Diseño de producto",
+        "fr": "Designer produit",
+        "pt": "Designer de produto"
       },
       "suggestedFor": [
         "resume"
       ],
       "help": {
         "en": "Uses editable synthetic resume details in English and Spanish.",
-        "es": "Usa datos ficticios y editables de un currículum en inglés y español."
+        "es": "Usa datos ficticios y editables de un currículum en inglés y español.",
+        "fr": "Utilise des informations fictives modifiables de CV en anglais et en espagnol.",
+        "pt": "Usa dados fictícios e editáveis de currículo em inglês e espanhol."
       },
       "schema": [
         {
@@ -4122,7 +5020,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -4131,7 +5031,9 @@
           "required": true,
           "label": {
             "en": "Name",
-            "es": "Nombre"
+            "es": "Nombre",
+            "fr": "Nom",
+            "pt": "Nome"
           }
         },
         {
@@ -4140,7 +5042,9 @@
           "required": true,
           "label": {
             "en": "Contact",
-            "es": "Contacto"
+            "es": "Contacto",
+            "fr": "Coordonnées",
+            "pt": "Contacto"
           }
         },
         {
@@ -4149,7 +5053,9 @@
           "required": true,
           "label": {
             "en": "Experience heading",
-            "es": "Título de experiencia"
+            "es": "Título de experiencia",
+            "fr": "Titre de l’expérience",
+            "pt": "Título da experiência"
           }
         },
         {
@@ -4158,7 +5064,9 @@
           "required": true,
           "label": {
             "en": "Role",
-            "es": "Puesto"
+            "es": "Puesto",
+            "fr": "Poste",
+            "pt": "Função"
           }
         },
         {
@@ -4167,7 +5075,9 @@
           "required": true,
           "label": {
             "en": "Organization and dates",
-            "es": "Organización y fechas"
+            "es": "Organización y fechas",
+            "fr": "Organisation et dates",
+            "pt": "Organização e datas"
           }
         },
         {
@@ -4176,7 +5086,9 @@
           "required": true,
           "label": {
             "en": "First achievement",
-            "es": "Primer logro"
+            "es": "Primer logro",
+            "fr": "Premier accomplissement",
+            "pt": "Primeira conquista"
           }
         },
         {
@@ -4185,7 +5097,9 @@
           "required": true,
           "label": {
             "en": "Second achievement",
-            "es": "Segundo logro"
+            "es": "Segundo logro",
+            "fr": "Deuxième accomplissement",
+            "pt": "Segunda conquista"
           }
         },
         {
@@ -4194,7 +5108,9 @@
           "required": true,
           "label": {
             "en": "Education heading",
-            "es": "Título de formación"
+            "es": "Título de formación",
+            "fr": "Titre de la formation",
+            "pt": "Título da formação"
           }
         },
         {
@@ -4203,7 +5119,9 @@
           "required": true,
           "label": {
             "en": "Studies and graduation date",
-            "es": "Estudios y fecha de graduación"
+            "es": "Estudios y fecha de graduación",
+            "fr": "Études et date d’obtention du diplôme",
+            "pt": "Estudos e data de conclusão"
           }
         },
         {
@@ -4212,7 +5130,9 @@
           "required": true,
           "label": {
             "en": "Skills heading",
-            "es": "Título de competencias"
+            "es": "Título de competencias",
+            "fr": "Titre des compétences",
+            "pt": "Título das competências"
           }
         },
         {
@@ -4221,7 +5141,9 @@
           "required": true,
           "label": {
             "en": "Skills",
-            "es": "Competencias"
+            "es": "Competencias",
+            "fr": "Compétences",
+            "pt": "Competências"
           }
         },
         {
@@ -4229,7 +5151,9 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           }
         }
       ],
@@ -4269,14 +5193,18 @@
       "templateId": "resume",
       "name": {
         "en": "Technical support specialist",
-        "es": "Soporte técnico"
+        "es": "Soporte técnico",
+        "fr": "Spécialiste du support technique",
+        "pt": "Especialista de suporte técnico"
       },
       "suggestedFor": [
         "resume"
       ],
       "help": {
         "en": "Uses editable synthetic resume details in English and Spanish.",
-        "es": "Usa datos ficticios y editables de un currículum en inglés y español."
+        "es": "Usa datos ficticios y editables de un currículum en inglés y español.",
+        "fr": "Utilise des informations fictives modifiables de CV en anglais et en espagnol.",
+        "pt": "Usa dados fictícios e editáveis de currículo em inglês e espanhol."
       },
       "schema": [
         {
@@ -4285,7 +5213,9 @@
           "required": true,
           "label": {
             "en": "Language",
-            "es": "Idioma"
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
           }
         },
         {
@@ -4294,7 +5224,9 @@
           "required": true,
           "label": {
             "en": "Name",
-            "es": "Nombre"
+            "es": "Nombre",
+            "fr": "Nom",
+            "pt": "Nome"
           }
         },
         {
@@ -4303,7 +5235,9 @@
           "required": true,
           "label": {
             "en": "Contact",
-            "es": "Contacto"
+            "es": "Contacto",
+            "fr": "Coordonnées",
+            "pt": "Contacto"
           }
         },
         {
@@ -4312,7 +5246,9 @@
           "required": true,
           "label": {
             "en": "Experience heading",
-            "es": "Título de experiencia"
+            "es": "Título de experiencia",
+            "fr": "Titre de l’expérience",
+            "pt": "Título da experiência"
           }
         },
         {
@@ -4321,7 +5257,9 @@
           "required": true,
           "label": {
             "en": "Role",
-            "es": "Puesto"
+            "es": "Puesto",
+            "fr": "Poste",
+            "pt": "Função"
           }
         },
         {
@@ -4330,7 +5268,9 @@
           "required": true,
           "label": {
             "en": "Organization and dates",
-            "es": "Organización y fechas"
+            "es": "Organización y fechas",
+            "fr": "Organisation et dates",
+            "pt": "Organização e datas"
           }
         },
         {
@@ -4339,7 +5279,9 @@
           "required": true,
           "label": {
             "en": "First achievement",
-            "es": "Primer logro"
+            "es": "Primer logro",
+            "fr": "Premier accomplissement",
+            "pt": "Primeira conquista"
           }
         },
         {
@@ -4348,7 +5290,9 @@
           "required": true,
           "label": {
             "en": "Second achievement",
-            "es": "Segundo logro"
+            "es": "Segundo logro",
+            "fr": "Deuxième accomplissement",
+            "pt": "Segunda conquista"
           }
         },
         {
@@ -4357,7 +5301,9 @@
           "required": true,
           "label": {
             "en": "Education heading",
-            "es": "Título de formación"
+            "es": "Título de formación",
+            "fr": "Titre de la formation",
+            "pt": "Título da formação"
           }
         },
         {
@@ -4366,7 +5312,9 @@
           "required": true,
           "label": {
             "en": "Studies and graduation date",
-            "es": "Estudios y fecha de graduación"
+            "es": "Estudios y fecha de graduación",
+            "fr": "Études et date d’obtention du diplôme",
+            "pt": "Estudos e data de conclusão"
           }
         },
         {
@@ -4375,7 +5323,9 @@
           "required": true,
           "label": {
             "en": "Skills heading",
-            "es": "Título de competencias"
+            "es": "Título de competencias",
+            "fr": "Titre des compétences",
+            "pt": "Título das competências"
           }
         },
         {
@@ -4384,7 +5334,9 @@
           "required": true,
           "label": {
             "en": "Skills",
-            "es": "Competencias"
+            "es": "Competencias",
+            "fr": "Compétences",
+            "pt": "Competências"
           }
         },
         {
@@ -4392,7 +5344,9 @@
           "type": "page-size",
           "label": {
             "en": "Page size",
-            "es": "Tamaño de página"
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
           }
         }
       ],
