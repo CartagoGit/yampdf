@@ -2,7 +2,7 @@
 id: x-a35c9263
 title: "Recognize recorded C and C++ publication in the distribution plan"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
