@@ -31,19 +31,21 @@ Hourly project-wide Pages refreshes deploy unchanged app content and can race or
 
 ### S1 — Add validated release-triggered Pages handoff
 - **Status**: pending
-- **Files**: `new:.github/workflows/pages-release.yml`, `tools/scripts/ci/workflows.script.ts`, `new:tools/scripts/ci/pages-release.spec.ts`
+- **Files**: `.github/workflows/pages-release.yml`, `.github/workflows/docs.yml`, `.github/workflows/pages.yml`, `tools/scripts/ci/pages-release.script.ts`, `tools/scripts/ci/pages-release.spec.ts`, `tools/scripts/ci/workflows.script.ts`
 - **Gate**: type
 - **Decisions**: Use the develop release ledger transition as the event source; ignore commits without a new lastRelease identity or relevant app/public receipt change.
 Dispatch docs.yml on main with the exact release tag and ledger SHA; dispatch pages.yml on develop only after confirming the matching Docs run succeeded.
 Validate source repository, branch, exact revisions, and bounded run history; preserve existing manual workflow_dispatch recovery.
 - acceptance:
-  - "`bun test tools/scripts/ci/pages-release.spec.ts` verifies first transition, app-version changes, relevant receipt changes, unchanged releases, duplicate events, and stale/mismatched identity rejection."
-  - "`bun run validate` passes the workflow structure and YAML checks."
+  - "`bun test tools/scripts/ci/pages-release.spec.ts` verifies first transition, app-version changes, relevant receipt changes, unchanged releases, duplicate events, and stale identity rejection."
+  - "`bun tools/scripts/ci/workflows.script.ts` passes the workflow structure and YAML checks."
+  - "`bun run validate` passes the project validation gate."
 
 ## acceptance
 
-- `bun test tools/scripts/ci/pages-release.spec.ts` verifies first transition, app-version changes, relevant receipt changes, unchanged releases, duplicate events, and stale/mismatched identity rejection.
-- `bun run validate` passes the workflow structure and YAML checks.
+- `bun test tools/scripts/ci/pages-release.spec.ts` verifies first transition, app-version changes, relevant receipt changes, unchanged releases, duplicate events, and stale identity rejection.
+- `bun tools/scripts/ci/workflows.script.ts` passes the workflow structure and YAML checks.
+- `bun run validate` passes the project validation gate.
 
 ## Ledger
 
