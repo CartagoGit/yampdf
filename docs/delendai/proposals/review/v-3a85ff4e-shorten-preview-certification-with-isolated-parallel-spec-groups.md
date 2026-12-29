@@ -2,7 +2,7 @@
 id: v-3a85ff4e
 title: "Shorten Preview certification with isolated parallel spec groups"
 kind: perf
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-29
@@ -29,13 +29,17 @@ In successful run 52435318169 the Preview test step took 436 seconds and remaine
 - global_gate: none
 
 ### S1 — Compare bounded file-level isolation with the current Preview suite
-- **Status**: pending
-- **Files**: `.github/workflows/pr.yml`, `tools/scripts/ci/workflows.script.ts`, `new:tools/scripts/ci/preview-spec-shards.script.ts`
+- **Status**: review
+- **Files**: `.github/workflows/pr.yml`
 - **Gate**: type
-- **Decisions**: Keep the same preview-suite identity and one runner. Measure two isolated processes after one toolbox and browser setup; preserve within-file order, independent temporary output, port behavior and cleanup. Discover the spec set from the existing Preview test directory, cover every discovered spec exactly once, capture both exit codes, and retain serial mode until measurements meet the acceptance gate.
+- **Decisions**: Use the pinned Bun test runner with two file workers on the same runner. Derive serial files and parallel exclusions from one list; the merge session, merge performance and projection specs observe shared scratch and run in the serial pass. Retain the same Preview job and toolbox setup. Compare exact file and case coverage and hosted time on a temporary develop-based PR before promoting the mode.
 - acceptance:
   - "Run `bun tools/scripts/ci/workflows.script.ts` and `bun run validate`; exercise successful workers plus a deliberate failing-worker fixture, verify exit propagation and scratch cleanup."
   - "Compare the same exact Preview tests on the same runner class with `gh run view 52435318169` as a baseline. Require equal discovered test files, equal pass/skip counts, and a faster test step without runner OOM or flaky retries before enabling parallel mode."
+- shipped-in: `c0eb047775fc`
+- ledger: {"activeMs":275594,"agent":"gpt-6.2-sol","at":"2026-12-29T03:23:54.594Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/v-3a85ff4e-S1/shorten-preview-certification-with-isolated","wallMs":1017594}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
