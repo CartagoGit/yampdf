@@ -2,7 +2,7 @@
 id: x-12239c10
 title: "Bound certified registry dispatch history to its release"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
