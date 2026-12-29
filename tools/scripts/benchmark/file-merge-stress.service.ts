@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { chmod, mkdir, readFile, statfs, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { BenchmarkWorkload } from '../../../libs/benchmark-contract/workload.registry.ts';
 import { FILE_STRESS_BUCKET_SIZE, fileMergeStressWorkloads, fileStressOracleArguments, fileStressSourceCount, materializeFileStressCorpus, selectFileMergeStressWorkload } from '../../../libs/benchmark-contract/pdf-corpus.service.ts';
 import { FILE_STRESS_RESOURCE_POLICY as RESOURCE_POLICY, fileStressContainerArgs, parseToolboxPins } from '../../../libs/benchmark-contract/toolbox-evidence.service.ts';
@@ -104,8 +104,7 @@ export async function runFileMergeStress(argv: readonly string[], runtime: FileS
 	await retryDefaultStressProofs(runtime.root);
 	const runId = randomUUID();
 	const runDir = resolve(args.output ?? join(runtime.root, '.cache/yampdf/benchmarks', `stress-${runId}`));
-	if (!args.output) await mkdir(dirname(runDir), { recursive: true });
-	const proofDirectory = await createStressProofDirectory(runDir, runId, args.retainArtifacts);
+	const proofDirectory = await createStressProofDirectory(runDir, runId, args.retainArtifacts, !args.output);
 	const outputDir = join(runDir, 'output');
 	const summaryPath = join(runDir, 'summary.json');
 	const summary: Record<string, unknown> = {
