@@ -7,7 +7,7 @@ import { describeSiteApps, readSiteAppVersions, verifyBuiltAppRoutes, type SiteA
 import { buildDocs } from "../src/server/build.script";
 
 const revision = "a".repeat(40);
-const versions = { benchmarks: "0.1.7", downloads: "0.1.13" };
+const versions = { docs: "0.1.1", benchmarks: "0.1.7", downloads: "0.1.13" };
 
 test("the built site describes each application at its own version and excludes local Preview", () => {
   const manifest = describeSiteApps(revision, "0.45.0", versions);
@@ -16,16 +16,24 @@ test("the built site describes each application at its own version and excludes 
     revision,
     projectVersion: "0.45.0",
     applications: {
-      docs: { version: "0.45.0", routes: { en: "", es: "es" } },
-      playground: { version: "0.45.0", routes: { en: "playground", es: "es/playground" } },
+      docs: { version: "0.1.1", routes: { en: "", es: "es" } },
+      playground: { version: "0.1.1", routes: { en: "playground", es: "es/playground" } },
       benchmarks: { version: "0.1.7", routes: { en: "benchmarks", es: "es/benchmarks" } },
       downloads: { version: "0.1.13", routes: { en: "downloads", es: "es/downloads" } },
     },
   });
 });
 
+test("historical builds without a Docs release keep the project version", () => {
+  const { benchmarks, downloads } = versions;
+  const manifest = describeSiteApps(revision, "0.45.0", { benchmarks, downloads });
+  expect(manifest.applications.docs.version).toBe(manifest.projectVersion);
+  expect(manifest.applications.playground.version).toBe(manifest.projectVersion);
+});
+
 test("the manifest rejects invalid versions and a nonmatching source revision", async () => {
-  expect(() => describeSiteApps(revision, "dev", versions)).toThrow("version for docs");
+  expect(() => describeSiteApps(revision, "dev", versions)).toThrow("version for project");
+  expect(() => describeSiteApps(revision, "0.45.0", { ...versions, docs: "" })).toThrow("version for docs");
   expect(() => describeSiteApps(revision, "0.45.0", { ...versions, downloads: "" })).toThrow("version for downloads");
   const root = join(import.meta.dir, "../../..");
   const actual = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: root }).stdout.toString().trim();
@@ -61,6 +69,7 @@ test("the built site serves the matching manifest and labels in both locales", a
       const home = await Bun.file(join(output, manifest.applications.docs.routes[locale], "index.html")).text();
       expect(home).toContain(label);
       expect(home).toContain('href="/yampdf/app-versions.json"');
+      expect(home).toContain(`v${manifest.applications.docs.version}`);
       expect(home).toContain(`v${manifest.applications.benchmarks.version}`);
       expect(home).toContain(`v${manifest.applications.downloads.version}`);
     }
