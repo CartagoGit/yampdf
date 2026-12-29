@@ -52,6 +52,8 @@ export interface StudioVisual {
 
 export interface StudioComparison {
   key: string;
+  /** Exact shared input, environment and YamPdf identity for safe multi-package display. */
+  comparisonSetKey: string | null;
   workloadId: string;
   createdAt: string;
   language: string;
