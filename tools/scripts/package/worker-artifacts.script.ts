@@ -149,7 +149,12 @@ async function assemble(releaseTag: string, inputRoot: string, output: string) {
 
 const [command, ...args] = process.argv.slice(2);
 if (command === 'matrix' && args.length === 0) {
-	console.log(JSON.stringify({ include: targetMatrix() }));
+	const firstLanes = ['macos-x64', 'linux-x64-glibc'];
+	const priority = ({ target }: BuildTarget) => {
+		const index = firstLanes.indexOf(target);
+		return index < 0 ? firstLanes.length : index;
+	};
+	console.log(JSON.stringify({ include: targetMatrix().sort((left, right) => priority(left) - priority(right)) }));
 } else if (command === 'prove' && args.length === 3) {
 	await prove(args[0]!, resolve(args[1]!), resolve(args[2]!));
 } else if (command === 'assemble' && args.length === 3) {
