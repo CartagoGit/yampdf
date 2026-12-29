@@ -37,6 +37,7 @@ Candidate commit 612f0c7d changes only the private root version and the generate
 - acceptance:
   - "Run `bun test tools/scripts/ci/certification.spec.ts` with positive 0.57.0 project-only preparation and negative alterations, missing evidence, unrelated commits and rollback coverage. Assert Docs and MCP retain their ordinary selection."
   - "Run `bun run validate` and `bun run typecheck`. Replay the exact preparation against certified retained evidence and compare the hosted release path without removing coverage."
+- criterion-evidence: 1 pass tools/scripts/ci/certification.spec.ts @95cfde9
 
 ## acceptance
 
