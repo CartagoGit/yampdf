@@ -86,7 +86,8 @@ export async function inspectAlphaDocumentation(
 					...lane, documentationPath, sourceDocumentation, sdkPath: definition.path,
 					declaresPackageReadme: definition.packageReadme !== undefined,
 					receipt: state.publicationReceipts?.[lane.id] ?? {},
-					nativeProof: typeof proof?.archiveUrl === 'string' ? { archiveUrl: proof.archiveUrl, archive: proof.archive } : undefined,
+					nativeProof: typeof proof?.archiveUrl === 'string' ? { archiveUrl: proof.archiveUrl, archive: proof.archive }
+						: lane.nativeArchive && lane.installation ? { archiveUrl: lane.installation.url, archive: lane.nativeArchive } : undefined,
 				}, scratch.path);
 				if (observation.sourceSha256 !== expected[lane.id]) {
 					throw new Error('Published documentation identifies an older SDK README or packaging guide');
