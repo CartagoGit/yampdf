@@ -2,7 +2,7 @@
 id: x-feebaeec
 title: "Keep a single pre-alpha release pinned through alpha qualification"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-29
@@ -30,13 +30,17 @@ Each ordinary pre-alpha release changes lastRelease and makes the alpha gate req
 - global_gate: none
 
 ### S1 — Enforce the v0.58.0 alpha qualification pin in normal release planning
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/state.json`, `tools/scripts/release/engine/planner.service.ts`, `tools/scripts/release/engine/tests/baseline.spec.ts`, `docs/versioning.md`
 - **Gate**: type
 - **Decisions**: none
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/baseline.spec.ts` to verify that an active pin blocks a superseding ordinary pre-alpha plan before manifest writes, confirms the exact tag and SHA, and preserves forward alpha planning and normal plans without a pin."
   - "Run `bun run validate` and the real release plan on the pinned checkout. Show the pinned project tag and version without changing the product lifecycle or preventing develop integration. Document how independently unchanged qualified package evidence retains its exact identity."
+- shipped-in: `eab3e4387c3c`
+- ledger: {"activeMs":230936,"agent":"gpt-6.2-sol","at":"2026-12-29T07:33:04.936Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-feebaeec-S1/keep-a-single-pre-alpha-release-pinned-through","wallMs":230936}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 pass tools/scripts/release/engine/tests/baseline.spec.ts @568bcae
 
 ## acceptance
