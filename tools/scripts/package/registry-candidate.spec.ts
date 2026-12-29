@@ -391,20 +391,22 @@ describe('hosted registry candidate provenance', () => {
 		await writeFile(buildsPath, JSON.stringify(buildReceipts));
 		await writeFile(nativeWorker, bytes, { mode: 0o644 });
 		const admitted = await previewExactWorkerInput(commit, env, directory);
+		const linuxAsset = assets.find(({ target }) => target === 'linux-x64-glibc');
+		if (!admitted || !linuxAsset) throw new Error('Expected the certified Linux worker in the fixture');
 		expect(admitted).toEqual({
 			worker: nativeWorker,
-			asset: assets.find(({ target }) => target === 'linux-x64-glibc'),
+			asset: linuxAsset,
 			proof: { releaseTag, manifestSha256: sha256(Buffer.from(JSON.stringify(manifest))), workerSha256: sha256(bytes), workerBytes: bytes.length },
 		});
 		const scratch = await mkdtemp(join(directory, 'owned-scratch-'));
-		const staged = await stagePreviewExactWorker(admitted!, scratch);
+		const staged = await stagePreviewExactWorker(admitted, scratch);
 		expect(staged).toBe(join(scratch, 'preview-worker', workerAssetFilename('linux-x64-glibc')));
 		expect(await readFile(staged)).toEqual(bytes);
 		if (process.platform !== 'win32') {
 			expect((await stat(staged)).mode & 0o777).toBe(0o700);
 			expect((await stat(nativeWorker)).mode & 0o111).toBe(0);
 		}
-		await expect(stagePreviewExactWorker(admitted!, scratch)).rejects.toThrow('EEXIST');
+		await expect(stagePreviewExactWorker(admitted, scratch)).rejects.toThrow('EEXIST');
 		await expect(previewExactWorkerInput(commit, {}, directory)).resolves.toBeUndefined();
 		await expect(previewExactWorkerInput(commit, { ...env, YAMPDF_PREVIEW_EXACT_WORKER_TAG: '' }, directory)).rejects.toThrow('original exact release bundle');
 		await expect(previewExactWorkerInput(commit, { ...env, YAMPDF_PREVIEW_ORIGINAL_WORKERS: assetsDir }, directory)).rejects.toThrow('original exact release bundle');
@@ -422,7 +424,7 @@ describe('hosted registry candidate provenance', () => {
 		await writeFile(nativeWorker, Buffer.alloc(bytes.length));
 		await expect(previewExactWorkerInput(commit, env, directory)).rejects.toThrow('Worker integrity mismatch');
 		const uncheckedScratch = await mkdtemp(join(directory, 'owned-scratch-'));
-		await expect(stagePreviewExactWorker(admitted!, uncheckedScratch)).rejects.toThrow('Worker integrity mismatch');
+		await expect(stagePreviewExactWorker(admitted, uncheckedScratch)).rejects.toThrow('Worker integrity mismatch');
 	});
 
 	test('accepts a prerelease tag only with the exact certified promotion', () => {
