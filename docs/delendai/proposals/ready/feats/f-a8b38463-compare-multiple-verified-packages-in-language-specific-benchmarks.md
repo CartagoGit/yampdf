@@ -33,17 +33,17 @@ The Pages Benchmarks view currently compares one alternative package at a time a
 
 ### S1 — S1
 - **Status**: pending
-- **Files**: `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/benchmarks/src/components/studio-view.component.spec.ts`, `apps/benchmarks/src/data/studio-evidence.service.ts`, `apps/benchmarks/src/data/studio.model.ts`, `apps/benchmarks/src/styles/studio.scss`
+- **Files**: `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/benchmarks/src/components/studio-view.component.spec.ts`, `apps/benchmarks/src/data/studio-evidence.service.ts`, `apps/benchmarks/src/data/studio.model.ts`, `apps/benchmarks/src/styles/studio.scss`, `apps/benchmarks/tests/studio.spec.ts`, `apps/docs/tests/benchmarks.spec.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
-  - "`bun test apps/benchmarks/src/components/studio-view.component.spec.ts apps/benchmarks/tests/studio.spec.ts` verifies language and multiple-package selection, per-package timing/speed output, the slower-YamPdf optimization-candidate label, and accessible localized controls using only supplied records."
+  - "`bun test apps/benchmarks/src/components/studio-view.component.spec.ts apps/benchmarks/tests/studio.spec.ts apps/docs/tests/benchmarks.spec.ts` verifies package cohorts, actual timing and size medians, optimization-candidate labels, localized controls, responsive viewports, keyboard access and existing single-package links."
   - "`bun run typecheck` passes."
   - "`git diff --check` passes."
 
 ## acceptance
 
-- `bun test apps/benchmarks/src/components/studio-view.component.spec.ts apps/benchmarks/tests/studio.spec.ts` verifies language and multiple-package selection, per-package timing/speed output, the slower-YamPdf optimization-candidate label, and accessible localized controls using only supplied records.
+- `bun test apps/benchmarks/src/components/studio-view.component.spec.ts apps/benchmarks/tests/studio.spec.ts apps/docs/tests/benchmarks.spec.ts` verifies package cohorts, actual timing and size medians, optimization-candidate labels, localized controls, responsive viewports, keyboard access and existing single-package links.
 - `bun run typecheck` passes.
 - `git diff --check` passes.
 
