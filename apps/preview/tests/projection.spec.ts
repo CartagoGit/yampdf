@@ -1,6 +1,6 @@
 import { openRepositoryFixture } from '../../../libs/repository-cache/repository-cache.service.ts';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -59,6 +59,43 @@ async function waitForProjectionContainer(timeoutMs: number): Promise<void> {
 		await new Promise((resolve) => setTimeout(resolve, 5));
 	}
 	throw new Error('Projection container did not start before its test deadline');
+}
+
+async function waitForOwnedProjectionContainer(beforeRuns: Set<string>, timeoutMs: number): Promise<{ runDirectory: string; containerName: string }> {
+	const expiresAt = performance.now() + timeoutMs;
+	while (performance.now() < expiresAt) {
+		for (const runDirectory of projectionRunDirectories()) {
+			if (beforeRuns.has(runDirectory)) continue;
+			const cidFile = readdirSync(join(tmpdir(), runDirectory))
+				.find((name) => name.startsWith(`container-yampdf-projection-${process.pid}-`) && name.endsWith('.id'));
+			if (!cidFile) continue;
+			const containerId = readFileSync(join(tmpdir(), runDirectory, cidFile), 'utf8').trim();
+			if (containerId) {
+				return {
+					runDirectory,
+					containerName: cidFile.slice('container-'.length, -'.id'.length),
+				};
+			}
+		}
+		await new Promise((resolve) => setTimeout(resolve, 10));
+	}
+	throw new Error('Owned projection container did not start before its test deadline');
+}
+
+async function waitForProjectionDescendantProcess(containerName: string, marker: string, timeoutMs: number): Promise<void> {
+	const expiresAt = performance.now() + timeoutMs;
+	while (performance.now() < expiresAt) {
+		const child = Bun.spawn(['/usr/bin/docker', 'top', containerName, '-eo', 'pid,args'], {
+			stdin: 'ignore',
+			stdout: 'pipe',
+			stderr: 'ignore',
+		});
+		const output = await new Response(child.stdout).text();
+		const exitCode = await child.exited;
+		if (exitCode === 0 && output.includes(marker)) return;
+		await new Promise((resolve) => setTimeout(resolve, 100));
+	}
+	throw new Error('Owned projection descendant did not report readiness before its test deadline');
 }
 
 async function waitForProjectionCleanup(beforeRuns: Set<string>, timeoutMs: number): Promise<void> {
@@ -754,19 +791,39 @@ describe('projection adapter', () => {
 		const beforeRuns = projectionRunDirectories();
 		const beforeContainers = await projectionContainers();
 		const controller = new AbortController();
-		const abortTimer = setTimeout(() => controller.abort(), 1_000);
+		const descendantMarker = `projection-descendant-ready:${randomUUID()}`;
+		const execution = executeServerProjection({
+			runtime: 'server-js',
+			code: `process.getBuiltinModule('node:child_process').spawn('/usr/local/bin/node', ['-e', 'setInterval(() => {}, 1000)', ${JSON.stringify(descendantMarker)}], { detached: true, stdio: 'inherit' }); while (true) {}`,
+			data: [{}],
+			baseDocument,
+		}, { signal: controller.signal }).then(
+			() => ({ kind: 'resolved' as const }),
+			(error: unknown) => ({ kind: 'rejected' as const, error }),
+		);
+		let ownedContainer: Awaited<ReturnType<typeof waitForOwnedProjectionContainer>> | undefined;
 		try {
-			await expect(executeServerProjection({
-				runtime: 'server-js',
-				code: "process.getBuiltinModule('node:child_process').spawn('/usr/local/bin/node', ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'inherit' }); while (true) {}",
-				data: [{}],
-				baseDocument,
-			}, { signal: controller.signal })).rejects.toMatchObject({ diagnostic: { code: 'RUNTIME_CANCELLED' } });
+			ownedContainer = await waitForOwnedProjectionContainer(beforeRuns, 10_000);
+			await waitForProjectionDescendantProcess(ownedContainer.containerName, descendantMarker, 10_000);
+			expect(await projectionContainers()).toContain(ownedContainer.containerName);
+			controller.abort();
+			const outcome = await execution;
+			expect(outcome.kind).toBe('rejected');
+			if (outcome.kind === 'rejected') {
+				expect(outcome.error).toMatchObject({ diagnostic: { code: 'RUNTIME_CANCELLED' } });
+			}
 		} finally {
-			clearTimeout(abortTimer);
+			controller.abort();
+			await execution;
 		}
-		expect(projectionRunDirectories()).toEqual(beforeRuns);
-		expect(await projectionContainers()).toEqual(beforeContainers);
+		const afterRuns = projectionRunDirectories();
+		expect([...afterRuns].filter((runDirectory) => !beforeRuns.has(runDirectory))).toEqual([]);
+		const afterContainers = await projectionContainers();
+		expect([...afterContainers].filter((containerName) => !beforeContainers.has(containerName))).toEqual([]);
+		if (ownedContainer) {
+			expect(afterRuns).not.toContain(ownedContainer.runDirectory);
+			expect(afterContainers).not.toContain(ownedContainer.containerName);
+		}
 	}, 30_000);
 
 	test('browser TypeScript validation compiles annotated callbacks without executing them on the host', async () => {
