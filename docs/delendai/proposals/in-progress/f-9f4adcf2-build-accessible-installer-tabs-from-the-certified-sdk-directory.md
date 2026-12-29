@@ -2,7 +2,7 @@
 id: f-9f4adcf2
 title: "Build accessible installer tabs from the certified SDK directory"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-29
