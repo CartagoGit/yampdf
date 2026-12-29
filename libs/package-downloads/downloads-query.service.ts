@@ -1,6 +1,6 @@
 import {
 	CANONICAL_RELEASE_REPOSITORY, LEGACY_STATISTICS_SOURCES, PACKAGE_REGISTRY_ORIGINS, STATISTICS_SOURCES,
-	isRegistryCounterSource, matchesRegistryCounterPackage, registryCounterUrl, snapshotObservations,
+	isRegistryCounterSource, matchesRegistryCounterPackage, registryCounterUrl, snapshotObservations, statisticsIdentity,
 	type DownloadObservation, type DownloadRegistry, type DownloadSnapshot, type PackageIdentity, type PackageRegistry,
 } from './downloads.model.ts';
 
@@ -168,7 +168,7 @@ export function parseDownloadSnapshot(value: unknown): DownloadSnapshot {
 			throw new Error('registryCounters do not match package-downloads schemaVersion 1');
 		}
 	}
-	return parsed;
+	return { ...parsed, packages: parsed.packages.map(statisticsIdentity) };
 }
 
 export function selectPackageDownloads(snapshot: DownloadSnapshot, filters: DownloadsFilters, now: Date): DownloadsReport {

@@ -5,9 +5,10 @@ import { StudioView } from './studio-view.component.tsx';
 import { CoverageOverview } from './coverage.component.tsx';
 import type { StudioComparison, StudioData, StudioNativeCapacity } from '../data/studio.model.ts';
 
-function comparison(status: StudioComparison['status'] = 'comparable', visuals: StudioComparison['visuals'] = []): StudioComparison {
+function comparison(status: StudioComparison['status'] = 'comparable', visuals: StudioComparison['visuals'] = [], overrides: Partial<StudioComparison> = {}): StudioComparison {
   return {
     key: 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+    comparisonSetKey: 'same-verified-input-and-baseline',
     workloadId: 'render-invoice', createdAt: '2026-12-14T12:00:00.000Z', language: 'javascript',
     environment: 'local', platform: 'linux-x64', cpu: 'Synthetic test CPU', profileTitle: 'smoke',
     sourceCount: 1, oracles: ['page-geometry', 'text', 'raster'], limitations: status === 'incompatible' ? ['Raster differs beyond the declared threshold.'] : [],
@@ -19,11 +20,13 @@ function comparison(status: StudioComparison['status'] = 'comparable', visuals: 
       { pair: 1, wallMs: 90, cpuMs: 80, peakProcessTreeBytes: 1_048_576, scratchBytes: 0, outputBytes: 4096 },
     ] },
     summaryPath: 'runs/run-1/summary.json', manifestPath: 'manifest.json', visuals,
+    ...overrides,
   };
 }
 
-function data(record?: StudioComparison): StudioData {
-  return { status: record ? 'verified' : 'missing', generatedAt: record?.createdAt ?? null, latestAttempt: null, comparisons: record ? [record] : [] };
+function data(record?: StudioComparison | StudioComparison[]): StudioData {
+  const comparisons = record ? Array.isArray(record) ? record : [record] : [];
+  return { status: comparisons.length ? 'verified' : 'missing', generatedAt: comparisons[0]?.createdAt ?? null, latestAttempt: null, comparisons };
 }
 
 test('server view shows language-first paired evidence and translated headings', () => {
@@ -57,6 +60,50 @@ test('keeps JavaScript as the initial comparison when Python is the only current
     status: 'verified', generatedAt: javascript.createdAt, latestAttempt: null, comparisons: [python, javascript],
   } }));
   expect(html).toContain('<option selected value="javascript">JavaScript</option>');
+});
+
+test('shows selected packages from the same verified cohort and flags slower YamPdf medians', () => {
+  const baseline = comparison();
+  const fasterAlternative = comparison('comparable', [], {
+    key: `${baseline.key.slice(0, -1)}1`,
+    right: { ...baseline.right, library: 'weasyprint', version: '67.0', observations: [{ ...baseline.right.observations[0]!, wallMs: 60 }] },
+  });
+  const differentInput = comparison('comparable', [], {
+    key: `${baseline.key.slice(0, -1)}2`, comparisonSetKey: 'different-input',
+    right: { ...baseline.right, library: 'fpdi', version: '2.6.1' },
+  });
+  const differentLanguage = comparison('comparable', [], {
+    key: `${baseline.key.slice(0, -1)}3`, comparisonSetKey: 'php-cohort', language: 'php',
+    right: { ...baseline.right, library: 'fpdi', version: '2.6.1' },
+  });
+  const html = render(h(StudioView, { locale: 'en', assetBase: '/evidence/', data: data([baseline, fasterAlternative, differentInput, differentLanguage]) }));
+  const selector = html.match(/data-testid="bench-studio-package-selector"[\s\S]*?<\/fieldset>/)?.[0] ?? '';
+  expect(selector).toContain('pdf-lib 1.17.1');
+  expect(selector).toContain('weasyprint 67.0');
+  expect(selector).not.toContain('different-input');
+  expect(selector).not.toContain('fpdi 2.6.1');
+  expect(html).toContain('data-comparator-id="pdf-lib"');
+  expect(html).toContain('data-comparator-id="weasyprint"');
+  expect(html).not.toContain('data-comparator-id="fpdi"');
+  expect(html).toContain('1.33× slower than pdf-lib 1.17.1');
+  expect(html).toContain('Potential optimization candidate: YamPdf had higher median Wall time, Peak process memory, PDF size than this package.');
+  expect(html).toContain('type="checkbox"');
+  expect(html).toContain('aria-describedby="bench-package-hint"');
+});
+
+test('keeps every available SDK language in its own package comparison set', () => {
+  for (const language of ['javascript', 'python', 'php']) {
+    const first = comparison('comparable', [], { language, comparisonSetKey: `${language}-cohort` });
+    const second = comparison('comparable', [], {
+      language, comparisonSetKey: `${language}-cohort`, key: `${first.key.slice(0, -1)}8`,
+      right: { ...first.right, library: language === 'python' ? 'weasyprint' : 'pdf-lib-alt', version: '2.0.0' },
+    });
+    const html = render(h(StudioView, { locale: 'es', assetBase: '/evidence/', data: data([first, second]) }));
+    expect(html).toContain('Paquetes medidos');
+    expect(html).toContain('bench-studio-multi-comparator-chart');
+    expect(html).toContain(`${first.right.library} ${first.right.version}`);
+    expect(html).toContain(`${second.right.library} ${second.right.version}`);
+  }
 });
 
 test('shows JavaScript lane status first when its prior comparison is not retained', () => {
