@@ -2,7 +2,7 @@
 id: c-457be1d1
 title: "Reconcile verified public receipts for YamPdf 0.60.0"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-29
@@ -31,13 +31,17 @@ The exact v0.60.0 publication workflows have completed. The release ledger needs
 - global_gate: none
 
 ### S1 — Record exact protected distribution receipts
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/state.json`, `new:docs/delendai/evidence/release-0.60.0-public-distribution-receipts.md`
 - **Gate**: type
 - **Decisions**: Use only successful protected GitHub Actions run outputs and original attempts. Bind receipts to the exact v0.60.0 main commit and component tags. Keep temporary proof under .cache/yampdf/checkpoints/release-0.60.0 in the primary workspace. Do not retry publishers or make registry writes.
 - acceptance:
   - "Run `bun run validate` after recording the exact successful workflow evidence in releases/state.json and verify that prior receipts remain unchanged."
   - "Run `bun run validate` and verify the evidence index identifies the exact main commit, workflow runs, attempts, and artifact digests."
+- shipped-in: `ad19a11b9de8`
+- review-state: in_review
+- review-implementer: gpt-6-luna
+- ledger: {"activeMs":803671,"agent":"gpt-6-luna","at":"2026-12-29T21:35:02.671Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/c-457be1d1-S1-G2/reconcile-verified-public-receipts-for-yampdf-0","wallMs":803671}
 
 ## acceptance
 
