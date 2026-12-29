@@ -30,9 +30,9 @@ The December 28 audit flagged zero-sized and non-finite unit strings. At f28d08a
 
 ### S1 — Separate positive physical sizes from nonnegative offsets
 - **Status**: pending
-- **Files**: `product/yampdf/core/src/contract/job_contract.rs`, `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/src/pdf/compose_service.rs`, `product/yampdf/core/tests/job_contract_spec.rs`, `product/yampdf/core/tests/compose_spec.rs`
+- **Files**: `product/yampdf/core/src/contract/job_contract.rs`, `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/src/pdf/compose_service.rs`, `product/yampdf/core/src/render/planner_service.rs`, `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `product/yampdf/core/tests/job_contract_spec.rs`, `product/yampdf/core/tests/compose_spec.rs`
 - **Gate**: type
-- **Decisions**: Keep the accepted unit syntax and unit factors. Reuse the contract conversion and validate finite results, with an explicit positive-dimension projection for render size and compose sheet. Validate final point conversion before allocation and keep zero margins/gaps valid. Share the existing renderLength rule when applying representable lexical constraints to the JSON Schema; document numeric representability as runtime validation. Maintain consistent early INVALID_INPUT from both typed render and compose entry points and public helpers.
+- **Decisions**: Keep the wire unit syntax, compatible direct conversion helpers and named/CSS modes. Validate the existing six-decimal CSS size projection in the neutral contract before startup. Validate shared sheet and offset conversion to finite PDF points before reading documents. Zero offsets remain valid. Share the existing renderLength rule in the schema and enforce numeric representability at runtime.
 - acceptance:
   - "Run `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test job_contract_spec --test compose_spec`. Cover zero dimensions, long unit strings that overflow parsing or conversion, valid named formats, valid equivalent units, and zero margins and gaps."
   - "Run `bun run validate` and verify the schema admits the same zero offsets while rejecting zero physical dimensions; preserve the CSS-owned render size mode and stable diagnostics in public conversion helpers."
