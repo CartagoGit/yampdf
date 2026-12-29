@@ -215,7 +215,7 @@ if (pr) {
 			outputs?: Record<string, string>;
 			strategy?: {
 				'fail-fast'?: boolean;
-				matrix?: { include?: Array<{ platform?: string; runner?: string }>; group?: string[] };
+				matrix?: { include?: Array<{ platform?: string; runner?: string }> };
 			};
 			steps?: Array<{ name?: string; if?: string; run?: string; uses?: string; with?: Record<string, string | boolean>; 'continue-on-error'?: boolean | string }>;
 		}>;
@@ -273,7 +273,7 @@ if (pr) {
 				fail(`pr.yml: always-on ci aggregator must wait for ${job}`);
 			}
 			const selection = `needs.changes.outputs.${name} == 'true'`;
-			const expected = name === 'bindings' || name === 'preview'
+			const expected = name === 'bindings'
 				? `\${{ !cancelled() && ${selection} }}`
 				: selection;
 			if (workflow.jobs[job]?.if !== expected) {
@@ -281,18 +281,6 @@ if (pr) {
 			}
 		}
 	}
-	const previewTests = workflow.jobs['preview-tests'];
-	const previewGate = workflow.jobs['preview-suite'];
-	const previewCheck = previewGate?.steps?.[0];
-	if (previewTests?.needs !== 'changes' || previewTests.if !== "needs.changes.outputs.preview == 'true'"
-		|| previewTests['continue-on-error'] || previewTests.strategy?.['fail-fast'] !== false
-		|| previewTests.strategy?.matrix?.group?.join(',') !== 'design,performance,remaining'
-		|| !Array.isArray(previewGate?.needs) || previewGate.needs.join(',') !== 'changes,preview-tests'
-		|| previewGate['continue-on-error'] || previewGate.steps?.length !== 1
-		|| previewCheck?.if || previewCheck?.['continue-on-error']
-		|| previewCheck?.run?.trim() !== 'test "$PREVIEW_RESULT" = success') {
-		fail('pr.yml: the exact Preview aggregator must require every selected test group to pass');
-	} else ok('Preview certifies the exact candidate only after all isolated test groups');
 	const docsJob = workflow.jobs['docs-suite'];
 	const docsAction = './.github/actions/build-docs';
 	const docsWorkflow = read('docs.yml');
@@ -413,7 +401,7 @@ if (pr) {
 	const writer = "github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && inputs.revision == github.sha";
 	const host = "github.repository == 'CartagoGit/yampdf' && runner.environment == 'github-hosted' && runner.os == 'Linux' && runner.arch == 'X64'";
 	const docsToolbox = docsSteps.find(({ id }) => id === 'toolbox');
-	const previewToolboxes = (workflow.jobs['preview-tests']?.steps ?? []).filter(({ uses }) => uses === toolboxAction);
+	const previewToolboxes = (workflow.jobs['preview-suite']?.steps ?? []).filter(({ uses }) => uses === toolboxAction);
 	const restore = sharedSteps[cacheRestore];
 	const save = docsSteps[cacheSave];
 	const hasExactCacheArgs = (step: DocsStep | undefined, source: string): boolean =>
@@ -938,12 +926,12 @@ const PREVIEW_TOOLBOX_TESTS = /^bun test apps\/preview\/tests(?:\/[^\s]*)?(?:\s|
 const TOOLBOX_BUILD = /^bun run toolbox build$/;
 
 function previewToolboxProblem(workflow: string): string | null {
-	const job = jobsOf(workflow).find(([name]) => name === 'preview-tests')?.[1] ?? '';
+	const job = jobsOf(workflow).find(([name]) => name === 'preview-suite')?.[1] ?? '';
 	let ready = false;
 	for (const step of stepsOf(job)) {
 		const commands = runCommandsOf(step);
 		if (!ready && commands.some((command) => PREVIEW_TOOLBOX_TESTS.test(command))) {
-			return "pr.yml job 'preview-tests': run bun run toolbox build in an earlier step before preview tests";
+			return "pr.yml job 'preview-suite': run bun run toolbox build in an earlier step before preview tests";
 		}
 		if (!/^\s*if:/m.test(step) && !/^\s*continue-on-error:/m.test(step)
 			&& (commands.some((command) => TOOLBOX_BUILD.test(command)) || step.includes(`uses: ${toolboxAction}\n`))) {
@@ -956,12 +944,12 @@ function previewToolboxProblem(workflow: string): string | null {
 if (pr) {
 	const problem = previewToolboxProblem(pr);
 	if (problem) fail(problem);
-	else ok('pr.yml preview-tests builds the toolbox before projection tests');
+	else ok('pr.yml preview-suite builds the toolbox before projection tests');
 
 	const withoutBuild = pr.replace(/^\s*run: bun run toolbox build\s*$/gm, '').replaceAll(`uses: ${toolboxAction}`, '');
-	if (!previewToolboxProblem(withoutBuild)?.includes("job 'preview-tests'")) {
-		fail('workflow audit self-probe: preview-tests accepted projection tests without a toolbox build');
-	} else ok('workflow audit rejects preview-tests without its toolbox build');
+	if (!previewToolboxProblem(withoutBuild)?.includes("job 'preview-suite'")) {
+		fail('workflow audit self-probe: preview-suite accepted projection tests without a toolbox build');
+	} else ok('workflow audit rejects preview-suite without its toolbox build');
 }
 
 for (const name of ['pr.yml', 'nightly.yml', 'release.yml']) {
