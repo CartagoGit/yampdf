@@ -486,3 +486,12 @@ test('enriches the exact published npm receipt only with a valid ordinary offlin
 	expect(await setup.record(request, { ...proof, warm: { ...render, milliseconds: 3 } })).toBe(false);
 	expect(setup.state()).toBe(after);
 });
+
+test.each(['alpha', 'beta'])('records the numeric SDK with its exact tagged %s channel', async (stage) => {
+	const setup = fixture(request, stage);
+	delete setup.tags.prealpha;
+	setup.tags[stage] = version;
+	expect(await setup.record()).toBe(true);
+	expect(JSON.parse(setup.state()).publicationReceipts.ts).toMatchObject({ version, channel: stage, latest: version });
+	expect(await setup.record()).toBe(false);
+});

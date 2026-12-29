@@ -6,19 +6,19 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
-## [0.60.0-alpha.1] - 2026-12-29
+## [0.60.0] - 2026-12-29
 
 Lifecycle stage: alpha.
 
-- YamPdf Rust core 0.19.1-alpha.1. See [component changelog](product/yampdf/core/CHANGELOG.md).
-- YamPdf TypeScript/JavaScript binding 0.19.1-alpha.1. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
-- YamPdf Python binding 0.18.1-alpha.1. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
-- YamPdf Preview 0.11.1-alpha.1. See [component changelog](apps/preview/CHANGELOG.md).
-- YamPdf local script runner 0.1.31-alpha.1. See [component changelog](apps/runner/CHANGELOG.md).
-- YamPdf Benchmarks Studio 0.1.11-alpha.1. See [component changelog](apps/benchmarks/CHANGELOG.md).
-- YamPdf package downloads 0.1.25-alpha.1. See [component changelog](apps/downloads/CHANGELOG.md).
-- YamPdf Documentation dashboard 0.1.0-alpha.1. See [component changelog](apps/docs/CHANGELOG.md).
-- YamPdf external MCP server 0.1.0-alpha.1. See [component changelog](apps/external-mcp/CHANGELOG.md).
+- YamPdf Rust core 0.19.1. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.19.1. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.18.1. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf Preview 0.11.1. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.31. See [component changelog](apps/runner/CHANGELOG.md).
+- YamPdf Benchmarks Studio 0.1.11. See [component changelog](apps/benchmarks/CHANGELOG.md).
+- YamPdf package downloads 0.1.25. See [component changelog](apps/downloads/CHANGELOG.md).
+- YamPdf Documentation dashboard 0.1.0. See [component changelog](apps/docs/CHANGELOG.md).
+- YamPdf external MCP server 0.1.0. See [component changelog](apps/external-mcp/CHANGELOG.md).
 
 ### Changed
 
