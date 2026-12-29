@@ -2,7 +2,7 @@
 id: x-5c4b8d83
 title: "Bind benchmark navigation and visual checks to the exact selected record"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-29
@@ -29,12 +29,15 @@ Docs CI 52612598093 observed page two from the preceding record when two languag
 - global_gate: none
 
 ### S1 — Expose the selected comparison identity and verify same-workload transitions
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/benchmarks/src/components/coverage.component.tsx`, `apps/docs/tests/benchmarks.spec.ts`
 - **Gate**: type
 - **Decisions**: Use stable record keys for controls and rendered sections and check both identity and visible page with the original hosted artifact.
 - acceptance:
   - "Run `bun test apps/docs/tests/benchmarks.spec.ts` with verified hosted evidence and the larger local matrix."
+- shipped-in: `62ddbf6047ec`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -43,4 +46,4 @@ Docs CI 52612598093 observed page two from the preceding record when two languag
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-29T21:12:27.206Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-5c4b8d83-all/benchmark-selection"}
+- ledger: {"activeMs":430070,"agent":"gpt-6.3-astra","at":"2026-12-29T21:12:27.206Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-5c4b8d83-all/benchmark-selection","wallMs":430070}
