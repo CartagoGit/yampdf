@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { git } from '../release/engine/git.helper.ts';
+import { inspectAlphaDocumentation } from '../release/engine/record-alpha-distribution.script.ts';
 import { matchesPublicConsumer, planPublicDistribution, provePublicDistribution, provePublicNativeSdk, checkRecordedPublicDistribution } from './public-distribution-matrix.script.ts';
 
 import distributionCatalog from '../../../releases/distribution.json';
@@ -33,10 +34,10 @@ function fixture(annotated = true, nativeEnabled = false, coverage: 'all' | 'npm
 	run('config', 'user.name', 'YamPdf test');
 	run('config', 'user.email', 'test@example.invalid');
 	const definitions = {
-		core: { title: 'Rust', manifest: 'core/Cargo.toml', registry: 'crates.io', tagPrefix: 'core/v', publishable: true },
-		ts: { title: 'JS', manifest: 'ts/package.json', registry: 'npm', tagPrefix: 'ts/v', publishable: true },
-		java: { title: 'Java', manifest: 'java/pom.xml', registry: 'maven-central', tagPrefix: 'java/v', publishable: true },
-		preview: { title: 'Preview', manifest: null, registry: null, tagPrefix: 'preview/v', publishable: false },
+		core: { title: 'Rust', path: 'core', kind: 'rust', dependsOn: [], manifest: 'core/Cargo.toml', registry: 'crates.io', tagPrefix: 'core/v', publishable: true },
+		ts: { title: 'JS', path: 'ts', kind: 'typescript', dependsOn: [], manifest: 'ts/package.json', registry: 'npm', tagPrefix: 'ts/v', publishable: true },
+		java: { title: 'Java', path: 'java', kind: 'java', dependsOn: [], manifest: 'java/pom.xml', registry: 'maven-central', tagPrefix: 'java/v', publishable: true },
+		preview: { title: 'Preview', path: 'apps/preview', kind: 'internal', dependsOn: [], manifest: null, registry: null, tagPrefix: 'preview/v', publishable: false },
 	};
 	const versions = { core: '0.2.0', ts: '0.7.0', java: '0.1.0', ...(coverage === 'ruby' ? { ruby: '0.1.1-alpha.1' } : {}) };
 	const ruby = { title: 'Ruby', manifest: 'ruby/yampdf.gemspec', registry: 'rubygems', tagPrefix: 'ruby/v', publishable: true };
@@ -45,7 +46,10 @@ function fixture(annotated = true, nativeEnabled = false, coverage: 'all' | 'npm
 	put('releases/distribution.json', { candidateFormats: { core: { format: 'crate' }, ts: { format: 'npm-tarball' }, java: { format: 'maven' }, ...(coverage === 'ruby' ? { ruby: { format: 'rubygems-gem' } } : {}) }, publishers: {},
 		...(nativeEnabled ? { releaseAssets: distributionCatalog.releaseAssets } : {}),
 		...(stagedRuby ? { stagedPublishers: distributionCatalog.stagedPublishers } : {}) });
-	if (nativeEnabled) put('.github/workflows/publish-native-sdk.yml', 'name: fixture');
+	if (nativeEnabled) {
+		put('.github/workflows/publish-native-sdk.yml', 'name: fixture');
+		put('docs/packaging.md', 'Native SDK packaging');
+	}
 	put('releases/compatibility.json', { abiVersion: 0, components: Object.fromEntries(Object.entries(versions).map(([id, version]) => [id, { version }])) });
 	put('docs/planning/support-matrix.json', { bindings: coverage === 'npm' || coverage === 'ruby' ? [] : [{ id: 'c', registry: 'native-archive' }, { id: 'cpp', registry: 'native-archive' }] });
 	put('core/Cargo.toml', '[package]\nname = "yampdf"\n');
@@ -85,6 +89,47 @@ test('pins the carried source and version to tags, with publication separate fro
 	expect(plan.lanes.find(lane => lane.id === 'java')).toMatchObject({ availability: 'pending-publication', installation: null });
 	for (const id of ['c', 'cpp']) {
 		expect(plan.lanes.find(lane => lane.id === id)).toMatchObject({ availability: 'pending-native-distribution', componentTag: 'core/v0.2.0', installation: null });
+	}
+});
+
+test('observes exact native availability and documentation while fresh consumers remain pending', async () => {
+	const f = fixture(true, true);
+	const target = 'linux-x64-glibc';
+	const name = `yampdf-native-sdk-${target}-0.2.0.tar.gz`;
+	const digest = 'a'.repeat(64);
+	const receipt = {
+		schemaVersion: 1, kind: 'verified-native-sdk-publication', version: '0.2.0',
+		commit: f.componentCommit, componentTag: 'core/v0.2.0', projectTag: 'v0.11.0', promotion: 42, target,
+		archive: { name, bytes: 42, sha256: digest }, sbomSha256: digest, publicEvidenceSha256: digest,
+		attestationBundleSha256: { [name]: digest, [`${name}.sha256`]: digest, [`${name}.evidence.json`]: digest },
+		consumers: ['c99', 'c++11'],
+	};
+	const record = (candidate: object) => {
+		f.put('releases/state.json', { ...f.state, nativeSdkPublications: { '0.2.0': candidate } });
+		f.commit('Record native publication fixture');
+		const plan = planPublicDistribution('v0.12.0', f.root);
+		return { ...plan, lanes: plan.lanes.filter(lane => lane.registry === 'native-archive') };
+	};
+	const plan = record(receipt);
+	const url = `https://github.com/CartagoGit/yampdf/releases/download/core/v0.2.0/${name}`;
+	expect(plan.complete).toBeFalse();
+	for (const lane of plan.lanes) {
+		expect(lane).toMatchObject({ availability: 'verified-publication', consumerCertification: 'pending',
+			nativeArchive: receipt.archive, recordedReceiptSha256: digest, installation: { url } });
+	}
+	const documentation = await inspectAlphaDocumentation(plan, f.root, undefined, async input => {
+		expect(input.nativeProof).toEqual({ archiveUrl: url, archive: receipt.archive });
+		return { sourceSha256: createHash('sha256').update(input.sourceDocumentation).digest('hex'),
+			registryProofSha256: digest, origin: url, pagesUrl: 'https://cartagogit.github.io/yampdf/distribution/', sourceUrl: url };
+	});
+	expect(documentation.lanes.map(({ status }) => status)).toEqual(['verified', 'verified']);
+	for (const defect of [
+		{ commit: f.projectCommit }, { projectTag: 'v0.12.0' }, { promotion: 0 },
+		{ archive: { ...receipt.archive, sha256: 'invalid' } }, { consumers: ['c99'] },
+	]) {
+		for (const lane of record({ ...receipt, ...defect }).lanes) {
+			expect(lane).toMatchObject({ availability: 'pending-native-distribution', installation: null, consumerCertification: 'pending' });
+		}
 	}
 });
 
