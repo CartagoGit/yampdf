@@ -36,6 +36,7 @@ Core still built the standard image cold in 233 seconds in run 52425457098, whil
 - acceptance:
   - "Run `bun tools/scripts/ci/workflows.script.ts`, `bun test tools/scripts/ci/certification.spec.ts`, `bun run validate` and `bun run typecheck`."
   - "Use `gh run view 52425457098` as the cold baseline and compare it with the Core toolbox step on the delivered commit. Require actual cache restoration and all existing Core tests."
+- criterion-evidence: 1 pass tools/scripts/ci/certification.spec.ts @3d97dee
 
 ## acceptance
 
