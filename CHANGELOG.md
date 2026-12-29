@@ -6,6 +6,28 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.62.0] - 2026-12-29
+
+Lifecycle stage: alpha.
+
+- YamPdf Preview 0.11.3. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf Benchmarks Studio 0.1.13. See [component changelog](apps/benchmarks/CHANGELOG.md).
+- YamPdf package downloads 0.1.27. See [component changelog](apps/downloads/CHANGELOG.md).
+- YamPdf Documentation dashboard 0.1.2. See [component changelog](apps/docs/CHANGELOG.md).
+
+### Added
+
+- Share owner profiles and show versioned application footers
+- Generate language installation guides from public SDK evidence
+- Filter SDK totals and adapt report tables to narrow screens
+- Add safe browser edition to Docs
+- Compare packages within verified cohorts
+
+### Fixed
+
+- Reject private GitHub Packages mirrors
+- Verify and display the independent browser Preview release
+
 ## [0.61.0] - 2026-12-29
 
 Lifecycle stage: alpha.
