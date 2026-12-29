@@ -36,6 +36,8 @@ For published project v0.56.1, Preview run 52421001045 select-workers job 162156
 - acceptance:
   - "Run `bun test tools/scripts/package/preview-sdk-proof-receipt.spec.ts` with a canonical npm attempt whose downstream packaged Preview job failed after successful source certification, all eight worker builds and uploaded assembly. Admit only the exact old worker artifact while verifying the new release and preserving original receipts; keep the existing standalone success case."
   - "Run `bun test tools/scripts/package/preview-sdk-proof-receipt.spec.ts` with missing, failed, duplicate and cancelled worker lane evidence, mismatched source/path/branch/repository/attempt, expired or tampered artifacts and changed fingerprints. Require rejection and fresh fallback. Run `bun run typecheck` and `bun run validate`."
+- criterion-evidence: 1 pass tools/scripts/package/preview-sdk-proof-receipt.spec.ts @c49fde2
+- criterion-evidence: 2 pass tools/scripts/package/preview-sdk-proof-receipt.spec.ts @c49fde2
 
 ## acceptance
 
