@@ -5,7 +5,7 @@ import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { lifecycleStageAt, type LifecycleStage } from './lifecycle.helper.ts';
-import { npmChannel, npmLatest } from '../../package/npm-release.script.ts';
+import { acceptsNpmChannel, npmChannel, npmLatest } from '../../package/npm-release.script.ts';
 import { verifyRegistryReceipt } from '../../package/registry-candidate.script.ts';
 import { git, readFile, ROOT } from './git.helper.ts';
 import { parseWorkerAssetManifest } from '../../../../libs/native/worker-assets.service.ts';
@@ -92,7 +92,7 @@ function positiveId(id: number): boolean {
 
 function taggedRelease({ projectTag, tsTag, run, attempt }: ReleaseRequest, root: string) {
 	const version = tsTag.startsWith('ts/v') ? tsTag.slice(4) : '';
-	const channel = npmChannel(projectTag);
+	if (!projectTag.startsWith('v') || !tryParseVersion(projectTag.slice(1))) throw new Error('Expected a project version tag');
 	if (!tryParseVersion(version) || !positiveId(run) || !positiveId(attempt)) throw new Error('Expected the TypeScript tag, run ID and attempt');
 	const tagCommit = (tag: string) => {
 		const ref = `refs/tags/${tag}`;
@@ -104,6 +104,8 @@ function taggedRelease({ projectTag, tsTag, run, attempt }: ReleaseRequest, root
 	git(['merge-base', '--is-ancestor', commit, 'refs/remotes/origin/main'], root);
 	const ledger = JSON.parse(git(['show', `${commit}:releases/state.json`], root)) as { versions: { ts?: string } };
 	if (ledger.versions.ts !== version) throw new Error('TypeScript tag version disagrees with the tagged release ledger');
+	const channel = npmChannel(projectTag, lifecycleStageAt(commit, root));
+	if (!acceptsNpmChannel(version, channel)) throw new Error('The TypeScript version disagrees with the tagged lifecycle');
 	return { commit, version, channel };
 }
 
@@ -302,7 +304,7 @@ async function publicPublication(release: ReturnType<typeof taggedRelease>, cand
 	const tags = await tagsResponse.json() as Record<string, unknown>;
 	const channelVersion = tags[channel];
 	if (typeof channelVersion !== 'string' || !tryParseVersion(channelVersion)
-		|| npmChannel(`v${channelVersion}`) !== channel || compareVersions(channelVersion, version) < 0) {
+		|| !acceptsNpmChannel(channelVersion, channel) || compareVersions(channelVersion, version) < 0) {
 		throw new Error(`Public npm ${channel} tag does not point at or beyond the certified SDK`);
 	}
 	const { latest } = tags;
@@ -373,12 +375,10 @@ function updateLedger(path: string, receipt: PublicationReceipt, stage: Lifecycl
 	const versions = { ...existingVersions, [receipt.version]: recorded };
 	const channelOf = (value: PublicationReceipt): Parameters<typeof npmLatest>[2] | undefined => {
 		if (!tryParseVersion(value.version)) return undefined;
-		const channel = npmChannel(`v${value.version}`);
-		if (value.channel && value.channel !== channel) return undefined;
-		if (typeof value.projectTag === 'string') {
-			try { if (npmChannel(value.projectTag) !== channel) return undefined; }
-			catch { return undefined; }
-		}
+		const channel = value.channel ?? npmChannel(`v${value.version}`);
+		if (!acceptsNpmChannel(value.version, channel)) return undefined;
+		if (typeof value.projectTag === 'string'
+			&& (!value.projectTag.startsWith('v') || !acceptsNpmChannel(value.projectTag.slice(1), channel))) return undefined;
 		return channel;
 	};
 	const verifiedByChannel = new Map<string, PublicationReceipt>();
