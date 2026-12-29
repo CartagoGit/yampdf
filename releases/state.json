@@ -17,7 +17,7 @@
   },
   "published": {
     "ts": "0.19.0",
-    "php": "0.16.3",
+    "php": "0.17.1",
     "core": "0.19.0",
     "python": "0.18.0",
     "go": "0.2.13",
@@ -26,17 +26,17 @@
     "ruby": "0.1.3"
   },
   "alphaQualificationTarget": {
-    "tag": "v0.58.0",
-    "commit": "f3a0a02101228b2ad680f090533d1666b640731b"
+    "tag": "v0.59.0",
+    "commit": "aaba3594a1d8ba5f5187caf7ea71dee9e147d13f"
   },
   "lastRelease": {
-    "tag": "v0.58.0",
-    "revision": "f3a0a02101228b2ad680f090533d1666b640731b",
+    "tag": "v0.59.0",
+    "revision": "aaba3594a1d8ba5f5187caf7ea71dee9e147d13f",
     "versions": {
       "core": "0.19.0",
       "ts": "0.19.0",
       "python": "0.18.0",
-      "php": "0.17.0",
+      "php": "0.17.1",
       "go": "0.2.13",
       "dotnet": "0.2.13",
       "java": "0.3.8",
@@ -44,9 +44,8 @@
       "preview": "0.11.0",
       "runner": "0.1.30",
       "benchmarks": "0.1.10",
-      "downloads": "0.1.23"
-    },
-    "registryAliasesDeferred": true
+      "downloads": "0.1.24"
+    }
   },
   "publishedAt": "",
   "publishedBy": "",
@@ -55,34 +54,36 @@
       "releasedVersion": "0.19.0",
       "releasedCommit": "f3a0a02101228b2ad680f090533d1666b640731b",
       "publishedVersion": "0.19.0",
-      "lastPublishedVersion": "0.17.3"
+      "lastPublishedVersion": "0.19.0"
     },
     "ts": {
       "releasedVersion": "0.19.0",
       "releasedCommit": "f3a0a02101228b2ad680f090533d1666b640731b",
       "publishedVersion": "0.19.0",
       "adoptedCoreVersion": "0.19.0",
-      "lastPublishedVersion": "0.18.4"
+      "lastPublishedVersion": "0.19.0"
     },
     "python": {
       "releasedVersion": "0.18.0",
       "releasedCommit": "f3a0a02101228b2ad680f090533d1666b640731b",
       "publishedVersion": "0.18.0",
       "adoptedCoreVersion": "0.19.0",
-      "lastPublishedVersion": "0.17.3"
+      "lastPublishedVersion": "0.18.0"
     },
     "php": {
+      "composerTag": "0.17.1",
       "composerAlias": {
-        "status": "deferred",
-        "reason": "No exact installed default-render proof for the adopted published worker",
-        "workerReleaseTag": "v0.52.0",
-        "workerRevision": "930c0c8aa6f037129e071fd9f27c6decbb91e5e1",
-        "coreVersion": "0.17.4"
+        "status": "qualified",
+        "reason": "Exact installed candidate default HTML and admitted worker verified",
+        "proofSha256": "293e6a8916164d3d288d5df2ed663a30b1291e9ac9e348f59a264e47c17222b2",
+        "workerReleaseTag": "v0.58.0",
+        "workerRevision": "f3a0a02101228b2ad680f090533d1666b640731b",
+        "coreVersion": "0.19.0"
       },
-      "releasedVersion": "0.17.0",
-      "releasedCommit": "f3a0a02101228b2ad680f090533d1666b640731b",
-      "publishedVersion": "0.16.3",
-      "adoptedCoreVersion": "0.17.4",
+      "releasedVersion": "0.17.1",
+      "releasedCommit": "aaba3594a1d8ba5f5187caf7ea71dee9e147d13f",
+      "publishedVersion": "0.17.1",
+      "adoptedCoreVersion": "0.19.0",
       "lastPublishedVersion": "0.16.3"
     },
     "go": {
@@ -97,7 +98,7 @@
       "releasedCommit": "df526d1c6727a533f7cf857d016b438c41f05f39",
       "publishedVersion": "0.2.13",
       "adoptedCoreVersion": "0.17.1",
-      "lastPublishedVersion": "0.2.11"
+      "lastPublishedVersion": "0.2.13"
     },
     "preview": {
       "releasedVersion": "0.11.0",
@@ -110,7 +111,7 @@
       "releasedCommit": "930c0c8aa6f037129e071fd9f27c6decbb91e5e1",
       "publishedVersion": "0.3.8",
       "adoptedCoreVersion": "0.15.0",
-      "lastPublishedVersion": "0.3.7"
+      "lastPublishedVersion": "0.3.8"
     },
     "runner": {
       "releasedVersion": "0.1.30",
@@ -118,8 +119,8 @@
       "publishedVersion": null
     },
     "downloads": {
-      "releasedVersion": "0.1.23",
-      "releasedCommit": "df526d1c6727a533f7cf857d016b438c41f05f39",
+      "releasedVersion": "0.1.24",
+      "releasedCommit": "aaba3594a1d8ba5f5187caf7ea71dee9e147d13f",
       "publishedVersion": null
     },
     "benchmarks": {
@@ -852,26 +853,26 @@
       "kind": "verified-composer-p2-publication",
       "registry": "packagist",
       "package": "yampdf/yampdf",
-      "version": "0.16.3",
-      "versionNormalized": "0.16.3.0",
-      "componentTag": "php/v0.16.3",
-      "composerTag": "0.16.3",
-      "commit": "df526d1c6727a533f7cf857d016b438c41f05f39",
-      "projectTag": "v0.56.0",
-      "projectCommit": "df526d1c6727a533f7cf857d016b438c41f05f39",
-      "componentProjectTag": "v0.56.0",
-      "coreVersion": "0.17.4",
-      "workerReleaseTag": "v0.52.0",
-      "workerRevision": "930c0c8aa6f037129e071fd9f27c6decbb91e5e1",
+      "version": "0.17.1",
+      "versionNormalized": "0.17.1.0",
+      "componentTag": "php/v0.17.1",
+      "composerTag": "0.17.1",
+      "commit": "aaba3594a1d8ba5f5187caf7ea71dee9e147d13f",
+      "projectTag": "v0.59.0",
+      "projectCommit": "aaba3594a1d8ba5f5187caf7ea71dee9e147d13f",
+      "componentProjectTag": "v0.59.0",
+      "coreVersion": "0.19.0",
+      "workerReleaseTag": "v0.58.0",
+      "workerRevision": "f3a0a02101228b2ad680f090533d1666b640731b",
       "publicDefaultConsumer": {
-        "sha256": "4066f9c95fbbfcad8f0a7e86ad25ddb543ddab6fe9fe4207c0308d2979ecf9c2",
-        "version": "0.16.3",
-        "commit": "df526d1c6727a533f7cf857d016b438c41f05f39",
+        "sha256": "a0405271e1ccfe66e361d7cde105c5350d0edc2a71491479157c6897b49391a3",
+        "version": "0.17.1",
+        "commit": "aaba3594a1d8ba5f5187caf7ea71dee9e147d13f",
         "protocol": "public-installed-default-render-v1"
       },
       "endpoint": "https://repo.packagist.org/p2/yampdf/yampdf.json",
-      "bodySha256": "37bcf7a8177760af16da7c68e0ee91c55d9ad59aa755bf45c9ae731bb46dba26",
-      "observedAt": "2026-12-28T23:48:40.554Z"
+      "bodySha256": "6c74ec6d796b03f7ad6eb4c67c4eac53922fb50f365e9e2fabee8f405dd85ad4",
+      "observedAt": "2026-12-29T15:55:28.455Z"
     },
     "core": {
       "schemaVersion": 1,
@@ -1520,8 +1521,8 @@
         "kind": "composer-p2-read-only-observation",
         "endpoint": "https://repo.packagist.org/p2/yampdf/yampdf.json",
         "package": "yampdf/yampdf",
-        "observedAt": "2026-12-28T23:48:40.554Z",
-        "bodySha256": "37bcf7a8177760af16da7c68e0ee91c55d9ad59aa755bf45c9ae731bb46dba26",
+        "observedAt": "2026-12-29T15:55:28.455Z",
+        "bodySha256": "6c74ec6d796b03f7ad6eb4c67c4eac53922fb50f365e9e2fabee8f405dd85ad4",
         "status": "verified",
         "cacheAgeSeconds": 0,
         "versions": [
@@ -1548,22 +1549,28 @@
             "normalized": "0.16.3.0",
             "sourceReference": "df526d1c6727a533f7cf857d016b438c41f05f39",
             "distReference": "df526d1c6727a533f7cf857d016b438c41f05f39"
+          },
+          {
+            "version": "0.17.1",
+            "normalized": "0.17.1.0",
+            "sourceReference": "aaba3594a1d8ba5f5187caf7ea71dee9e147d13f",
+            "distReference": "aaba3594a1d8ba5f5187caf7ea71dee9e147d13f"
           }
         ],
         "publication": {
-          "projectTag": "v0.56.0",
-          "projectCommit": "df526d1c6727a533f7cf857d016b438c41f05f39",
-          "componentProjectTag": "v0.56.0",
-          "phpTag": "php/v0.16.3",
-          "composerTag": "0.16.3",
-          "phpVersion": "0.16.3",
-          "phpCommit": "df526d1c6727a533f7cf857d016b438c41f05f39",
-          "coreVersion": "0.17.4",
-          "workerReleaseTag": "v0.52.0",
-          "workerRevision": "930c0c8aa6f037129e071fd9f27c6decbb91e5e1"
+          "projectTag": "v0.59.0",
+          "projectCommit": "aaba3594a1d8ba5f5187caf7ea71dee9e147d13f",
+          "componentProjectTag": "v0.59.0",
+          "phpTag": "php/v0.17.1",
+          "composerTag": "0.17.1",
+          "phpVersion": "0.17.1",
+          "phpCommit": "aaba3594a1d8ba5f5187caf7ea71dee9e147d13f",
+          "coreVersion": "0.19.0",
+          "workerReleaseTag": "v0.58.0",
+          "workerRevision": "f3a0a02101228b2ad680f090533d1666b640731b"
         },
         "releaseEvidence": {
-          "projectTag": "v0.56.0",
+          "projectTag": "v0.59.0",
           "status": "admitted"
         }
       },
@@ -1599,6 +1606,14 @@
           "distReference": "df526d1c6727a533f7cf857d016b438c41f05f39",
           "firstObservedAt": "2026-12-28T23:48:40.554Z",
           "firstBodySha256": "37bcf7a8177760af16da7c68e0ee91c55d9ad59aa755bf45c9ae731bb46dba26"
+        },
+        {
+          "version": "0.17.1",
+          "normalized": "0.17.1.0",
+          "sourceReference": "aaba3594a1d8ba5f5187caf7ea71dee9e147d13f",
+          "distReference": "aaba3594a1d8ba5f5187caf7ea71dee9e147d13f",
+          "firstObservedAt": "2026-12-29T15:55:28.455Z",
+          "firstBodySha256": "6c74ec6d796b03f7ad6eb4c67c4eac53922fb50f365e9e2fabee8f405dd85ad4"
         },
         {
           "version": "v0.27.0",
@@ -2223,6 +2238,32 @@
         "endpoint": "https://repo.packagist.org/p2/yampdf/yampdf.json",
         "bodySha256": "37bcf7a8177760af16da7c68e0ee91c55d9ad59aa755bf45c9ae731bb46dba26",
         "observedAt": "2026-12-28T23:48:40.554Z"
+      },
+      "0.17.1": {
+        "schemaVersion": 1,
+        "kind": "verified-composer-p2-publication",
+        "registry": "packagist",
+        "package": "yampdf/yampdf",
+        "version": "0.17.1",
+        "versionNormalized": "0.17.1.0",
+        "componentTag": "php/v0.17.1",
+        "composerTag": "0.17.1",
+        "commit": "aaba3594a1d8ba5f5187caf7ea71dee9e147d13f",
+        "projectTag": "v0.59.0",
+        "projectCommit": "aaba3594a1d8ba5f5187caf7ea71dee9e147d13f",
+        "componentProjectTag": "v0.59.0",
+        "coreVersion": "0.19.0",
+        "workerReleaseTag": "v0.58.0",
+        "workerRevision": "f3a0a02101228b2ad680f090533d1666b640731b",
+        "publicDefaultConsumer": {
+          "sha256": "a0405271e1ccfe66e361d7cde105c5350d0edc2a71491479157c6897b49391a3",
+          "version": "0.17.1",
+          "commit": "aaba3594a1d8ba5f5187caf7ea71dee9e147d13f",
+          "protocol": "public-installed-default-render-v1"
+        },
+        "endpoint": "https://repo.packagist.org/p2/yampdf/yampdf.json",
+        "bodySha256": "6c74ec6d796b03f7ad6eb4c67c4eac53922fb50f365e9e2fabee8f405dd85ad4",
+        "observedAt": "2026-12-29T15:55:28.455Z"
       }
     },
     "core": {
@@ -3767,10 +3808,5 @@
         "c++11"
       ]
     }
-  },
-  "alphaQualificationRepair": {
-    "tag": "v0.58.0",
-    "commit": "f3a0a02101228b2ad680f090533d1666b640731b",
-    "composerVersion": "0.17.1"
   }
 }

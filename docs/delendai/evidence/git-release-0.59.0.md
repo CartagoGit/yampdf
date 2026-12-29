@@ -1,0 +1,7 @@
+# YamPdf 0.59.0 Git release
+
+[Promotion 110](https://github.com/CartagoGit/yampdf/pull/110) merged the certified pre-alpha candidate `915b43d5ec7cb3b23244eb188bd91ca5793b79dc` at `aaba3594a1d8ba5f5187caf7ea71dee9e147d13f`. Both [develop certification](https://github.com/CartagoGit/yampdf/actions/runs/52554571436/attempts/2) and the [PR test merge](https://github.com/CartagoGit/yampdf/actions/runs/52554583370) covered all six surfaces. The second develop attempt retried the failed jobs only.
+
+The annotated [project tag](https://github.com/CartagoGit/yampdf/releases/tag/v0.59.0), [PHP tag](https://github.com/CartagoGit/yampdf/releases/tag/php/v0.17.1), [Composer alias](https://github.com/CartagoGit/yampdf/releases/tag/0.17.1) and [Downloads tag](https://github.com/CartagoGit/yampdf/releases/tag/downloads/v0.1.24) resolve to the same merge. The four release notes link the project and its component releases in both directions. Two successive Release Engine recordings produced identical ledger bytes and preserved all previous registry receipts.
+
+This release supersedes the deferred Composer alias in the alpha qualification target. An ordinary `composer require yampdf/yampdf` resolved [0.17.1](https://packagist.org/packages/yampdf/yampdf#0.17.1) from that merge. The installed Linux x64 glibc consumer passed cold rendering and a disconnected warm invocation. The [other verified distributions](registry-recovery-0.59.0.md) retain their original release identities. The npm component stayed at 0.19.0 and received no second upload.
