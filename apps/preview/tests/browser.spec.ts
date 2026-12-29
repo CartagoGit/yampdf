@@ -20,7 +20,7 @@ import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-
 import { PREVIEW_LINK_THEMES, createPreviewLinkQuery } from '../../../libs/capabilities/preview-link.model.ts';
 
 const ROOT = join(import.meta.dir, '../../..');
-const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+const ENGINE = process.env.YAMPDF_ENGINE ?? join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 const IMAGE_EVIDENCE_FIXTURE_SOURCE = readFileSync(join(ROOT, 'product/yampdf/core/tests/render_image_evidence_spec.rs'), 'utf8');
 const IMAGE_EVIDENCE_PNG = /^const PNG_720X480_LOW_DENSITY: &str = "([^"]+)";/m.exec(IMAGE_EVIDENCE_FIXTURE_SOURCE)?.[1];
 if (!IMAGE_EVIDENCE_PNG) throw new Error('The shared 720x480 image evidence fixture is missing');
@@ -33,6 +33,25 @@ test('stylesheet fixture disposal waits for a server that is still starting', as
 	await expect(starting).rejects.toThrow('The Preview Sass fixture was cleaned up while its server was starting');
 	expect(existsSync(stylesheet.clientSourceRoot)).toBe(false);
 });
+
+test('Preview skip link is first keyboard target and focuses the workspace', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 1280, 800);
+		await browser.client.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+		await browser.client.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+		const firstFocus = await browser.client.evaluate(`({ className: document.activeElement?.className, href: document.activeElement?.getAttribute('href') })`);
+		expect(firstFocus).toEqual({ className: 'app-shell__skip', href: '#preview-content' });
+		await browser.client.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+		await browser.client.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(await browser.client.evaluate('({ id: document.activeElement?.id, tabIndex: document.activeElement?.tabIndex })')).toEqual({ id: 'preview-content', tabIndex: -1 });
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 60_000);
 
 test('validated documentation links restore the operation SDK example, locale, and theme', async () => {
 	const server = await createPreviewServer({ port: 0 });
