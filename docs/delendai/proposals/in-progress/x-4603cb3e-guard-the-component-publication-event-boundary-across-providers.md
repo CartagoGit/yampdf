@@ -2,7 +2,7 @@
 id: x-4603cb3e
 title: "Guard the component publication event boundary across providers"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
