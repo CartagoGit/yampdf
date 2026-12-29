@@ -2,7 +2,7 @@
 id: x-5c4b8d83
 title: "Bind benchmark navigation and visual checks to the exact selected record"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
