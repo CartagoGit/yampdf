@@ -1,0 +1,48 @@
+---
+id: x-55443a1e
+title: "Validate positive physical page dimensions before rendering or imposing PDFs"
+kind: fix
+status: ready
+type: proposal
+track: core
+date: 2026-12-29
+delendai-version: 0.4.52
+createdAt: 2026-12-29T04:22:11.671Z
+---
+
+# x-55443a1e — Validate positive physical page dimensions before rendering or imposing PDFs
+
+## goal
+
+Return a stable invalid-input diagnostic for zero and nonrepresentable physical dimensions before renderer startup or PDF construction.
+
+## why
+
+The December 28 audit flagged zero-sized and non-finite unit strings. At f28d08af0, job_contract.rs uses one lexical is_length check for both dimensions and padding, admitting zero width/height and numeric strings that cannot be represented after conversion. length_to_mm and sheet_to_pt do not verify their converted values are finite. The same issue is visible for hand-built calls to the public conversion helpers. Existing callbacks and Go/.NET audit findings have separate landed corrections.
+
+## non-goals
+
+- Changing valid named paper formats, the CSS-owned page mode, unit conversion factors, zero margins and gaps, or imposing a new product page-size limit without platform evidence.
+
+## slices
+
+- global_gate: none
+
+### S1 — Separate positive physical sizes from nonnegative offsets
+- **Status**: pending
+- **Files**: `product/yampdf/core/src/contract/job_contract.rs`, `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/src/pdf/compose_service.rs`, `product/yampdf/core/tests/job_contract_spec.rs`, `product/yampdf/core/tests/compose_spec.rs`
+- **Gate**: type
+- **Decisions**: Keep the accepted unit syntax and unit factors. Reuse the contract conversion and validate finite results, with an explicit positive-dimension projection for render size and compose sheet. Validate final point conversion before allocation and keep zero margins/gaps valid. Share the existing renderLength rule when applying representable lexical constraints to the JSON Schema; document numeric representability as runtime validation. Maintain consistent early INVALID_INPUT from both typed render and compose entry points and public helpers.
+- acceptance:
+  - "Run `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test job_contract_spec --test compose_spec`. Cover zero dimensions, long unit strings that overflow parsing or conversion, valid named formats, valid equivalent units, and zero margins and gaps."
+  - "Run `bun run validate` and verify the schema admits the same zero offsets while rejecting zero physical dimensions; preserve the CSS-owned render size mode and stable diagnostics in public conversion helpers."
+
+## acceptance
+
+- Run `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test job_contract_spec --test compose_spec`. Cover zero dimensions, long unit strings that overflow parsing or conversion, valid named formats, valid equivalent units, and zero margins and gaps.
+- Run `bun run validate` and verify the schema admits the same zero offsets while rejecting zero physical dimensions; preserve the CSS-owned render size mode and stable diagnostics in public conversion helpers.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-29T04:22:19.630Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/x-55443a1e-all/work"}
