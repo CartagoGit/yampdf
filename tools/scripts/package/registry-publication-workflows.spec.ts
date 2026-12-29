@@ -58,6 +58,42 @@ test('Python verifies the exact attached worker bundle before building the regis
 	expect(steps.indexOf(readiness!)).toBeLessThan(steps.indexOf(build!));
 });
 
+test('registry preparation checks out the certified source for both cached and cold toolbox modes', () => {
+	const workflow = Bun.YAML.parse(workflows['registry-candidate.yml']!) as {
+		jobs: { 'stage-candidate': { steps: { id?: string; run?: string }[] } };
+	};
+	const source = workflow.jobs['stage-candidate'].steps.find(step => step.id === 'source');
+	expect(source?.run).toBeDefined();
+	const directory = temporary();
+	const repository = join(directory, 'repo');
+	const runner = join(directory, 'runner');
+	mkdirSync(repository);
+	mkdirSync(runner);
+	const git = (cwd: string, ...args: string[]) => {
+		const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
+		expect(result.status).toBe(0);
+		return result.stdout.trim();
+	};
+	git(repository, 'init', '-q');
+	git(repository, '-c', 'user.name=YamPdf Test', '-c', 'user.email=test@example.test', 'commit', '--allow-empty', '-qm', 'certified');
+	const certified = git(repository, 'rev-parse', 'HEAD');
+	git(repository, '-c', 'user.name=YamPdf Test', '-c', 'user.email=test@example.test', 'commit', '--allow-empty', '-qm', 'control');
+
+	for (const [manualCache, candidatePath] of [
+		['true', join(repository, '.cache/yampdf/registry-source')],
+		['false', join(runner, 'yampdf-registry-source')],
+	] as const) {
+		const output = join(directory, `output-${manualCache}`);
+		const result = spawnSync('bash', ['-ec', source!.run!], {
+			cwd: repository,
+			env: { ...process.env, RUNNER_TEMP: runner, GITHUB_WORKSPACE: repository, GITHUB_OUTPUT: output, CANDIDATE_COMMIT: certified, MANUAL_CACHE: manualCache },
+		});
+		expect(result.status).toBe(0);
+		expect(readFileSync(output, 'utf8')).toBe(`path=${candidatePath}\nmanual_cache=${manualCache}\n`);
+		expect(git(candidatePath, 'rev-parse', 'HEAD')).toBe(certified);
+	}
+});
+
 for (const [description, name, before, after] of [
 	['optional event binding', 'publish-pypi.yml', '      expected_main: ${{ inputs.expected_main }}', '      expected_main: ignored'],
 	['early main race rejection', 'registry-candidate.yml', '!= "$GITHUB_SHA"', '== "$GITHUB_SHA"'],

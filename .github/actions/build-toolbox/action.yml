@@ -7,6 +7,9 @@ inputs:
   revision:
     description: Git revision verified by the caller before it can export cache layers.
     default: ""
+  source-prefix:
+    description: Optional repository-relative directory prefix ending in a slash for a read-only candidate checkout.
+    default: ""
 outputs:
   key:
     description: Exact weekly key for the toolbox inputs.
@@ -26,9 +29,15 @@ runs:
       if: (inputs.cache-mode == 'read' || inputs.cache-mode == 'export') && github.repository == 'CartagoGit/yampdf' && runner.environment == 'github-hosted' && runner.os == 'Linux' && runner.arch == 'X64'
       shell: bash
       env:
-        TOOLBOX_DIGEST: ${{ hashFiles('docker/toolbox/**', 'tools/scripts/toolbox/toolbox.script.ts', 'product/yampdf/core/toolchain/dart-sass.json', 'product/yampdf/bindings/java/pom.xml', 'libs/native/java-toolchain.helper.ts', 'libs/native/product-path.helper.ts') }}
-        TOOLBOX_CACHE_WRITER: ${{ inputs.cache-mode == 'export' && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && inputs.revision == github.sha }}
+        TOOLBOX_DIGEST: ${{ hashFiles(format('{0}docker/toolbox/**', inputs.source-prefix), format('{0}tools/scripts/toolbox/toolbox.script.ts', inputs.source-prefix), format('{0}product/yampdf/core/toolchain/dart-sass.json', inputs.source-prefix), format('{0}product/yampdf/bindings/java/pom.xml', inputs.source-prefix), format('{0}libs/native/java-toolchain.helper.ts', inputs.source-prefix), format('{0}libs/native/product-path.helper.ts', inputs.source-prefix)) }}
+        TOOLBOX_CACHE_WRITER: ${{ inputs.cache-mode == 'export' && inputs.source-prefix == '' && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && inputs.revision == github.sha }}
+        TOOLBOX_SOURCE_PREFIX: ${{ inputs.source-prefix }}
       run: |
+        helper=tools/scripts/toolbox/toolbox.script.ts
+        if [[ -n "$TOOLBOX_SOURCE_PREFIX" ]] && ! cmp -s "$helper" "${TOOLBOX_SOURCE_PREFIX}$helper"; then
+          echo "Toolbox layer cache unavailable for a different historical build helper"
+          exit 0
+        fi
         driver_status=$(/usr/bin/docker info --format '{{json .DriverStatus}}' 2>/dev/null) || driver_status=
         if [[ $driver_status != *io.containerd.snapshotter.v1* ]] || ! /usr/bin/docker buildx version >/dev/null 2>&1; then
           echo "Toolbox layer cache unavailable on this Docker builder"
@@ -55,6 +64,7 @@ runs:
     - name: Build the project toolbox
       id: toolbox-build
       shell: bash
+      working-directory: ${{ format('{0}/{1}', github.workspace, inputs.source-prefix) }}
       env:
         TOOLBOX_CACHE_PATH: ${{ steps.toolbox-cache.outputs.path }}
         TOOLBOX_CACHE_HIT: ${{ steps.toolbox-cache-restore.outputs.cache-hit }}
