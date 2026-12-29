@@ -72,6 +72,15 @@ The dashboard promotes a loopback dependency, narrow screens lose usable space a
 - acceptance:
   - "Run `bun test libs/app-shell/tests/locales.spec.ts` and `bun run typecheck` with the pending secondary channel unit applied."
 
+### S6 — Separate managed browser setup from timed Docs interaction tests
+- **Status**: pending
+- **DependsOn**: [S4]
+- **Files**: `apps/docs/tests/benchmarks.spec.ts`, `apps/docs/tests/shell-handoff.spec.ts`, `apps/docs/tests/playground.spec.ts`, `apps/docs/tests/reader.spec.ts`, `apps/docs/tests/site-shell.spec.ts`, `apps/docs/tests/downloads.spec.ts`, `new:apps/docs/tests/browser-fixture.helper.ts`
+- **Gate**: type
+- **Decisions**: Provision the pinned runtime once per test file before starting timed interactions and skip provisioning for an absent benchmark artifact.
+- acceptance:
+  - "Run `bun test apps/docs/tests` with managed Chrome and verify cold checkout setup separately."
+
 ## acceptance
 
 - Run `bun test libs/app-shell/tests apps/docs/tests apps/preview/tests/preview-ui.unit.spec.ts` with route, translation, contrast and mobile checks. Inspect the built site in pinned Chromium.
@@ -80,6 +89,7 @@ The dashboard promotes a loopback dependency, narrow screens lose usable space a
 - Run the invoice pairs against locked WeasyPrint, verify raw artifacts and reject tampering. Keep verified merge results during render outages.
 - Run `bun test tools/scripts/benchmark/tests tools/scripts/benchmark-artifacts/tests libs/benchmark-contract`, execute each admitted render pair and exercise the comparison selector against a real artifact.
 - Run `bun test libs/app-shell/tests/locales.spec.ts` and `bun run typecheck` with the pending secondary channel unit applied.
+- Run `bun test apps/docs/tests` with managed Chrome and verify cold checkout setup separately.
 
 ## Ledger
 
