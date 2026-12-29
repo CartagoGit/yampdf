@@ -37,6 +37,7 @@ The review of v-771d4d2a S1 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "Use `gh run view RUN --json jobs,createdAt,updatedAt,conclusion` on an exact hosted push with full Preview selection. Compare the total build and test wall time with GitHub run 52473136587 and retain the simpler execution when the measured result does not improve the critical path. — proven by tools/scripts/ci/certification.spec.ts"
+- criterion-evidence: 1 pass tools/scripts/ci/certification.spec.ts @ac4c47a
 
 ## acceptance
 
