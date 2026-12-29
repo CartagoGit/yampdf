@@ -2,7 +2,7 @@
 id: c-5efdd965
 title: "Record the verified public npm 0.19.0 consumer"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-29
@@ -29,13 +29,17 @@ The exact v0.58.0 promotion at f3a0a02101228b2ad680f090533d1666b640731b authoriz
 - global_gate: none
 
 ### S1 — Record exact registry bytes and the public consumer proof
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/state.json`, `new:docs/delendai/evidence/npm-public-0.19.0.md`
 - **Gate**: none
 - **Decisions**: Reuse the canonical protected npm publication recorder and the recorded exact ordinary consumer. Keep every other registry receipt and released version unchanged. The separate native public platform workflow remains evidence of its actual targets and does not replace the required ordinary consumer record.
 - acceptance:
   - "Run `bun tools/scripts/package/public-consumer-proof.script.ts npm 0.19.0 f3a0a02101228b2ad680f090533d1666b640731b --output=CHECKPOINT_JSON --live` after the protected publication and retain the cold and disconnected warm render evidence."
   - "Run `bun tools/scripts/release/engine/record-npm.script.ts v0.58.0 ts/v0.19.0 52453410168 1 --consumer-proof=CHECKPOINT_JSON` after validating the exact workflow attempt. Reapply it and require unchanged bytes. Run `bun run validate` and preserve all other registry receipts."
+- shipped-in: `1213e9263fcf`
+- ledger: {"activeMs":64502,"agent":"gpt-6.2-sol","at":"2026-12-29T05:41:07.502Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-5efdd965-S1/record-the-verified-public-npm-0-19-0-consumer","wallMs":64502}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
