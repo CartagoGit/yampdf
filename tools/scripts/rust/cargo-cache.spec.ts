@@ -79,23 +79,26 @@ grep -q '"active":true' "$target/${CACHE_OWNER_FILE}" || exit 30
 printf '%s\\n' "$target" >> "$YAMPDF_CARGO_FIXTURE_LOG"
 if [ "$YAMPDF_CARGO_FIXTURE_FAIL" = "1" ]; then exit 23; fi
 if [ "$action" = "build" ]; then
-  mkdir -p "$target/release"
+  output="$target\${CARGO_BUILD_TARGET:+/$CARGO_BUILD_TARGET}/release"
+  mkdir -p "$output"
   if [ "$engine_only" = true ]; then
-    printf 'engine-only' > "$target/release/yampdf-engine"
+    printf 'engine-only' > "$output/yampdf-engine"
   else
-    for name in libyampdf.so yampdf yampdf-worker yampdf-engine; do printf 'fixture' > "$target/release/$name"; done
+    for name in libyampdf.so yampdf yampdf-worker yampdf-engine; do printf 'fixture' > "$output/$name"; done
   fi
 else
   echo '1 passed'
 fi
 `, { mode: 0o700 });
-		writeFileSync(join(bin, 'rustc'), '#!/bin/sh\necho fixture-rustc\n', { mode: 0o700 });
+		const host = 'x86_64-unknown-linux-gnu';
+		const foreignTarget = 'aarch64-unknown-linux-gnu';
+		writeFileSync(join(bin, 'rustc'), `#!/bin/sh\nprintf 'fixture-rustc\\nhost: ${host}\\n'\n`, { mode: 0o700 });
 		const log = join(root, 'cargo.log');
-		const invoke = (action: 'test' | 'build' | 'engine', fail = false) => Bun.spawnSync([process.execPath, '-e', `
+		const invoke = (action: 'test' | 'build' | 'engine', fail = false, target?: string) => Bun.spawnSync([process.execPath, '-e', `
 			import { runLocalCargo } from ${JSON.stringify(join(import.meta.dir, 'cargo-cache.service.ts'))};
 			const result = runLocalCargo(process.cwd(), ${JSON.stringify(action)}, "release", "pipe");
 			console.log(result.out); process.exitCode = result.status;
-		`], { cwd: root, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, CARGO_TARGET_DIR: undefined, CI: undefined,
+		`], { cwd: root, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, CARGO_TARGET_DIR: undefined, CARGO_BUILD_TARGET: target, RUSTC: undefined, CI: undefined,
 			YAMPDF_CARGO_FIXTURE_LOG: log, YAMPDF_CARGO_FIXTURE_FAIL: fail ? '1' : '0' } });
 		const first = invoke('build');
 		expect({ status: first.exitCode, error: first.stderr.toString() }).toEqual({ status: 0, error: '' });
@@ -122,5 +125,14 @@ fi
 		}
 		expect(existsSync(active)).toBe(true);
 		expect(existsSync(foreign)).toBe(true);
+		const rejected = invoke('engine', false, foreignTarget);
+		expect(rejected.exitCode).toBe(1);
+		expect(rejected.stdout.toString()).toContain(`Unset CARGO_BUILD_TARGET=${foreignTarget}`);
+		expect(readFileSync(engine, 'utf8')).toBe('engine-only');
+		expect(readFileSync(log, 'utf8').trim().split('\n')).toEqual(targets);
+		expect(invoke('engine', false, host).exitCode).toBe(0);
+		expect(readFileSync(engine, 'utf8')).toBe('engine-only');
+		expect(invoke('build', false, foreignTarget).exitCode).toBe(0);
+		expect(readFileSync(canonical, 'utf8')).toBe('fixture');
 	} finally { rmSync(root, { recursive: true, force: true }); }
 }, 30_000);
