@@ -628,7 +628,10 @@ export async function provePublicDistribution(
 				lanes[index] = await observeLane(plan.lanes[index]!);
 			}
 		};
-		await Promise.all(Array.from({ length: concurrentConsumers }, observeNext));
+		const settled = await Promise.allSettled(Array.from({ length: concurrentConsumers }, observeNext));
+		for (const result of settled) {
+			if (result.status === 'rejected') throw result.reason;
+		}
 	} finally { rmSync(scratch, { recursive: true, force: true }); }
 	const result = { ...plan, kind: 'public-distribution-consumer-run', startedAt, finishedAt: new Date().toISOString(),
 		complete: plan.pendingBootstrap.length === 0 && lanes.every(lane => lane.consumerCertification === 'passed'), lanes };

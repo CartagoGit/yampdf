@@ -30,7 +30,7 @@ The live distribution matrix serializes every install and two-phase render befor
 
 ### S1 — Bound overlapping matrix consumers and preserve deterministic evidence
 - **Status**: pending
-- **Files**: `tools/scripts/package/public-distribution-matrix.script.ts`, `tools/scripts/package/public-distribution-matrix.spec.ts`
+- **Files**: `tools/scripts/package/public-distribution-matrix.script.ts`, `tools/scripts/package/public-distribution-matrix.spec.ts`, `docs/distribution.md`
 - **Gate**: type
 - **Decisions**: Use two concurrent isolated lane attempts. Preserve plan order, exact proof checks, native C/C++ attempt sharing and guaranteed cleanup.
 - acceptance:
