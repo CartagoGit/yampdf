@@ -2,7 +2,7 @@
 id: x-97fdb374
 title: "Activate the certified Ruby update and align publisher planning with its exact scope"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
