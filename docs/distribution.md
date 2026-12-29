@@ -132,6 +132,8 @@ This command performs read-only provenance and artifact verification. It never a
 
 A registry workflow may be dispatched by the ordinary release finish when the newly changed component version has its own annotated tag pointing to the same certified main merge. Each dispatched provider receives the exact main commit as `expected_main`. The candidate stage checks the workflow revision and the verified component tag before staging an archive. An unchanged component stays idle unless the release introduces the [first exact Ruby grant](#rubygems-candidate-rehearsal) for the still-current version. That grant binds the original component promotion and worker separately from the newly certified workflow commit. The separately authorized first-package and recovery paths use the protected workflow and the exact component tag and original promotion. Package publishing does not run on an hourly schedule.
 
+The release gate checks conditional jobs against the workflow definitions. An inactive npm consumer, GitHub Packages mirror or download collector requires a successful admission job in the same workflow run. A missing selector, another run's success or a cancelled job blocks promotion.
+
 GitHub release metadata and private candidate archives identify what was built. A public registry receipt and an ordinary isolated consumer establish what can be installed from the public registry. Before alpha, record the first public package, current package and installation documentation, and real public-consumer evidence for every supported ecosystem in the [public distribution matrix](delendai/evidence/public-distribution-matrix.md).
 
 ## Configure the authorized npm publisher
