@@ -2,7 +2,7 @@
 id: c-e80e823d
 title: "Prepare the first alpha from the verified public pre-alpha distributions"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
