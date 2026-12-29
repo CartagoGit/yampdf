@@ -36,6 +36,7 @@ GitHub run 52421001045 compiled the full native artifacts in 101 seconds and the
 - acceptance:
   - "Run `bun test tools/scripts/package/prepare-npm-candidate.spec.ts tools/scripts/ci/preview-sdk-workflow.spec.ts` with exact, historical, pre-existing, missing and corrupt engine fixtures. Confirm no skipped verification or package regeneration for an admitted tarball."
   - "Run `bun run validate` and `bun run typecheck`. Compare successful exact hosted SDK preparation with the 387-second baseline and retain the actual browser and package proof receipts."
+- criterion-evidence: 1 pass tools/scripts/package/prepare-npm-candidate.spec.ts,tools/scripts/ci/preview-sdk-workflow.spec.ts @59508fb
 
 ## acceptance
 
