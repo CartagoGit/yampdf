@@ -90,6 +90,15 @@ The dashboard promotes a loopback dependency, narrow screens lose usable space a
 - acceptance:
   - "Run `bun test apps/docs/tests libs/app-shell/tests` and inspect narrow and wide screenshots."
 
+### S8 — Measure two, ten and one hundred source merges through Python file and memory APIs
+- **Status**: pending
+- **DependsOn**: [S4]
+- **Files**: `libs/benchmark-contract/workload.registry.ts`, `tools/scripts/benchmark/benchmark.service.ts`, `tools/scripts/benchmark/run.script.ts`, `tools/scripts/benchmark/tests/runner.spec.ts`, `tools/scripts/benchmark-artifacts/refresh.script.ts`, `tools/scripts/benchmark-artifacts/README.md`, `apps/benchmarks/src/components/studio-view.component.tsx`
+- **Gate**: type
+- **Decisions**: Derive the Python ordered workload set from the contract and check every output page including three-digit markers. Keep the JavaScript workload unchanged.
+- acceptance:
+  - "Run `bun test tools/scripts/benchmark/tests tools/scripts/benchmark-artifacts/tests` and verify paired Python merge receipts and browser selection."
+
 ## acceptance
 
 - Run `bun test libs/app-shell/tests apps/docs/tests apps/preview/tests/preview-ui.unit.spec.ts` with route, translation, contrast and mobile checks. Inspect the built site in pinned Chromium.
@@ -100,6 +109,7 @@ The dashboard promotes a loopback dependency, narrow screens lose usable space a
 - Run `bun test libs/app-shell/tests/locales.spec.ts` and `bun run typecheck` with the pending secondary channel unit applied.
 - Run `bun test apps/docs/tests` with managed Chrome and verify cold checkout setup separately.
 - Run `bun test apps/docs/tests libs/app-shell/tests` and inspect narrow and wide screenshots.
+- Run `bun test tools/scripts/benchmark/tests tools/scripts/benchmark-artifacts/tests` and verify paired Python merge receipts and browser selection.
 
 ## Ledger
 
