@@ -57,10 +57,12 @@ beforeAll(() => {
 	const run = { workflowName: 'pr', status: 'completed', conclusion: 'success', headSha: candidate };
 	observed = {
 		main: base, develop, candidateRef: git('rev-parse', ref), testedMergeResult, competingPromotions: [],
+		beforeOpening: { main: base, candidateRef: candidate },
+		beforeMerge: { main: base, candidateRef: candidate },
 		pr: { number: 42, state: 'OPEN', headRefName: ref, headRefOid: candidate, baseRefName: 'main' },
 		checks: jobs.map(({ name }) => ({ name, state: 'SUCCESS', runId: 201 })),
-		push: { run: { ...run, databaseId: 200, attempt: 2, event: 'push', headBranch: 'develop' }, jobs, certification: certify(candidate) },
-		pull: { run: { ...run, databaseId: 201, attempt: 1, event: 'pull_request', headBranch: ref }, jobs, certification: certify(testedMergeResult), pullRequests: [42] },
+		push: { run: { ...run, databaseId: 200, attempt: 2, event: 'push', headBranch: 'develop' }, jobs, artifact: { runId: 200, attempt: 2, content: certify(candidate) } },
+		pull: { run: { ...run, databaseId: 201, attempt: 1, event: 'pull_request', headBranch: ref }, jobs, artifact: { runId: 201, attempt: 1, content: certify(testedMergeResult) }, pullRequests: [42] },
 	};
 });
 
@@ -77,8 +79,17 @@ test('accepts a protected merge with a different commit ID and identical parents
 	expect(() => assertFixedPromotionEvidence(pin, merged, inspector)).not.toThrow();
 });
 
+test('rejects a merge with correct parents and a different tree', () => {
+	const main = git('commit-tree', git('rev-parse', pin.base + '^{tree}'),
+		'-p', pin.base, '-p', pin.candidate, '-m', 'unexpected merge tree');
+	const merged = { ...observed, main, pr: { ...observed.pr, state: 'MERGED', mergeCommit: { oid: main } } };
+	expect(() => assertFixedPromotionEvidence(pin, merged, inspector)).toThrow('differs from the exact certified');
+});
+
 const cases: readonly [name: string, change: (value: FixedPromotionObservation) => Partial<FixedPromotionObservation>, error: string][] = [
 	['moved candidate ref', value => ({ candidateRef: value.develop }), 'ref or pull request changed'],
+	['candidate changed just before opening', value => ({ beforeOpening: { ...value.beforeOpening, candidateRef: value.develop } }), 'between fixed promotion checkpoints'],
+	['main changed just before merge', value => ({ beforeMerge: { ...value.beforeMerge, main: value.develop } }), 'between fixed promotion checkpoints'],
 	['moved PR head', value => ({ pr: { ...value.pr, headRefOid: value.develop } }), 'ref or pull request changed'],
 	['moved main', value => ({ main: value.develop }), 'promotion state changed'],
 	['duplicate promotion', () => ({ competingPromotions: [43] }), 'exactly one'],
@@ -87,11 +98,13 @@ const cases: readonly [name: string, change: (value: FixedPromotionObservation) 
 	['mistaken push attempt', value => ({ push: { ...value.push, run: { ...value.push.run, attempt: 3 } } }), 'develop push certification'],
 	['non-push source', value => ({ push: { ...value.push, run: { ...value.push.run, event: 'pull_request' } } }), 'develop push certification'],
 	['cancelled PR run', value => ({ pull: { ...value.pull, run: { ...value.pull.run, conclusion: 'cancelled' } } }), 'PR certification'],
+	['artifact from another attempt', value => ({ push: { ...value.push, artifact: { ...value.push.artifact, attempt: 1 } } }), 'develop push certification'],
+	['artifact from another run', value => ({ pull: { ...value.pull, artifact: { ...value.pull.artifact, runId: 202 } } }), 'PR certification'],
 	['wrong PR number', value => ({ pull: { ...value.pull, pullRequests: [43] } }), 'PR certification'],
 	['duplicate gate job', value => ({ pull: { ...value.pull, jobs: [...jobs, jobs[1]!] } }), 'PR certification'],
 	['cancelled protected check', value => ({ checks: [...value.checks, { name: 'another', state: 'CANCELLED' }] }), 'CANCELLED'],
 	['green checks from another run', value => ({ checks: value.checks.map(check => ({ ...check, runId: 202 })) }), 'link to the exact'],
-	['PR artifact only covers head', value => ({ pull: { ...value.pull, certification: certify(value.candidateRef) } }), 'does not cover exact candidate'],
+	['PR artifact only covers head', value => ({ pull: { ...value.pull, artifact: { ...value.pull.artifact, content: certify(value.candidateRef) } } }), 'does not cover exact candidate'],
 	['merge points to another commit', value => ({ main: actualMerge, pr: { ...value.pr, state: 'MERGED', mergeCommit: { oid: value.testedMergeResult } } }), 'promotion state changed'],
 ];
 for (const [name, change, error] of cases) {

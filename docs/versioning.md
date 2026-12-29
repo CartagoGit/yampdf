@@ -281,9 +281,10 @@ and all consumers together.
 
 The read-only evidence rehearsal in
 `tools/scripts/release/engine/fixed-promotion-evidence.service.ts` checks the
-pin against a supplied observation of refs, PR and workflow attempts. It
-requires separate certification for the original develop push and the PR
-test merge. The protected merge can have a different commit ID, but must
+pin against supplied ref observations before PR creation and before merging.
+It checks the PR and binds separate artifacts to the run and attempt for the
+original develop push and the PR test merge. The PR workflow run identifies
+the head commit, while its certification artifact identifies the test merge. The protected merge can have a different commit ID, but must
 have the same ordered parents and tree as the tested merge. Run the fixture
 with `bun test tools/scripts/release/engine/tests/fixed-promotion-evidence.spec.ts`.
 This function does not acquire authenticated observations, lock refs or

@@ -12,10 +12,15 @@ export interface FixedPromotionPin {
 	readonly pushAttempt: number;
 }
 
-export interface FixedPromotionObservation {
+interface RefSnapshot {
 	readonly main: string;
-	readonly develop: string;
 	readonly candidateRef: string;
+}
+
+export interface FixedPromotionObservation extends RefSnapshot {
+	readonly beforeOpening: RefSnapshot;
+	readonly beforeMerge: RefSnapshot;
+	readonly develop: string;
 	readonly competingPromotions: readonly number[];
 	readonly pr: Promotion;
 	readonly testedMergeResult: string;
@@ -26,7 +31,11 @@ export interface FixedPromotionObservation {
 
 interface FixedWorkflowEvidence {
 	readonly run: PullRequestWorkflowRun;
-	readonly certification: string;
+	readonly artifact: {
+		readonly runId: number;
+		readonly attempt: number;
+		readonly content: string;
+	};
 	readonly jobs: readonly { readonly name: string; readonly conclusion: string }[];
 	readonly pullRequests?: readonly number[];
 }
@@ -37,11 +46,12 @@ export interface FixedPromotionGit {
 }
 
 function successfulRun(evidence: FixedWorkflowEvidence, event: 'push' | 'pull_request', branch: string, head: string): boolean {
-	const { run, jobs } = evidence;
+	const { run, jobs, artifact } = evidence;
 	return ['ci', 'gate'].every(name => jobs.filter(job => job.name === name).length === 1
 		&& jobs.some(job => job.name === name && job.conclusion === 'success'))
 		&& Number.isSafeInteger(run.databaseId) && run.databaseId > 0
 		&& Number.isSafeInteger(run.attempt) && run.attempt > 0
+		&& artifact.runId === run.databaseId && artifact.attempt === run.attempt
 		&& ['pr', 'pr.yml'].includes(run.workflowName.toLowerCase())
 		&& run.event === event && run.headBranch === branch && run.headSha === head
 		&& run.status === 'completed' && run.conclusion === 'success';
@@ -54,6 +64,11 @@ export function assertFixedPromotionEvidence(pin: FixedPromotionPin, observed: F
 		|| ![pin.base, pin.candidate, pin.tree, observed.main, observed.develop, observed.candidateRef, testedMergeResult, pr.headRefOid].every(sha => shaPattern.test(sha))
 		|| pin.candidate === pin.base) {
 		throw new Error('Invalid fixed promotion identity');
+	}
+	for (const refs of [observed.beforeOpening, observed.beforeMerge]) {
+		if (refs.candidateRef !== pin.candidate || refs.main !== pin.base) {
+			throw new Error('Remote refs changed between fixed promotion checkpoints');
+		}
 	}
 	if (observed.candidateRef !== pin.candidate || pr.headRefName !== pin.ref || pr.headRefOid !== pin.candidate || pr.baseRefName !== 'main') {
 		throw new Error('Fixed candidate ref or pull request changed');
@@ -79,7 +94,7 @@ export function assertFixedPromotionEvidence(pin: FixedPromotionPin, observed: F
 	if (!successfulRun(push, 'push', 'develop', pin.candidate) || push.run.databaseId !== pin.pushRun || push.run.attempt !== pin.pushAttempt) {
 		throw new Error('Missing exact successful develop push certification');
 	}
-	assertCertification(push.certification, pin.candidate);
+	assertCertification(push.artifact.content, pin.candidate);
 	if (!successfulRun(pull, 'pull_request', pin.ref, pin.candidate)
 		|| pull.run.databaseId === push.run.databaseId || !pull.pullRequests?.includes(pr.number)) {
 		throw new Error('Missing exact successful fixed promotion PR certification');
@@ -89,5 +104,5 @@ export function assertFixedPromotionEvidence(pin: FixedPromotionPin, observed: F
 		&& observed.checks.some(check => check.name === name && check.runId === pull.run.databaseId))) {
 		throw new Error('Protected checks must link to the exact fixed promotion PR run');
 	}
-	assertCertification(pull.certification, testedMergeResult);
+	assertCertification(pull.artifact.content, testedMergeResult);
 }
