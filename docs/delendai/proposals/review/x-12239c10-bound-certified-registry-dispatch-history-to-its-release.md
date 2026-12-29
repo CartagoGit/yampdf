@@ -2,7 +2,7 @@
 id: x-12239c10
 title: "Bound certified registry dispatch history to its release"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-29
@@ -30,7 +30,7 @@ The generic registry dispatcher inspects only the latest 100 runs; an older atte
 - global_gate: none
 
 ### S1 — S1
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-1ebd2f9e]
 - **Files**: `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`
 - **Gate**: none
@@ -38,6 +38,9 @@ The generic registry dispatcher inspects only the latest 100 runs; an older atte
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/release_gates.spec.ts` with a saturated unrelated workflow history and verify exact-main release history still detects duplicate and active runs."
   - "Run `git diff --check`."
+- shipped-in: `6cd79c961761`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
@@ -47,4 +50,4 @@ The generic registry dispatcher inspects only the latest 100 runs; an older atte
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6-luna","at":"2026-12-29T21:11:56.176Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6-luna/x-12239c10-all-G3/bounded-publisher-history"}
+- ledger: {"activeMs":273599,"agent":"gpt-6-luna","at":"2026-12-29T21:11:56.176Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6-luna/x-12239c10-all-G3/bounded-publisher-history","wallMs":273599}
