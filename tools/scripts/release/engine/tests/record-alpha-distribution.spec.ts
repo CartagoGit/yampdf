@@ -42,19 +42,22 @@ test('recording adds only the verified alpha evidence and is byte-idempotent on 
 	} finally { f.dispose(); }
 });
 
-test('recording exact beta evidence preserves the previous alpha evidence', () => {
-	const beta = { ...release, tag: 'v0.49.0-beta.2', version: '0.49.0-beta.2', commit: 'c'.repeat(40) };
-	const f = fixture(beta);
+test.each([
+	['alpha', 'betaDistributionEvidence'],
+	['beta', 'productionDistributionEvidence'],
+] as const)('recording exact %s evidence preserves the previous alpha admission evidence', (stage, evidenceKey) => {
+	const predecessor = { ...release, tag: `v0.49.0-${stage}.2`, version: `0.49.0-${stage}.2`, commit: 'c'.repeat(40) };
+	const f = fixture(predecessor);
 	try {
 		const alphaLedger = { ...f.initial, alphaDistributionEvidence: evidence };
 		writeFileSync(f.ledger, `${JSON.stringify(alphaLedger, null, 2)}\n`);
 		const git = (...args: string[]) => execFileSync('git', args, { cwd: f.path, encoding: 'utf8' }).trim();
 		git('-c', 'user.name=Evidence fixture', '-c', 'user.email=evidence@example.test', 'commit', '-qam', 'Prior admission');
 		const plan = { ...f.plan, ledgerCommit: git('rev-parse', 'HEAD') };
-		const betaEvidence = { ...evidence, releaseTag: beta.tag, releaseCommit: beta.commit };
-		expect(recordEvidence(plan, betaEvidence, f.path)).toBe(true);
-		expect(JSON.parse(readFileSync(f.ledger, 'utf8'))).toEqual({ ...alphaLedger, productionDistributionEvidence: betaEvidence });
-		expect(recordEvidence(plan, betaEvidence, f.path)).toBe(false);
+		const nextEvidence = { ...evidence, releaseTag: predecessor.tag, releaseCommit: predecessor.commit };
+		expect(recordEvidence(plan, nextEvidence, f.path)).toBe(true);
+		expect(JSON.parse(readFileSync(f.ledger, 'utf8'))).toEqual({ ...alphaLedger, [evidenceKey]: nextEvidence });
+		expect(recordEvidence(plan, nextEvidence, f.path)).toBe(false);
 	} finally { f.dispose(); }
 });
 
@@ -147,5 +150,81 @@ test('rejects missing mandatory candidate inputs before starting any public cons
 			f.path, () => f.plan, async () => { started = true; throw new Error('Consumer should not start'); },
 		)).rejects.toThrow('Provide the exact prepared artifacts with --python-candidate and --java-candidate');
 		expect(started).toBe(false);
+	} finally { f.dispose(); }
+});
+
+test('live admission checks public documentation before it starts a consumer or creates its report', async () => {
+	const f = documentationFixture();
+	const checkpoint = join(f.path, '.cache/yampdf/checkpoints');
+	mkdirSync(checkpoint, { recursive: true });
+	const output = join(checkpoint, 'matrix.json');
+	try {
+		const result = await runAlphaEvidence([
+			'--tag=v0.48.0', '--live', `--output=${output}`,
+			`--python-candidate=${f.path}`, `--java-candidate=${f.path}`,
+		], f.path, () => f.plan, async () => {
+			throw new Error('Public consumer started despite failed documentation');
+		}, async input => {
+			if (input.id === 'java') throw new Error('Public SDK documentation page returned HTTP 404');
+			return {
+				sourceSha256: createHash('sha256').update(input.sourceDocumentation).digest('hex'),
+				registryProofSha256: 'b'.repeat(64), origin: 'https://example.test/registry',
+				pagesUrl: 'https://example.test/docs/', sourceUrl: 'https://example.test/source',
+			};
+		});
+		expect(result).toMatchObject({ complete: false, matrix: null, ledgerUpdated: false, lanes: [
+			{ id: 'python', status: 'verified' }, { id: 'java', status: 'failed' }, { id: 'ruby', status: 'verified' },
+		] });
+		expect(existsSync(output)).toBe(false);
+		expect(JSON.parse(readFileSync(f.ledger, 'utf8'))).toEqual(f.initial);
+	} finally { f.dispose(); }
+});
+
+test('native documentation waits for live proof while verified registry observations stay available', async () => {
+	const f = documentationFixture();
+	const plan = { ...f.plan, lanes: [...f.plan.lanes, { ...f.plan.lanes[0]!, id: 'c', registry: 'native-archive',
+		availability: 'pending-native-distribution' as const }] };
+	const observed: string[] = [];
+	try {
+		const observe: NonNullable<Parameters<typeof inspectAlphaDocumentation>[3]> = async input => {
+			observed.push(input.id);
+			return {
+				sourceSha256: createHash('sha256').update(input.sourceDocumentation).digest('hex'),
+				registryProofSha256: 'b'.repeat(64), origin: 'https://example.test/registry',
+				pagesUrl: 'https://example.test/docs/', sourceUrl: 'https://example.test/source',
+			};
+		};
+		const first = await inspectAlphaDocumentation(plan, f.path, undefined, observe, { deferNative: true });
+		expect(first.lanes.at(-1)).toMatchObject({ id: 'c', status: 'pending-native-proof' });
+		const alreadyVerified = new Map(first.lanes.flatMap(lane => lane.status === 'verified' ? [[lane.id, lane.observation] as const] : []));
+		const next = await inspectAlphaDocumentation(plan, f.path, undefined, observe, { alreadyVerified });
+		expect(next.lanes.slice(0, -1)).toEqual(first.lanes.slice(0, -1));
+		expect(next.lanes.at(-1)).toMatchObject({ id: 'c', status: 'pending-publication' });
+		expect(observed).toEqual(['python', 'java', 'ruby']);
+		expect(next.complete).toBe(false);
+	} finally { f.dispose(); }
+});
+
+test('live admission stops before installs if HEAD changes during documentation preflight', async () => {
+	const f = documentationFixture();
+	const checkpoint = join(f.path, '.cache/yampdf/checkpoints');
+	mkdirSync(checkpoint, { recursive: true });
+	const output = join(checkpoint, 'drift.json');
+	try {
+		await expect(runAlphaEvidence([
+			'--tag=v0.48.0', '--live', `--output=${output}`,
+			`--python-candidate=${f.path}`, `--java-candidate=${f.path}`,
+		], f.path, () => f.plan, async () => {
+			throw new Error('Public consumer started despite release ledger drift');
+		}, async input => {
+			if (input.id === 'java') execFileSync('git', ['-c', 'user.name=Evidence fixture', '-c', 'user.email=evidence@example.test',
+				'commit', '--allow-empty', '--quiet', '-m', 'Concurrent change'], { cwd: f.path });
+			return {
+				sourceSha256: createHash('sha256').update(input.sourceDocumentation).digest('hex'),
+				registryProofSha256: 'b'.repeat(64), origin: 'https://example.test/registry',
+				pagesUrl: 'https://example.test/docs/', sourceUrl: 'https://example.test/source',
+			};
+		})).rejects.toThrow('Release ledger commit changed during public documentation preflight');
+		expect(existsSync(output)).toBe(false);
 	} finally { f.dispose(); }
 });

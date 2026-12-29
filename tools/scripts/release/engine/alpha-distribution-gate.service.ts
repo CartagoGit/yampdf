@@ -10,16 +10,16 @@ type DistributionPlan = ReturnType<typeof planPublicDistribution>;
 type DistributionLane = DistributionPlan['lanes'][number];
 type DistributionRun = Awaited<ReturnType<typeof provePublicDistribution>>;
 
-const admissionByPrecedingStage = {
-	'pre-alpha': 'alphaDistributionEvidence',
-	beta: 'productionDistributionEvidence',
+const admissionByTarget = {
+	alpha: { precedingStage: 'pre-alpha', evidenceKey: 'alphaDistributionEvidence' },
+	beta: { precedingStage: 'alpha', evidenceKey: 'betaDistributionEvidence' },
+	production: { precedingStage: 'beta', evidenceKey: 'productionDistributionEvidence' },
 } as const;
 
-export type DistributionEvidenceKey = typeof admissionByPrecedingStage[keyof typeof admissionByPrecedingStage];
+export type DistributionEvidenceKey = typeof admissionByTarget[keyof typeof admissionByTarget]['evidenceKey'];
 
 export function distributionEvidenceKey(stage: LifecycleStage): DistributionEvidenceKey | undefined {
-	if (stage === 'pre-alpha' || stage === 'beta') return admissionByPrecedingStage[stage];
-	return undefined;
+	return Object.values(admissionByTarget).find(({ precedingStage }) => precedingStage === stage)?.evidenceKey;
 }
 
 const sha256Pattern = /^[a-f0-9]{64}$/u;
@@ -175,9 +175,8 @@ export function alphaSourceDocumentation(plan: DistributionPlan, revision: strin
 }
 
 export function assertLifecyclePublicDistributionAt(revision: string, stage: LifecycleStage, root = ROOT): void {
-	if (stage !== 'alpha' && stage !== 'production') return;
-	const precedingStage = stage === 'alpha' ? 'pre-alpha' : 'beta';
-	const evidenceKey = admissionByPrecedingStage[precedingStage];
+	if (stage === 'pre-alpha') return;
+	const { precedingStage, evidenceKey } = admissionByTarget[stage];
 	const stateText = readFile(revision, 'releases/state.json', root);
 	const state = stateText === null ? null : JSON.parse(stateText) as
 		{ lastRelease?: { tag?: string } } & Partial<Record<DistributionEvidenceKey, AlphaDistributionEvidence>>;

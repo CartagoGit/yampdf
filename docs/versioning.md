@@ -302,12 +302,27 @@ running an install.
 
 From an owned DelendAI worktree, use
 `bun tools/scripts/release/engine/record-alpha-distribution.script.ts --tag=vPROJECT_VERSION --live --output=ABS_NEW_MATRIX_FILE --python-candidate=DIR --java-candidate=DIR --record`
-to run the complete ordinary public consumer matrix, check the exact public
-documentation, and record the receipt. The output must be a new path in the
-worktree's ignored checkpoint directory. With `--live` alone the same checks
-produce evidence for review without writing the ledger. A missing registry
+to qualify the exact public documentation and consumer matrix, then record the
+receipt. The live command checks registry documentation before installing any
+SDK, retains those observations for the same ledger commit, and checks native
+documentation against the freshly verified native archive. A documentation
+preflight failure leaves the requested matrix output path free for a retry.
+The path must be new and inside the worktree's ignored checkpoint directory.
+With `--live` alone the same checks produce evidence for review. A missing registry
 receipt, changed source documentation, or failed public link blocks recording.
 Use the normal DelendAI delivery and independent review for the ledger change.
+
+### Enter beta
+
+While the project lifecycle is still alpha, run the same live distribution
+command against the latest recorded alpha tag. The resulting
+`betaDistributionEvidence` binds that exact alpha release, its required registry
+channels and the documentation shipped by the beta candidate. An alpha admission receipt describes a different
+transition and cannot satisfy this check. Release promotion and tagging both
+require the beta distribution receipt. The
+[alpha-to-beta roadmap](planning/ROADMAP.md#alpha-to-beta) also requires contract
+and platform verification, measured budgets, defect closure and independent
+review.
 
 ### Enter production
 

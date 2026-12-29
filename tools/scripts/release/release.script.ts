@@ -302,7 +302,7 @@ function open(runner: CommandRunner, requestedVersion?: string, prerelease?: 'al
 	if (componentVersionAt(runner, candidateSha) !== plan.version) {
 		throw new Error(`package.json must be mechanically prepared for v${plan.version}`);
 	}
-	if (stage === 'alpha' || stage === 'production') {
+	if (stage !== 'pre-alpha') {
 		invoke(runner, 'bun', ['tools/scripts/release/engine/alpha-distribution-check.script.ts', candidateSha]);
 	}
 	verifyHostedCertification(runner, candidateSha);
