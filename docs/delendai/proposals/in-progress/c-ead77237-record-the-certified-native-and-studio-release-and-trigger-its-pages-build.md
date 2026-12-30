@@ -2,7 +2,7 @@
 id: c-ead77237
 title: "Record the certified native and studio release and trigger its Pages build"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
