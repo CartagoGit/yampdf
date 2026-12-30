@@ -372,8 +372,8 @@
   &__reproduction p { margin: .35rem 0 1rem; color: var(--bench-muted); font-size: .85rem; }
   &__reproduction { @include primitives.panel-surface($background: var(--bench-panel), $border: 0, $radius: var(--bench-radius), $shadow: none); margin-top: 1.2rem; padding: clamp(1rem, 3vw, 1.6rem); }
   &__reproduction > div { display: grid; justify-items: start; gap: .35rem; }
-  &__reproduction > div span { color: var(--bench-muted); font-size: .78rem; font-weight: 750; }
-  &__reproduction code { max-width: 100%; overflow-wrap: anywhere; padding: .5rem .7rem; border: 0; border-radius: .5rem; color: var(--bench-ink); background: color-mix(in srgb, var(--bench-panel) 85%, var(--bench-ink)); font-family: var(--font-code, ui-monospace, monospace); }
+  &__reproduction > div > span { color: var(--bench-muted); font-size: .78rem; font-weight: 750; }
+
 }
 
 .bench-coverage {

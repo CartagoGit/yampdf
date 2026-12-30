@@ -3,7 +3,7 @@
 import { sdkSetupRows, type SdkExampleSetup } from "../../../../libs/capabilities/sdk-source.registry.ts";
 import { AppPanel } from "../../../../libs/app-shell/app-panel.component.tsx";
 import { AppSelect } from "../../../../libs/app-shell/app-select.component.tsx";
-import { AppActionButton, AppActionLink } from "../../../../libs/app-shell/app-action.component.tsx";
+import { AppActionLink } from "../../../../libs/app-shell/app-action.component.tsx";
 import { Fragment, h } from "preact";
 import { Reader } from "./reader.component";
 import { SiteLayout } from "./site-layout.component";
@@ -40,7 +40,7 @@ function PlaygroundExampleSetup({ setup, locale }: { setup: SdkExampleSetup; loc
   if (!rows.length) return <span>—</span>;
   return <ol>{rows.map((row) => <li key={`${row.kind}:${row.label}`} data-sdk-setup={row.kind}>
     {row.url ? <a href={row.url}>{row.label}</a> : row.label}
-    {row.code && <> <code>{row.code}</code></>}
+    {row.code && <div data-code-language="shell" data-code-label={row.label}><code>{row.code}</code></div>}
   </li>)}</ol>;
 }
 
@@ -62,7 +62,7 @@ function PlaygroundExampleOutput({ example, locale }: { example: PlaygroundExamp
             <a class="playground__download" href={result.pdf} download>{t.playgroundDownloadPdf}</a>
           </div>
         </>
-      ) : <pre><code data-playground-report>{result.report}</code></pre>}
+      ) : <div data-code-language="json" data-code-label={t.playgroundResult}><pre><code data-playground-report>{result.report}</code></pre></div>}
     </div>
   );
 }
@@ -128,14 +128,14 @@ export function PlaygroundPage({
           <AppPanel className="playground__source" aria-labelledby="playground-source-title">
             <div class="playground__panel-heading">
               <h2 id="playground-source-title">{t.playgroundSource}</h2>
-              <AppActionButton type="button" className="playground__copy" data-playground-copy data-copied={t.playgroundCopied} data-copy-failed={t.playgroundCopyFailed} hidden>{t.playgroundCopy}</AppActionButton>
             </div>
             <p><strong>{t.playgroundEntrypoint}:</strong> <code data-playground-entrypoint>{initial.entrypoint}</code></p>
             <div><strong>{t.playgroundSetup}</strong>
               <div data-playground-setup><PlaygroundExampleSetup setup={initial.setup} locale={locale} /></div>
             </div>
-            <pre><code data-playground-code>{initial.source}</code></pre>
-            <p class="sr-only" role="status" data-playground-copy-status />
+            <div data-code-language={initial.language} data-code-label={t.playgroundSource}>
+              <pre><code data-playground-code>{initial.source}</code></pre>
+            </div>
           </AppPanel>
           <AppPanel className="playground__result" aria-labelledby="playground-result-title">
             <div class="playground__panel-heading">

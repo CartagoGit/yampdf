@@ -444,11 +444,17 @@ test("switching SDK examples replaces the live setup, links and copied code", as
           const source = document.querySelector('[data-playground-code]').textContent;
           const row = document.querySelector('[data-playground-setup] [data-sdk-setup]');
           const link = row?.querySelector('a');
+          const sourceMatches = copied === source && source.length > 0;
+          const setupCode = row?.querySelector('code');
+          if (setupCode) {
+            row.querySelector('button').click();
+            await Promise.resolve();
+          }
           result.push({
             language: new URL(location.href).searchParams.get('language'),
             setup: row?.dataset.sdkSetup,
             href: link?.getAttribute('href') ?? null,
-            copied: copied === source && source.length > 0,
+            copied: sourceMatches && (!setupCode || copied === setupCode.textContent),
           });
         }
         return result;

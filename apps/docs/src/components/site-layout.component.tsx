@@ -7,6 +7,7 @@ import { BROWSER_PREVIEW_COPY } from "./browser-preview-copy.constant.ts";
 import { copy, type Locale } from "../i18n/site.constant";
 import { brandAssetHref } from "../../../../libs/app-shell/brand-assets.constant.ts";
 import { PreviewChrome, WorkspaceHeader } from "../../../../libs/app-shell/preview-chrome.component.tsx";
+import { AppActionButton } from "../../../../libs/app-shell/app-action.component.tsx";
 import { AppFooter, DestinationIcon, destinationPages } from "../../../../libs/app-shell/app-header.component.tsx";
 import { DOCS_PAGES, docsHref, docsRoutePath, docsLocaleSwitch, docsNavigation } from "../../../../libs/app-shell/navigation.service.ts";
 import { PREVIEW_LINK_LOCALES, LOCALE_LABELS } from "../../../../libs/capabilities/preview-link-preferences.constant.ts";
@@ -195,6 +196,16 @@ export function SiteLayout({
           <main id="site-content" tabIndex={-1}>{children}</main>
           {footer}
         </div>
+        <template id="code-actions">
+          <AppActionButton type="button" className="code-panel__copy"
+            title={t.playgroundCopy} aria-label={t.playgroundCopy} data-copied={t.playgroundCopied} data-copy-failed={t.playgroundCopyFailed}>
+            <svg width="16" height="16" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="8" y="8" width="13" height="13" rx="2" /><path d="M5 16H3V3h13v2" />
+            </svg>
+            <span>{t.playgroundCopy}</span>
+          </AppActionButton>
+          <span role="status" class="code-panel__status" />
+        </template>
         <script type="module" src={`${base}assets/site-controls.ui.js`} />
         </>}
       </body>

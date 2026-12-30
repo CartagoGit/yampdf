@@ -1,6 +1,7 @@
 @use "../../../../libs/app-shell/primitives";
 @use "../../../../libs/app-shell/chrome";
 @use "../../../../libs/app-shell/json-panel";
+@use "../../../../libs/app-shell/code-panel";
 @use "./dashboard";
 @use "./reader";
 @use "./navigation";
@@ -276,20 +277,6 @@ small {
       margin: 0;
       font-size: 1.3rem;
     }
-
-    pre {
-      overflow: auto;
-      max-height: 34rem;
-      white-space: pre;
-      overflow-wrap: normal;
-      line-height: 1.6;
-      margin-bottom: 0;
-      padding: 1rem;
-      border-radius: 0.5rem;
-      color: var(--code-ink);
-      background: var(--code-bg);
-      tab-size: 2;
-    }
   }
 
   &__panel-heading,
@@ -313,7 +300,7 @@ small {
   [data-playground-setup] {
     ol { padding-inline-start: 1.4rem; }
     li { margin-block: .6rem; line-height: 1.5; }
-    code { display: block; color: var(--muted); }
+
   }
 
   &__verified {
@@ -478,38 +465,6 @@ small {
     }
   }
 
-  &__snippet {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-3);
-    margin-block: var(--space-3);
-    background: var(--code-bg);
-    border-radius: var(--radius-md);
-    container-type: inline-size;
-    min-width: 0;
-
-    [role="status"]:not(.sr-only) {
-      grid-column: 1 / -1;
-      color: var(--code-ink);
-      font-size: .85rem;
-      line-height: 1.4;
-      animation: section-reveal var(--speed) var(--motion-standard);
-    }
-  }
-
-  &__copy.app-action {
-    min-height: 44px;
-    font-size: .8rem;
-    border: 0;
-    @container (width < 27rem) {
-      width: 44px;
-      padding: 0;
-      span { display: none; }
-    }
-  }
-
   &__guide {
     display: none;
     order: 1;
@@ -539,20 +494,8 @@ small {
     p { margin: 0; max-width: 48ch; color: var(--muted); }
     a { text-underline-offset: .25em; }
     a:hover, summary:hover { color: var(--accent-text); }
-    > div:last-child:not(:first-child) .install__snippet { grid-template-columns: minmax(0, 1fr); }
-    > div:last-child:not(:first-child) .install__copy { justify-self: end; }
     summary { cursor: pointer; margin-block-end: var(--space-3); }
-    pre {
-      margin: 0;
-      padding: var(--space-1);
-      white-space: pre;
-      overflow-wrap: normal;
-      overflow: auto;
-      color: var(--code-ink);
-      background: var(--code-bg);
-      font: .9rem/1.6 var(--font-code);
-      tab-size: 2;
-    }
+
   }
 }
 
@@ -627,20 +570,4 @@ main {
     > summary::after { transform: rotate(45deg); }
   }
   .table-wrap, .stat-strip { padding-inline: 0; }
-}
-
-main :is(pre, [data-sdk-setup], .bench-studio__reproduction) code {
-  white-space: pre;
-  overflow-wrap: normal;
-  tab-size: 2;
-  &:not(pre code) {
-    display: block;
-    overflow-x: auto;
-    max-width: 100%;
-    padding-block: .4rem;
-  }
-  @each $token in tg, at, st, cm, kw, sl, pr, vl, nm, pn {
-    .tk-#{$token} { color: var(--tk-#{$token}); }
-  }
-  .tk-cm { font-style: italic; }
 }
