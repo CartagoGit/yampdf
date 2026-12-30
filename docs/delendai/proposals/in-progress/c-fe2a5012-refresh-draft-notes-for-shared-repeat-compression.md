@@ -2,7 +2,7 @@
 id: c-fe2a5012
 title: "Refresh draft notes for shared repeat compression"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
