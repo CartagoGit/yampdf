@@ -1,3 +1,4 @@
+import { matchesRenderBox, readRenderBoxes, renderBox } from '../render-geometry.service.ts';
 import { createHash } from 'node:crypto';
 import { evidenceDigest } from '../corpus.service.ts';
 import type { BenchmarkPlan, Sha256 } from './benchmark-artifacts.model.ts';
@@ -116,20 +117,19 @@ function verifySemanticReceipt(attempt: Record<string, unknown>, pair: number, i
 		|| typeof rawEvidence.qpdfJson !== 'string' || typeof rawEvidence.extractedText !== 'string') {
 		fail(`has an incomplete semantic receipt for ${String(attempt.participant)} pair ${pair}`);
 	}
-	let qpdf: Record<string, unknown> | null = null;
-	try { qpdf = object(JSON.parse(rawEvidence.qpdfJson)); } catch { /* malformed raw qpdf output is rejected below */ }
-	const pages = qpdf?.pages;
+	let boxes: number[][];
+	try { boxes = readRenderBoxes(rawEvidence.qpdfJson); }
+	catch { fail(`cannot replay raw page geometry for ${String(attempt.participant)} pair ${pair}`); }
 	const semantics = object(object(summary.workload)?.semantics);
 	const expectedPages = semantics?.outputPageCount;
-	if (!qpdf || !Array.isArray(pages) || pages.length !== expectedPages || evidence.pageCount !== expectedPages
+	if (boxes.length !== expectedPages || evidence.pageCount !== expectedPages
 		|| (input !== null && (!Array.isArray(expectedText) || evidence.textFound.length !== expectedText.length
 			|| evidence.textFound.some((text, index) => text !== expectedText[index])))) {
 		fail(`semantic page or text evidence is invalid for ${String(attempt.participant)} pair ${pair}`);
 	}
-	const tolerance = 0.5;
-	const expectedBox = [0, 0, (input?.widthMm as number) * 72 / 25.4, (input?.heightMm as number) * 72 / 25.4];
-	if (input && (evidence.boxes.length !== expectedPages || evidence.boxes.some((rawBox) => !Array.isArray(rawBox)
-		|| rawBox.length !== 4 || rawBox.some((dimension, index) => !finite(dimension) || Math.abs(dimension - expectedBox[index]!) > tolerance)))) {
+	const expectedBox = input && renderBox(input.widthMm as number, input.heightMm as number);
+	if (JSON.stringify(evidence.boxes) !== JSON.stringify(boxes)
+		|| (expectedBox && boxes.some(box => !matchesRenderBox(box, expectedBox)))) {
 		fail(`page geometry evidence is invalid for ${String(attempt.participant)} pair ${pair}`);
 	}
 	const normalized = rawEvidence.extractedText.normalize('NFKC').replace(/\s+/gu, ' ').toLocaleLowerCase('en');
