@@ -2,7 +2,7 @@
 id: f-ee96d4eb
 title: "Report paired optimization opportunities from verified benchmark evidence"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: quality
 date: 2026-12-30
@@ -29,12 +29,15 @@ The invoice case shows why latency alone is insufficient. A fast render can stil
 - global_gate: none
 
 ### S1 — Share paired medians and expose a verified gap report
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/benchmarks/src/data/measurement.service.ts`, `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/benchmarks/src/components/studio-view.component.spec.ts`, `apps/benchmarks/src/server/studio.script.ts`, `docs/planning/09-benchmarks.md`
 - **Gate**: type
 - **Decisions**: Keep pair matching, units, and gap calculation common to the Studio and repository benchmark CLI.
 - acceptance:
   - "Run `bun test apps/benchmarks/src/components` to verify stale and incompatible exclusions, missing metrics, zero denominators, and run against the hosted evidence fixture."
+- shipped-in: `9699c79a4d76`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -43,4 +46,4 @@ The invoice case shows why latency alone is insufficient. A fast render can stil
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-30T04:36:39.452Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/f-ee96d4eb-all-G3/benchmark-gap-report"}
+- ledger: {"activeMs":100550,"agent":"gpt-6.3-astra","at":"2026-12-30T04:36:39.452Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/f-ee96d4eb-all-G3/benchmark-gap-report","wallMs":100550}
