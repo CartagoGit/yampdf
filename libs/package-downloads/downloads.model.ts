@@ -1,6 +1,6 @@
 export const LEGACY_STATISTICS_SOURCES = ['npm', 'github'] as const;
 export const REGISTRY_COUNTER_SOURCES = ['packagist', 'rubygems'] as const;
-export const STATISTICS_SOURCES = [...LEGACY_STATISTICS_SOURCES, ...REGISTRY_COUNTER_SOURCES] as const;
+export const STATISTICS_SOURCES = [...LEGACY_STATISTICS_SOURCES, ...REGISTRY_COUNTER_SOURCES, 'crates.io', 'pypi', 'nuget.org'] as const;
 export type DownloadRegistry = typeof STATISTICS_SOURCES[number];
 export type RegistryCounterSource = typeof REGISTRY_COUNTER_SOURCES[number];
 
@@ -155,12 +155,13 @@ export interface DownloadSnapshot {
 	readonly requestedWindow: { readonly start: string; readonly end: string };
 	readonly packages: readonly PackageIdentity[];
 	readonly observations: readonly DownloadObservation[];
-	/** Cumulative registry counters stay separate so released schema-v1 readers can still load the snapshot. */
+	/** New registry time series and totals stay outside the legacy provider allowlists. */
+	readonly registryActivity?: readonly DownloadObservation[];
 	readonly registryCounters?: readonly DownloadObservation[];
 }
 
 export function snapshotObservations(snapshot: DownloadSnapshot): readonly DownloadObservation[] {
-	return snapshot.registryCounters?.length ? [...snapshot.observations, ...snapshot.registryCounters] : snapshot.observations;
+	return [...snapshot.observations, ...snapshot.registryCounters ?? [], ...snapshot.registryActivity ?? []];
 }
 
 export function matchesRegistryCounterPackage(item: DownloadObservation, identity: PackageIdentity): boolean {
