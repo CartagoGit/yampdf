@@ -208,23 +208,24 @@
 
 	&__destination-icon { flex: none; }
 	&__navigation {
-		display: flex;
+		display: grid;
+		grid-auto-flow: column;
+		grid-auto-columns: minmax(0, auto);
 		flex: 1;
-		flex-wrap: wrap;
-		align-items: center;
+		align-items: stretch;
 		justify-content: center;
 		gap: var(--space-1);
 		min-width: 0;
 
 		a {
 			position: relative;
-			gap: .45rem;
+			gap: .35rem;
 			display: inline-flex;
 			align-items: center;
 			justify-content: center;
 			text-align: center;
 			min-height: 44px;
-			padding: var(--space-1) var(--space-2);
+			padding: var(--space-1);
 			border-radius: var(--radius-md);
 			font-size: .875rem;
 			font-weight: 600;
@@ -314,8 +315,7 @@
 		&__navigation {
 			flex-basis: 100%;
 			order: 1;
-			display: grid;
-			grid-template-columns: repeat(4, minmax(0, 1fr));
+			grid-auto-columns: minmax(0, 1fr);
 			border-block: 1px solid var(--line-soft);
 		}
 	}
@@ -323,6 +323,7 @@
 
 @media (width <= 700px) {
 	.app-shell {
+		&__navigation { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); }
 		&__bar { flex-wrap: wrap; gap: var(--space-2); }
 		&__brand { min-width: 0; }
 		&__logo, &__mark { width: 40px; height: 40px; }
