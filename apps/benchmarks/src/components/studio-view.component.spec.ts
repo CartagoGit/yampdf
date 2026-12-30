@@ -1,3 +1,4 @@
+import { optimizationReport } from '../data/measurement.service.ts';
 import { expect, test } from 'bun:test';
 import { h } from 'preact';
 import { render } from 'preact-render-to-string';
@@ -263,4 +264,23 @@ test('overview and detail medians use the chart pairs per metric while preservin
   item.right.observations = [{ ...b, pair: 3 }];
   expect(detail()).toContain('n = 0');
   expect(detail()).not.toContain('bench-studio__scale');
+});
+
+test('optimization report retains measured gaps only for current comparable pairs', () => {
+  const item = comparison();
+  const first = item.left.observations[0]!;
+  item.left.observations.push({ ...first, pair: 2, cpuMs: null, wallMs: 20 });
+  item.right.observations.push({ ...first, pair: 2, cpuMs: 500, wallMs: 100 });
+  item.left.observations.push({ ...first, pair: 3, wallMs: 5000 });
+  const result = optimizationReport(data([item, comparison('incompatible'), { ...item, current: false }]));
+  expect(result).toMatchObject({ comparable: 1, excluded: 2 });
+  expect(result.opportunities).toHaveLength(1);
+  const [entry] = result.opportunities;
+  expect(entry).toMatchObject({ key: item.key, right: { library: 'pdf-lib', version: '1.17.1' } });
+  expect(entry!.metrics.map(metric => metric.key)).toEqual(['cpuMs', 'peakProcessTreeBytes', 'scratchBytes', 'outputBytes']);
+  expect(entry!.metrics[0]).toMatchObject({ left: 95, right: 80, gap: 15, count: 1 });
+  expect(entry!.metrics[2]).toMatchObject({ left: 1024, right: 512, gap: 512, count: 2 });
+  expect(optimizationReport(data(comparison())).opportunities[0]!.metrics[3]).toMatchObject({ right: 0, gap: 1024 });
+  expect(optimizationReport(data({ ...item, left: item.right })).opportunities).toHaveLength(0);
+  expect(() => optimizationReport(data())).toThrow('Verified benchmark evidence');
 });
