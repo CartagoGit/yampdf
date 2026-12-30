@@ -2,7 +2,7 @@
 id: c-45d8e2cf
 title: "Prepare the benchmark reporting and validation release"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
