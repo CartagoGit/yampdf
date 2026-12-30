@@ -4,6 +4,23 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.11.17 - 2026-12-30
+
+### Added
+
+- Add editor and result shortcuts in stacked layouts
+
+### Fixed
+
+- Preserve the first render after startup and verify single interactions
+- Let a manual render supersede a slow session restore
+- Share heading and workspace geometry across applications
+- Equalize shared navigation and fade the chrome edges
+- Anchor the mobile drawer footer and isolate scrolling
+- Mount gallery controls directly and load capabilities in the background
+- Preserve authored native renders while optional modules load
+- Keep mobile brand height consistent across pages
+
 ## 0.11.16 - 2026-12-30
 
 ### Compatibility
