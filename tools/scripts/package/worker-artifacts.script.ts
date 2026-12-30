@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync } from 'node:fs';
 import { chmod, copyFile, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { nativePlatformTargets } from '../../../libs/native/platform-package.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { workerAssetFilename, type WorkerAsset } from '../../../libs/native/worker-assets.service.ts';
@@ -56,7 +56,7 @@ function linuxLinkage(binary: string, libc: BuildTarget['libc']): string | undef
 	const minors = [...versions.matchAll(/\bGLIBC_(\d+)\.(\d+)/gu)].map(([, major, minor]) => major === '2' ? Number(minor) : Infinity);
 	const required = Math.max(...minors);
 	if (!Number.isFinite(required) || required > maximumGlibcMinor) {
-		throw new Error(`The worker must target glibc 2.${maximumGlibcMinor} or earlier`);
+		throw new Error(`${basename(binary)} must target glibc 2.${maximumGlibcMinor} or earlier`);
 	}
 	return `glibc-2.${required}`;
 }
@@ -155,11 +155,15 @@ if (command === 'matrix' && args.length === 0) {
 		return index < 0 ? firstLanes.length : index;
 	};
 	console.log(JSON.stringify({ include: targetMatrix().sort((left, right) => priority(left) - priority(right)) }));
+} else if (command === 'check-sdk-linkage' && args.length === 1) {
+	for (const file of ['libyampdf.so', 'yampdf-engine']) {
+		console.log(`${file}: ${linuxLinkage(resolve(args[0]!, file), 'glibc')}`);
+	}
 } else if (command === 'prove' && args.length === 3) {
 	await prove(args[0]!, resolve(args[1]!), resolve(args[2]!));
 } else if (command === 'assemble' && args.length === 3) {
 	await assemble(args[0]!, resolve(args[1]!), resolve(args[2]!));
 } else {
-	console.log('Usage: worker-artifacts.script.ts matrix | prove TARGET BINARY NEW_OUTPUT | assemble TAG INPUT_DIRECTORY NEW_OUTPUT');
+	console.log('Usage: worker-artifacts.script.ts matrix | check-sdk-linkage DIRECTORY | prove TARGET BINARY NEW_OUTPUT | assemble TAG INPUT_DIRECTORY NEW_OUTPUT');
 	if (command !== '--help') process.exitCode = 1;
 }

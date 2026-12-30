@@ -140,11 +140,32 @@
   &__downloads span { color: var(--bench-muted); font-size: .78rem; font-weight: 750; }
   &__downloads a:not(.app-action) { color: var(--bench-accent); font-weight: 750; text-underline-offset: .2em; }
 
-  &__metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .8rem; margin-top: 1rem; }
-  &__metric-card { @include primitives.panel-surface($background: color-mix(in srgb, var(--bench-panel) 88%, var(--bench-ink)), $border: 0, $radius: .8rem, $shadow: none); min-width: 0; padding: 1rem; }
-  &__metric-card h3 { margin: 0 0 .8rem; font-size: .95rem; }
-  &__metric-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
-  &__metric-values > div { display: grid; gap: .2rem; min-width: 0; }
+  &__metric-grid { margin-top: 1rem; font-variant-numeric: tabular-nums; }
+  &__metric-card {
+    display: grid;
+    grid-template-columns: minmax(9rem, 1fr) minmax(0, 3fr);
+    gap: 1rem;
+    align-items: center;
+    padding: 1rem;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+
+    &:nth-child(odd) { background: color-mix(in srgb, var(--bench-accent) 6%, transparent); }
+    h3 { margin: 0; font-size: .95rem; }
+    h3 small { display: block; margin-top: .25rem; font-weight: 500; color: var(--bench-muted); }
+    @media (max-width: 720px) {
+      grid-template-columns: minmax(0, 1fr);
+      gap: .6rem;
+      h3 { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .35rem; }
+    }
+  }
+  &__metric-values {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(.75rem, 3vw, 2rem);
+    > div { display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: .2rem; min-width: 0; overflow-wrap: anywhere; }
+  }
   &__scale {
     display: block;
     margin-block: .35rem;
@@ -282,9 +303,8 @@
     &__participants, &__visual-pair { grid-template-columns: 1fr; }
     &__visual-pair--overlay { grid-template-columns: 1fr; }
     &__visual-pair--overlay figure { grid-area: 1 / 1; }
-    &__metric-grid { grid-template-columns: 1fr; gap: .55rem; margin-top: .6rem; }
+    &__metric-grid { margin-top: .6rem; }
     &__metric-card { padding: .7rem; }
-    &__metric-values { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     &__participant dl > div { grid-template-columns: minmax(5rem, .5fr) 1fr; }
     &__chart-row, &__speed-bar-row { grid-template-columns: minmax(4.5rem, .7fr) minmax(2rem, 1fr) auto; gap: .35rem; }
     &__chart-row > span, &__speed-bar-row > span { font-size: .72rem; }

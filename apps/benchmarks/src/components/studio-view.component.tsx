@@ -1,10 +1,10 @@
-import { formatNumber, median, range, timestamp } from '../data/measurement.service.ts';
+import { byPair, pairedMeasurements, formatNumber, median, range, timestamp } from '../data/measurement.service.ts';
 import { Fragment, h } from 'preact';
 import { AppSelect } from "../../../../libs/app-shell/app-select.component.tsx";
 import { AppPanel } from '../../../../libs/app-shell/app-panel.component.tsx';
 import { AppActionButton, AppActionLink } from '../../../../libs/app-shell/app-action.component.tsx';
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import type { StudioComparison, StudioData, StudioSample, StudioVisual } from '../data/studio.model.ts';
+import type { StudioComparison, StudioData, StudioVisual } from '../data/studio.model.ts';
 import { NativeCapacityPanel } from './native-capacity-panel.component.tsx';
 import { CoverageOverview } from './coverage.component.tsx';
 import type { PreviewLinkLocale } from '../../../../libs/capabilities/preview-link-preferences.constant.ts';
@@ -175,10 +175,6 @@ function profileLabel(id: string, locale: Locale): string {
   return labels[id]?.[locale] ?? id.split('-').map((part) => part ? `${part[0]!.toLocaleUpperCase(locale)}${part.slice(1)}` : '').join(' ');
 }
 
-function byPair(samples: readonly StudioSample[]): Map<number, StudioSample> {
-  return new Map(samples.map((sample) => [sample.pair, sample]));
-}
-
 function artifactHref(base: string, path: string): string {
   const segments = path.split('/').filter(Boolean);
   if (!segments.length || segments.some((segment) => segment === '.' || segment === '..' || segment.includes('\\'))) return '#';
@@ -219,8 +215,7 @@ function selectionForItem(data: StudioData, item: StudioComparison, requested?: 
   return { language: item.language, alternatives: selectedIds, workload: item.workloadId, comparison: preferred.key };
 }
 
-function pairedMetric(samples: readonly StudioSample[], key: 'wallMs' | 'cpuMs' | 'peakProcessTreeBytes' | 'scratchBytes' | 'outputBytes', locale: Locale, unit: 'ms' | 'bytes', t: Copy): { value: number | null; median: string; range: string } {
-  const values = samples.map((sample) => sample[key]).filter((value): value is number => value !== null && Number.isFinite(value));
+function metricSummary(values: number[], locale: Locale, unit: 'ms' | 'bytes', t: Copy): { value: number | null; median: string; range: string } {
   const center = median(values);
   const bounds = range(values);
   return {
@@ -257,13 +252,14 @@ function MetricCards({ item, locale, t }: { item: StudioComparison; locale: Loca
       </div>
       <div class="bench-studio__metric-grid">
         {metrics.map((metric) => {
-          const left = pairedMetric(item.left.observations, metric.key, locale, metric.unit, t);
-          const right = pairedMetric(item.right.observations, metric.key, locale, metric.unit, t);
+          const pairs = pairedMeasurements(item, metric.key);
+          const left = metricSummary(pairs.left, locale, metric.unit, t);
+          const right = metricSummary(pairs.right, locale, metric.unit, t);
           const maximum = Math.max(left.value ?? 0, right.value ?? 0);
           const showScale = item.status === 'comparable' && left.value !== null && right.value !== null && maximum > 0;
           return (
             <AppPanel as="article" className="bench-studio__metric-card" key={metric.key}>
-              <h3>{metric.label} · {t.median}</h3>
+              <h3>{metric.label}<small>{t.median} · n = {whole.format(pairs.count)}</small></h3>
               <div class="bench-studio__metric-values">
                 {([left, right] as const).map((value, index) => {
                   const participant = index === 0 ? item.left : item.right;
@@ -287,14 +283,9 @@ function MetricCards({ item, locale, t }: { item: StudioComparison; locale: Loca
 
 function MultiComparatorChart({ items, locale, t }: { items: readonly StudioComparison[]; locale: Locale; t: Copy }) {
   const rows = items.filter((item) => item.status === 'comparable').flatMap((item) => {
-    const alternatives = byPair(item.right.observations);
     const medians = sampleMetrics(item, t).measured.map((metric) => {
-      const pairs = item.left.observations.flatMap((sample) => {
-        const a = sample[metric.key];
-        const b = alternatives.get(sample.pair)?.[metric.key];
-        return a != null && b != null && Number.isFinite(a) && Number.isFinite(b) ? [{ a, b }] : [];
-      });
-      return { ...metric, count: pairs.length, left: median(pairs.map(({ a }) => a)), right: median(pairs.map(({ b }) => b)) };
+      const { count, left, right } = pairedMeasurements(item, metric.key);
+      return { ...metric, count, left: median(left), right: median(right) };
     });
     const wall = medians.find(({ key }) => key === 'wallMs');
     if (!wall || wall.left === null || wall.right === null || wall.left <= 0 || wall.right <= 0) return [];

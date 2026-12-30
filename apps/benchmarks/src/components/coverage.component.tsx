@@ -1,7 +1,7 @@
-import { formatNumber, median, timestamp } from '../data/measurement.service.ts';
+import { formatNumber, median, pairedMeasurements, timestamp } from '../data/measurement.service.ts';
 import { Fragment, h } from 'preact';
 import type { PreviewLinkLocale } from '../../../../libs/capabilities/preview-link-preferences.constant.ts';
-import type { StudioComparison, StudioSample } from '../data/studio.model.ts';
+import type { StudioComparison } from '../data/studio.model.ts';
 
 type Labels = {
   title: string; intro: string; active: string; history: string; historyIntro: string;
@@ -39,11 +39,16 @@ const labels: Record<PreviewLinkLocale, Labels> = {
 type MetricKey = 'wallMs' | 'cpuMs' | 'peakProcessTreeBytes';
 type ResultLabels = Pick<Labels, 'wall' | 'cpu' | 'memory'>;
 
-function medianFor(samples: StudioSample[], key: MetricKey, locale: PreviewLinkLocale): string | null {
-  const values = samples.map((sample) => sample[key]).filter((value): value is number => value !== null && Number.isFinite(value));
-  const result = median(values);
-  if (result === null) return null;
-  return formatNumber(result, locale, key === 'peakProcessTreeBytes' ? 'bytes' : 'ms');
+function MetricPair({ item, metric, locale }: { item: StudioComparison; metric: MetricKey; locale: PreviewLinkLocale }) {
+  const pairs = pairedMeasurements(item, metric);
+  const unit = metric === 'peakProcessTreeBytes' ? 'bytes' : 'ms';
+  return <>
+    {(['left', 'right'] as const).map(side => <span key={side}>
+      <small>{item[side].library}</small><strong>{formatNumber(median(pairs[side]), locale, unit)}</strong>
+    </span>)}
+    {(pairs.count !== item.left.observations.length || pairs.count !== item.right.observations.length) &&
+      <small>n = {pairs.count}</small>}
+  </>;
 }
 
 function samplesLabel(item: StudioComparison): string {
@@ -61,7 +66,7 @@ function Metrics({ item, locale, t }: { item: StudioComparison; locale: PreviewL
   ];
   return <dl class="bench-coverage__metrics">{metrics.map(({ label, key }) => <div class="bench-coverage__metric" key={key}>
     <dt>{label}</dt>
-    <dd><span><small>{item.left.library}</small><strong>{medianFor(item.left.observations, key, locale) ?? '—'}</strong></span><span><small>{item.right.library}</small><strong>{medianFor(item.right.observations, key, locale) ?? '—'}</strong></span></dd>
+    <dd><MetricPair item={item} metric={key} locale={locale} /></dd>
   </div>)}</dl>;
 }
 
@@ -94,7 +99,7 @@ function ResultRow({ item, locale, t, selectedKey, onSelect, workloadName, langu
     <td><span class="bench-coverage__participants">{item.left.library} <b>{item.left.version}</b></span><span class="bench-coverage__versus" aria-hidden="true">vs</span><span class="bench-coverage__participants">{item.right.library} <b>{item.right.version}</b></span></td>
     {[['wallMs', t.wall], ['cpuMs', t.cpu], ['peakProcessTreeBytes', t.memory]].map(([rawKey, label]) => {
       const key = rawKey as MetricKey;
-      return <td class="bench-coverage__median-pair" key={key}><span><small>{item.left.library}</small>{medianFor(item.left.observations, key, locale) ?? '—'}</span><span><small>{item.right.library}</small>{medianFor(item.right.observations, key, locale) ?? '—'}</span><span class="bench-coverage__sr-only">{label}</span></td>;
+      return <td class="bench-coverage__median-pair" key={key}><MetricPair item={item} metric={key} locale={locale} /><span class="bench-coverage__sr-only">{label}</span></td>;
     })}
     <td><span>{samplesLabel(item)}</span><span class="bench-coverage__date">{timestamp(item.createdAt, locale)}</span></td>
     <td><SelectButton item={item} active={active} t={t} onSelect={onSelect} /></td>
