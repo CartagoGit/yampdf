@@ -508,14 +508,18 @@ test('stacked panel shortcuts move keyboard focus without changing the URL', asy
 		await browser!.send('Emulation.setEmulatedMedia', {
 			features: [{ name: 'prefers-reduced-motion', value: reducedMotion ? 'reduce' : 'no-preference' }],
 		});
+		await waitFor(async () => await browser!.evaluate(`Boolean(document.querySelector('#pdfMergeMount .pdf-merge__trigger'))`) ? true : null, 30000);
 		const layout = await browser!.evaluate(`(() => {
 			const locale = document.getElementById('lang');
+			locale.value = 'en';
+			locale.dispatchEvent(new Event('change', { bubbles: true }));
 			locale.value = 'es';
 			locale.dispatchEvent(new Event('change', { bubbles: true }));
 			const [result, editor] = document.querySelectorAll('.workspace-jump');
 			if (innerWidth > 960) return [innerWidth, result.offsetWidth, editor.offsetWidth];
 			const merge = document.querySelector('#pdfMergeMount .pdf-merge__trigger');
 			const box = editor.getBoundingClientRect();
+			if (document.getElementById('templateOpenMergeDialog').disabled) throw Error('A loaded dialog was disabled on a locale change');
 			const mergeBox = merge.getBoundingClientRect();
 			history.replaceState(history.state, '', '#existing-anchor');
 			const scrollTo = window.scrollTo.bind(window);
