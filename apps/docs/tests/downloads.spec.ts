@@ -93,11 +93,20 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
     provenance: { source: "packagist", url: packagistSource, responseSha256: "d".repeat(64), retrievedAt: generatedAt } });
   const rubygems = observation({ ...packagist, componentId: "ruby", packageName: ruby.packageName, registry: "rubygems",
     downloads: 33, provenance: { source: "rubygems", url: rubySource, responseSha256: "e".repeat(64), retrievedAt: generatedAt } });
+  const secondSeries: PackageIdentity = {
+    ...npmPackage,
+    componentId: "test-daily",
+    title: "Test SDK",
+    packageName: "test-daily-package",
+    publicEvidence: undefined,
+  };
   const snapshot: DownloadSnapshot = {
     schemaVersion: 1, generatedAt, requestedWindow: { start: "2026-12-01", end: day },
-    packages: testCatalog.map(statisticsIdentity),
+    packages: [...testCatalog, secondSeries].map(statisticsIdentity),
     registryCounters: [packagist, rubygems, { ...rubygems, level: "version", version: ruby.currentVersion, downloads: 12 }],
     observations: [
+      observation({ componentId: secondSeries.componentId, packageName: secondSeries.packageName, downloads: 5,
+        start: "2026-12-08", end: "2026-12-08", observedAt: "2026-12-09T01:00:00Z" }),
       observation({ start: "2026-12-08", end: "2026-12-08", observedAt: "2026-12-09T01:00:00Z",
         provenance: { source: "npm", url: "https://api.npmjs.org/downloads/point/2026-12-08:2026-12-08/yampdf", responseSha256: "b".repeat(64), retrievedAt: generatedAt } }),
       observation({ status: "reportable-zero", downloads: 0, observedAt: "2026-12-09T01:00:00Z" }),
@@ -136,6 +145,9 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
     expect(english).toContain("Cumulative release counter");
     expect(english).toContain("Response SHA-256");
     expect(english).toContain("Package activity");
+    expect(english).toContain('data-day="2026-12-08" data-count="22"');
+    expect(english).toContain('data-series="ts" data-series-color="0" data-series-count="17"');
+    expect(english).toContain('data-series="test-daily" data-series-color="9" data-series-count="5"');
     expect(english).toContain('/yampdf/downloads/ts/');
     expect(english).toContain('data-downloads-source="/yampdf/assets/downloads-data.json"');
     expect(spanish).toContain('lang="es"');
@@ -246,20 +258,81 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
           readyExpression: 'Boolean(document.querySelector(".downloads__filters select:not(:disabled)"))',
         });
         try {
-          expect(await browser.client.evaluate(`(() => {
+          const overview = route.endsWith("downloads/");
+          expect(await browser.client.evaluate(`(async () => {
+            const download = document.querySelector('.downloads');
+            const initiallyOpen = [...download.querySelectorAll('details.downloads__disclosure[open]')]
+              .map(section => section.classList.contains('downloads__package-overview'));
+            for (const section of download.querySelectorAll('[data-downloads-section]')) section.querySelector('summary').click();
+            await new Promise(resolve => setTimeout(resolve, 300));
             const total = document.querySelector('[data-downloads-daily-total]');
             const box = total?.getBoundingClientRect();
-            return { locale:document.documentElement.lang, total:total?.dataset.downloadsDailyTotal,
+            const images = [...document.querySelectorAll('.downloads__chart img')];
+            await Promise.all(images.map(image => image.decode()));
+            return { locale:document.documentElement.lang, total:total?.dataset.downloadsDailyTotal, initiallyOpen,
               withinViewport:!!box && box.top >= 0 && box.bottom <= innerHeight,
               fits:document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+              localIcons:images.length === 1 && images.every(image => new URL(image.src).origin === location.origin && image.naturalWidth > 0),
               detailsOpen:document.querySelector('.downloads__coverage').open,
               registrySection:!!document.querySelector('[data-downloads-section="registry"]'),
               assetSection:!!document.querySelector('[data-downloads-section="assets"]'),
               assetRows:document.querySelectorAll('[data-downloads-table="assets"] tbody tr').length,
               sourceLinks:document.querySelectorAll('[data-downloads-table="assets"] .downloads__source-link').length,
               packageCard:!!document.querySelector('.downloads__package-card') };
-          })()`)).toEqual({ locale, total: "17", withinViewport: true, fits: true, detailsOpen: false,
-            registrySection: true, assetSection: true, assetRows: 2, sourceLinks: 1, packageCard: route.endsWith("downloads/") });
+          })()`)).toEqual({ locale, total: overview ? "22" : "17", initiallyOpen: overview ? [true] : [],
+            withinViewport: true, fits: true, localIcons: true, detailsOpen: false,
+            registrySection: true, assetSection: true, assetRows: 2, sourceLinks: 1, packageCard: overview });
+          if (overview && (width === 1440 || width === 390)) {
+            const point = (day: string) => browser.client.evaluate(`(() => {
+              const bar = document.querySelector('[data-day="${day}"]');
+              bar.scrollIntoView({ block: 'center' });
+              const { x, y, width, height } = bar.getBoundingClientRect();
+              return { x: x + width / 2, y: y + height / 2 };
+            })()`) as Promise<{ x: number; y: number }>;
+            const details = () => browser.client.evaluate(`(async () => {
+              await new Promise(requestAnimationFrame);
+              const tooltip = document.querySelector('.downloads__chart [role=tooltip]');
+              return {
+                visible: !tooltip.hidden,
+                day: tooltip.querySelector('time').dateTime,
+                rows: [...tooltip.querySelectorAll('li')].map(row => [...row.querySelectorAll('span:not([aria-hidden]), strong')].map(node => node.textContent)),
+              };
+            })()`);
+            const measured = { visible: true, day: "2026-12-08", rows: [
+              ["TypeScript/JavaScript · yampdf", "17"], ["Test · test-daily-package", "5"],
+            ] };
+            await browser.client.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...await point("2026-12-08") });
+            expect(await details()).toEqual(measured);
+            expect(await browser.client.evaluate(`(() => {
+              const chart = document.querySelector('.downloads__chart');
+              const bars = [...chart.querySelector('[data-day="2026-12-08"]').children].map(node => node.getBoundingClientRect());
+              const slider = chart.querySelector('input[type=range]');
+              slider.focus({ preventScroll: true });
+              return bars.length === 2 && bars[0].height > bars[1].height && Math.abs(bars[0].top - bars[1].bottom) < 1;
+            })()`)).toBe(true);
+            expect(await details()).toEqual(measured);
+            const press = async (key: string, windowsVirtualKeyCode: number) => {
+              for (const type of ["keyDown", "keyUp"]) {
+                await browser.client.send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode });
+              }
+            };
+            await press("ArrowRight", 39);
+            const missing = locale === "es" ? "Sin medición reciente" : "No fresh measurement";
+            const missingRows = [["TypeScript/JavaScript · yampdf", missing], ["Test · test-daily-package", missing]];
+            expect(await details()).toEqual({ visible: true, day: "2026-12-09", rows: missingRows });
+            expect(await browser.client.evaluate(`document.activeElement.getAttribute('aria-describedby') === 'downloads-day-details'`)).toBe(true);
+            await press("Escape", 27);
+            expect(await details()).toMatchObject({ visible: false });
+            await browser.client.evaluate(`document.activeElement.blur()`);
+            const touchPoint = await point("2026-12-10");
+            await browser.client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [touchPoint] });
+            await browser.client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+            expect(await details()).toEqual({ visible: true, day: "2026-12-10", rows: [
+              ["TypeScript/JavaScript · yampdf", "0"], ["Test · test-daily-package", missing],
+            ] });
+            expect(await browser.client.evaluate(`document.documentElement.scrollWidth <= document.documentElement.clientWidth`)).toBe(true);
+            await browser.client.evaluate(`window.scrollTo(0, 0)`);
+          }
           expect(await browser.client.evaluate(`(() => {
             const tables = [...document.querySelectorAll('[data-downloads-table]')];
             const rows = tables.flatMap(table => [...table.tBodies[0].rows]);
@@ -376,7 +449,7 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
               assetRows:document.querySelectorAll('[data-downloads-table="assets"] tbody tr').length };
           })()`);
           expect(await changeProvider("github")).toEqual({ dailyTotal: null, assetRows: 2 });
-          expect(await changeProvider("npm")).toEqual({ dailyTotal: "17", assetRows: 0 });
+          expect(await changeProvider("npm")).toEqual({ dailyTotal: overview ? "22" : "17", assetRows: 0 });
         } finally { await browser.close(); }
       }
       const nativeBrowser = await openOwnedPreviewBrowser({
