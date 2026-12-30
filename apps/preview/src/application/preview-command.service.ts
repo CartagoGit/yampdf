@@ -420,12 +420,16 @@ export class PreviewCommandService {
 		this.dependencies.setStatus('rendered', 'ok', ` (${humanByteLength} · ${generationTiming} · ${viewerTiming})`);
 	}
 
-	async bootstrapFinalSession(): Promise<void> {
-		// Once the editor has its initial source, a new render can supersede
-		// even a slow range-backed session without waiting for its first raster.
+	markSourceReady(): void {
+		if (!this.initialTemplatePending) return;
 		this.initialTemplatePending = false;
 		this.syncRenderControl();
-		await this.restorePublishedSession();
+	}
+
+	async bootstrapFinalSession(): Promise<void> {
+		this.markSourceReady();
+		// A manual render may have started while an optional catalog was loading.
+		if (this.sessionAttempt === 0) await this.restorePublishedSession();
 	}
 
 	private async uploadLargeMerge(files: readonly File[], inputBytes: number, revision: number, signal: AbortSignal,

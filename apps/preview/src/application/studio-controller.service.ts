@@ -47,7 +47,6 @@ import { DataPresetDialog } from '../client/components/data-workspace.component.
 import { FooterStatusComponent } from '../client/components/footer-status.component.tsx';
 import { TemplateWorkspaceComponent } from '../client/components/template-workspace.component.tsx';
 import { ViewerProgressComponent } from '../client/components/viewer-progress.component.tsx';
-import { PdfMergeComponent } from '../client/components/pdf-merge.component.tsx';
 import { inspectUploadPageCount } from '../client/pdfview.ui.ts';
 
 const staticStudio = document.documentElement.hasAttribute('data-static-studio');
@@ -361,7 +360,7 @@ async function installPreviewCapabilities(): Promise<boolean> {
 		const endpoint = staticStudio
 			? new URL('studio/capabilities.json', new URL(document.documentElement.dataset.readerAssets!, location.href))
 			: '/api/capabilities';
-		const response = await fetch(endpoint, { cache: 'no-store' });
+		const response = await fetch(endpoint, { cache: 'no-store', signal: AbortSignal.timeout(10_000) });
 		if (!response.ok) throw new Error(`capabilities ${response.status}`);
 		installedCapabilityCatalog = parseCapabilityCatalog(await response.json());
 		const deepLink = staticStudio ? null : parsePreviewLinkQuery(location.search, installedCapabilityCatalog);
@@ -432,19 +431,33 @@ function applyI18n(): void {
 	if (dataFeature.isDialogOpen) dataFeature.renderDataPresetManager();
 	syncDropdowns();
 	renderAppFooter();
-	renderMergeControl();
+	void renderMergeControl();
 	void health();
 }
 
-function renderMergeControl(): void {
+async function renderMergeControl(): Promise<void> {
 	if (staticStudio) return;
 	const mount = document.getElementById('pdfMergeMount');
-	if (mount) render(h(PdfMergeComponent, {
+	if (!mount) return;
+	const shortcut = $<HTMLButtonElement>('templateOpenMergeDialog');
+	shortcut.disabled = true;
+	const module = await import('../client/components/pdf-merge.component.tsx').catch(error => {
+		console.error('[preview merge]', error);
+		return null;
+	});
+	if (!module) {
+		shortcut.title = t('mergePdfFailed', lang);
+		setStatus('mergePdfFailed', 'error');
+		return;
+	}
+	render(h(module.PdfMergeComponent, {
 		lang,
 		catalog: installedCapabilityCatalog,
 		countPages: inspectUploadPageCount,
 		merge: (selection, signal, reportProgress) => previewCommand.mergePdfs(selection, signal, reportProgress),
 	}), mount);
+	shortcut.disabled = false;
+	shortcut.removeAttribute('title');
 }
 function applyTheme(animate = false): void {
 	applyAppTheme(document.documentElement, theme, animate);
@@ -1381,8 +1394,11 @@ function reportViewerFailure(error: unknown): void {
 livePreview.checked = localStorage.getItem('yampdf-live-preview') !== '0';
 wireEditor(html, htmlHl, highlightHtml);
 wireEditor(css, cssHl, highlightCss);
-html.addEventListener('input', scheduleSourceDiagnostics);
-css.addEventListener('input', scheduleSourceDiagnostics);
+for (const editor of [html, css]) editor.addEventListener('input', () => {
+	// Authored input prevents the empty starter from replacing the document.
+	if (!staticStudio && editor.value.trim()) previewCommand.markSourceReady();
+	scheduleSourceDiagnostics();
+});
 html.addEventListener('scroll', () => positionEditorMarker(html, htmlErrorMarker, lastHtmlDiagnostic));
 css.addEventListener('scroll', () => {
 	positionEditorMarker(css, cssErrorMarker, styleDiagnosticFor(css.value, styleType.value));
@@ -1416,7 +1432,10 @@ if (executionInLink) {
 	sdkExecutionLinkBlock = 'sdkExecutionChecking';
 	renderSdkExecutionChoices();
 }
-const resolvedExecutionLink = await installPreviewCapabilities();
+// Only CLI deep links need the catalog before their initial state can be restored.
+const catalogReady = installPreviewCapabilities();
+const resolvedExecutionLink = staticStudio ? false : await catalogReady;
+const refreshSuggestions: Array<() => void> = [];
 sdkExecutionLinkBlock = executionInLink && !resolvedExecutionLink ? 'sdkExecutionLinkUnresolved' : null;
 for (const [id, editor] of [['repeatSuggestion', repeatTemplateTa], ['managedSuggestion', dataCallbackTa]] as const) {
 	const runtimeOptions = $<HTMLElement>(id);
@@ -1438,11 +1457,22 @@ for (const [id, editor] of [['repeatSuggestion', repeatTemplateTa], ['managedSug
 		},
 	});
 	sdkLangSel.addEventListener('change', updateVisibility);
+	refreshSuggestions.push(updateVisibility);
 	updateVisibility();
 }
 summaryFeature.languageSelect.value = sdkLangSel.value;
 summaryFeature.modeSelect.value = 'files';
 if (!staticStudio) sdkExecutionDropdown = enhanceDropdown(sdkExecutionSelect);
+else {
+	sdkLangSel.disabled = summaryFeature.languageSelect.disabled = true;
+	void catalogReady.then(() => {
+		if (!installedCapabilityCatalog) return;
+		populateStudioLanguages(installedCapabilityCatalog);
+		for (const refresh of refreshSuggestions) refresh();
+		syncDropdowns();
+		summaryFeature.render();
+	});
+}
 for (const sel of [examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatPresetSel, operationType, sdkLangSel, summaryFeature.languageSelect, summaryFeature.modeSelect]) {
 	dds.push(enhanceDropdown(sel));
 }
@@ -1476,6 +1506,11 @@ if (staticStudio) {
 		const initial = requested && [...examplesSel.options].some(option => option.value === requested) ? requested : 'resume';
 		await templateFeature.loadExample(initial, false);
 		browserOutput.paint();
+	} catch (error) {
+		console.error('[preview studio]', error);
+		document.documentElement.removeAttribute('data-gallery-loading');
+		document.documentElement.removeAttribute('data-show-pdf');
+		setCodeState('previewBlocked', 'error');
 	} finally {
 		if (appShellMount) appShellMount.inert = false;
 	}
