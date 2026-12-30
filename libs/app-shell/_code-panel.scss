@@ -1,0 +1,69 @@
+// The copy action stays anchored while long lines scroll inside the source only.
+main .code-panel {
+  display: grid;
+  justify-self: stretch;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  gap: var(--space-2);
+  align-items: start;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  margin-block: var(--space-3);
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--code-bg);
+  color: var(--code-ink);
+  container-type: inline-size;
+
+  > :is(pre, code, small) {
+    grid-area: 1 / 1;
+    margin: 0;
+    overflow: auto;
+    max-block-size: 34rem;
+    padding: .6rem .45rem;
+    min-inline-size: 0;
+  }
+
+  code {
+    color: var(--code-ink);
+    font: .9rem/1.6 var(--font-code);
+    white-space: pre;
+    overflow-wrap: normal;
+    tab-size: 2;
+    @each $token in tg, at, st, cm, kw, sl, pr, vl, nm, pn {
+      .tk-#{$token} { color: var(--tk-#{$token}); }
+    }
+    .tk-cm { font-style: italic; }
+  }
+
+  &__copy.app-action {
+    grid-area: 1 / 2;
+    align-self: start;
+    justify-self: end;
+    min-height: 44px;
+    min-width: 44px;
+    background: var(--panel);
+    color: var(--accent-text);
+    font-size: .8rem;
+    border: 0;
+    @container (width < 44rem) {
+      padding: 0;
+      span { display: none; }
+    }
+    &:hover { background: var(--panel-soft); }
+  }
+
+  &__status {
+    grid-column: 1 / -1;
+    font: .85rem/1.4 var(--font-ui);
+    overflow-wrap: anywhere;
+    &:empty { position: absolute; }
+    @media (prefers-reduced-motion: no-preference) {
+      &:not(:empty) { animation: section-reveal var(--speed) var(--motion-standard); }
+    }
+  }
+
+  &:has(> pre) {
+    > pre { grid-area: 2 / 1 / auto / -1; padding-block-start: 0; }
+    .code-panel__status { grid-area: 1 / 1; align-self: center; }
+  }
+}
