@@ -2,7 +2,7 @@
 id: c-15855464
 title: "Prepare the paired benchmark application patch"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
