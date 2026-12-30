@@ -257,17 +257,33 @@
   &__chart-fill, &__speed-fill { display: block; height: 100%; border-radius: inherit; background: var(--bench-accent); }
   &__speed-fill--alternative { background: var(--bench-ink); }
   &__speed-list { display: grid; gap: .2rem; margin: .7rem 0 0; padding: 0; list-style: none; }
-  &__speed-item { min-width: 0; padding: .8rem 0; border-top: 1px solid var(--bench-line); }
+  &__speed-item { min-width: 0; padding: .8rem 0; }
   &__speed-item > header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .3rem .8rem; }
   &__speed-item h3 { margin: 0; font-size: .98rem; }
   &__speed-item h3 span, &__speed-item > header > span { color: var(--bench-muted); font-size: .78rem; font-weight: 650; }
   &__speed-bars { max-width: 58rem; margin-top: .4rem; }
-  &__speed-metrics { display: flex; flex-wrap: wrap; gap: .35rem 1rem; margin: .55rem 0 0; color: var(--bench-muted); font-size: .76rem; font-variant-numeric: tabular-nums; }
-  &__speed-metrics > div { display: flex; flex-wrap: wrap; gap: .25rem .4rem; }
-  &__speed-metrics dt { font-weight: 750; }
-  &__speed-metrics dd { margin: 0; color: var(--bench-ink); }
+  &__speed-chart &__section-heading label { width: min(100%, 18rem); min-width: 0; }
+  @media (prefers-reduced-motion: no-preference) {
+    &__speed-fill { transition: width var(--speed-theme, 220ms) ease-out; }
+  }
   &__speed-ratio { margin: .5rem 0 0; font-weight: 750; font-variant-numeric: tabular-nums; }
-  &__speed-candidate { margin: .45rem 0 0; color: var(--brand-red); font-size: .8rem; font-weight: 800; }
+  &__speed-candidate {
+    display: flex;
+    align-items: baseline;
+    gap: .55rem;
+    margin: .8rem 0 0;
+    color: var(--bench-ink);
+    font-size: .875rem;
+    line-height: 1.5;
+    font-weight: 600;
+    &::before {
+      content: '';
+      flex: 0 0 .55rem;
+      height: .55rem;
+      border-radius: 50%;
+      background: var(--brand-red);
+    }
+  }
 
   &__visuals { overflow: hidden; }
   &__visual-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1rem; }

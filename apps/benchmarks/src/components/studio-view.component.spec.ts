@@ -284,3 +284,24 @@ test('optimization report retains measured gaps only for current comparable pair
   expect(optimizationReport(data({ ...item, left: item.right })).opportunities).toHaveLength(0);
   expect(() => optimizationReport(data())).toThrow('Verified benchmark evidence');
 });
+
+test('chart offers only matched metrics and preserves measured zeros without a time ratio', () => {
+  const item = comparison();
+  for (const participant of [item.left, item.right]) {
+    const sample = participant.observations[0]!;
+    sample.cpuMs = null;
+    sample.wallMs = 0;
+    sample.scratchBytes = 0;
+  }
+  item.left.observations[0]!.cpuMs = 3;
+  for (const locale of ['en', 'es', 'fr', 'pt'] as const) {
+    const html = render(h(StudioView, { locale, assetBase: '/evidence/', data: data(item) }));
+    const chart = html.match(/data-testid="bench-studio-multi-comparator-chart"[\s\S]*?<\/figure>/)?.[0] ?? '';
+    expect(chart).toContain('bench-chart-metric');
+    expect(chart).not.toContain('value="cpuMs"');
+    expect(chart).toContain('value="scratchBytes"');
+    expect(chart).toContain('value="outputBytes"');
+    expect(chart).toContain('0 ms');
+    expect(chart).not.toMatch(/NaN|Infinity|speed-ratio/);
+  }
+});
