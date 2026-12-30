@@ -278,6 +278,11 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
             const source = evidence.closest('td');
             const result = {
               aligned,
+              semantics: tables.every(table => table.role === 'table' && table.tHead.role === 'rowgroup'
+                && table.tBodies[0].role === 'rowgroup' && table.tHead.rows[0].role === 'row'
+                && [...table.tHead.rows[0].cells].every(cell => cell.role === 'columnheader' && cell.scope === 'col'))
+                && rows.every(row => row.role === 'row' && row.cells[0].role === 'rowheader' && row.cells[0].scope === 'row'
+                  && [...row.cells].slice(1).every(cell => cell.role === 'cell')),
               expanded: !narrow || source.clientWidth > source.closest('tr').clientWidth * 0.8,
               fits: tables.every(table => fits(table.parentElement)) && rows.every(row => [...row.cells].every(fits)),
               times: times.every(time => time && time.textContent.endsWith(' UTC') && unbroken(time)),
@@ -290,7 +295,7 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
             };
             evidence.open = false;
             return result;
-          })()`)).toEqual({ aligned: true, expanded: true, fits: true, times: true, counts: true, measuredFirst: true });
+          })()`)).toEqual({ aligned: true, semantics: true, expanded: true, fits: true, times: true, counts: true, measuredFirst: true });
           if (route.endsWith("ts/")) {
             const exported = await browser.client.evaluate(`(async () => {
               let blob;
