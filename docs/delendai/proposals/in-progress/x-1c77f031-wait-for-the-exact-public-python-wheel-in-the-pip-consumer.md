@@ -2,7 +2,7 @@
 id: x-1c77f031
 title: "Wait for the exact public Python wheel in the pip consumer"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-30
