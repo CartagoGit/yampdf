@@ -6,6 +6,29 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.63.3] - 2026-12-30
+
+Lifecycle stage: alpha.
+
+- YamPdf Rust core 0.19.4. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.19.4. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.18.4. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf Preview 0.11.6. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.34. See [component changelog](apps/runner/CHANGELOG.md).
+- YamPdf Benchmarks Studio 0.1.17. See [component changelog](apps/benchmarks/CHANGELOG.md).
+- YamPdf package downloads 0.1.29. See [component changelog](apps/downloads/CHANGELOG.md).
+- YamPdf Documentation dashboard 0.1.6. See [component changelog](apps/docs/CHANGELOG.md).
+- YamPdf external MCP server 0.1.3. See [component changelog](apps/external-mcp/CHANGELOG.md).
+
+### Changed
+
+- Reuse identical embedded TrueType programs across merged PDFs
+
+### Fixed
+
+- Share responsive bar layout on narrow screens
+- Keep counts and observation dates legible across screen sizes
+
 ## [0.63.2] - 2026-12-30
 
 Lifecycle stage: alpha.
