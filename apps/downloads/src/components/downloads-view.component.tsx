@@ -200,8 +200,8 @@ function PackageCards({ packages, nativeChannels, metrics, locale, prefix }: {
 					{nativeChannels.map((channel) => (
 						<AppPanel as="article" className="downloads__package-card" key={channel.id}>
 							<div>
-								<p class="downloads__package-registry">{text.nativeArchive}</p>
 								<h3><DownloadLanguageIcon id={channel.id} locale={locale} prefix={prefix} />{text.nativeLanguageNames[channel.id] ?? channel.id}</h3>
+								<p class="downloads__package-registry">{text.nativeArchive}</p>
 								<p class="downloads__package-version">{text.nativeCoreVersion} <strong>{channel.version}</strong></p>
 								<p>{channel.availability === 'verified-publication' ? text.publicConsumerVerified : text.nativePending}</p>
 								{channel.availability === 'pending-native-distribution' && channel.previousPublication && (

@@ -74,6 +74,7 @@ test("bilingual C and C++ overview cards distinguish the pending core from the l
     for (const { id } of channels) {
       const card = cards.find((article) => article.includes(`href="${prefix}downloads/${id}/"`));
       expect(card).toBeDefined();
+      expect(card).toContain(`</h3><p class="downloads__package-registry">${locale === 'en' ? 'Native SDK' : 'SDK nativo'}</p>`);
       expect(card).toContain(`${core} <strong>${pendingVersion}</strong>`);
       expect(card).toContain(pending);
       expect(card).toContain(`${previous} <strong>${historicalVersion}</strong>`);
