@@ -89,10 +89,12 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
   const packagistSource = registryCounterUrl("packagist", php.packageName!, php.currentVersion!)!;
   const rubySource = registryCounterUrl("rubygems", ruby.packageName!, ruby.currentVersion!)!;
   const packagist = observation({ componentId: "php", packageName: php.packageName, registry: "packagist",
-    interval: "cumulative", downloads: 25, start: null, end: null, completeThrough: null, confirmedCompleteDays: [],
+    interval: "cumulative", downloads: 25, status: "counter-reset", counterReset: { previous: 44, current: 25 },
+    start: null, end: null, completeThrough: null, confirmedCompleteDays: [],
     provenance: { source: "packagist", url: packagistSource, responseSha256: "d".repeat(64), retrievedAt: generatedAt } });
   const rubygems = observation({ ...packagist, componentId: "ruby", packageName: ruby.packageName, registry: "rubygems",
-    downloads: 33, provenance: { source: "rubygems", url: rubySource, responseSha256: "e".repeat(64), retrievedAt: generatedAt } });
+    downloads: 33, status: "measured", counterReset: undefined,
+    provenance: { source: "rubygems", url: rubySource, responseSha256: "e".repeat(64), retrievedAt: generatedAt } });
   const secondSeries: PackageIdentity = {
     ...npmPackage,
     componentId: "test-daily",
@@ -103,7 +105,10 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
   const snapshot: DownloadSnapshot = {
     schemaVersion: 1, generatedAt, requestedWindow: { start: "2026-12-01", end: day },
     packages: [...testCatalog, secondSeries].map(statisticsIdentity),
-    registryCounters: [packagist, rubygems, { ...rubygems, level: "version", version: ruby.currentVersion, downloads: 12 }],
+    registryCounters: [packagist, rubygems, {
+      ...rubygems, level: "version", version: ruby.currentVersion, downloads: 12,
+      status: "counter-reset", counterReset: { previous: 23, current: 12 },
+    }],
     observations: [
       observation({ componentId: secondSeries.componentId, packageName: secondSeries.packageName, downloads: 5,
         start: "2026-12-08", end: "2026-12-08", observedAt: "2026-12-09T01:00:00Z" }),
@@ -421,8 +426,12 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
                 document.querySelector('[data-sdk="' + id + '"]').click();
                 await new Promise(requestAnimationFrame);
               };
-              const counts = () => [...document.querySelectorAll('[data-registry-total]')].map(el => el.textContent).sort();
+              const totals = document.querySelector('.downloads__totals');
+              totals.closest('details').querySelector('summary').click();
+              const counts = () => [...totals.querySelectorAll('[data-registry-total]')].map(el => el.textContent).sort();
+              const labels = () => [...totals.querySelectorAll('.downloads__result span')].map(el => el.textContent.trim());
               const initial = counts();
+              const initialLabels = labels();
               await toggle('php');
               const php = counts();
               await toggle('ruby');
@@ -433,11 +442,19 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
               select.dispatchEvent(new Event('change', { bubbles: true }));
               await new Promise(requestAnimationFrame);
               const version = counts();
+              const versionLabels = labels();
               await toggle('ruby');
               const reset = counts();
               await toggle('php');
-              return { initial, php, both, version, reset };
-            })()`)).toEqual({ initial: ['25','33'], php: ['25'], both: ['25','33'], version: ['12'], reset: ['25'] });
+              return { initial, initialLabels, php, both, version, versionLabels, reset };
+            })()`)).toEqual({
+              initial: ["25", "33"], php: ["25"], both: ["25", "33"], version: ["12"], reset: ["25"],
+              initialLabels: locale === "es"
+                ? ["Contador acumulado del registro · Contador reiniciado", "Contador acumulado del registro"]
+                : ["Cumulative registry counter · Counter reset", "Cumulative registry counter"],
+              versionLabels: [locale === "es"
+                ? "Contador acumulado del registro · Contador reiniciado" : "Cumulative registry counter · Counter reset"],
+            });
           }
           const changeProvider = (provider: string) => browser.client.evaluate(`(async () => {
             const select = [...document.querySelectorAll('.downloads__filters select')]
