@@ -534,7 +534,7 @@ test("localized shared navigation uses equal targets and fades only the page chr
           await browser.client.send("Emulation.setDeviceMetricsOverride", {
             width, height: 887, deviceScaleFactor: 1, mobile: true,
           });
-          const measurements = [];
+          const measurements: [number, number][] = [];
           for (const route of ["playground/", "benchmarks/", "downloads/", "preview/"]) {
             const url = new URL(`${base}${localePath}${route}`, server.url).href;
             await browser.client.send("Page.navigate", { url });
