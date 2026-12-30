@@ -393,7 +393,9 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 				</details> : <p>{text.publicConsumerPending}</p>)}
 			</header>
 			{metrics && snapshot && <DownloadsChart locale={locale} prefix={prefix}
-				end={snapshot.requestedWindow.end} days={metrics.days} interactive={interactive} series={metrics.series} />}
+				end={snapshot.requestedWindow.end} days={metrics.days} interactive={interactive} series={metrics.series}
+				observations={registryObservations} packages={report!.packages} singleSource={!!packageId || languages.length === 1 || !!registry}
+				npmWeek={days === 7 && (packageId === 'ts' || languages.length === 1 && languages[0] === 'ts' || registry === 'npm')} />}
 			{!!selected?.secondaryChannels?.length && <details class="downloads__disclosure downloads__provenance" data-secondary-channels={selected.componentId}>
 				<summary><h2>{text.secondaryChannels}</h2></summary>
 				<div class="downloads__disclosure-body">
