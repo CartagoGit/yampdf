@@ -2,7 +2,7 @@
 id: x-5e154b8a
 title: "Skip unchanged local Cargo artifact replacements and backups"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-30
@@ -29,13 +29,16 @@ Repeated local publication stages both a previous and a next copy of every artif
 - global_gate: none
 
 ### S1 — Compare outputs in bounded chunks before staging replacements
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [r-869cd491, x-f1f33fde]
 - **Files**: `tools/scripts/rust/cargo-cache.service.ts`, `tools/scripts/rust/cargo-cache.spec.ts`
 - **Gate**: type
 - **Decisions**: Check actual bytes and file modes. Preserve rollback for changed outputs and reject non-regular files.
 - acceptance:
   - "Run bun test tools/scripts/rust/cargo-cache.spec.ts including unchanged, changed and failed publication."
+- shipped-in: `0976fa1e9da0`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -44,4 +47,4 @@ Repeated local publication stages both a previous and a next copy of every artif
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-30T15:34:53.192Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-5e154b8a-all/cargo-writes"}
+- ledger: {"activeMs":167118,"agent":"gpt-6.3-astra","at":"2026-12-30T15:34:53.192Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-5e154b8a-all/cargo-writes","wallMs":2107118}
