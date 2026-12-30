@@ -67,6 +67,17 @@ export function safeBrowserPreviewMarkup(source: string, assets: Readonly<Record
 	return safeMarkup(document, source, assets);
 }
 
+// Keep the sanitized stylesheet's original page selectors, margins and margin boxes.
+// Serialize CSSOM edits into the iframe so its printable HTML remains self-contained.
+function removePageSizes(rules: CSSRuleList): boolean {
+	let changed = false;
+	for (const rule of rules) {
+		if (rule.type === CSSRule.PAGE_RULE && (rule as CSSPageRule).style.removeProperty('size')) changed = true;
+		if ('cssRules' in rule && removePageSizes((rule as CSSGroupingRule).cssRules)) changed = true;
+	}
+	return changed;
+}
+
 export function paintBrowserDocument(document: Document, style: HTMLElement, html: string, css: string,
 	currentAssets: Readonly<Record<string, string>>, canvasSize: readonly [number, number], useCssSize: boolean): void {
 	const safe = safeMarkup(document, html, currentAssets);
@@ -75,6 +86,10 @@ export function paintBrowserDocument(document: Document, style: HTMLElement, htm
 		const source = currentAssets[alias];
 		return source && SAFE_IMAGE_DATA_URL.test(source) ? `url("${source}")` : 'none';
 	});
+	const sheet = (style as HTMLStyleElement).sheet;
+	if (!useCssSize && sheet && removePageSizes(sheet.cssRules)) {
+		style.textContent = Array.from(sheet.cssRules, rule => rule.cssText).join('\n');
+	}
 	const canvas = document.getElementById('browser-preview-canvas');
 	if (canvas) canvas.textContent = browserPreviewCanvasStyle(...canvasSize);
 	const paper = document.getElementById('browser-preview-paper')!;
