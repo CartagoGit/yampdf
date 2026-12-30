@@ -2,7 +2,7 @@
 id: f-1ed9ad6f
 title: "Make benchmark multi-comparison charts easier to read"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: benchmarks
 date: 2026-12-30
