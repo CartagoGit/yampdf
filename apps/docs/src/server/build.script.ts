@@ -182,8 +182,15 @@ export async function buildBenchmarksPages(
 async function buildReader(repositoryRoot: string, assets: string): Promise<void> {
   const preview = join(repositoryRoot, "apps/preview");
   const pdfjs = join(preview, "node_modules/pdfjs-dist");
+  const adapter = process.env.YAMPDF_BROWSER_WASM;
+  if (adapter) {
+    const bytes = await readFile(adapter);
+    if (!WebAssembly.validate(bytes)) throw new Error("Invalid YamPdf browser adapter");
+    await writeFile(join(assets, "yampdf.wasm"), bytes);
+  }
   const bundle = await Bun.build({
-    entrypoints: [join(appRoot, "src/client/reader.ui.ts"), join(preview, "src/client/pdfview.ui.ts")],
+    entrypoints: [join(appRoot, "src/client/reader.ui.ts"), join(preview, "src/client/pdfview.ui.ts"),
+      ...(adapter ? [join(preview, "src/browser/inspect.worker.ts")] : [])],
     naming: "[name].[ext]",
     outdir: assets,
     target: "browser",

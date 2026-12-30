@@ -26,6 +26,8 @@ runs:
     - shell: bash
       run: bun install --frozen-lockfile
     - uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: wasm32-unknown-unknown
     - uses: Swatinem/rust-cache@v2
       with:
         workspaces: product/yampdf/core
@@ -33,6 +35,12 @@ runs:
       with:
         path: .cache/yampdf/engine
         key: engine-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('product/yampdf/core/toolchain/chrome-headless-shell.json') }}
+    - name: Compile the browser inspection adapter from the checked-out revision
+      shell: bash
+      run: |
+        export CARGO_TARGET_DIR="$RUNNER_TEMP/yampdf-browser-target"
+        cargo build --locked --release --target wasm32-unknown-unknown --manifest-path product/yampdf/browser-wasm/Cargo.toml --lib
+        echo "YAMPDF_BROWSER_WASM=$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/yampdf_browser_wasm.wasm" >> "$GITHUB_ENV"
     - name: Build the native worker and engine manager
       shell: bash
       run: cargo build --locked --release --manifest-path product/yampdf/core/Cargo.toml --bin yampdf-worker --bin yampdf-engine

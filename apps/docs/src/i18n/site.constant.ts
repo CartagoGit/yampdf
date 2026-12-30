@@ -2,12 +2,14 @@ import type { SdkSetupLabels } from "../../../../libs/capabilities/sdk-source.re
 import type { PreviewLinkLocale } from "../../../../libs/capabilities/preview-link-preferences.constant.ts";
 
 export type Locale = PreviewLinkLocale;
-type ReaderLabels = Readonly<Record<"open" | "title" | "privacy" | "close" | "page" | "previous" | "next" | "loading" | "error", string>>;
+type ReaderLabels = Readonly<Record<"open" | "title" | "privacy" | "pages" | "unavailable" | "close" | "page" | "previous" | "next" | "loading" | "error", string>>;
 export const copy = {
   en: {
     reader: {
       open: "Open a PDF",
       title: "PDF reader",
+      pages: "Page count",
+      unavailable: "Inspection unavailable",
       privacy: "Your file stays in this tab. Choose a PDF to read it without uploading it.",
       close: "Close",
       page: "Page",
@@ -98,6 +100,8 @@ export const copy = {
     reader: {
       open: "Abrir un PDF",
       title: "Lector de PDF",
+      pages: "Número de páginas",
+      unavailable: "Inspección no disponible",
       privacy: "El archivo se queda en esta pestaña. Selecciona un PDF para leerlo sin subirlo.",
       close: "Cerrar",
       page: "Página",
@@ -188,6 +192,8 @@ export const copy = {
     reader: {
       open: "Ouvrir un PDF",
       title: "Lecteur PDF",
+      pages: "Nombre de pages",
+      unavailable: "Inspection indisponible",
       privacy: "Votre fichier reste dans cet onglet. Choisissez un PDF pour le lire sans le transférer.",
       close: "Fermer",
       page: "Page",
@@ -278,6 +284,8 @@ export const copy = {
     reader: {
       open: "Abrir um PDF",
       title: "Leitor de PDF",
+      pages: "Número de páginas",
+      unavailable: "Inspeção indisponível",
       privacy: "O ficheiro fica neste separador. Selecione um PDF para o ler sem o enviar.",
       close: "Fechar",
       page: "Página",

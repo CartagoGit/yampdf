@@ -11,7 +11,13 @@ const root = resolve(import.meta.dir, "../../..");
 const browserPath = docsBrowser(root);
 const base = "/yampdf/";
 
-test("the public reader opens a device PDF privately, paints one page and releases it on close", async () => {
+test("the public reader opens a device PDF privately, paints one page and releases it on close", () =>
+  exerciseReader("pt/", false), 40_000);
+
+test("the live editor keeps reading when the inspection adapter cannot be fetched", () =>
+  exerciseReader("pt/playground/?mode=live", true), 40_000);
+
+async function exerciseReader(route: string, failAdapter: boolean) {
   const output = await mkdtemp(join(tmpdir(), "yampdf-reader-"));
   const requests: string[] = [];
   const server = Bun.serve({
@@ -20,6 +26,7 @@ test("the public reader opens a device PDF privately, paints one page and releas
       const { pathname, search } = new URL(request.url);
       requests.push(request.method + " " + pathname + search);
       if (!pathname.startsWith(base)) return new Response(null, { status: 404 });
+      if (failAdapter && pathname.endsWith("/assets/yampdf.wasm")) return new Response(null, { status: 503 });
       const asset = Bun.file(join(output, pathname.slice(base.length), pathname.endsWith("/") ? "index.html" : ""));
       return await asset.exists() ? new Response(asset) : new Response(null, { status: 404 });
     },
@@ -34,7 +41,7 @@ test("the public reader opens a device PDF privately, paints one page and releas
   try {
     await buildDocs(base, output);
     browser = await openOwnedPreviewBrowser({
-      root, enginePath: browserPath(), url: new URL(base + "pt/", server.url).href,
+      root, enginePath: browserPath(), url: new URL(base + route, server.url).href,
       profilePrefix: "docs-reader-", width: 320, height: 720, noSandbox: process.platform === "linux",
       defaultEvaluateTimeoutMs: 15_000,
       evaluateTimeoutMessage: () => "Reader evaluation timed out",
@@ -42,10 +49,11 @@ test("the public reader opens a device PDF privately, paints one page and releas
       startupError: (error, width, height, diagnostics) => `Reader at ${width}x${height}: ${error} ${diagnostics}`,
       readyExpression: 'document.querySelector("[data-reader-open]")?.hidden === false',
     });
-    expect(requests.some((url) => /pdfview|pdf\.worker/.test(url))).toBe(false);
+    expect(requests.some((url) => /pdfview|pdf\.worker|inspect\.worker|yampdf\.wasm/.test(url))).toBe(false);
     const result = await browser.client.evaluate(`(async () => {
       const dialog = document.querySelector('.reader__dialog');
       const open = document.querySelector('[data-reader-open]');
+      if (!open.getClientRects().length) throw new Error("Reader hidden");
       open.click();
       const input = dialog.querySelector('input[type=file]');
       const wait = async () => {
@@ -68,6 +76,11 @@ test("the public reader opens a device PDF privately, paints one page and releas
         if (!canvas) return dialog.querySelector('[role=status]').textContent;
         return [dialog.querySelectorAll('canvas').length, canvas.width > canvas.height, dialog.querySelector('input[type=number]').value];
       };
+      const report = dialog.querySelector('[data-reader-inspection]');
+      for (let i = 0; report && !report.value && i < 200; i++) {
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+      const inspection = report?.value ?? null;
       const first = page();
       dialog.querySelector('[data-reader-next]').click();
       await wait();
@@ -76,10 +89,13 @@ test("the public reader opens a device PDF privately, paints one page and releas
       const closed = new Promise(resolve => dialog.addEventListener('close', resolve, { once: true }));
       dialog.close();
       await closed;
-      return { rejected, first, second, fits, released: !dialog.querySelector('canvas') && !input.value,
+      return { inspection, rejected, first, second, fits, released: !dialog.querySelector('canvas') && !input.value && !report?.value,
         remote: performance.getEntriesByType('resource').some(({ name }) => new URL(name).origin !== location.origin) };
     })()`);
-    expect(result).toEqual({ rejected: true, first: [1, false, "1"], second: [1, true, "2"], fits: true, released: true, remote: false });
+    const enabled = Boolean(process.env.YAMPDF_BROWSER_WASM);
+    expect(requests.filter(url => url.endsWith("/assets/yampdf.wasm"))).toHaveLength(enabled ? 1 : 0);
+    const report = failAdapter ? "Rust · Inspeção indisponível" : "Número de páginas · Rust (WebAssembly) · 2";
+    expect(result).toEqual({ inspection: enabled ? report : null, rejected: true, first: [1, false, "1"], second: [1, true, "2"], fits: true, released: true, remote: false });
     expect(requests).toContain("GET /yampdf/assets/pdf.worker.js");
     expect(requests.every((url) => url.startsWith("GET /yampdf/") && !url.includes("private-test"))).toBe(true);
   } finally {
@@ -87,4 +103,4 @@ test("the public reader opens a device PDF privately, paints one page and releas
     await server.stop(true);
     await rm(output, { recursive: true, force: true });
   }
-}, 40_000);
+}
