@@ -179,7 +179,7 @@ export async function buildBenchmarksPages(
   return PREVIEW_LINK_LOCALES.length;
 }
 
-async function buildStudio(root: string, output: string): Promise<void> {
+async function buildStudio(root: string, output: string, nativeGallery: boolean): Promise<void> {
   const preview = join(root, "apps/preview");
   const directory = join(output, "assets/studio");
   const { bundle, style } = await buildPreviewClient(join(preview, "src/client"));
@@ -189,7 +189,12 @@ async function buildStudio(root: string, output: string): Promise<void> {
   }));
   const css = style.css.replace(/url\((["']?)(?:\.|)\/branding\/cartago-current\.svg\1\)/g, 'url("../branding/cartago-current.svg")');
   await writeFile(join(directory, "style.css"), css);
-
+  if (nativeGallery) {
+    const { buildStudioPdfs } = await import("./studio-pdf.service.ts");
+    await buildStudioPdfs(directory);
+  } else {
+    await writeFile(join(directory, "gallery.json"), "{}");
+  }
 }
 
 async function buildReader(repositoryRoot: string, assets: string): Promise<void> {
@@ -222,7 +227,7 @@ async function buildReader(repositoryRoot: string, assets: string): Promise<void
 export async function buildDocs(
   docsBase = process.env.DOCS_BASE ?? "/",
   output = defaultOutput,
-  { localStudio = false }: { localStudio?: boolean } = {},
+  { localStudio = false, nativeGallery = Boolean(process.env.DOCS_PLAYGROUND_REVISION) }: { localStudio?: boolean; nativeGallery?: boolean } = {},
 ): Promise<void> {
   const base = docsBasePath(docsBase);
   const repositoryRoot = resolve(appRoot, "../..");
@@ -281,7 +286,7 @@ ${studioStyles}`);
     }
   }
   await buildReader(repositoryRoot, join(output, "assets"));
-  await buildStudio(repositoryRoot, output);
+  await buildStudio(repositoryRoot, output, nativeGallery);
   const controls = await Bun.build({
     entrypoints: [join(appRoot, "src/client/site-controls.ui.ts")],
     splitting: true,

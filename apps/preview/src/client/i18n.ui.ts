@@ -274,6 +274,8 @@ export const STRINGS = {
 	resetViewTitle: { en: 'Reset to the initial view size', es: 'Restablecer el tamaño inicial de la vista', fr: 'Réinitialiser à la taille d\'affichage initiale', pt: 'Redefinir para o tamanho de visualização inicial' },
 	fullscreenTitle: { en: 'Fullscreen reader (Esc to exit)', es: 'Lector a pantalla completa (Esc para salir)', fr: 'Lecteur plein écran (Esc pour quitter)', pt: 'Leitor em ecrã inteiro (Esc para sair)' },
 	openPdfTitle: { en: 'Open in the browser PDF viewer', es: 'Abrir en el visor de PDF del navegador', fr: 'Ouvrir dans la visionneuse PDF du navigateur', pt: 'Abrir no visualizador de PDF do navegador' },
+	galleryPdf: { en: 'Original PDF', es: 'PDF original', fr: 'PDF original', pt: 'PDF original' },
+	browserDraft: { en: 'Browser draft', es: 'Borrador del navegador', fr: 'Brouillon du navigateur', pt: 'Rascunho do navegador' },
 	openLocalPdf: { en: 'Open PDF', es: 'Abrir PDF', fr: 'Ouvrir le PDF', pt: 'Abrir PDF' },
 	openLocalPdfTitle: { en: 'Open a local PDF in the reader', es: 'Abrir un PDF local en el lector', fr: 'Ouvrir un PDF local dans le lecteur', pt: 'Abrir um PDF local no leitor' },
 	localPdfSource: { en: 'Local PDF', es: 'PDF local', fr: 'PDF local', pt: 'PDF local' },
