@@ -2,7 +2,7 @@
 id: f-7122d0dc
 title: "Add navigation between stacked Preview panels"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-30
