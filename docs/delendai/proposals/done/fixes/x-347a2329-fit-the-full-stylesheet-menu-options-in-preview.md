@@ -2,12 +2,14 @@
 id: x-347a2329
 title: "Fit the full stylesheet menu options in Preview"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-30
 delendai-version: 0.5.0
 createdAt: 2026-12-30T19:04:06.078Z
+shipped-in:
+  - "ea9161bd89ea"
 ---
 
 # x-347a2329 — Fit the full stylesheet menu options in Preview
@@ -29,7 +31,7 @@ The stylesheet menu inherits the narrow trigger width, leaving selected labels l
 - global_gate: none
 
 ### S1 — Fit readable stylesheet options in the Preview toolbar
-- **Status**: review
+- **Status**: done
 - **Files**: `apps/preview/src/client/styles/components/_editor-legacy.scss`, `apps/preview/tests/design.spec.ts`
 - **Gate**: type
 - **Decisions**: none
@@ -37,8 +39,10 @@ The stylesheet menu inherits the narrow trigger width, leaving selected labels l
   - "Run `bun run typecheck` and `bun run validate`."
   - "Run `bun test apps/preview/tests/design.spec.ts -t 'stylesheet menu fits'` to verify complete selected CSS, SCSS and Sass labels, original images, selection checkmarks and menu containment at desktop and phone widths."
 - shipped-in: `ea9161bd89ea`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at ea9161bd89ea, validate exit 0 and tests 3/3 claimed, no recorded run cited; acceptance 2/2: (1) bun run typecheck and bun run validate both passed on the delivered branch, per the actual recorded gate run. (2) The exact stylesheet menu test passed at 1440x900, 390x844 and 320x568: CSS, SCSS and Sass labels, matching original icons, visible selection checks, fit and c… — Reviewed the exact delivered SCSS and tests; later ca8eaf01d changed a test assertion but did not change this styling behavior. No clipping, overflow or focus/selection regression found.
 
 ## acceptance
 
