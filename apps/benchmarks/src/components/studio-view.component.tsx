@@ -1,3 +1,4 @@
+import { writeCodeToClipboard } from '../../../../libs/app-shell/clipboard.ui.ts';
 import { byPair, comparisonMetrics, pairedMedians, pairedMeasurements, formatNumber, median, range, timestamp } from '../data/measurement.service.ts';
 import { Fragment, h } from 'preact';
 import { AppSelect } from "../../../../libs/app-shell/app-select.component.tsx";
@@ -461,17 +462,6 @@ function statusCopy(status: NonNullable<StudioData['latestAttempt']>['status'], 
   return t.awaiting;
 }
 
-function writeCopy(text: string): Promise<void> {
-  if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);
-  const input = document.createElement('textarea');
-  input.value = text;
-  input.setAttribute('readonly', '');
-  input.style.position = 'fixed'; input.style.opacity = '0';
-  document.body.append(input); input.select();
-  const copied = document.execCommand('copy'); input.remove();
-  return copied ? Promise.resolve() : Promise.reject(new Error('Clipboard unavailable'));
-}
-
 function initialSelection(data: StudioData): Selection {
   const actual = selectionFromUrl();
   const currentComparable = data.comparisons.find((item) => item.current && item.status === 'comparable' && item.comparisonSetKey)
@@ -605,7 +595,7 @@ export function StudioView({ locale, assetBase, data, loadError = false }: Props
       url.searchParams.set('alternatives', selection.alternatives.join(','));
       url.searchParams.set('workload', selection.workload);
       url.searchParams.set('comparison', selected.key);
-      await writeCopy(url.toString()); setNotice(t.copied);
+      await writeCodeToClipboard(url.toString()); setNotice(t.copied);
     } catch { setNotice(t.copyFailed); }
     finally { setCopying(false); }
   };
@@ -657,7 +647,7 @@ export function StudioView({ locale, assetBase, data, loadError = false }: Props
           <MultiComparatorChart items={selectedComparisons} locale={locale} t={t} />
           <PairedChart item={selected} locale={locale} t={t} />
           <SampleTable item={selected} locale={locale} t={t} />
-          <section class="bench-studio__reproduction" aria-labelledby="bench-reproduction-title"><h2 id="bench-reproduction-title">{t.reproducibility}</h2><p>{t.commandNote}</p><div><span>{t.verifyCommand}</span><code>bun run benchmarks -- --check</code></div></section>
+          <section class="bench-studio__reproduction" aria-labelledby="bench-reproduction-title"><h2 id="bench-reproduction-title">{t.reproducibility}</h2><p>{t.commandNote}</p><div><span>{t.verifyCommand}</span><div data-code-language="shell" data-code-label={t.verifyCommand}><code>bun run benchmarks -- --check</code></div></div></section>
         </>
       )}
       <NativeCapacityPanel locale={locale} assetBase={assetBase} capacity={data.nativeCapacity} />

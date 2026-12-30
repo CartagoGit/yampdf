@@ -86,7 +86,7 @@ export function DistributionPage({
                     {row.installation.kind === "published" ? (
                       <div>
                         <a href={row.installation.url}>{row.registry}</a>
-                        <small><code>{row.installation.command}</code></small>
+                        <div data-code-language="shell"><small><code>{row.installation.command}</code></small></div>
                       </div>
                     ) : row.registry ?? row.plannedRegistry ?? t.localOnly}
                     {!row.registry && row.plannedRegistry && <small>{t.plannedRegistry}</small>}
