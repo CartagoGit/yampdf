@@ -2,7 +2,7 @@
 id: x-f062e347
 title: "Avoid polling Preview sessions while the browser is still rendering"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-30
