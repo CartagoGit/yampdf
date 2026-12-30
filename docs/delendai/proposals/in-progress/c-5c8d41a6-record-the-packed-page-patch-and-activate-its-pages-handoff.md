@@ -2,7 +2,7 @@
 id: c-5c8d41a6
 title: "Record the packed page patch and activate its Pages handoff"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
