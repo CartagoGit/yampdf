@@ -8,8 +8,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { isNativeProjectionEvidence, type NativeProjectionEvidence } from './image-evidence.model.ts';
 export type { NativeImagePlacementEvidence, NativeProjectionEvidence, NativeRenderImageEvidence } from './image-evidence.model.ts';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
-import { join, dirname, win32 as win32Path } from 'node:path';
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { isAbsolute, join, dirname, win32 as win32Path } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { productPaths } from './product-path.helper.ts';
 import { ensureTestChrome, managedChromeTarget } from './chrome-toolchain.helper.ts';
@@ -47,6 +47,10 @@ const NATIVE_AUX_MONITOR_SCRIPT = join(ROOT, 'tools/scripts/rust/native-auxiliar
 export const NATIVE_AUX_OUTPUT_BYTES = 64 * 1024;
 const NATIVE_BUILD_OUTPUT_BYTES = 1024 * 1024;
 const NATIVE_BUILD_TIMEOUT_MS = 600_000;
+const NATIVE_BUILD_SCRIPT = join(ROOT, 'tools/scripts/rust/cargo-cache.service.ts');
+// Read developer configuration once at process startup. A request cannot switch the loaded ABI or probed worker.
+const NATIVE_OVERRIDE = process.env.YAMPDF_NATIVE;
+const WORKER_OVERRIDE = process.env.YAMPDF_WORKER;
 const NATIVE_WORKER_TIMEOUT_MS = 60_000;
 const NATIVE_ENGINE_STATUS_TIMEOUT_MS = 30_000;
 const NATIVE_AUX_TIMEOUT_GRACE_MS = 500;
@@ -669,19 +673,85 @@ function configuredTimeout(variable: string, fallbackMs: number): number {
 		: fallbackMs;
 }
 
-/** Build the native core if missing; returns the loaded library. */
-export function ensureNative(): Lib {
-	if (!existsSync(LIB)) {
-		runNativeAuxiliary('native.build', 'cargo', ['build', '--release'], {
-			cwd: CRATE,
-			timeoutMs: configuredTimeout('YAMPDF_NATIVE_BUILD_TIMEOUT_MS', NATIVE_BUILD_TIMEOUT_MS),
-			outputBytes: NATIVE_BUILD_OUTPUT_BYTES,
-		});
-		if (!existsSync(LIB)) {
-			throw auxiliaryUnavailable('native.build', 'native build did not produce the core library');
-		}
+function developerArtifact(variable: 'YAMPDF_NATIVE' | 'YAMPDF_WORKER', value: string | undefined, fallback: string): string {
+	if (value === undefined) return fallback;
+	const operation = variable === 'YAMPDF_NATIVE' ? 'native.resolve' : 'worker.resolve';
+	if (isAbsolute(value)) {
+		try {
+			const path = realpathSync(value);
+			if (statSync(path).isFile()) return path;
+		} catch { /* Invalid explicit paths never trigger a source build. */ }
 	}
-	if (!cached) cached = load(LIB);
+	throw auxiliaryUnavailable(operation, `${variable} must name an existing absolute file`);
+}
+
+const buildRequests = {
+	library: ['native.build', 'YAMPDF_NATIVE_BUILD_TIMEOUT_MS'],
+	worker: ['worker.build', 'YAMPDF_NATIVE_WORKER_TIMEOUT_MS'],
+	engine: ['engine.build', 'YAMPDF_NATIVE_ENGINE_STATUS_TIMEOUT_MS'],
+} as const;
+
+function nativeBuildRequest(kind: keyof typeof buildRequests, signal?: AbortSignal) {
+	const [operation, timeout] = buildRequests[kind];
+	const container = `yampdf-local-cargo-${randomUUID()}`;
+	const command = [NATIVE_BUILD_SCRIPT, '--preview-build', ROOT, kind];
+	const environment: NodeJS.ProcessEnv = { ...process.env, YAMPDF_PREVIEW_CARGO_CONTAINER: container };
+	const toolbox = environment.YAMPDF_TOOLCHAIN?.trim();
+	const mayUseToolbox = process.platform === 'linux' && (toolbox === 'toolbox'
+		|| (!toolbox && environment.CI !== 'true' && !Bun.which('cargo', { cwd: CRATE, PATH: environment.PATH })));
+	const options = {
+		cwd: ROOT,
+		timeoutMs: configuredTimeout(timeout, NATIVE_BUILD_TIMEOUT_MS),
+		outputBytes: NATIVE_BUILD_OUTPUT_BYTES,
+		environment,
+		signal,
+	};
+	return {
+		args: [operation, process.execPath, command, options] as const,
+		cancel() {
+			// A Docker daemon can outlive the monitored CLI. Resolve this invocation's random name to an immutable ID.
+			if (!mayUseToolbox) return;
+			const identity = spawnSync('/usr/bin/docker', ['container', 'inspect', '--format', '{{.Id}}', container],
+				{ encoding: 'utf8', env: options.environment, timeout: 500 });
+			const id = identity.stdout?.trim();
+			if (identity.status === 0 && id && /^[a-f0-9]{64}$/u.test(id)) {
+				spawnSync('/usr/bin/docker', ['rm', '--force', id], { stdio: 'ignore', env: options.environment, timeout: 1_000 });
+			}
+		},
+	};
+}
+
+function ensureArtifact(kind: keyof typeof buildRequests, path: string): void {
+	if (existsSync(path)) return;
+	const request = nativeBuildRequest(kind);
+	try {
+		runNativeAuxiliary(...request.args);
+		if (!existsSync(path)) throw auxiliaryUnavailable(request.args[0], `build did not produce the ${kind}`);
+	} catch (error) {
+		request.cancel();
+		throw error;
+	}
+}
+
+async function ensureArtifactAsync(kind: 'worker' | 'engine', path: string, signal: AbortSignal): Promise<void> {
+	if (existsSync(path)) return;
+	const request = nativeBuildRequest(kind, signal);
+	try {
+		await runNativeAuxiliaryAsync(...request.args);
+		if (!existsSync(path)) throw auxiliaryUnavailable(request.args[0], `build did not produce the ${kind}`);
+	} catch (error) {
+		request.cancel();
+		throw error;
+	}
+}
+
+/** Build only a missing repository library. An explicit path is authoritative. */
+export function ensureNative(): Lib {
+	if (cached) return cached;
+	const path = developerArtifact('YAMPDF_NATIVE', NATIVE_OVERRIDE, LIB);
+	if (NATIVE_OVERRIDE === undefined) ensureArtifact('library', path);
+	try { cached = load(path); }
+	catch { throw auxiliaryUnavailable('native.resolve', 'native library could not be loaded'); }
 	return cached;
 }
 
@@ -751,7 +821,7 @@ export function nativeExecute(job: unknown): Buffer {
 /** Inspect is a PDF op: the native worker binary (framed protocol) runs it
  * in-process via lopdf — no qpdf/Docker in the preview. */
 const WORKER = join(RELEASE, `yampdf-worker${EXE_SUFFIX}`);
-let workerReady = false;
+let readyWorker: string | undefined;
 
 interface WorkerFrameHeader {
 	ok: boolean;
@@ -847,10 +917,10 @@ export async function nativeExecutePdfAsync(
 		}
 		return { pdf: nativeExecute(job), imageEvidence: null };
 	}
-	ensureWorker();
+	const worker = await ensureWorkerAsync(options.signal);
 	if (usesManagedRenderEngine()) assertVerifiedRenderEngine(await nativeEngineStatusAsync(options.signal));
 	const workerOperation = options.includeImageEvidence ? 'worker.renderEvidence' : 'worker.render';
-	const result = await runNativeAuxiliaryAsync(workerOperation, WORKER, [], {
+	const result = await runNativeAuxiliaryAsync(workerOperation, worker, [], {
 		cwd: ROOT,
 		input: JSON.stringify({ ...job, includeImageEvidence: options.includeImageEvidence }),
 		timeoutMs: nativeWorkerTimeoutMs(),
@@ -867,26 +937,44 @@ export async function nativeExecutePdfAsync(
 	return { pdf: payload, imageEvidence: null };
 }
 
-function ensureWorker(): void {
-	if (!existsSync(WORKER)) {
-		runNativeAuxiliary('worker.build', 'cargo', ['build', '--release', '--bin', 'yampdf-worker'], {
-			cwd: CRATE,
-			timeoutMs: configuredTimeout('YAMPDF_NATIVE_WORKER_TIMEOUT_MS', NATIVE_BUILD_TIMEOUT_MS),
-			outputBytes: NATIVE_BUILD_OUTPUT_BYTES,
-		});
-		if (!existsSync(WORKER)) throw auxiliaryUnavailable('worker.build', 'worker build did not produce the worker binary');
-	}
-	if (workerReady) return;
-	const probe = runNativeAuxiliary('worker.resolve', WORKER, [], {
+function workerProbeOptions(signal?: AbortSignal): NativeAuxiliaryOptions {
+	return {
 		cwd: ROOT,
 		input: JSON.stringify({ contractVersion: 0, operation: 'inspect', inputs: [] }),
-		timeoutMs: configuredTimeout('YAMPDF_NATIVE_WORKER_TIMEOUT_MS', NATIVE_WORKER_TIMEOUT_MS),
-	});
-	const { header } = workerFrame(probe.stdout, 'worker.resolve');
+		timeoutMs: nativeWorkerTimeoutMs(),
+		signal,
+	};
+}
+
+function verifyWorkerProbe(path: string, stdout: Buffer): void {
+	const { header } = workerFrame(stdout, 'worker.resolve');
 	if (header.ok !== false || header.code !== 'INVALID_INPUT' || header.operation !== 'inspect') {
 		throw auxiliaryUnavailable('worker.resolve', 'worker resolve returned an invalid response');
 	}
-	workerReady = true;
+	readyWorker = path;
+}
+
+function ensureWorker(): string {
+	const path = developerArtifact('YAMPDF_WORKER', WORKER_OVERRIDE, WORKER);
+	if (!existsSync(path) && WORKER_OVERRIDE === undefined) {
+		readyWorker = undefined;
+		ensureArtifact('worker', path);
+	}
+	if (readyWorker !== path) verifyWorkerProbe(path, runNativeAuxiliary('worker.resolve', path, [], workerProbeOptions()).stdout);
+	return path;
+}
+
+async function ensureWorkerAsync(signal: AbortSignal): Promise<string> {
+	const path = developerArtifact('YAMPDF_WORKER', WORKER_OVERRIDE, WORKER);
+	if (!existsSync(path) && WORKER_OVERRIDE === undefined) {
+		readyWorker = undefined;
+		await ensureArtifactAsync('worker', path, signal);
+	}
+	if (readyWorker !== path) {
+		const probe = await runNativeAuxiliaryAsync('worker.resolve', path, [], workerProbeOptions(signal));
+		verifyWorkerProbe(path, probe.stdout);
+	}
+	return path;
 }
 
 /** Prepare the framed worker before the Preview begins accepting projection requests. */
@@ -911,15 +999,14 @@ function workerInspectionOptions(pdfPath: string): NativeAuxiliaryOptions {
 }
 
 export function nativeInspect(pdfPath: string): NativeInspection {
-	ensureNative();
-	ensureWorker();
-	const result = runNativeAuxiliary('worker.inspect', WORKER, [], workerInspectionOptions(pdfPath));
+	const worker = ensureWorker();
+	const result = runNativeAuxiliary('worker.inspect', worker, [], workerInspectionOptions(pdfPath));
 	return decodeWorkerInspection(result.stdout);
 }
 
 export async function nativeInspectAsync(pdfPath: string, signal: AbortSignal): Promise<NativeInspection> {
-	ensureWorker();
-	const result = await runNativeAuxiliaryAsync('worker.inspect', WORKER, [], { ...workerInspectionOptions(pdfPath), signal });
+	const worker = await ensureWorkerAsync(signal);
+	const result = await runNativeAuxiliaryAsync('worker.inspect', worker, [], { ...workerInspectionOptions(pdfPath), signal });
 	return decodeWorkerInspection(result.stdout);
 }
 
@@ -988,16 +1075,7 @@ export interface NativeEngineStatus {
 }
 
 export function nativeEngineStatus(): NativeEngineStatus {
-	if (!existsSync(ENGINE_BIN)) {
-		runNativeAuxiliary('engine.build', 'cargo', ['build', '--release', '--bin', 'yampdf-engine'], {
-			cwd: CRATE,
-			timeoutMs: configuredTimeout('YAMPDF_NATIVE_ENGINE_STATUS_TIMEOUT_MS', NATIVE_BUILD_TIMEOUT_MS),
-			outputBytes: NATIVE_BUILD_OUTPUT_BYTES,
-		});
-		if (!existsSync(ENGINE_BIN)) {
-			throw auxiliaryUnavailable('engine.build', 'engine build did not produce the engine manager binary');
-		}
-	}
+	ensureArtifact('engine', ENGINE_BIN);
 	const result = runNativeAuxiliary('engine.status', ENGINE_BIN, ['status', 'pinned'], {
 		cwd: ROOT,
 		timeoutMs: configuredTimeout('YAMPDF_NATIVE_ENGINE_STATUS_TIMEOUT_MS', NATIVE_ENGINE_STATUS_TIMEOUT_MS),
@@ -1006,15 +1084,7 @@ export function nativeEngineStatus(): NativeEngineStatus {
 }
 
 export async function nativeEngineStatusAsync(signal: AbortSignal): Promise<NativeEngineStatus> {
-	if (!existsSync(ENGINE_BIN)) {
-		await runNativeAuxiliaryAsync('engine.build', 'cargo', ['build', '--release', '--bin', 'yampdf-engine'], {
-			cwd: CRATE,
-			timeoutMs: configuredTimeout('YAMPDF_NATIVE_ENGINE_STATUS_TIMEOUT_MS', NATIVE_BUILD_TIMEOUT_MS),
-			outputBytes: NATIVE_BUILD_OUTPUT_BYTES,
-			signal,
-		});
-		if (!existsSync(ENGINE_BIN)) throw auxiliaryUnavailable('engine.build', 'engine build did not produce the engine manager binary');
-	}
+	await ensureArtifactAsync('engine', ENGINE_BIN, signal);
 	const result = await runNativeAuxiliaryAsync('engine.status', ENGINE_BIN, ['status', 'pinned'], {
 		cwd: ROOT,
 		timeoutMs: configuredTimeout('YAMPDF_NATIVE_ENGINE_STATUS_TIMEOUT_MS', NATIVE_ENGINE_STATUS_TIMEOUT_MS),

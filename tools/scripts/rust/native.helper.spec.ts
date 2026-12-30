@@ -1,4 +1,8 @@
 import { describe, expect, test } from 'bun:test';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import {
 	decodeNativeImageEvidenceResult, NativeError, NATIVE_AUX_OUTPUT_BYTES, NATIVE_WORKER_INSPECTION_OUTPUT_BYTES,
 	runNativeAuxiliary, runNativeAuxiliaryAsync,
@@ -123,3 +127,140 @@ test('inspection capture carries page geometry beyond the generic limit and stop
 		});
 	}
 }, 30_000);
+
+/** Keep every generated artifact and compiler process in a throwaway checkout. */
+function previewArtifactFixture() {
+	const source = join(import.meta.dir, '../../..');
+	const root = mkdtempSync(join(tmpdir(), 'preview-native-route-'));
+	const crate = join(root, 'product/yampdf/core');
+	const bin = join(root, 'bin');
+	const release = join(crate, 'target/release');
+	for (const file of [
+		'releases/components.json', 'docker/toolbox/Dockerfile', 'product/yampdf/core/contract/job.schema.json',
+		'product/yampdf/core/toolchain/chrome-headless-shell.json', 'libs/native/native.helper.ts',
+		'libs/native/image-evidence.model.ts', 'libs/native/product-path.helper.ts', 'libs/native/chrome-toolchain.helper.ts',
+		'libs/native/platform-package.service.ts', 'libs/native/java-toolchain.helper.ts',
+		'libs/repository-cache/repository-cache.service.ts', 'tools/scripts/cache/repository-cache.service.ts',
+		'tools/scripts/ci/rust-all-targets.script.ts', 'tools/scripts/toolbox/toolbox.script.ts',
+		'tools/scripts/rust/native-auxiliary-monitor.script.ts', 'tools/scripts/rust/cargo-cache.service.ts',
+		'tools/scripts/rust/cargo-route.service.ts',
+	]) {
+		mkdirSync(dirname(join(root, file)), { recursive: true });
+		copyFileSync(join(source, file), join(root, file));
+	}
+	mkdirSync(bin);
+	symlinkSync(Bun.which('git')!, join(bin, 'git'));
+	function run(code: string, extra: NodeJS.ProcessEnv = {}) {
+		return spawnSync(process.execPath, ['-e', `import * as native from './libs/native/native.helper.ts'; ${code}`], {
+			cwd: root, encoding: 'utf8', timeout: 60_000,
+			env: { PATH: bin, CARGO_NET_OFFLINE: 'true', CARGO_TARGET_DIR: join(root, 'cache'), ...extra },
+		});
+	}
+	return { root, crate, bin, release, run, dispose: () => rmSync(root, { force: true, recursive: true }) };
+}
+
+test.skipIf(process.platform !== 'linux')('explicit Preview artifacts fail closed and never invoke the compiler on a bad override', () => {
+	const fixture = previewArtifactFixture();
+	try {
+		const log = join(fixture.root, 'build.log');
+		writeFileSync(join(fixture.bin, 'cargo'), `#!/bin/sh\necho build >> "${log}"\nexit 1\n`, { mode: 0o700 });
+		for (const [variable, call] of [['YAMPDF_NATIVE', 'nativeVersion'], ['YAMPDF_WORKER', 'prepareNativeWorker']] as const) {
+			for (const path of ['relative', fixture.root, join(fixture.root, 'missing')]) {
+				const result = fixture.run(`native.${call}()`, { [variable]: path });
+				expect(result.status).toBe(1);
+				expect(result.stderr).toContain(`${variable} must name an existing absolute file`);
+			}
+		}
+		expect(existsSync(log)).toBe(false);
+	} finally { fixture.dispose(); }
+}, 15_000);
+
+test.skipIf(process.platform !== 'linux')('cold Preview worker builds respect cancellation and timeout without leaving compiler children', () => {
+	const fixture = previewArtifactFixture();
+	try {
+		const marker = join(fixture.root, 'compiler.pid');
+		writeFileSync(join(fixture.bin, 'cargo'), `#!/bin/sh\necho $$ > "${marker}"\nexec /bin/sleep 15\n`, { mode: 0o700 });
+		const cancelled = fixture.run(`
+			const controller = new AbortController();
+			const timer = setInterval(() => {
+				if (Bun.file('compiler.pid').size > 0) controller.abort();
+			}, 10);
+			try { await native.nativeInspectAsync('unused.pdf', controller.signal); }
+			catch (error) { console.log(error.diagnostic.code, error.diagnostic.operation); }
+			finally { clearInterval(timer); }
+		`, { YAMPDF_NATIVE_WORKER_TIMEOUT_MS: '5000' });
+		expect(cancelled.stdout.trim()).toBe('RUNTIME_CANCELLED worker.build');
+		expect(() => process.kill(Number(readFileSync(marker, 'utf8')), 0)).toThrow();
+		rmSync(marker);
+		const timedOut = fixture.run('native.prepareNativeWorker()', { YAMPDF_NATIVE_WORKER_TIMEOUT_MS: '1500' });
+		expect(timedOut.stderr).toContain('worker build exceeded 1500 ms');
+		expect(() => process.kill(Number(readFileSync(marker, 'utf8')), 0)).toThrow();
+		expect(existsSync(fixture.release)).toBe(false);
+	} finally { fixture.dispose(); }
+}, 20_000);
+
+test.skipIf(process.env.YAMPDF_TEST_CARGO_TOOLBOX !== '1')('Preview builds just the missing artifact offline, reuses prebuilt files and respects explicit paths', () => {
+	const fixture = previewArtifactFixture();
+	try {
+		const { crate, release, run } = fixture;
+		mkdirSync(join(crate, 'src/bin'), { recursive: true });
+		writeFileSync(join(crate, 'Cargo.toml'), '[package]\nname = "yampdf"\nversion = "1.0.0"\nedition = "2021"\n[lib]\ncrate-type = ["cdylib"]\n');
+		writeFileSync(join(crate, 'Cargo.lock'), 'version = 4\n\n[[package]]\nname = "yampdf"\nversion = "1.0.0"\n');
+		writeFileSync(join(crate, 'src/lib.rs'), `
+			#[no_mangle] pub extern "C" fn yampdf_version() -> *const u8 { b"fixture\\0".as_ptr() }
+			#[no_mangle] pub extern "C" fn yampdf_free() {}
+			#[no_mangle] pub extern "C" fn yampdf_render_json() -> i32 { -1 }
+		`);
+		const probe = frame({ ok: false, code: 'INVALID_INPUT', operation: 'inspect' }, Buffer.alloc(0));
+		writeFileSync(join(crate, 'src/bin/yampdf-worker.rs'), `use std::io::Write; fn main(){std::io::stdout().write_all(&[${[...probe]}]).unwrap();}`);
+		writeFileSync(join(crate, 'src/bin/yampdf-engine.rs'), 'fn main(){println!("{}", r#"{"state":"missing","available":false}"#);}');
+		const lib = join(release, 'libyampdf.so');
+		const worker = join(release, 'yampdf-worker');
+		const manager = join(release, 'yampdf-engine');
+		const version = run('console.log(native.nativeVersion())');
+		if (version.status) throw new Error(version.stderr);
+		expect(version.stdout.trim()).toBe('fixture');
+		expect(existsSync(worker)).toBe(false);
+		expect(existsSync(manager)).toBe(false);
+		expect(run('native.prepareNativeWorker()').status).toBe(0);
+		expect(existsSync(worker)).toBe(true);
+		expect(existsSync(manager)).toBe(false);
+		expect(run('console.log((await native.nativeEngineStatusAsync(new AbortController().signal)).state)').stdout.trim()).toBe('missing');
+		rmSync(manager);
+		expect(run('console.log(native.nativeEngineStatus().state)').stdout.trim()).toBe('missing');
+
+		const warm = 'native.prepareNativeWorker(); console.log(native.nativeVersion(), native.nativeEngineStatus().state)';
+		expect(run(warm, { YAMPDF_TOOLCHAIN: 'host' }).stdout.trim()).toBe('fixture missing');
+		const explicit = { YAMPDF_TOOLCHAIN: 'host', YAMPDF_NATIVE: join(fixture.root, 'library'), YAMPDF_WORKER: join(fixture.root, 'worker') };
+		copyFileSync(lib, explicit.YAMPDF_NATIVE);
+		copyFileSync(worker, explicit.YAMPDF_WORKER);
+		rmSync(lib);
+		rmSync(worker);
+		expect(run(warm, explicit).stdout.trim()).toBe('fixture missing');
+		expect(existsSync(lib) || existsSync(worker)).toBe(false);
+
+		// Abort only after the actual build container has started its Rust build script.
+		writeFileSync(join(crate, 'build.rs'), `fn main() {
+			let cache = std::path::PathBuf::from(std::env::var_os("CARGO_HOME").unwrap());
+			std::fs::write(cache.parent().unwrap().join("started"), std::env::var("HOSTNAME").unwrap()).unwrap();
+			std::thread::sleep(std::time::Duration::from_secs(20));
+		}`);
+		rmSync(manager);
+		const cancelled = run(`
+			import { readdirSync, readFileSync, existsSync } from 'node:fs';
+			const controller = new AbortController();
+			const marker = 'cache/' + readdirSync('cache').find(dir => dir.startsWith('toolbox-')) + '/started';
+			const timer = setInterval(() => {
+				if (existsSync(marker)) controller.abort();
+			}, 25);
+			try { await native.nativeEngineStatusAsync(controller.signal); }
+			catch (error) { console.log(error.diagnostic.code, error.diagnostic.operation, readFileSync(marker, 'utf8')); }
+			finally { clearInterval(timer); }
+		`);
+		expect(cancelled.stdout.trim()).toMatch(/^RUNTIME_CANCELLED engine\.build [a-f0-9]{12}$/u);
+		const id = cancelled.stdout.trim().split(' ')[2]!;
+		const container = spawnSync('/usr/bin/docker', ['container', 'inspect', id], { encoding: 'utf8', timeout: 2_000 });
+		expect(container.stderr).toMatch(/No such (?:container|object)/iu);
+		expect(existsSync(manager)).toBe(false);
+	} finally { fixture.dispose(); }
+}, 90_000);

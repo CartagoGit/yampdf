@@ -21,8 +21,8 @@ test('workload identities are deterministic and disclose scale, transport and re
 	expect(createDocument(repeated, 0)).toEqual(createDocument(repeated, 149999));
 	expect(() => createDocument(distinct, 150000)).toThrow(RangeError);
 	expect(workloadIdentity(distinct)).toEqual(workloadIdentity(structuredClone(distinct)));
-	expect(workloadIdentity(distinct).workloadDigest).toBe('sha256:e6f5326c236dbc1fa5fa03ea65ae569b02903824753a17503f5f84c2f0f376f2');
-	expect(workloadIdentity(repeated).workloadDigest).toBe('sha256:833f23db31544674a16a019aab689a5bb31796853a02c5b8dedac098181d5067');
+	expect(workloadIdentity(distinct).workloadDigest).toBe('sha256:628f156e4ec21b4b45e9c14299519cdd265d2c0dc5d7db2934404196f67b2d50');
+	expect(workloadIdentity(repeated).workloadDigest).toBe('sha256:7cc2f91519d75499b48a892cb93865d7ee336f11137170f28010763999f4bdf3');
 	expect(workloadIdentity(distinct).workloadDigest).not.toBe(workloadIdentity(repeated).workloadDigest);
 	expect(distinct200000).toMatchObject({
 		id: 'merge-200000-distinct-file', operation: 'mergeFiles',
@@ -31,7 +31,7 @@ test('workload identities are deterministic and disclose scale, transport and re
 		semantics: { oracles: ['page-geometry', 'page-order', 'text', 'links', 'forms'], outputPageCount: 200000 },
 	});
 	expect(workloadIdentity(distinct200000)).toEqual(workloadIdentity(structuredClone(distinct200000)));
-	expect(workloadIdentity(distinct200000).workloadDigest).toBe('sha256:0c87a5a52d851a59436f9e68c76081089197c981285fbee091bf99b98f15ae9e');
+	expect(workloadIdentity(distinct200000).workloadDigest).toBe('sha256:9cb988789458e4778c5b483f9fac7d16ad532ce98c32d57ea128e7a6703c77ab');
 	expect(workload('merge-1000-distinct-memory').profile.input).toBe('memory');
 	expect(workload('merge-10-ordered-file')).toMatchObject({
 		operation: 'mergeFiles', profile: { input: 'file', boundary: 'cold-process', concurrency: 1 },
@@ -69,6 +69,18 @@ test('HTML fixtures include page-specific geometry, language and self-contained 
 		evidenceDigest({ format: { height: 60, width: 100 }, page: 1 }),
 	);
 	expect(evidenceDigest([1, 2])).not.toBe(evidenceDigest([2, 1]));
+});
+
+test('render workloads provide local regular and bold faces as part of the measured input', () => {
+	const statement = workload('render-statement');
+	const { css } = createDocument(statement, 0);
+	const faces = [...css.matchAll(/@font-face\s*\{([^}]+)\}/g)].map((match) => match[1]!);
+	for (const [weight, face] of [[400, 'Liberation Sans'], [700, 'Liberation Sans Bold']] as const) {
+		const rule = faces.find((body) => body.includes(`font-weight: ${weight}`));
+		expect(rule).toContain('font-family: "Fixture Sans"');
+		expect(rule).toContain(`local("${face}")`);
+		expect(rule).not.toContain('url(');
+	}
 });
 
 test('invoice render workload declares its single-page semantics and reproducible text oracle', () => {

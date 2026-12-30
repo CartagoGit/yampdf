@@ -13,6 +13,7 @@ import compatibility from '../../../releases/compatibility.json';
 import registry from '../../../releases/components.json';
 import ledger from '../../../releases/state.json';
 import phpManifest from '../../../product/yampdf/bindings/php/composer.json';
+import type { SecondaryChannel } from '../../../libs/package-downloads/downloads.model.ts';
 
 import { SiteVersions } from '../src/components/site-layout.component';
 import { readSiteAppVersions } from '../src/data/app-versions.service';
@@ -161,6 +162,44 @@ test.each(['en', 'es'] as const)('renders the exact public Go installation in %s
 	} else {
 		expect(html).not.toContain(`go get ${registry.components.go.goModuleRepository}/${registry.components.go.path}@v`);
 	}
+});
+
+test.each(['en', 'es'] as const)('renders localized secondary channels without changing primary distribution rows or stats in %s', (locale) => {
+	const channels: SecondaryChannel[] = [
+		{ id: 'jsr', title: 'JSR', status: 'planned', version: null, targetVersion: '0.99.0', url: null, docsUrl: null, metric: { status: 'unsupported', downloads: null } },
+		{ id: 'conda-forge', title: 'conda-forge', status: 'deferred', version: null, targetVersion: null, url: null, docsUrl: null, metric: { status: 'unsupported', downloads: null } },
+		{ id: 'github-packages', title: 'GitHub Packages', status: 'absent', version: null, targetVersion: null, url: null, docsUrl: null, metric: { status: 'unsupported', downloads: null } },
+		{ id: 'symfony', title: 'Symfony Flex', status: 'unknown', version: null, targetVersion: null, url: null, docsUrl: null, metric: { status: 'unsupported', downloads: null } },
+		{ id: 'laravel', title: 'Laravel', status: 'verified', version: '0.91.0', targetVersion: null, url: 'https://example.test/laravel', docsUrl: 'https://example.test/laravel/docs', metric: { status: 'unsupported', downloads: null } },
+		{ id: 'jsr', title: 'Older JSR observation', status: 'stale', version: '0.80.0', targetVersion: null, url: 'https://example.test/old', docsUrl: null, metric: { status: 'unsupported', downloads: null } },
+	];
+	const withChannels = {
+		...distribution,
+		rows: distribution.rows.map((row) => row.id === 'ts' ? { ...row, secondaryChannels: channels } : row),
+	};
+	const baselineHtml = renderDistribution(h(DistributionPage, { locale, base: '/yampdf/', routePath: 'distribution', distribution }));
+	const html = renderDistribution(h(DistributionPage, { locale, base: '/yampdf/', routePath: 'distribution', distribution: withChannels }));
+	const primaryTable = (value: string) => value.match(/<table>[\s\S]*?<\/table>/u)?.[0];
+	const statStrip = (value: string) => value.match(/<div class="stat-strip">[\s\S]*?<\/div>\s*<\/div>/u)?.[0];
+	expect(primaryTable(html)).toBeDefined();
+	expect(statStrip(html)).toBeDefined();
+	expect(primaryTable(html)).toBe(primaryTable(baselineHtml));
+	expect(statStrip(html)).toBe(statStrip(baselineHtml));
+	for (const label of locale === 'en'
+		? ['Other distribution channels', 'Planned', 'Deferred', 'Not available', 'Status unknown', 'Verified public channel', 'Verification is out of date', 'Observed version', 'Target version']
+		: ['Otros canales de distribución', 'Previsto', 'Aplazado', 'No disponible', 'Estado desconocido', 'Canal público verificado', 'Verificación desactualizada', 'Versión observada', 'Versión prevista']) {
+		expect(html).toContain(label);
+	}
+	expect(html).toContain('href="https://example.test/laravel"');
+	expect(html).toContain('href="https://example.test/laravel/docs"');
+	expect(html).not.toContain('href="https://example.test/old"');
+	expect(html.split('id="secondary-distribution-title"')[1]).not.toContain('composer require yampdf/yampdf');
+});
+
+test('omits the secondary channel section for legacy distribution models without optional metadata', () => {
+	const legacy = { ...distribution, rows: distribution.rows.map(({ secondaryChannels: _secondaryChannels, ...row }) => row) };
+	const html = renderDistribution(h(DistributionPage, { locale: 'en', base: '/yampdf/', routePath: 'distribution', distribution: legacy }));
+	expect(html).not.toContain('Other distribution channels');
 });
 
 

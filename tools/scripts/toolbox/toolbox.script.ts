@@ -12,8 +12,9 @@ import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { parseJavaToolchainPin } from '../../../libs/native/java-toolchain.helper.ts';
 import { fileURLToPath } from 'node:url';
 
-const DOCKER = '/usr/bin/docker';
-const IMAGE = process.env.YAMPDF_TOOLBOX_IMAGE ?? 'yampdf-toolbox';
+export const DOCKER = '/usr/bin/docker';
+export const TOOLBOX_IMAGE = 'yampdf-toolbox';
+const IMAGE = process.env.YAMPDF_TOOLBOX_IMAGE ?? TOOLBOX_IMAGE;
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 
 function run(args: string[]): number {
@@ -36,7 +37,7 @@ export function toolboxBuildArgs(root: string, args: string[], imageOverride?: s
 		cache.push(`--cache-${direction}`, `type=local,${direction === 'from' ? 'src' : 'dest'}=${path}${direction === 'to' ? ',mode=min' : ''}`);
 	}
 	const buildCommand = cache.length ? ['buildx', 'build', '--builder', 'default', '--load', '--progress=plain', ...cache] : ['build'];
-	const buildImage = imageOverride ?? (ruby ? 'yampdf-toolbox:ruby-qualification' : 'yampdf-toolbox');
+	const buildImage = imageOverride ?? (ruby ? 'yampdf-toolbox:ruby-qualification' : TOOLBOX_IMAGE);
 	const target = ruby ? ['--target', 'ruby-qualification'] : [];
 	const manifest = JSON.parse(readFileSync(join(productPaths(root).core, 'toolchain/dart-sass.json'), 'utf8')) as {
 		version: string;

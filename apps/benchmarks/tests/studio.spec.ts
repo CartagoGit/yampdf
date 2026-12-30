@@ -6,7 +6,7 @@ import type { BenchmarkEvidence } from '../../../libs/benchmark-contract/benchma
 import { workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
 import { selectFileMergeStressWorkload } from '../../../libs/benchmark-contract/pdf-corpus.service.ts';
 import type { BenchmarkManifest, BenchmarkPlan, Sha256, VerifiedBenchmarkRecord } from '../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts';
-import { orderStudioRecords, projectBenchmarkComparison, readStudioLaneAttempts, readStudioNativeCapacity, readStudioSnapshot } from '../src/data/studio-evidence.service.ts';
+import { studioCurrentKeys, orderStudioRecords, projectBenchmarkComparison, readStudioLaneAttempts, readStudioNativeCapacity, readStudioSnapshot } from '../src/data/studio-evidence.service.ts';
 import { benchmarkComparisonSlotKey, benchmarkPlanKey, manifestDigest, sha256 } from '../../../libs/benchmark-contract/artifacts/refresh.service.ts';
 
 const digest: Sha256 = `sha256:${'a'.repeat(64)}`;
@@ -89,6 +89,26 @@ test('keeps the existing JavaScript comparison as the default when current langu
     current: { [benchmarkComparisonSlotKey(javascriptPlan)]: javascriptRecord.key, [benchmarkComparisonSlotKey(pythonPlan)]: pythonRecord.key },
     records: [pythonRecord, javascriptRecord] };
   expect(orderStudioRecords(combined).map(({ key }) => key)).toEqual([javascriptRecord.key, pythonRecord.key]);
+});
+
+test('retains older inputs as history without pooling different comparators', () => {
+  function revision(input: Sha256, createdAt: string, platform = 'linux-x64', otherLibrary = false) {
+    const value: BenchmarkPlan = { ...plan, schemaVersion: 2, inputDigest: input,
+      workload: { ...plan.workload, digest: input }, toolbox: { ...plan.toolbox, platform },
+      participants: plan.participants.map((entry) => ({ ...entry, language: 'python',
+        id: entry.id === 'yampdf' ? entry.id : otherLibrary ? 'weasyprint' : 'pypdf' })) };
+    return { ...record, key: benchmarkPlanKey(value), plan: value, createdAt, slotKey: benchmarkComparisonSlotKey(value) };
+  }
+  const old = revision(digest, '2026-12-29T01:00:00Z');
+  const latest = revision(other, '2026-12-29T02:00:00Z');
+  const competitor = revision(other, latest.createdAt, 'linux-x64', true);
+  const records = [latest, old, competitor];
+  const snapshot: BenchmarkManifest = { ...manifest, schemaVersion: 2, records,
+    current: Object.fromEntries(records.map((entry) => [entry.slotKey, entry.key])) };
+  expect(studioCurrentKeys(snapshot)).toEqual(new Set([latest.key, competitor.key]));
+  expect(orderStudioRecords(snapshot).at(-1)?.key).toBe(old.key);
+  expect(studioCurrentKeys({ ...snapshot, records: [...records].reverse() })).toEqual(studioCurrentKeys(snapshot));
+  expect(Object.keys(snapshot.current)).toHaveLength(3);
 });
 
 test('groups multi-package charts only when verified inputs, environment and YamPdf identity match', () => {

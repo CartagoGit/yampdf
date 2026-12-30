@@ -141,7 +141,7 @@ function visualsFor(raw: unknown, record: VerifiedBenchmarkRecord): StudioVisual
   return result.sort((left, right) => left.page - right.page);
 }
 
-export function projectBenchmarkComparison(manifest: BenchmarkManifest, record: VerifiedBenchmarkRecord, value: unknown): StudioComparison {
+export function projectBenchmarkComparison(manifest: BenchmarkManifest, record: VerifiedBenchmarkRecord, value: unknown, current = studioCurrentKeys(manifest)): StudioComparison {
   const summary = object(value);
   const recordedLeft = record.plan.participants.find(({ id }) => id === 'yampdf');
   const recordedRight = record.plan.participants.find(({ id }) => id !== 'yampdf');
@@ -175,7 +175,7 @@ export function projectBenchmarkComparison(manifest: BenchmarkManifest, record: 
     sourceCount: workload?.corpus.sourceCount ?? null,
     oracles: [...(workload?.semantics.oracles ?? [])],
     limitations: strings(summary.limitations),
-    current: currentPlanKey(manifest, record.plan) === record.key,
+    current: current.has(record.key),
     status: paired ? 'comparable' : 'incompatible',
     left: participant(left, recordedLeft, paired?.left ?? []),
     right: participant(right, recordedRight, paired?.right ?? []),
@@ -185,9 +185,27 @@ export function projectBenchmarkComparison(manifest: BenchmarkManifest, record: 
   };
 }
 
-export function orderStudioRecords(manifest: BenchmarkManifest): VerifiedBenchmarkRecord[] {
+// The manifest tracks each input digest independently. Studio keeps the newest
+// revision of each comparison visible and links earlier inputs through history.
+export function studioCurrentKeys(manifest: BenchmarkManifest) {
+  const latest = new Map<string, VerifiedBenchmarkRecord>();
+  for (const record of manifest.records) {
+    const { plan } = record;
+    if (currentPlanKey(manifest, plan) !== record.key) continue;
+    const participants = plan.participants.map(({ id, language, source }) =>
+      ({ id, language: language ?? 'javascript', source })).sort((a, b) => a.id.localeCompare(b.id));
+    const series = JSON.stringify([record.workloadId, plan.workload.version, plan.workload.semanticsDigest,
+      plan.environment, plan.profile, plan.toolbox.platform, participants]);
+    const previous = latest.get(series);
+    if (!previous || record.createdAt > previous.createdAt ||
+      (record.createdAt === previous.createdAt && record.key > previous.key)) latest.set(series, record);
+  }
+  return new Set([...latest.values()].map(({ key }) => key));
+}
+
+export function orderStudioRecords(manifest: BenchmarkManifest, current = studioCurrentKeys(manifest)): VerifiedBenchmarkRecord[] {
 	const priority = (record: VerifiedBenchmarkRecord) => {
-		if (currentPlanKey(manifest, record.plan) !== record.key) return 2;
+		if (!current.has(record.key)) return 2;
 		const packageLanguage = record.plan.participants.find(({ id }) => id === 'yampdf')?.language ?? 'javascript';
 		return packageLanguage === 'javascript' ? 0 : 1;
 	};
@@ -347,9 +365,10 @@ export async function readStudioSnapshot(root: string): Promise<StudioSnapshot> 
   if (laneAttempts.length === 0 && checkedAttempt) laneAttempts.push({ language: languageForAttempt(checkedAttempt, manifest), status: checkedAttempt.status,
 		attemptedAt: checkedAttempt.attemptedAt, candidateVersion: checkedAttempt.candidateVersion, currentVersion: checkedAttempt.currentVersion, reason: checkedAttempt.reason });
   const comparisons: StudioComparison[] = [];
-  for (const record of orderStudioRecords(manifest)) {
+  const current = studioCurrentKeys(manifest);
+  for (const record of orderStudioRecords(manifest, current)) {
     const summary = await readBenchmarkFile(root, record.summary);
-    comparisons.push(projectBenchmarkComparison(manifest, record, JSON.parse(summary.toString('utf8'))));
+    comparisons.push(projectBenchmarkComparison(manifest, record, JSON.parse(summary.toString('utf8')), current));
   }
   return { root, evidence: manifest, data: { status: 'verified', generatedAt: manifest.generatedAt, latestAttempt, comparisons, laneAttempts } };
 }

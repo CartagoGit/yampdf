@@ -4,6 +4,16 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.11.4 - 2026-12-30
+
+### Compatibility
+- Updated YamPdf Core to 0.19.2.
+
+### Fixed
+
+- Resolve missing native artifacts through the bounded Cargo route
+- Preserve native supervisor status on three-stream Deno hosts
+
 ## 0.11.3 - 2026-12-29
 
 ### Added

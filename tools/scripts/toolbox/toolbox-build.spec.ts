@@ -7,6 +7,23 @@ import { toolboxBuildArgs } from './toolbox.script.ts';
 
 const root = join(import.meta.dir, '../../..');
 
+test('the shared toolbox supplies pinned OpenSSL 3 headers for the signing worker', () => {
+	const dockerfile = readFileSync(join(root, 'docker/toolbox/Dockerfile'), 'utf8');
+	const base = dockerfile.split('\nFROM toolbox-base AS ')[0]!.replace(/\\\n\s*/gu, ' ');
+	const headers = base.split('\n').find(line =>
+		line.startsWith('RUN apt-get update ') && line.includes(' libssl-dev='));
+	expect(headers).toBeDefined();
+	expect(headers).toContain(`ssl_version="$(apt-cache policy libssl3 | awk '/Candidate:/ { print $2 }')"`);
+	const install = headers!.split(' && ').find(step => step.startsWith('apt-get install '));
+	const packages = install?.split(/\s+/u);
+	expect(base.indexOf(' pkg-config ')).toBeGreaterThan(0);
+	expect(base.indexOf(' pkg-config ')).toBeLessThan(base.indexOf(headers!));
+	expect(packages).toContain('libssl3="$ssl_version"');
+	expect(packages).toContain('libssl-dev="$ssl_version"');
+	expect(headers).toContain("pkg-config --exists 'openssl >= 3' 'openssl < 4'");
+	expect(headers).toContain('test -r /usr/include/openssl/ssl.h');
+});
+
 test('local layer cache passes the standard build arguments and loads the image', () => {
 	const standard = toolboxBuildArgs(root, []);
 	expect(standard.slice(0, 3)).toEqual(['build', '-t', 'yampdf-toolbox']);

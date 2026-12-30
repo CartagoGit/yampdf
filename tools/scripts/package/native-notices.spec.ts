@@ -1,12 +1,13 @@
 import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { NATIVE_NOTICE_PATHS } from '../../../libs/native/platform-package.service.ts';
 import { nativeNoticeMembers, stageNativeNoticeMembers, verifyNativeNoticeArchive, type LockedCargoGraph } from './native-notices.service.ts';
+import { mapPackageCargoPaths } from './native-package-cargo.service.ts';
 
 const registry = 'registry+https://github.com/rust-lang/crates.io-index';
 
@@ -88,6 +89,36 @@ test('native archive notice matches locked identity, source bytes and license', 
 	} finally {
 		rmSync(root, { force: true, recursive: true });
 	}
+});
+
+test('toolbox metadata resolves the same locked source and notice bytes as the host registry', () => {
+	const root = mkdtempSync(join(tmpdir(), 'yampdf-toolbox-notices-'));
+	try {
+		const workspace = join(root, 'build');
+		const { manifest, graph, stem, archive } = fixture(join(workspace, 'cargo'));
+		const dependency = graph.packages[0]!;
+		const projected: LockedCargoGraph = {
+			...graph,
+			packages: [
+				{ id: 'root', name: 'yampdf', version: '1.0.0', license: null, source: null, manifest_path: '/work/Cargo.toml' },
+				{ ...dependency, manifest_path: `/build/cargo/registry/src/test-registry/${stem}/Cargo.toml` },
+			],
+		};
+		const mapped = mapPackageCargoPaths(projected, manifest, workspace);
+		expect(mapped.packages[0]?.manifest_path).toBe(manifest);
+		expect(mapped.packages[1]?.manifest_path).toBe(dependency.manifest_path);
+		expect(mapped.resolve).toEqual(projected.resolve);
+		expect(nativeNoticeMembers(manifest, mapped)).toEqual(nativeNoticeMembers(manifest, graph));
+		const original = projected.packages[1]!.manifest_path;
+		symlinkSync('test-registry', join(workspace, 'cargo/registry/src/alias'));
+		for (const path of [dependency.manifest_path, '/work/Cargo.toml', original.replace(stem, 'other-1.0.0'),
+			original.replace('test-registry', '..'), original.replace('test-registry', 'alias')]) {
+			projected.packages[1]!.manifest_path = path;
+			expect(() => mapPackageCargoPaths(projected, manifest, workspace)).toThrow('Cargo');
+		}
+		writeFileSync(archive, 'modified source');
+		expect(() => nativeNoticeMembers(manifest, mapped)).toThrow('checksum mismatch');
+	} finally { rmSync(root, { recursive: true, force: true }); }
 });
 
 test('empty source notice policy selection produces deterministic documentation', () => {

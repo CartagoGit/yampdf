@@ -1,6 +1,6 @@
 [package]
 name = "yampdf"
-version = "0.19.1"
+version = "0.19.2"
 edition = "2021"
 license = "BSD-3-Clause"
 description = "Native PDF engine for HTML/CSS rendering, PDF manipulation and imposition, with Rust, C ABI and worker interfaces."
