@@ -4,6 +4,16 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.33 - 2026-12-30
+
+### Added
+
+- Bring interactive local templates into the Pages workspace
+
+### Fixed
+
+- Group footer destinations, soften brand surfaces and preserve code layout
+
 ## 0.1.32 - 2026-12-30
 
 ### Fixed

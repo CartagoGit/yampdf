@@ -6,6 +6,24 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.66.0] - 2026-12-30
+
+Lifecycle stage: alpha.
+
+- YamPdf Preview 0.11.11. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf Benchmarks Studio 0.1.21. See [component changelog](apps/benchmarks/CHANGELOG.md).
+- YamPdf package downloads 0.1.33. See [component changelog](apps/downloads/CHANGELOG.md).
+- YamPdf Documentation dashboard 0.1.12. See [component changelog](apps/docs/CHANGELOG.md).
+
+### Added
+
+- Bring interactive local templates into the Pages workspace
+
+### Fixed
+
+- Redesign resume, invoice, ticket and certificate for print
+- Group footer destinations, soften brand surfaces and preserve code layout
+
 ## [0.65.1] - 2026-12-30
 
 Lifecycle stage: alpha.
