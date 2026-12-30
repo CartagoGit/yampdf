@@ -2,7 +2,7 @@
 id: x-7a48417b
 title: "Use compact language labels in SDK sample selectors"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-30
