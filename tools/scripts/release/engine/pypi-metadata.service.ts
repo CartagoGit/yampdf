@@ -110,6 +110,19 @@ export async function observePypiVersion(version: string, archives: readonly Pyt
 		return { status: 'absent', version, pep440Version: pep, metadataUrl, metadataSha256: null, files: [], missing: archives.map(file => file.file) };
 	}
 }
+/** Bound registry propagation polling while letting the caller classify retryable observations. */
+export async function awaitPypiVisibility(check: () => boolean | Promise<boolean>, timeoutMessage: string,
+	pause: (milliseconds: number) => Promise<unknown> = Bun.sleep): Promise<void> {
+	const deadline = Date.now() + 100_000;
+	for (let attempt = 0; attempt < 20 && Date.now() < deadline; attempt++) {
+		if (await check()) return;
+		const delay = Math.min(5_000, deadline - Date.now());
+		if (attempt === 19 || delay <= 0) break;
+		await pause(delay);
+	}
+	throw new PypiVisibilityTimeout(timeoutMessage);
+}
+
 /** Require the index pip actually uses to advertise the same admitted files. */
 export async function awaitPypiSimpleIndex(version: string, archives: readonly PublicPythonArchive[], read: RegistryRead = fetch,
 	pause: (milliseconds: number) => Promise<unknown> = Bun.sleep): Promise<void> {
@@ -120,7 +133,7 @@ export async function awaitPypiSimpleIndex(version: string, archives: readonly P
 		headers.set('accept', 'application/vnd.pypi.simple.v1+json');
 		return read(url, { ...options, headers });
 	};
-	for (let attempt = 0; attempt < 20; attempt++) {
+	await awaitPypiVisibility(async () => {
 		try {
 			const { document } = await readPublicMetadata(PYPI_SIMPLE, readJson);
 			if (document.name !== PYPI_PACKAGE || !/^1\.\d+$/u.test(String(record(document.meta)['api-version']))
@@ -135,13 +148,12 @@ export async function awaitPypiSimpleIndex(version: string, archives: readonly P
 					|| (file.size !== undefined && file.size !== admitted.bytes)) throw new Error('PyPI Simple index differs from the exact published archive');
 				matched.add(admitted.file);
 			}
-			if (matched.size === archives.length) return;
+			return matched.size === archives.length;
 		} catch (error) {
 			if (!(error instanceof ComposerMetadataError) || !['unavailable', 'not-indexed'].includes(error.status)) throw error;
+			return false;
 		}
-		if (attempt < 19) await pause(5_000);
-	}
-	throw new PypiVisibilityTimeout('Timed out waiting for the ordinary PyPI install index to expose both exact files');
+	}, 'Timed out waiting for the ordinary PyPI install index to expose both exact files', pause);
 }
 
 /** The published metadata hash alone is insufficient: measure the exact public artifact bytes too. */
