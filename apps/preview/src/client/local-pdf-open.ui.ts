@@ -1,6 +1,6 @@
 import { resolveAppLocale } from '../../../../libs/capabilities/preview-link-preferences.constant.ts';
 import { STRINGS, type Lang } from './i18n.ui.ts';
-import { inspectUploadPageCount } from './pdfview.ui.ts';
+import { inspectLocalPdf } from './pdfview.ui.ts';
 
 const localPdfInput = document.getElementById('localPdfFile') as HTMLInputElement | null;
 const openLocalPdfButton = document.getElementById('openLocalPdf') as HTMLButtonElement | null;
@@ -31,7 +31,7 @@ if (localPdfInput && openLocalPdfButton && localPdfStatus) {
 			try {
 				const pdf = await file.arrayBuffer();
 				abort.signal.throwIfAborted();
-				const pages = await inspectUploadPageCount(new Uint8Array(pdf.slice(0)), abort.signal);
+				const info = await inspectLocalPdf(new Uint8Array(pdf.slice(0)), abort.signal);
 				abort.signal.throwIfAborted();
 				validationComplete = true;
 				let resolveOpened!: (opened: boolean) => void;
@@ -41,7 +41,7 @@ if (localPdfInput && openLocalPdfButton && localPdfStatus) {
 					rejectOpened = reject;
 				});
 				document.dispatchEvent(new CustomEvent('yampdf:open-local-pdf', {
-					detail: { pdf, info: { pages }, resolve: resolveOpened, reject: rejectOpened },
+					detail: { pdf, info, resolve: resolveOpened, reject: rejectOpened },
 				}));
 				const opened = await result;
 				if (request !== localPdfRequest || abort.signal.aborted) return;
