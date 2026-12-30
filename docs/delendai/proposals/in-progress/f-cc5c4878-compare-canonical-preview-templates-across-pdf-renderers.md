@@ -2,7 +2,7 @@
 id: f-cc5c4878
 title: "Compare canonical Preview templates across PDF renderers"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-30
