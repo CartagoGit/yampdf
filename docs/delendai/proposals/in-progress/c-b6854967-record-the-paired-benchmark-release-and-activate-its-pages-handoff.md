@@ -2,7 +2,7 @@
 id: c-b6854967
 title: "Record the paired benchmark release and activate its Pages handoff"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
