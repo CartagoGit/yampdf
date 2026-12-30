@@ -8,7 +8,7 @@
 		.viewer-source-label { font-size: .75rem; white-space: nowrap; color: var(--muted); }
 		.viewer-open-local__label { display: none; }
 	}
-	&[data-gallery-loading], &:not(:has(.studio-output)) {
+	&[data-gallery-loading] {
 		.result-viewer__surface, .studio-output { visibility: hidden; }
 	}
 	.site-footer { padding-inline: 0; }
@@ -33,7 +33,7 @@
 		.viewer-open-local__label { display: inline; }
 		#openLocalPdf { width: auto; gap: .4rem; }
 	}
-	&[data-show-pdf] #render { display: none; }
+	&[data-show-pdf] #render, .editor-panel #render { display: none; }
 	#render { grid-area: 1 / 2; justify-self: end; width: auto; padding-inline: var(--space-3); }
 	#render .button-icon { display: none; }
 	#renderLabel { position: static; clip-path: none; clip: auto; width: auto; height: auto; overflow: visible; }

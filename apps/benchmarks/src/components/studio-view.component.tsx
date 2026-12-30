@@ -1,3 +1,4 @@
+import { docsHref } from '../../../../libs/app-shell/navigation.service.ts';
 import { languageIconHref } from "../../../../libs/app-shell/language-icons.constant.ts";
 import { writeCodeToClipboard } from '../../../../libs/app-shell/clipboard.ui.ts';
 import { byPair, comparisonMetrics, pairedMedians, pairedMeasurements, formatNumber, median, range, timestamp } from '../data/measurement.service.ts';
@@ -159,6 +160,10 @@ function workloadLabel(id: string, locale: Locale): string {
     'render-statement': { en: 'Account statement', es: 'Extracto bancario', fr: 'Relevé de compte', pt: 'Extrato bancário' },
     'render-label': { en: 'Shipping label', es: 'Etiqueta de envío', fr: 'Étiquette d’expédition', pt: 'Etiqueta de envio' },
     'render-media': { en: 'Images and SVG chart', es: 'Imágenes y gráfico SVG', fr: 'Images et graphique SVG', pt: 'Imagens e gráfico SVG' },
+    'render-preview-resume': { en: 'Preview · Operations coordinator résumé', es: 'Preview · Currículum de coordinación de operaciones', fr: 'Preview · CV de coordination des opérations', pt: 'Preview · Currículo de coordenação de operações' },
+    'render-preview-invoice': { en: 'Preview · Folio & Fold invoice', es: 'Preview · Factura de Folio & Fold', fr: 'Preview · Facture Folio & Fold', pt: 'Preview · Fatura da Folio & Fold' },
+    'render-preview-certificate': { en: 'Preview · Botanical art certificate', es: 'Preview · Certificado de arte botánico', fr: 'Preview · Certificat d’art botanique', pt: 'Preview · Certificado de arte botânica' },
+    'render-preview-event-ticket': { en: 'Preview · Photo festival ticket', es: 'Preview · Entrada al festival de fotografía', fr: 'Preview · Billet du festival photo', pt: 'Preview · Bilhete do festival de fotografia' },
     'render-invoice': { en: 'Invoice rendering', es: 'Renderizado de factura', fr: 'Rendu de facture', pt: 'Renderização de fatura' },
     'merge-10-ordered-memory-warm': { en: 'Warm ordered merge · 10 PDFs', es: 'Fusión ordenada en caliente · 10 PDF', fr: 'Fusion ordonnée à chaud · 10 PDF', pt: 'Fusão ordenada em cache quente · 10 PDF' },
   };
@@ -640,6 +645,10 @@ export function StudioView({ locale, assetBase, data, loadError = false }: Props
         <>
           <section class={`bench-studio__record bench-studio__record--${selected.status}`} data-testid="bench-studio-record-status" data-comparison-key={selected.key} data-workload-id={selected.workloadId} data-profile-id={selected.profileTitle} aria-labelledby="bench-record-title" tabIndex={-1}>
             <div class="bench-studio__section-heading"><div><p class="bench-studio__eyebrow">{selected.current ? t.current : t.historical} · {sourceLabel(selected.left.source, t)}</p><h2 id="bench-record-title">{workloadLabel(selected.workloadId, locale)}</h2></div><span class={`bench-studio__badge bench-studio__badge--${selected.status}`}>{selected.status === 'comparable' ? t.comparable : t.incompatible}</span></div>
+            {rootPath && selected.workloadId.startsWith('render-preview-') &&
+              <AppActionLink href={docsHref(rootPath, selected.workloadId === 'render-preview-resume' ? 'en' : locale, 'preview') + '?template=' + encodeURIComponent(selected.workloadId.slice('render-preview-'.length))}>
+                {{ en: 'Open the template in Preview', es: 'Abrir la plantilla en Preview', fr: 'Ouvrir le modèle dans Preview', pt: 'Abrir o modelo no Preview' }[locale]}
+              </AppActionLink>}
             {selected.status === 'incompatible' && <p class="bench-studio__alert">{selected.limitations.join(' · ') || t.incompatible}</p>}
           </section>
           <MetricCards item={selected} locale={locale} t={t} />
