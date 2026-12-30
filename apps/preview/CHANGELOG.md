@@ -17,6 +17,7 @@ nothing here is typed by hand.
 - Serve the full CLI workspace directly with shared responsive navigation
 - Keep PDF loader and fit calculations in the viewer bundle
 - Illustrate the gallery and replace simulated codes with readable symbols
+- Find templates by paper size and spaced dimensions
 
 ## 0.11.12 - 2026-12-30
 
