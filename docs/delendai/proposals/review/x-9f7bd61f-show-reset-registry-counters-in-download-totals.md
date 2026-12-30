@@ -2,7 +2,7 @@
 id: x-9f7bd61f
 title: "Show reset registry counters in download totals"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-30
@@ -29,12 +29,15 @@ The package activity table reports counter resets while the registry totals summ
 - global_gate: none
 
 ### S1 — Keep reset counts visible in the localized registry summary
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/downloads/src/components/downloads-view.component.tsx`, `apps/docs/tests/downloads.spec.ts`
 - **Gate**: type
 - **Decisions**: none
 - acceptance:
   - "Run `bun test apps/docs/tests/downloads.spec.ts` with package and version counter-reset summaries in English and Spanish."
+- shipped-in: `3afb493957ed`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
