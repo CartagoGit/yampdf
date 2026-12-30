@@ -62,6 +62,8 @@ for (const fixture of [
 	{ name: 'prefer the trusted system helper on a restricted hosted runner', fallback: true, helper: true, normal: 'blocked', system: 'ready', expected: 'system' },
 	{ name: 'match Preview only when both sandboxed modes are rejected on hosted Linux', fallback: true, helper: true, normal: 'blocked', system: 'blocked', expected: 'preview' },
 	{ name: 'avoid running an untrusted helper', fallback: true, helper: false, normal: 'blocked', system: 'broken', expected: 'preview' },
+	{ name: 'avoid combining the system helper with the native root exception', fallback: true, helper: true, uid: 0, normal: 'blocked', system: 'broken', expected: 'preview' },
+	{ name: 'avoid combining the system helper with the native container exception', fallback: true, helper: true, container: true, normal: 'blocked', system: 'broken', expected: 'preview' },
 	{ name: 'reject the Preview fallback outside hosted Linux', fallback: false, helper: false, normal: 'blocked', system: 'ready', expected: null },
 	{ name: 'fail instead of hiding a normal Chromium startup error', fallback: true, helper: true, normal: 'broken', system: 'ready', expected: null },
 	{ name: 'fail instead of hiding a system Chromium startup error', fallback: true, helper: true, normal: 'blocked', system: 'broken', expected: null },
@@ -76,7 +78,7 @@ set -euo pipefail
 for token in ${tokens.join(' ')}; do [[ ! -v $token ]] || exit 11; done
 [[ " $* " != *' --no-sandbox '* ]] || exit 12
 case "${'\$'}{HOME##*/}" in
-	normal|default) [[ ! -v CHROME_DEVEL_SANDBOX ]]; ${probe[fixture.normal]} ;;
+	default) [[ ! -v CHROME_DEVEL_SANDBOX ]]; ${probe[fixture.normal]} ;;
 	system) [[ "$CHROME_DEVEL_SANDBOX" == /opt/google/chrome/chrome-sandbox ]]; ${probe[fixture.system]} ;;
 	*) exit 13 ;;
 esac
@@ -87,8 +89,14 @@ bun() {
 	[[ "$*" == 'run fetch-engine verify' ]]
 	jq -cn --arg path "$CHROME_FIXTURE" '{path:$path}'
 }
+id() {
+	[[ "$*" == '-u' ]]
+	printf '%s\n' '${'uid' in fixture ? fixture.uid : 1001}'
+}
 stat() {
-	if [[ "$2" == '%F:%u:%a' ]]; then
+	if [[ "$1" == '-L' ]]; then
+		[[ '${'container' in fixture && fixture.container}' == true ]]
+	elif [[ "$2" == '%F:%u:%a' ]]; then
 		printf '%s\\n' 'directory:0:755'
 	else
 		printf '%s\\n' '${fixture.helper ? 'regular file:0:0:4755' : 'symbolic link:1000:1000:777'}'

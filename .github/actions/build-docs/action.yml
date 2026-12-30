@@ -72,7 +72,10 @@ runs:
           grep -Eiq 'No usable sandbox|Failed to move to new namespace.*Operation not permitted|SUID sandbox helper.*not configured correctly|setuid sandbox is not running as root' "$scratch/$1.stderr"
         }
         trusted_helper() {
-          local parent metadata
+          local uid parent metadata
+          uid=$(id -u) || return 1
+          [[ $HOSTED_LINUX == true && $uid != 0 ]] || return 1
+          if stat -L -- /.dockerenv >/dev/null 2>&1; then return 1; fi
           for parent in / /opt /opt/google /opt/google/chrome; do
             metadata=$(LC_ALL=C stat -c '%F:%u:%a' -- "$parent") || return 1
             [[ $metadata =~ ^directory:0:([0-7]{3,4})$ ]] || return 1
