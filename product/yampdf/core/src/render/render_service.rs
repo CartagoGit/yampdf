@@ -923,18 +923,22 @@ impl RenderSession {
                 params["paperWidth"] = json!(w / 25.4);
                 params["paperHeight"] = json!(h / 25.4);
             }
+            // A browser that rejects this optional probe can still print.
+            // A broken session will fail the print and use normal cleanup.
+            let css_size = if restore_css_size {
+                self.send("Runtime.evaluate", json!({
+                    "expression": STATIC_PAGE_SIZE, "returnByValue": true, "userGesture": false,
+                }), Some(&session_id)).ok().and_then(|result| result.pointer("/result/value").cloned())
+            } else {
+                None
+            };
             let r = self.send("Page.printToPDF", params, Some(&session_id))?;
             let data = r["data"].as_str().ok_or_else(|| YamPdfError::new(IO_ERROR, "render", "printToPDF returned no data"))?;
             let mut pdf = base64::engine::general_purpose::STANDARD
                 .decode(data)
                 .map_err(|e| YamPdfError::new(IO_ERROR, "render", format!("base64: {e}")))?;
-            if restore_css_size {
-                let size = self.send("Runtime.evaluate", json!({
-                    "expression": STATIC_PAGE_SIZE, "returnByValue": true, "userGesture": false,
-                }), Some(&session_id))?;
-                if let Some(corrected) = size.pointer("/result/value").and_then(|value| restore_sheet(&pdf, value)) {
-                    pdf = corrected;
-                }
+            if let Some(corrected) = css_size.as_ref().and_then(|value| restore_sheet(&pdf, value)) {
+                pdf = corrected;
             }
             if !opts.js {
                 if let Some(evidence) = &mut image_evidence {
