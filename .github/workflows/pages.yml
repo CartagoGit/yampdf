@@ -75,17 +75,25 @@ jobs:
           git show "${ledger_sha}:releases/state.json" | jq -e --arg tag "$RELEASE_TAG" --arg commit "$tag_sha" '
             .lastRelease.tag == $tag and .lastRelease.revision == $commit
           ' > /dev/null
-          # Earlier sites bundled SDK examples with Docs. Only releases with
-          # the browser edition must identify an independent Preview build.
-          if git cat-file -e "$tag_sha:apps/preview/src/browser" 2>/dev/null; then
-            git show "$tag_sha:releases/state.json" | jq -e --slurpfile site "$manifest" '
+          # Bind the artifact to the page owners declared by this exact tag.
+          owners=apps/docs/src/data/app-components.json
+          if git cat-file -e "$tag_sha:$owners" 2>/dev/null; then
+            git show "$tag_sha:$owners" > "$RUNNER_TEMP/app-components.json"
+          elif git cat-file -e "$tag_sha:apps/preview/src/browser" 2>/dev/null; then
+            # Earlier browser releases advertised the editor only through the SDK gallery.
+            echo '{"docs":"docs","playground":"preview","benchmarks":"benchmarks","downloads":"downloads"}' > "$RUNNER_TEMP/app-components.json"
+          fi
+          if [[ -f "$RUNNER_TEMP/app-components.json" ]]; then
+            git show "$tag_sha:releases/state.json" | jq -e --slurpfile site "$manifest" --slurpfile owners "$RUNNER_TEMP/app-components.json" '
               .versions as $versions | $site[0].applications as $apps
-              | ($apps | keys) == ["benchmarks","docs","downloads","playground"]
+              | ($apps | keys) == ($owners[0] | keys)
                 and all($apps | to_entries[];
-                  .key as $route | .value as $app
-                  | $app.component == (if $route == "playground" then "preview" else $route end)
+                  .key as $page | .value as $app
+                  | $app.component == $owners[0][$page]
                     and ($app.version | type == "string")
-                    and $app.version == $versions[$app.component])
+                    and $app.version == $versions[$app.component]
+                    and all($app.routes | to_entries[];
+                      .value == ([.key, $page] | map(select(. != "en" and . != "docs")) | join("/"))))
             ' > /dev/null
           fi
           history=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/pages.yml/runs?branch=develop&event=workflow_dispatch&per_page=100")
