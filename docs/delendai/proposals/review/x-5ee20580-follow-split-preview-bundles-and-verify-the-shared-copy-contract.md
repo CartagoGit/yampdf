@@ -2,7 +2,7 @@
 id: x-5ee20580
 title: "Follow split Preview bundles and verify the shared copy contract"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-30
@@ -29,12 +29,15 @@ Preview splits shared and optional modules, so checks limited to app.js and a pr
 - global_gate: none
 
 ### S1 — Follow split Preview bundles and verify the shared copy contract
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/editor.spec.ts`
 - **Gate**: type
 - **Decisions**: Follow canonical chunk imports and check exact clipboard content and status via the public binding.
 - acceptance:
   - "Run `bun test apps/preview/tests/editor.spec.ts apps/preview/tests/preview.spec.ts` and `bun run validate`."
+- shipped-in: `70ed500c8760`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -43,4 +46,4 @@ Preview splits shared and optional modules, so checks limited to app.js and a pr
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-30T17:35:31.817Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-5ee20580-all-G2/preview-contracts"}
+- ledger: {"activeMs":393911,"agent":"gpt-6.3-astra","at":"2026-12-30T17:35:31.817Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-5ee20580-all-G2/preview-contracts","wallMs":393911}
