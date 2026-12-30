@@ -1,3 +1,4 @@
+import { matchesRegistryActivity } from './registry-statistics.service.ts';
 import {
 	CANONICAL_RELEASE_REPOSITORY, LEGACY_STATISTICS_SOURCES, PACKAGE_REGISTRY_ORIGINS, STATISTICS_SOURCES,
 	isRegistryCounterSource, matchesRegistryCounterPackage, registryCounterUrl, snapshotObservations, statisticsIdentity,
@@ -151,6 +152,20 @@ function validRegistryCounter(value: unknown, packages: readonly PackageIdentity
 	return value.provenance === null || (value.provenance.source === value.registry && value.provenance.url === url);
 }
 
+function validActivityStatus({ downloads, status, interval, counterReset }: DownloadObservation): boolean {
+	if (counterReset && (interval !== 'cumulative' || counterReset.current !== downloads
+		|| counterReset.previous <= counterReset.current || (status !== 'counter-reset' && status !== 'stale'))) return false;
+	switch (status) {
+		case 'unavailable':
+		case 'unreported': return downloads === null;
+		case 'reportable-zero': return downloads === 0;
+		case 'measured': return downloads !== null && downloads > 0;
+		case 'stale': return downloads !== null;
+		case 'counter-reset': return counterReset !== undefined;
+		default: return false;
+	}
+}
+
 export function parseDownloadSnapshot(value: unknown): DownloadSnapshot {
 	const snapshot = object(value);
 	const window = object(snapshot?.requestedWindow);
@@ -161,6 +176,23 @@ export function parseDownloadSnapshot(value: unknown): DownloadSnapshot {
 		throw new Error('snapshot does not match package-downloads schemaVersion 1');
 	}
 	const parsed = snapshot as unknown as DownloadSnapshot;
+	if (parsed.registryActivity !== undefined) {
+		const activity = parsed.registryActivity;
+		const seen = new Set<string>();
+		if (!Array.isArray(activity) || !activity.every(item => {
+			if (!validObservation(item, STATISTICS_SOURCES) || !parsed.packages.some(pkg => matchesRegistryActivity(item, pkg))) return false;
+			const key = JSON.stringify([item.componentId, item.registry, item.level, item.version, item.interval, item.start]);
+			if (seen.has(key)) return false;
+			seen.add(key);
+			if (!validActivityStatus(item)) return false;
+			if (item.interval === 'daily' && item.downloads !== null) {
+				return item.start !== null && item.start === item.end && item.start >= parsed.requestedWindow.start && item.start <= parsed.requestedWindow.end
+					&& (item.completeThrough === null || item.completeThrough === item.start)
+					&& item.confirmedCompleteDays.every(day => day === item.start);
+			}
+			return item.start === null && item.end === null && item.completeThrough === null && !item.confirmedCompleteDays.length;
+		})) throw new Error('registryActivity does not match package-downloads schemaVersion 1');
+	}
 	if (parsed.registryCounters !== undefined) {
 		const counters = parsed.registryCounters;
 		if (!Array.isArray(counters) || !counters.every(item => validRegistryCounter(item, parsed.packages))
@@ -183,7 +215,7 @@ export function selectPackageDownloads(snapshot: DownloadSnapshot, filters: Down
 	const selectedDays = filters.days ?? snapshotDays;
 	const requestedDays = Math.min(selectedDays, snapshotDays);
 	const cutoff = new Date(windowEndMs - (requestedDays - 1) * 86_400_000).toISOString().slice(0, 10);
-	const counterComponents = new Set((snapshot.registryCounters ?? []).map(item => item.componentId));
+	const counterComponents = new Set([...snapshot.registryCounters ?? [], ...snapshot.registryActivity ?? []].map(item => item.componentId));
 	const observations = snapshotObservations(snapshot).filter((item) => {
 		if (item.registry === null && item.level === 'package' && counterComponents.has(item.componentId)) return false;
 		if (filters.packages.length > 0 && !selectedIds.has(item.componentId)) return false;

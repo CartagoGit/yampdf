@@ -321,7 +321,7 @@ test('collects independent official cumulative counters without creating daily r
 	const snapshot = await collectDownloadSnapshot([phpIdentity, rubyIdentity], window, {
 		fetch: source.fetch, now: () => new Date(generatedAt),
 	});
-	expect(source.calls).toEqual([packagistStats, rubyStats]);
+	expect(source.calls).toEqual([packagistStats, 'https://packagist.org/packages/yampdf/yampdf/stats/all.json', rubyStats]);
 	expect(snapshot.observations.every(item => item.registry === null)).toBe(true);
 	const counters = snapshot.registryCounters!;
 	expect(counters.map(({ registry, level, version, downloads, status }) => [registry, level, version, downloads, status])).toEqual([

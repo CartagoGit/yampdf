@@ -325,7 +325,7 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 	const visiblePackages = languages.length ? packages.filter(item => languages.includes(item.componentId)) : packages;
 	const totals = registryObservations.filter(item => item.interval === 'cumulative'
 		&& item.level === (version ? 'version' : 'package') && item.downloads !== null
-		&& (item.status === 'measured' || item.status === 'reportable-zero'));
+		&& (item.status === 'measured' || item.status === 'reportable-zero' || item.status === 'counter-reset'));
 	const snapshotTime = utcDateTime(locale);
 	const freshnessTime = (value: string | null) => value === null ? null : snapshotTime.format(new Date(value));
 	const registryLinks = selected ? packageLinks(selected) : [];
@@ -409,7 +409,9 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 					{totals.map(item => <p class="downloads__result" key={item.componentId}>
 						<strong data-registry-total={item.registry}>{item.downloads?.toLocaleString(locale)}</strong>
 						{' '}{providerLabel(item.registry, text)} {item.version}
-						<span>{text.registryCumulativeInterval}</span>
+						<span>{text.registryCumulativeInterval}
+							{item.status === 'counter-reset' && <> · {text.statuses['counter-reset']}</>}
+						</span>
 					</p>)}
 				</div>
 			</details>}

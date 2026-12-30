@@ -1,3 +1,4 @@
+import { matchesRegistryActivity, packageCounters, packageDailyCounts, registryEndpoints } from './registry-statistics.service.ts';
 import { createHash } from 'node:crypto';
 import {
 	isRegistryCounterSource, matchesRegistryCounterPackage, registryCounterUrl, snapshotObservations, statisticsIdentity,
@@ -233,12 +234,77 @@ async function collectRegistryCounters(
 	}
 }
 
+async function collectActivity(identity: PackageIdentity, days: readonly string[], fetcher: Fetcher, observedAt: string, previous?: DownloadSnapshot | null) {
+	const entries: DownloadObservation[] = [];
+	for (const endpoint of registryEndpoints(identity)) {
+		const { url, interval, registry } = endpoint;
+		const cached = previous?.registryActivity?.filter(row => row.provenance?.url === url && matchesRegistryActivity(row, identity)) ?? [];
+		// PyPI Stats publishes a daily series. Repeated release events can reuse today's observation.
+		if (registry === 'pypi' && cached.some(row => row.observedAt.slice(0, 10) === observedAt.slice(0, 10))
+			&& previous && previous.requestedWindow.start <= days[0]! && previous.requestedWindow.end >= days.at(-1)!) {
+			entries.push(...cached.filter(row => row.start && days.includes(row.start)));
+			continue;
+		}
+		const base = { componentId: identity.componentId, packageName: identity.packageName, assetName: null, registry, interval, observedAt };
+		const scopes = interval === 'daily' ? days : [null];
+		const pending: DownloadObservation[] = [];
+		try {
+			const response = await readJson(await fetchBounded(fetcher, url, {
+				accept: 'application/json', 'user-agent': `YamPdf-distribution (https://github.com/${CANONICAL_RELEASE_REPOSITORY})`,
+			}));
+			if (!response.digest) throw new Error('Missing registry response digest');
+			const provenance = { source: registry, url, responseSha256: response.digest, retrievedAt: observedAt, etag: response.etag };
+			const daily = interval === 'daily' ? packageDailyCounts(response.value, endpoint, identity.packageName!) : null;
+			const counters = daily ? null : packageCounters(response.value, endpoint, identity.packageName!, identity.currentVersion!);
+			for (const day of scopes) {
+				const downloads = day === null ? counters!.total : daily!.get(day);
+				if (downloads === undefined) continue;
+				const complete = day !== null && Date.parse(observedAt) - Date.parse(day + 'T23:59:59Z') >= COMPLETE_AFTER_MS;
+				pending.push(observation({
+					...base, level: 'package', version: null, downloads, start: day, end: day,
+					completeThrough: complete ? day : null, status: downloads === 0 ? 'reportable-zero' : 'measured',
+					coverage: registry === 'pypi' ? 'PyPI Stats excluding mirrors' : day ? 'provider daily package count' : 'provider total for the package',
+					note: day && !complete ? 'Recent provider totals may change.' : null,
+				}, provenance, complete ? [day!] : []));
+			}
+			if (counters) pending.push(observation({
+				...base, level: 'version', version: identity.currentVersion, downloads: counters.version, start: null, end: null,
+				completeThrough: null, status: counters.version === null ? 'unreported' : counters.version === 0 ? 'reportable-zero' : 'measured',
+				coverage: 'provider total for the verified published version', note: null,
+			}, provenance));
+			if (!pending.length) throw new Error('No reported days in this window');
+			entries.push(...pending);
+		} catch (error) {
+			const retained = cached.filter(row => row.downloads !== null && (!row.start || days.includes(row.start))
+				&& Date.parse(observedAt) - Date.parse(row.observedAt) <= MAX_DAYS * 86_400_000);
+			entries.push(...retained.map(row => ({ ...row, status: 'stale' as const })));
+			const scopes = interval === 'daily' ? ['package'] as const : ['package', 'version'] as const;
+			for (const level of scopes) {
+				if (retained.some(row => row.level === level)) continue;
+				entries.push(observation({
+					...base, level, version: level === 'version' ? identity.currentVersion : null,
+					downloads: null, start: null, end: null, completeThrough: null,
+					status: 'unavailable', coverage: 'none', note: error instanceof Error ? error.message : 'Registry unavailable',
+				}));
+			}
+		}
+	}
+	return entries;
+}
+
+function isActivity(item: DownloadObservation): boolean {
+	return item.registry === 'crates.io' || item.registry === 'nuget.org' || item.registry === 'pypi'
+		|| (item.registry === 'packagist' && item.interval === 'daily');
+}
+
 function withSnapshotObservations(snapshot: DownloadSnapshot, observations: readonly DownloadObservation[]): DownloadSnapshot {
-	const registryCounters = observations.filter(item => isRegistryCounterSource(item.registry));
+	const registryCounters = observations.filter(item => !isActivity(item) && isRegistryCounterSource(item.registry));
+	const registryActivity = observations.filter(isActivity);
 	return {
 		...snapshot,
-		observations: observations.filter(item => !isRegistryCounterSource(item.registry)),
+		observations: observations.filter(item => !isActivity(item) && !isRegistryCounterSource(item.registry)),
 		...(registryCounters.length || snapshot.registryCounters !== undefined ? { registryCounters } : {}),
+		...(registryActivity.length || snapshot.registryActivity !== undefined ? { registryActivity } : {}),
 	};
 }
 
@@ -252,6 +318,7 @@ export async function collectDownloadSnapshot(
 	const days = dateRange(window);
 	const observations: DownloadObservation[] = [];
 	const registryCounters: DownloadObservation[] = [];
+	const registryActivity: DownloadObservation[] = [];
 	for (const identity of packages) {
 		if (identity.registry === 'npm') {
 			if (!identity.published || !identity.packageName || !identity.currentVersion) {
@@ -394,6 +461,7 @@ export async function collectDownloadSnapshot(
 			}
 		} else if (identity.registry !== 'npm') {
 			registryCounters.push(...await collectRegistryCounters(identity, fetcher, generatedAt, options.previous));
+			registryActivity.push(...await collectActivity(identity, days, fetcher, generatedAt, options.previous));
 			observations.push(observation({
 				componentId: identity.componentId, packageName: identity.packageName, version: identity.currentVersion,
 				level: 'package', assetName: null, registry: null,
@@ -409,6 +477,7 @@ export async function collectDownloadSnapshot(
 		// Channel availability is evaluated from current release evidence, never cached in a statistics snapshot.
 		packages: packages.map(statisticsIdentity),
 		...(registryCounters.length ? { registryCounters } : {}),
+		...(registryActivity.length ? { registryActivity } : {}),
 	};
 }
 
@@ -448,8 +517,8 @@ export function mergeDownloadSnapshots(
 ): DownloadSnapshot {
 	if (!Number.isSafeInteger(retentionDays) || retentionDays < 1 || retentionDays > 365) throw new RangeError('retentionDays must be an integer from 1 to 365');
 	if (!previous) return current;
-	const { registryCounters } = detectCumulativeCounterResets(previous, { ...current, observations: [] });
-	const currentObservations = snapshotObservations({ ...current, registryCounters });
+	const { registryCounters, registryActivity } = detectCumulativeCounterResets(previous, { ...current, observations: [] });
+	const currentObservations = snapshotObservations({ ...current, registryCounters, registryActivity });
 	const cutoff = now.getTime() - retentionDays * 86_400_000;
 	const currentByKey = new Map(currentObservations.map((item) => [observationKey(item), item]));
 	const githubObservations = current.observations.filter(({ registry }) => registry === 'github');
@@ -457,7 +526,10 @@ export function mergeDownloadSnapshots(
 	const merged = new Map<string, DownloadObservation>();
 	for (const item of snapshotObservations(previous)) {
 		const source = item.registry;
-		if (isRegistryCounterSource(source) && !current.packages.some(identity =>
+		if (isActivity(item)) {
+			if (!current.packages.some(identity => matchesRegistryActivity(item, identity))) continue;
+			if (item.start === null && item.interval === 'daily') continue;
+		} else if (isRegistryCounterSource(source) && !current.packages.some(identity =>
 			matchesRegistryCounterPackage(item, identity) && identity.packageName && identity.currentVersion
 			&& (!item.provenance || item.provenance.url === registryCounterUrl(source, identity.packageName, identity.currentVersion)))) continue;
 		if (Date.parse(item.observedAt) < cutoff) continue;
@@ -479,7 +551,10 @@ export function mergeDownloadSnapshots(
 			} : item);
 			continue;
 		}
-		if (item.interval === 'daily' && item.start !== null && item.start >= current.requestedWindow.start) merged.set(key, item);
+		if (item.interval === 'daily' && item.start !== null && item.start >= current.requestedWindow.start && item.start <= current.requestedWindow.end) {
+			const provisional = isActivity(item) && item.downloads !== null && !item.confirmedCompleteDays.includes(item.start);
+			merged.set(key, provisional ? { ...item, status: 'stale', note: 'The latest daily series omitted this provisional count.' } : item);
+		}
 		else if (item.interval !== 'daily' && Date.parse(item.observedAt) >= cutoff) merged.set(key, item);
 	}
 	for (const item of currentObservations) {
