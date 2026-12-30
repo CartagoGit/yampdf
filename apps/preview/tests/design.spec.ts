@@ -370,8 +370,8 @@ describe('themes are token-based (tanit aesthetic, logo palette)', () => {
 		expect(css).toContain('--font-display: "Avenir Next"');
 		expect(css).toContain('--font-code: "Ubuntu Mono"');
 		expect(css).toContain('grid-template-columns: repeat(2, minmax(0, 144px))');
-		expect(css).toContain('color: var(--icon-idle)');
-		expect(css).toContain('color: var(--icon-active)');
+		expect(css).toMatch(/\.f-link\s*\{[^}]*color:\s*var\(--icon-idle\)/);
+		expect(css).toMatch(/\.f-link:hover,\s*\.f-link:focus-visible\s*\{[^}]*color:\s*var\(--icon-active\)/);
 		expect(css).toContain('--viewer-bg: #D8DEDE');
 		expect(css).toContain('--viewer-grid: rgba(10, 30, 94, .08)');
 	});
