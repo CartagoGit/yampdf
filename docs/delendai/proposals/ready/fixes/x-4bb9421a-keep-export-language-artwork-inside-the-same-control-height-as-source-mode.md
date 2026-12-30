@@ -31,7 +31,7 @@ A full size language tile added its height to the button padding. The taller tri
 ### S1 — Constrain language tiles to the available trigger height and compare the real export toolbar
 - **Status**: pending
 - **DependsOn**: [x-9937278b, x-e8eb69f8]
-- **Files**: `libs/app-shell/_select.scss`, `apps/preview/src/client/styles/components/_summary.scss`, `apps/preview/tests/design.spec.ts`, `apps/docs/tests/playground.spec.ts`
+- **Files**: `libs/app-shell/_select.scss`, `apps/preview/src/client/styles/components/_summary.scss`, `apps/preview/tests/design.spec.ts`, `apps/docs/tests/playground.spec.ts`, `new:apps/preview/tests/export-controls.helper.ts`
 - **Gate**: type
 - **Decisions**: Use existing size tokens and check all enabled languages in CLI and static Preview. Keep options at original dimensions.
 - acceptance:
