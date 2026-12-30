@@ -2,7 +2,7 @@
 id: v-e9664c41
 title: "Reuse the verified synthetic JPEG across Docs and Preview certification"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-30
