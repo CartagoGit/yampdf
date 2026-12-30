@@ -30,13 +30,17 @@ export function isTemplateArchiveVersion(value: unknown): value is 1 | 2 | typeo
 	return value === 1 || value === 2 || value === TEMPLATE_ARCHIVE_VERSION;
 }
 
+interface BundledTemplate {
+	readonly loadMediaArchive?: () => Promise<string>;
+}
+
 interface TemplateArchive {
 	format: string;
 	version: number;
 	templates: TemplateRecord[];
 }
 
-export interface BuiltinTemplateEntry {
+export interface BuiltinTemplateEntry extends BundledTemplate {
 	readonly templateId: BuiltinTemplateId;
 	readonly archiveVersion: number;
 	readonly archive: Readonly<TemplateArchive>;
@@ -104,9 +108,11 @@ function deepFreeze<T>(value: T): Readonly<T> {
 
 export const BUILTIN_TEMPLATE_REGISTRY: ReadonlyMap<BuiltinTemplateId, BuiltinTemplateEntry> = new Map(
 	BUILTIN_SOURCES.map(([templateId, source]) => {
-		const archive = immutableArchive(source, templateId);
+		const { loadMediaArchive, ...data } = source as typeof source & BundledTemplate;
+		const archive = immutableArchive(data, templateId);
 		return [templateId, {
 			templateId,
+			loadMediaArchive,
 			archiveVersion: archive.version,
 			archive,
 			record: archive.templates[0]!,
@@ -135,4 +141,11 @@ export function resolveBuiltinTemplateId(value: unknown, archiveVersion: number 
 export function resolveBuiltinTemplateEntry(value: unknown, archiveVersion: number = TEMPLATE_ARCHIVE_VERSION): BuiltinTemplateEntry | null {
 	const templateId = resolveBuiltinTemplateId(value, archiveVersion);
 	return templateId ? BUILTIN_TEMPLATE_REGISTRY.get(templateId) ?? null : null;
+}
+
+// Only canonical records may resolve a packaged chunk. User imports can
+// reference a built-in template ID while owning different, inline media.
+export function builtinMediaLoader(record: Readonly<TemplateRecord>): BundledTemplate['loadMediaArchive'] {
+	const entry = resolveBuiltinTemplateEntry(record.id);
+	return entry?.record === record ? entry.loadMediaArchive : undefined;
 }
