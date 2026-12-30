@@ -2,7 +2,7 @@
 id: c-38c0829c
 title: "Prepare the shared studio and page geometry patch from the qualified develop tree"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
