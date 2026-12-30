@@ -371,24 +371,24 @@ function SampleTable({ item, locale, t }: { item: StudioComparison; locale: Loca
     <section class="bench-studio__samples" aria-labelledby="bench-samples-title">
       <h2 id="bench-samples-title">{t.pairTable}</h2>
       <div class="bench-studio__table-scroll" role="region" tabIndex={0} aria-label={t.pairTable}>
-        <table>
+        <table role="table">
           <caption>
             {t.pairCaption}
             {missing.length > 0 && <span>{t.notReported} · {missing.map(({ label }) => label).join(', ')}</span>}
           </caption>
-          <thead><tr>
-            <th scope="col">{t.sample}</th>
-            {cols.map(({ key, label }) => <th key={key} scope="col">{label}</th>)}
+          <thead role="rowgroup"><tr role="row">
+            <th role="columnheader" scope="col">{t.sample}</th>
+            {cols.map(({ key, label }) => <th key={key} role="columnheader" scope="col">{label}</th>)}
           </tr></thead>
-          <tbody>{pairs.map((pair) => (
-            <tr key={pair}>
-              <th scope="row">
+          <tbody role="rowgroup">{pairs.map((pair) => (
+            <tr role="row" key={pair}>
+              <th role="rowheader" scope="row">
                 <span>{t.sample} {whole.format(pair)}</span>
                 <span>{item.left.library}</span>
                 <span>{item.right.library}</span>
               </th>
               {cols.map(({ key, label, unit }) => (
-                <td key={key}>
+                <td role="cell" key={key}>
                   <span class="bench-studio__metric-label" aria-hidden="true">{label}</span>
                   <span>{formatNumber(left.get(pair)?.[key] ?? null, locale, unit)}</span>
                   <span>{formatNumber(right.get(pair)?.[key] ?? null, locale, unit)}</span>
