@@ -502,6 +502,88 @@ async function navigateBrowser(width: number, height: number): Promise<void> {
 	}, 30000);
 }
 
+test('stacked panel shortcuts move keyboard focus without changing the URL', async () => {
+	for (const [width, height, reducedMotion] of [[320, 568, true], [390, 844, false], [960, 844, true], [961, 844, true], [1440, 900, false]] as const) {
+		await navigateBrowser(width, height);
+		await browser!.send('Emulation.setEmulatedMedia', {
+			features: [{ name: 'prefers-reduced-motion', value: reducedMotion ? 'reduce' : 'no-preference' }],
+		});
+		const layout = await browser!.evaluate(`(() => {
+			const locale = document.getElementById('lang');
+			locale.value = 'es';
+			locale.dispatchEvent(new Event('change', { bubbles: true }));
+			const [result, editor] = document.querySelectorAll('.workspace-jump');
+			if (innerWidth > 960) return [innerWidth, result.offsetWidth, editor.offsetWidth];
+			const merge = document.querySelector('#pdfMergeMount .pdf-merge__trigger');
+			const box = editor.getBoundingClientRect();
+			const mergeBox = merge.getBoundingClientRect();
+			history.replaceState(history.state, '', '#existing-anchor');
+			const scrollTo = window.scrollTo.bind(window);
+			window.scrollTo = options => {
+				document.documentElement.dataset.jumpBehavior = options.behavior;
+				document.documentElement.dataset.jumpTop = String(options.top);
+				scrollTo(options);
+			};
+			result.focus({ preventScroll: true });
+			return [innerWidth, result.textContent, editor.textContent, merge.textContent,
+				box.width > 0 && box.right <= mergeBox.left && mergeBox.right <= innerWidth,
+				document.scrollingElement.scrollWidth <= innerWidth];
+		})()`);
+		if (width > 960) {
+			expect(layout).toEqual([width, 0, 0]);
+			continue;
+		}
+		expect(layout).toEqual([width, 'Resultado', 'Editor', 'Unir PDF', true, true]);
+
+		const keyboardJump = async (target: 'editorTitle' | 'resultTitle') => {
+			const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 };
+			await browser!.send('Input.dispatchKeyEvent', { ...enter, type: 'keyDown', text: '\r', unmodifiedText: '\r' });
+			await browser!.send('Input.dispatchKeyEvent', { ...enter, type: 'keyUp' });
+			const arrival = await waitFor(async () => await browser!.evaluate(`(() => {
+				const heading = document.getElementById('${target}');
+				const position = heading.getBoundingClientRect();
+				const stickyBar = document.querySelector('.app-shell__bar--sticky').getBoundingClientRect();
+				const root = document.scrollingElement;
+				const scrollTarget = Math.max(0, Math.min(Number(document.documentElement.dataset.jumpTop), root.scrollHeight - root.clientHeight));
+				if (document.activeElement !== heading || position.top < stickyBar.bottom + 3 || position.bottom > innerHeight
+					|| !Number.isFinite(scrollTarget) || Math.abs(scrollY - scrollTarget) > 1) {
+					throw Error(JSON.stringify({ width: innerWidth, height: innerHeight, target: heading.id,
+						focus: document.activeElement?.outerHTML.slice(0, 150), top: position.top, bottom: position.bottom,
+						stickyBottom: stickyBar.bottom, scrollY, scrollTarget, behavior: document.documentElement.dataset.jumpBehavior }));
+				}
+				return { hash: location.hash, behavior: document.documentElement.dataset.jumpBehavior, scrollY };
+			})()`) as { hash: string; behavior: string; scrollY: number } | null);
+			expect(arrival.hash).toBe('#existing-anchor');
+			expect(arrival.behavior).toBe(reducedMotion ? 'instant' : 'smooth');
+			return arrival.scrollY;
+		};
+		const resultScroll = await keyboardJump('resultTitle');
+		await browser!.evaluate(`document.querySelector('[aria-controls="editorPanel"].workspace-jump').focus({ preventScroll: true })`);
+		expect(await keyboardJump('editorTitle')).toBeLessThan(resultScroll);
+
+		if (width === 390) {
+			await browser!.evaluate(`(() => {
+				const merge = document.querySelector('#pdfMergeMount .pdf-merge__trigger');
+				merge.scrollIntoView({ block: 'center', behavior: 'instant' });
+				merge.focus({ preventScroll: true });
+				merge.click();
+			})()`);
+			expect(await browser!.evaluate(`Boolean(document.querySelector('dialog.pdf-merge:modal'))`)).toBe(true);
+			await browser!.evaluate(`document.querySelector('dialog.pdf-merge').close()`);
+			await waitFor(async () => await browser!.evaluate(`document.activeElement?.matches('.pdf-merge__trigger')`) ? true : null);
+			const fullscreen = await browser!.send('Runtime.evaluate', {
+				expression: 'document.getElementById("pdfPanel").requestFullscreen().then(() => true)',
+				awaitPromise: true, returnByValue: true, userGesture: true,
+			});
+			expect(fullscreen?.result?.value).toBe(true);
+			expect(await browser!.evaluate(`[document.fullscreenElement.id, ...[...document.querySelectorAll('.workspace-jump')].map(button => button.offsetWidth)]`))
+				.toEqual(['pdfPanel', 0, 0]);
+			await browser!.evaluate('document.exitFullscreen()');
+			expect(await browser!.evaluate(`location.hash`)).toBe('#existing-anchor');
+		}
+	}
+}, 60_000);
+
 for (const [width, height] of [[1440, 900], [390, 844], [320, 568]] as const) {
 	test(`${width}px stylesheet menu fits the selected label, icon and checkmark`, async () => {
 		await navigateBrowser(width, height);

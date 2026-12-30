@@ -32,46 +32,46 @@
     "commit": "aaba3594a1d8ba5f5187caf7ea71dee9e147d13f"
   },
   "lastRelease": {
-    "tag": "v0.70.0",
-    "revision": "9da49411057717e27f259bdae397959a7a98a869",
+    "tag": "v0.70.1",
+    "revision": "7b935beecc3111f439f00c60fe46856ca7b9f4ea",
     "versions": {
-      "core": "0.19.6",
-      "ts": "0.19.6",
-      "python": "0.18.6",
+      "core": "0.19.7",
+      "ts": "0.19.7",
+      "python": "0.18.7",
       "php": "0.17.1",
       "go": "0.2.13",
       "dotnet": "0.2.13",
       "java": "0.3.8",
       "ruby": "0.1.4",
-      "preview": "0.11.15",
-      "runner": "0.1.36",
-      "benchmarks": "0.1.25",
-      "downloads": "0.1.37",
-      "docs": "0.1.16",
-      "external-mcp": "0.1.6"
+      "preview": "0.11.16",
+      "runner": "0.1.37",
+      "benchmarks": "0.1.26",
+      "downloads": "0.1.38",
+      "docs": "0.1.17",
+      "external-mcp": "0.1.7"
     }
   },
   "publishedAt": "",
   "publishedBy": "",
   "components": {
     "core": {
-      "releasedVersion": "0.19.6",
-      "releasedCommit": "be545b3efa2d5fed3237db86edcd64c0671bba37",
+      "releasedVersion": "0.19.7",
+      "releasedCommit": "7b935beecc3111f439f00c60fe46856ca7b9f4ea",
       "publishedVersion": "0.19.6",
       "lastPublishedVersion": "0.19.6"
     },
     "ts": {
-      "releasedVersion": "0.19.6",
-      "releasedCommit": "be545b3efa2d5fed3237db86edcd64c0671bba37",
+      "releasedVersion": "0.19.7",
+      "releasedCommit": "7b935beecc3111f439f00c60fe46856ca7b9f4ea",
       "publishedVersion": "0.19.6",
-      "adoptedCoreVersion": "0.19.6",
+      "adoptedCoreVersion": "0.19.7",
       "lastPublishedVersion": "0.19.6"
     },
     "python": {
-      "releasedVersion": "0.18.6",
-      "releasedCommit": "be545b3efa2d5fed3237db86edcd64c0671bba37",
+      "releasedVersion": "0.18.7",
+      "releasedCommit": "7b935beecc3111f439f00c60fe46856ca7b9f4ea",
       "publishedVersion": "0.18.6",
-      "adoptedCoreVersion": "0.19.6",
+      "adoptedCoreVersion": "0.19.7",
       "lastPublishedVersion": "0.18.6"
     },
     "php": {
@@ -105,10 +105,10 @@
       "lastPublishedVersion": "0.2.13"
     },
     "preview": {
-      "releasedVersion": "0.11.15",
-      "releasedCommit": "9da49411057717e27f259bdae397959a7a98a869",
+      "releasedVersion": "0.11.16",
+      "releasedCommit": "7b935beecc3111f439f00c60fe46856ca7b9f4ea",
       "publishedVersion": null,
-      "adoptedCoreVersion": "0.19.6"
+      "adoptedCoreVersion": "0.19.7"
     },
     "java": {
       "releasedVersion": "0.3.8",
@@ -118,18 +118,18 @@
       "lastPublishedVersion": "0.3.8"
     },
     "runner": {
-      "releasedVersion": "0.1.36",
-      "releasedCommit": "be545b3efa2d5fed3237db86edcd64c0671bba37",
+      "releasedVersion": "0.1.37",
+      "releasedCommit": "7b935beecc3111f439f00c60fe46856ca7b9f4ea",
       "publishedVersion": null
     },
     "downloads": {
-      "releasedVersion": "0.1.37",
-      "releasedCommit": "9da49411057717e27f259bdae397959a7a98a869",
+      "releasedVersion": "0.1.38",
+      "releasedCommit": "7b935beecc3111f439f00c60fe46856ca7b9f4ea",
       "publishedVersion": null
     },
     "benchmarks": {
-      "releasedVersion": "0.1.25",
-      "releasedCommit": "9da49411057717e27f259bdae397959a7a98a869",
+      "releasedVersion": "0.1.26",
+      "releasedCommit": "7b935beecc3111f439f00c60fe46856ca7b9f4ea",
       "publishedVersion": null
     },
     "ruby": {
@@ -140,15 +140,15 @@
       "lastPublishedVersion": "0.1.4"
     },
     "docs": {
-      "releasedVersion": "0.1.16",
-      "releasedCommit": "9da49411057717e27f259bdae397959a7a98a869",
+      "releasedVersion": "0.1.17",
+      "releasedCommit": "7b935beecc3111f439f00c60fe46856ca7b9f4ea",
       "publishedVersion": null
     },
     "external-mcp": {
-      "releasedVersion": "0.1.6",
-      "releasedCommit": "8a5cb992361660f2b410576009a680000516d166",
+      "releasedVersion": "0.1.7",
+      "releasedCommit": "7b935beecc3111f439f00c60fe46856ca7b9f4ea",
       "publishedVersion": null,
-      "adoptedCoreVersion": "0.19.6"
+      "adoptedCoreVersion": "0.19.7"
     }
   },
   "publicationReceipts": {
