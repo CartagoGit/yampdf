@@ -2,7 +2,7 @@
 id: f-6318f7f0
 title: "Refresh verified public Composer benchmarks against pinned FPDI and FPDF"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
