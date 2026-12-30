@@ -179,3 +179,38 @@ export interface DownloadWindow {
 	readonly start: string;
 	readonly end: string;
 }
+
+export const PROJECT_TAG = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:alpha|beta)\.(?:0|[1-9]\d*))?$/u;
+
+export interface ProjectReleaseIdentity {
+	readonly tag: string;
+	readonly commit: string;
+	readonly source: 'verified-npm-publication' | 'latest-git-release';
+}
+
+export function requestedWindow(days: number, now = new Date()): { start: string; end: string } {
+	if (!Number.isSafeInteger(days) || days < 1 || days > 90) throw new RangeError('--days must be an integer from 1 to 90');
+	const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - 86_400_000);
+	const start = new Date(end.getTime() - (days - 1) * 86_400_000);
+	return { start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10) };
+}
+
+export function npmRangeUrl(packageName: string, start: string, end: string): string {
+	return `https://api.npmjs.org/downloads/range/${start}:${end}/${packageName.replace('/', '%2F')}`;
+}
+
+export function npmVersionsUrl(packageName: string): string {
+	return `https://api.npmjs.org/versions/${packageName.replace('/', '%2F')}/last-week`;
+}
+
+export function githubReleaseUrl(tag: string): string {
+	if (!PROJECT_TAG.test(tag)) throw new Error('GitHub release tag is not an approved project version tag');
+	return `https://api.github.com/repos/${CANONICAL_RELEASE_REPOSITORY}/releases/tags/${encodeURIComponent(tag)}`;
+}
+
+export function githubReleaseAssetsUrl(releaseId: number, page: number): string {
+	if (!Number.isSafeInteger(releaseId) || releaseId < 1 || !Number.isSafeInteger(page) || page < 1 || page > 10) {
+		throw new RangeError('Invalid GitHub release asset page');
+	}
+	return `https://api.github.com/repos/${CANONICAL_RELEASE_REPOSITORY}/releases/${releaseId}/assets?per_page=100&page=${page}`;
+}

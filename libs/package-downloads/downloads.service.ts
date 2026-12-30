@@ -1,10 +1,9 @@
 import { matchesRegistryActivity, packageCounters, packageDailyCounts, registryEndpoints } from './registry-statistics.service.ts';
-import { createHash } from 'node:crypto';
 import {
 	isRegistryCounterSource, matchesRegistryCounterPackage, registryCounterUrl, snapshotObservations, statisticsIdentity,
 	type DownloadObservation, type DownloadSnapshot, type DownloadWindow, type PackageIdentity,
 } from './downloads.model.ts';
-import { CANONICAL_RELEASE_REPOSITORY, githubReleaseAssetsUrl, githubReleaseUrl, npmRangeUrl, npmVersionsUrl, type ProjectReleaseIdentity } from './downloads.registry.ts';
+import { CANONICAL_RELEASE_REPOSITORY, githubReleaseAssetsUrl, githubReleaseUrl, npmRangeUrl, npmVersionsUrl, type ProjectReleaseIdentity } from './downloads.model.ts';
 import { nativePlatformTargets } from '../native/platform-package.service.ts';
 import { workerAssetFilename } from '../native/worker-assets.service.ts';
 
@@ -92,8 +91,15 @@ async function readJson(response: Response): Promise<JsonResponse> {
 	} finally {
 		reader.releaseLock();
 	}
-	const bytes = Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)));
-	return { value: JSON.parse(bytes.toString('utf8')) as unknown, digest: createHash('sha256').update(bytes).digest('hex'), etag: response.headers.get('etag'), notModified: false };
+	const bytes = new Uint8Array(size);
+	let offset = 0;
+	for (const chunk of chunks) {
+		bytes.set(chunk, offset);
+		offset += chunk.byteLength;
+	}
+	const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+	const digest = Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('');
+	return { value: JSON.parse(new TextDecoder().decode(bytes)) as unknown, digest, etag: response.headers.get('etag'), notModified: false };
 }
 
 function cachedProviderObservations(previous: DownloadSnapshot | null | undefined, url: string): DownloadObservation[] {

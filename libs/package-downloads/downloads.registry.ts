@@ -8,14 +8,14 @@ import components from '../../releases/components.json';
 import distribution from '../../releases/distribution.json';
 import state from '../../releases/state.json';
 import { compareParsedVersions, tryParseVersion } from '../../tools/scripts/release/engine/version.helper.ts';
-import { CANONICAL_RELEASE_REPOSITORY, PACKAGE_REGISTRY_ORIGINS, type InstallArchiveReceipt, type PackageDistribution, type PackageIdentity, type PackageInstallation, type PackageRegistry } from './downloads.model.ts';
+import { PROJECT_TAG, type ProjectReleaseIdentity, CANONICAL_RELEASE_REPOSITORY, PACKAGE_REGISTRY_ORIGINS, type InstallArchiveReceipt, type PackageDistribution, type PackageIdentity, type PackageInstallation, type PackageRegistry } from './downloads.model.ts';
 
 import { NATIVE_DISTRIBUTION_SUPPORT_PATH, nativeDistributionLanes, type DistributionSupportInventory } from './native-distribution.service.ts';
 
 type ComponentId = keyof typeof components.components;
 type Manifest = Record<string, unknown>;
 export { CANONICAL_RELEASE_REPOSITORY } from './downloads.model.ts';
-const PROJECT_TAG = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:alpha|beta)\.(?:0|[1-9]\d*))?$/u;
+export { npmRangeUrl, npmVersionsUrl, githubReleaseUrl, githubReleaseAssetsUrl, type ProjectReleaseIdentity } from './downloads.model.ts';
 const COMMIT = /^[a-f0-9]{40}$/u;
 const SHA256 = /^[a-f0-9]{64}$/u;
 const ARCHIVE_NAME = /^[a-zA-Z0-9][a-zA-Z0-9._+-]*\.(?:crate|tgz|zip|whl|tar\.gz|nupkg)$/u;
@@ -112,12 +112,6 @@ function registryUrl(registry: PackageRegistry | null, packageName: string | nul
 		return group && artifact ? `${origin}/artifact/${encodeURIComponent(group)}/${encodeURIComponent(artifact)}` : null;
 	}
 	return `${origin}/${packageName}`;
-}
-
-export interface ProjectReleaseIdentity {
-	readonly tag: string;
-	readonly commit: string;
-	readonly source: 'verified-npm-publication' | 'latest-git-release';
 }
 
 function npmReceipt(receipt: Record<string, unknown> | undefined, packageName: string | null, version: string | null) {
@@ -513,24 +507,4 @@ export function resolveDownloadCatalog(
 		: undefined;
 	const nativeChannels = nativeDistributionLanes(support, core, catalog.map(({ componentId }) => componentId), publication);
 	return { catalog, nativeChannels };
-}
-
-export function npmRangeUrl(packageName: string, start: string, end: string): string {
-	return `https://api.npmjs.org/downloads/range/${start}:${end}/${packageName.replace('/', '%2F')}`;
-}
-
-export function npmVersionsUrl(packageName: string): string {
-	return `https://api.npmjs.org/versions/${packageName.replace('/', '%2F')}/last-week`;
-}
-
-export function githubReleaseUrl(tag: string): string {
-	if (!PROJECT_TAG.test(tag)) throw new Error('GitHub release tag is not an approved project version tag');
-	return `https://api.github.com/repos/${CANONICAL_RELEASE_REPOSITORY}/releases/tags/${encodeURIComponent(tag)}`;
-}
-
-export function githubReleaseAssetsUrl(releaseId: number, page: number): string {
-	if (!Number.isSafeInteger(releaseId) || releaseId < 1 || !Number.isSafeInteger(page) || page < 1 || page > 10) {
-		throw new RangeError('Invalid GitHub release asset page');
-	}
-	return `https://api.github.com/repos/${CANONICAL_RELEASE_REPOSITORY}/releases/${releaseId}/assets?per_page=100&page=${page}`;
 }
