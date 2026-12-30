@@ -2,7 +2,7 @@
 id: x-67be2b9b
 title: "Find suitable print templates by sheet size without clipping mobile details"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
