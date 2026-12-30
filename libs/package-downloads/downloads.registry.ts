@@ -480,6 +480,7 @@ export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = rea
 			identity: publicEvidence ? { ...identity, publicEvidence } : identity,
 			configuredRegistry, plannedRegistry, carriedVersion, coreVersion: compatibility?.coreVersion ?? null,
 			verifiedPublishedVersion: publication?.version ?? null,
+			...(publicInstall ? { publicInstallation: publicInstall } : {}),
 			installation,
 		};
 	});

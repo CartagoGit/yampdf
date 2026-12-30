@@ -347,14 +347,33 @@ test.each(['en', 'es'] as const)('distinguishes Ruby draft from tagged-but-unpub
 	}
 });
 
+test('a candidate keeps the proven registry command without claiming the pending SDK', () => {
+	const root = resolve(import.meta.dir, '../../..');
+	const pending = '99.0.0';
+	const packages = resolvePackageDistributions(root, {
+		components: registry, distribution: catalog, state: ledger,
+		compatibility: { ...compatibility, components: { ...compatibility.components,
+			ts: { ...compatibility.components.ts, version: pending } } },
+	} as unknown as Parameters<typeof resolvePackageDistributions>[1]);
+	const model = loadDistribution(root, packages);
+	const ts = model.rows.find(row => row.id === 'ts')!;
+	expect(ts.installation).toEqual({ kind: 'local', version: pending });
+	const html = renderDistribution(h(DistributionPage, { locale: 'en', base: '/yampdf/', routePath: 'distribution', distribution: model }));
+	const article = html.split('<article id="guide-ts"')[1]?.split('</article>')[0];
+	expect(article).toContain(`npm install yampdf@${ledger.publicationReceipts.ts.version}`);
+	expect(article).not.toContain(pending);
+});
+
 test.each(['en', 'es', 'fr', 'pt'] as const)('installation choices follow proven packages in %s', locale => {
 	const html = renderDistribution(h(DistributionPage, { locale, base: '/yampdf/', routePath: 'distribution', distribution }));
-	for (const { id, installation } of distribution.rows) {
+	for (const { id, publicInstallation: installation, publishedVersion } of distribution.rows) {
 		const article = html.split('<article id="guide-' + id + '"')[1]?.split('</article>')[0];
-		if (installation.kind !== 'published') {
+		if (!publishedVersion) {
 			expect(article).toBeUndefined();
 			continue;
 		}
+		if (!installation) throw new Error(`Missing verified installation for ${id}`);
+		expect(installation.version).toBe(publishedVersion);
 		expect(html).toContain('data-language-icon="' + id + '"');
 		expect(article).toContain(installation.command);
 		expect(article?.match(/data-step="0[12]"/g)).toEqual(['data-step="01"', 'data-step="02"']);
