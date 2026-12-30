@@ -111,6 +111,7 @@ test('validated documentation links restore the operation SDK example, locale, a
 			theme: document.documentElement.dataset.theme,
 			operation: document.getElementById('operationType').value,
 			sdkExampleLanguage: document.getElementById('operationSdkExampleLanguage').value,
+			sdkExampleIcon: document.querySelector('#operationSdkExampleLanguage + .dd-btn img')?.getAttribute('src'),
 			example: document.getElementById('operationSdkExample').dataset.selectedExample,
 			source: document.getElementById('operationSdkExampleSource').textContent,
 			projectionRuntime: document.getElementById('sdkLang').value,
@@ -121,6 +122,7 @@ test('validated documentation links restore the operation SDK example, locale, a
 			theme: 'dark',
 			operation: 'merge',
 			sdkExampleLanguage: 'go',
+			sdkExampleIcon: '/assets/languages/go.svg',
 			example: 'merge-documents',
 			execution: '',
 		});
@@ -278,18 +280,20 @@ test('documentation links distinguish an unavailable selected SDK without submit
 		expect(await browser.client.evaluate(`(() => {
 			const byId = (id) => document.getElementById(id);
 			const execution = byId('sdkExecution');
-			execution.focus();
+			const button = execution.closest('.dd').querySelector('[role="combobox"]');
+			button.focus();
 			return {
 				target: execution.value,
-				focused: document.activeElement === execution,
-				label: execution.labels[0].querySelector('.field-label').textContent,
+				focused: document.activeElement === button,
+				label: button.getAttribute('aria-label'),
+				icon: button.querySelector('img')?.getAttribute('src'),
 				unavailable: execution.selectedOptions[0].disabled,
 				example: byId('operationSdkExampleLanguage').value,
 				consent: byId('projectionConsent').checked,
 				draftRequests: performance.getEntriesByType('resource').filter(({ name }) => new URL(name).pathname === '/api/render').length,
 			};
 		})()`)).toEqual({
-			target: 'python', focused: true, label: 'Generar el PDF final con',
+			target: 'python', focused: true, label: 'Generar el PDF final con', icon: '/assets/languages/python.svg',
 			unavailable: true, example: 'js', consent: false, draftRequests: 0,
 		});
 		await browser.client.evaluate(`(() => {
@@ -330,9 +334,10 @@ for (const width of [1440, 390]) {
 			const before = await browser.client.evaluate(`(() => {
 				const byId = (id) => document.getElementById(id);
 				const execution = byId('sdkExecution');
-				execution.focus();
+				const button = execution.closest('.dd').querySelector('[role="combobox"]');
+				button.focus();
 				return {
-					focused: document.activeElement === execution,
+					focused: document.activeElement === button,
 					selected: execution.value,
 					example: byId('operationSdkExampleLanguage').value,
 					theme: document.documentElement.dataset.theme,
@@ -2186,12 +2191,13 @@ test('merge dialog orders PDF inputs and updates another tab without changing ed
 		expect(goExample.runtimeLanguages).not.toContain('dotnet');
 		expect(goExample.runtimeLanguages).not.toContain('java');
 		const dotnet = await author.client.evaluate(`(() => {
-			const select = document.getElementById('mergeSdkLanguage');
-			select.value = 'dotnet';
-			select.dispatchEvent(new Event('change', {bubbles: true}));
-			return true;
+			const dropdown = document.getElementById('mergeSdkLanguage').closest('.dd');
+			dropdown.querySelector('.dd-btn').click();
+			const option = dropdown.querySelector('[data-value="dotnet"]');
+			option.click();
+			return option.querySelector('img')?.getAttribute('src');
 		})()`);
-		expect(dotnet).toBe(true);
+		expect(dotnet).toBe('/assets/languages/dotnetcore.svg');
 		await evaluateEventually(author.client, `document.querySelector('.pdf-merge__example-source').textContent.includes('client.MergeBytesAsync(inputs)')`);
 		await author.client.evaluate(`(() => {
 			const select = document.getElementById('mergeSdkLanguage');

@@ -233,6 +233,7 @@
       "publishable": false,
       "publicApi": [],
       "productionInputs": [
+        "assets/languages",
         "libs/app-shell",
         "libs/capabilities",
         "libs/native/image-evidence.model.ts",

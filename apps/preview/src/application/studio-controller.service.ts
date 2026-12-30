@@ -17,7 +17,7 @@ import { documentProtectionMetadata, groupPageMeasurements, groupRepeatedPageMea
 import type { ImageEvidencePlacement, PublishedImageEvidence } from '../domain/image-evidence.model.ts';
 import { enhanceDropdown, type Dropdown } from '../client/dropdown.ui.ts';
 import { footerHtml } from '../client/footer.ui.ts';
-import { mountTechnologyIcons, preloadTechnologyIcons, uiIcon, type UiIconName } from '../client/icons.ui.ts';
+import { mountTechnologyIcons, preloadTechnologyIcons, sdkLanguageIcon, uiIcon, type UiIconName } from '../client/icons.ui.ts';
 import type { SdkLanguage } from '../client/sdk-examples.ui.ts';
 import { operationOptionRecords, parseCapabilityCatalog, projectionLanguageRecords } from '../client/capability-catalog.model.ts';
 import { DataFeatureService } from '../features/data/data-feature.service.ts';
@@ -103,6 +103,7 @@ let installedCapabilityCatalog: CompiledCapabilityCatalog | null = null;
 let sdkExecutionLanguage = '';
 let sdkExecutionLinkBlock: 'sdkExecutionChecking' | 'sdkExecutionLinkUnresolved' | null = null;
 let configuredSdkExecution: ReadonlySet<string> | null = null;
+let sdkExecutionDropdown: Dropdown | undefined;
 let sdkExecutionOptionSignature = '';
 let imageOptimizationOperationIds: readonly string[] = [];
 
@@ -268,11 +269,14 @@ function renderSdkExecutionChoices(): void {
 		choices.push({ value: language.id, label: `${language.title} · ${t(status, lang)}`, disabled: status !== 'sdkExecutionConfigured' });
 		if (language.id === sdkExecutionLanguage) selectedStatus = status;
 	}
-	const signature = JSON.stringify(choices);
-	if (signature !== sdkExecutionOptionSignature) {
+	const signature = JSON.stringify([choices, sdkExecutionLinkBlock, sdkExecutionLanguage]);
+	const changed = signature !== sdkExecutionOptionSignature;
+	if (changed) {
 		sdkExecutionOptionSignature = signature;
 		sdkExecutionSelect.replaceChildren(...choices.map(({ value, label, disabled }) => {
 			const option = new Option(label, value);
+			const icon = sdkLanguageIcon(value);
+			if (icon) option.dataset.iconSrc = icon;
 			option.disabled = disabled;
 			return option;
 		}));
@@ -280,22 +284,11 @@ function renderSdkExecutionChoices(): void {
 	sdkExecutionSelect.disabled = sdkExecutionLinkBlock === 'sdkExecutionChecking';
 	if (sdkExecutionLinkBlock === 'sdkExecutionLinkUnresolved') sdkExecutionSelect.selectedIndex = -1;
 	else sdkExecutionSelect.value = sdkExecutionLanguage;
+	if (changed) sdkExecutionDropdown?.refresh();
 	const status = sdkExecutionLinkBlock ?? selectedStatus;
 	const message = status ? t(status, lang) : '';
 	if (sdkExecutionStatus.textContent !== message) sdkExecutionStatus.textContent = message;
 	previewCommand.setExecutionSelectionBlock(status === 'sdkExecutionConfigured' ? null : status);
-}
-
-function capabilityLanguageIcon(languageId: string): string | null {
-	const base = languageId.replace(/^web-/u, '');
-	const icons: Record<string, string> = {
-		ts: '/assets/preview/icons/typescript.svg',
-		js: '/assets/preview/icons/javascript.svg',
-		php: '/assets/preview/icons/php.svg',
-		python: '/assets/preview/icons/python.svg',
-		c: '/assets/preview/icons/c.svg',
-	};
-	return icons[base] ?? null;
 }
 
 function populateCapabilityLanguages(
@@ -318,7 +311,7 @@ function populateCapabilityLanguages(
 		const option = document.createElement('option');
 		option.value = language.id;
 		option.textContent = `${language.title} · ${languageGroupLabel(language.transport)}`;
-		const iconSrc = capabilityLanguageIcon(language.id);
+		const iconSrc = sdkLanguageIcon(language.id);
 		if (iconSrc) option.dataset.iconSrc = iconSrc;
 		if (language.transport === 'local-http') browser.append(option);
 		else if (language.transport === 'c-abi') abi.append(option);
@@ -1440,6 +1433,7 @@ for (const [id, editor] of [['repeatSuggestion', repeatTemplateTa], ['managedSug
 }
 summaryFeature.languageSelect.value = sdkLangSel.value;
 summaryFeature.modeSelect.value = 'files';
+if (!staticStudio) sdkExecutionDropdown = enhanceDropdown(sdkExecutionSelect);
 for (const sel of [examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatPresetSel, operationType, sdkLangSel, summaryFeature.languageSelect, summaryFeature.modeSelect]) {
 	dds.push(enhanceDropdown(sel));
 }
