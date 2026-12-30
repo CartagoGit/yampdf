@@ -1,3 +1,4 @@
+import { highlightSdk, isSdkHighlightLanguage } from "../../../preview/src/client/highlight.ui.ts";
 import { enhanceDropdown } from "../../../../libs/app-shell/dropdown.ui.ts";
 import { applyAppTheme, isAppTheme, readAppTheme, saveAppLocale, saveAppTheme } from "../../../../libs/app-shell/preferences.service.ts";
 import { PREVIEW_LINK_LOCALES, resolveAppLocale } from "../../../../libs/capabilities/preview-link-preferences.constant.ts";
@@ -62,8 +63,19 @@ function bindCopy(code: HTMLElement | null, button: HTMLButtonElement | null, st
   return clear;
 }
 
+function renderSource(code: HTMLElement, language: string, source = code.textContent ?? "") {
+  if (isSdkHighlightLanguage(language)) code.innerHTML = highlightSdk(source, language);
+  else code.textContent = source;
+}
+
 const install = document.querySelector(".install");
 if (install) {
+  for (const guide of install.querySelectorAll(".install__guide")) {
+    for (const code of guide.querySelectorAll<HTMLElement>("pre code")) {
+      renderSource(code, code.closest("div[data-install-snippet]")?.parentElement?.querySelector('[data-step="02"]')
+        ? guide.id.slice("guide-".length) : "shell");
+    }
+  }
   const resets = [...install.querySelectorAll("[data-install-snippet]")].map(snippet =>
     bindCopy(snippet.querySelector("code"), snippet.querySelector("button"), snippet.querySelector('[role="status"]')));
   install.addEventListener("change", () => resets.forEach(reset => reset()));
@@ -84,11 +96,14 @@ if (playground) {
   const output = playground.querySelector<HTMLElement>("[data-playground-output]");
   const copyButton = playground.querySelector<HTMLButtonElement>("[data-playground-copy]");
   const copyStatus = playground.querySelector<HTMLElement>("[data-playground-copy-status]");
-  let selectedRecord = records[0];
+  let selectedRecord: HTMLTemplateElement | undefined;
 
   const clearCopy = bindCopy(code, copyButton, copyStatus);
 
   if (operationSelect && languageSelect && exampleSelect && code && entrypoint && setup && records.length > 0) {
+    const selectors = new Map([operationSelect, languageSelect, exampleSelect, executionSelect]
+      .filter((select): select is HTMLSelectElement => select !== null)
+      .map(select => [select, enhanceDropdown(select)] as const));
     const languageTitles = new Map([...languageSelect.options].map((option) => [option.value, option.textContent ?? option.value]));
     const executionTitles = new Map([...executionSelect?.options ?? []].map((option) => [option.value, option.textContent ?? option.value]));
     const selectOptions = (select: HTMLSelectElement, values: readonly string[], titles: ReadonlyMap<string, string>, selected: string): void => {
@@ -99,6 +114,7 @@ if (playground) {
         option.selected = value === selected;
         return option;
       }));
+      selectors.get(select)?.refresh();
     };
 
     refreshPlaygroundLink = (): void => {
@@ -107,7 +123,7 @@ if (playground) {
         && item.dataset.example === exampleSelect.value);
       if (!record) return;
       if (record !== selectedRecord) {
-        code.textContent = record.content.querySelector("[data-playground-record-source]")?.textContent ?? "";
+        renderSource(code, languageSelect.value, record.content.querySelector("[data-playground-record-source]")?.textContent ?? "");
         const recipe = record.content.querySelector("[data-playground-record-setup]");
         if (recipe) setup.replaceChildren(...[...recipe.childNodes].map((node) => node.cloneNode(true)));
         const result = record.content.querySelector("[data-playground-record-output]");
@@ -168,6 +184,8 @@ if (playground) {
       executionSelect.value = execution;
       refreshPlaygroundLink();
     }
+
+    selectors.forEach(selector => selector.refresh());
 
     const onSelectionChange = (event: Event): void => {
       if (event.target === operationSelect || event.target === languageSelect) refreshChoices();

@@ -259,7 +259,10 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
                     writeText: async text => { written.push(text); }
                   } });
                   const guides = [...document.querySelectorAll(".install__choice")];
+                  const references = document.querySelectorAll("details.reference");
+                  if (!references.length || [...references].some(item => item.open)) return false;
                   for (const guide of guides) {
+                    if (!guide.querySelector(".tk-st") || !guide.querySelector(".tk-kw")) return false;
                     guide.querySelector("input").click();
                     const details = guide.querySelector("details");
                     if (details) details.open = true;

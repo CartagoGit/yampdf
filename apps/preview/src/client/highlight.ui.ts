@@ -109,10 +109,16 @@ export function highlightCss(src: string): string {
 	return out;
 }
 
-export type SdkHighlightLanguage = 'ts' | 'js' | 'php' | 'python' | 'c';
+export type SdkHighlightLanguage = 'ts' | 'js' | 'php' | 'python' | 'c' | 'java' | 'go' | 'dotnet' | 'core' | 'ruby' | 'shell';
 
 const SCRIPT_KEYWORDS = new Set(['as', 'async', 'await', 'break', 'catch', 'class', 'const', 'continue', 'default', 'else', 'export', 'extends', 'false', 'finally', 'for', 'from', 'function', 'if', 'import', 'in', 'instanceof', 'interface', 'let', 'new', 'null', 'of', 'return', 'static', 'super', 'switch', 'throw', 'true', 'try', 'typeof', 'undefined', 'var', 'void', 'while', 'yield']);
 const SDK_KEYWORDS: Record<SdkHighlightLanguage, Set<string>> = {
+	java: new Set(['import', 'public', 'private', 'class', 'static', 'void', 'throws', 'try', 'new', 'return', 'var', 'final']),
+	go: new Set(['package', 'import', 'func', 'if', 'err', 'nil', 'return', 'defer', 'var', 'const']),
+	dotnet: new Set(['using', 'var', 'new', 'await', 'async', 'return', 'public', 'class', 'static']),
+	core: new Set(['use', 'fn', 'let', 'mut', 'pub', 'impl', 'return', 'async', 'await', 'match']),
+	ruby: new Set(['require', 'do', 'end', 'def', 'if', 'unless', 'return', 'true', 'false', 'nil']),
+	shell: new Set(['install', 'add', 'require', 'get', 'dependency']),
 	ts: SCRIPT_KEYWORDS,
 	js: SCRIPT_KEYWORDS,
 	php: new Set(['array', 'catch', 'class', 'echo', 'else', 'false', 'finally', 'fn', 'function', 'if', 'isset', 'new', 'null', 'require', 'return', 'static', 'throw', 'true', 'try', 'use']),
@@ -130,6 +136,10 @@ function quotedEnd(src: string, start: number, quote: string): number {
 	return src.length;
 }
 
+export function isSdkHighlightLanguage(language: string): language is SdkHighlightLanguage {
+	return Object.hasOwn(SDK_KEYWORDS, language);
+}
+
 /** Highlight generated SDK samples without injecting any of their HTML/JSON. */
 export function highlightSdk(src: string, language: SdkHighlightLanguage): string {
 	const keywords = SDK_KEYWORDS[language];
@@ -143,7 +153,7 @@ export function highlightSdk(src: string, language: SdkHighlightLanguage): strin
 			const stop = end === -1 ? src.length : end + 2;
 			out += span('cm', src.slice(i, stop)); i = stop; continue;
 		}
-		if ((src.startsWith('//', i)) || (language === 'python' && src[i] === '#') || (language === 'php' && src[i] === '#')) {
+		if ((src.startsWith('//', i)) || (src[i] === '#' && ['python', 'php', 'ruby', 'shell'].includes(language))) {
 			const end = src.indexOf('\n', i);
 			const stop = end === -1 ? src.length : end;
 			out += span('cm', src.slice(i, stop)); i = stop; continue;
