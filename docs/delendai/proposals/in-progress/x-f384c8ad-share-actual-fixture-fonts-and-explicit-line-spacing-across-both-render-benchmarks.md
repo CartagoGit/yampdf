@@ -2,7 +2,7 @@
 id: x-f384c8ad
 title: "Share actual fixture fonts and explicit line spacing across both render benchmarks"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-30
