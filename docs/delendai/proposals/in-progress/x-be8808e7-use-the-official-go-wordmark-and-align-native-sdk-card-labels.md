@@ -2,7 +2,7 @@
 id: x-be8808e7
 title: "Use the official Go wordmark and align native SDK card labels"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-30
