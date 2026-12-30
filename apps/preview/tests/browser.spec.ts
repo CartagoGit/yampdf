@@ -4473,6 +4473,52 @@ test('shipping-label preserves page geometry when opening Styles and switching C
 	}
 }, 60_000);
 
+test('gallery media loads on selection, reuses chunks and preserves the document if an image bundle fails', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 1440, 900);
+		const { client } = browser;
+		await evaluateEventually(client, `document.readyState === 'complete' && document.getElementById('html')?.value.includes('<main')`);
+		const requests = () => client.evaluate(`performance.getEntriesByType('resource')
+			.map(({name}) => new URL(name).pathname).filter(path => path.includes('/preview-chunks/gallery-'))`);
+		expect(await requests()).toEqual([]);
+		const choose = (id: string) => client.evaluate(`(() => {
+			const select = document.getElementById('examples');
+			select.value = ${JSON.stringify(id)};
+			select.dispatchEvent(new Event('change', { bubbles: true }));
+			return true;
+		})()`);
+		for (const id of ['recipe', 'resume', 'recipe'] as const) {
+			await choose(id);
+			await evaluateEventually(client, `document.getElementById('html').value.trim() === ${await editorHtmlLiteral(id)}`);
+		}
+		expect(await requests()).toEqual([expect.stringMatching(/gallery-recipe-/)]);
+		const snapshot = () => client.evaluate(`JSON.stringify([document.getElementById('examples').value,
+			document.getElementById('html').value, document.getElementById('css').value, localStorage.getItem('yampdf-media')])`);
+		const before = await snapshot();
+		await client.send('Network.enable');
+		await client.send('Network.setBlockedURLs', { urls: ['*gallery-case-study-*.js'] });
+		await choose('case-study');
+		await evaluateEventually(client, `document.getElementById('status').textContent.includes('template images')`);
+		expect(await snapshot() === before).toBe(true);
+		const saved = await client.evaluate(`(() => {
+			document.getElementById('editorTabTemplates').click();
+			document.getElementById('saveExample').click();
+			document.getElementById('exampleName').value = 'Saved recipe';
+			document.getElementById('exampleConfirm').click();
+			const [copy] = JSON.parse(localStorage.getItem('yampdf-examples'));
+			const assets = JSON.parse(copy.mediaArchive).assets;
+			return assets.map(asset => asset.id);
+		})()`);
+		const original = JSON.parse(BUILTIN_TEMPLATE_REGISTRY.get('recipe')!.record.mediaArchive!);
+		expect(saved).toEqual(original.assets.map((asset: { id: string }) => asset.id));
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 60_000);
+
 test('template gallery search localizes, ignores accents, and keeps selection and focus on mobile and desktop', async () => {
 	const server = await createPreviewServer({ port: 0 });
 	let browser: BrowserHarness | null = null;
@@ -4522,6 +4568,7 @@ test('template gallery search localizes, ignores accents, and keeps selection an
 			};
 		})()`) as { label: string; focused: boolean; ids: string[] };
 		expect(matches).toEqual({ label: 'Buscar plantillas', focused: true, ids: ['case-study'] });
+		await evaluateEventually(browser.client, `document.querySelector('#templateQuickList [data-example-id="case-study"] img')?.naturalWidth > 0`);
 		await browser.client.evaluate(`document.querySelector('#templateQuickList [data-example-id="case-study"]').click()`);
 		await evaluateEventually(browser.client, `document.getElementById('examples').value === 'case-study'
 			&& document.getElementById('html').value.trim() === ${await editorHtmlLiteral('case-study')}`);

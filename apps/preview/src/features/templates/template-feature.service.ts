@@ -19,6 +19,7 @@ import {
 import { allDataPresets, compatibleDataPresets, suggestDataPreset } from '../../client/data-presets.ui.ts';
 import { createNeutralPublicationIdentity, type PublicationIdentity } from '../../client/publication-identity.model.ts';
 import { ACTUAL_TEMPLATE_ID, DuplicateRecordNameError, normalizeRecordName, templateManagerEntries } from '../../client/template-manager.ui.ts';
+import { builtinMediaLoader } from '../../client/template-gallery.registry.ts';
 import { mediaArchivePreviewUrl, parseMediaArchive } from '../../client/media.ui.ts';
 import type { PageSize } from '../../client/page-size.ui.ts';
 import type { ImageOptimizationPolicy } from '../../client/image-optimization.model.ts';
@@ -92,6 +93,15 @@ export class TemplateFeatureService {
 	private readonly operationSource: HTMLElement;
 	private readonly operationInputs: HTMLElement;
 	private readonly openMergeButton: HTMLButtonElement;
+	private readonly pendingThumbnails = new WeakMap<Element, () => void>();
+	private readonly thumbnailObserver = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver((entries) => {
+		for (const { target, isIntersecting } of entries) {
+			if (!isIntersecting || !target.isConnected) continue;
+			this.thumbnailObserver?.unobserve(target);
+			this.pendingThumbnails.get(target)?.();
+			this.pendingThumbnails.delete(target);
+		}
+	});
 	private quickSearchItems: Array<{ button: HTMLButtonElement; searchKey: string }> = [];
 	private operationTemplateIds = new Set<string>();
 	private readonly operationExample: ReturnType<typeof bindOperationSdkExample>;
@@ -243,12 +253,18 @@ export class TemplateFeatureService {
 			? examplePublicationIdentity(example, this.dependencies.publicationIntentToken())
 			: createNeutralPublicationIdentity(this.dependencies.publicationIntentToken());
 		const styleLanguage = example.styleType ?? 'css';
+		const loadArchive = 'id' in example ? builtinMediaLoader(example) : undefined;
+		const loadMedia = async () => {
+			if (loadArchive) return loadArchive().then(parseMediaArchive).catch(() => null);
+			const inline = example.mediaArchive;
+			if (inline === undefined) return this.dependencies.dataFeature.mediaAssets;
+			if (!inline) return [];
+			return parseMediaArchive(inline).catch(() => this.dependencies.dataFeature.mediaAssets);
+		};
 		const [formattedHtml, formattedCss, loadedMedia] = await Promise.all([
 			authoredEmpty ? example.html : formatHtml(example.html).catch(() => example.html),
 			authoredEmpty ? example.css : formatStyle(example.css, styleLanguage).catch(() => example.css),
-			typeof example.mediaArchive === 'string' && example.mediaArchive
-				? parseMediaArchive(example.mediaArchive).catch(() => this.dependencies.dataFeature.mediaAssets)
-				: Promise.resolve(typeof example.mediaArchive === 'string' ? [] : this.dependencies.dataFeature.mediaAssets),
+			loadMedia(),
 		]);
 		if (applyRevision !== this.applyRevision) return false;
 		if (!this.dependencies.documentState.isCurrent(inputToken)) {
@@ -256,9 +272,14 @@ export class TemplateFeatureService {
 			this.dependencies.renderTemplateIdentity();
 			return false;
 		}
+		if (loadedMedia === null) {
+			this.dependencies.syncDropdowns();
+			this.dependencies.setStatus('templateMediaUnavailable', 'error');
+			return false;
+		}
 		const mediaApplied = await this.dependencies.dataFeature.applyTemplateMedia(
 			loadedMedia,
-			typeof example.mediaArchive === 'string',
+			!!loadArchive || typeof example.mediaArchive === 'string',
 			() => applyRevision === this.applyRevision && this.dependencies.documentState.isCurrent(inputToken),
 		);
 		if (!mediaApplied || applyRevision !== this.applyRevision || !this.dependencies.documentState.isCurrent(inputToken)) return false;
@@ -326,6 +347,7 @@ export class TemplateFeatureService {
 		}
 		this.examples.value = current;
 		const presets = allDataPresets(this.dependencies.storage);
+		this.thumbnailObserver?.disconnect();
 		this.quickSearchItems = records.map((example) => ({
 			button: this.quickItem(example, compatibleDataPresets(presets, example.id).length),
 			searchKey: templateSearchIndex(example),
@@ -445,8 +467,14 @@ export class TemplateFeatureService {
 
 	private wireEvents(): void {
 		this.examples.addEventListener('change', () => {
-			if (this.examples.value) void this.loadExample(this.examples.value);
-			else void this.loadEmptyTemplate();
+			const requested = this.examples.value;
+			if (!requested) {
+				void this.loadEmptyTemplate();
+				return;
+			}
+			// A pending selection must not enter the current document snapshot.
+			this.examples.value = this.dependencies.documentState.read().templateId ?? '';
+			void this.loadExample(requested);
 		});
 		this.quickList.addEventListener('click', (event) => this.loadQuickItem(event));
 		this.quickSearch.addEventListener('input', () => this.filterQuickItems());
@@ -503,16 +531,27 @@ export class TemplateFeatureService {
 		button.setAttribute('role', 'listitem');
 		const preview = document.createElement('span');
 		preview.className = 'template-quick-preview template-library__preview';
-		const previewUrl = mediaArchivePreviewUrl(example.mediaArchive ?? '', `${example.html}\n${example.css}`);
-		if (previewUrl) {
+		const showThumbnail = (archive: string) => {
+			const url = mediaArchivePreviewUrl(archive, `${example.html}\n${example.css}`);
+			if (!url) {
+				preview.classList.add('is-text', 'template-library__preview--text');
+				preview.textContent = 'Aa';
+				return;
+			}
 			const image = document.createElement('img');
-			image.src = previewUrl;
 			image.alt = '';
 			image.loading = 'lazy';
-			preview.append(image);
+			image.src = url;
+			preview.replaceChildren(image);
+		};
+		const loadArchive = builtinMediaLoader(example);
+		if (loadArchive && this.thumbnailObserver) {
+			this.pendingThumbnails.set(preview, () => {
+				void loadArchive().then(showThumbnail, () => showThumbnail(''));
+			});
+			this.thumbnailObserver.observe(preview);
 		} else {
-			preview.classList.add('is-text', 'template-library__preview--text');
-			preview.textContent = 'Aa';
+			showThumbnail(example.mediaArchive ?? '');
 		}
 		const copy = document.createElement('span');
 		copy.className = 'template-quick-copy template-library__copy';

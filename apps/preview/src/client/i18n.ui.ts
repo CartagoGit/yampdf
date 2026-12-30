@@ -137,6 +137,12 @@ export const STRINGS = {
 	templatesExported: { en: 'Templates exported', es: 'Plantillas exportadas', fr: 'Modèles exportés', pt: 'Modelos exportados' },
 	templatesImported: { en: 'Templates imported', es: 'Plantillas importadas', fr: 'Modèles importés', pt: 'Modelos importados' },
 	templatesSkipped: { en: 'already present', es: 'ya existentes', fr: 'déjà présent', pt: 'já presente' },
+	templateMediaUnavailable: {
+		en: 'The template images could not be loaded. Check your connection and reload the page.',
+		es: 'No se pudieron cargar las imágenes de la plantilla. Comprueba la conexión y recarga la página.',
+		fr: 'Impossible de charger les images du modèle. Vérifiez la connexion et rechargez la page.',
+		pt: 'Não foi possível carregar as imagens do modelo. Verifique a ligação e recarregue a página.',
+	},
 	templateImportInvalid: { en: 'The selected file is not a valid YamPdf template archive.', es: 'El archivo seleccionado no es un archivo válido de plantillas YamPdf.', fr: 'Le fichier sélectionné n\'est pas une archive de modèles YamPdf valide.', pt: 'O ficheiro selecionado não é um arquivo válido de modelos YamPdf.' },
 	exampleSaved: { en: 'Example saved', es: 'Ejemplo guardado', fr: 'Exemple enregistré', pt: 'Exemplo guardado' },
 	exampleLoaded: { en: 'Example loaded', es: 'Ejemplo cargado', fr: 'Exemple chargé', pt: 'Exemplo carregado' },
