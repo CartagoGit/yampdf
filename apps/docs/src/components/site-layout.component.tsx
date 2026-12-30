@@ -2,10 +2,11 @@
 import { createContext, Fragment, h } from "preact";
 import type { ComponentChildren } from "preact";
 import { useContext } from "preact/hooks";
+import { BROWSER_PREVIEW_COPY } from "./browser-preview-copy.constant.ts";
 import { copy, type Locale } from "../i18n/site.constant";
 import { brandAssetHref } from "../../../../libs/app-shell/brand-assets.constant.ts";
 import { AppFooter, AppHeader, AppIdentity, DestinationIcon, destinationPages } from "../../../../libs/app-shell/app-header.component.tsx";
-import { DOCS_PAGES, docsHref, docsLocaleSwitch, docsNavigation } from "../../../../libs/app-shell/navigation.service.ts";
+import { DOCS_PAGES, docsHref, docsRoutePath, docsLocaleSwitch, docsNavigation } from "../../../../libs/app-shell/navigation.service.ts";
 import { PREVIEW_LINK_LOCALES, LOCALE_LABELS } from "../../../../libs/capabilities/preview-link-preferences.constant.ts";
 import { PreferenceControls } from "../../../../libs/app-shell/preferences.component.tsx";
 
@@ -45,7 +46,7 @@ export function SiteLayout({
   const manifest = useContext(SiteVersions);
   if (!manifest) throw new Error("Missing site version manifest");
   const { applications, projectVersion } = manifest;
-  const section = (["benchmarks", "downloads", "playground"] as const).find((key) => {
+  const section = routePath === docsRoutePath(locale, DOCS_PAGES.preview) ? "playground" : (["benchmarks", "downloads", "playground"] as const).find((key) => {
     const prefix = applications[key].routes[locale];
     return routePath === prefix || routePath.startsWith(prefix + "/");
   }) ?? "docs";
@@ -68,7 +69,8 @@ export function SiteLayout({
   const localeLinks = Object.fromEntries(alternatives.map(({ target, href }) => [target, href]));
   const items = docsNavigation(base, locale, routePath, {
     distribution: t.navDistribution,
-    playground: t.navPlayground,
+    preview: t.navPlayground,
+    playground: BROWSER_PREVIEW_COPY[locale].sdkExamples,
     downloads: t.navDownloads,
     benchmarks: t.navBenchmarks,
   }).map(item => {

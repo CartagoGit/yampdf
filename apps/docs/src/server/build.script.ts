@@ -27,7 +27,7 @@ import { buildSdkOperationExample } from "../../../../libs/capabilities/sdk-oper
 import corpus from "../../../../fixtures/image-corpus/manifest.json";
 import { createPreviewLinkQuery } from "../../../../libs/capabilities/preview-link.model.ts";
 import { selectSdkExecution } from "../../../../libs/capabilities/sdk-execution.model.ts";
-import { PlaygroundPage, type PlaygroundExample, type PlaygroundResult } from "../components/playground-page.component";
+import { PlaygroundPage, PreviewPage, type PlaygroundExample, type PlaygroundResult } from "../components/playground-page.component";
 import { DOCS_PAGES, docsBasePath, docsHref, docsRoutePath } from "../../../../libs/app-shell/navigation.service.ts";
 
 const appRoot = resolve(import.meta.dir, "../..");
@@ -329,7 +329,7 @@ ${studioStyles}`);
   playgroundExamples.sort((a, b) => Number(b.result?.kind === "pdf") - Number(a.result?.kind === "pdf"));
   const routes: Array<{ locale: Locale; path: string; page: string }> = [
     ...PREVIEW_LINK_LOCALES.flatMap((locale) =>
-      (["home", "distribution", "playground"] as const).map((page) => ({
+      (["home", "distribution", "playground", "preview"] as const).map((page) => ({
         locale, path: docsRoutePath(locale, DOCS_PAGES[page]), page,
       })),
     ),
@@ -345,7 +345,9 @@ ${studioStyles}`);
               routePath: route.path,
               distribution: distributionContext.distribution,
             })
-          : h(PlaygroundPage, {
+          : route.page === "preview"
+            ? h(PreviewPage, { locale: route.locale, base, routePath: route.path })
+            : h(PlaygroundPage, {
             locale: route.locale,
             base,
             routePath: route.path,
