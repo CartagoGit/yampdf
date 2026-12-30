@@ -2,7 +2,7 @@
 id: v-16301e07
 title: "Overlap cold toolbox and Rust builds in packaged Preview verification"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-30
