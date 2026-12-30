@@ -2,7 +2,7 @@
 id: c-b23f099e
 title: "Prepare the Pages navigation and installation guide patch"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
