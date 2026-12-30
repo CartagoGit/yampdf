@@ -551,6 +551,7 @@ if (pr) {
 		['releases/components.json', ['bindings', 'core', 'docs', 'preview']],
 		['apps/preview/src/client/app.ui.tsx', ['docs', 'preview']],
 		['apps/external-mcp/src/server.script.ts', ['mcp']],
+		['assets/languages/python.svg', ['docs', 'preview']],
 		['assets/preview/icons/typescript.svg', ['docs', 'preview']],
 		['assets/branding/logo.png', ['docs', 'preview']],
 		['libs/native/platform-package.service.ts', ['bindings', 'preview']],
@@ -1064,13 +1065,13 @@ if (nativeConsumer) {
 	}
 	const triggers = ['product/yampdf/core/toolchain/dart-sass.json', 'product/yampdf/core/src/styles/styles_service.rs',
 		'product/yampdf/core/src/io/verified_download_service.rs', 'product/yampdf/bindings/ts/src/client.service.ts',
-		'libs/app-shell/preview-chrome.component.tsx', 'apps/preview/tests/design.spec.ts', 'bun.lock']
+		'libs/app-shell/preview-chrome.component.tsx', 'apps/preview/tests/design.spec.ts', 'assets/languages/python.svg', 'bun.lock']
 		.every((path) => matchesNativeConsumerPath(path, paths));
 	const exactReceipts = (nativeConsumer.match(/name: Record exact native consumer proof/gu) ?? []).length === 2
 		&& nativeConsumer.includes('java-installed.log') && nativeConsumer.includes('java-environment.log')
 		&& (nativeConsumer.match(/consumer-\$\{\{ github.sha \}\}-\$\{\{ github.run_attempt \}\}/gu) ?? []).length === 2;
-	if (!matrixTargets || !installEnv || !windowsEnv || !triggers || !exactReceipts) fail('native-consumer.yml: install-step platform environment or Sass/proxy trigger contract is incomplete');
-	else ok('native-consumer.yml preserves per-platform install environment and Sass/proxy trigger coverage');
+	if (!matrixTargets || !installEnv || !windowsEnv || !triggers || !exactReceipts) fail('native-consumer.yml: install-step platform environment or Sass, proxy and language icon trigger contract is incomplete');
+	else ok('native-consumer.yml preserves per-platform install environment and Sass, proxy and language icon trigger coverage');
 }
 
 const registryCandidate = read('registry-candidate.yml');
