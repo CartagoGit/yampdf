@@ -1,3 +1,4 @@
+import { bindCodeFocus } from './code-focus.ui.ts';
 import { writeCodeToClipboard } from './clipboard.ui.ts';
 
 type Highlight = (code: HTMLElement, language: string) => void;
@@ -32,6 +33,11 @@ function bindPanel(panel: HTMLElement, code: HTMLElement, actions: HTMLTemplateE
 	});
 	panel.classList.add('code-panel');
 	panel.append(controls);
+	bindCodeFocus(button, () => [{
+		name: label ?? panel.dataset.codeLanguage ?? '',
+		source: code.textContent ?? '',
+		paint: target => target.replaceChildren(...Array.from(code.childNodes, node => node.cloneNode(true))),
+	}]);
 	return reset;
 }
 
