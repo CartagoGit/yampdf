@@ -2,7 +2,7 @@
 id: x-fe933754
 title: "Theme interactive profile icons independently of original language artwork"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
