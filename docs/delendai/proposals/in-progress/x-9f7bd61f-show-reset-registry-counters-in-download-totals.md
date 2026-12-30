@@ -2,7 +2,7 @@
 id: x-9f7bd61f
 title: "Show reset registry counters in download totals"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-30
