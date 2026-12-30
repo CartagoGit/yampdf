@@ -7,12 +7,6 @@
 
 import { isAppTheme } from './preferences.service.ts';
 
-export function applyTechnologyIcon(element: HTMLElement, source: string): void {
-	element.classList.add('technology-icon');
-	element.dataset.iconKind = 'technology';
-	element.style.setProperty('--technology-icon-mask', `url("${source}")`);
-}
-
 export interface DropdownOption {
 	value: string;
 	label: string;
@@ -34,7 +28,7 @@ export interface Dropdown {
 }
 
 export function normalizeDropdownIconSrc(value: string | undefined): string | undefined {
-	return value && /^\/(?:[a-z0-9_-]+\/)*assets\/(?:preview\/(?:flags|icons)|languages)\/[a-z0-9-]+\.svg$/i.test(value) ? value : undefined;
+	return value && /^\/(?:[a-z0-9_-]+\/)*assets\/(?:preview\/flags|languages)\/[a-z0-9-]+\.svg$/i.test(value) ? value : undefined;
 }
 export function normalizeDropdownSwatch(value: string | undefined): string | undefined {
 	return isAppTheme(value)
@@ -71,18 +65,17 @@ function collectOptions(select: HTMLSelectElement): DropdownOption[] {
 	return out;
 }
 
+function sameOptionVisual(previous: DropdownOption, next: DropdownOption): boolean {
+	return previous.iconSrc === next.iconSrc && previous.iconAlt === next.iconAlt && previous.swatch === next.swatch;
+}
+
+function sameOption(previous: DropdownOption, next: DropdownOption): boolean {
+	return previous.value === next.value && previous.label === next.label && previous.detail === next.detail
+		&& previous.group === next.group && previous.disabled === next.disabled && sameOptionVisual(previous, next);
+}
+
 function optionVisual(option: DropdownOption): HTMLElement | null {
 	if (option.iconSrc) {
-		if (option.iconSrc.includes('/assets/preview/icons/')) {
-			const icon = document.createElement('span');
-			icon.className = 'dd-option-icon technology-icon';
-			icon.style.width = '18px';
-			icon.style.height = '18px';
-			icon.style.flex = '0 0 18px';
-			icon.setAttribute('aria-hidden', 'true');
-			applyTechnologyIcon(icon, option.iconSrc);
-			return icon;
-		}
 		const image = document.createElement('img');
 		image.className = 'dd-option-icon';
 		image.dataset.iconKind = option.iconSrc.includes('/assets/languages/') ? 'language' : 'flag';
@@ -181,6 +174,10 @@ export function enhanceDropdown(select: HTMLSelectElement, opts: { placeholder?:
 	wrap.append(btn, menu);
 
 	let options: DropdownOption[] = [];
+	let buttonOption: DropdownOption | undefined;
+	let renderedOptions: DropdownOption[] | undefined;
+	let menuItems: HTMLElement[] = [];
+	let menuSelection = -1;
 	let open = false;
 	let active = -1;
 
@@ -244,16 +241,32 @@ export function enhanceDropdown(select: HTMLSelectElement, opts: { placeholder?:
 		return cur && cur.value !== '' ? cur.label : (opts.placeholder ?? cur?.label ?? '');
 	}
 	function syncButton(): void {
-		const option = options[select.selectedIndex];
-		btnVisual.replaceChildren(...(option ? [optionVisual(option)].filter((value): value is HTMLElement => value !== null) : []));
-		btnVisual.hidden = btnVisual.childElementCount === 0;
-		btnLabel.replaceChildren(optionText(option ?? { value: select.value, label: currentLabel() }, 'dd-option-copy'));
+		const option = options[select.selectedIndex] ?? { value: select.value, label: currentLabel() };
+		if (!buttonOption || !sameOptionVisual(buttonOption, option)) {
+			const visual = optionVisual(option);
+			btnVisual.replaceChildren(...(visual ? [visual] : []));
+			btnVisual.hidden = !visual;
+		}
+		if (!buttonOption || buttonOption.label !== option.label || buttonOption.detail !== option.detail) {
+			btnLabel.replaceChildren(optionText(option, 'dd-option-copy'));
+		}
+		buttonOption = option;
 		btn.classList.toggle('dd-placeholder', select.value === '');
 	}
 	function renderMenu(): void {
+		const selectedIndex = select.selectedIndex;
+		if (renderedOptions === options) {
+			if (menuSelection === selectedIndex) return;
+			menuItems[menuSelection]?.setAttribute('aria-selected', 'false');
+			menuItems[menuSelection]?.classList.remove('selected');
+			menuItems[selectedIndex]?.setAttribute('aria-selected', 'true');
+			menuItems[selectedIndex]?.classList.add('selected');
+			menuSelection = selectedIndex;
+			return;
+		}
 		menu.innerHTML = '';
 		let lastGroup: string | undefined;
-		options.forEach((o, i) => {
+		menuItems = options.map((o, i) => {
 			if (o.group && o.group !== lastGroup) {
 				const g = document.createElement('div');
 				g.className = 'dd-group';
@@ -273,19 +286,21 @@ export function enhanceDropdown(select: HTMLSelectElement, opts: { placeholder?:
 			if (visual) item.append(visual);
 			item.append(optionText(o, 'dd-option-copy'));
 			if (o.disabled) item.setAttribute('aria-disabled', 'true');
-			item.setAttribute('aria-selected', String(i === select.selectedIndex));
-			item.classList.toggle('selected', i === select.selectedIndex);
+			item.setAttribute('aria-selected', String(i === selectedIndex));
+			item.classList.toggle('selected', i === selectedIndex);
 			item.addEventListener('pointerenter', () => setActive(i, false));
 			item.addEventListener('click', () => { if (open && !o.disabled) { pick(i); close(); btn.focus(); } });
 			menu.appendChild(item);
+			return item;
 		});
+		renderedOptions = options;
+		menuSelection = selectedIndex;
 	}
 	function setActive(i: number, scroll = true): void {
 		active = i;
-		const items = menu.querySelectorAll<HTMLElement>('.dd-option');
-		items.forEach((el, j) => el.classList.toggle('active', j === i));
-		if (scroll && items[i]) items[i].scrollIntoView({ block: 'nearest' });
-		if (items[i]) btn.setAttribute('aria-activedescendant', items[i].id);
+		menuItems.forEach((el, j) => el.classList.toggle('active', j === i));
+		if (scroll && menuItems[i]) menuItems[i].scrollIntoView({ block: 'nearest' });
+		if (menuItems[i]) btn.setAttribute('aria-activedescendant', menuItems[i].id);
 		else btn.removeAttribute('aria-activedescendant');
 	}
 	function pick(i: number): void {
@@ -346,7 +361,10 @@ export function enhanceDropdown(select: HTMLSelectElement, opts: { placeholder?:
 
 	const api: Dropdown = {
 		refresh() {
-			options = collectOptions(select);
+			const next = collectOptions(select);
+			if (next.length !== options.length || next.some((option, i) => !sameOption(option, options[i]!))) {
+				options = next;
+			}
 			syncNativeState();
 			syncButton();
 			if (open) {

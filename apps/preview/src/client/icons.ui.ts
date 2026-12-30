@@ -1,5 +1,4 @@
 import { languageIconHref } from '../../../../libs/app-shell/language-icons.constant.ts';
-import { applyTechnologyIcon } from '../../../../libs/app-shell/dropdown.ui.ts';
 import { PREFERENCE_ICONS } from '../../../../libs/app-shell/preferences.component.tsx';
 
 // Local SVG icon vocabulary shared by the preview shell. Keeping these marks
@@ -49,49 +48,9 @@ export const LANGUAGE_FLAG_PATHS = {
 	'zh-tw': '/assets/preview/flags/zh-tw.svg',
 } as const;
 
-export const TECHNOLOGY_ICON_PATHS = {
-	c: '/assets/preview/icons/c.svg',
-	css: '/assets/preview/icons/css3.svg',
-	html: '/assets/preview/icons/html5.svg',
-	javascript: '/assets/preview/icons/javascript.svg',
-	less: '/assets/preview/icons/less.svg',
-	php: '/assets/preview/icons/php.svg',
-	python: '/assets/preview/icons/python.svg',
-	sass: '/assets/preview/icons/sass.svg',
-	typescript: '/assets/preview/icons/typescript.svg',
-} as const;
-
-export type TechnologyIconName = keyof typeof TECHNOLOGY_ICON_PATHS;
-
-function technologyUrl(source: string): string {
-	const assets = document.documentElement.dataset.readerAssets;
-	return assets ? source.replace(/^\/assets\//, assets) : source;
-}
-
-export function sdkLanguageIcon(id: string, assets = typeof document === 'undefined' ? undefined : document.documentElement.dataset.readerAssets): string | undefined {
+export function previewLanguageIcon(id: string, assets = typeof document === 'undefined' ? undefined : document.documentElement.dataset.readerAssets): string | undefined {
 	const base = assets?.replace(/assets\/$/u, '') ?? '/';
 	return languageIconHref(base, id.replace(/^web-/u, ''));
-}
-
-export function mountTechnologyIcons(root: ParentNode = document): void {
-	root.querySelectorAll<HTMLElement>('[data-technology-icon]').forEach((element) => {
-		const name = element.dataset.technologyIcon as TechnologyIconName | undefined;
-		const source = name ? TECHNOLOGY_ICON_PATHS[name] : undefined;
-		if (source) applyTechnologyIcon(element, technologyUrl(source));
-	});
-}
-
-const preloadedTechnologyImages = new Map<string, HTMLImageElement>();
-
-export function preloadTechnologyIcons(root: Document = document): void {
-	for (const source of Object.values(TECHNOLOGY_ICON_PATHS)) {
-		if (preloadedTechnologyImages.has(source)) continue;
-		const image = root.createElement('img');
-		image.decoding = 'async';
-		image.src = technologyUrl(source);
-		preloadedTechnologyImages.set(source, image);
-	}
-	root.documentElement.dataset.technologyPreloads = String(preloadedTechnologyImages.size);
 }
 
 const UI_ICONS: Record<UiIconName, IconDefinition> = {

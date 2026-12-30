@@ -10,6 +10,7 @@ import { sdkSourceSet, type NeutralJob, type SdkAuthorStyleSource, type SdkSourc
 export interface SummaryFeatureDependencies {
 	readonly documentState: DocumentStateStore;
 	readonly language: () => Lang;
+	readonly browserDraft?: () => NeutralJob | null;
 	readonly catalog: () => CompiledCapabilityCatalog | null;
 	readonly executionLanguageTitle: (id: string) => string;
 	readonly downloadSource: (source: string | Blob, filename: string, mimeType: string) => void;
@@ -49,6 +50,12 @@ export class SummaryFeatureService {
 		this.downloadStatus = this.element('summaryDownloadStatus');
 		this.executionStatus = this.element('finalExecutionStatus');
 		this.executionDetails = this.element('finalExecutionDetails');
+		if (dependencies.browserDraft) {
+			const panel = this.element('editorSummaryPanel');
+			const hint = panel.querySelector<HTMLElement>('[data-i18n="summaryHint"]');
+			if (hint) hint.dataset.i18n = 'summaryDraftHint';
+			new MutationObserver(() => this.render()).observe(panel, { attributes: true, attributeFilter: ['hidden'] });
+		}
 		this.projectButton.addEventListener('click', () => void this.downloadProject());
 		this.language.addEventListener('change', () => this.render());
 		this.mode.addEventListener('change', () => this.render());
@@ -70,19 +77,24 @@ export class SummaryFeatureService {
 	}
 
 	render(): void {
-		const publication = this.dependencies.documentState.readFinal();
-		if (!publication || !this.isNeutralJob(publication.neutralJob)) {
-			this.renderExecution(null);
-			this.clearSource('summaryUnavailable');
+		const { browserDraft, documentState } = this.dependencies;
+		if (browserDraft && this.element('editorSummaryPanel').hidden) {
+			if (this.currentSet) this.clearSource('summaryDraftUnavailable');
 			return;
 		}
+		const publication = browserDraft ? null : documentState.readFinal();
 		this.renderExecution(publication);
+		const job = publication?.neutralJob ?? browserDraft?.();
+		if (!this.isNeutralJob(job)) {
+			this.clearSource(browserDraft ? 'summaryDraftUnavailable' : 'summaryUnavailable');
+			return;
+		}
 		const language = SDK_LANGUAGES.find((candidate) => candidate === this.language.value);
 		if (!language) {
 			this.clearSource('summaryLanguageUnavailable');
 			return;
 		}
-		const { neutralJob: job, selectedStyleSource } = publication;
+		const selectedStyleSource = publication?.selectedStyleSource;
 		const authorStyles = selectedStyleSource ? [associateAuthorStyleSource(job, { type: selectedStyleSource.language, content: selectedStyleSource.content })] : [];
 		const sourceSet = sdkSourceSet(language, this.mode.value as SdkSourceMode, { job, authorStyles });
 		this.currentSet = sourceSet;
@@ -110,14 +122,14 @@ export class SummaryFeatureService {
 			?? sourceSet.files[0];
 		if (selected) this.renderFile(selected);
 		this.state.textContent = t(
-			publication.revision === this.dependencies.documentState.version ? 'summaryCurrent' : 'summaryPrevious',
+			!publication ? 'summaryDraft' : publication.revision === documentState.version ? 'summaryCurrent' : 'summaryPrevious',
 			this.dependencies.language(),
 		);
 		this.copyButton.disabled = false;
 		this.copyStatus.textContent = '';
 	}
 
-	private clearSource(message: 'summaryUnavailable' | 'summaryLanguageUnavailable'): void {
+	private clearSource(message: 'summaryUnavailable' | 'summaryDraftUnavailable' | 'summaryLanguageUnavailable'): void {
 		this.currentSet = null;
 		this.updateProjectButton();
 		this.selectedPath = '';

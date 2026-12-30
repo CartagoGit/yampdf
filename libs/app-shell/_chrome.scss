@@ -284,7 +284,9 @@
 		box-shadow var(--speed) var(--motion-standard);
 }
 .f-link .profile-icon { width: 19px; height: 19px; flex: 0 0 19px; aspect-ratio: 1; }
-.f-link:hover { color: var(--accent); border-color: var(--accent); transform: translateY(-2px); background: color-mix(in srgb, var(--panel) 78%, var(--accent) 10%); box-shadow: 0 6px 14px var(--shadow-soft); }
+.f-link:hover,
+.f-link:focus-visible { color: var(--icon-active); }
+.f-link:hover { border-color: var(--accent); transform: translateY(-2px); background: color-mix(in srgb, var(--panel) 78%, var(--accent) 10%); box-shadow: 0 6px 14px var(--shadow-soft); }
 .f-link:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 35%, transparent); }
 
 

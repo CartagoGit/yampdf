@@ -1,6 +1,8 @@
 import { localizeWorkspace, type StudioLocale } from '../../../../libs/app-shell/workspace-navigation.ui.ts';
 import { BROWSER_PREVIEW_SOURCE_LIMIT, browserPageSize, browserPreviewShellDocument } from './browser-preview.model.ts';
 import { paintBrowserDocument } from './browser-preview.ui.ts';
+import { studioStyleCompiler } from './studio-style.service.ts';
+import { styleSourceDiagnosticFromError, type StyleSourceDiagnostic } from '../client/code-diagnostics.ui.ts';
 import type { PageSize } from '../client/page-size.ui.ts';
 import type { MediaAsset } from '../client/media.ui.ts';
 import { galleryPdfLoader, gallerySource, type GalleryPdfEntry } from './gallery-pdf.service.ts';
@@ -17,17 +19,25 @@ interface StudioBindings {
 	viewer: HTMLElement;
 	size(): PageSize | null;
 	assets(): readonly MediaAsset[];
+	syncDropdowns(): void;
+	onDraftReady?(): void;
+	setCodeState(key: 'previewPaused' | 'previewUpdating' | 'previewApplied' | 'previewBlocked', kind: 'idle' | 'busy' | 'ok' | 'error'): void;
+	setStyleSourceDiagnostic(diagnostic: StyleSourceDiagnostic | null, source: string): void;
 	measure(info: GalleryPdfEntry | null): void;
 }
 
 /** Replace the HTTP renderer only. The studio owns editing, templates and local PDF viewing. */
-export function mountStaticStudio({ pdfViewer, html, css, styleType, viewer, assets, size, measure }: StudioBindings) {
+export function mountStaticStudio({
+	pdfViewer, html, css, styleType, viewer, assets, size, measure, syncDropdowns, onDraftReady, setCodeState, setStyleSourceDiagnostic,
+}: StudioBindings) {
 	const root = document.documentElement;
-	const drafts = new Map<string, { html: string; css: string }>();
+	const drafts = new Map<string, { html: string; css: string; syntax: string }>();
 	let active: string | undefined;
-	for (const editor of [html, css]) editor.addEventListener('input', () => {
-		if (active) drafts.set(active, { html: html.value, css: css.value });
-	});
+	const saveDraft = () => {
+		if (active) drafts.set(active, { html: html.value, css: css.value, syntax: styleType.value });
+	};
+	for (const editor of [html, css]) editor.addEventListener('input', saveDraft);
+	styleType.addEventListener('change', saveDraft);
 	const output = document.createElement('iframe');
 	output.className = 'studio-output';
 	output.title = root.dataset.print!;
@@ -68,7 +78,9 @@ export function mountStaticStudio({ pdfViewer, html, css, styleType, viewer, ass
 	let lang = root.lang as Lang;
 	let original: GalleryPdfEntry | null = null;
 	let pending: AbortController | undefined;
-	const loadPdf = galleryPdfLoader(new URL('studio/', new URL(root.dataset.readerAssets!, location.href)));
+	const studio = new URL('studio/', new URL(root.dataset.readerAssets!, location.href));
+	const loadPdf = galleryPdfLoader(studio);
+	const compiler = studioStyleCompiler(new URL('studio-sass.worker.js', studio));
 	const show = (local: boolean) => {
 		const pdf = local || !!original;
 		root.toggleAttribute('data-show-pdf', pdf);
@@ -90,8 +102,18 @@ export function mountStaticStudio({ pdfViewer, html, css, styleType, viewer, ass
 		pending = undefined;
 	};
 	document.addEventListener('yampdf:cancel-local-pdf-open', cancelLoad);
+	let ready = false;
+	let timer: ReturnType<typeof setTimeout>;
+	const pause = () => {
+		clearTimeout(timer);
+		compiler.cancel();
+		print.disabled = false;
+		setCodeState('previewPaused', 'idle');
+	};
 	const invalidate = () => {
+		ready = false;
 		cancelLoad();
+		compiler.cancel();
 		if (!original) return;
 		original = null;
 		pdfViewer.clearBrowserPublication();
@@ -123,35 +145,67 @@ export function mountStaticStudio({ pdfViewer, html, css, styleType, viewer, ass
 		}
 	};
 	new ResizeObserver(fit).observe(output);
-	const paint = () => {
+	const paint = (afterPaint?: () => void) => {
+		clearTimeout(timer);
+		compiler.cancel();
 		const doc = output.contentDocument;
 		const style = doc?.getElementById('browser-preview-user-style');
 		if (!doc || !style) return;
-		const oversize = html.value.length > BROWSER_PREVIEW_SOURCE_LIMIT || css.value.length > BROWSER_PREVIEW_SOURCE_LIMIT;
-		print.disabled = oversize;
-		if (oversize) {
+		const source = css.value;
+		const language = styleType.value;
+		print.disabled = true;
+		if (html.value.length > BROWSER_PREVIEW_SOURCE_LIMIT || source.length > BROWSER_PREVIEW_SOURCE_LIMIT) {
 			doc.body.textContent = root.dataset.tooLong!;
 			style.textContent = '';
+			setCodeState('previewBlocked', 'error');
 			return;
 		}
-		dimensions = browserPageSize(size(), css.value);
-		const images = Object.fromEntries(assets().map(asset => [asset.alias, asset.dataUrl]));
-		paintBrowserDocument(doc, style, html.value, styleType.value === 'css' ? css.value : '', images, dimensions);
-		fit();
+		const apply = (compiled: string) => {
+			dimensions = browserPageSize(size(), compiled);
+			const images = Object.fromEntries(assets().map(asset => [asset.alias, asset.dataUrl]));
+			paintBrowserDocument(doc, style, html.value, compiled, images, dimensions);
+			print.disabled = false;
+			setCodeState('previewApplied', 'ok');
+			fit();
+			ready = true;
+			onDraftReady?.();
+			afterPaint?.();
+		};
+		if (language === 'css') return apply(source);
+		if (language !== 'sass' && language !== 'scss') {
+			setCodeState('previewBlocked', 'error');
+			return;
+		}
+		setCodeState('previewUpdating', 'busy');
+		compiler.compile({ language, source }, result => {
+			if (source !== css.value || language !== styleType.value) return;
+			if ('css' in result) {
+				setStyleSourceDiagnostic(null, source);
+				apply(result.css);
+				return;
+			}
+			const fallback = result.error === 'limit' ? 'styleCompileLimit'
+				: result.error === 'unavailable' ? 'styleCompilerUnavailable' : 'styleCompileError';
+			setStyleSourceDiagnostic(styleSourceDiagnosticFromError(source, language, 'compile', {
+				...result, message: result.message ?? STRINGS[fallback][lang],
+			}), source);
+			setCodeState('previewBlocked', 'error');
+		});
 	};
-	let timer: ReturnType<typeof setTimeout>;
 	const schedule = () => {
 		clearTimeout(timer);
+		print.disabled = true;
 		timer = setTimeout(paint, 120);
 	};
-	output.addEventListener('load', paint);
+	output.addEventListener('load', () => paint());
 	output.srcdoc = browserPreviewShellDocument();
 	print.addEventListener('click', () => {
 		if (original || !source.hidden) return;
-		paint();
-		if (print.disabled) return;
-		output.contentWindow?.print();
-		document.getElementById('status')!.textContent = root.dataset.printStarted!;
+		paint(() => {
+			if (original || !source.hidden) return;
+			output.contentWindow?.print();
+			document.getElementById('status')!.textContent = root.dataset.printStarted!;
+		});
 	});
 
 	const applyTemplate = (id: string, restore: boolean) => {
@@ -162,6 +216,9 @@ export function mountStaticStudio({ pdfViewer, html, css, styleType, viewer, ass
 		if (draft) {
 			html.value = draft.html;
 			css.value = draft.css;
+			styleType.value = draft.syntax;
+			styleType.dispatchEvent(new Event('change', { bubbles: true }));
+			syncDropdowns();
 			for (const editor of [html, css]) editor.dispatchEvent(new Event('input', { bubbles: true }));
 		}
 		invalidate();
@@ -186,5 +243,5 @@ export function mountStaticStudio({ pdfViewer, html, css, styleType, viewer, ass
 		localizeWorkspace(copy);
 	};
 	localize(root.lang as Lang);
-	return { paint, schedule, applyTemplate, localize, invalidate };
+	return { canExport: () => ready, paint, schedule, pause, applyTemplate, localize, invalidate };
 }

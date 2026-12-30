@@ -187,6 +187,16 @@ async function buildStudio(root: string, output: string, nativeGallery: boolean)
   await Promise.all(bundle.outputs.map(async asset => {
     await writeFile(join(directory, asset.path), new Uint8Array(await asset.arrayBuffer()));
   }));
+  // The standalone worker is fetched only after a Sass syntax is selected.
+  // Bun 1.4.3 omits a CommonJS interop helper in the IIFE output for Dart Sass.
+  const worker = await Bun.build({
+    entrypoints: [join(preview, "src/browser/studio-sass.worker.ts")],
+    outdir: directory,
+    target: "browser",
+    format: "esm",
+    minify: true,
+  });
+  if (!worker.success) throw new Error("Could not build the studio Sass compiler");
   const css = style.css.replace(/url\((["']?)(?:\.|)\/branding\/cartago-current\.svg\1\)/g, 'url("../branding/cartago-current.svg")');
   await writeFile(join(directory, "style.css"), css);
   if (nativeGallery) {
@@ -259,8 +269,6 @@ export async function buildDocs(
   await Promise.all(Object.values(BRAND_ASSETS).map(({ filename }) =>
     copyFile(join(repositoryRoot, BRAND_ASSET_DIRECTORY, filename), join(brandingOutput, filename))));
   await Promise.all(logoVariants.map(({ filename, bytes }) => writeFile(join(brandingOutput, filename), bytes)));
-  const icons = "assets/preview/icons";
-  await cp(join(repositoryRoot, icons), join(output, icons), { recursive: true });
   await cp(join(repositoryRoot, "assets/languages"), join(output, "assets/languages"), { recursive: true });
   const flagOutput = join(output, "assets/preview/flags");
   await mkdir(flagOutput, { recursive: true });
@@ -288,6 +296,7 @@ ${studioStyles}`);
   }
   await buildReader(repositoryRoot, join(output, "assets"));
   await buildStudio(repositoryRoot, output, nativeGallery);
+  await writeFile(join(output, "assets/studio/capabilities.json"), JSON.stringify(catalog));
   const controls = await Bun.build({
     entrypoints: [join(appRoot, "src/client/site-controls.ui.ts")],
     splitting: true,

@@ -10,7 +10,7 @@ import type { BenchmarkIdentity, Sha256 } from '../../../libs/benchmark-contract
 
 const MAX_METADATA_BYTES = 8 * 1024 * 1024;
 const MAX_PACKAGE_BYTES = 128 * 1024 * 1024;
-const ALLOWED_HOSTS = new Set(['registry.npmjs.org', 'api.github.com', 'github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com']);
+const ALLOWED_HOSTS = new Set(['repo.packagist.org', 'codeload.github.com', 'registry.npmjs.org', 'api.github.com', 'github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com']);
 
 export interface PublicationReceipt {
 	registry: string;
@@ -151,7 +151,7 @@ async function getJson(url: string): Promise<unknown> {
 
 async function downloadVerified(url: string, directory: string, filename: string, expectedSha256: string, expectedIntegrity?: string): Promise<string> {
 	if (basename(filename) !== filename || !/^[a-f0-9]{64}$/u.test(expectedSha256)) throw new Error('Artifact filename or SHA-256 pin is invalid.');
-	const bytes = await getBytes(url, MAX_PACKAGE_BYTES, 'application/octet-stream');
+	const bytes = await getBytes(url, MAX_PACKAGE_BYTES, url.startsWith('https://api.github.com/repos/Setasign/') ? 'application/vnd.github+json' : 'application/octet-stream');
 	const actualSha = digestBytes(bytes).replace(/^sha256:/u, '');
 	if (actualSha !== expectedSha256 || (expectedIntegrity && !npmPackageIntegrityMatches(bytes, expectedIntegrity))) {
 		throw new Error(`Downloaded artifact failed its immutable digest: ${filename}`);
@@ -331,4 +331,55 @@ export async function stageResolvedPublicNpmInputs(resolved: ResolvedNpmInputs, 
 	for (const pkg of lock.packages) await downloadVerified(pkg.tarball, archivesDirectory, pkg.filename, pkg.sha256, pkg.integrity);
 	const worker = await stageWorkerRelease(receipt.projectTag, receipt.commit, resolved.coreVersion, join(stageDir, 'worker'));
 	return { ...resolved, directory: stageDir, tarball, archivesDirectory, worker: worker.workerPath, workerManifest: worker.manifestPath };
+}
+
+export function verifyPublicPhpSource(ledger: unknown, metadata: unknown) {
+	const state = object(ledger);
+	const receipt = object(object(state?.publicationReceipts)?.php);
+	const version = exactString(receipt?.version, 'Composer version');
+	const commit = exactString(receipt?.commit, 'Composer revision');
+	const workerTag = exactString(receipt?.workerReleaseTag, 'Composer worker release');
+	const workerRevision = exactString(receipt?.workerRevision, 'Composer worker revision');
+	const coreVersion = exactString(receipt?.coreVersion, 'Composer worker version');
+	const proof = object(receipt?.publicDefaultConsumer);
+	const packages = object(object(metadata)?.packages)?.['yampdf/yampdf'];
+	const latest = Array.isArray(packages) ? object(packages[0]) : null;
+	const source = object(latest?.source);
+	if (!receipt || !['verified-composer-p2-publication', 'verified-packagist-publication'].includes(String(receipt.kind))
+		|| receipt.registry !== 'packagist' || receipt.package !== 'yampdf/yampdf' || !tryParseVersion(version)
+		|| object(state?.published)?.php !== version || object(object(state?.components)?.php)?.publishedVersion !== version
+		|| receipt.componentTag !== `php/v${version}` || receipt.composerTag !== version || !/^[a-f0-9]{40}$/u.test(commit)
+		|| proof?.commit !== commit || proof.version !== version || !/^[a-f0-9]{64}$/u.test(String(proof.sha256))
+		|| !/^v\d+\.\d+\.\d+$/u.test(workerTag) || !/^[a-f0-9]{40}$/u.test(workerRevision) || !tryParseVersion(coreVersion)
+		|| latest?.name !== 'yampdf/yampdf' || latest.version !== version || source?.type !== 'git'
+		|| source.url !== 'https://github.com/CartagoGit/yampdf.git' || source.reference !== commit) {
+		throw new Error('Public Packagist source and verified Composer publication do not match.');
+	}
+	return { version, commit, workerTag, workerRevision, coreVersion };
+}
+
+export async function stagePublicPhpInputs(root: string, directory: string) {
+	const source = verifyPublicPhpSource(await getJsonFile(join(root, 'releases/state.json'), 'release ledger'),
+		await getJson('https://repo.packagist.org/p2/yampdf/yampdf.json'));
+	const { version, commit, workerTag, workerRevision, coreVersion } = source;
+	for (const tag of [version, `php/v${version}`]) {
+		const ref = `refs/tags/${tag}`;
+		if (git(['cat-file', '-t', ref], root).trim() !== 'tag'
+			|| git(['rev-parse', '--verify', `${ref}^{commit}`], root).trim() !== commit) throw new Error('Mismatched public Composer release tags.');
+	}
+	git(['merge-base', '--is-ancestor', commit, 'refs/remotes/origin/main'], root);
+	const composer = JSON.parse(git(['show', `${commit}:composer.json`], root));
+	if (composer.name !== 'yampdf/yampdf' || composer.version !== version) throw new Error('Invalid public Composer manifest.');
+	// Export the exact Packagist Git source and autoload tree, without workspace files or unrelated applications.
+	await mkdir(directory, { recursive: true });
+	const archive = join(directory, 'yampdf-composer.zip');
+	git(['archive', '--format=zip', `--output=${archive}`, commit, '--', 'composer.json', 'product/yampdf/bindings/php'], root);
+	const worker = await stageWorkerRelease(workerTag, workerRevision, coreVersion, directory);
+	const bundled = JSON.parse(git(['show', `${commit}:product/yampdf/bindings/php/src/worker-assets.json`], root));
+	if (JSON.stringify(bundled) !== JSON.stringify(worker.manifest)) throw new Error('Published worker differs from the PHP SDK worker manifest.');
+	return { ...source, archive, worker };
+}
+
+export async function stagePhpComparator(directory: string, pin: { archive: string; filename: string; sha256: string }) {
+	return downloadVerified(pin.archive, directory, pin.filename, pin.sha256);
 }

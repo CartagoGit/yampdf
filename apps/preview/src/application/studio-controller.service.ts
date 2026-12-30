@@ -17,7 +17,7 @@ import { documentProtectionMetadata, groupPageMeasurements, groupRepeatedPageMea
 import type { ImageEvidencePlacement, PublishedImageEvidence } from '../domain/image-evidence.model.ts';
 import { enhanceDropdown, type Dropdown } from '../client/dropdown.ui.ts';
 import { footerHtml } from '../client/footer.ui.ts';
-import { mountTechnologyIcons, preloadTechnologyIcons, sdkLanguageIcon, uiIcon, type UiIconName } from '../client/icons.ui.ts';
+import { previewLanguageIcon, uiIcon, type UiIconName } from '../client/icons.ui.ts';
 import type { SdkLanguage } from '../client/sdk-examples.ui.ts';
 import { operationOptionRecords, parseCapabilityCatalog, projectionLanguageRecords } from '../client/capability-catalog.model.ts';
 import { DataFeatureService } from '../features/data/data-feature.service.ts';
@@ -154,7 +154,6 @@ function mountIcons(): void {
 		const name = slot.dataset.uiIcon as UiIconName | undefined;
 		if (name) slot.innerHTML = uiIcon(name);
 	});
-	mountTechnologyIcons();
 }
 function wireFoldouts(): void {
 	document.querySelectorAll<HTMLElement>('[data-foldout]').forEach((foldout) => {
@@ -275,7 +274,7 @@ function renderSdkExecutionChoices(): void {
 		sdkExecutionOptionSignature = signature;
 		sdkExecutionSelect.replaceChildren(...choices.map(({ value, label, disabled }) => {
 			const option = new Option(label, value);
-			const icon = sdkLanguageIcon(value);
+			const icon = previewLanguageIcon(value);
 			if (icon) option.dataset.iconSrc = icon;
 			option.disabled = disabled;
 			return option;
@@ -306,12 +305,13 @@ function populateCapabilityLanguages(
 	browser.label = t('sdkBrowserGroup', lang);
 	const abi = document.createElement('optgroup');
 	abi.label = t('sdkAbiGroup', lang);
-	const projectionLanguages = projectionLanguageRecords(catalog);
+	const projectionLanguages = projectionLanguageRecords(catalog)
+		.filter(language => !staticStudio || language.transport !== 'local-http');
 	for (const language of projectionLanguages) {
 		const option = document.createElement('option');
 		option.value = language.id;
 		option.textContent = `${language.title} · ${languageGroupLabel(language.transport)}`;
-		const iconSrc = sdkLanguageIcon(language.id);
+		const iconSrc = previewLanguageIcon(language.id);
 		if (iconSrc) option.dataset.iconSrc = iconSrc;
 		if (language.transport === 'local-http') browser.append(option);
 		else if (language.transport === 'c-abi') abi.append(option);
@@ -357,12 +357,20 @@ function populateCapabilityOperations(catalog: CompiledCapabilityCatalog, select
 	selectCapabilityOperation(operations.some(({ operation }) => operation.id === stored) ? stored! : 'render', false);
 }
 
+function populateStudioLanguages(catalog: CompiledCapabilityCatalog): void {
+	populateCapabilityLanguages(sdkLangSel, catalog, 'sdkBackendGroup', 'sdkBrowserGroup');
+	populateCapabilityLanguages(summaryFeature.languageSelect, catalog, 'summaryBackendGroup', 'summaryBrowserGroup');
+}
+
 async function installPreviewCapabilities(): Promise<boolean> {
 	try {
-		const response = await fetch('/api/capabilities', { cache: 'no-store' });
+		const endpoint = staticStudio
+			? new URL('studio/capabilities.json', new URL(document.documentElement.dataset.readerAssets!, location.href))
+			: '/api/capabilities';
+		const response = await fetch(endpoint, { cache: 'no-store' });
 		if (!response.ok) throw new Error(`capabilities ${response.status}`);
 		installedCapabilityCatalog = parseCapabilityCatalog(await response.json());
-		const deepLink = parsePreviewLinkQuery(location.search, installedCapabilityCatalog);
+		const deepLink = staticStudio ? null : parsePreviewLinkQuery(location.search, installedCapabilityCatalog);
 		if (deepLink) {
 			lang = deepLink.locale;
 			sdkExecutionLanguage = deepLink.execution ?? '';
@@ -371,8 +379,8 @@ async function installPreviewCapabilities(): Promise<boolean> {
 			localStorage.setItem('yampdf-operation', deepLink.operation);
 		}
 		imageOptimizationOperationIds = imageOptimizationOptionMetadata(installedCapabilityCatalog).operationIds;
-		populateCapabilityLanguages(sdkLangSel, installedCapabilityCatalog, 'sdkBackendGroup', 'sdkBrowserGroup');
-		populateCapabilityLanguages(summaryFeature.languageSelect, installedCapabilityCatalog, 'summaryBackendGroup', 'summaryBrowserGroup');
+		if (staticStudio) return false;
+		populateStudioLanguages(installedCapabilityCatalog);
 		populateCapabilityOperations(installedCapabilityCatalog);
 		if (deepLink) {
 			const exampleLanguage = document.getElementById('operationSdkExampleLanguage') as HTMLSelectElement | null;
@@ -422,7 +430,10 @@ function applyI18n(): void {
 	dataFeature.fillDataPresets();
 	summaryFeature.render();
 	renderSdkExecutionChoices();
-	if (installedCapabilityCatalog) populateCapabilityOperations(installedCapabilityCatalog);
+	if (installedCapabilityCatalog) {
+		if (staticStudio) populateStudioLanguages(installedCapabilityCatalog);
+		else populateCapabilityOperations(installedCapabilityCatalog);
+	}
 	if (templateFeature.isDialogOpen) templateFeature.renderTemplateManager();
 	if (dataFeature.isDialogOpen) dataFeature.renderDataPresetManager();
 	syncDropdowns();
@@ -915,6 +926,10 @@ dataFeature = new DataFeatureService({
 	downloadSource,
 });
 const summaryFeature = new SummaryFeatureService({
+	browserDraft: staticStudio ? () => {
+		if (!browserOutput?.canExport()) return null;
+		return previewCommand.browserDraftJob();
+	} : undefined,
 	documentState,
 	catalog: () => installedCapabilityCatalog,
 	language: () => lang,
@@ -1275,6 +1290,7 @@ function cancelAutoPreview(): void {
 function scheduleLivePreview(): void {
 	if (staticStudio) {
 		if (livePreview.checked) browserOutput?.schedule();
+		else browserOutput?.pause();
 		return;
 	}
 	cancelAutoPreview();
@@ -1389,9 +1405,8 @@ if (staticStudio) {
 	for (const option of document.querySelectorAll<HTMLOptionElement>('option[data-icon-src]')) {
 		option.dataset.iconSrc = option.dataset.iconSrc!.replace(/^\/assets\//, document.documentElement.dataset.readerAssets!);
 	}
-	for (const option of styleType.options) option.disabled = option.value !== 'css';
+	for (const option of styleType.options) option.disabled = option.value === 'less';
 }
-preloadTechnologyIcons();
 operationType.addEventListener('change', () => selectCapabilityOperation(operationType.value));
 sdkExecutionSelect.addEventListener('change', () => {
 	if (sdkExecutionSelect.disabled || sdkExecutionSelect.selectedIndex < 0) return;
@@ -1407,7 +1422,7 @@ if (executionInLink) {
 	sdkExecutionLinkBlock = 'sdkExecutionChecking';
 	renderSdkExecutionChoices();
 }
-const resolvedExecutionLink = !staticStudio && await installPreviewCapabilities();
+const resolvedExecutionLink = await installPreviewCapabilities();
 sdkExecutionLinkBlock = executionInLink && !resolvedExecutionLink ? 'sdkExecutionLinkUnresolved' : null;
 for (const [id, editor] of [['repeatSuggestion', repeatTemplateTa], ['managedSuggestion', dataCallbackTa]] as const) {
 	const runtimeOptions = $<HTMLElement>(id);
@@ -1452,6 +1467,8 @@ if (staticStudio) {
 		const { mountStaticStudio } = await import('../browser/static-studio.service.ts');
 		browserOutput = mountStaticStudio({
 			html, css, styleType, pdfViewer, viewer: viewerEl, size: sizeValue,
+			setCodeState, setStyleSourceDiagnostic, syncDropdowns,
+			onDraftReady: () => summaryFeature.render(),
 			measure: (info) => {
 				lastMeasures = info ? { ...info, encrypted: false } : null;
 				measurementsCurrent = !!info;

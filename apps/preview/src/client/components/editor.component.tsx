@@ -5,6 +5,7 @@ import { TemplateLibraryWorkspace } from './template-workspace.component.tsx';
 import { OperationWorkspaceComponent } from '../operation-workspace.ui.ts';
 import { ImageOptimizationComponent } from './image-optimization.component.tsx';
 import { CopyCodeControlComponent } from './copy-code-control.component.tsx';
+import { previewLanguageIcon } from '../icons.ui.ts';
 import { MAX_PREVIEW_REPEAT_COUNT } from '../document-state.model.ts';
 import { AppActionButton } from '../../../../../libs/app-shell/app-action.component.tsx';
 
@@ -83,7 +84,7 @@ export function EditorComponent() {
 			<div className="editor-panel-body">
 				<section id="editorHtmlPanel" className="editor-tab-panel editor-code-panel" role="tabpanel" aria-labelledby="editorTabHtml" hidden={activeTab !== 'html'}>
 					<div className="editor-view-toolbar">
-						<div className="editor-view-title"><span className="tech-logo technology-icon" data-technology-icon="html" aria-hidden="true" /><span data-i18n="htmlLabel">HTML</span></div>
+						<div className="editor-view-title"><img className="tech-logo" src={previewLanguageIcon('html')} alt="" aria-hidden="true" /><span data-i18n="htmlLabel">HTML</span></div>
 						<div className="editor-view-actions"><CopyCodeControlComponent id="copyHtml" statusId="copyHtmlStatus" /><button id="formatHtml" className="mini icon-text-btn" data-i18n-title="formatHtmlTitle" title="Indent & format HTML (Prettier)"><span className="button-icon" data-ui-icon="sparkles" /><span data-i18n="formatBtn">Format</span></button></div>
 					</div>
 					<div className="editor"><pre id="htmlHl" aria-hidden="true" /><textarea id="html" spellcheck={false} data-i18n-aria-label="htmlLabel" aria-label="HTML" /><span id="htmlErrorMarker" className="editor-error-marker" hidden /></div>
@@ -93,7 +94,7 @@ export function EditorComponent() {
 					<div className="editor-view-toolbar">
 						<div className="editor-view-title"><span data-i18n="styleLabel">Stylesheet</span></div>
 						<div className="editor-view-actions">
-							<label className="style-picker"><span className="sr-only" data-i18n="styleLabel">Stylesheet</span><select id="styleType" data-i18n-aria-label="styleLabel" aria-label="Stylesheet"><option value="css" data-icon-src="/assets/preview/icons/css3.svg">CSS</option><option value="scss" data-icon-src="/assets/preview/icons/sass.svg">SCSS</option><option value="less" data-icon-src="/assets/preview/icons/less.svg">Less</option><option value="sass" data-icon-src="/assets/preview/icons/sass.svg">Sass</option></select></label>
+							<label className="style-picker"><span className="sr-only" data-i18n="styleLabel">Stylesheet</span><select id="styleType" data-i18n-aria-label="styleLabel" aria-label="Stylesheet"><option value="css" data-icon-src={previewLanguageIcon('css')}>CSS</option><option value="scss" data-icon-src={previewLanguageIcon('scss')}>SCSS</option><option value="less" data-icon-src={previewLanguageIcon('less')}>Less</option><option value="sass" data-icon-src={previewLanguageIcon('sass')}>Sass</option></select></label>
 							<CopyCodeControlComponent id="copyStyles" statusId="copyStylesStatus" /><button id="formatCss" className="mini icon-text-btn" data-i18n-title="formatCssTitle" title="Format stylesheet (Prettier)"><span className="button-icon" data-ui-icon="sparkles" /><span data-i18n="formatBtn">Format</span></button>
 						</div>
 					</div>
