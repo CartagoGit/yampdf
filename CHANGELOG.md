@@ -6,6 +6,29 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.63.1] - 2026-12-30
+
+Lifecycle stage: alpha.
+
+- YamPdf Rust core 0.19.3. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.19.3. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.18.3. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf Preview 0.11.5. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.33. See [component changelog](apps/runner/CHANGELOG.md).
+- YamPdf Benchmarks Studio 0.1.15. See [component changelog](apps/benchmarks/CHANGELOG.md).
+- YamPdf Documentation dashboard 0.1.4. See [component changelog](apps/docs/CHANGELOG.md).
+- YamPdf external MCP server 0.1.2. See [component changelog](apps/external-mcp/CHANGELOG.md).
+
+### Changed
+
+- Reuse plain standard fonts during memory and file merges
+
+### Fixed
+
+- Quantify per-metric gaps using matched observations
+- Build the Python toolbox while native workers are produced
+- Align paired measurements and distinguish unreported metrics
+
 ## [0.63.0] - 2026-12-30
 
 Lifecycle stage: alpha.
