@@ -20,6 +20,7 @@ use serde_json::{json, Value};
 use tungstenite::{Message, WebSocket};
 
 use super::image_evidence_service::unique_direct_rgb_images;
+use super::print_geometry_service::{restore_sheet, STATIC_PAGE_SIZE};
 use crate::contract::job_contract::{
     enforce_render_source_bytes, enforce_render_stylesheet_count, image_evidence_limits,
     render_source_limits, ImageEvidenceLimits,
@@ -776,17 +777,17 @@ impl RenderSession {
     /// Render one staged HTML file to PDF bytes. The ordinary path does not
     /// request or construct image evidence.
     pub fn render(&mut self, html_path: &PathBuf, opts: &RenderOptions) -> Result<Vec<u8>, YamPdfError> {
-        self.render_internal(html_path, opts, false, StylesheetSnapshots::new()).map(|result| result.pdf)
+        self.render_internal(html_path, opts, false, None).map(|result| result.pdf)
     }
 
     /// Opt-in render that returns a bounded placement snapshot beside the
     /// exact PDF bytes produced by the single printToPDF call.
     pub fn render_with_evidence(&mut self, html_path: &PathBuf, opts: &RenderOptions) -> Result<RenderWithEvidence, YamPdfError> {
-        self.render_internal(html_path, opts, true, StylesheetSnapshots::new())
+        self.render_internal(html_path, opts, true, None)
     }
 
     pub(crate) fn render_staged(&mut self, staged: StagedRender, opts: &RenderOptions, include_evidence: bool) -> Result<RenderWithEvidence, YamPdfError> {
-        self.render_internal(&staged.html_path, opts, include_evidence, staged.stylesheets)
+        self.render_internal(&staged.html_path, opts, include_evidence, Some(staged.stylesheets))
     }
 
     fn create_target(&mut self) -> Result<(String, String), YamPdfError> {
@@ -828,7 +829,7 @@ impl RenderSession {
         Ok(())
     }
 
-    fn render_internal(&mut self, html_path: &PathBuf, opts: &RenderOptions, include_evidence: bool, stylesheets: StylesheetSnapshots) -> Result<RenderWithEvidence, YamPdfError> {
+    fn render_internal(&mut self, html_path: &PathBuf, opts: &RenderOptions, include_evidence: bool, staged_stylesheets: Option<StylesheetSnapshots>) -> Result<RenderWithEvidence, YamPdfError> {
         if !html_path.exists() {
             return Err(YamPdfError::new(RESOURCE_MISSING, "render", format!("html not found: {}", html_path.display())));
         }
@@ -836,6 +837,11 @@ impl RenderSession {
             .map_err(|error| YamPdfError::new(IO_ERROR, "render", format!("document path: {error}")))?;
         let document_url = url::Url::from_file_path(&absolute_html)
             .map_err(|()| YamPdfError::new(IO_ERROR, "render", "document path cannot be represented as a file URL"))?;
+        // Direct session callers receive the exact browser stream. Only
+        // static CSS-sized jobs staged by the planner can restore sheet edges.
+        let restore_css_size = staged_stylesheets.is_some() && !opts.js
+            && opts.prefer_css_page_size && opts.size_mm.is_none();
+        let stylesheets = staged_stylesheets.unwrap_or_default();
         let isolated = !stylesheets.is_empty();
         let (target_id, session_id) = if isolated {
             // A fresh target prevents intercepting requests from the previous
@@ -917,11 +923,23 @@ impl RenderSession {
                 params["paperWidth"] = json!(w / 25.4);
                 params["paperHeight"] = json!(h / 25.4);
             }
+            // A browser that rejects this optional probe can still print.
+            // A broken session will fail the print and use normal cleanup.
+            let css_size = if restore_css_size {
+                self.send("Runtime.evaluate", json!({
+                    "expression": STATIC_PAGE_SIZE, "returnByValue": true, "userGesture": false,
+                }), Some(&session_id)).ok().and_then(|result| result.pointer("/result/value").cloned())
+            } else {
+                None
+            };
             let r = self.send("Page.printToPDF", params, Some(&session_id))?;
             let data = r["data"].as_str().ok_or_else(|| YamPdfError::new(IO_ERROR, "render", "printToPDF returned no data"))?;
-            let pdf = base64::engine::general_purpose::STANDARD
+            let mut pdf = base64::engine::general_purpose::STANDARD
                 .decode(data)
                 .map_err(|e| YamPdfError::new(IO_ERROR, "render", format!("base64: {e}")))?;
+            if let Some(corrected) = css_size.as_ref().and_then(|value| restore_sheet(&pdf, value)) {
+                pdf = corrected;
+            }
             if !opts.js {
                 if let Some(evidence) = &mut image_evidence {
                 attach_unique_pdf_image_matches(&pdf, evidence);
