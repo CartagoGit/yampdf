@@ -2,7 +2,7 @@
 id: c-73757bdf
 title: "Prepare the numeric native supervisor and comparison studio release"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
