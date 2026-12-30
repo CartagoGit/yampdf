@@ -2,7 +2,7 @@
 id: f-8ad1c332
 title: "Show compact interactive download activity and period shares"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-30
@@ -30,12 +30,15 @@ The downloads charts should be visible immediately and distinguish measured vers
 - global_gate: none
 
 ### S1 — Present measured daily counts and period shares with localized responsive charts
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/downloads/src/components/downloads-chart.component.tsx`, `new:apps/downloads/src/components/downloads-share.component.tsx`, `apps/downloads/src/components/downloads-view.component.tsx`, `apps/downloads/src/styles/downloads.scss`, `apps/downloads/tests/downloads-chart.spec.ts`, `apps/docs/tests/downloads.spec.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "Run `bun test apps/downloads/tests/downloads-chart.spec.ts apps/docs/tests/downloads.spec.ts` with real Chromium and inspect mobile and desktop screenshots."
+- shipped-in: `3ffa7930a48e`
+- review-state: in_review
+- review-implementer: gpt-6.2-astra
 
 ## acceptance
 
@@ -44,4 +47,4 @@ The downloads charts should be visible immediately and distinguish measured vers
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.2-astra","at":"2026-12-30T23:34:39.849Z","generation":1,"models":[{"model":"gpt-6.2-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-astra/f-8ad1c332-all/downloads-charts"}
+- ledger: {"activeMs":1034255,"agent":"gpt-6.2-astra","at":"2026-12-30T23:34:39.849Z","generation":1,"models":[{"model":"gpt-6.2-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-astra/f-8ad1c332-all/downloads-charts","wallMs":1034255}
