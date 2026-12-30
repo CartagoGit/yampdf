@@ -42,6 +42,10 @@ export function versionShares(observations: readonly DownloadObservation[], pack
 	})).sort((a, b) => b.count - a.count);
 }
 
+const reportedTotals = {
+	en: 'Reported version total', es: 'Total de versiones informadas',
+	fr: 'Total des versions déclarées', pt: 'Total das versões informadas',
+};
 const rollingLabels = {
 	en: 'Last 7 days reported by npm', es: 'Últimos 7 días según npm',
 	fr: '7 derniers jours selon npm', pt: 'Últimos 7 dias segundo o npm',
@@ -73,7 +77,7 @@ export function DownloadsShare({ items, versions, rolling, locale, period, inter
 	const share = (count: number) => total ? percent.format(count / total) : '—';
 	let offset = 0;
 	return <AppPanel as="figure" className="downloads__share">
-		<figcaption><h2>{labels[locale][versions ? 1 : 0]}</h2><small>{rolling ? rollingLabels[locale] : period}</small></figcaption>
+		<figcaption><h2>{labels[locale][versions ? 1 : 0]}</h2><small>{rolling ? rollingLabels[locale] : period}{versions && ` · ${reportedTotals[locale]}: ${number.format(total)}`}</small></figcaption>
 		{items.length ? <div class="downloads__share-content">
 			<div class="downloads__ring">
 				<svg viewBox="0 0 120 120" aria-hidden="true">

@@ -373,6 +373,18 @@
   [data-series-color="7"] { --downloads-series: #b990a9; }
   [data-series-color="8"] { --downloads-series: #9592d6; }
 
+  &__legend-short { display: none; }
+  @media (max-width: 700px) {
+    &__legend {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-1);
+      font-size: .78rem;
+    }
+    &__legend-short { display: inline; }
+    &__legend-full { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+    &__share-content { align-items: start; }
+  }
   &__series-swatch {
     display: inline-block;
     flex: 0 0 .65rem;

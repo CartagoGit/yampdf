@@ -9,6 +9,7 @@ import { resolveDownloadCatalog } from "../../../libs/package-downloads/download
 import type { NativeDistributionLane } from "../../../libs/package-downloads/native-distribution.service.ts";
 import { selectPackageDownloads } from "../../../libs/package-downloads/downloads-query.service.ts";
 import { statisticsIdentity, registryCounterUrl, type DownloadObservation, type DownloadSnapshot, type PackageIdentity, type SecondaryChannel } from "../../../libs/package-downloads/downloads.model.ts";
+import { versionShares, npmVersionShares } from "../../downloads/src/components/downloads-share.component.tsx";
 import { DownloadsView } from "../../downloads/src/components/downloads-view.component.tsx";
 import { PREVIEW_LINK_THEMES } from "../../../libs/capabilities/preview-link.model.ts";
 import { docsBrowser } from "./browser-fixture.helper.ts";
@@ -42,6 +43,17 @@ function observation(changes: Partial<DownloadObservation>): DownloadObservation
   };
 }
 
+test("period shares deduplicate daily records, prefer exact coverage, and isolate npm rolling responses", () => {
+  const daily = observation({ level: "version", version: "1.2.0", downloads: 4 });
+  const week = observation({ ...daily, interval: "weekly", start: "2026-12-04", end: day, downloads: 19 });
+  const rolling = observation({ ...daily, interval: "seven-day-version", start: null, end: null, downloads: 8, status: "partial" });
+  const records = [daily, week, rolling, observation({ ...daily, interval: "cumulative", downloads: 9999 }),
+    observation({ ...rolling, observedAt: "2026-12-09T01:00:00Z", version: "1.0", downloads: 330 }),
+    observation({ ...rolling, version: "2.0", downloads: 0, status: "reportable-zero" })];
+  expect(versionShares(records, [npmPackage], "2026-12-04", day).map(row => row.count)).toEqual([19]);
+  expect(versionShares(records, [npmPackage], day, day).map(row => row.count)).toEqual([4]);
+  expect(npmVersionShares(records).map(row => [row.label, row.count])).toEqual([["1.2.0", 8], ["2.0", 0]]);
+});
 test("bilingual C and C++ overview cards distinguish the pending core from the last verified installer", () => {
   const pendingVersion = "0.17.4";
   const historicalVersion = "0.17.3";
@@ -326,6 +338,28 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
             withinViewport: true, fits: true, localIcons: true, hasPills: overview, detailsOpen: false,
             registrySection: true, assetSection: true, assetRows: 2, sourceLinks: 1, packageCard: overview });
           if (overview && (width === 1440 || width === 390)) {
+            const geometry = await browser.client.evaluate(`(() => {
+              const bars = document.querySelector('.downloads__chart').getBoundingClientRect();
+              const share = document.querySelector('.downloads__share').getBoundingClientRect();
+              const option = document.querySelectorAll('.downloads__share-list button')[1];
+              option.focus();
+              return [bars.top, bars.right, share.top, share.left, share.bottom, innerHeight, option.textContent];
+            })()`) as [number, number, number, number, number, number, string];
+            if (width === 1440) {
+              expect(Math.abs(geometry[0] - geometry[2])).toBeLessThan(2);
+              expect(geometry[3]).toBeGreaterThan(geometry[1]);
+            }
+            expect(geometry[4]).toBeLessThanOrEqual(geometry[5]);
+            expect(geometry[6]).toContain("5");
+            expect(await browser.client.evaluate(`document.querySelector('.downloads__ring-value strong').textContent`)).toMatch(/22[,.]7/);
+            const firstChoice = await browser.client.evaluate(`(() => {
+              const button = document.querySelector('.downloads__share-list button');
+              const box = button.getBoundingClientRect();
+              return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+            })()`) as { x: number; y: number };
+            await browser.client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [firstChoice] });
+            await browser.client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+            expect(await browser.client.evaluate(`document.querySelector('.downloads__share-list button').getAttribute('aria-pressed')`)).toBe("true");
             const point = (day: string) => browser.client.evaluate(`(() => {
               const bar = document.querySelector('[data-day="${day}"]');
               bar.scrollIntoView({ block: 'center' });

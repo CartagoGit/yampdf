@@ -121,7 +121,8 @@ export function DownloadsChart({ series, locale, prefix, end, days, interactive,
 					{series.map(({ package: item, color, label, total }) => <li key={item.componentId} data-series-color={color}>
 						<span class="downloads__series-swatch" aria-hidden="true" />
 						<DownloadLanguageIcon id={item.componentId} locale={locale} prefix={prefix} />
-						<span>{label}</span>
+						<span class="downloads__legend-full">{label}</span>
+						<span class="downloads__legend-short" aria-hidden="true">{item.componentId === 'ts' ? 'TS / JS' : packageLanguage(item.title)}</span>
 						<strong data-series-total={item.componentId}>{number.format(total)}</strong>
 					</li>)}
 				</ul>
