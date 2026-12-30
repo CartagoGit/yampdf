@@ -2,7 +2,7 @@
 id: x-2d27d722
 title: "Restore scroll position when returning to source comparison"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-30
@@ -29,13 +29,16 @@ Expanding a source pane can clamp its scroll coordinates, and identical accessib
 - global_gate: none
 
 ### S1 — Restore comparison offsets and identify file actions
-- **Status**: pending
+- **Status**: review
 - **Files**: `libs/app-shell/code-focus.ui.ts`, `apps/docs/tests/playground.spec.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "Run `bun run typecheck` and `bun run validate`."
   - "Run `bun test apps/docs/tests/playground.spec.ts` to verify localized accessible names, stable focus and both scroll axes in Chromium at narrow and wide viewport widths."
+- shipped-in: `9706b2ade5c9`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
@@ -45,4 +48,4 @@ Expanding a source pane can clamp its scroll coordinates, and identical accessib
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-30T20:41:24.933Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/x-2d27d722-all/source-comparison-position"}
+- ledger: {"activeMs":200067,"agent":"gpt-6.2-sol","at":"2026-12-30T20:41:24.933Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/x-2d27d722-all/source-comparison-position","wallMs":200067}
