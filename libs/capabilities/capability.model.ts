@@ -54,6 +54,12 @@ export interface BindingLanguageCapability {
 	setup: string[];
 }
 
+/** Use the language name when an older descriptor includes its sample role. */
+export function sdkLanguageTitle({ title, purpose }: { title: string; purpose?: string }): string {
+	if (purpose !== 'code-example') return title;
+	return title.replace(/ SDK example$/u, '');
+}
+
 export interface BindingCapabilityDescriptor {
 	format: 'yampdf-binding-capabilities';
 	bindingVersion: number;
