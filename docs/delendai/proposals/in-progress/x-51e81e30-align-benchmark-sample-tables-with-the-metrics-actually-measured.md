@@ -2,7 +2,7 @@
 id: x-51e81e30
 title: "Align benchmark sample tables with the metrics actually measured"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-30
