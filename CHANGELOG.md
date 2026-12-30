@@ -6,6 +6,48 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.69.0] - 2026-12-30
+
+Lifecycle stage: alpha.
+
+- YamPdf Preview 0.11.14. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf Benchmarks Studio 0.1.24. See [component changelog](apps/benchmarks/CHANGELOG.md).
+- YamPdf package downloads 0.1.36. See [component changelog](apps/downloads/CHANGELOG.md).
+- YamPdf Documentation dashboard 0.1.15. See [component changelog](apps/docs/CHANGELOG.md).
+- YamPdf external MCP server 0.1.6. See [component changelog](apps/external-mcp/CHANGELOG.md).
+
+### Added
+
+- Serve verified Rust template PDFs with the shared viewer on Pages
+- Clarify multicomparison chart scale
+- Verify daily package statistics and separate registry totals
+- Publish licensed language icons
+- Keep a localized copy button inside each code panel and copy the active sample
+
+### Changed
+
+- Stream gallery media only for selected or visible templates
+- Share Preview viewport geometry, scrolling and page transitions across public routes
+- Present five localized destinations with manifest versions in a responsive dashboard
+- Opt in to transitions before the Preview stylesheet loads
+- Keep sticky navigation legible above scrolling pages with a solid theme fallback
+- Link the localized introduction to generated SDK examples for four concrete tasks
+- Localize the daily downloads chart and registry labels
+- Render daily package stacks and collapsible download reports
+- Show reset registry counters in download totals
+- Inspect local benchmark summaries and evidence manifests in an accessible JSON dialog
+- Keep mobile commands scrollable without scripts and bind copy after benchmark hydration
+- Share clipboard handling with JSON evidence and keep fallback selection inside modal dialogs
+
+### Fixed
+
+- Align the active sheet on page and width fit without moving manual zoom
+- Preserve keyboard focus and row height during lazy thumbnail loading
+- Reject inconsistent metrics and flag omitted version counters as stale
+- Distinguish omitted provisional days from settled history
+- Keep commands readable in start-aligned grids
+- Preserve original language colors across install tabs and changing SDK controls
+
 ## [0.68.0] - 2026-12-30
 
 Lifecycle stage: alpha.
