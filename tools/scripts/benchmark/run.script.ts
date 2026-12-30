@@ -8,7 +8,7 @@ import type { BenchmarkEvidence, BenchmarkSample } from '../../../libs/benchmark
 import type { BenchmarkWorkload } from '../../../libs/benchmark-contract/workload.registry.ts';
 import { evidenceDigest, workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
 import { resolveRenderInputs } from '../benchmark-artifacts/render-plan.service.ts';
-import { verifyCurrentPublicNpmReceipt } from '../benchmark-artifacts/provenance.service.ts';
+import { stagePhpComparator, stagePublicPhpInputs, verifyCurrentPublicNpmReceipt } from '../benchmark-artifacts/provenance.service.ts';
 import { runFileMergeStress } from './file-merge-stress.service.ts';
 import { tryParseVersion } from '../release/engine/version.helper.ts';
 import { MEDIA_BOX_TOLERANCE_PT, classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, npmPackageIntegrityMatches, parseToolboxImageInspection, parseToolboxPins, participantElapsedMs, pdfEvidenceCommand, textSeparator, sampleWallRange, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, selectWorkload, sha256, smokeWorkload, verifyOutputEvidence, verifyRenderOutputEvidence, wheelLockPackageDigest, writeInputs } from './benchmark.service.ts';
@@ -76,8 +76,15 @@ interface PhpCandidateProvenance { schemaVersion: number; component: string; tag
 interface GitHubRunEvidence { databaseId: number; headSha: string; headBranch: string; workflowName: string; event: string; status: string; conclusion: string; url: string }
 interface GitHubRunAttemptEvidence { id: number; run_attempt: number; head_sha: string; status: string; conclusion: string }
 interface GitHubArtifactEvidence { id: number; name: string; size_in_bytes: number; expired: boolean; digest: string; workflow_run: { id: number; head_branch: string; head_sha: string; repository_id: number } }
-interface PhpBenchmarkState {
- candidateArchivePath: string; candidateDir: string; candidateArtifactZipPath: string; candidateReceipt: PhpCandidateReceipt; candidateProvenance: PhpCandidateProvenance; candidate: { version: string; commit: string; projectTag: string; promotionPullRequest: number; bytes: number; sha256: string; workflow: GitHubRunEvidence; artifact: GitHubArtifactEvidence; workflowArtifactSha256: string };
+type PhpAdmission = {
+	publication?: false;
+	candidateDir: string; candidateArtifactZipPath: string; candidateReceipt: PhpCandidateReceipt; candidateProvenance: PhpCandidateProvenance; candidate: { version: string; commit: string; projectTag: string; promotionPullRequest: number; bytes: number; sha256: string; workflow: GitHubRunEvidence; artifact: GitHubArtifactEvidence; workflowArtifactSha256: string };
+} | {
+	publication: true;
+	candidate: { version: string; commit: string; bytes: number; sha256: string };
+};
+type PhpBenchmarkState = PhpAdmission & {
+ candidateArchivePath: string;
  workerPath: string; workerManifest: WorkerManifest; worker: { bytes: number; sha256: string; version: string; revision: string; target: string; releaseTag: string };
  packageLock: PhpPackageLock; packageArchivePaths: string[];
  toolbox: { image: string; imageId: string; imageIdentity: ReturnType<typeof parseToolboxImageInspection>; qpdfVersion: string; phpVersion: string; composerVersion: string; buildEvidence: Record<string, unknown> };
@@ -484,17 +491,54 @@ async function verifyPhpInputs(args: Args, workload: BenchmarkWorkload): Promise
 		|| workerAssets[0]?.sha256 !== workerHash.sha256 || workerAssets[0]?.bytes !== workerHash.bytes) {
 		throw new Error('The PHP registry candidate and exact public release worker do not share the same source revision.');
 	}
+	return {
+		candidateArchivePath: candidatePath, candidateDir, candidateArtifactZipPath, candidateReceipt: receipt, candidateProvenance: provenance,
+		candidate: { version: receipt.version, commit: receipt.commit, projectTag: publicRelease.tagName, promotionPullRequest: provenance.pullRequest,
+			bytes: candidateHash.bytes, sha256: candidateHash.sha256, workflow, artifact: workflowArtifact, workflowArtifactSha256: artifactZipHash.sha256 },
+		workerPath, workerManifest,
+		worker: { bytes: workerHash.bytes, sha256: workerHash.sha256, version: workerManifest.coreVersion, revision: workerManifest.revision,
+			target: workerAssets[0]!.target, releaseTag: workerManifest.releaseTag },
+		...await verifyPhpEnvironment(args.phpPackageArchives, false),
+	};
+}
+
+export async function preparePublicPhpBenchmark(root: string, directory: string) {
+	const { archive, version, commit, worker } = await stagePublicPhpInputs(root, directory);
+	const manifest = parseJson<WorkerManifest>(await readFile(worker.manifestPath, 'utf8'), 'Published PHP worker');
+	const workerHash = await hashFile(worker.workerPath);
+	const state: PhpBenchmarkState = {
+		publication: true, candidateArchivePath: archive,
+		candidate: { version, commit, ...await hashFile(archive) },
+		workerPath: worker.workerPath, workerManifest: manifest,
+		worker: { ...workerHash, version: manifest.coreVersion, revision: manifest.revision, target: 'linux-x64-glibc', releaseTag: manifest.releaseTag },
+		...await verifyPhpEnvironment(directory, true),
+	};
+	const packages = state.packageLock.packages;
+	return {
+		version, commit, sha256: state.candidate.sha256, worker: state.worker,
+		comparatorVersion: `${packages[0]!.version} + FPDF ${packages[1]!.version}`,
+		comparatorDigest: phpComparatorDigest(state.packageLock), packages,
+		measure: (output: string) => measurePhpWorkload(state, selectWorkload('merge-10-ordered-memory'), output),
+	};
+}
+
+function phpComparatorDigest(lock: PhpPackageLock) {
+	return evidenceDigest(lock.packages.map(({ name, version, sha256 }) => ({ name, version, sha256 })));
+}
+
+async function verifyPhpEnvironment(archives: string, download: boolean) {
 	const packageLock = parseJson<PhpPackageLock>(await readFile(join(ROOT, 'tools/scripts/benchmark/php-packages.registry.json'), 'utf8'), 'PHP comparator package lock');
 	if (packageLock.schemaVersion !== 1 || packageLock.comparator !== 'setasign/fpdi + setasign/fpdf'
 		|| packageLock.registry !== 'https://repo.packagist.org/p2' || packageLock.packages.length !== 2
 		|| packageLock.packages.map(({ name }) => name).join(',') !== 'setasign/fpdi,setasign/fpdf') {
 		throw new Error('The offline PHP comparator package lock is invalid or incomplete.');
 	}
-	const packageArchiveDirectory = await realpath(args.phpPackageArchives);
+	const packageArchiveDirectory = await realpath(archives);
 	const packageArchivePaths = await Promise.all(packageLock.packages.map(async (entry) => {
 		if (!/^[a-f0-9]{40}$/u.test(entry.sourceCommit) || !/^[a-f0-9]{64}$/u.test(entry.sha256)
 			|| entry.archive !== `https://api.github.com/repos/Setasign/${entry.name === 'setasign/fpdi' ? 'FPDI' : 'FPDF'}/zipball/${entry.sourceCommit}`
 			|| entry.metadata !== `${packageLock.registry}/${entry.name}.json` || !entry.license) throw new Error(`Invalid official Composer pin for ${entry.name}@${entry.version}.`);
+		if (download) await stagePhpComparator(packageArchiveDirectory, entry);
 		const archivePath = await realpath(join(packageArchiveDirectory, entry.filename));
 		if (dirname(archivePath) !== packageArchiveDirectory || (await hashFile(archivePath)).sha256 !== entry.sha256) {
 			throw new Error(`PHP comparator archive failed exact source-revision SHA-256 verification: ${entry.filename}`);
@@ -540,12 +584,6 @@ async function verifyPhpInputs(args: Args, workload: BenchmarkWorkload): Promise
 		throw new Error('The toolbox PHP/Composer/qpdf runtime does not match the pinned image identity or could not be observed.');
 	}
 	return {
-		candidateArchivePath: candidatePath, candidateDir, candidateArtifactZipPath, candidateReceipt: receipt, candidateProvenance: provenance,
-		candidate: { version: receipt.version, commit: receipt.commit, projectTag: publicRelease.tagName, promotionPullRequest: provenance.pullRequest,
-			bytes: candidateHash.bytes, sha256: candidateHash.sha256, workflow, artifact: workflowArtifact, workflowArtifactSha256: artifactZipHash.sha256 },
-		workerPath, workerManifest,
-		worker: { bytes: workerHash.bytes, sha256: workerHash.sha256, version: workerManifest.coreVersion, revision: workerManifest.revision,
-			target: workerAssets[0]!.target, releaseTag: workerManifest.releaseTag },
 		packageLock, packageArchivePaths,
 		toolbox: { image: TOOLBOX, imageId: image.id, imageIdentity: image, qpdfVersion, phpVersion, composerVersion,
 			buildEvidence: { dockerfileSha256, dockerfileWorkingGitBlob: dockerfileWorkingBlob.status === 0 ? dockerfileWorkingBlob.stdout.trim() : null,
@@ -1565,7 +1603,7 @@ function evidenceForPhp(participant: 'yampdf' | 'fpdi', attempts: Invocation[], 
 	const failedAttempts = attempts.length - good.length;
 	const isYampdf = participant === 'yampdf';
 	const version = isYampdf ? state.candidate.version : String(install.comparatorProbe.version);
-	const packageDigest = isYampdf ? state.candidate.sha256 : evidenceDigest(state.packageLock.packages.map(({ name, version: packageVersion, sha256: packageSha256 }) => ({ name, version: packageVersion, sha256: packageSha256 })));
+	const packageDigest = isYampdf ? state.candidate.sha256 : phpComparatorDigest(state.packageLock);
 	const result: BenchmarkEvidence['result'] = invalid ? {
 		status: 'invalid-output', reason: `qpdf rejected or mismatched output in pair ${invalid.pair}.`,
 		oracleReceiptDigest: String((invalid.oracle as { receiptDigest?: unknown } | null)?.receiptDigest ?? 'unavailable'),
@@ -1586,9 +1624,9 @@ function evidenceForPhp(participant: 'yampdf' | 'fpdi', attempts: Invocation[], 
 			schemaVersion: 1,
 			identity: { ...identity, inputDigest, profile: workload.profile, environment: environmentRecord },
 			participant: {
-				language: 'php', library: isYampdf ? 'yampdf' : 'setasign/fpdi + setasign/fpdf', version,
+				language: 'php', library: isYampdf ? 'yampdf' : state.publication ? 'fpdi' : state.packageLock.comparator, version,
 				packageDigest: isYampdf ? `sha256:${packageDigest}` : packageDigest, runtime: `PHP ${state.toolbox.phpVersion}`, engine: null,
-				source: isYampdf ? 'unreleased-candidate' : 'public-release',
+				source: isYampdf && !state.publication ? 'unreleased-candidate' : 'public-release',
 			},
 			result,
 		},
@@ -1603,12 +1641,15 @@ function evidenceForPhp(participant: 'yampdf' | 'fpdi', attempts: Invocation[], 
 }
 
 async function runPhpWorkload(args: Args, workload: BenchmarkWorkload) {
-	const state = await verifyPhpInputs(args, workload);
+	await measurePhpWorkload(await verifyPhpInputs(args, workload), workload, args.output);
+}
+
+async function measurePhpWorkload(state: PhpBenchmarkState, workload: BenchmarkWorkload, output?: string) {
 	const runId = randomUUID();
-	const runDir = resolve(args.output ?? join(ROOT, '.cache/yampdf/benchmarks', `smoke-php-${runId}`));
+	const runDir = resolve(output ?? join(ROOT, '.cache/yampdf/benchmarks', `smoke-php-${runId}`));
 	await mkdir(runDir, { recursive: true });
 	await Promise.all(['inputs', 'outputs', 'scratch', 'attempts', 'oracles', 'admission'].map((name) => mkdir(join(runDir, name), { recursive: true })));
-	await Promise.all([
+	if (!state.publication) await Promise.all([
 		copyFile(join(state.candidateDir, 'yampdf-composer.zip'), join(runDir, 'admission/yampdf-composer.zip')),
 		copyFile(join(state.candidateDir, 'receipt.json'), join(runDir, 'admission/receipt.json')),
 		copyFile(join(state.candidateDir, 'provenance.json'), join(runDir, 'admission/provenance.json')),
@@ -1643,13 +1684,14 @@ async function runPhpWorkload(args: Args, workload: BenchmarkWorkload) {
 		workload: { id: workload.id, version: workload.version, operation: workload.operation, profile: workload.profile, corpus: workload.corpus, semantics: workload.semantics },
 		identity: { ...identity, inputDigest, environment: env },
 		participants: {
-			yampdf: { evidence: yampdf.evidence, stats: yampdf.stats, candidate: state.candidate, candidateReceipt: state.candidateReceipt,
-				provenance: state.candidateProvenance, worker: state.worker, workerManifest: state.workerManifest, installation: install.candidateInstall },
+			yampdf: { evidence: yampdf.evidence, stats: yampdf.stats,
+				...(state.publication ? { package: state.candidate } : { candidate: state.candidate, candidateReceipt: state.candidateReceipt, provenance: state.candidateProvenance }),
+				worker: state.worker, workerManifest: state.workerManifest, installation: install.candidateInstall },
 			fpdi: { evidence: fpdi.evidence, stats: fpdi.stats, comparator: state.packageLock, packageArchives: state.packageLock.packages,
 				platformException: state.packageLock.packages.find(({ name }) => name === 'setasign/fpdf')?.measuredCorpusExtensionException,
 				installation: install.comparatorInstall, installedPackages: install.comparatorProbe },
 		},
-		admission: { candidateRun: state.candidate.workflow, artifact: state.candidate.artifact, workflowArtifactSha256: state.candidate.workflowArtifactSha256,
+		admission: state.publication ? { registry: 'packagist', sourceCommit: state.candidate.commit } : { candidateRun: state.candidate.workflow, artifact: state.candidate.artifact, workflowArtifactSha256: state.candidate.workflowArtifactSha256,
 			copiedEvidenceDirectory: join(runDir, 'admission') },
 		pairing: { seed: '0x50485042', order, sampleCount: SAMPLE_COUNT, warmups: 0,
 			boundary: 'fresh PHP process and fresh constrained offline container per participant operation',
@@ -1658,7 +1700,9 @@ async function runPhpWorkload(args: Args, workload: BenchmarkWorkload) {
 		attempts, toolbox: state.toolbox, resourcePolicy: PDF_OPERATION_RESOURCE_POLICY,
 		oracles: { qpdfVersion: state.toolbox.qpdfVersion, independent: true, expectedPageCount: workload.semantics.outputPageCount, checked: attempts.length },
 		limitations: [
-			'This PHP comparison measures the certified but unpublished yampdf/yampdf 0.10.3 candidate against FPDI 2.6.11 with FPDF 1.9.0; it is not a public PHP registry result.',
+			state.publication
+				? 'The Composer package is installed offline from the verified Packagist Git source and its recorded compatible release worker.'
+				: 'The certified PHP candidate is not a public PHP registry result.',
 			'YamPdf mergeBytes sends the ten in-memory PDF strings to its native worker. FPDI reads those same strings with StreamReader::createByString, imports each page into an FPDF template, and reserializes the output; worker startup is inside YamPdf timing.',
 			'The comparator rebuilds pages as templates and this text-only corpus does not exercise links, forms, annotations, signatures, encrypted inputs, images, or non-visual PDF structure.',
 			'FPDF declares ext-gd but the toolbox lacks GD. Composer ignores only that platform requirement for this scoped text-only corpus; the FPDF image API is not called. Results do not claim image-input performance or support.',
@@ -1669,8 +1713,11 @@ async function runPhpWorkload(args: Args, workload: BenchmarkWorkload) {
 	const summaryPath = join(runDir, 'summary.json');
 	await writeFile(summaryPath, `${JSON.stringify(receipt, null, 2)}\n`);
 	const statuses = [yampdf.evidence.result.status, fpdi.evidence.result.status];
-	console.log(JSON.stringify({ runId, runDir, summaryPath, status: statuses.every((status) => status === 'measured') ? 'measured' : 'failed-or-invalid', sampleCountPerParticipant: SAMPLE_COUNT, qpdfVersion: state.toolbox.qpdfVersion }, null, 2));
-	if (!statuses.every((status) => status === 'measured')) process.exitCode = 1;
+	if (!state.publication) console.log(JSON.stringify({ runId, runDir, summaryPath, status: statuses.every((status) => status === 'measured') ? 'measured' : 'failed-or-invalid', sampleCountPerParticipant: SAMPLE_COUNT, qpdfVersion: state.toolbox.qpdfVersion }, null, 2));
+	if (!statuses.every((status) => status === 'measured')) {
+		if (state.publication) throw new Error('Public PHP benchmarks did not pass all six independent output checks.');
+		process.exitCode = 1;
+	}
 }
 
 async function main() {
