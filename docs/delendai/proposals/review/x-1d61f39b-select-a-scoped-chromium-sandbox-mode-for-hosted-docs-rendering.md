@@ -2,7 +2,7 @@
 id: x-1d61f39b
 title: "Select a scoped Chromium sandbox mode for hosted Docs rendering"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: general
 date: 2026-12-30
@@ -29,12 +29,15 @@ Docs native gallery rendering fails during browser startup while Preview passes 
 - global_gate: none
 
 ### S1 — Probe browser sandbox support before both native Docs render steps
-- **Status**: pending
+- **Status**: review
 - **Files**: `.github/actions/build-docs/action.yml`, `new:tools/scripts/ci/docs-render-workflow.spec.ts`
 - **Gate**: type
 - **Decisions**: none
 - acceptance:
   - "Run `bun test tools/scripts/ci/docs-render-workflow.spec.ts` and the real Docs native gallery browser test with the cached pinned engine."
+- shipped-in: `7ec4a83d190d`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 

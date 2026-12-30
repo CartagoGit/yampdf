@@ -81,12 +81,16 @@ if (playground) {
     const selectors = new Map([operationSelect, languageSelect, exampleSelect, executionSelect]
       .filter((select): select is HTMLSelectElement => select !== null)
       .map(select => [select, enhanceDropdown(select)] as const));
+    const icons = new Map([...languageSelect.options, ...executionSelect?.options ?? []]
+      .map(option => [option.value, option.dataset.iconSrc]));
     const languageTitles = new Map([...languageSelect.options].map((option) => [option.value, option.textContent ?? option.value]));
     const executionTitles = new Map([...executionSelect?.options ?? []].map((option) => [option.value, option.textContent ?? option.value]));
     const selectOptions = (select: HTMLSelectElement, values: readonly string[], titles: ReadonlyMap<string, string>, selected: string): void => {
       select.replaceChildren(...values.map((value) => {
         const option = document.createElement("option");
         option.value = value;
+        const icon = select === exampleSelect ? undefined : icons.get(value);
+        if (icon) option.dataset.iconSrc = icon;
         option.textContent = titles.get(value) ?? value;
         option.selected = value === selected;
         return option;

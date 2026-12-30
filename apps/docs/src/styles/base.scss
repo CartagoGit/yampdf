@@ -220,6 +220,19 @@ small {
 .note {
   margin: 0 var(--page-gutter) var(--space-8);
 }
+// Full-colour artwork needs the same light backing in every theme.
+:is(.install, .playground, .bench-studio) :is(img[data-language-icon], img[data-icon-kind="language"]) {
+  object-fit: contain;
+  flex: none;
+  padding: 2px;
+  background-color: #f8fafc;
+  border-radius: .3rem;
+}
+.bench-studio__select-field label:has(img) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
 .playground {
   max-width: 100%;
   margin: 0 auto 4rem;
@@ -424,7 +437,7 @@ small {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       label[for="sdk-ts"] { grid-column: auto; }
       .install__choice label[for="sdk-ts"] { font-size: .75rem; overflow-wrap: anywhere; }
-      label img { display: none; }
+      .install__choice label { gap: .35rem; }
     }
   }
 
@@ -449,12 +462,6 @@ small {
     input:checked + label {
       color: var(--accent-ink);
       background: var(--accent);
-    }
-
-    label img {
-      background: var(--brand-cream);
-      padding: 2px;
-      border-radius: 4px;
     }
 
     input:checked ~ .install__guide {

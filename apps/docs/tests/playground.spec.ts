@@ -444,6 +444,12 @@ test("switching SDK examples replaces the live setup, links and copied code", as
           const source = document.querySelector('[data-playground-code]').textContent;
           const row = document.querySelector('[data-playground-setup] [data-sdk-setup]');
           const link = row?.querySelector('a');
+          const dropdown = document.querySelector("[data-playground-language]").closest(".dd");
+          const logo = dropdown.querySelector('.dd-btn img[data-icon-kind="language"]');
+          const selectedLogo = logo?.getAttribute("src");
+          dropdown.querySelector(".dd-btn").click();
+          const menuLogos = [...dropdown.querySelectorAll('.dd-option img[data-icon-kind="language"]')];
+          dropdown.querySelector(".dd-btn").click();
           const sourceMatches = copied === source && source.length > 0;
           const setupCode = row?.querySelector('code');
           if (setupCode) {
@@ -454,6 +460,8 @@ test("switching SDK examples replaces the live setup, links and copied code", as
             language: new URL(location.href).searchParams.get('language'),
             setup: row?.dataset.sdkSetup,
             href: link?.getAttribute('href') ?? null,
+            selectedLogo,
+            listed: menuLogos.some(item => item.getAttribute("src") === selectedLogo),
             copied: sourceMatches && (!setupCode || copied === setupCode.textContent),
           });
         }
@@ -463,7 +471,8 @@ test("switching SDK examples replaces the live setup, links and copied code", as
       for (const [index, language] of (["ts", "python", "ts"] as const).entries()) {
         const channel = channels.get(language)!;
         expect(observations[index]).toMatchObject({
-          language, setup: channel.kind, copied: true,
+          language, setup: channel.kind, copied: true, listed: true,
+          selectedLogo: language === "ts" ? "/yampdf/assets/languages/typescript.svg" : "/yampdf/assets/languages/python.svg",
           href: "url" in channel ? channel.url : null,
         });
       }
