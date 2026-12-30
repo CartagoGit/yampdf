@@ -2,7 +2,7 @@
 id: f-ab507773
 title: "Refresh public registry download counters when opening the downloads app"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: downloads
 date: 2026-12-30
@@ -29,13 +29,16 @@ A static release snapshot can lag public statistics. Partial coverage is not zer
 - global_gate: none
 
 ### S1 — Share browser-safe collection and retain verified rows from non-CORS providers
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/downloads/src/client/downloads.ui.tsx`, `libs/package-downloads/downloads.model.ts`, `libs/package-downloads/downloads.registry.ts`, `libs/package-downloads/downloads.service.ts`, `new:libs/package-downloads/live-downloads.service.ts`, `new:libs/package-downloads/tests/live-downloads.spec.ts`, `libs/package-downloads/downloads-query.service.ts`
 - **Gate**: type
 - **Decisions**: Share the collector with CLI, keep valid fallback counts with original dates, bound all network calls and exclude credentials, referrers and arbitrary hosts.
 - acceptance:
   - "Run `bun test libs/package-downloads/tests` with partial responses, unavailable sources and stale data."
   - "Run `bun run validate` after the browser and CLI tests."
+- shipped-in: `f994d4d57057`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -45,4 +48,4 @@ A static release snapshot can lag public statistics. Partial coverage is not zer
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-30T23:35:26.589Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/f-ab507773-all/live-downloads"}
+- ledger: {"activeMs":881191,"agent":"gpt-6.3-astra","at":"2026-12-30T23:35:26.589Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/f-ab507773-all/live-downloads","wallMs":881191}
