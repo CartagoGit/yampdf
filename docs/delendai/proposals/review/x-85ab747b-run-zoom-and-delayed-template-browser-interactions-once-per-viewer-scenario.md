@@ -2,7 +2,7 @@
 id: x-85ab747b
 title: "Run zoom and delayed template browser interactions once per viewer scenario"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-30
@@ -29,7 +29,7 @@ Local Chromium took 36 seconds for the zoom case. Stateful browser expressions u
 - global_gate: none
 
 ### S1 — Time and exercise exactly one final verification and one superseded template interaction
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-e9d175e5, x-1e9f005d, x-b3c92cd4]
 - **Files**: `apps/preview/tests/browser.spec.ts`, `apps/preview/src/application/preview-command.service.ts`, `apps/preview/tests/preview-command-timing.spec.ts`
 - **Gate**: type
@@ -37,6 +37,9 @@ Local Chromium took 36 seconds for the zoom case. Stateful browser expressions u
 - acceptance:
   - "Run `bun test apps/preview/tests/browser.spec.ts -t 'zoom during final verification|older template completion'` in the real renderer and check each interaction runs only once."
   - "Run `bun run validate` and `bun run typecheck`."
+- shipped-in: `bd08aa102716`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -46,4 +49,4 @@ Local Chromium took 36 seconds for the zoom case. Stateful browser expressions u
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-30T21:30:49.111Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-85ab747b-all/viewer-once"}
+- ledger: {"activeMs":500334,"agent":"gpt-6.3-astra","at":"2026-12-30T21:30:49.111Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-85ab747b-all/viewer-once","wallMs":2100334}
