@@ -2,7 +2,7 @@
 id: x-5e35587a
 title: "Exercise large output limits only after the initial render control is ready"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-30
@@ -29,7 +29,7 @@ A disabled render click cannot test either overflow or zero-count rejection in t
 - global_gate: none
 
 ### S1 — Observe an actionable render button before testing limit enforcement
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-8cd6ab31, x-f062e347, x-85ab747b]
 - **Files**: `apps/preview/tests/performance.spec.ts`
 - **Gate**: type
@@ -37,6 +37,9 @@ A disabled render click cannot test either overflow or zero-count rejection in t
 - acceptance:
   - "Run `bun test apps/preview/tests/performance.spec.ts -t '400000-page file-backed preview'` and verify the full output path."
   - "Run `bun run validate` successfully."
+- shipped-in: `c326c1bd4231`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -46,4 +49,4 @@ A disabled render click cannot test either overflow or zero-count rejection in t
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-30T22:51:18.021Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-5e35587a-all/limits-ready"}
+- ledger: {"activeMs":131000,"agent":"gpt-6.3-astra","at":"2026-12-30T22:51:18.021Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-5e35587a-all/limits-ready","wallMs":131000}
