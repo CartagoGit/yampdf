@@ -31,7 +31,7 @@ Run 52682328899 dropped the verified v0.63.3 receipt refresh when preparation ad
 ### S1 — Resolve the current released ledger consistently at dispatch and deployment
 - **Status**: pending
 - **DependsOn**: [c-1386593b, c-15855464]
-- **Files**: `.github/workflows/pages-release.yml`, `.github/workflows/pages.yml`, `tools/scripts/ci/pages-release.script.ts`, `tools/scripts/ci/pages-release.spec.ts`
+- **Files**: `.github/workflows/pages-release.yml`, `.github/workflows/pages.yml`, `tools/scripts/ci/pages-release.script.ts`, `tools/scripts/ci/pages-release.spec.ts`, `tools/scripts/ci/workflows.script.ts`
 - **Gate**: type
 - **Decisions**: Select the nearest actual released ledger with identical content outside the pending versions map. Fail closed on any other drift.
 - acceptance:
