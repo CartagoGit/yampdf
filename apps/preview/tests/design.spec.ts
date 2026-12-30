@@ -1157,11 +1157,26 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			items: [...templateGallery.querySelectorAll('button')],
 			images: [...templateGallery.querySelectorAll('img')],
 		});
-		await waitFor(() => {
-			const { items, images } = readTemplateGallery();
-			return items.length === ${BUILTIN_TEMPLATE_IDS.length} && images.length >= 12
-				&& images.every((image) => image.complete && image.naturalWidth > 0);
-		}, 5000, 'template-gallery-ready');
+		const illustratedIds = new Set(${JSON.stringify(BUILTIN_TEMPLATE_IDS.filter((id) =>
+			BUILTIN_TEMPLATE_REGISTRY.get(id)!.record.html.includes('<img')))});
+		await waitFor(() => readTemplateGallery().items.length === ${BUILTIN_TEMPLATE_IDS.length}, 5000, 'template-gallery-ready');
+		// Exercise the real intersection observer instead of expecting hidden rows to fetch photos.
+		const galleryPanel = byId('editorTemplatesPanel');
+		const initialScroll = galleryPanel.scrollTop;
+		for (const item of readTemplateGallery().items) {
+			if (!illustratedIds.has(item.dataset.exampleId)) continue;
+			item.focus({ preventScroll: true });
+			item.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+			const rowHeight = item.offsetHeight;
+			await waitFor(() => {
+				const image = item.querySelector('img');
+				return !!image?.complete && image.naturalWidth > 0;
+			}, 5000, 'template-thumbnail-' + item.dataset.exampleId);
+			if (document.activeElement !== item || item.offsetHeight !== rowHeight) {
+				throw Error('Thumbnail changed the focused row: ' + item.dataset.exampleId);
+			}
+		}
+		galleryPanel.scrollTop = initialScroll;
 		await waitFor(() => !templateControl.hidden && templateToolbar && document.fonts.status === 'loaded'
 			&& templateToolbar.getAnimations({ subtree: true }).every((animation) =>
 				animation.effect?.getTiming().iterations === Infinity || (!animation.pending && animation.playState !== 'running')),
@@ -1170,8 +1185,6 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const templateControlRect = templateControl.closest('.dd').getBoundingClientRect();
 		const renderRect = byId('render').getBoundingClientRect();
 		const templateGalleryImageFloor = templateGalleryImages.length >= 12;
-		const illustratedIds = new Set(${JSON.stringify(BUILTIN_TEMPLATE_IDS.filter((id) =>
-			BUILTIN_TEMPLATE_REGISTRY.get(id)!.record.html.includes('<img')))});
 		const templateGalleryUniqueVisuals = templateGalleryItems.every((button) => {
 			const imageCount = button.querySelectorAll('img').length;
 			return imageCount === (illustratedIds.has(button.dataset.exampleId) ? 1 : 0);
