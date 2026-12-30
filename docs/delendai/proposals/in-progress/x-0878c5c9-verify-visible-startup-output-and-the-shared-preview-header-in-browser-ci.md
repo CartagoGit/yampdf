@@ -2,7 +2,7 @@
 id: x-0878c5c9
 title: "Verify visible startup output and the shared Preview header in browser CI"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-30
