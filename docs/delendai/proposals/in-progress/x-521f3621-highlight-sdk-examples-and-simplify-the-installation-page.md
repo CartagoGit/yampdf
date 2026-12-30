@@ -2,7 +2,7 @@
 id: x-521f3621
 title: "Highlight SDK examples and simplify the installation page"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
