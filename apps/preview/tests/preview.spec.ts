@@ -12,7 +12,6 @@ import { NATIVE_AUX_OUTPUT_BYTES, NativeError, nativeExecute, runNativeAuxiliary
 import { observeScopedEngineExit } from '../../../libs/native/engine-process.helper.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { PREVIEW_VERSION } from '../src/server/version.constant.ts';
-import { LANGUAGE_FLAG_PATHS, TECHNOLOGY_ICON_PATHS } from '../src/client/icons.ui.ts';
 import { BUILTIN_EXAMPLES } from '../src/client/examples.ui.ts';
 import { parseMediaArchive, resolveMediaSourceReferences } from '../src/client/media.ui.ts';
 import { createPublicationIdentity } from '../src/client/publication-identity.model.ts';
@@ -1180,7 +1179,7 @@ describe('preview server (localhost only, real core)', () => {
 		expect((currentText.match(/<path\b/g) ?? []).length).toBe(5);
 	});
 	test('serves local selector assets through a whitelisted SVG route', async () => {
-		for (const asset of ['flags/en.svg', 'flags/es.svg', 'icons/typescript.svg', 'icons/css3.svg']) {
+		for (const asset of ['flags/en.svg', 'flags/es.svg']) {
 			const response = await fetch(`${server.url}/assets/preview/${asset}`);
 			expect(response.status).toBe(200);
 			expect(response.headers.get('content-type')).toContain('svg');
@@ -1242,24 +1241,16 @@ describe('preview server (localhost only, real core)', () => {
 			}
 		}
 	}, 300000);
-	test('preloads every technology mark while flags remain native image assets', async () => {
-		const appText = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
-		const iconsText = readFileSync(join(import.meta.dir, '../src/client/icons.ui.ts'), 'utf8');
-		const dropdownText = readFileSync(join(import.meta.dir, '../../../libs/app-shell/dropdown.ui.ts'), 'utf8');
-		for (const source of [...Object.values(TECHNOLOGY_ICON_PATHS), LANGUAGE_FLAG_PATHS.en, LANGUAGE_FLAG_PATHS.es]) {
-			const response = await fetch(`${server.url}${source}`);
+	test('serves original-color language artwork and retires the legacy masks', async () => {
+		const root = join(import.meta.dir, '../../..');
+		for (const filename of ['html5.svg', 'css3.svg', 'sass.svg', 'less.svg', 'typescript.svg']) {
+			const path = `/assets/languages/${filename}`;
+			const response = await fetch(`${server.url}${path}`);
 			expect(response.status).toBe(200);
-			expect(await response.text()).toContain('viewBox');
+			expect(response.headers.get('content-type')).toContain('svg');
+			expect(Buffer.from(await response.arrayBuffer())).toEqual(readFileSync(join(root, path)));
 		}
-		expect(appText.indexOf('preloadTechnologyIcons();')).toBeLessThan(appText.indexOf('dds.push(enhanceDropdown'));
-		expect(iconsText).toContain('root.createElement(\'img\')');
-		expect(iconsText).toContain('preloadedTechnologyImages.set(source, image)');
-		expect(iconsText).toContain('root.documentElement.dataset.technologyPreloads');
-		expect(iconsText).not.toContain('link.rel = \'preload\'');
-		expect(iconsText).toContain('Object.values(TECHNOLOGY_ICON_PATHS)');
-		expect(dropdownText).toContain("option.iconSrc.includes('/assets/preview/icons/')");
-		expect(dropdownText).toContain("image.dataset.iconKind = option.iconSrc.includes('/assets/languages/') ? 'language' : 'flag'");
-		expect(dropdownText).toContain('applyTechnologyIcon(icon, option.iconSrc)');
+		expect((await fetch(`${server.url}/assets/preview/icons/css3.svg`)).status).toBe(404);
 	});
 	test('serves pdf.js worker same-origin and canonical favicon (no copies)', async () => {
 		const w = await fetch(`${server.url}/pdf.worker.js`);

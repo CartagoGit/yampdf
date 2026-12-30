@@ -6,8 +6,8 @@ import { languageIconHref } from '../language-icons.constant.ts';
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
 const iconFiles = [
-  'c.svg', 'cplusplus.svg', 'csharp.svg', 'dotnetcore.svg', 'go.svg', 'java.svg',
-  'javascript.svg', 'kotlin.svg', 'php.svg', 'python.svg', 'ruby.svg', 'rust.svg', 'typescript.svg',
+  'c.svg', 'cplusplus.svg', 'csharp.svg', 'css3.svg', 'dotnetcore.svg', 'go.svg', 'html5.svg', 'java.svg',
+  'javascript.svg', 'kotlin.svg', 'less.svg', 'php.svg', 'python.svg', 'ruby.svg', 'rust.svg', 'sass.svg', 'typescript.svg',
 ] as const;
 
 const aliases: ReadonlyArray<readonly [string, string]> = [
@@ -21,6 +21,8 @@ const aliases: ReadonlyArray<readonly [string, string]> = [
   ['dotnet', 'dotnetcore.svg'], ['dotnetcore', 'dotnetcore.svg'], ['.net', 'dotnetcore.svg'], ['net', 'dotnetcore.svg'],
   ['csharp', 'csharp.svg'], ['cs', 'csharp.svg'], ['c#', 'csharp.svg'],
   ['php', 'php.svg'], ['kotlin', 'kotlin.svg'], ['kt', 'kotlin.svg'],
+  ['html', 'html5.svg'], ['html5', 'html5.svg'], ['css', 'css3.svg'], ['css3', 'css3.svg'],
+  ['scss', 'sass.svg'], ['sass', 'sass.svg'], ['less', 'less.svg'],
 ];
 
 test('maps every supported language and alias to a site-base-relative original SVG', () => {
