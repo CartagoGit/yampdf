@@ -2,7 +2,7 @@
 id: x-09f5b3ec
 title: "Replay raw PDF page dimensions during benchmark admission"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-30
