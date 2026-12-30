@@ -28,7 +28,7 @@ test("static docs output contains all configured locales and every route", () =>
     expect(home).toContain(copy[locale].exploreExamples);
     expect(home).toContain(copy[locale].coverLead);
     expect(home).toContain(copy[locale].coverFocus);
-    expect(home).toContain('class="dashboard__press"');
+    expect(home).toContain('class="app-shell__banner-image"');
     expect(home).toContain("data-reader-open");
     expect(home).not.toContain("127.0.0.1:4780");
     expect(existsSync(join(dist, "assets/preview/flags", locale + ".svg"))).toBe(true);

@@ -11,7 +11,7 @@
     margin-block-end: var(--section-gap);
 
     h1 {
-      font-size: clamp(3rem, 6.4vw, 5.6rem);
+      font-size: clamp(3rem, 6vw, 5.25rem);
       line-height: .96;
       letter-spacing: -.055em;
       margin-block: var(--space-4);
@@ -20,10 +20,10 @@
     .lede { margin-block: 0 var(--space-5); max-width: 35ch; }
   }
 
-  &__press { width: 100%; max-height: 23rem; color: var(--ink); }
-  @media (prefers-reduced-motion: no-preference) {
-    &__proof { transition: transform var(--speed-slow) var(--motion-emphasized); }
-    &__intro:focus-within &__proof, &__press:hover &__proof { transform: translateY(-9px); }
+  &__intro .app-shell__banner-image {
+    width: 100%;
+    border-radius: 4% 4% 1% 1% / 10% 10% 2% 2%;
+    box-shadow: 0 1.5rem 3rem -1.2rem var(--shadow);
   }
 
   &__contents {
@@ -102,6 +102,7 @@
     grid-template-areas: "number label arrow" "number body body" "number meta meta";
     gap: .45rem var(--space-4);
     height: 100%;
+    grid-template-rows: auto 1fr auto;
     padding: var(--space-5) var(--space-2);
     background: transparent;
     border: 0;
@@ -128,7 +129,7 @@
       &::after { transform: translate(2px, -2px); }
     }
     &:focus-visible { outline: 3px solid var(--stamp); outline-offset: -2px; }
-    h3 { grid-area: label; margin: 0; font-size: 1.28rem; line-height: 1.25; }
+    h3 { grid-area: label; margin: 0; font: bold 1.4rem/1.2 Georgia, serif; }
     p { grid-area: body; margin: 0; color: var(--caption); line-height: 1.42; font-size: .96rem; }
   }
 
@@ -146,8 +147,13 @@
   &__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
   @media (width <= 760px) {
-    &__intro { grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
-    &__press { width: min(74%, 19rem); margin-inline: auto; }
+    &__intro {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-6);
+      h1 { font-size: clamp(2.4rem, 9.5vw, 3.8rem); }
+      h1 em { display: inline; }
+    }
+    &__intro .app-shell__banner-image { width: min(100%, 32rem); margin-inline: auto; }
     &__destinations {
       grid-template-columns: minmax(0, 1fr);
       background: var(--sheet);

@@ -23,6 +23,17 @@ export type SiteProps = {
   children: ComponentChildren;
 };
 
+// Fine engraved curves echo the lower edge of the original banner.
+function PageBackdrop() {
+  return (
+    <svg class="site-current" viewBox="0 0 1600 520" preserveAspectRatio="none" aria-hidden="true" fill="none" stroke="currentColor">
+      {Array.from({ length: 19 }, (_, i) => (
+        <path key={i} d={`M-20 ${290 + i * 6} C410 ${100 + i * 14} 640 ${675 - i * 8} 1110 ${315 + i * 4} S1490 ${115 + i * 10} 1630 ${55 + i * 11}`} />
+      ))}
+    </svg>
+  );
+}
+
 export function SiteLayout({
   locale,
   base,
@@ -68,6 +79,7 @@ export function SiteLayout({
       </head>
       <body>
         <a class="site-skip" href="#site-content">{t.skipToContent}</a>
+        <PageBackdrop />
         <AppHeader
           className="site-header app-shell__bar app-shell__bar--with-navigation"
           identity={<AppIdentity assetBase={base} locale={locale} href={docsHref(base, locale)}
