@@ -1,3 +1,4 @@
+import { preparePublicPhpBenchmark } from '../benchmark/run.script.ts';
 import { renderComparison, resolveRenderInputs } from './render-plan.service.ts';
 import { createHash } from 'node:crypto';
 import { cp, lstat, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
@@ -20,7 +21,7 @@ interface Args {
 	readonly profile: string;
 	readonly output: string;
 	readonly previous?: string;
-	readonly language: 'javascript' | 'python';
+	readonly language: LaneLanguage;
 	readonly wheel?: string;
 	readonly wheelReceipt?: string;
 	readonly worker?: string;
@@ -43,7 +44,7 @@ export function parseArgs(argv: readonly string[]): Args {
 	const profile = values.get('profile') ?? '';
 	const output = values.get('output') ?? '';
 	const languageValue = values.get('language') ?? 'javascript';
-	if (profile !== 'smoke' || !output || (languageValue !== 'javascript' && languageValue !== 'python')) throw new Error('Usage: bun tools/scripts/benchmark-artifacts/refresh.script.ts --profile=smoke --output=<artifact-dir> [--language=javascript|python] [--previous=<verified-artifact-dir>] [Python: --wheel= --wheel-receipt= --worker= --worker-manifest= --worker-tag=]');
+	if (profile !== 'smoke' || !output || (languageValue !== 'javascript' && languageValue !== 'python' && languageValue !== 'php')) throw new Error('Usage: bun tools/scripts/benchmark-artifacts/refresh.script.ts --profile=smoke --output=<artifact-dir> [--language=javascript|python|php] [--previous=<verified-artifact-dir>] [Python: --wheel= --wheel-receipt= --worker= --worker-manifest= --worker-tag=]');
 	const language: Args['language'] = languageValue;
 	const pathOption = (key: string) => values.has(key) ? resolve(ROOT, values.get(key)!) : undefined;
 	const result = {
@@ -65,7 +66,7 @@ export function parseArgs(argv: readonly string[]): Args {
 		if (!values.get('engine')?.trim() || !values.get('weasyprint-wheelhouse')?.trim()) throw new Error('Render refresh requires both --engine and --weasyprint-wheelhouse.');
 	}
 	if (language === 'python' && (!result.wheel || !result.wheelReceipt || !result.worker || !result.workerManifest || !result.workerTag)) throw new Error('Python refresh requires exact --wheel, --wheel-receipt, --worker, --worker-manifest, and --worker-tag inputs.');
-	if (language === 'javascript' && ['wheel', 'wheel-receipt', 'worker', 'worker-manifest', 'worker-tag', 'engine', 'weasyprint-wheelhouse', 'render-workload'].some((key) => values.has(key))) throw new Error('Local artifact inputs require --language=python.');
+	if (language !== 'python' && ['wheel', 'wheel-receipt', 'worker', 'worker-manifest', 'worker-tag', 'engine', 'weasyprint-wheelhouse', 'render-workload'].some((key) => values.has(key))) throw new Error('Local artifact inputs require --language=python.');
 	return result;
 }
 
@@ -262,7 +263,25 @@ async function dockerImageId(): Promise<Sha256> {
 	return imageId as Sha256;
 }
 
-async function makePlan(resolved: Awaited<ReturnType<typeof resolveCurrentPublicNpmInputs>>, inputDigest: string, workload: ReturnType<typeof selectWorkload>, root: string): Promise<BenchmarkPlan> {
+type PhpInputs = Awaited<ReturnType<typeof preparePublicPhpBenchmark>>;
+
+function phpComparison(inputs: PhpInputs): Pick<BenchmarkPlan, 'participants' | 'packageClosure'> {
+	return {
+		participants: [
+			{ id: 'yampdf', language: 'php', version: inputs.version, artifact: `yampdf/yampdf@${inputs.commit}`, sha256: `sha256:${inputs.sha256}`, source: 'public-registry' },
+			{ id: 'fpdi', language: 'php', version: inputs.comparatorVersion, artifact: 'setasign/fpdi + setasign/fpdf', sha256: inputs.comparatorDigest as Sha256, source: 'public-registry' },
+		],
+		packageClosure: [
+			...inputs.packages.map(({ name, version, filename, sha256, sourceCommit }) => ({
+				name, version, filename, sha256: `sha256:${sha256}` as Sha256, integrity: sourceCommit,
+			})),
+			{ name: 'yampdf-worker', version: inputs.worker.version, filename: 'yampdf-worker-linux-x64-glibc',
+				sha256: `sha256:${inputs.worker.sha256}`, integrity: inputs.worker.revision },
+		],
+	};
+}
+
+async function makePlan(resolved: ResolvedNpmInputs | PhpInputs, inputDigest: string, workload: ReturnType<typeof selectWorkload>, root: string): Promise<BenchmarkPlan> {
 	const identity = workloadIdentity(workload);
 	const dockerfile = await readFile(join(root, 'docker/toolbox/Dockerfile'), 'utf8');
 	return {
@@ -271,8 +290,10 @@ async function makePlan(resolved: Awaited<ReturnType<typeof resolveCurrentPublic
 		profile: 'smoke',
 		workload: { id: workload.id, version: workload.version, digest: identity.workloadDigest as Sha256, semanticsDigest: identity.semanticsDigest as Sha256 },
 		inputDigest: inputDigest as Sha256,
-		participants: [resolved.packageIdentity, resolved.comparatorIdentity],
-		packageClosure: resolved.lock.packages.map((pkg) => ({ name: pkg.name, version: pkg.version, filename: pkg.filename, sha256: `sha256:${pkg.sha256}` as Sha256, integrity: pkg.integrity })),
+		...('comparatorDigest' in resolved ? phpComparison(resolved) : {
+			participants: [resolved.packageIdentity, resolved.comparatorIdentity],
+			packageClosure: resolved.lock.packages.map((pkg) => ({ name: pkg.name, version: pkg.version, filename: pkg.filename, sha256: `sha256:${pkg.sha256}` as Sha256, integrity: pkg.integrity })),
+		}),
 		toolbox: { imageId: await dockerImageId(), dockerfileSha256: sha256(dockerfile), platform: `${process.platform}-${process.arch}` },
 		runnerDigest: await benchmarkRunnerInputDigest(root),
 	};
@@ -443,7 +464,7 @@ async function appendEvidenceAttempt(
 }
 
 export function mergeRefreshWorkloads(language: Args['language']) {
-	return orderedMergeWorkloads.filter(({ profile }) => language === 'python' || profile.input === 'memory');
+	return orderedMergeWorkloads.filter(({ id, profile }) => language === 'php' ? id === 'merge-10-ordered-memory' : language === 'python' || profile.input === 'memory');
 }
 
 export async function refreshBenchmarks(args: Args, root = ROOT): Promise<{ outcome: 'measured' | 'unchanged' | 'failed' | 'awaiting-verification'; output: string; attempt: BenchmarkAttempt }> {
@@ -463,7 +484,14 @@ export async function refreshBenchmarks(args: Args, root = ROOT): Promise<{ outc
 		previous = previousPath === output ? await verifyBenchmarkArtifact(output, 'smoke') : await copyPreviousArtifact(previousPath, output);
 		const stageDir = join(output, 'staging');
 		let pythonInputs: ResolvedPythonInputs | null = null;
-		if (args.language === 'python') {
+		let phpInputs: PhpInputs | null = null;
+		if (args.language === 'php') {
+			phpInputs = await preparePublicPhpBenchmark(root, stageDir);
+			candidateVersion = phpInputs.version;
+			const workload = selectWorkload('merge-10-ordered-memory');
+			const inputProof = await writeInputs(join(output, '.plan-inputs', workload.id), workload);
+			plans.push(await makePlan(phpInputs, inputProof.digest, workload, root));
+		} else if (args.language === 'python') {
 			pythonInputs = await resolveCertifiedPythonInputs(args.wheel!, args.wheelReceipt!, args.worker!, args.workerManifest!, args.workerTag!);
 			candidateVersion = pythonInputs.packageIdentity.version;
 			const render = args.engine && args.weasyprintWheelhouse
@@ -489,6 +517,14 @@ export async function refreshBenchmarks(args: Args, root = ROOT): Promise<{ outc
 		const runOutputs: string[] = [];
 		const refreshed = await refreshPlanSet(previous, plans, async (runPlan) => {
 			const runnerDirectory = join(output, '.runner-work', runPlan.workload.id);
+			if (phpInputs) {
+				try {
+					await phpInputs.measure(runnerDirectory);
+					return await stageRunRecord(runnerDirectory, output, runPlan);
+				} finally {
+					await rm(runnerDirectory, { recursive: true, force: true });
+				}
+			}
 			if (!pythonInputs) {
 				if (!npmInputs) throw new Error('Verified npm benchmark inputs disappeared before staging.');
 				staged ??= await stageResolvedPublicNpmInputs(npmInputs, stageDir);

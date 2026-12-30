@@ -7,7 +7,7 @@ import type { BenchmarkPlan, Sha256, VerifiedBenchmarkRecord } from '../../../..
 import { EMPTY_BENCHMARK_MANIFEST } from '../../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts';
 import { benchmarkComparisonSlotKey, benchmarkPlanKey, createVerifiedManifest, manifestDigest, parseBenchmarkManifest, refreshPlan, sha256, verifyAttemptEnvelope } from '../../../../libs/benchmark-contract/artifacts/refresh.service.ts';
 import { parseVerifyArgs } from '../verify.script.ts';
-import { resolveCertifiedPythonInputs } from '../provenance.service.ts';
+import { resolveCertifiedPythonInputs, verifyPublicPhpSource } from '../provenance.service.ts';
 import { mergeRefreshWorkloads, parseArgs, refreshPlanSet, updateLaneIndex } from '../refresh.script.ts';
 
 const digest = (char: string): Sha256 => `sha256:${char.repeat(64)}` as Sha256;
@@ -17,6 +17,31 @@ describe('offline verifier arguments', () => {
 		expect(parseVerifyArgs(['--profile=smoke'])).toEqual({
 			profile: 'smoke', artifact: join(import.meta.dir, '../../../..', '.cache/yampdf/benchmark-refresh-local'), attempt: null, lastGoodArtifact: null,
 		});
+	});
+});
+
+describe('public Composer refresh', () => {
+	test('accepts only pinned PHP merge inputs and a matching public source', () => {
+		const args = ['--profile=smoke', '--output=/tmp/php-refresh', '--language=php'];
+		expect(parseArgs(args).language).toBe('php');
+		expect(mergeRefreshWorkloads('php').map(({ id }) => id)).toEqual(['merge-10-ordered-memory']);
+		expect(() => parseArgs([...args, '--worker=/tmp/override'])).toThrow('require --language=python');
+		const commit = 'a'.repeat(40);
+		const version = '0.17.1';
+		const php = {
+			kind: 'verified-composer-p2-publication', registry: 'packagist', package: 'yampdf/yampdf', version,
+			componentTag: 'php/v0.17.1', composerTag: version, commit, workerRevision: 'b'.repeat(40),
+			workerReleaseTag: 'v0.58.0', coreVersion: '0.19.0', publicDefaultConsumer: { version, commit, sha256: 'c'.repeat(64) },
+		};
+		const ledger = { publicationReceipts: { php }, published: { php: version }, components: { php: { publishedVersion: version } } };
+		const source = { type: 'git', url: 'https://github.com/CartagoGit/yampdf.git', reference: commit };
+		const metadata = { packages: { 'yampdf/yampdf': [{ name: 'yampdf/yampdf', version, source }] } };
+		expect(verifyPublicPhpSource(ledger, metadata)).toMatchObject({ version, commit, workerRevision: php.workerRevision });
+		source.reference = php.workerRevision;
+		expect(() => verifyPublicPhpSource(ledger, metadata)).toThrow('Packagist');
+		source.reference = commit;
+		php.publicDefaultConsumer.commit = php.workerRevision;
+		expect(() => verifyPublicPhpSource(ledger, metadata)).toThrow('Packagist');
 	});
 });
 
@@ -422,4 +447,43 @@ test('the public npm lane shares the Python memory corpus without admitting file
 	expect(js.map(({ corpus }) => corpus.sourceCount).sort((a, b) => a - b)).toEqual([2, 10, 64]);
 	expect(js.every(({ profile }) => profile.boundary === 'cold-process')).toBe(true);
 	expect(js).toEqual(mergeRefreshWorkloads('python').filter(({ profile }) => profile.input === 'memory'));
+});
+
+test('PHP receipts bind the Composer source, worker, and both comparator archives', () => {
+	const commit = 'a'.repeat(40);
+	const pins = ['fpdi', 'fpdf'].map((name, i) => ({
+		name: 'setasign/' + name, version: i ? '1.9.0' : '2.6.11', filename: name + '.zip',
+		sha256: String(i).repeat(64), sourceCommit: String(i).repeat(40),
+	}));
+	const worker = { version: '0.19.0', releaseTag: 'v0.58.0', revision: 'b'.repeat(40), sha256: 'c'.repeat(64), bytes: 42 };
+	const filename = 'yampdf-worker-linux-x64-glibc';
+	const php: BenchmarkPlan = {
+		...plan(),
+		participants: [
+			{ id: 'yampdf', version: '0.17.1', language: 'php', artifact: 'yampdf/yampdf@' + commit, sha256: digest('d'), source: 'public-registry' },
+			{ id: 'fpdi', version: '2.6.11 + FPDF 1.9.0', language: 'php', artifact: 'setasign/fpdi + setasign/fpdf',
+				sha256: evidenceDigest(pins.map(({ name, version, sha256 }) => ({ name, version, sha256 }))) as Sha256, source: 'public-registry' },
+		],
+		packageClosure: [
+			...pins.map(({ name, version, filename, sha256, sourceCommit }) => ({ name, version, filename, sha256: `sha256:${sha256}` as Sha256, integrity: sourceCommit })),
+			{ name: 'yampdf-worker', version: worker.version, filename, sha256: digest('c'), integrity: worker.revision },
+		],
+	};
+	const summary = summaryFor(php);
+	Object.assign(summary, { admission: { registry: 'packagist', sourceCommit: commit } });
+	for (const { id, version, sha256 } of php.participants) {
+		Object.assign(summary.participants[id]!.evidence.participant, { library: id, version, packageDigest: sha256 });
+	}
+	Object.assign(summary.participants.yampdf!.package!, { commit });
+	Object.assign(summary.participants.yampdf!, { worker, workerManifest: {
+		coreVersion: worker.version, releaseTag: worker.releaseTag, revision: worker.revision,
+		assets: [{ target: 'linux-x64-glibc', filename, bytes: worker.bytes, sha256: worker.sha256 }],
+	} });
+	Object.assign(summary.participants.fpdi!, { comparator: { packages: pins } });
+	expect(() => verifyRunSummary(summary, php)).not.toThrow();
+	worker.revision = commit;
+	expect(() => verifyRunSummary(summary, php)).toThrow('PHP admission');
+	worker.revision = 'b'.repeat(40);
+	pins[1]!.sha256 = 'f'.repeat(64);
+	expect(() => verifyRunSummary(summary, php)).toThrow('PHP admission');
 });
