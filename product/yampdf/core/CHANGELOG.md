@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: crates.io);
 nothing here is typed by hand.
 
+## 0.19.6 - 2026-12-30
+
+### Changed
+
+- Compress bounded page dictionaries in multi-page memory merges
+
 ## 0.19.5 - 2026-12-30
 
 ### Changed
