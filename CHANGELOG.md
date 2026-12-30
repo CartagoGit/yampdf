@@ -6,6 +6,20 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.67.0] - 2026-12-30
+
+Lifecycle stage: alpha.
+
+- YamPdf Preview 0.11.12. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf Benchmarks Studio 0.1.22. See [component changelog](apps/benchmarks/CHANGELOG.md).
+- YamPdf package downloads 0.1.34. See [component changelog](apps/downloads/CHANGELOG.md).
+- YamPdf Documentation dashboard 0.1.13. See [component changelog](apps/docs/CHANGELOG.md).
+
+### Added
+
+- Inspect local PDF page counts with the Rust browser adapter
+- Give the browser editor a dedicated localized route
+
 ## [0.66.0] - 2026-12-30
 
 Lifecycle stage: alpha.
