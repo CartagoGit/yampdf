@@ -2,7 +2,7 @@
 id: x-f2cbd7c6
 title: "Keep Preview pages horizontally centered from the first visible frame"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
