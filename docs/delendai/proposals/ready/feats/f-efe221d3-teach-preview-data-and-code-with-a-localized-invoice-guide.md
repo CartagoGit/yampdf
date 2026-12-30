@@ -30,7 +30,7 @@ The Data and Code workspaces need contextual instructions for editing real templ
 
 ### S1 — Publish and connect the guide using the shared Docs and Preview components
 - **Status**: pending
-- **Files**: `new:apps/docs/src/components/preview-guide.component.tsx`, `apps/docs/src/server/build.script.ts`, `libs/app-shell/navigation.service.ts`, `apps/docs/src/components/site-layout.component.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/application/studio-controller.service.ts`, `new:apps/docs/tests/preview-guide.spec.ts`
+- **Files**: `new:apps/docs/src/components/preview-guide.component.tsx`, `apps/docs/src/server/build.script.ts`, `libs/app-shell/navigation.service.ts`, `apps/docs/src/components/site-layout.component.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/application/studio-controller.service.ts`, `new:apps/docs/tests/preview-guide.spec.ts`, `apps/docs/src/styles/base.scss`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
