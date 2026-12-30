@@ -2,7 +2,7 @@
 id: f-ab507773
 title: "Refresh public registry download counters when opening the downloads app"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: downloads
 date: 2026-12-30
