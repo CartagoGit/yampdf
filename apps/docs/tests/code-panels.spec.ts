@@ -44,6 +44,12 @@ test("the mobile SDK panel copies only its own highlighted content and restores 
             copied = document.activeElement.value;
             return cmd === "copy";
           };
+          const setup = document.querySelector("[data-sdk-setup] .code-panel");
+          if (setup) {
+            // The benchmark reproduction grid aligns its children to the start.
+            setup.parentElement.style.cssText = "display:grid;justify-items:start;";
+            if (setup.clientWidth < setup.parentElement.clientWidth - 2) return "collapsed command";
+          }
           const panels = [...document.querySelectorAll(".code-panel")];
           for (const panel of panels) {
             const buttons = panel.querySelectorAll("button");
