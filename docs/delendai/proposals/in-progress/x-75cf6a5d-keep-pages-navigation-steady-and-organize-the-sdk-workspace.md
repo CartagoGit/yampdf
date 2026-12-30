@@ -2,7 +2,7 @@
 id: x-75cf6a5d
 title: "Keep Pages navigation steady and organize the SDK workspace"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
