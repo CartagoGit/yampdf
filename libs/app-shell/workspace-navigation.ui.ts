@@ -33,6 +33,30 @@ export function mountNavigation() {
     trigger.setAttribute("aria-expanded", "true");
   });
   drawer.querySelector("button")?.addEventListener("click", () => drawer.close());
+  // The destination document opens with its drawer closed. Move the highlight
+  // inside the outgoing drawer while its destination links are still visible.
+  let pending: Animation | undefined;
+  navigation.addEventListener("click", event => {
+    if (!(event instanceof MouseEvent) || event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !drawer.open ||
+        matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const link = event.target instanceof Element ? event.target.closest("a") : null;
+    const active = navigation.querySelector<HTMLAnchorElement>("a[aria-current]");
+    if (!active || !link || link === active || link.origin !== location.origin ||
+        link.target || link.hasAttribute("download")) return;
+    const from = active.getBoundingClientRect();
+    const to = link.getBoundingClientRect();
+    pending?.cancel();
+    const slide = active.animate([
+      { transform: "translate(0, 0)" },
+      { transform: `translate(${to.x - from.x}px, ${to.y - from.y}px)` },
+    ], { pseudoElement: "::before", duration: 160, easing: "ease-out", fill: "forwards" });
+    event.preventDefault();
+    pending = slide;
+    slide.finished.then(() => location.assign(link.href), () => {});
+  });
+  drawer.addEventListener("close", () => pending?.cancel());
+  window.addEventListener("pageshow", () => pending?.cancel());
   drawer.addEventListener("close", () => trigger.setAttribute("aria-expanded", String(drawer.open)));
   drawer.addEventListener("click", event => {
     if (event.target !== drawer) return;
