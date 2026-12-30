@@ -2,7 +2,7 @@
 id: c-d90845ce
 title: "Refresh the aligned Pages release with mobile and consumer verification fixes"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
