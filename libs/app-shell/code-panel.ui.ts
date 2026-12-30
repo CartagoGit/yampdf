@@ -40,6 +40,8 @@ export function mountCodePanels(actions: HTMLTemplateElement, highlight: Highlig
 	const bound = new WeakMap<HTMLElement, () => void>();
 	function enhance(root: ParentNode) {
 		for (const panel of root.querySelectorAll<HTMLElement>('[data-code-language], [data-native-sdk] p:has(> code:only-child)')) {
+			// Hydration replaces the command's children. The ready observer enhances it afterwards.
+			if (panel.closest('#benchmark-studio:not([data-ready])')) continue;
 			const code = panel.querySelector('code');
 			// A checksum or version embedded in prose is not a command.
 			if (!code || (!panel.dataset.codeLanguage && panel.firstChild !== code)) continue;
