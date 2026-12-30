@@ -31,7 +31,7 @@ A 390px CLI window displays a 1123px landscape certificate in a 348px viewer. Th
 ### S1 — Fit initial and newly selected CLI documents exactly once before first paint
 - **Status**: pending
 - **DependsOn**: [x-1e9f005d, x-f2cbd7c6, x-9c3e1d44]
-- **Files**: `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/src/client/pdfview.ui.ts`
+- **Files**: `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/src/client/pdfview.ui.ts`, `apps/preview/src/application/preview-command.service.ts`
 - **Gate**: type
 - **Decisions**: Share viewer placement. Confirm explicit zoom is preserved while editing the same document.
 - acceptance:
