@@ -44,7 +44,8 @@ export function pdfPageFixture(pageIndex: number, workload = smokeWorkload): Uin
 	const width = 100 + pageIndex * 7;
 	const height = 150 + pageIndex * 11;
 	const marker = `YAMPDF_BENCH_PAGE_${pageNumber}`;
-	const stream = `BT /F1 12 Tf 12 100 Td (${marker}) Tj ET\n`;
+	// Keep the full label inside the narrowest 100 pt page, including its left offset.
+	const stream = `BT /F1 5 Tf 12 100 Td (${marker}) Tj ET\n`;
 	const objects = [
 		'<< /Type /Catalog /Pages 2 0 R >>',
 		'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
@@ -122,14 +123,22 @@ export function parseQpdfPageEvidence(jsonText: string): { boxes: number[][]; ma
 	return { boxes, markers };
 }
 
-export function verifyOutputEvidence(jsonText: string, workload: BenchmarkWorkload = smokeWorkload): { passed: boolean; actual: { boxes: number[][]; markers: string[] }; expected: { boxes: number[][]; markers: string[] }; reason?: string } {
+export const textSeparator = '\n__YAMPDF_BENCH_TEXT__\n';
+export const pdfEvidenceCommand = `qpdf --json --json-stream-data=inline "$1" && printf '%s' '${textSeparator}' && pdftotext -enc UTF-8 -layout "$1" -`;
+
+export function verifyOutputEvidence(jsonText: string, extractedText: string, workload: BenchmarkWorkload = smokeWorkload) {
 	const actual = parseQpdfPageEvidence(jsonText);
 	const expected = {
 		boxes: expectedPageBoxes(workload),
 		markers: Array.from({ length: workload.corpus.sourceCount }, (_, index) => `YAMPDF_BENCH_PAGE_${String(index + 1).padStart(2, '0')}`),
 	};
-	const passed = JSON.stringify(actual) === JSON.stringify(expected);
-	return { passed, actual, expected, ...(passed ? {} : { reason: 'Independent qpdf page geometry, order, or text evidence differs from the declared fixture.' }) };
+	// Poppler separates pages with a form feed. Keep blank pages and reject duplicate labels.
+	const pages = extractedText.replace(/\f$/u, '').split('\f').map((page) => page.trim());
+	const readable = pages.length === expected.markers.length && pages.every((text, index) => text === expected.markers[index]);
+	const passed = readable && JSON.stringify(actual) === JSON.stringify(expected);
+	return { passed, actual, expected, pages, ...(passed ? {} : { reason: readable
+		? 'Independent qpdf page geometry, order, or text evidence differs from the declared fixture.'
+		: 'Poppler did not extract exactly one complete, ordered marker per page.' }) };
 }
 
 export interface BenchmarkRenderInput {
