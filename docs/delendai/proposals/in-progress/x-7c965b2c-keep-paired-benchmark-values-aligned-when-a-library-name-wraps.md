@@ -2,7 +2,7 @@
 id: x-7c965b2c
 title: "Keep paired benchmark values aligned when a library name wraps"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-30
