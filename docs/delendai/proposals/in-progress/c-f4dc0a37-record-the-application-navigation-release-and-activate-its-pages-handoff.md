@@ -2,7 +2,7 @@
 id: c-f4dc0a37
 title: "Record the application navigation release and activate its Pages handoff"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
