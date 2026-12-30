@@ -494,6 +494,14 @@ test("the Pages browser edition previews safe edits without executing, requestin
       const dialog = document.querySelector('dialog.code-focus[open]');
       const panes = [...dialog.querySelectorAll('.code-focus__pane')];
       if (panes.length !== files.length || files.length < 3) throw Error('Missing source file');
+      const firstPane = panes[0];
+      const reader = firstPane.querySelector('pre');
+      reader.scrollTop = 90;
+      const offset = reader.scrollTop;
+      firstPane.querySelector('[data-code-action="single"]').click();
+      if (panes.some((pane, i) => i > 0 && pane.offsetWidth) || firstPane.offsetWidth < dialog.clientWidth * .9) throw Error('Single source did not fill the display');
+      firstPane.querySelector('[data-code-action="all"]').click();
+      if (panes.some(pane => !pane.offsetWidth) || reader.scrollTop !== offset) throw Error('Source comparison lost its place');
       for (const [index, pane] of panes.entries()) {
         const code = pane.querySelector('code');
         if (pane.querySelector('strong').textContent !== files[index] || !code.querySelector('span')) throw Error('Source label or syntax missing');

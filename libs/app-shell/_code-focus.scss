@@ -39,6 +39,8 @@ body:has(.code-focus[open]) { overflow: hidden; }
 		min-width: 0;
 		overflow: hidden;
 
+		&[hidden] { display: none; }
+
 		header {
 			display: flex;
 			align-items: center;
@@ -46,7 +48,8 @@ body:has(.code-focus[open]) { overflow: hidden; }
 			padding: .4rem .65rem;
 			background: color-mix(in srgb, currentColor 5%, transparent);
 		}
-		strong { margin-inline-end: auto; overflow-wrap: anywhere; }
+		strong { margin-inline-end: auto; overflow-wrap: anywhere; min-width: 0; }
+		[role="status"] { font-size: .75rem; }
 		pre {
 			margin: 0;
 			padding: 1rem;
