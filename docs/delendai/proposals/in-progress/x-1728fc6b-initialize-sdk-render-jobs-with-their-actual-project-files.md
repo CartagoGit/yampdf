@@ -2,7 +2,7 @@
 id: x-1728fc6b
 title: "Initialize SDK render jobs with their actual project files"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
