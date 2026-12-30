@@ -1081,8 +1081,16 @@ async function openBrowser(
 }
 
 const SEMANTIC_PUBLICATION_HELPERS = `
+  let publicationSessionReads = 0;
   const semanticPublication = async (expectedTemplateId, requireExpectedIdentity = true, requireFinalCanvas = true) => {
     const root = document.documentElement;
+    // Poll local publication state until a server read can possibly match.
+    // The full checks below still run after I/O in case another selection won.
+    const committed = root.dataset.committedPublicationId;
+    if (!committed
+      || (expectedTemplateId !== undefined && (root.dataset.committedTemplateId || null) !== expectedTemplateId)
+      || (requireFinalCanvas && document.getElementById('pages')?.dataset.renderedPublicationId !== committed)) return null;
+    publicationSessionReads++;
     const session = await fetch('/api/session', { cache: 'no-store' }).then((response) => response.json());
     const generation = session.generation;
     const expectedTemplate = root.dataset.expectedTemplateId || null;
@@ -2537,9 +2545,9 @@ test('zoom during final verification preserves the verified publication', async 
 	let browser: BrowserHarness | null = null;
 	try {
 		browser = await openBrowser(server.url, 1440, 900);
-		const result = await evaluateEventually(browser.client, `(async () => {
+		const result = await evaluateScenarioOnce(browser.client, `(async () => {
 			const byId = (id) => document.getElementById(id);
-			window.__s3ViewerCacheStep = 'ready';
+			window.__s11Step = 'ready';
 			${SEMANTIC_PUBLICATION_HELPERS}
 			const wait = async (predicate) => {
 				const deadline = Date.now() + 20000;
@@ -2551,6 +2559,7 @@ test('zoom during final verification preserves the verified publication', async 
 				throw new Error('Final verification did not finish in the viewer');
 			};
 			await wait(() => byId('examples')?.closest('.dd') && !byId('render').disabled);
+			window.__s11Step = 'initial-publication';
 			byId('render').click();
 			await wait(async () => !byId('zoomIn').disabled && await semanticPublication(null));
 			const browserFetch = window.fetch.bind(window);
@@ -2570,6 +2579,7 @@ test('zoom during final verification preserves the verified publication', async 
 				return response;
 			};
 			try {
+				window.__s11Step = 'select-recipe';
 				byId('examples').value = 'recipe';
 				byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
 				const session = await wait(() => semanticPublication('recipe'));
@@ -2577,6 +2587,7 @@ test('zoom during final verification preserves the verified publication', async 
 				await new Promise((resolve) => setTimeout(resolve, 1250));
 				return {
 					zoomChanged,
+					publicationSessionReads,
 					draftsAfterCommit,
 					published: byId('pages').dataset.renderedPublicationId === session.generation.publicationId,
 				};
@@ -2584,7 +2595,7 @@ test('zoom during final verification preserves the verified publication', async 
 				window.fetch = browserFetch;
 			}
 		})()`, 45_000);
-		expect(result).toEqual({ zoomChanged: true, draftsAfterCommit: 0, published: true });
+		expect(result).toEqual({ zoomChanged: true, publicationSessionReads: 2, draftsAfterCommit: 0, published: true });
 	} finally {
 		await browser?.close();
 		server.stop();
@@ -3092,7 +3103,7 @@ test('older template completion cannot replace the newer canvas, Summary, or mea
 	let browser: BrowserHarness | null = null;
 	try {
 		browser = await openBrowser(server.url, 1440, 900);
-		const result = await evaluateEventually(browser.client, `(async () => {
+		const result = await evaluateScenarioOnce(browser.client, `(async () => {
 			const byId = (id) => document.getElementById(id);
 			${SEMANTIC_PUBLICATION_HELPERS}
 			const wait = async (predicate, timeout = 30000) => {
@@ -3105,7 +3116,7 @@ test('older template completion cannot replace the newer canvas, Summary, or mea
 				throw new Error('Stale publication browser condition timed out');
 			};
 			await wait(() => document.readyState === 'complete' && byId('examples')?.closest('.dd'));
-			window.__s3ViewerCacheStep = 'select-report';
+			window.__s11Step = 'select-report';
 			const browserFetch = window.fetch.bind(window);
 			let stagedRenders = 0;
 			let releaseOlder;
@@ -3127,6 +3138,7 @@ test('older template completion cannot replace the newer canvas, Summary, or mea
 			byId('examples').value = 'report';
 			byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
 			await wait(() => olderResponseHeld);
+			window.__s11Step = 'select-recipe';
 			byId('examples').value = 'recipe';
 			byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
 			const recipeSession = await wait(() => semanticPublication('recipe'), 60000);
@@ -3150,6 +3162,7 @@ test('older template completion cannot replace the newer canvas, Summary, or mea
 			const afterCanvasBytes = afterCanvas.getContext('2d').getImageData(0, 0, afterCanvas.width, afterCanvas.height).data;
 			window.fetch = browserFetch;
 			return {
+				publicationSessionReads,
 				publicationStable: afterSession?.generation.publicationId === before.publicationId
 					&& afterSession?.generation.applicationIntentId === before.applicationIntentId,
 				viewerStable: byId('pages').dataset.pdfPublicationId === before.viewerPublicationId,
@@ -3161,6 +3174,7 @@ test('older template completion cannot replace the newer canvas, Summary, or mea
 			};
 		})()`, 90_000) as Record<string, unknown>;
 		expect(result).toEqual({
+			publicationSessionReads: 2,
 			publicationStable: true,
 			viewerStable: true,
 			summaryStable: true,
