@@ -385,7 +385,7 @@ test('native stress admission rejects release, manifest and worker byte identity
 
 test('only render fixtures with declared page count and raster tolerance enter the paired runner', () => {
 	const renders = smokeWorkloads.filter(({ operation }) => operation === 'render');
-	expect(renders.map(({ id }) => id).sort()).toEqual(['render-invoice', 'render-label', 'render-media', 'render-receipt', 'render-resume', 'render-statement', 'render-ticket']);
+	expect(renders.map(({ id }) => id).sort()).toEqual(['render-invoice', 'render-label', 'render-media', 'render-preview-certificate', 'render-preview-event-ticket', 'render-preview-invoice', 'render-preview-resume', 'render-receipt', 'render-resume', 'render-statement', 'render-ticket']);
 	for (const { semantics } of renders) {
 		expect(semantics.outputPageCount).toBe(1);
 		expect(semantics.rasterTolerance).toEqual({ dpi: 96, maxMeanLumaDifference: 5, maxPixelsOver16Ratio: 0.05 });
