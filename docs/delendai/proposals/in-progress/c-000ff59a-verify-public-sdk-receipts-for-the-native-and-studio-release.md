@@ -2,7 +2,7 @@
 id: c-000ff59a
 title: "Verify public SDK receipts for the native and studio release"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
