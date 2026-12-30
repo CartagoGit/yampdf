@@ -2,7 +2,7 @@
 id: c-6aeb2407
 title: "Reconcile the retired browser smoke lineage with its tested replacement"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-30
