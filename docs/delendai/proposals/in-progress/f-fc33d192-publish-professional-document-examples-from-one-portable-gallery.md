@@ -2,7 +2,7 @@
 id: f-fc33d192
 title: "Publish professional document examples from one portable gallery"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
