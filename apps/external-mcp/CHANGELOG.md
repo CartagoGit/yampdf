@@ -4,6 +4,16 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.7 - 2026-12-30
+
+### Compatibility
+- Updated YamPdf Core to 0.19.7.
+
+### Fixed
+
+- Use compact shared SDK language labels
+- Initialize SDK jobs directly from project files
+
 ## 0.1.6 - 2026-12-30
 
 ### Added
