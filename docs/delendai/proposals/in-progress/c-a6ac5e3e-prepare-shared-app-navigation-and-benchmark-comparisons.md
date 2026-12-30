@@ -2,7 +2,7 @@
 id: c-a6ac5e3e
 title: "Prepare shared app navigation and benchmark comparisons"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
