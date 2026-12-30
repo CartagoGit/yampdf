@@ -37,6 +37,7 @@ The current Spanish resume produces ordered UTF-8 text and tagged headings, but 
   - "Run `bun test apps/preview/tests/template-operation.spec.ts` with both built-in languages, legacy fragments and editable names and contacts. Check that unusual contacts remain text."
   - "Render both exact gallery variants using `yampdf render` and independently confirm /Lang, title, ordered Unicode text and contact action with qpdf and Poppler. Run `bun run validate` and `bun run typecheck`."
 - shipped-in: `5dce5b6f5b39`
+- criterion-evidence: 1 pass apps/preview/tests/template-operation.spec.ts @8e12d46
 
 ## acceptance
 
