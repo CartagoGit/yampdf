@@ -355,7 +355,7 @@ ${studioStyles}`);
   for (const route of routes) {
     const page =
       route.page === "home"
-        ? h(HomePage, { locale: route.locale, base, routePath: route.path, appVersions })
+        ? h(HomePage, { locale: route.locale, base, routePath: route.path, appVersions, examples: playgroundExamples })
         : route.page === "distribution"
           ? h(DistributionPage, {
               locale: route.locale,
