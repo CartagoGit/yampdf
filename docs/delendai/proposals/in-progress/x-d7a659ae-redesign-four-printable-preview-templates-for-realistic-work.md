@@ -2,7 +2,7 @@
 id: x-d7a659ae
 title: "Redesign four printable Preview templates for realistic work"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
