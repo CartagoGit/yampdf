@@ -1,0 +1,49 @@
+---
+id: x-8231d78f
+title: "Keep verified SDK install guides available while new packages are being certified"
+kind: fix
+status: ready
+type: proposal
+track: preview
+date: 2026-12-30
+delendai-version: 0.5.0
+createdAt: 2026-12-30T21:20:26.881Z
+---
+
+# x-8231d78f — Keep verified SDK install guides available while new packages are being certified
+
+## goal
+
+Use the exact proven public registry install command in each documentation tab, independently of newer local and source-only component versions.
+
+## why
+
+The release gate saw only five icons instead of eight because npm, PyPI and crates.io had newer local candidates without published receipts.
+
+## non-goals
+
+- Do not claim an unverified version or change which source can run an SDK example.
+
+## slices
+
+- global_gate: none
+
+### S1 — Preserve public package tabs across candidate preparation
+- **Status**: pending
+- **DependsOn**: [x-9937278b, x-6e8cba11, c-38c0829c]
+- **Files**: `libs/package-downloads/downloads.model.ts`, `libs/package-downloads/downloads.registry.ts`, `apps/docs/src/data/distribution.service.ts`, `apps/docs/src/components/install-guides.component.tsx`, `apps/docs/tests/distribution.spec.ts`, `apps/docs/tests/reader.spec.ts`
+- **Gate**: type
+- **Decisions**: Use the existing public receipt resolver. Check all expected language icons by identity in browsers.
+- acceptance:
+  - "Run `bun test apps/docs/tests/distribution.spec.ts apps/docs/tests/reader.spec.ts` and check a newer local version can never replace a verified installation command."
+  - "Run `bun run validate` and `bun run typecheck`."
+
+## acceptance
+
+- Run `bun test apps/docs/tests/distribution.spec.ts apps/docs/tests/reader.spec.ts` and check a newer local version can never replace a verified installation command.
+- Run `bun run validate` and `bun run typecheck`.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-30T21:20:31.169Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-8231d78f-all/public-tabs"}
