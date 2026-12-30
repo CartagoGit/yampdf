@@ -975,6 +975,18 @@ test.each([
 	['.github/actions/verify-native-windows-cache/action.yml', ['offlinePlatform']],
 	['tools/scripts/package/php-runtime-matrix.script.ts', ['bindings']],
 	['tools/scripts/package/php-runtime-matrix.spec.ts', ['bindings']],
+	['apps/preview/CHANGELOG.md', []],
+	['apps/docs/CHANGELOG.md', []],
+	['apps/benchmarks/CHANGELOG.md', []],
+	['apps/downloads/CHANGELOG.md', []],
+	['apps/preview/src/CHANGELOG.md', ['docs', 'preview']],
+	['apps/docs/tests/fixtures/CHANGELOG.md', ['docs']],
+	['apps/benchmarks/src/CHANGELOG.md', ['docs']],
+	['apps/downloads/docs/CHANGELOG.md', ['docs']],
+	['apps/preview/package.json', ['preview']],
+	['apps/docs/package.json', ['docs']],
+	['apps/benchmarks/package.json', ['docs']],
+	['apps/downloads/package.json', ['docs']],
 	['apps/runner/CHANGELOG.md', []],
 	['product/yampdf/core/CHANGELOG.md', ['docs']],
 	['product/yampdf/core/tests/CHANGELOG.md', ['bindings', 'core', 'docs', 'offlinePlatform', 'preview']],
@@ -1011,6 +1023,49 @@ test.each([
 	});
 	expect(result.surfaces.filter(({ selected }) => selected).map(({ name }) => name)).toEqual(expected);
 	expect(result.covered).toBe(expected.length === 0);
+});
+
+test('application notes retain exact ancestor evidence without masking earlier shipped changes', () => {
+	const notes = [
+		'CHANGELOG.md', 'apps/preview/CHANGELOG.md', 'apps/docs/CHANGELOG.md',
+		'apps/benchmarks/CHANGELOG.md', 'apps/downloads/CHANGELOG.md', 'docs/delendai/proposals/review/example.md',
+	];
+	const changedSource = 'apps/preview/src/client/app.ui.ts';
+	const plan = (earlierPaths: string[], retainedRecords: readonly ICertificationRecord[]) => evaluateCumulativeCertification({
+		candidateSha: 'candidate',
+		sourceRun: 'candidate-run',
+		surfaces: SURFACES,
+		retainedRecords,
+		jobResults: [],
+		commits: [
+			{ sha: 'base', parents: [], changedPaths: [] },
+			{ sha: 'previous', parents: ['base'], changedPaths: earlierPaths },
+			{ sha: 'candidate', parents: ['previous'], changedPaths: notes },
+		],
+		changedPathsSince: () => [...earlierPaths, ...notes],
+	});
+	const browserSurfaces = (result: ReturnType<typeof plan>) => result.surfaces.filter(({ name }) => name === 'docs' || name === 'preview');
+
+	const inherited = plan([], ALL_BASELINES);
+	expect(inherited).toMatchObject({ candidateSha: 'candidate', covered: true, advancedRecords: [] });
+	for (const surface of browserSurfaces(inherited)) {
+		expect(surface).toMatchObject({
+			selected: false, covered: true, retainedSha: 'base',
+			changedCommits: ['previous', 'candidate'],
+			evidence: { kind: 'inherited', candidateSha: 'candidate', certifiedSha: 'base', sourceRun: 'base-run' },
+		});
+		expect(surface.changedPaths).toEqual([...notes].sort());
+	}
+
+	const mixed = plan([changedSource], ALL_BASELINES);
+	expect(mixed.covered).toBeFalse();
+	expect(browserSurfaces(mixed).every(({ selected, changedPaths, evidence }) =>
+		selected && changedPaths.includes(changedSource) && evidence === null)).toBeTrue();
+
+	const missing = plan([], ALL_BASELINES.filter(({ surface }) => surface !== 'docs' && surface !== 'preview'));
+	expect(missing.covered).toBeFalse();
+	expect(browserSurfaces(missing).every(({ selected, retainedSha, evidence }) =>
+		selected && retainedSha === null && evidence === null)).toBeTrue();
 });
 
 test('a core notes refresh cannot hide an uncertified native change or replace missing evidence', () => {

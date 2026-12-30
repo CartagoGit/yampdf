@@ -42,9 +42,13 @@ const PHP_RUNTIME_MATRIX_PATHS = [
 // The always-on gate runs these Release Engine specs through release-engine-checks.
 const RELEASE_ENGINE_SPEC_PATHS = ['tools/scripts/release/engine/tests/**/*.spec.ts'];
 const { components } = loadRegistry();
-// Generated release notes are checked by Docs and the always-on release gate.
-// Keep an exact path so Rust sources, nested fixtures and manifests still select suites.
+// The core changelog remains a Docs input. The always-on gate checks release notes.
 const CORE_NOTES = changelogPath(components.core!.path);
+// Only the generated notes at these four app roots are outside the functional suites.
+const APPLICATION_NOTES = ['preview', 'docs', 'benchmarks', 'downloads'].flatMap((name) => {
+	const component = components[name];
+	return component?.path === `apps/${name}` && component.tagPrefix ? [changelogPath(component.path)] : [];
+});
 const CORE_PREVIEW_EXCLUDED_PATHS = [CORE_NOTES, ...BENCHMARK_ONLY_PATHS, ...PHP_RUNTIME_MATRIX_PATHS, ...RELEASE_ENGINE_SPEC_PATHS];
 const IMAGE_CORPUS_ACTION = '.github/actions/prepare-image-corpus/**';
 const TOOLBOX_ACTION = '.github/actions/build-toolbox/**';
@@ -80,7 +84,7 @@ export const SURFACES = [
 	{
 		name: 'preview',
 		pathPatterns: [...CORE_PATHS, IMAGE_CORPUS_ACTION, 'bindings/**', 'product/yampdf/bindings/**', 'apps/preview/**', 'assets/preview/**', 'assets/branding/**'],
-		excludedPathPatterns: CORE_PREVIEW_EXCLUDED_PATHS,
+		excludedPathPatterns: [...CORE_PREVIEW_EXCLUDED_PATHS, ...APPLICATION_NOTES],
 		productionInputs: preview ? productionInputPaths(preview) : [],
 		requiredJobNames: ['preview-suite'],
 	},
@@ -97,6 +101,7 @@ export const SURFACES = [
 			'package.json', 'bun.lock', 'tsconfig.json', 'rust-toolchain*', 'LICENSE',
 			'.github/workflows/pr.yml', '.github/workflows/docs.yml', '.github/actions/build-docs/**', TOOLBOX_ACTION,
 		],
+		excludedPathPatterns: APPLICATION_NOTES,
 		productionInputs: components.docs?.productionInputs ?? [],
 		requiredJobNames: ['docs-suite'],
 	},
