@@ -119,6 +119,7 @@ select.dd-native { display: none; }
 }
 .dd-option.active { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .dd-option.selected { color: var(--accent-text); font-weight: 600; }
+.dd-option[aria-disabled="true"] { color: var(--muted); cursor: not-allowed; }
 .dd-option.selected::after { content: " ✓"; font-size: .78em; }
 
 

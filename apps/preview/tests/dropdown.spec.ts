@@ -198,6 +198,18 @@ test('the animated dropdown mirrors the native label, availability and keyboard 
 			expect(await client.evaluate(`[${native}.value, document.activeElement === ${trigger}]`)).toEqual(['inline', true]);
 
 			await pressKey(client, 'ArrowDown', 40);
+			await client.evaluate(`(() => {
+				const select = ${native};
+				select.options[0].disabled = true;
+				select.setAttribute("aria-describedby", "mode-label");
+				refreshDropdown('native');
+				select.closest(".dd").querySelector(".dd-option").click();
+			})()`);
+			expect(await client.evaluate(`[${native}.value, ${trigger}.getAttribute('aria-describedby'),
+				${native}.closest('.dd').querySelector('.dd-option').getAttribute('aria-disabled')]`)).toEqual(['inline', 'mode-label', 'true']);
+			await pressKey(client, 'ArrowUp', 38);
+			await pressKey(client, 'Enter', 13);
+			expect(await client.evaluate(`[${native}.value, ${trigger}.getAttribute('aria-expanded')]`)).toEqual(['inline', 'true']);
 			await client.evaluate(`${native}.disabled = true;`);
 			expect(await dropdownAx(client, nativeTrigger)).toEqual({ name: 'Salida', role: 'combobox', value: 'Inline', disabled: true });
 			expect(await client.evaluate(`[${trigger}.disabled, ${trigger}.getAttribute('aria-expanded'), ${trigger}.hasAttribute('aria-activedescendant')]`)).toEqual([true, 'false', false]);
