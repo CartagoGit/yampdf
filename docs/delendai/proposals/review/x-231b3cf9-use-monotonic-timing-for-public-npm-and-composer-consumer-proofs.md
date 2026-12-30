@@ -2,7 +2,7 @@
 id: x-231b3cf9
 title: "Use monotonic timing for public npm and Composer consumer proofs"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-30
@@ -29,13 +29,16 @@ A wall clock adjustment produced a negative warm duration even though rendering 
 - global_gate: none
 
 ### S1 — Use monotonic timing and exercise wall clock rollback offline
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/package/public-consumer-proof.script.ts`, `tools/scripts/package/public-consumer-proof.spec.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "Run `bun test tools/scripts/package/public-consumer-proof.spec.ts` with simulated wall clock rollback and bounded integer npm probe timeouts."
   - "Run `bun run typecheck` and `bun run validate`."
+- shipped-in: `e259a75392d3`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
@@ -45,4 +48,4 @@ A wall clock adjustment produced a negative warm duration even though rendering 
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-30T22:38:27.412Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/x-231b3cf9-all/public-consumer-clock"}
+- ledger: {"activeMs":67000,"agent":"gpt-6.2-sol","at":"2026-12-30T22:38:27.412Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/x-231b3cf9-all/public-consumer-clock","wallMs":712000}
