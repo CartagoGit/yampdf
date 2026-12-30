@@ -1,15 +1,12 @@
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { PREVIEW_LINK_LOCALES, type PreviewLinkLocale } from "../../../../libs/capabilities/preview-link-preferences.constant.ts";
-import { DOCS_PAGES, docsRoutePath } from "../../../../libs/app-shell/navigation.service.ts";
+import { DOCS_NAVIGATION, DOCS_PAGES, docsRoutePath } from "../../../../libs/app-shell/navigation.service.ts";
 import { verifyDocsDistributionLedger } from "./distribution-ledger.service";
+import components from "./app-components.json";
 
-const applicationPages = {
-  docs: DOCS_PAGES.home,
-  playground: DOCS_PAGES.playground,
-  benchmarks: DOCS_PAGES.benchmarks,
-  downloads: DOCS_PAGES.downloads,
-} as const;
+type SitePage = "docs" | (typeof DOCS_NAVIGATION)[number];
+type SiteComponent = "docs" | "preview" | "benchmarks" | "downloads";
 
 const versionPattern = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u;
 
@@ -18,8 +15,8 @@ export type SiteAppVersions = {
   revision: string;
   distributionLedgerRevision?: string;
   projectVersion: string;
-  applications: Record<keyof typeof applicationPages, {
-    component: "docs" | "preview" | "benchmarks" | "downloads";
+  applications: Record<SitePage, {
+    component: SiteComponent;
     version: string;
     routes: Record<PreviewLinkLocale, string>;
   }>;
@@ -41,23 +38,21 @@ export function describeSiteApps(
     if (!versionPattern.test(version)) throw new Error(`Invalid Docs build version for ${component}`);
   }
   const releases = { docs, preview, benchmarks, downloads };
-  const application = (id: keyof typeof applicationPages, component: keyof typeof releases) => ({
-    component,
-    version: releases[component],
-    routes: Object.fromEntries(PREVIEW_LINK_LOCALES.map((locale) =>
-      [locale, docsRoutePath(locale, applicationPages[id])])) as Record<PreviewLinkLocale, string>,
-  });
+  const pages = ["docs", ...DOCS_NAVIGATION] as const;
+  const applications = Object.fromEntries(pages.map((page) => {
+    const owner = components[page];
+    if (!Object.hasOwn(releases, owner)) throw new Error(`Unknown release component for ${page}`);
+    const component = owner === "preview" && versions.preview === undefined ? "docs" : owner as SiteComponent;
+    const path = page === "docs" ? DOCS_PAGES.home : page;
+    const routes = Object.fromEntries(PREVIEW_LINK_LOCALES.map((locale) => [locale, docsRoutePath(locale, path)]));
+    return [page, { component, version: releases[component], routes }];
+  })) as SiteAppVersions["applications"];
   return {
     schemaVersion: 1,
     revision,
     ...(distributionLedgerRevision && { distributionLedgerRevision }),
     projectVersion,
-    applications: {
-      docs: application("docs", "docs"),
-      playground: application("playground", versions.preview === undefined ? "docs" : "preview"),
-      benchmarks: application("benchmarks", "benchmarks"),
-      downloads: application("downloads", "downloads"),
-    },
+    applications,
   };
 }
 

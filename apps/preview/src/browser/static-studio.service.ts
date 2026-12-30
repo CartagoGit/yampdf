@@ -31,10 +31,16 @@ export function mountStaticStudio({
 	pdfViewer, html, css, styleType, viewer, assets, size, measure, syncDropdowns, onDraftReady, setCodeState, setStyleSourceDiagnostic,
 }: StudioBindings) {
 	const root = document.documentElement;
-	const drafts = new Map<string, { html: string; css: string; syntax: string }>();
+	root.setAttribute('data-gallery-loading', '');
+	const editorSource = () => ({ html: html.value, css: css.value, syntax: styleType.value });
+	const drafts = new Map<string, ReturnType<typeof editorSource>>();
 	let active: string | undefined;
+	let pristine = editorSource();
 	const saveDraft = () => {
-		if (active) drafts.set(active, { html: html.value, css: css.value, syntax: styleType.value });
+		if (!active) return;
+		const draft = editorSource();
+		if (draft.html === pristine.html && draft.css === pristine.css && draft.syntax === pristine.syntax) drafts.delete(active);
+		else drafts.set(active, draft);
 	};
 	for (const editor of [html, css]) editor.addEventListener('input', saveDraft);
 	styleType.addEventListener('change', saveDraft);
@@ -82,13 +88,15 @@ export function mountStaticStudio({
 	const loadPdf = galleryPdfLoader(studio);
 	const compiler = studioStyleCompiler(new URL('studio-sass.worker.js', studio));
 	const show = (local: boolean) => {
-		const pdf = local || !!original;
+		const loading = !local && root.hasAttribute('data-gallery-loading');
+		const pdf = local || !!original || loading;
 		root.toggleAttribute('data-show-pdf', pdf);
 		root.toggleAttribute('data-gallery-pdf', !!original && !local);
+		viewer.setAttribute('aria-busy', String(loading));
 		measure(local ? null : original);
 		viewer.hidden = !pdf;
 		back.hidden = !local;
-		badge.hidden = local;
+		badge.hidden = local || loading;
 		badge.textContent = STRINGS[original ? 'galleryPdf' : 'browserDraft'][lang];
 		if (!pdf) fit();
 		else if (local) pdfViewer.setBrowserViewport(null);
@@ -100,9 +108,14 @@ export function mountStaticStudio({
 	const cancelLoad = () => {
 		pending?.abort();
 		pending = undefined;
+		root.removeAttribute('data-gallery-loading');
 	};
-	document.addEventListener('yampdf:cancel-local-pdf-open', cancelLoad);
+	document.addEventListener('yampdf:cancel-local-pdf-open', () => {
+		cancelLoad();
+		show(!source.hidden);
+	});
 	let ready = false;
+	let compiledLess: { source: string; css: string } | undefined;
 	let timer: ReturnType<typeof setTimeout>;
 	const pause = () => {
 		clearTimeout(timer);
@@ -114,34 +127,35 @@ export function mountStaticStudio({
 		ready = false;
 		cancelLoad();
 		compiler.cancel();
-		if (!original) return;
-		original = null;
-		pdfViewer.clearBrowserPublication();
+		if (original) {
+			original = null;
+			pdfViewer.clearBrowserPublication();
+		}
 		show(!source.hidden);
 	};
 	const loadOriginal = async () => {
 		const request = pending = new AbortController();
+		root.setAttribute('data-gallery-loading', '');
+		show(false);
 		try {
 			const input = gallerySource(html.value, css.value, styleType.value, size(), assets());
 			const candidate = await loadPdf(input, request.signal);
 			if (!candidate || request.signal.aborted || !source.hidden) return;
-			const prepared = await pdfViewer.prepare(candidate);
+			const prepared = await pdfViewer.prepare(candidate, 'fit-first-page');
 			if (!prepared || request.signal.aborted || !source.hidden) return;
-			// Publish into the measured viewer, before the next browser paint.
-			viewer.hidden = false;
-			if (!pdfViewer.publish(prepared)) {
-				show(false);
-				return;
-			}
+			if (!pdfViewer.publish(prepared)) return;
 			original = candidate.info;
 			pdfViewer.setBrowserViewport(null);
 			pdfViewer.setFinalPdf(candidate.pdf);
 			pdfViewer.setEnabled(true, true);
-			show(false);
 		} catch {
 			// A missing, stale or corrupt release artifact leaves the printable draft intact.
 		} finally {
-			if (pending === request) pending = undefined;
+			if (pending === request) {
+				pending = undefined;
+				root.removeAttribute('data-gallery-loading');
+				show(!source.hidden);
+			}
 		}
 	};
 	new ResizeObserver(fit).observe(output);
@@ -161,6 +175,7 @@ export function mountStaticStudio({
 			return;
 		}
 		const apply = (compiled: string) => {
+			compiledLess = language === 'less' ? { source, css: compiled } : undefined;
 			dimensions = browserPageSize(size(), compiled);
 			const images = Object.fromEntries(assets().map(asset => [asset.alias, asset.dataUrl]));
 			paintBrowserDocument(doc, style, html.value, compiled, images, dimensions);
@@ -172,7 +187,7 @@ export function mountStaticStudio({
 			afterPaint?.();
 		};
 		if (language === 'css') return apply(source);
-		if (language !== 'sass' && language !== 'scss') {
+		if (language !== 'sass' && language !== 'scss' && language !== 'less') {
 			setCodeState('previewBlocked', 'error');
 			return;
 		}
@@ -211,6 +226,7 @@ export function mountStaticStudio({
 	const applyTemplate = (id: string, restore: boolean) => {
 		const firstSelection = active === undefined && !new URLSearchParams(location.search).has('template');
 		active = id;
+		pristine = editorSource();
 		if (!restore) drafts.delete(id);
 		const draft = drafts.get(id);
 		if (draft) {
@@ -223,7 +239,7 @@ export function mountStaticStudio({
 		}
 		invalidate();
 		show(false);
-		if (!draft && resolveBuiltinTemplateEntry(id)) void loadOriginal();
+		if (!drafts.has(id) && resolveBuiltinTemplateEntry(id)) void loadOriginal();
 		if (firstSelection) return;
 		const url = new URL(location.href);
 		if (id) url.searchParams.set('template', id);
@@ -243,5 +259,5 @@ export function mountStaticStudio({
 		localizeWorkspace(copy);
 	};
 	localize(root.lang as Lang);
-	return { canExport: () => ready, paint, schedule, pause, applyTemplate, localize, invalidate };
+	return { canExport: () => ready, compiledLess: () => ready ? compiledLess : undefined, paint, schedule, pause, applyTemplate, localize, invalidate };
 }

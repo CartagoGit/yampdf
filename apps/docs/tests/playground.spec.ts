@@ -26,6 +26,14 @@ function renderPlayground(props: Parameters<typeof PlaygroundPage>[0]): string {
   return render(h(SiteVersions.Provider, { value: manifest }, h(PlaygroundPage, props)));
 }
 
+// The gallery probes for a native PDF before exposing its editable fallback.
+const visibleResumeDraft = `
+  !document.documentElement.hasAttribute("data-gallery-loading") &&
+  document.querySelector("#examples")?.value === "resume" &&
+  !!document.querySelector(".studio-output")?.clientWidth &&
+  !!document.querySelector(".studio-output")?.contentDocument?.querySelector("main[data-yampdf-resume]")
+`;
+
 beforeAll(async () => {
   await buildDocs("/yampdf");
 }, 30_000);
@@ -191,10 +199,219 @@ function serveBuiltDocs(beforeControls?: () => Promise<void> | undefined) {
   });
 }
 
+test("source comparison restores both scroll axes and identifies each file action", async () => {
+  const server = serveBuiltDocs();
+  try {
+    for (const [width, route, showFile, showAll] of [
+      [390, "es/preview/", "Ver solo este archivo", "Ver todos los archivos"],
+      [1440, "preview/", "Show only this file", "Show all files"],
+    ] as const) {
+      const browser = await openOwnedPreviewBrowser({
+        root, enginePath: browserPath(), url: new URL(`/yampdf/${route}`, server.url).href,
+        profilePrefix: "docs-source-comparison-", width, height: 450, noSandbox: process.platform === "linux",
+        defaultEvaluateTimeoutMs: 10_000, evaluateTimeoutMessage: () => "Source comparison evaluation timed out",
+        startupStderr: "capture",
+        startupError: (error, width, height, diagnostics) => `Source comparison at ${width}x${height}: ${error} ${diagnostics}`,
+        readyExpression: visibleResumeDraft,
+      });
+      try {
+        const result = await browser.client.evaluate(`(async () => {
+          const html = document.getElementById('html');
+          html.value = '<main>Comparison test</main>';
+          html.dispatchEvent(new Event('input', { bubbles: true }));
+          document.getElementById('editorTabSummary').click();
+          const language = document.getElementById('summaryLanguage');
+          language.value = 'python';
+          language.dispatchEvent(new Event('change', { bubbles: true }));
+          const expand = document.querySelector('#copySummary + [data-code-action="expand"]');
+          const projectReady = () => !expand.disabled && document.querySelectorAll('[data-summary-file]').length >= 3;
+          for (let attempt = 0; !projectReady() && attempt < 150; attempt++) {
+            await new Promise(resolve => setTimeout(resolve, 25));
+          }
+          if (!projectReady()) throw Error('Project source did not become available: ' + document.getElementById('summaryState').textContent);
+          expand.click();
+          const grid = document.querySelector('.code-focus[open] .code-focus__files');
+          if (!grid) throw Error('Project source did not open');
+          const panes = [...grid.querySelectorAll('.code-focus__pane')];
+          const readers = panes.map(pane => pane.querySelector('pre'));
+          for (const reader of readers) {
+            reader.querySelector('code').append(('x'.repeat(240) + '\\n').repeat(120));
+            reader.scrollTo(reader.scrollWidth, reader.scrollHeight);
+          }
+          const positions = () => [...readers, grid].map(node => [node.scrollLeft, node.scrollTop]);
+          const fileName = pane => pane.querySelector('strong').textContent;
+          const fileAction = pane => pane.querySelector('[data-code-action="single"]');
+          const members = panes.map(pane => [fileName(pane), fileAction(pane).getAttribute('aria-label')]);
+          const toggle = fileAction(panes.at(-1));
+          toggle.focus({ preventScroll: true });
+          grid.scrollTop = grid.scrollHeight;
+          const compared = positions();
+          toggle.click();
+          const zoomed = { label: toggle.getAttribute('aria-label'), focused: document.activeElement === toggle,
+            visible: panes.filter(pane => !pane.hidden).length, offset: positions().at(-2) };
+          toggle.click();
+          return { members, compared, zoomed, restored: positions(), label: toggle.getAttribute('aria-label'),
+            focused: document.activeElement === toggle, visible: panes.filter(pane => !pane.hidden).length };
+        })()`) as {
+          members: [string, string][];
+          compared: [number, number][];
+          zoomed: { label: string; focused: boolean; visible: number; offset: [number, number] };
+          restored: [number, number][];
+          label: string;
+          focused: boolean;
+          visible: number;
+        };
+        expect(result.members.length).toBeGreaterThanOrEqual(3);
+        for (const [file, label] of result.members) expect(label).toBe(`${showFile} · ${file}`);
+        const readerOffset = result.compared.at(-2)!;
+        expect(readerOffset.every(offset => offset > 0)).toBe(true);
+        if (width === 390) expect(result.compared.at(-1)![1]).toBeGreaterThan(0);
+        expect(result.zoomed).toMatchObject({ label: showAll, focused: true, visible: 1 });
+        expect(result.zoomed.offset.some((offset, axis) => offset < readerOffset[axis]!)).toBe(true);
+        expect(result.restored).toEqual(result.compared);
+        expect(result.label).toBe(result.members.at(-1)![1]);
+        expect(result.focused).toBe(true);
+        expect(result.visible).toBe(result.members.length);
+      } finally {
+        await browser.close();
+      }
+    }
+  } finally {
+    await server.stop(true);
+  }
+}, 30_000);
+
+test("SDK sample selectors use compact labels and original artwork", async () => {
+  const expected = {
+    ts: ["TypeScript", "/yampdf/assets/languages/typescript.svg"],
+    js: ["JavaScript", "/yampdf/assets/languages/javascript.svg"],
+    php: ["PHP", "/yampdf/assets/languages/php.svg"],
+    python: ["Python", "/yampdf/assets/languages/python.svg"],
+    dotnet: [".NET", "/yampdf/assets/languages/dotnetcore.svg"],
+    go: ["Go", "/yampdf/assets/languages/go.svg"],
+    java: ["Java", "/yampdf/assets/languages/java.svg"],
+  };
+  for (const route of ["playground", "es/playground", "fr/playground", "pt/playground"]) {
+    const html = readFileSync(resolve(dist, route, "index.html"), "utf8");
+    const selector = html.match(/<select[^>]*data-playground-language[^>]*>(.*?)<\/select>/s)?.[1];
+    const options = [...(selector ?? "").matchAll(/<option value="([^"]*)"[^>]*data-icon-src="([^"]*)"[^>]*>([^<]*)<\/option>/g)];
+    expect(Object.fromEntries(options.map(([, id, icon, title]) => [id, [title, icon]])), route).toEqual(expected);
+  }
+
+  const server = serveBuiltDocs();
+  let browser: Awaited<ReturnType<typeof openOwnedPreviewBrowser>> | undefined;
+  try {
+    browser = await openOwnedPreviewBrowser({
+      root, enginePath: browserPath(), url: new URL("/yampdf/es/playground/", server.url).href,
+      profilePrefix: "docs-sdk-labels-", width: 900, height: 720, noSandbox: process.platform === "linux",
+      defaultEvaluateTimeoutMs: 10_000, evaluateTimeoutMessage: () => "SDK selector evaluation timed out",
+      startupStderr: "capture",
+      startupError: (error, width, height, diagnostics) => `SDK selector at ${width}x${height}: ${error} ${diagnostics}`,
+      readyExpression: 'document.querySelector("[data-playground-language] + .dd-btn") !== null',
+    });
+    const options = await browser.client.evaluate(`(async () => {
+      const operation = document.querySelector('[data-playground-operation]');
+      operation.value = 'merge';
+      operation.dispatchEvent(new Event('change', { bubbles: true }));
+      const control = document.querySelector('[data-playground-language]').closest('.dd');
+      control.querySelector('.dd-btn').click();
+      const rows = [...control.querySelectorAll('.dd-option[role="option"]')];
+      return Object.fromEntries(await Promise.all(rows.map(async row => {
+        const icon = row.querySelector('img[data-icon-kind="language"]');
+        if (icon) await icon.decode();
+        return [row.dataset.value, [
+          row.querySelector('.dd-option-label').textContent,
+          icon?.naturalWidth > 0 && getComputedStyle(icon).filter === 'none' && getComputedStyle(icon).maskImage === 'none'
+            ? new URL(icon.currentSrc).pathname : null,
+        ]];
+      })));
+    })()`);
+    expect(options).toEqual(expected);
+  } finally {
+    await browser?.close();
+    await server.stop(true);
+  }
+}, 30_000);
+
+test("Pages opens a clean localized starter and preserves edits when switching templates", async () => {
+  const server = serveBuiltDocs();
+  try {
+    for (const [locale, heading] of [["es", "Experiencia"], ["fr", "Expérience"], ["pt", "Experiência"]]) {
+      const browser = await openOwnedPreviewBrowser({
+        root, enginePath: browserPath(), url: new URL(`/yampdf/${locale}/preview/`, server.url).href,
+        profilePrefix: "docs-starter-", width: 1440, height: 900, noSandbox: process.platform === "linux",
+        defaultEvaluateTimeoutMs: 10_000,
+        evaluateTimeoutMessage: () => "Starter resume evaluation timed out",
+        startupStderr: "capture",
+        startupError: (error, width, height, diagnostics) => `Starter at ${width}x${height}: ${error} ${diagnostics}`,
+        readyExpression: visibleResumeDraft,
+      });
+      try {
+        const result = await browser.client.evaluate(`(async () => {
+          const field = id => document.getElementById(id);
+          const select = field('examples');
+          const html = field('html');
+          const css = field('css');
+          const badge = field('templateDirtyBadge');
+          const frame = document.querySelector('.studio-output');
+          const inspect = () => ({
+            hidden: badge.hidden,
+            visible: getComputedStyle(badge).display !== 'none' && badge.getClientRects().length > 0,
+            dirty: select.closest('.dd').classList.contains('is-dirty'),
+          });
+          const change = (element, value, event = 'change') => {
+            element.value = value;
+            element.dispatchEvent(new Event(event, { bubbles: true }));
+          };
+          const switchTo = async (id, done) => {
+            change(select, id);
+            for (let i = 0; i < 180 && !done(); i++) await new Promise(requestAnimationFrame);
+            if (!done()) throw Error('Template did not finish loading: ' + id);
+          };
+          const source = new DOMParser().parseFromString(html.value, 'text/html');
+          const rendered = frame.contentDocument.querySelector('main[data-yampdf-resume]');
+          const starter = {
+            ...inspect(),
+            sourceLocale: source.documentElement.lang,
+            renderedLocale: rendered.lang,
+            heading: rendered.querySelector('h2').textContent,
+          };
+          const initialHtml = html.value;
+          const initialCss = css.value;
+          change(html, initialHtml + '<!-- restored HTML -->', 'input');
+          change(css, initialCss + '/* restored CSS */', 'input');
+          const edited = inspect();
+          await switchTo('invoice', () => !html.value.includes('data-yampdf-resume'));
+          const switched = inspect();
+          await switchTo('resume', () => html.value.endsWith('<!-- restored HTML -->') && css.value.endsWith('/* restored CSS */'));
+          const restored = inspect();
+          change(html, initialHtml, 'input');
+          change(css, initialCss, 'input');
+          return { starter, edited, switched, restored, reverted: inspect() };
+        })()`);
+        const clean = { hidden: true, visible: false, dirty: false };
+        const modified = { hidden: false, visible: true, dirty: true };
+        expect(result, locale).toEqual({
+          starter: { ...clean, sourceLocale: locale, renderedLocale: locale, heading },
+          edited: modified,
+          switched: clean,
+          restored: modified,
+          reverted: clean,
+        });
+      } finally {
+        await browser.close();
+      }
+    }
+  } finally {
+    await server.stop(true);
+  }
+}, 30_000);
+
 test("the Pages browser edition previews safe edits without executing, requesting, or navigating", async () => {
   const base = "/yampdf/";
   let blockedRequests = 0;
   let compilerRequests = 0;
+  let lessRequests = 0;
   let catalogs = 0;
   const backendRequests: string[] = [];
   const server = Bun.serve({
@@ -203,6 +420,7 @@ test("the Pages browser edition previews safe edits without executing, requestin
     async fetch(request) {
       const path = new URL(request.url).pathname;
       if (path === base + "assets/studio/studio-sass.worker.js") compilerRequests++;
+      if (path === base + "assets/studio/studio-less.worker.js") lessRequests++;
       if (path === base + "assets/studio/capabilities.json") catalogs++;
       if (path.startsWith("/api/") || path.startsWith(base + "api/")) backendRequests.push(path);
       if (path === "/__blocked") {
@@ -221,7 +439,7 @@ test("the Pages browser edition previews safe edits without executing, requestin
     evaluateTimeoutMessage: () => "Browser edition evaluation timed out",
     startupStderr: "capture",
     startupError: (error, width, height, diagnostics) => `Browser edition at ${width}x${height}: ${error} ${diagnostics}`,
-    readyExpression: 'document.querySelector("#examples")?.value === "resume" && !!document.querySelector(".studio-output")?.contentDocument?.querySelector("main")',
+    readyExpression: visibleResumeDraft,
   });
   try {
     const sampleChecks = await browser.client.evaluate(`(async () => {
@@ -288,6 +506,7 @@ test("the Pages browser edition previews safe edits without executing, requestin
 
     const target = new URL("/__blocked", server.url).href;
     expect(compilerRequests).toBe(0);
+    expect(lessRequests).toBe(0);
     const compiled = await browser.client.evaluate(`(async () => {
       const field = id => document.getElementById(id);
       const frame = document.querySelector('.studio-output');
@@ -330,6 +549,7 @@ test("the Pages browser edition previews safe edits without executing, requestin
         return Array.from(select.options, o => o.value).sort();
       });
       const language = field('summaryLanguage');
+      if (language.value !== 'ts' || [...language.options].some(o => o.textContent.includes('C ABI · C ABI'))) throw Error('Ambiguous export language');
       language.closest('.dd').querySelector('.dd-btn').click();
       const logos = [...language.closest('.dd').querySelectorAll('img[data-icon-kind="language"]')];
       await Promise.all(logos.map(image => image.decode()));
@@ -338,10 +558,42 @@ test("the Pages browser edition previews safe edits without executing, requestin
       change('summaryLanguage', 'python');
       if (!field('summarySource').textContent.includes('from yampdf import') || field('downloadSummaryProject').hidden) throw Error('Missing Python project');
       const files = Array.from(document.querySelectorAll('[data-summary-file]'), b => b.dataset.summaryFile);
-      change('summaryMode', 'inline');
-      const python = field('summarySource').textContent;
       let copied;
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => { copied = text; } } });
+      const expand = field('copySummary').parentElement.querySelector('[data-code-action="expand"]');
+      const editor = field('summarySource').parentElement;
+      if (!editor.contains(expand) || !editor.contains(field('copySummary'))) throw Error('Detached code actions');
+      if (field('summarySource').getBoundingClientRect().bottom > editor.getBoundingClientRect().bottom + 1) throw Error('Source clipped');
+      const summaryPanel = field('editorSummaryPanel');
+      if (editor.getBoundingClientRect().bottom > summaryPanel.getBoundingClientRect().bottom + 1) throw Error('Code panel exceeds the editor');
+      const guide = summaryPanel.querySelector('details');
+      if (guide.open || !guide.contains(field('summarySetup'))) throw Error('Setup obscures code');
+      guide.open = true;
+      if (!field('summarySetup').offsetHeight) throw Error('Setup not accessible');
+      guide.open = false;
+      expand.focus();
+      expand.click();
+      const dialog = document.querySelector('dialog.code-focus[open]');
+      const panes = [...dialog.querySelectorAll('.code-focus__pane')];
+      if (panes.length !== files.length || files.length < 3) throw Error('Missing source file');
+      const firstPane = panes[0];
+      const reader = firstPane.querySelector('pre');
+      reader.scrollTop = 90;
+      const offset = reader.scrollTop;
+      firstPane.querySelector('[data-code-action="single"]').click();
+      if (panes.some((pane, i) => i > 0 && pane.offsetWidth) || firstPane.offsetWidth < dialog.clientWidth * .9) throw Error('Single source did not fill the display');
+      firstPane.querySelector('[data-code-action="all"]').click();
+      if (panes.some(pane => !pane.offsetWidth) || reader.scrollTop !== offset) throw Error('Source comparison lost its place');
+      for (const [index, pane] of panes.entries()) {
+        const code = pane.querySelector('code');
+        if (pane.querySelector('strong').textContent !== files[index] || !code.querySelector('span')) throw Error('Source label or syntax missing');
+        pane.querySelector('[data-code-action="copy"]').click();
+        await wait(() => copied === code.textContent);
+      }
+      dialog.querySelector('[data-code-action="restore"]').click();
+      if (dialog.open || document.activeElement !== expand) throw Error('Focus was not restored');
+      change('summaryMode', 'inline');
+      const python = field('summarySource').textContent;
       field('copySummary').click();
       await wait(() => copied === python);
       delete navigator.clipboard;
@@ -367,6 +619,21 @@ test("the Pages browser edition previews safe edits without executing, requestin
       print.click();
       await wait(() => frame.dataset.sassPrint === 'rgb(153, 51, 17)');
       field('livePreview').click();
+      field('editorTabSummary').click();
+      change('styleType', 'less');
+      change('css', '@ink: #315773; main { h1 { color: @ink; } }', 'input');
+      await wait(() => !print.disabled && diagnostic.hidden && color() === 'rgb(49, 87, 115)');
+      change('summaryMode', 'files');
+      const lessFiles = [...document.querySelectorAll('[data-summary-file]')];
+      const compiledStyle = lessFiles.find(b => b.dataset.summaryFile.endsWith('.css'));
+      const lessSource = lessFiles.find(b => b.dataset.summaryFile.endsWith('.less'));
+      if (!lessSource || !compiledStyle) throw Error('Missing Less source or CSS');
+      compiledStyle.click();
+      if (!field('summarySource').textContent.includes('#315773') || field('summarySource').textContent.includes('@ink')) throw Error('Uncompiled Less export');
+      lessSource.click();
+      if (field('summarySource').textContent !== field('css').value) throw Error('Less author source changed');
+      change('css', '@import "${target}";', 'input');
+      await wait(() => !diagnostic.hidden && field('copySummary').disabled && print.disabled);
       change('styleType', 'css');
       return { menus, files, status, enabled, paper, rejected, importDenied, printed: frame.dataset.sassPrint };
     })()`) as { menus: string[][]; files: string[]; status: string; enabled: string[]; paper: string; rejected: boolean; importDenied: boolean; printed: string };
@@ -376,12 +643,13 @@ test("the Pages browser edition previews safe edits without executing, requestin
     expect(compiled.status).toBe("Browser draft");
     expect(catalogs).toBe(1);
     expect(backendRequests).toEqual([]);
-    expect(compiled.enabled).toEqual(["css", "scss", "sass"]);
+    expect(compiled.enabled).toEqual(["css", "scss", "less", "sass"]);
     expect(compiled.paper).toContain("width:100mm;min-height:150mm");
     expect(compiled.rejected).toBe(true);
     expect(compiled.importDenied).toBe(true);
     expect(compiled.printed).toBe("rgb(153, 51, 17)");
     expect(compilerRequests).toBe(1);
+    expect(lessRequests).toBe(1);
     expect(blockedRequests).toBe(0);
 
     const updated = await browser.client.evaluate(`(() => {
@@ -632,7 +900,16 @@ test("maps verified result fragments, source and local handoff to the same selec
     previewQuery: "?operation=inspect&language=php&example=inspect-pages&theme=brand",
     result: { kind: "json", sdkVersion: "1.2.3", runtime: "PHP 8.2.36", report: '{"pages":1}' },
   };
-  const html = renderPlayground({ locale: "es", base: "/yampdf/", routePath: "es/playground", examples: [merge, inspect] });
+  const dotnetPdf = "/yampdf/assets/playground-output/dotnet-merge-merge-documents.pdf";
+  const dotnetExample = buildSdkOperationExample(catalog, "dotnet", "merge")!;
+  const dotnet: PlaygroundExample = {
+    ...merge,
+    language: "dotnet", languageTitle: catalog.languages.find(({ id }) => id === "dotnet")!.title,
+    source: dotnetExample.source, entrypoint: dotnetExample.entrypoint, setup: dotnetExample.setup,
+    previewQuery: "?operation=merge&language=dotnet&example=merge-documents&theme=brand",
+    result: { kind: "pdf", sdkVersion: "1.2.3", runtime: ".NET 8.0.10", pdf: dotnetPdf, thumbnail: dotnetPdf.replace(/\.pdf$/, ".png") },
+  };
+  const html = renderPlayground({ locale: "es", base: "/yampdf/", routePath: "es/playground", examples: [merge, inspect, dotnet] });
   for (const command of ["npm install", "pip install", "composer require"]) expect(html).not.toContain(command);
   expect(html).toContain("Resultado del ejemplo");
   expect(html).toContain('<a href="https://example.com/yampdf.zip">Archivo de release verificado 1.2.3</a>');
@@ -642,6 +919,7 @@ test("maps verified result fragments, source and local handoff to the same selec
   expect(html).toContain('loading="lazy"');
   expect(html).toContain("TypeScript SDK 1.2.3 · Bun 1.4.3");
   expect(html).toContain("PHP SDK 1.2.3 · PHP 8.2.36");
+  expect(html).toContain(".NET SDK 1.2.3 · .NET 8.0.10");
   expect(html).toContain("data-playground-report");
   expect(html).toContain("data-playground-record-source");
   expect(html).toContain("data-example=\"inspect-pages\"");

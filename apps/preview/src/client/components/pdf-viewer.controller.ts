@@ -6,6 +6,7 @@ import {
 	PDF_ZOOM_MAX,
 	PDF_ZOOM_MIN,
 	adaptivePdfRasterBudget,
+	cachedFirstPageBounds,
 	calculateFitZoom,
 	calculatePdfScaleAtZoom,
 	destroyPdfRenderCache,
@@ -33,7 +34,7 @@ const SCROLL_RECENTER_DELTA = 2_000;
 
 function boundsFromInfo(info?: ViewerPdfInfo | null): ViewerGeometry {
 	const measured = new Map<number, PdfPageBounds>();
-	let fallback = DEFAULT_PAGE_BOUNDS;
+	let fallback = info?.firstPage ?? DEFAULT_PAGE_BOUNDS;
 	if (info?.boxesMm && info.boxesMm.length === info.pages) {
 		let first = true;
 		for (const [index, box] of info.boxesMm.entries()) {
@@ -63,6 +64,7 @@ function boundsFromInfo(info?: ViewerPdfInfo | null): ViewerGeometry {
 }
 
 export interface ViewerPdfInfo {
+	readonly firstPage?: PdfPageBounds;
 	readonly pages: number;
 	readonly boxesMm?: readonly { readonly w: number; readonly h: number }[];
 	readonly repeatGeometry?: RepeatedPageGeometry;
@@ -77,6 +79,7 @@ export interface ViewerCandidate {
 }
 
 export interface PreparedViewer {
+	readonly firstPageZoom?: number;
 	readonly pages: PdfPageCanvasRender[];
 	readonly geometry?: ViewerGeometry;
 	readonly documentRevision: number;
@@ -192,12 +195,14 @@ export class PdfViewerController {
 	private finalPdfBlob: Blob | null = null;
 	private finalPdfUrl: string | null = null;
 	private publicationId = '';
+	private initialFitPending = true;
 	private contentSha256 = '';
 	private documentRevision = 0;
 	private renderRevision = 0;
 	private geometry = boundsFromInfo();
 	private currentInfo: ViewerPdfInfo = { pages: 0 };
 	private localMode = false;
+	private returnView = { zoom: 1, page: 1 };
 	private localReturnSource: ViewerSourceSnapshot | null = null;
 	private localReturnExportable = false;
 	private finalSource: ViewerSourceSnapshot | null = null;
@@ -337,13 +342,15 @@ export class PdfViewerController {
 			publicationId: `local:${crypto.randomUUID()}`,
 			source: 'local',
 		};
-		const prepared = await this.prepare(candidate);
+		const prepared = await this.prepare(candidate, 'fit-first-page');
 		return prepared !== null && this.publish(prepared);
 	}
 
 	async returnToPreview(): Promise<boolean> {
 		const source = this.finalSource ?? this.localReturnSource;
 		if (!this.localMode || !source) return false;
+		this.zoom = this.returnView.zoom;
+		this.activePage = this.returnView.page;
 		const isFinal = source.isFinal || this.localReturnExportable;
 		this.localMode = false;
 		this.localReturnSource = null;
@@ -414,7 +421,7 @@ export class PdfViewerController {
 		this.renderFitMode();
 	}
 
-	async prepare(candidate?: ViewerCandidate): Promise<PreparedViewer | null> {
+	async prepare(candidate?: ViewerCandidate, placement?: 'fit-first-page'): Promise<PreparedViewer | null> {
 		const sourcePdf = candidate?.pdf ?? this.pdf;
 		const pageCount = candidate?.info.pages ?? this.pageCount;
 		if (!sourcePdf || pageCount === 0) return null;
@@ -432,30 +439,37 @@ export class PdfViewerController {
 		const controller = new AbortController();
 		this.rasterController = controller;
 		const candidateGeometry = candidate ? boundsFromInfo(candidate.info) : undefined;
+		const fitRequested = placement === 'fit-first-page' || (this.initialFitPending && !this.localMode);
+		let firstPageZoom: number | undefined;
 		let contentSha256 = '';
 		let rendered: PdfPageCanvasRender[];
 		try {
 			controller.signal.throwIfAborted();
 			contentSha256 = verifiedPdfSha256 || ('fetchRange' in pdf ? pdf.etag.slice(1, -1) : await pdfBytesSha256(pdf, controller.signal));
 			controller.signal.throwIfAborted();
-			const rasterBudget = this.currentRasterBudget();
 			const geometry = candidateGeometry ?? this.geometry;
-			const layout = candidate || !this.layout ? this.createLayout(geometry, pageCount) : this.layout;
-			const active = Math.min(this.activePage, pageCount);
-			const offset = candidate ? layout.pageStart(active) : this.logicalScrollTop();
+			const source = { revision: documentRevision, publicationId, knownPdfSha256: contentSha256, signal: controller.signal };
+			if (fitRequested) {
+				const first = geometry.fallback === DEFAULT_PAGE_BOUNDS
+					? await cachedFirstPageBounds(pdf, source)
+					: geometry.fallback;
+				firstPageZoom = this.fitFirstPage(first);
+			}
+			const zoom = firstPageZoom ?? this.zoom;
+			const rasterBudget = this.currentRasterBudget();
+			const layout = candidate || fitRequested || !this.layout ? this.createLayout(geometry, pageCount, zoom) : this.layout;
+			const active = firstPageZoom === undefined ? Math.min(this.activePage, pageCount) : 1;
+			const offset = candidate || fitRequested ? layout.pageStart(active) : this.logicalScrollTop();
 			const { height } = this.viewerSizing();
 			const range = layout.visibleRange(offset, height);
 			const fittedDocument = this.documentFitsVertically(layout, height);
 			const pages = fittedDocument ? Array.from({ length: pageCount }, (_, index) => index + 1)
 				: visiblePageNumbers(pageCount, active).filter((page) => range && page >= range.first && page <= range.last);
 			rendered = await renderPdfPageWindow(pdf, pages.length ? pages : [active], {
-				zoomRatio: this.zoom,
-				revision: documentRevision,
-				publicationId,
-				knownPdfSha256: contentSha256,
+				zoomRatio: zoom,
+				...source,
 				rasterBudget,
 				fittedDocument,
-				signal: controller.signal,
 			});
 		} catch (error) {
 			if (error instanceof DOMException && error.name === 'AbortError') return null;
@@ -469,6 +483,7 @@ export class PdfViewerController {
 		}
 		if (documentRevision !== this.documentRevision || renderRevision !== this.renderRevision) return null;
 		return {
+			firstPageZoom,
 			pages: rendered,
 			geometry: candidateGeometry,
 			documentRevision,
@@ -487,6 +502,7 @@ export class PdfViewerController {
 		if (prepared.documentRevision !== this.documentRevision || prepared.renderRevision !== this.renderRevision) return false;
 		if (prepared.replacePdf && prepared.source === 'local') {
 			if (!this.localMode) {
+				this.returnView = { zoom: this.zoom, page: this.activePage };
 				this.localReturnSource = this.finalSource ?? (this.pdf ? this.snapshot(this.pdf, this.exportable && this.finalPdfUrl !== null) : null);
 				this.localReturnExportable = this.exportable && this.finalPdfUrl !== null;
 			}
@@ -504,7 +520,15 @@ export class PdfViewerController {
 			this.returnToPreviewButton.hidden = false;
 			return true;
 		}
-		const anchor = prepared.replacePdf ? null : this.captureAnchor();
+		// Commit placement with the matching raster, never while an open can still fail.
+		if (prepared.firstPageZoom !== undefined) {
+			if (prepared.source !== 'local') this.initialFitPending = false;
+			this.zoom = prepared.firstPageZoom;
+			this.activePage = 1;
+			this.viewer.scrollTop = 0;
+			this.viewer.scrollLeft = 0;
+		}
+		const anchor = prepared.replacePdf || prepared.firstPageZoom !== undefined ? null : this.captureAnchor();
 		if (prepared.replacePdf) {
 			this.pdf = prepared.pdf;
 			this.publicationId = prepared.publicationId;
@@ -516,7 +540,7 @@ export class PdfViewerController {
 		}
 		this.contentSha256 = prepared.contentSha256;
 		const measured = this.geometry.measured;
-		let geometryChanged = prepared.replacePdf || !this.layout;
+		let geometryChanged = prepared.replacePdf || prepared.firstPageZoom !== undefined || !this.layout;
 		for (const page of prepared.pages) {
 			const previous = measured.get(page.pageNumber) ?? this.geometry.fallback;
 			if (Math.abs(previous.width - page.bounds.width) < 0.02 && Math.abs(previous.height - page.bounds.height) < 0.02) continue;
@@ -545,8 +569,8 @@ export class PdfViewerController {
 		return true;
 	}
 
-	async render(anchor: ViewerScrollAnchor | null = null): Promise<boolean> {
-		const prepared = await this.prepare();
+	async render(anchor: ViewerScrollAnchor | null = null, placement?: 'fit-first-page'): Promise<boolean> {
+		const prepared = await this.prepare(undefined, this.localMode ? undefined : placement);
 		if (!prepared || (anchor && !this.anchorIsCurrent(anchor))) return false;
 		return this.publish(prepared);
 	}
@@ -567,6 +591,13 @@ export class PdfViewerController {
 		};
 	}
 
+	private fitFirstPage(bounds: PdfPageBounds): number {
+		const viewport = this.viewerSizing();
+		return Math.min(1, calculateFitZoom([bounds], 'document-height', {
+			width: viewport.width, height: viewport.height - viewport.labelHeight,
+		}));
+	}
+
 	private viewerSizing(): { width: number; height: number; gap: number; labelHeight: number } {
 		const viewport = this.viewerContentBox();
 		const pagesStyle = getComputedStyle(this.pages);
@@ -580,10 +611,12 @@ export class PdfViewerController {
 
 	private viewerContentBox(withoutScrollbars = false): PdfPageBounds {
 		const style = getComputedStyle(this.viewer);
-		const width = withoutScrollbars
+		// While the draft iframe is visible the hidden PDF surface has no client box.
+		const host = this.viewer.hidden ? this.viewer.parentElement : null;
+		const width = host ? host.clientWidth : withoutScrollbars
 			? this.viewer.offsetWidth - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth)
 			: this.viewer.clientWidth;
-		const height = withoutScrollbars
+		const height = host ? host.clientHeight : withoutScrollbars
 			? this.viewer.offsetHeight - parseFloat(style.borderTopWidth) - parseFloat(style.borderBottomWidth)
 			: this.viewer.clientHeight;
 		return {
@@ -633,12 +666,12 @@ export class PdfViewerController {
 		});
 	}
 
-	private createLayout(geometry: ViewerGeometry, pageCount: number): PdfViewerLayout {
+	private createLayout(geometry: ViewerGeometry, pageCount: number, zoom = this.zoom): PdfViewerLayout {
 		const { gap, labelHeight } = this.viewerSizing();
 		const measurements = [...geometry.measured].map(([page, bounds]) => ({ page, ...bounds }));
 		return new PdfViewerLayout({
 			pageCount, fallback: geometry.fallback, measurements, gap, labelHeight,
-			pixelsPerPoint: calculatePdfScaleAtZoom(geometry.fallback, this.zoom),
+			pixelsPerPoint: calculatePdfScaleAtZoom(geometry.fallback, zoom),
 		});
 	}
 

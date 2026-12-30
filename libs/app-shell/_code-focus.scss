@@ -1,0 +1,94 @@
+body:has(.code-focus[open]) { overflow: hidden; }
+
+.code-focus {
+	box-sizing: border-box;
+	inset: 0;
+	width: 100%;
+	max-width: none;
+	height: 100dvh;
+	max-height: none;
+	margin: 0;
+	padding: clamp(.5rem, 1.6vw, 1.5rem);
+	border: 0;
+	background: var(--panel);
+	color: var(--ink);
+	font: .9rem/1.5 var(--font-ui);
+	overflow: hidden;
+
+	&[open] {
+		display: grid;
+		grid-template-rows: auto minmax(0, 1fr);
+		gap: var(--space-2);
+	}
+	&::backdrop { background: var(--panel); }
+	> .code-focus__action { justify-self: end; }
+	&__files {
+		display: grid;
+		gap: var(--space-3);
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+		grid-auto-rows: minmax(min(22rem, 85%), 1fr);
+		overflow: auto;
+		overscroll-behavior: contain;
+	}
+	&__pane {
+		display: grid;
+		grid-template-rows: auto minmax(0, 1fr);
+		background: var(--code-bg);
+		color: var(--code-ink);
+		border-radius: var(--radius-md);
+		min-width: 0;
+		overflow: hidden;
+
+		&[hidden] { display: none; }
+
+		header {
+			display: flex;
+			align-items: center;
+			gap: var(--space-2);
+			padding: .4rem .65rem;
+			background: color-mix(in srgb, currentColor 5%, transparent);
+		}
+		strong { margin-inline-end: auto; overflow-wrap: anywhere; min-width: 0; }
+		[role="status"] { font-size: .75rem; }
+		pre {
+			margin: 0;
+			padding: 1rem;
+			overflow: auto;
+			min-height: 0;
+			white-space: pre;
+			tab-size: 2;
+		}
+		code {
+			font: .92rem/1.65 var(--font-code);
+			@each $token in tg, at, st, cm, kw, sl, pr, vl, nm, pn {
+				.tk-#{$token} { color: var(--tk-#{$token}); }
+			}
+		}
+	}
+
+	&__action {
+		display: inline-grid;
+		place-items: center;
+		flex: none;
+		width: 2.35rem;
+		height: 2.35rem;
+		padding: 0;
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: var(--panel-soft);
+		color: var(--ink);
+		cursor: pointer;
+		transition: color var(--speed), background var(--speed), transform var(--speed);
+
+		&:disabled { opacity: .5; cursor: default; }
+		&:enabled:hover { color: var(--accent-text); background: var(--panel); }
+		&:enabled:active { transform: scale(.94); }
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		&[open] { animation: code-focus-in var(--speed) var(--motion-standard); }
+	}
+}
+
+@keyframes code-focus-in {
+	from { opacity: 0; transform: translateY(6px); }
+}

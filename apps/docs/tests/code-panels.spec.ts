@@ -75,7 +75,7 @@ test("the mobile SDK panel copies only its own highlighted content and restores 
           const panels = [...document.querySelectorAll(".code-panel")];
           for (const panel of panels) {
             const buttons = panel.querySelectorAll("button");
-            if (buttons.length !== 1) return "control count";
+            if (buttons.length !== 2) return "control count";
             const button = buttons[0];
             const code = panel.querySelector("code");
             const block = panel.getBoundingClientRect();
@@ -85,6 +85,13 @@ test("the mobile SDK panel copies only its own highlighted content and restores 
             button.click();
             await Promise.resolve();
             if (document.activeElement !== button || !copied || copied !== code.textContent) return "clipboard";
+            const expand = panel.querySelector('[data-code-action="expand"]');
+            expand.focus();
+            expand.click();
+            const dialog = document.querySelector("dialog.code-focus[open]");
+            if (!dialog || dialog.querySelector('code').textContent !== copied || dialog.scrollWidth > dialog.clientWidth) return "mobile focus";
+            dialog.querySelector('[data-code-action="restore"]').click();
+            if (dialog.open || document.activeElement !== expand) return "restore";
           }
           const report = document.querySelector("[data-playground-report]");
           return [panels.length >= 2, !!report.querySelector(".tk-kw"), report.textContent, document.documentElement.scrollWidth <= innerWidth];

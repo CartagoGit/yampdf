@@ -1,3 +1,4 @@
+import { FORMATTER_CHUNK, LESS_CHUNK } from './preview-chunks.helper.ts';
 import { describe, expect, test, beforeAll, afterAll, afterEach } from 'bun:test';
 import { cpSync, existsSync, readFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -1350,9 +1351,10 @@ describe('preview server (localhost only, real core)', () => {
 			}
 		}
 		expect(foundPdfJs).toBe(true);
-		const optionalChunks = [...modules].filter((path) => /^\/preview-chunks\/(?:standalone|html|estree|postcss|less)-[a-z0-9]+\.js$/u.test(path));
-		expect(optionalChunks).toHaveLength(5);
-		const chunkPath = optionalChunks[0]!;
+		const formatterChunks = [...modules].filter((path) => FORMATTER_CHUNK.test(path));
+		expect(formatterChunks).toHaveLength(4);
+		expect([...modules].filter((path) => LESS_CHUNK.test(path))).toHaveLength(1);
+		const chunkPath = formatterChunks[0]!;
 		for (const path of [
 			'/preview-chunks/standalone-unlisted.js',
 			chunkPath.replace('/preview-chunks/', '/preview-chunks//'),
@@ -1668,6 +1670,15 @@ describe('preview server (localhost only, real core)', () => {
 				const download = byId('downloadPdf');
 				return !open.classList.contains('disabled') && !download.classList.contains('disabled');
 			});
+			const paper = byId('pages').querySelector('canvas').getBoundingClientRect();
+			const viewport = byId('viewer');
+			const bounds = viewport.getBoundingClientRect();
+			const centered = Math.abs(paper.left + paper.width / 2 - bounds.left - viewport.clientLeft - viewport.clientWidth / 2) <= 1
+				&& paper.width > 0 && paper.width <= viewport.clientWidth && paper.top >= bounds.top - 1 && paper.bottom <= bounds.bottom + 1;
+			const zoom = byId('zoomLevel');
+			zoom.value = '125%';
+			zoom.dispatchEvent(new Event('change', { bubbles: true }));
+			const original = byId('pages').dataset.renderedPublicationId;
 			const invoiceName = selector.selectedOptions[0].textContent;
 			const formatted = byId('html').value.includes('\\n  ');
 			const renderRectBeforeDirty = byId('render').getBoundingClientRect();
@@ -1679,6 +1690,9 @@ describe('preview server (localhost only, real core)', () => {
 			const renderRectAfterDirty = byId('render').getBoundingClientRect();
 			const stable = Math.abs(renderRectBeforeDirty.left - renderRectAfterDirty.left) < 0.5
 				&& Math.abs(renderRectBeforeDirty.top - renderRectAfterDirty.top) < 0.5;
+			await waitFor(() => byId('pages').dataset.renderedPublicationId?.startsWith('draft:')
+				&& byId('pages').dataset.renderedPublicationId !== original);
+			const preservedZoom = zoom.value === '125%';
 			const rapidPublication = document.documentElement.dataset.committedPublicationId;
 			selector.value = 'catalog';
 			selector.dispatchEvent(new Event('change', { bubbles: true }));
@@ -1704,9 +1718,11 @@ describe('preview server (localhost only, real core)', () => {
 			await waitFor(() => selector.value === '' && byId('html').value === typedDuringLoad);
 			const typedWon = byId('templateDirtyBadge').hidden && Boolean(selector.selectedOptions[0].textContent.match(/empty|vacío/i));
 			const headerAdjacent = selector.closest('.editor-header-actions').contains(byId('render'));
-			return { invoiceName, formatted, dirty, stable, latestWon, dirtyCleared, identical, typedWon, headerAdjacent };
+			return { centered, preservedZoom, invoiceName, formatted, dirty, stable, latestWon, dirtyCleared, identical, typedWon, headerAdjacent };
 		})()`) as Record<string, unknown>;
 		expect(result).toMatchObject({
+			centered: true,
+			preservedZoom: true,
 			formatted: true,
 			dirty: true,
 			stable: true,
