@@ -188,11 +188,12 @@ async function buildStudio(root: string, output: string, nativeGallery: boolean)
     await writeFile(join(directory, asset.path), new Uint8Array(await asset.arrayBuffer()));
   }));
   // The standalone worker is fetched only after a Sass syntax is selected.
+  // Bun 1.4.3 omits a CommonJS interop helper in the IIFE output for Dart Sass.
   const worker = await Bun.build({
     entrypoints: [join(preview, "src/browser/studio-sass.worker.ts")],
     outdir: directory,
     target: "browser",
-    format: "iife",
+    format: "esm",
     minify: true,
   });
   if (!worker.success) throw new Error("Could not build the studio Sass compiler");
