@@ -2,7 +2,7 @@
 id: x-4bb9421a
 title: "Keep export language artwork inside the same control height as source mode"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
