@@ -2,7 +2,7 @@
 id: x-45369cd9
 title: "Fix browser WASM smoke TypeScript encoding type"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-29
