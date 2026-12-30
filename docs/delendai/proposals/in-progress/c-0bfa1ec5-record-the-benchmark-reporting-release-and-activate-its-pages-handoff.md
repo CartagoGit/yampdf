@@ -2,7 +2,7 @@
 id: c-0bfa1ec5
 title: "Record the benchmark reporting release and activate its Pages handoff"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
