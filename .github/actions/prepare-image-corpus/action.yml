@@ -1,0 +1,16 @@
+name: Prepare the verified PDF image corpus
+description: Rebuild all fixtures, reusing only the manifest-verified JPEG in consumer jobs.
+runs:
+  using: composite
+  steps:
+    - name: Restore the deterministic JPEG source
+      uses: actions/cache@v6
+      continue-on-error: true
+      with:
+        path: .cache/yampdf/image-corpus/v1/photo-source.jpg
+        key: corpus-jpeg-v1-${{ hashFiles('fixtures/image-corpus/manifest.json') }}
+    - name: Generate the pinned synthetic PDF fixtures
+      shell: bash
+      env:
+        YAMPDF_REUSE_CORPUS_JPEG: "1"
+      run: bun run fixtures:images

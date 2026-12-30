@@ -241,3 +241,26 @@ test('sample table distinguishes unavailable metrics from zero and partial obser
   expect(absent).not.toContain('scope="col">Scratch space');
   expect(absent).toContain('Not reported · Scratch space');
 });
+
+test('overview and detail medians use the chart pairs per metric while preserving raw observations', () => {
+  const item = comparison();
+  const a = item.left.observations[0]!;
+  const b = item.right.observations[0]!;
+  item.left.observations.push({ ...a, pair: 2, cpuMs: 905, wallMs: 180 });
+  item.right.observations.unshift({ ...b, pair: 2, cpuMs: null, wallMs: 110 });
+  const view = () => render(h(StudioView, { locale: 'en', assetBase: '/', data: data(item) }));
+  const detail = () => view().split('bench-studio__metric-grid')[1]!.split('</section>')[0]!;
+  const overview = render(h(CoverageOverview, { comparisons: [item], locale: 'en', selectedKey: item.key,
+    onSelect: () => {}, workloadName: id => id, languageName: id => id }));
+  for (const section of [overview, detail()]) {
+    expect(section).toContain('95 ms');
+    expect(section).not.toContain('500 ms');
+    expect(section).toContain('150 ms');
+    expect(section).toContain('n = 1');
+  }
+  expect(detail()).toContain('0 B');
+  expect(view().split('bench-studio__table-scroll')[1]).toContain('905 ms');
+  item.right.observations = [{ ...b, pair: 3 }];
+  expect(detail()).toContain('n = 0');
+  expect(detail()).not.toContain('bench-studio__scale');
+});

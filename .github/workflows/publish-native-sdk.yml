@@ -40,7 +40,7 @@ env:
 jobs:
   qualify:
     if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     timeout-minutes: 45
     permissions:
       contents: read
@@ -76,6 +76,7 @@ jobs:
           tar -xzf "dist/$stem.tar.gz" -C "$RUNNER_TEMP/native-extracted"
           extracted="$RUNNER_TEMP/native-extracted/$stem"
           (cd "$extracted" && sha256sum --strict --check SHA256SUMS)
+          bun tools/scripts/package/worker-artifacts.script.ts check-sdk-linkage "$extracted"
           browser=$(bun run fetch-engine verify | jq -er '.path')
           bun tools/scripts/package/native-sdk-consumer.script.ts --package="$extracted" --engine="$browser" \
             --output="$RUNNER_TEMP/native-consumer.json"

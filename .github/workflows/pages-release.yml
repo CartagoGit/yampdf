@@ -3,6 +3,10 @@ on:
   push:
     branches: [develop]
     paths: [releases/state.json]
+  workflow_run:
+    workflows: [Verified benchmark refresh]
+    branches: [develop]
+    types: [completed]
 permissions:
   contents: read
   actions: write
@@ -11,7 +15,13 @@ concurrency:
   cancel-in-progress: false
 jobs:
   release-handoff:
-    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/develop'
+    if: >-
+      github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/develop' &&
+      (github.event_name == 'push' ||
+       (github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.path == '.github/workflows/benchmarks.yml' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.conclusion == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -23,13 +33,18 @@ jobs:
         id: plan
         env:
           BEFORE_SHA: ${{ github.event.before }}
-          AFTER_SHA: ${{ github.sha }}
+          AFTER_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
           GH_TOKEN: ${{ github.token }}
           CURRENT_RUN: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+            [[ "$AFTER_SHA" =~ ^[a-f0-9]{40}$ ]]
+            git merge-base --is-ancestor "$AFTER_SHA" refs/remotes/origin/develop
+            BEFORE_SHA=$(git rev-parse "$AFTER_SHA^1")
+          fi
           [[ "$BEFORE_SHA" =~ ^[a-f0-9]{40}$ && "$AFTER_SHA" =~ ^[a-f0-9]{40}$ ]]
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
           git -c "http.extraheader=AUTHORIZATION: basic $auth" fetch --no-tags origin develop main
@@ -60,10 +75,12 @@ jobs:
             echo 'dispatch=false' >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # Duplicate delivery of this ledger event is a no-op; recovery stays manual.
-          history=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pages-release.yml/runs?branch=develop&event=push&per_page=100")
-          prior=$(jq -er --arg sha "$AFTER_SHA" --argjson current "$CURRENT_RUN" '[.workflow_runs[] | select(.head_sha == $sha and .id < $current)] | length' <<< "$history")
-          if (( prior > 0 )); then echo 'Duplicate ledger event already handled; skip.'; echo 'dispatch=false' >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            # Duplicate delivery of this ledger event is a no-op; recovery stays manual.
+            history=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pages-release.yml/runs?branch=develop&event=push&per_page=100")
+            prior=$(jq -er --arg sha "$AFTER_SHA" --argjson current "$CURRENT_RUN" '[.workflow_runs[] | select(.head_sha == $sha and .id < $current)] | length' <<< "$history")
+            if (( prior > 0 )); then echo 'Duplicate ledger event already handled; skip.'; echo 'dispatch=false' >> "$GITHUB_OUTPUT"; exit 0; fi
+          fi
           echo "tag_sha=$tag_sha" >> "$GITHUB_OUTPUT"
           echo "ledger_sha=$ledger_sha" >> "$GITHUB_OUTPUT"
           echo "ledger_blob=$live_blob" >> "$GITHUB_OUTPUT"
@@ -74,18 +91,34 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.plan.outputs.release_tag }}
           RELEASE_REVISION: ${{ steps.plan.outputs.tag_sha }}
+          BENCHMARK_FINISHED: ${{ github.event.workflow_run.updated_at }}
           LEDGER_SHA: ${{ steps.plan.outputs.ledger_sha }}
         shell: bash
         run: |
           set -euo pipefail
           run_title="docs $RELEASE_TAG $LEDGER_SHA"
+          list_docs() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/docs.yml/runs?branch=main&event=workflow_dispatch&per_page=100"
+          }
+          prior=$(list_docs)
+          floor=$(jq -er '[.workflow_runs[].id] | max // 0' <<< "$prior")
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+            [[ -n "$BENCHMARK_FINISHED" ]]
+            # A build started after evidence became available already covers this event.
+            if jq -e --arg sha "$RELEASE_REVISION" --arg title "$run_title" --arg finished "$BENCHMARK_FINISHED" '
+              any(.workflow_runs[]; .head_sha == $sha and .display_title == $title and
+                .conclusion == "success" and .created_at > $finished)' <<< "$prior" >/dev/null; then
+              echo 'Released Docs already includes this benchmark refresh.'
+              exit 0
+            fi
+          fi
           gh workflow run docs.yml --repo "$GITHUB_REPOSITORY" --ref main \
             --field "release_tag=$RELEASE_TAG" --field "distribution_ledger_sha=$LEDGER_SHA"
           run_id=''
           for attempt in $(seq 1 60); do
-            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/docs.yml/runs?branch=main&event=workflow_dispatch&per_page=100")
-            mapfile -t matches < <(jq -r --arg sha "$RELEASE_REVISION" --arg title "$run_title" \
-              '[.workflow_runs[] | select(.head_sha == $sha and .display_title == $title)] | .[].id' <<< "$runs")
+            runs=$(list_docs)
+            mapfile -t matches < <(jq -r --argjson floor "$floor" --arg sha "$RELEASE_REVISION" --arg title "$run_title" \
+              '[.workflow_runs[] | select(.id > $floor and .head_sha == $sha and .display_title == $title)] | .[].id' <<< "$runs")
             if (( ${#matches[@]} == 1 )); then run_id=${matches[0]}; break; fi
             if (( ${#matches[@]} > 1 )); then echo 'Ambiguous Docs dispatch history; stopping for manual recovery.' >&2; exit 1; fi
             sleep 10

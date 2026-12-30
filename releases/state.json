@@ -12,16 +12,16 @@
     "java": "0.3.8",
     "runner": "0.1.33",
     "downloads": "0.1.28",
-    "benchmarks": "0.1.15",
+    "benchmarks": "0.1.16",
     "ruby": "0.1.4",
-    "docs": "0.1.4",
+    "docs": "0.1.5",
     "external-mcp": "0.1.2"
   },
   "published": {
-    "ts": "0.19.2",
+    "ts": "0.19.3",
     "php": "0.17.1",
-    "core": "0.19.2",
-    "python": "0.18.2",
+    "core": "0.19.3",
+    "python": "0.18.3",
     "go": "0.2.13",
     "dotnet": "0.2.13",
     "java": "0.3.8",
@@ -32,47 +32,47 @@
     "commit": "aaba3594a1d8ba5f5187caf7ea71dee9e147d13f"
   },
   "lastRelease": {
-    "tag": "v0.63.0",
-    "revision": "0aac8f0defc189c66735bdefcd457592c083cad3",
+    "tag": "v0.63.1",
+    "revision": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
     "versions": {
-      "core": "0.19.2",
-      "ts": "0.19.2",
-      "python": "0.18.2",
+      "core": "0.19.3",
+      "ts": "0.19.3",
+      "python": "0.18.3",
       "php": "0.17.1",
       "go": "0.2.13",
       "dotnet": "0.2.13",
       "java": "0.3.8",
       "ruby": "0.1.4",
-      "preview": "0.11.4",
-      "runner": "0.1.32",
-      "benchmarks": "0.1.14",
+      "preview": "0.11.5",
+      "runner": "0.1.33",
+      "benchmarks": "0.1.15",
       "downloads": "0.1.28",
-      "docs": "0.1.3",
-      "external-mcp": "0.1.1"
+      "docs": "0.1.4",
+      "external-mcp": "0.1.2"
     }
   },
   "publishedAt": "",
   "publishedBy": "",
   "components": {
     "core": {
-      "releasedVersion": "0.19.2",
-      "releasedCommit": "0aac8f0defc189c66735bdefcd457592c083cad3",
-      "publishedVersion": "0.19.2",
-      "lastPublishedVersion": "0.19.1"
+      "releasedVersion": "0.19.3",
+      "releasedCommit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
+      "publishedVersion": "0.19.3",
+      "lastPublishedVersion": "0.19.2"
     },
     "ts": {
-      "releasedVersion": "0.19.2",
-      "releasedCommit": "0aac8f0defc189c66735bdefcd457592c083cad3",
-      "publishedVersion": "0.19.2",
-      "adoptedCoreVersion": "0.19.2",
-      "lastPublishedVersion": "0.19.1"
+      "releasedVersion": "0.19.3",
+      "releasedCommit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
+      "publishedVersion": "0.19.3",
+      "adoptedCoreVersion": "0.19.3",
+      "lastPublishedVersion": "0.19.2"
     },
     "python": {
-      "releasedVersion": "0.18.2",
-      "releasedCommit": "0aac8f0defc189c66735bdefcd457592c083cad3",
-      "publishedVersion": "0.18.2",
-      "adoptedCoreVersion": "0.19.2",
-      "lastPublishedVersion": "0.18.1"
+      "releasedVersion": "0.18.3",
+      "releasedCommit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
+      "publishedVersion": "0.18.3",
+      "adoptedCoreVersion": "0.19.3",
+      "lastPublishedVersion": "0.18.2"
     },
     "php": {
       "composerTag": "0.17.1",
@@ -105,10 +105,10 @@
       "lastPublishedVersion": "0.2.13"
     },
     "preview": {
-      "releasedVersion": "0.11.4",
-      "releasedCommit": "0aac8f0defc189c66735bdefcd457592c083cad3",
+      "releasedVersion": "0.11.5",
+      "releasedCommit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
       "publishedVersion": null,
-      "adoptedCoreVersion": "0.19.2"
+      "adoptedCoreVersion": "0.19.3"
     },
     "java": {
       "releasedVersion": "0.3.8",
@@ -118,8 +118,8 @@
       "lastPublishedVersion": "0.3.8"
     },
     "runner": {
-      "releasedVersion": "0.1.32",
-      "releasedCommit": "0aac8f0defc189c66735bdefcd457592c083cad3",
+      "releasedVersion": "0.1.33",
+      "releasedCommit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
       "publishedVersion": null
     },
     "downloads": {
@@ -128,8 +128,8 @@
       "publishedVersion": null
     },
     "benchmarks": {
-      "releasedVersion": "0.1.14",
-      "releasedCommit": "0aac8f0defc189c66735bdefcd457592c083cad3",
+      "releasedVersion": "0.1.15",
+      "releasedCommit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
       "publishedVersion": null
     },
     "ruby": {
@@ -140,49 +140,49 @@
       "lastPublishedVersion": "0.1.4"
     },
     "docs": {
-      "releasedVersion": "0.1.3",
-      "releasedCommit": "0aac8f0defc189c66735bdefcd457592c083cad3",
+      "releasedVersion": "0.1.4",
+      "releasedCommit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
       "publishedVersion": null
     },
     "external-mcp": {
-      "releasedVersion": "0.1.1",
-      "releasedCommit": "0aac8f0defc189c66735bdefcd457592c083cad3",
+      "releasedVersion": "0.1.2",
+      "releasedCommit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
       "publishedVersion": null,
-      "adoptedCoreVersion": "0.19.2"
+      "adoptedCoreVersion": "0.19.3"
     }
   },
   "publicationReceipts": {
     "ts": {
       "registry": "npm",
       "package": "yampdf",
-      "version": "0.19.2",
-      "commit": "0aac8f0defc189c66735bdefcd457592c083cad3",
-      "projectTag": "v0.63.0",
-      "componentTag": "ts/v0.19.2",
-      "pullRequest": 115,
-      "certifiedCandidate": "aac4fc938d9a31e272221de71871d7670c3082c3",
-      "file": "yampdf-0.19.2.tgz",
-      "bytes": 59313,
-      "sha256": "7a0ca7e92731ff7e1e528c9490d76ae33386c02d8b5d396cf51b0cd168d8c4a2",
-      "integrity": "sha512-Jey6FtkZrXYDDDmurXrkwTtHtjfipv7MQbkoazsrOVXepwwWSViPC2in7Pg52UrR9fOHsfd1tJwBm9qlWLY9zg==",
-      "tarball": "https://registry.npmjs.org/yampdf/-/yampdf-0.19.2.tgz",
+      "version": "0.19.3",
+      "commit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
+      "projectTag": "v0.63.1",
+      "componentTag": "ts/v0.19.3",
+      "pullRequest": 116,
+      "certifiedCandidate": "d07e3d5dcf1b0df6b9f1788f9042d09dd25e9031",
+      "file": "yampdf-0.19.3.tgz",
+      "bytes": 59308,
+      "sha256": "37355b157959d4bab83949a0fc74f0cfe3fcc1471a5516693fec511fc87897a9",
+      "integrity": "sha512-wK7oyDp4qO9SbUID6rvmZUOqtDTyfqC70/AobZflfTNR4SFyWRkNCkjh04fCFIy1yexUYIU+7UXkm7pDyVuE6Q==",
+      "tarball": "https://registry.npmjs.org/yampdf/-/yampdf-0.19.3.tgz",
       "channel": "alpha",
-      "channelVersion": "0.19.2",
-      "latest": "0.19.2",
-      "publishedAt": "2026-12-30T01:10:40Z",
+      "channelVersion": "0.19.3",
+      "latest": "0.19.3",
+      "publishedAt": "2026-12-30T02:38:28Z",
       "publicDefaultConsumer": {
-        "sha256": "6c8de8a4c25bb4b5df925d557692729e7bb9a52b54811e883f2f04d957c70ee7",
-        "version": "0.19.2",
-        "commit": "0aac8f0defc189c66735bdefcd457592c083cad3",
+        "sha256": "13f6e1c967cb2e5e138632e3af32aae2b79785a63fd043bc75f3e6b93210738e",
+        "version": "0.19.3",
+        "commit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
         "protocol": "public-installed-default-render-v1"
       },
       "workflow": {
         "repository": "CartagoGit/yampdf",
         "path": ".github/workflows/publish-npm.yml",
-        "run": 52649265085,
+        "run": 52661355271,
         "attempt": 1,
-        "artifactId": 18198629551,
-        "artifactDigest": "sha256:2754050c9a370425a3c463d00b8a46f1739149173ea9257b7f8c2801ad8c36f5"
+        "artifactId": 18202899651,
+        "artifactDigest": "sha256:6f9b081e75e9bdefc5dba9653946505f70b35c8388d94e421a55923f9c786788"
       },
       "versions": {
         "0.11.5": {
@@ -915,13 +915,46 @@
             "artifactId": 18198629551,
             "artifactDigest": "sha256:2754050c9a370425a3c463d00b8a46f1739149173ea9257b7f8c2801ad8c36f5"
           }
+        },
+        "0.19.3": {
+          "registry": "npm",
+          "package": "yampdf",
+          "version": "0.19.3",
+          "commit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
+          "projectTag": "v0.63.1",
+          "componentTag": "ts/v0.19.3",
+          "pullRequest": 116,
+          "certifiedCandidate": "d07e3d5dcf1b0df6b9f1788f9042d09dd25e9031",
+          "file": "yampdf-0.19.3.tgz",
+          "bytes": 59308,
+          "sha256": "37355b157959d4bab83949a0fc74f0cfe3fcc1471a5516693fec511fc87897a9",
+          "integrity": "sha512-wK7oyDp4qO9SbUID6rvmZUOqtDTyfqC70/AobZflfTNR4SFyWRkNCkjh04fCFIy1yexUYIU+7UXkm7pDyVuE6Q==",
+          "tarball": "https://registry.npmjs.org/yampdf/-/yampdf-0.19.3.tgz",
+          "channel": "alpha",
+          "channelVersion": "0.19.3",
+          "latest": "0.19.3",
+          "publishedAt": "2026-12-30T02:38:28Z",
+          "publicDefaultConsumer": {
+            "sha256": "13f6e1c967cb2e5e138632e3af32aae2b79785a63fd043bc75f3e6b93210738e",
+            "version": "0.19.3",
+            "commit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
+            "protocol": "public-installed-default-render-v1"
+          },
+          "workflow": {
+            "repository": "CartagoGit/yampdf",
+            "path": ".github/workflows/publish-npm.yml",
+            "run": 52661355271,
+            "attempt": 1,
+            "artifactId": 18202899651,
+            "artifactDigest": "sha256:6f9b081e75e9bdefc5dba9653946505f70b35c8388d94e421a55923f9c786788"
+          }
         }
       },
       "channelObservation": {
         "channel": "alpha",
-        "version": "0.19.2",
-        "latest": "0.19.2",
-        "observedAt": "2026-12-30T01:17:03.006Z"
+        "version": "0.19.3",
+        "latest": "0.19.3",
+        "observedAt": "2026-12-30T02:41:59.335Z"
       }
     },
     "php": {
@@ -955,29 +988,29 @@
       "kind": "verified-crates-publication",
       "registry": "crates.io",
       "package": "yampdf",
-      "version": "0.19.2",
-      "commit": "0aac8f0defc189c66735bdefcd457592c083cad3",
-      "componentTag": "core/v0.19.2",
-      "packagePromotion": 115,
-      "workflowCommit": "0aac8f0defc189c66735bdefcd457592c083cad3",
-      "workflowPromotion": 115,
-      "run": 52649306042,
+      "version": "0.19.3",
+      "commit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
+      "componentTag": "core/v0.19.3",
+      "packagePromotion": 116,
+      "workflowCommit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
+      "workflowPromotion": 116,
+      "run": 52661390219,
       "attempt": 1,
-      "archiveSha256": "d8085e25075f01287041a2e5c61121669e2b4c390c0fc51908e8b45d945d2860",
-      "archiveBytes": 441697,
+      "archiveSha256": "d6356d236c11cb6d0a59d6b0d0f88518145a677d117f6d27599aea17752b4bc3",
+      "archiveBytes": 443478,
       "publicConsumer": {
         "schemaVersion": 1,
         "kind": "crates-public-default-consumer",
         "registry": "crates.io",
         "package": "yampdf",
-        "version": "0.19.2",
-        "commit": "0aac8f0defc189c66735bdefcd457592c083cad3",
-        "archiveSha256": "d8085e25075f01287041a2e5c61121669e2b4c390c0fc51908e8b45d945d2860",
-        "toolboxImage": "sha256:303ab27e011ad8e4b231ee357ae83bf34bc89fdc1b9fe2a309754ff27fa0d043",
+        "version": "0.19.3",
+        "commit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
+        "archiveSha256": "d6356d236c11cb6d0a59d6b0d0f88518145a677d117f6d27599aea17752b4bc3",
+        "toolboxImage": "sha256:e683dcdfef12afe51a4424021fd77cba25d61fb3d1a88e6c1182e8a0402489b9",
         "cargoVersion": "cargo 1.99.0 (5f94df478 2026-08-27)",
-        "cargoLockSha256": "7045d279eb14e0d63369ddef287c5c66ec431f8f06d6ab619e66f966e57ab78f",
-        "coldPdfSha256": "d56270b58b3d703085cee58f61ca122cf011db77229d5143c15b777ed5c21396",
-        "warmPdfSha256": "840bfecce9d6f39d70c9a4e945f1a0445851c0a8d35bef330724a3b6879179a7",
+        "cargoLockSha256": "19d463e320755924ff19ac375e70337156124c2b02b6c43b4f51ae528a9a973f",
+        "coldPdfSha256": "0af4501d54ad81e5af88b030b9082a36d87c0b33ba86fea8af4e71f229a9f430",
+        "warmPdfSha256": "2ff72a94183f2011b038620165360f692a84760f380c2ed49834fe5b53b4d04e",
         "warmNetwork": "none",
         "oracle": "qpdf+pdftotext",
         "defaultRender": true,
@@ -986,98 +1019,98 @@
         "save": true,
         "mergedPdfSha256": "45375dcb68ad360cb28c2a23057d136c8df0f9434185e0a981f8c57312a76513",
         "geometry": "A5",
-        "engineRecordSha256": "55d3f8d2953f97d7be5daae7df18c992ae2bd69a9c601fc7ff53ae6e4d15399e",
+        "engineRecordSha256": "e4186c79cab7dc7378acdb69e0c498602b2be71c6ff11a3af01eeec04ed7eccd",
         "engineBinarySha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
         "cold": {
-          "milliseconds": 24436,
+          "milliseconds": 18407,
           "network": "bridge",
-          "sha256": "d56270b58b3d703085cee58f61ca122cf011db77229d5143c15b777ed5c21396",
+          "sha256": "0af4501d54ad81e5af88b030b9082a36d87c0b33ba86fea8af4e71f229a9f430",
           "mergedSha256": "45375dcb68ad360cb28c2a23057d136c8df0f9434185e0a981f8c57312a76513"
         },
         "warm": {
-          "milliseconds": 6876,
+          "milliseconds": 4847,
           "network": "none",
-          "sha256": "840bfecce9d6f39d70c9a4e945f1a0445851c0a8d35bef330724a3b6879179a7",
+          "sha256": "2ff72a94183f2011b038620165360f692a84760f380c2ed49834fe5b53b4d04e",
           "mergedSha256": "45375dcb68ad360cb28c2a23057d136c8df0f9434185e0a981f8c57312a76513"
         },
-        "downloadMilliseconds": 2518,
-        "buildMilliseconds": 41742,
+        "downloadMilliseconds": 3180,
+        "buildMilliseconds": 39648,
         "nativeCli": {
-          "binarySha256": "80a157c52df4fdb1ac93a10715a15de57e0bb64d60e4fa5749b8ed8484ef4044",
-          "pdfSha256": "0a671c1dde8f667447ed7452ed17f5d3ede5a807d95a035c7adbbbc9f1115e88",
-          "version": "0.19.2",
+          "binarySha256": "783f3ce6953fa2e1e2192b96a4aaa86578bcc85e98f280acd3b637fa82b72162",
+          "pdfSha256": "4cff13fe94460c4281bc8e1632c874afab298cb0b1f7e764a7d7e6247f802479",
+          "version": "0.19.3",
           "network": "none",
           "inspectPages": 1,
           "geometry": "A5",
           "oracle": "qpdf+pdftotext",
-          "installMilliseconds": 123231,
-          "renderMilliseconds": 876
+          "installMilliseconds": 130850,
+          "renderMilliseconds": 500
         },
         "cleanup": true,
         "scratchRemoved": true,
-        "promotion": 115,
-        "certifiedCandidate": "aac4fc938d9a31e272221de71871d7670c3082c3",
-        "workflowCommit": "0aac8f0defc189c66735bdefcd457592c083cad3",
-        "run": 52649306042,
+        "promotion": 116,
+        "certifiedCandidate": "d07e3d5dcf1b0df6b9f1788f9042d09dd25e9031",
+        "workflowCommit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
+        "run": 52661390219,
         "attempt": 1
       },
-      "publicProofSha256": "cac45938e973d1bdbcd7a52a093150ba9be160dc44176ac87ade2ebfd11d0d8b",
-      "observedAt": "2026-12-30T01:04:15.915Z"
+      "publicProofSha256": "5ff630a6706fcef202d14e33d3af0e37dfdbaa0d7e00aa17f74de50834c18188",
+      "observedAt": "2026-12-30T02:30:54.095Z"
     },
     "python": {
       "schemaVersion": 1,
       "kind": "verified-pypi-publication",
       "registry": "pypi",
       "package": "yampdf",
-      "version": "0.18.2",
-      "pep440Version": "0.18.2",
-      "commit": "0aac8f0defc189c66735bdefcd457592c083cad3",
-      "componentTag": "python/v0.18.2",
-      "packagePromotion": 115,
-      "workflowCommit": "0aac8f0defc189c66735bdefcd457592c083cad3",
-      "run": 52649286259,
+      "version": "0.18.3",
+      "pep440Version": "0.18.3",
+      "commit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
+      "componentTag": "python/v0.18.3",
+      "packagePromotion": 116,
+      "workflowCommit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
+      "run": 52661372322,
       "attempt": 1,
       "files": [
         {
-          "file": "yampdf-0.18.2-py3-none-any.whl",
-          "bytes": 20039,
-          "sha256": "44c207e3ac4191214ae8c08bdfee1b1120f6c72a87eb84217a507ac1ea0bd0a3",
-          "url": "https://files.pythonhosted.org/packages/2e/b0/7fca791686e04a5789266abe965601f23a6c6458add46c714307a805ec71/yampdf-0.18.2-py3-none-any.whl",
+          "file": "yampdf-0.18.3-py3-none-any.whl",
+          "bytes": 20047,
+          "sha256": "2fef1ec9187d750d1283794ed7344bacbde48b72453774556586c6bd18328c6c",
+          "url": "https://files.pythonhosted.org/packages/33/19/5f7c84a102ce554f57bfc120aed5e1f8cb112b21bebe89c52c74e75a1ba2/yampdf-0.18.3-py3-none-any.whl",
           "format": "wheel"
         },
         {
-          "file": "yampdf-0.18.2.tar.gz",
-          "bytes": 17684,
-          "sha256": "4de85fa174468659b97c12c2234d29b820fdf912c8ca175e8dcf2a7076f5fbea",
-          "url": "https://files.pythonhosted.org/packages/81/25/b83458c1d32d71eee72f9e2e847aecdca6d3856e0c710069c31d674936c9/yampdf-0.18.2.tar.gz",
+          "file": "yampdf-0.18.3.tar.gz",
+          "bytes": 17679,
+          "sha256": "2bfe7da81c6d9f243b063c929ddb0fcb5ebec8c4361dacbdaea71edba776a677",
+          "url": "https://files.pythonhosted.org/packages/25/e7/5e18025402a05ebec511f947f1ceaa3b863b565c4dc10c1c30ffff0098f1/yampdf-0.18.3.tar.gz",
           "format": "sdist"
         }
       ],
       "publicConsumer": {
-        "sha256": "286b3189f326aa5fbef02beb5b318e8c1c0edaa034d1b78600e0c35ce8f76d5a",
-        "version": "0.18.2",
-        "commit": "0aac8f0defc189c66735bdefcd457592c083cad3",
+        "sha256": "b99ecc150bedbbcb122afb3c1e5e7b3a3be57ee7e45bd7e779345251e70c6552",
+        "version": "0.18.3",
+        "commit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
         "protocol": "python-public-installed-default-render-v1"
       },
-      "observedAt": "2026-12-30T01:13:54.791Z",
+      "observedAt": "2026-12-30T02:41:22.173Z",
       "provenance": [
         {
-          "file": "yampdf-0.18.2-py3-none-any.whl",
-          "archiveSha256": "44c207e3ac4191214ae8c08bdfee1b1120f6c72a87eb84217a507ac1ea0bd0a3",
-          "url": "https://pypi.org/integrity/yampdf/0.18.2/yampdf-0.18.2-py3-none-any.whl/provenance",
-          "provenanceSha256": "1bb448eb4e826be12ce2cf5a0c0d1af1d7efd22d45eb871621d344d8abeab0c2",
+          "file": "yampdf-0.18.3-py3-none-any.whl",
+          "archiveSha256": "2fef1ec9187d750d1283794ed7344bacbde48b72453774556586c6bd18328c6c",
+          "url": "https://pypi.org/integrity/yampdf/0.18.3/yampdf-0.18.3-py3-none-any.whl/provenance",
+          "provenanceSha256": "19646af73ef1627919d3e7c5052ca878e921c09cb9b9a17cdb22c953cf768231",
           "predicate": "https://docs.pypi.org/attestations/publish/v1",
           "signer": "https://github.com/CartagoGit/yampdf/.github/workflows/publish-pypi.yml@refs/heads/main",
-          "workflowCommit": "0aac8f0defc189c66735bdefcd457592c083cad3"
+          "workflowCommit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f"
         },
         {
-          "file": "yampdf-0.18.2.tar.gz",
-          "archiveSha256": "4de85fa174468659b97c12c2234d29b820fdf912c8ca175e8dcf2a7076f5fbea",
-          "url": "https://pypi.org/integrity/yampdf/0.18.2/yampdf-0.18.2.tar.gz/provenance",
-          "provenanceSha256": "24c51349e968d93a2a408a7df683b3ee251776ae1c8bf9fc26cb96203a57123a",
+          "file": "yampdf-0.18.3.tar.gz",
+          "archiveSha256": "2bfe7da81c6d9f243b063c929ddb0fcb5ebec8c4361dacbdaea71edba776a677",
+          "url": "https://pypi.org/integrity/yampdf/0.18.3/yampdf-0.18.3.tar.gz/provenance",
+          "provenanceSha256": "442a7448843362d3e3c01d6c1b1cbfe708b86e3f5fd99b46832ff9e1f98b6988",
           "predicate": "https://docs.pypi.org/attestations/publish/v1",
           "signer": "https://github.com/CartagoGit/yampdf/.github/workflows/publish-pypi.yml@refs/heads/main",
-          "workflowCommit": "0aac8f0defc189c66735bdefcd457592c083cad3"
+          "workflowCommit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f"
         }
       ]
     },
@@ -2758,6 +2791,80 @@
         },
         "publicProofSha256": "cac45938e973d1bdbcd7a52a093150ba9be160dc44176ac87ade2ebfd11d0d8b",
         "observedAt": "2026-12-30T01:04:15.915Z"
+      },
+      "0.19.3": {
+        "schemaVersion": 1,
+        "kind": "verified-crates-publication",
+        "registry": "crates.io",
+        "package": "yampdf",
+        "version": "0.19.3",
+        "commit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
+        "componentTag": "core/v0.19.3",
+        "packagePromotion": 116,
+        "workflowCommit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
+        "workflowPromotion": 116,
+        "run": 52661390219,
+        "attempt": 1,
+        "archiveSha256": "d6356d236c11cb6d0a59d6b0d0f88518145a677d117f6d27599aea17752b4bc3",
+        "archiveBytes": 443478,
+        "publicConsumer": {
+          "schemaVersion": 1,
+          "kind": "crates-public-default-consumer",
+          "registry": "crates.io",
+          "package": "yampdf",
+          "version": "0.19.3",
+          "commit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
+          "archiveSha256": "d6356d236c11cb6d0a59d6b0d0f88518145a677d117f6d27599aea17752b4bc3",
+          "toolboxImage": "sha256:e683dcdfef12afe51a4424021fd77cba25d61fb3d1a88e6c1182e8a0402489b9",
+          "cargoVersion": "cargo 1.99.0 (5f94df478 2026-08-27)",
+          "cargoLockSha256": "19d463e320755924ff19ac375e70337156124c2b02b6c43b4f51ae528a9a973f",
+          "coldPdfSha256": "0af4501d54ad81e5af88b030b9082a36d87c0b33ba86fea8af4e71f229a9f430",
+          "warmPdfSha256": "2ff72a94183f2011b038620165360f692a84760f380c2ed49834fe5b53b4d04e",
+          "warmNetwork": "none",
+          "oracle": "qpdf+pdftotext",
+          "defaultRender": true,
+          "inspectPages": 1,
+          "mergedPages": 2,
+          "save": true,
+          "mergedPdfSha256": "45375dcb68ad360cb28c2a23057d136c8df0f9434185e0a981f8c57312a76513",
+          "geometry": "A5",
+          "engineRecordSha256": "e4186c79cab7dc7378acdb69e0c498602b2be71c6ff11a3af01eeec04ed7eccd",
+          "engineBinarySha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+          "cold": {
+            "milliseconds": 18407,
+            "network": "bridge",
+            "sha256": "0af4501d54ad81e5af88b030b9082a36d87c0b33ba86fea8af4e71f229a9f430",
+            "mergedSha256": "45375dcb68ad360cb28c2a23057d136c8df0f9434185e0a981f8c57312a76513"
+          },
+          "warm": {
+            "milliseconds": 4847,
+            "network": "none",
+            "sha256": "2ff72a94183f2011b038620165360f692a84760f380c2ed49834fe5b53b4d04e",
+            "mergedSha256": "45375dcb68ad360cb28c2a23057d136c8df0f9434185e0a981f8c57312a76513"
+          },
+          "downloadMilliseconds": 3180,
+          "buildMilliseconds": 39648,
+          "nativeCli": {
+            "binarySha256": "783f3ce6953fa2e1e2192b96a4aaa86578bcc85e98f280acd3b637fa82b72162",
+            "pdfSha256": "4cff13fe94460c4281bc8e1632c874afab298cb0b1f7e764a7d7e6247f802479",
+            "version": "0.19.3",
+            "network": "none",
+            "inspectPages": 1,
+            "geometry": "A5",
+            "oracle": "qpdf+pdftotext",
+            "installMilliseconds": 130850,
+            "renderMilliseconds": 500
+          },
+          "cleanup": true,
+          "scratchRemoved": true,
+          "promotion": 116,
+          "certifiedCandidate": "d07e3d5dcf1b0df6b9f1788f9042d09dd25e9031",
+          "workflowCommit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
+          "run": 52661390219,
+          "attempt": 1
+        },
+        "publicProofSha256": "5ff630a6706fcef202d14e33d3af0e37dfdbaa0d7e00aa17f74de50834c18188",
+        "observedAt": "2026-12-30T02:30:54.095Z"
       }
     },
     "python": {
@@ -3092,6 +3199,63 @@
             "predicate": "https://docs.pypi.org/attestations/publish/v1",
             "signer": "https://github.com/CartagoGit/yampdf/.github/workflows/publish-pypi.yml@refs/heads/main",
             "workflowCommit": "0aac8f0defc189c66735bdefcd457592c083cad3"
+          }
+        ]
+      },
+      "0.18.3": {
+        "schemaVersion": 1,
+        "kind": "verified-pypi-publication",
+        "registry": "pypi",
+        "package": "yampdf",
+        "version": "0.18.3",
+        "pep440Version": "0.18.3",
+        "commit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
+        "componentTag": "python/v0.18.3",
+        "packagePromotion": 116,
+        "workflowCommit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
+        "run": 52661372322,
+        "attempt": 1,
+        "files": [
+          {
+            "file": "yampdf-0.18.3-py3-none-any.whl",
+            "bytes": 20047,
+            "sha256": "2fef1ec9187d750d1283794ed7344bacbde48b72453774556586c6bd18328c6c",
+            "url": "https://files.pythonhosted.org/packages/33/19/5f7c84a102ce554f57bfc120aed5e1f8cb112b21bebe89c52c74e75a1ba2/yampdf-0.18.3-py3-none-any.whl",
+            "format": "wheel"
+          },
+          {
+            "file": "yampdf-0.18.3.tar.gz",
+            "bytes": 17679,
+            "sha256": "2bfe7da81c6d9f243b063c929ddb0fcb5ebec8c4361dacbdaea71edba776a677",
+            "url": "https://files.pythonhosted.org/packages/25/e7/5e18025402a05ebec511f947f1ceaa3b863b565c4dc10c1c30ffff0098f1/yampdf-0.18.3.tar.gz",
+            "format": "sdist"
+          }
+        ],
+        "publicConsumer": {
+          "sha256": "b99ecc150bedbbcb122afb3c1e5e7b3a3be57ee7e45bd7e779345251e70c6552",
+          "version": "0.18.3",
+          "commit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
+          "protocol": "python-public-installed-default-render-v1"
+        },
+        "observedAt": "2026-12-30T02:41:22.173Z",
+        "provenance": [
+          {
+            "file": "yampdf-0.18.3-py3-none-any.whl",
+            "archiveSha256": "2fef1ec9187d750d1283794ed7344bacbde48b72453774556586c6bd18328c6c",
+            "url": "https://pypi.org/integrity/yampdf/0.18.3/yampdf-0.18.3-py3-none-any.whl/provenance",
+            "provenanceSha256": "19646af73ef1627919d3e7c5052ca878e921c09cb9b9a17cdb22c953cf768231",
+            "predicate": "https://docs.pypi.org/attestations/publish/v1",
+            "signer": "https://github.com/CartagoGit/yampdf/.github/workflows/publish-pypi.yml@refs/heads/main",
+            "workflowCommit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f"
+          },
+          {
+            "file": "yampdf-0.18.3.tar.gz",
+            "archiveSha256": "2bfe7da81c6d9f243b063c929ddb0fcb5ebec8c4361dacbdaea71edba776a677",
+            "url": "https://pypi.org/integrity/yampdf/0.18.3/yampdf-0.18.3.tar.gz/provenance",
+            "provenanceSha256": "442a7448843362d3e3c01d6c1b1cbfe708b86e3f5fd99b46832ff9e1f98b6988",
+            "predicate": "https://docs.pypi.org/attestations/publish/v1",
+            "signer": "https://github.com/CartagoGit/yampdf/.github/workflows/publish-pypi.yml@refs/heads/main",
+            "workflowCommit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f"
           }
         ]
       }
@@ -4339,6 +4503,32 @@
         "yampdf-native-sdk-linux-x64-glibc-0.19.2.tar.gz": "381fc2527237c7f5dc48a493f09e761aea8c76578204b4c6ee013c0f5a49ff4b",
         "yampdf-native-sdk-linux-x64-glibc-0.19.2.tar.gz.sha256": "381fc2527237c7f5dc48a493f09e761aea8c76578204b4c6ee013c0f5a49ff4b",
         "yampdf-native-sdk-linux-x64-glibc-0.19.2.tar.gz.evidence.json": "381fc2527237c7f5dc48a493f09e761aea8c76578204b4c6ee013c0f5a49ff4b"
+      },
+      "consumers": [
+        "c99",
+        "c++11"
+      ]
+    },
+    "0.19.3": {
+      "schemaVersion": 1,
+      "kind": "verified-native-sdk-publication",
+      "version": "0.19.3",
+      "commit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
+      "componentTag": "core/v0.19.3",
+      "projectTag": "v0.63.1",
+      "promotion": 116,
+      "target": "linux-x64-glibc",
+      "archive": {
+        "name": "yampdf-native-sdk-linux-x64-glibc-0.19.3.tar.gz",
+        "bytes": 4393747,
+        "sha256": "119e7805f934b12c189cf651791628b652f3235b05959ca47fe335e057a91fb0"
+      },
+      "sbomSha256": "68e33e4f5ad81b54c17b654a25730ea2ee9233596af8bad86e22a4dfcbdd3fe2",
+      "publicEvidenceSha256": "7a0e3202c441ffb0845dd73e2eb93ddf299822244205c732bc26aa42ba352417",
+      "attestationBundleSha256": {
+        "yampdf-native-sdk-linux-x64-glibc-0.19.3.tar.gz": "aef2c44afd5ebf7ea5b228b8933953d5c3aca9aaee40af9c4057fa0547258131",
+        "yampdf-native-sdk-linux-x64-glibc-0.19.3.tar.gz.sha256": "aef2c44afd5ebf7ea5b228b8933953d5c3aca9aaee40af9c4057fa0547258131",
+        "yampdf-native-sdk-linux-x64-glibc-0.19.3.tar.gz.evidence.json": "aef2c44afd5ebf7ea5b228b8933953d5c3aca9aaee40af9c4057fa0547258131"
       },
       "consumers": [
         "c99",
