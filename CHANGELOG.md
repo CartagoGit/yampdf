@@ -44,6 +44,8 @@ Lifecycle stage: alpha.
 - Preserve source comparison scroll and identify file controls
 - Center draft paper through style resets and verify first PDF frames
 - Fit local PDFs before first paint and restore the original reading position
+- Keep verified SDK installation tabs while certifying newer versions
+- Fit new CLI templates before first paint without resetting edits
 
 ## [0.70.0] - 2026-12-30
 

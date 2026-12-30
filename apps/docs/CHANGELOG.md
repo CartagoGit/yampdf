@@ -23,6 +23,7 @@ nothing here is typed by hand.
 - Expand the full source set and copy individual files in place
 - Keep source choices readable and zoom individual project files
 - Preserve source comparison scroll and identify file controls
+- Keep verified SDK installation tabs while certifying newer versions
 
 ## 0.1.16 - 2026-12-30
 

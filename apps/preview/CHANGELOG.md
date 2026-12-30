@@ -29,6 +29,7 @@ nothing here is typed by hand.
 - Preserve source comparison scroll and identify file controls
 - Center draft paper through style resets and verify first PDF frames
 - Fit local PDFs before first paint and restore the original reading position
+- Fit new CLI templates before first paint without resetting edits
 
 ## 0.11.15 - 2026-12-30
 
