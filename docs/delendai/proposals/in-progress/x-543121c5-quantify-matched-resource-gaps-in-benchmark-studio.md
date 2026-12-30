@@ -2,7 +2,7 @@
 id: x-543121c5
 title: "Quantify matched resource gaps in Benchmark Studio"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
