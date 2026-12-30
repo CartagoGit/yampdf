@@ -6,6 +6,18 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.63.2] - 2026-12-30
+
+Lifecycle stage: alpha.
+
+- YamPdf Benchmarks Studio 0.1.16. See [component changelog](apps/benchmarks/CHANGELOG.md).
+- YamPdf Documentation dashboard 0.1.5. See [component changelog](apps/docs/CHANGELOG.md).
+
+### Fixed
+
+- Qualify both native SDK binaries against the worker glibc baseline
+- Align comparison details on matched measurements
+
 ## [0.63.1] - 2026-12-30
 
 Lifecycle stage: alpha.

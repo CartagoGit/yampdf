@@ -12,9 +12,9 @@
     "java": "0.3.8",
     "runner": "0.1.33",
     "downloads": "0.1.28",
-    "benchmarks": "0.1.15",
+    "benchmarks": "0.1.16",
     "ruby": "0.1.4",
-    "docs": "0.1.4",
+    "docs": "0.1.5",
     "external-mcp": "0.1.2"
   },
   "published": {
