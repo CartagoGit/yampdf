@@ -48,6 +48,7 @@ export interface TemplateFeatureDependencies {
 	readonly applyPageSize: (value: PageSize) => void;
 	readonly applyImageOptimization: (policy?: ImageOptimizationPolicy) => void;
 	readonly sizeValue: () => PageSize | null;
+	readonly onTemplateApplied?: (id: string, restore: boolean) => void;
 	readonly renderTemplateIdentity: () => void;
 	readonly setExpectedPublicationIdentity: (identity: PublicationIdentity) => void;
 	readonly renderFinalDocument: () => Promise<void>;
@@ -209,6 +210,12 @@ export class TemplateFeatureService {
 		return this.loadEmptyTemplate(false, { preserveMedia: true });
 	}
 
+	private clearTemplateSelection(): void {
+		this.examples.value = '';
+		this.dependencies.documentState.clearTemplate();
+		this.dependencies.onTemplateApplied?.('', false);
+	}
+
 	private async applyTemplateToActual(
 		example: Omit<Example, 'id' | 'builtin'> | Example,
 		dirty = true,
@@ -231,8 +238,7 @@ export class TemplateFeatureService {
 		]);
 		if (applyRevision !== this.applyRevision) return false;
 		if (!this.dependencies.documentState.isCurrent(inputToken)) {
-			this.examples.value = '';
-			this.dependencies.documentState.clearTemplate();
+			this.clearTemplateSelection();
 			this.dependencies.renderTemplateIdentity();
 			return false;
 		}
@@ -364,8 +370,7 @@ export class TemplateFeatureService {
 			mediaArchive: preserveMedia ? undefined : '',
 		}, dirty, { authoredEmpty: true });
 		if (!applied) return false;
-		this.examples.value = '';
-		this.dependencies.documentState.clearTemplate();
+		this.clearTemplateSelection();
 		this.dependencies.documentState.clearDataPreset();
 		this.dependencies.dataFeature.fillDataPresets();
 		this.dependencies.renderTemplateIdentity();
@@ -388,6 +393,7 @@ export class TemplateFeatureService {
 			if (!currentIsCompatible && suggested) this.dependencies.dataFeature.applyRepeatPreset(suggested, false);
 			this.dependencies.documentState.applyTemplate(id, this.dependencies.documentStatePatch());
 		}
+		this.dependencies.onTemplateApplied?.(id, true);
 		for (const button of this.quickList.querySelectorAll<HTMLButtonElement>('[data-example-id]')) {
 			const active = button.dataset.exampleId === id;
 			button.classList.toggle('is-selected', active);
@@ -605,8 +611,7 @@ export class TemplateFeatureService {
 		if (!this.editingId) return;
 		deleteUserExample(this.dependencies.storage, this.editingId);
 		if (this.examples.value === this.editingId) {
-			this.examples.value = '';
-			this.dependencies.documentState.clearTemplate();
+			this.clearTemplateSelection();
 		}
 		this.editingId = null;
 		this.selectedId = ACTUAL_TEMPLATE_ID;
@@ -642,6 +647,7 @@ export class TemplateFeatureService {
 			if (!editingId) {
 				this.examples.value = saved.id;
 				documentState.applyTemplate(saved.id, this.dependencies.documentStatePatch());
+				this.dependencies.onTemplateApplied?.(saved.id, false);
 			}
 			this.dependencies.renderTemplateIdentity();
 			this.dependencies.syncDropdowns();
@@ -693,7 +699,9 @@ export class TemplateFeatureService {
 			const actual = records[0];
 			if (!actual) throw new Error('No valid YamPdf templates found');
 			const result = importUserExamples(this.dependencies.storage, source, { overwrite: this.overwrite.checked });
-			await this.applyTemplateToActual(actual);
+			if (!await this.applyTemplateToActual(actual)) return;
+			this.clearTemplateSelection();
+			this.dependencies.renderTemplateIdentity();
 			this.fillExamples();
 			this.dialog.close();
 			this.dependencies.setStatus('templatesImported', 'ok', `: ${result.imported}; ${result.skipped} ${t('templatesSkipped', this.dependencies.language())}`);
