@@ -15,7 +15,8 @@ export async function writeCodeToClipboard(source: string): Promise<void> {
 	const previouslyFocused = document.activeElement instanceof HTMLElement
 		? document.activeElement
 		: null;
-	document.body.append(field);
+	// A modal dialog makes elements outside it inert, including a temporary clipboard field.
+	(previouslyFocused?.closest('dialog[open]') ?? document.body).append(field);
 	try {
 		field.select();
 		if (!document.execCommand('copy')) throw new Error('Clipboard copy was rejected');

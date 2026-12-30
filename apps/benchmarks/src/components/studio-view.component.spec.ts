@@ -37,6 +37,9 @@ test('server view shows language-first paired evidence and translated headings',
   const portuguese = render(h(StudioView, { locale: 'pt', assetBase: '/assets/benchmarks/evidence/', data: data(comparison()) }));
   expect(english).toContain('SDK language');
   expect(english).toContain('javascript');
+  expect(english).toContain('src="/assets/languages/javascript.svg"');
+  const nested = render(h(StudioView, { locale: 'es', assetBase: '/yampdf/assets/benchmarks/evidence/', data: data(comparison()) }));
+  expect(nested).toContain('src="/yampdf/assets/languages/javascript.svg"');
   expect(english).toContain('Paired sample measurements');
   expect(english).toContain('Invoice rendering');
   expect(english).toContain('120 ms');

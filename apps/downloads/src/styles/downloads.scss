@@ -101,14 +101,11 @@
     inline-size: 1.25rem;
     block-size: 1.25rem;
     flex: none;
+    padding: .12rem;
+    border-radius: .3rem;
+    background-color: #f8fafc;
     object-fit: contain;
     vertical-align: middle;
-  }
-
-  &__language-mark {
-    border: 1px solid currentColor;
-    border-radius: .2rem;
-    font: 700 .59rem/1 var(--font-code, monospace);
   }
 
   &__package-grid {
