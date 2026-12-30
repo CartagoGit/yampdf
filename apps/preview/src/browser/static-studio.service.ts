@@ -7,7 +7,6 @@ interface StudioBindings {
 	html: HTMLTextAreaElement;
 	css: HTMLTextAreaElement;
 	styleType: HTMLSelectElement;
-	examples: HTMLSelectElement;
 	viewer: HTMLElement;
 	size(): PageSize | null;
 	assets(): readonly MediaAsset[];
@@ -15,7 +14,7 @@ interface StudioBindings {
 }
 
 /** Replace the HTTP renderer only. The studio owns editing, templates and local PDF viewing. */
-export function mountStaticStudio({ html, css, styleType, examples, viewer, assets, size, applyTheme }: StudioBindings) {
+export function mountStaticStudio({ html, css, styleType, viewer, assets, size, applyTheme }: StudioBindings) {
 	const root = document.documentElement;
 	const drafts = new Map<string, { html: string; css: string }>();
 	let active = '';
@@ -54,16 +53,6 @@ export function mountStaticStudio({ html, css, styleType, examples, viewer, asse
 		const doc = output.contentDocument;
 		const style = doc?.getElementById('browser-preview-user-style');
 		if (!doc || !style) return;
-		if (active !== examples.value) {
-			active = examples.value;
-			const draft = drafts.get(active);
-			if (draft) {
-				html.value = draft.html;
-				css.value = draft.css;
-				html.dispatchEvent(new Event('input', { bubbles: true }));
-				css.dispatchEvent(new Event('input', { bubbles: true }));
-			}
-		}
 		const oversize = html.value.length > BROWSER_PREVIEW_SOURCE_LIMIT || css.value.length > BROWSER_PREVIEW_SOURCE_LIMIT;
 		print.disabled = oversize;
 		if (oversize) {
@@ -92,19 +81,27 @@ export function mountStaticStudio({ html, css, styleType, examples, viewer, asse
 		document.getElementById('status')!.textContent = root.dataset.printStarted!;
 	});
 
-	examples.addEventListener('change', () => {
+	const applyTemplate = (id: string, restore: boolean) => {
+		active = id;
+		if (!restore) drafts.delete(id);
+		const draft = drafts.get(id);
+		if (draft) {
+			html.value = draft.html;
+			css.value = draft.css;
+			for (const editor of [html, css]) editor.dispatchEvent(new Event('input', { bubbles: true }));
+		}
 		local(false);
 		if (window.parent === window) return;
 		const url = new URL(parent.location.href);
-		if (examples.value) url.searchParams.set('template', examples.value);
+		if (id) url.searchParams.set('template', id);
 		else url.searchParams.delete('template');
-		parent.history.replaceState(parent.history.state, '', url);
-	});
+		if (url.href !== parent.location.href) parent.history.replaceState(parent.history.state, '', url);
+	};
 	if (window.parent !== window) {
 		const host = parent.document.documentElement;
 		const sync = () => applyTheme(host.dataset.theme ?? 'brand');
 		sync();
 		new MutationObserver(sync).observe(host, { attributes: true, attributeFilter: ['data-theme'] });
 	}
-	return { paint, schedule };
+	return { paint, schedule, applyTemplate };
 }

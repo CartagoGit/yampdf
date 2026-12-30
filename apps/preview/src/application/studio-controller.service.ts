@@ -956,6 +956,7 @@ const previewCommand = new PreviewCommandService({
 	health,
 });
 const templateFeature = new TemplateFeatureService({
+	onTemplateApplied: (id, restore) => browserOutput?.applyTemplate(id, restore),
 	documentState,
 	storage,
 	dataFeature,
@@ -1446,17 +1447,22 @@ syncRepeatVisibility();
 syncSizeVisibility();
 formatStyleBtn.disabled = styleType.value === 'sass';
 if (staticStudio) {
-	const { mountStaticStudio } = await import('../browser/static-studio.service.ts');
-	browserOutput = mountStaticStudio({
-		html, css, styleType, examples: examplesSel, viewer: viewerEl, size: sizeValue,
-		assets: () => dataFeature.mediaAssets, applyTheme: (value) => {
-			if (isAppTheme(value)) { theme = value; applyTheme(true); }
-		},
-	});
-	const requested = linkParams.get('template');
-	const initial = requested && [...examplesSel.options].some(option => option.value === requested) ? requested : 'resume';
-	await templateFeature.loadExample(initial, false);
-	browserOutput.paint();
+	if (appShellMount) appShellMount.inert = true;
+	try {
+		const { mountStaticStudio } = await import('../browser/static-studio.service.ts');
+		browserOutput = mountStaticStudio({
+			html, css, styleType, viewer: viewerEl, size: sizeValue,
+			assets: () => dataFeature.mediaAssets, applyTheme: (value) => {
+				if (isAppTheme(value)) { theme = value; applyTheme(true); }
+			},
+		});
+		const requested = linkParams.get('template');
+		const initial = requested && [...examplesSel.options].some(option => option.value === requested) ? requested : 'resume';
+		await templateFeature.loadExample(initial, false);
+		browserOutput.paint();
+	} finally {
+		if (appShellMount) appShellMount.inert = false;
+	}
 } else {
 	const hotReloadRestored = restoreHotReloadSnapshot();
 	syncDocumentState();

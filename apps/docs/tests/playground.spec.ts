@@ -226,17 +226,35 @@ test("the Pages browser edition previews safe edits without executing, requestin
       const source = root.querySelector('#html');
       source.value += '<!-- draft -->';
       source.dispatchEvent(new Event('input', { bubbles: true }));
+      const styles = root.querySelector('#css');
+      styles.value += '/* resume */';
+      styles.dispatchEvent(new Event('input', { bubbles: true }));
       const results = [];
-      for (const id of ['certificate', 'event-ticket', 'invoice', 'resume']) {
+      const switchTo = async (id) => {
+        const previous = source.value;
         select.value = id;
         select.dispatchEvent(new Event('change', { bubbles: true }));
+        for (let i = 0; i < 200 && source.value === previous; i++) await new Promise(resolve => setTimeout(resolve, 5));
+        if (source.value === previous) throw Error('Template did not load: ' + id);
+      };
+      for (const id of ['certificate', 'event-ticket', 'invoice', 'resume']) {
+        await switchTo(id);
+        if (id === 'certificate') {
+          source.value += '<!-- certificate -->';
+          styles.value += '/* certificate */';
+          for (const editor of [source, styles]) editor.dispatchEvent(new Event('input', { bubbles: true }));
+        }
         await new Promise(resolve => setTimeout(resolve, 450));
         const doc = frame.contentDocument;
         const image = doc.body.querySelector('img');
         results.push({ id, width: doc.getElementById('browser-preview-canvas').textContent.match(/width:([0-9.]+mm)/)?.[1], imageLoaded: id === "resume" ? !image : Boolean(image && image.complete && image.naturalWidth > 0),
           localImage: !image || image.src.startsWith('data:image/'), zoom: Number(doc.body.style.zoom) });
       }
-      if (!source.value.endsWith("<!-- draft -->")) throw Error("Sample switch discarded edits");
+      if (!source.value.endsWith("<!-- draft -->") || !styles.value.endsWith("/* resume */")) throw Error("Sample switch discarded edits");
+      await switchTo('certificate');
+      if (!source.value.endsWith('<!-- certificate -->') || !styles.value.endsWith('/* certificate */')) throw Error('Certificate draft lost');
+      await switchTo('resume');
+      if (root.inert || !source.value.endsWith('<!-- draft -->') || !styles.value.endsWith('/* resume */')) throw Error('Resume did not reopen');
       return results;
     })()`) as Array<{id: string; width: string; imageLoaded: boolean; localImage: boolean; zoom: number}>;
     expect(sampleChecks.map(({ id }) => id)).toEqual(["certificate", "event-ticket", "invoice", "resume"]);
