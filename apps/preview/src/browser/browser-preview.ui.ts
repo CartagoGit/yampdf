@@ -31,6 +31,8 @@ function appendSafeNode(node: Node, target: DocumentFragment | Element, document
 		if (!source || !SAFE_IMAGE_DATA_URL.test(source)) return;
 		const safe = document.createElement('img');
 		safe.src = source;
+		const className = element.getAttribute('class');
+		if (className && className.length <= 256) safe.className = className;
 		safe.alt = (element.getAttribute('alt') ?? '').slice(0, 256);
 		for (const dimension of ['width', 'height'] as const) {
 			const value = element.getAttribute(dimension);

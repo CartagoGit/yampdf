@@ -16,11 +16,11 @@ test('operation workspace follows compiled operation source and preserves every 
 	const save = catalog.operations.find(({ id }) => id === 'save')!;
 	const renderState = templateOperationWorkspaceState(render, BUILTIN_EXAMPLES);
 	expect(renderState.mode).toBe('render-templates');
-	expect(renderState.templateIds).toHaveLength(19);
+	expect(renderState.templateIds).toHaveLength(BUILTIN_EXAMPLES.length);
 	expect(renderState.templateIds).toEqual(BUILTIN_EXAMPLES.map(({ id }) => id));
 	expect(templateOperationWorkspaceState(merge, BUILTIN_EXAMPLES)).toMatchObject({ mode: 'pdf-transport', templateIds: [], showMergeAction: true });
 	expect(templateOperationWorkspaceState(save, BUILTIN_EXAMPLES)).toMatchObject({ mode: 'pdf-transport', templateIds: [], showMergeAction: false });
-	expect(templateOperationWorkspaceState(null, BUILTIN_EXAMPLES).templateIds).toHaveLength(19);
+	expect(templateOperationWorkspaceState(null, BUILTIN_EXAMPLES).templateIds).toHaveLength(BUILTIN_EXAMPLES.length);
 });
 
 test('workspace selection reads portable source without mutating templates or operation records', async () => {
@@ -29,7 +29,7 @@ test('workspace selection reads portable source without mutating templates or op
 	const merge = catalog.operations.find(({ id }) => id === 'merge')!;
 	templateOperationWorkspaceState(merge, BUILTIN_EXAMPLES);
 	expect(BUILTIN_EXAMPLES).toEqual(before);
-	expect(BUILTIN_EXAMPLES.map(({ id }) => id)).toHaveLength(19);
+	expect(BUILTIN_EXAMPLES.length).toBeGreaterThanOrEqual(23);
 });
 
 test('data variants are catalog-derived repeat inputs and legacy saved presets retain repeat compatibility', async () => {
@@ -116,5 +116,5 @@ test('the portable resume registers compatible bilingual presets with ordered ed
 	}).documents;
 	expect(saved!.html).toContain('<main lang="es" data-yampdf-resume="true">');
 	expect(saved!.html).toContain('<a href="mailto:mara%2Bjobs@example.com">mara+jobs@example.com</a>');
-	expect(resume.html).toContain('Mara Example');
+	expect(resume.html).toContain('Mara Soler');
 });

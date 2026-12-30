@@ -1,3 +1,4 @@
+import { BUILTIN_TEMPLATE_IDS } from '../src/client/template-gallery.registry.ts';
 // Playground repeat (f-6ae4bbf2): the preview exposes the contract's repeat
 // operation — identical count (qpdf duplication, no per-item browser work)
 // and data+JS-template expanded HOST-side in the browser (never shipped to
@@ -344,7 +345,7 @@ describe('repeat and template intent models', () => {
 		}
 	});
 
-	test('template manager excludes built-ins while the independent gallery retains all 19', () => {
+	test('template manager excludes built-ins while the independent gallery retains every template', () => {
 		const storage = memoryStorage();
 		const saved = saveUserExample(storage, {
 			name: { en: 'Personal', es: 'Personal' },
@@ -353,7 +354,7 @@ describe('repeat and template intent models', () => {
 			size: 'A4',
 		});
 		const gallery = allExamples(storage);
-		expect(gallery.filter((example) => example.builtin)).toHaveLength(19);
+		expect(gallery.filter((example) => example.builtin)).toHaveLength(BUILTIN_TEMPLATE_IDS.length);
 		const entries = templateManagerEntries({
 			html: '<main>actual</main>', css: '', size: 'A4',
 		}, gallery);

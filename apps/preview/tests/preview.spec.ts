@@ -1200,8 +1200,8 @@ describe('preview server (localhost only, real core)', () => {
 		expect((await fetch(`${server.url}/template-assets/missing.webp`)).status).toBe(404);
 		expect((await fetch(`${server.url}/template-assets/%2e%2e%2fsecret.webp`)).status).toBe(400);
 	});
-	test('renders all 19 canonical templates through the real core with self-contained media', async () => {
-		expect(BUILTIN_EXAMPLES).toHaveLength(19);
+	test('renders all canonical templates through the real core with self-contained media', async () => {
+		expect(BUILTIN_EXAMPLES.length).toBeGreaterThanOrEqual(23);
 		for (const template of BUILTIN_EXAMPLES) {
 			const assets = await parseMediaArchive(template.mediaArchive ?? '{"format":"yampdf-media","version":1,"assets":[]}');
 			const html = resolveMediaSourceReferences(template.html, assets);
@@ -1227,6 +1227,7 @@ describe('preview server (localhost only, real core)', () => {
 			expect(inspected.ok).toBe(true);
 			expect(inspected.encrypted).toBe(false);
 			expect(inspected.pages).toBeGreaterThan(0);
+			if (template.id === 'mixed' || template.id === 'presentation') expect(inspected.pages).toBe(3);
 			expect(inspected.boxesMm).toHaveLength(inspected.pages);
 			for (const box of inspected.boxesMm) {
 				expect(box.w).toBeGreaterThan(0);

@@ -1,3 +1,4 @@
+import { BUILTIN_TEMPLATE_IDS, BUILTIN_TEMPLATE_REGISTRY } from '../src/client/template-gallery.registry.ts';
 // S3 — design system audit: token-based themes (brand PRIMARY keeps the five
 // policy hexes), custom animated dropdowns, themed scrollbars, real app logo,
 // owner footer with copyright + profile links. Static audits + pure-module
@@ -229,7 +230,7 @@ async function exerciseNativePreview(url: string): Promise<void> {
 				const state = await client.evaluate(`(() => {
 					const root = document.documentElement;
 					return root.dataset.committedTemplateId === 'label'
-						&& document.getElementById('html').value.includes('asset:label-view-01')
+						&& document.getElementById('html').value.includes('asset:label-symbol')
 						&& root.dataset.committedPublicationId;
 				})()`);
 				return typeof state === 'string' && state ? state : null;
@@ -1158,7 +1159,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		});
 		await waitFor(() => {
 			const { items, images } = readTemplateGallery();
-			return items.length === 19 && images.length >= 12
+			return items.length === ${BUILTIN_TEMPLATE_IDS.length} && images.length >= 12
 				&& images.every((image) => image.complete && image.naturalWidth > 0);
 		}, 5000, 'template-gallery-ready');
 		await waitFor(() => !templateControl.hidden && templateToolbar && document.fonts.status === 'loaded'
@@ -1169,9 +1170,11 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const templateControlRect = templateControl.closest('.dd').getBoundingClientRect();
 		const renderRect = byId('render').getBoundingClientRect();
 		const templateGalleryImageFloor = templateGalleryImages.length >= 12;
+		const illustratedIds = new Set(${JSON.stringify(BUILTIN_TEMPLATE_IDS.filter((id) =>
+			BUILTIN_TEMPLATE_REGISTRY.get(id)!.record.html.includes('<img')))});
 		const templateGalleryUniqueVisuals = templateGalleryItems.every((button) => {
 			const imageCount = button.querySelectorAll('img').length;
-			return imageCount === (button.dataset.exampleId === 'resume' ? 0 : 1);
+			return imageCount === (illustratedIds.has(button.dataset.exampleId) ? 1 : 0);
 		}) && new Set(templateGalleryImages.map((image) => image.src)).size === templateGalleryImages.length;
 		const templateGalleryPreservesAspectRatio = templateGalleryImages.every((image) => {
 			const { width, height } = image.getBoundingClientRect();
@@ -2649,7 +2652,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 				noPageOverflow: true,
 				templateActualFirst: 'Actual',
 				templateFits: true,
-				templateGalleryCount: 19,
+				templateGalleryCount: BUILTIN_TEMPLATE_IDS.length,
 				templateGalleryImageFloor: true,
 				templateGalleryUniqueVisuals: true,
 				templateGalleryPreservesAspectRatio: true,
