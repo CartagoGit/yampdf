@@ -583,6 +583,73 @@ async function navigateBrowser(width: number, height: number): Promise<void> {
 	}, 30000);
 }
 
+for (const [width, height] of [[1440, 900], [390, 844], [320, 568]] as const) {
+	test(`${width}px stylesheet menu fits the selected label, icon and checkmark`, async () => {
+		await navigateBrowser(width, height);
+		const result = await browser!.evaluate(`(async () => {
+			document.getElementById('editorTabStyles').click();
+			await new Promise(requestAnimationFrame);
+			const select = document.getElementById('styleType');
+			const panel = select.closest('.editor-code-panel');
+			await Promise.all(panel.getAnimations().map(animation => animation.finished));
+			const dropdown = select.closest('.dd');
+			const trigger = dropdown.querySelector('.dd-btn');
+			const menu = dropdown.querySelector('.dd-menu');
+			const labelFits = (clip) => {
+				const range = document.createRange();
+				range.selectNodeContents(clip.querySelector('.dd-option-label'));
+				const text = range.getBoundingClientRect();
+				const bounds = clip.getBoundingClientRect();
+				return text.width > 0 && text.left >= bounds.left - .5 && text.right <= bounds.right + .5;
+			};
+			const values = [];
+			for (const value of ['css', 'scss', 'sass']) {
+				trigger.click();
+				if (select.value !== value) {
+					menu.querySelector('[data-value="' + value + '"]').click();
+					trigger.click();
+				}
+				await Promise.all(menu.getAnimations().map(animation => animation.finished));
+				const selected = menu.querySelector('[aria-selected="true"]');
+				const images = [trigger, selected].map(node => node.querySelector('img[data-icon-kind="language"]'));
+				await Promise.all(images.map(image => image.decode()));
+				const menuBox = menu.getBoundingClientRect();
+				const panelBox = panel.getBoundingClientRect();
+				const rowBox = selected.getBoundingClientRect();
+				const check = getComputedStyle(selected, '::after');
+				values.push({
+					value: select.value,
+					label: selected.querySelector('.dd-option-label').textContent,
+					rowFits: labelFits(selected.querySelector('.dd-option-copy')) && menu.scrollWidth === menu.clientWidth,
+					triggerFits: labelFits(trigger.querySelector('.dd-value')),
+					checked: check.content.includes('✓') && parseFloat(check.width) > 0,
+					contained: menuBox.left >= Math.max(0, panelBox.left) - .5
+						&& menuBox.right <= Math.min(innerWidth, panelBox.right) + .5
+						&& menuBox.top >= Math.max(0, panelBox.top) - .5
+						&& menuBox.bottom <= Math.min(innerHeight, panelBox.bottom) + .5
+						&& selected.contains(document.elementFromPoint(rowBox.right - 4, rowBox.top + rowBox.height / 2)),
+					geometry: { menu: menuBox.toJSON(), panel: panelBox.toJSON(), row: rowBox.toJSON(), viewport: [innerWidth, innerHeight],
+						hit: document.elementFromPoint(rowBox.right - 4, rowBox.top + rowBox.height / 2)?.className },
+					artwork: images.map(image => image.isConnected && image.naturalWidth > 0
+						&& getComputedStyle(image).filter === 'none' && getComputedStyle(image).maskImage === 'none'
+						&& new URL(image.currentSrc).pathname),
+				});
+				trigger.click();
+			}
+			return values;
+		})()`) as Array<{ geometry: unknown }>;
+		const details = result.map(({ geometry, ...state }) => ({ geometry, state }));
+		expect(details.map(({ state }) => state), JSON.stringify(details.filter(({ state }) => !Object.values(state).every(Boolean)))).toEqual([
+			['css', 'CSS', 'css3'],
+			['scss', 'SCSS', 'sass'],
+			['sass', 'Sass', 'sass'],
+		].map(([value, label, icon]) => ({
+			value, label, rowFits: true, triggerFits: true, checked: true, contained: true,
+			artwork: [`/assets/languages/${icon}.svg`, `/assets/languages/${icon}.svg`],
+		})));
+	}, 30_000);
+}
+
 async function exerciseBrowserViewport(width: number, height: number, itemSize: [string, string]) {
 	await navigateBrowser(width, height);
 	const mediaCallback = "return { html: '<main><img src=\"' + asset('logo') + '\" style=\"width:20mm;height:20mm\"></main>', size: item.size };";
