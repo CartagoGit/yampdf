@@ -40,7 +40,6 @@ export function SummaryWorkspaceComponent() {
 					</select>
 				</label>
 				<div className="summary-workspace__actions">
-					<CopyCodeControlComponent id="copySummary" statusId="summaryCopyStatus" />
 					<button id="downloadSummaryProject" type="button" className="icon-btn" hidden
 						data-i18n-title="summaryProjectDownload" data-i18n-aria-label="summaryProjectDownload"
 						title="Download project ZIP" aria-label="Download project ZIP">
@@ -55,6 +54,7 @@ export function SummaryWorkspaceComponent() {
 				<div className="summary-editor-head summary-workspace__editor-head">
 					<span id="summaryFileLabel">index.ts</span>
 					<span id="summaryState" className="summary-state summary-workspace__state" role="status" aria-live="polite" data-i18n="summaryUnavailable">Render a final PDF to generate source.</span>
+					<CopyCodeControlComponent id="copySummary" statusId="summaryCopyStatus" />
 				</div>
 				<p id="summaryFileHint" className="summary-file-hint summary-workspace__hint" />
 				<pre id="summarySource" className="summary-workspace__source" tabIndex={0} />
