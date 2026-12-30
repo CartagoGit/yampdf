@@ -152,6 +152,20 @@ function validRegistryCounter(value: unknown, packages: readonly PackageIdentity
 	return value.provenance === null || (value.provenance.source === value.registry && value.provenance.url === url);
 }
 
+function validActivityStatus({ downloads, status, interval, counterReset }: DownloadObservation): boolean {
+	if (counterReset && (interval !== 'cumulative' || counterReset.current !== downloads
+		|| counterReset.previous <= counterReset.current || (status !== 'counter-reset' && status !== 'stale'))) return false;
+	switch (status) {
+		case 'unavailable':
+		case 'unreported': return downloads === null;
+		case 'reportable-zero': return downloads === 0;
+		case 'measured': return downloads !== null && downloads > 0;
+		case 'stale': return downloads !== null;
+		case 'counter-reset': return counterReset !== undefined;
+		default: return false;
+	}
+}
+
 export function parseDownloadSnapshot(value: unknown): DownloadSnapshot {
 	const snapshot = object(value);
 	const window = object(snapshot?.requestedWindow);
@@ -170,7 +184,7 @@ export function parseDownloadSnapshot(value: unknown): DownloadSnapshot {
 			const key = JSON.stringify([item.componentId, item.registry, item.level, item.version, item.interval, item.start]);
 			if (seen.has(key)) return false;
 			seen.add(key);
-			if (item.downloads === null && item.status !== 'unavailable' && item.status !== 'unreported') return false;
+			if (!validActivityStatus(item)) return false;
 			if (item.interval === 'daily' && item.downloads !== null) {
 				return item.start !== null && item.start === item.end && item.start >= parsed.requestedWindow.start && item.start <= parsed.requestedWindow.end
 					&& (item.completeThrough === null || item.completeThrough === item.start)

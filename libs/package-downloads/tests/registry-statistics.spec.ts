@@ -84,3 +84,33 @@ test('does not re-fetch PyPI Stats within a day and preserves only matching stal
 	expect(merged.registryActivity).toHaveLength(1);
 	expect(merged.registryActivity?.[0]).toMatchObject({ registry: 'pypi', status: 'stale', downloads: 3 });
 });
+
+test('activity statuses and resets must agree with the reported value and scope', async () => {
+	const snapshot = await collectDownloadSnapshot([python, dotnet], window, { now, fetch });
+	const daily = snapshot.registryActivity!.find(row => row.interval === 'daily')!;
+	for (const status of ['unavailable', 'unreported', 'reportable-zero', 'counter-reset']) {
+		expect(() => parseDownloadSnapshot({ ...snapshot, registryActivity: [{ ...daily, status }] })).toThrow('registryActivity');
+	}
+	const total = snapshot.registryActivity!.find(row => row.interval === 'cumulative')!;
+	const reset = (row: typeof total, previous: number, current: number) => parseDownloadSnapshot({
+		...snapshot, registryActivity: [{ ...row, status: 'counter-reset', counterReset: { previous, current } }],
+	});
+	expect(() => reset(daily, 4, 3)).toThrow('registryActivity');
+	expect(() => reset(total, 12, 12)).toThrow('registryActivity');
+	expect(() => reset(total, 14, 11)).toThrow('registryActivity');
+	expect(reset(total, 14, 12).registryActivity?.[0]?.downloads).toBe(12);
+});
+
+test('missing version metrics cannot keep earlier counts marked as fresh', async () => {
+	const previous = await collectDownloadSnapshot([dotnet], window, { now, fetch });
+	for (const available of [true, false]) {
+		const next = await collectDownloadSnapshot([dotnet], window, { now, fetch: async () => available
+			? Response.json({ data: [{ id: 'YamPdf', totalDownloads: 13, versions: [] }] })
+			: new Response(null, { status: 503 }) });
+		const version = next.registryActivity?.find(row => row.level === 'version');
+		expect(version).toMatchObject({ downloads: null, status: available ? 'unreported' : 'unavailable' });
+		expect(!!version?.provenance).toBe(available);
+		const merged = parseDownloadSnapshot(mergeDownloadSnapshots(previous, next, now()));
+		expect(merged.registryActivity?.find(row => row.level === 'version')).toMatchObject({ downloads: 2, status: 'stale' });
+	}
+});

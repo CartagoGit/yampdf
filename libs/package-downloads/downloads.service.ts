@@ -267,9 +267,9 @@ async function collectActivity(identity: PackageIdentity, days: readonly string[
 					note: day && !complete ? 'Recent provider totals may change.' : null,
 				}, provenance, complete ? [day!] : []));
 			}
-			if (counters?.version != null) pending.push(observation({
+			if (counters) pending.push(observation({
 				...base, level: 'version', version: identity.currentVersion, downloads: counters.version, start: null, end: null,
-				completeThrough: null, status: counters.version === 0 ? 'reportable-zero' : 'measured',
+				completeThrough: null, status: counters.version === null ? 'unreported' : counters.version === 0 ? 'reportable-zero' : 'measured',
 				coverage: 'provider total for the verified published version', note: null,
 			}, provenance));
 			if (!pending.length) throw new Error('No reported days in this window');
@@ -277,11 +277,16 @@ async function collectActivity(identity: PackageIdentity, days: readonly string[
 		} catch (error) {
 			const retained = cached.filter(row => row.downloads !== null && (!row.start || days.includes(row.start))
 				&& Date.parse(observedAt) - Date.parse(row.observedAt) <= MAX_DAYS * 86_400_000);
-			if (retained.length) entries.push(...retained.map(row => ({ ...row, status: 'stale' as const })));
-			else entries.push(observation({
-				...base, level: 'package', version: null, downloads: null, start: null, end: null, completeThrough: null,
-				status: 'unavailable', coverage: 'none', note: error instanceof Error ? error.message : 'Registry unavailable',
-			}));
+			entries.push(...retained.map(row => ({ ...row, status: 'stale' as const })));
+			const scopes = interval === 'daily' ? ['package'] as const : ['package', 'version'] as const;
+			for (const level of scopes) {
+				if (retained.some(row => row.level === level)) continue;
+				entries.push(observation({
+					...base, level, version: level === 'version' ? identity.currentVersion : null,
+					downloads: null, start: null, end: null, completeThrough: null,
+					status: 'unavailable', coverage: 'none', note: error instanceof Error ? error.message : 'Registry unavailable',
+				}));
+			}
 		}
 	}
 	return entries;
