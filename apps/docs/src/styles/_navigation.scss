@@ -1,0 +1,31 @@
+// Keep the shared chrome visible during a document swap, even without JS.
+@media (width > 62rem) { :root { scrollbar-gutter: stable; } }
+.site-header.app-shell__bar, .site-footer { animation: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+
+  .site-header { view-transition-name: masthead; }
+  .site-footer { view-transition-name: colophon; }
+
+  ::view-transition-group(*) {
+    animation-duration: var(--speed-slow);
+    animation-timing-function: var(--motion-emphasized);
+  }
+
+  // The root captures only the viewport, including on long comparison pages.
+  ::view-transition-old(root) { animation: sheet-out var(--speed) ease-in both; }
+  ::view-transition-new(root) { animation: sheet-in var(--speed-slow) var(--motion-emphasized) both; }
+  // A browser can skip the snapshot even when it supports document transitions.
+  main { animation: sheet-settle var(--speed) var(--motion-standard); }
+}
+
+@keyframes sheet-out {
+  to { opacity: 0; transform: translateY(-.45rem); }
+}
+@keyframes sheet-in {
+  from { opacity: 0; transform: translateY(.45rem); }
+}
+@keyframes sheet-settle {
+  from { opacity: .9; translate: 0 .45rem; }
+}

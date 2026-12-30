@@ -356,6 +356,7 @@ test.each(['en', 'es', 'fr', 'pt'] as const)('installation choices follow proven
 			continue;
 		}
 		expect(article).toContain(installation.command);
+		expect(article?.match(/data-step="0[12]"/g)).toEqual(['data-step="01"', 'data-step="02"']);
 		expect(article).toContain(installation.url);
 		expect(article).toContain('README.md');
 		expect(article?.match(/<pre>/gu)?.length).toBeGreaterThanOrEqual(2);
