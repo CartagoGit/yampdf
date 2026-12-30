@@ -22,7 +22,19 @@
       margin-block: clamp(.55rem, 1.5vh, 1rem);
       em { display: block; color: var(--accent-text); }
     }
-    .lede { margin-block: 0 var(--space-4); max-width: 38ch; line-height: 1.45; }
+    .lede {
+      margin-block: 0 var(--space-4);
+      max-width: 48ch;
+      line-height: 1.5;
+      text-wrap: pretty;
+
+      a {
+        color: var(--accent-text);
+        text-underline-offset: .18em;
+        text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+        &:hover, &:focus-visible { text-decoration-color: currentColor; }
+      }
+    }
     .app-shell__banner-image {
       width: min(100%, 84vh);
       justify-self: center;
@@ -124,7 +136,7 @@
     small { color: inherit; font-size: .82rem; }
   }
 
-  @media (max-height: 700px), (max-width: 1080px) {
+  @media (max-height: 760px), (max-width: 1080px) {
     padding-block: var(--space-2);
     &__intro {
       margin-bottom: var(--space-4);
@@ -135,9 +147,17 @@
   }
 
   @media (min-width: 961px) and (max-height: 610px) {
-    &__intro { margin-bottom: var(--space-2); }
+    &__intro {
+      margin-bottom: var(--space-2);
+      .lede { font-size: 1rem; margin-bottom: var(--space-2); }
+    }
     &__intro .app-shell__banner-image { width: min(100%, 62vh); }
-    &__destinations &__destination { padding: .8rem; gap: .3rem; }
+    &__contents { margin-bottom: var(--space-2); }
+    &__destinations &__destination {
+      padding: .65rem;
+      gap: .25rem;
+      .app-shell__destination-icon { width: 1.8rem; height: 1.8rem; padding: .25rem; }
+    }
   }
 
   @media (max-width: 960px) {
@@ -166,7 +186,12 @@
     }
   }
 
-  @media (max-width: 760px) and (max-height: 780px), (max-width: 370px) {
+  @media (max-width: 370px) {
+    &__actions .app-action { padding-inline: var(--space-2); }
+    &__intro .lede { line-height: 1.4; }
+  }
+
+  @media (max-width: 760px) and (max-height: 815px), (max-width: 370px) {
     &__destinations &__destination {
       grid-template-areas: "icon label meta";
       grid-template-rows: auto;
