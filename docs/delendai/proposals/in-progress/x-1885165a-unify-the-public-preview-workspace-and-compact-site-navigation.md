@@ -2,7 +2,7 @@
 id: x-1885165a
 title: "Unify the public Preview workspace and compact site navigation"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
