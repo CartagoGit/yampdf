@@ -294,7 +294,7 @@ small {
     margin-bottom: 1.5rem;
   }
 
-  :is(.playground__controls, .playground__handoff) {
+  :is(.playground__controls, .playground__handoff, .browser-preview__template) {
     .dd-btn {
       border: 0;
       min-height: 44px;
@@ -741,7 +741,7 @@ main :is(pre, [data-sdk-setup], .bench-studio__reproduction) code {
     max-width: 100%;
     padding-block: .4rem;
   }
-  @each $token in at, st, cm, kw, pr, nm, pn {
+  @each $token in tg, at, st, cm, kw, sl, pr, vl, nm, pn {
     .tk-#{$token} { color: var(--tk-#{$token}); }
   }
   .tk-cm { font-style: italic; }

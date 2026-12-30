@@ -1,12 +1,78 @@
+.playground {
+	&__mast, &__mode, .browser-preview__toolbar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-3);
+	}
+	&__mast { margin-block: 1.25rem; }
+	&__mast h1 { margin: 0; font: bold clamp(1.7rem, 3vw, 2.4rem)/1.1 Georgia, serif; }
+	&__mode {
+		min-width: 0;
+		border: 0;
+		padding: 0;
+		margin: 0;
+		gap: .25rem;
+		label { position: relative; }
+		input { position: absolute; clip-path: inset(50%); }
+	}
+	&__mode label, .browser-preview__choice label {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		padding-inline: clamp(.55rem, 2vw, 1rem);
+		color: var(--muted);
+		font-size: .88rem;
+		font-weight: 650;
+		border-radius: var(--radius-md);
+		cursor: pointer;
+		transition: color var(--speed), background-color var(--speed), transform var(--speed);
+		&:hover { color: var(--ink); transform: translateY(-1px); }
+	}
+	&__mode label:has(input:checked), .browser-preview__choice input:checked + label {
+		color: var(--accent-ink);
+		background: var(--accent);
+	}
+	&__mode label:has(input:focus-visible), .browser-preview__choice input:focus-visible + label {
+		outline: 2px solid var(--focus);
+		outline-offset: 2px;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		&__mode-panel:not([hidden]), .browser-preview__choice input:checked ~ .browser-preview__field {
+			animation: section-reveal var(--speed-slow) var(--motion-emphasized);
+		}
+	}
+}
+
 .browser-preview {
-	margin: var(--space-8) var(--page-gutter);
+	margin: 0;
 
 	&__heading {
 		margin-block-end: var(--space-4);
-		max-width: 62ch;
+		flex: 1 1 18rem;
+		summary { color: var(--muted); cursor: pointer; padding-block: .7rem; }
 
 		h2 { margin: 0 0 var(--space-2); }
 		p { margin: 0; color: var(--muted); line-height: 1.55; }
+	}
+
+	&__template {
+		display: grid;
+		gap: var(--space-2);
+		order: -1; flex: 1 1 18rem; min-width: 0; max-width: 24rem;
+		margin-block-end: var(--space-4);
+		font-weight: 700;
+
+		select {
+			min-height: 2.75rem;
+			padding-inline: .8rem;
+			border: 1px solid var(--line);
+			border-radius: var(--radius-sm);
+			color: var(--ink);
+			background: var(--surface);
+			font: inherit;
+		}
 	}
 
 	&__workspace {
@@ -25,24 +91,50 @@
 		background: var(--panel);
 	}
 
+	&__tabs {
+		display: flex;
+		flex-wrap: wrap;
+		gap: .5rem;
+		margin-bottom: .75rem;
+	}
+	[data-editor-copy] { margin-inline-start: auto; }
+	&__choice {
+		display: contents;
+		input:checked ~ .browser-preview__field { display: grid; }
+	}
 	&__field {
-		display: grid;
-		gap: var(--space-2);
-		margin-block-end: var(--space-3);
-		font-weight: 700;
-
-		textarea {
+		order: 1;
+		display: none;
+		flex: 1 0 100%;
+		min-width: 0;
+		grid-template-columns: minmax(0, 1fr);
+		height: clamp(16rem, 53vh, 34rem);
+		background: var(--code-bg);
+		border-radius: var(--radius-md);
+		pre, textarea {
+			grid-area: 1 / 1;
 			width: 100%;
-			min-height: 12rem;
+			height: 100%;
+			min-height: 0;
+			min-width: 0;
+			margin: 0;
 			padding: .8rem;
-			border: 1px solid var(--line);
-			border-radius: var(--radius-sm);
-			color: var(--ink);
-			background: var(--surface);
-			font: .84rem/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
-			resize: vertical;
+			border: 0;
+			color: var(--code-ink);
+			background: transparent;
+			font: .88rem/1.6 var(--font-code);
+			font-variant-ligatures: none;
+			white-space: pre;
 			tab-size: 2;
+			resize: none;
 		}
+		pre { overflow: hidden; pointer-events: none; }
+		code { font: inherit; }
+		textarea { position: relative; overflow: auto; }
+		@media (forced-colors: none) {
+			textarea.is-highlighted { color: transparent; caret-color: var(--code-ink); }
+		}
+		@media (forced-colors: active) { pre { display: none; } }
 	}
 
 	&__actions {
@@ -55,7 +147,7 @@
 	&__frame {
 		display: block;
 		width: 100%;
-		min-height: 38rem;
+		height: 100%; min-height: 28rem;
 		border: 1px solid var(--line);
 		border-radius: var(--radius-sm);
 		background: #e8ebf1;
@@ -70,6 +162,10 @@
 
 	@media (max-width: 760px) {
 		&__workspace { grid-template-columns: minmax(0, 1fr); }
-		&__frame { min-height: 32rem; }
+		&__result { order: -1; }
+		&__frame { height: 36dvh; min-height: 14rem; }
+		&__field { height: 35dvh; }
+		&__heading, &__template { margin-block-end: 0; }
+		&__toolbar { margin-block-end: .5rem; gap: .25rem; }
 	}
 }

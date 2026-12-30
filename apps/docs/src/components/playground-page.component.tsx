@@ -11,7 +11,7 @@ import { operationTitle } from "../../../../libs/app-shell/operation-titles.cons
 import { copy, type Locale } from "../i18n/site.constant";
 import { localPreviewHref } from "../../../../libs/app-shell/navigation.service.ts";
 import { BROWSER_PREVIEW_COPY } from "./browser-preview-copy.constant.ts";
-import { BROWSER_PREVIEW_TEMPLATE } from "../../../preview/src/browser/browser-preview.model.ts";
+import { BROWSER_PREVIEW_SAMPLES, BROWSER_PREVIEW_TEMPLATE } from "../../../preview/src/browser/browser-preview.model.ts";
 
 export type PlaygroundResult = {
   sdkVersion: string;
@@ -95,12 +95,19 @@ export function PlaygroundPage({
 
   return (
     <SiteLayout locale={locale} base={base} routePath={routePath} title={`YamPdf · ${t.navPlayground}`}>
-      <section class="page-heading">
-        <p class="eyebrow">{t.playgroundEyebrow}</p>
-        <h1>{t.playgroundTitle}</h1>
-        <p class="lede">{t.playgroundIntro}</p>
-      </section>
       <section class="playground" data-playground>
+        <div class="playground__mast">
+          <h1>{t.navPlayground}</h1>
+        <fieldset class="playground__mode" data-playground-mode aria-label={browserPreview.modeLabel}>
+          <legend class="sr-only">{browserPreview.modeLabel}</legend>
+          <label><input type="radio" name="playground-mode" value="sdk" checked data-playground-mode-choice="sdk" />{browserPreview.sdkExamples}</label>
+          <label><input type="radio" name="playground-mode" value="live" data-playground-mode-choice="live" />{browserPreview.liveEditor}</label>
+        </fieldset>
+        </div>
+        <div class="playground__mode-panel" data-playground-panel="sdk">
+        <p class="eyebrow">{t.playgroundEyebrow}</p>
+        <h2>{t.playgroundTitle}</h2>
+        <p class="lede">{t.playgroundIntro}</p>
         <div class="playground__controls">
           <label>
             <span>{t.playgroundOperation}</span>
@@ -144,28 +151,60 @@ export function PlaygroundPage({
             </div>
           </AppPanel>
         </div>
-        <section class="browser-preview" data-browser-preview
+        <p class="playground__truth">{t.playgroundNotExecuted}</p>
+        {localStudio && <>
+        <div class="playground__handoff">
+          <label hidden data-playground-execution-field>
+            <span>{t.playgroundExecution}</span>
+            <AppSelect data-playground-execution aria-describedby="playgroundPreviewHint">
+              <option value="">{t.playgroundExecutionDefault}</option>
+              {executionTitles.map(([id, title]) => <option value={id}>{title}</option>)}
+            </AppSelect>
+          </label>
+          <AppActionLink data-playground-preview href={localPreviewHref(initialQuery)} target="_blank" rel="noreferrer">{t.playgroundOpenPreview}</AppActionLink>
+        </div>
+        <p class="playground__hint" id="playgroundPreviewHint">{t.playgroundPreviewHint}</p>
+        </>}
+        </div>
+        <section class="browser-preview playground__mode-panel" data-playground-panel="live" hidden data-browser-preview
           data-ready={browserPreview.ready}
           data-updated={browserPreview.updated}
           data-print-unavailable={browserPreview.printUnavailable}
           data-print-started={browserPreview.printStarted}
           data-too-long={browserPreview.tooLong}>
-          <div class="browser-preview__heading">
-            <h2>{browserPreview.title}</h2>
-            <p><strong>{BROWSER_PREVIEW_TEMPLATE.name[locale]}.</strong> {browserPreview.description}</p>
+          <div class="browser-preview__toolbar">
+          <details class="browser-preview__heading">
+            <summary>{browserPreview.title}</summary>
+            <p>{browserPreview.description}</p>
             <p>{browserPreview.staticNote}</p>
+          </details>
+          <label class="browser-preview__template">
+            <span>{browserPreview.templateLabel}</span>
+            <select data-browser-preview-template>
+              {BROWSER_PREVIEW_SAMPLES.map((sample) => <option value={sample.id} selected={sample.id === BROWSER_PREVIEW_TEMPLATE.id}>{sample.name[locale]}</option>)}
+            </select>
+          </label>
           </div>
           <div class="browser-preview__workspace">
             <AppPanel className="browser-preview__editors">
-              <label class="browser-preview__field">
-                <span>{browserPreview.htmlLabel}</span>
-                <textarea data-browser-preview-html maxLength={16_000} spellcheck={false}>{BROWSER_PREVIEW_TEMPLATE.html}</textarea>
-              </label>
-              <label class="browser-preview__field">
-                <span>{browserPreview.cssLabel}</span>
-                <textarea data-browser-preview-css maxLength={16_000} spellcheck={false}>{BROWSER_PREVIEW_TEMPLATE.css}</textarea>
-              </label>
+              <div class="browser-preview__tabs">
+                {(["html", "css"] as const).map((field) => (
+                  <div class="browser-preview__choice" key={field}>
+                    <input type="radio" class="sr-only" name="editor" id={`edit-${field}`} checked={field === "html"} />
+                    <label htmlFor={`edit-${field}`}>{field.toUpperCase()}</label>
+                    <div class="browser-preview__field">
+                      <pre aria-hidden="true"><code /></pre>
+                      <textarea aria-label={field === "html" ? browserPreview.htmlLabel : browserPreview.cssLabel}
+                        data-browser-preview-html={field === "html" || undefined} data-browser-preview-css={field === "css" || undefined}
+                        wrap="off" maxLength={16_000} spellcheck={false}>{BROWSER_PREVIEW_TEMPLATE[field]}</textarea>
+                    </div>
+                  </div>
+                ))}
+                <AppActionButton type="button" data-editor-copy hidden data-copied={t.playgroundCopied}
+                  data-copy-failed={t.playgroundCopyFailed}>{t.playgroundCopy}</AppActionButton>
+              </div>
               <div class="browser-preview__actions">
+                <span class="sr-only" data-editor-feedback role="status" />
                 <AppActionButton type="button" data-browser-preview-print disabled>{browserPreview.print}</AppActionButton>
                 <p class="browser-preview__status" data-browser-preview-status role="status" aria-live="polite" />
               </div>
@@ -192,20 +231,6 @@ export function PlaygroundPage({
             <div data-playground-record-output><PlaygroundExampleOutput example={example} locale={locale} /></div>
           </template>
         ))}
-        <p class="playground__truth">{t.playgroundNotExecuted}</p>
-        {localStudio && <>
-        <div class="playground__handoff">
-          <label hidden data-playground-execution-field>
-            <span>{t.playgroundExecution}</span>
-            <AppSelect data-playground-execution aria-describedby="playgroundPreviewHint">
-              <option value="">{t.playgroundExecutionDefault}</option>
-              {executionTitles.map(([id, title]) => <option value={id}>{title}</option>)}
-            </AppSelect>
-          </label>
-          <AppActionLink data-playground-preview href={localPreviewHref(initialQuery)} target="_blank" rel="noreferrer">{t.playgroundOpenPreview}</AppActionLink>
-        </div>
-        <p class="playground__hint" id="playgroundPreviewHint">{t.playgroundPreviewHint}</p>
-        </>}
       </section>
     </SiteLayout>
   );

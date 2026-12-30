@@ -144,7 +144,7 @@ export function SiteLayout({
             <nav class="f-links" aria-label={OWNER_NAME} dangerouslySetInnerHTML={{ __html: ownerLinksHtml() }} />
           </div>
         </AppFooter>
-        <script src={`${base}assets/site-controls.ui.js`} defer />
+        <script type="module" src={`${base}assets/site-controls.ui.js`} />
       </body>
     </html>
   );
