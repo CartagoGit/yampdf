@@ -11,7 +11,7 @@ import { resolveRenderInputs } from '../benchmark-artifacts/render-plan.service.
 import { stagePhpComparator, stagePublicPhpInputs, verifyCurrentPublicNpmReceipt } from '../benchmark-artifacts/provenance.service.ts';
 import { runFileMergeStress } from './file-merge-stress.service.ts';
 import { tryParseVersion } from '../release/engine/version.helper.ts';
-import { MEDIA_BOX_TOLERANCE_PT, classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, npmPackageIntegrityMatches, parseToolboxImageInspection, parseToolboxPins, participantElapsedMs, pdfEvidenceCommand, textSeparator, sampleWallRange, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, selectWorkload, sha256, smokeWorkload, verifyOutputEvidence, verifyRenderOutputEvidence, wheelLockPackageDigest, writeInputs } from './benchmark.service.ts';
+import { MEDIA_BOX_TOLERANCE_PT, classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, npmPackageIntegrityMatches, parseToolboxImageInspection, parseToolboxPins, participantElapsedMs, pdfEvidenceCommand, renderEvidenceCommand, textSeparator, sampleWallRange, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, selectWorkload, sha256, smokeWorkload, verifyOutputEvidence, verifyRenderOutputEvidence, wheelLockPackageDigest, writeInputs } from './benchmark.service.ts';
 
 const ROOT = resolve(import.meta.dir, '../../..');
 const TOOLBOX = process.env.YAMPDF_TOOLBOX_IMAGE ?? 'yampdf-toolbox';
@@ -779,7 +779,7 @@ async function invokeRenderParticipant(participant: RenderParticipant, pair: num
 		const pdf = `/output/${basename(outputPath)}`;
 		const oracleName = `yampdf-bench-render-oracle-${runId}-${sampleName}`;
 		const oracleResult = runNamedContainer(oracleName, ['run', '--name', oracleName, '--rm', '--network', 'none', '--read-only', '--memory=256m', '--memory-swap=256m', '--cpus=1', '--pids-limit=64',
-			'-v', `${outputDir}:/output:ro`, state.toolbox.imageId, 'sh', '-c', `qpdf --check "$1" >&2 && ${pdfEvidenceCommand}`, 'oracle', pdf], { timeout: 30_000, maxBuffer: 8 * 1024 * 1024 });
+			'-v', `${outputDir}:/output:ro`, state.toolbox.imageId, 'sh', '-c', `qpdf --check "$1" >&2 && ${renderEvidenceCommand}`, 'oracle', pdf], { timeout: 30_000, maxBuffer: 8 * 1024 * 1024 });
 		const marker = textSeparator;
 		const at = oracleResult.stdout.indexOf(marker);
 		let qpdfJson = '';

@@ -340,3 +340,12 @@ test('coverage groups two aligned library rows per workload in numeric order', (
   expect(table.match(/<tbody/g)).toHaveLength(3);
   expect(table).toMatch(/YamPdf[^]*120 ms[^]*<\/tr><tr>[^]*pdf-lib[^]*90 ms/);
 });
+
+test('a gallery comparison links to the same template in localized Preview', () => {
+  const view = render(h(StudioView, {
+    locale: 'es', assetBase: '/yampdf/assets/benchmarks/evidence/',
+    data: data(comparison('comparable', [], { workloadId: 'render-preview-certificate' })),
+  }));
+  expect(view).toContain('Certificado de arte botánico');
+  expect(view).toContain('href="/yampdf/es/preview/?template=certificate"');
+});

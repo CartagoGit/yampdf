@@ -3,7 +3,13 @@ import jobSchema from '../../product/yampdf/core/contract/job.schema.json';
 import documents from '../../fixtures/benchmarks/render-documents.json';
 import type { BenchmarkOperation, BenchmarkProfile, OutputOracle } from './benchmark.model.ts';
 
-export type RenderDocumentId = keyof typeof documents.documents;
+const previewDocuments = ['preview-invoice', 'preview-certificate', 'preview-event-ticket', 'preview-resume'] as const;
+export type PreviewDocumentId = typeof previewDocuments[number];
+export type RenderDocumentId = keyof typeof documents.documents | PreviewDocumentId;
+
+export function isPreviewDocument(id: RenderDocumentId): id is PreviewDocumentId {
+	return previewDocuments.some(document => document === id);
+}
 
 export interface BenchmarkWorkload {
 	id: string;
@@ -64,6 +70,15 @@ const renderWorkloads = (Object.keys(documents.documents) as RenderDocumentId[])
 	},
 }));
 
+const previewWorkloads = previewDocuments.map(document => register({
+	id: `render-${document}`, operation: 'render', profile: BENCHMARK_PROFILES.coldMemory,
+	corpus: corpus(document),
+	semantics: {
+		oracles: renderingOracles, outputPageCount: 1,
+		rasterTolerance: { dpi: 96, maxMeanLumaDifference: 5, maxPixelsOver16Ratio: 0.05 },
+	},
+}));
+
 const mergeWorkloads = [10, 1000, 150000].flatMap((sourceCount) =>
 	[true, false].flatMap((uniqueSources) =>
 		[BENCHMARK_PROFILES.warmMemory, BENCHMARK_PROFILES.batchFiles].map((profile) => register({
@@ -98,7 +113,7 @@ export const orderedMergeWorkloads = [10, 2, 64, 100].flatMap((sourceCount) =>
 );
 
 export const BENCHMARK_WORKLOADS: readonly BenchmarkWorkload[] = [
-	...renderWorkloads,
+	...renderWorkloads, ...previewWorkloads,
 	...mergeWorkloads, merge200000DistinctFile,
 	...orderedMergeWorkloads,
 	register({ id: 'merge-10-ordered-memory-warm', operation: 'merge', profile: BENCHMARK_PROFILES.warmMemory,
