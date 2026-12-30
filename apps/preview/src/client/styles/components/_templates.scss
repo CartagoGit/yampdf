@@ -148,6 +148,8 @@
 	}
 
 	&__preview {
+		// Loading a portrait must not resize a row after keyboard focus scrolls it into view.
+		contain: size;
 		display: grid;
 		width: 88px;
 		min-height: 76px;
