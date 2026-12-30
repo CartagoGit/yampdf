@@ -2,7 +2,7 @@
 id: x-8e075ee7
 title: "Pack bounded in-memory merge objects into compressed streams"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: pdf
 date: 2026-12-30
