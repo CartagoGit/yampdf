@@ -49,6 +49,7 @@ export interface TemplateFeatureDependencies {
 	readonly applyPageSize: (value: PageSize) => void;
 	readonly applyImageOptimization: (policy?: ImageOptimizationPolicy) => void;
 	readonly sizeValue: () => PageSize | null;
+	readonly templateHtml?: (template: Readonly<Example>) => string;
 	readonly onTemplateApplied?: (id: string, restore: boolean) => void;
 	readonly renderTemplateIdentity: () => void;
 	readonly setExpectedPublicationIdentity: (identity: PublicationIdentity) => void;
@@ -243,7 +244,7 @@ export class TemplateFeatureService {
 	private async applyTemplateToActual(
 		example: Omit<Example, 'id' | 'builtin'> | Example,
 		dirty = true,
-		{ authoredEmpty = false } = {},
+		{ authoredEmpty = false, html = example.html } = {},
 	): Promise<boolean> {
 		this.dependencies.cancelPendingFinalRender();
 		this.dependencies.syncDocumentState();
@@ -262,7 +263,7 @@ export class TemplateFeatureService {
 			return parseMediaArchive(inline).catch(() => this.dependencies.dataFeature.mediaAssets);
 		};
 		const [formattedHtml, formattedCss, loadedMedia] = await Promise.all([
-			authoredEmpty ? example.html : formatHtml(example.html).catch(() => example.html),
+			authoredEmpty ? html : formatHtml(html).catch(() => html),
 			authoredEmpty ? example.css : formatStyle(example.css, styleLanguage).catch(() => example.css),
 			loadMedia(),
 		]);
@@ -418,7 +419,7 @@ export class TemplateFeatureService {
 	async loadExample(id: string, dirty = true): Promise<void> {
 		const example = allExamples(this.dependencies.storage).find((candidate) => candidate.id === id);
 		if (!example) return;
-		const applied = await this.applyTemplateToActual(example, dirty);
+		const applied = await this.applyTemplateToActual(example, dirty, { html: this.dependencies.templateHtml?.(example) });
 		if (!applied) return;
 		this.examples.value = id;
 		this.dependencies.dataFeature.fillDataPresets();
@@ -427,8 +428,9 @@ export class TemplateFeatureService {
 				.some((preset) => preset.id === this.dependencies.dataFeature.selectedRepeatPresetId());
 			const suggested = suggestDataPreset(id);
 			if (!currentIsCompatible && suggested) this.dependencies.dataFeature.applyRepeatPreset(suggested, false);
-			this.dependencies.documentState.applyTemplate(id, this.dependencies.documentStatePatch());
 		}
+		// Synchronize the committed selection before restoring any edited draft.
+		this.dependencies.documentState.applyTemplate(id, this.dependencies.documentStatePatch());
 		this.dependencies.onTemplateApplied?.(id, true);
 		for (const button of this.quickList.querySelectorAll<HTMLButtonElement>('[data-example-id]')) {
 			const active = button.dataset.exampleId === id;
