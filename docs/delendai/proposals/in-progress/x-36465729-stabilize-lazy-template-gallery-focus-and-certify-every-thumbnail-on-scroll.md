@@ -2,7 +2,7 @@
 id: x-36465729
 title: "Stabilize lazy template gallery focus and certify every thumbnail on scroll"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
