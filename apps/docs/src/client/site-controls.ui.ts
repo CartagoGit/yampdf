@@ -33,6 +33,42 @@ if (localeSelect) {
   });
 }
 
+function bindCopy(code: HTMLElement | null, button: HTMLButtonElement | null, status: HTMLElement | null) {
+  let request = 0;
+  const clear = () => {
+    request++;
+    if (status) {
+      status.textContent = "";
+      status.classList.add("sr-only");
+    }
+  };
+  if (code && button && status) {
+    button.hidden = false;
+    button.addEventListener("click", async () => {
+      clear();
+      const current = request;
+      let message: string | undefined;
+      try {
+        await navigator.clipboard.writeText(code.textContent ?? "");
+        message = button.dataset.copied;
+      } catch {
+        message = button.dataset.copyFailed;
+      }
+      if (current !== request) return;
+      status.textContent = message ?? "";
+      status.classList.remove("sr-only");
+    });
+  }
+  return clear;
+}
+
+const install = document.querySelector(".install");
+if (install) {
+  const resets = [...install.querySelectorAll("[data-install-snippet]")].map(snippet =>
+    bindCopy(snippet.querySelector("code"), snippet.querySelector("button"), snippet.querySelector('[role="status"]')));
+  install.addEventListener("change", () => resets.forEach(reset => reset()));
+}
+
 const playground = document.querySelector<HTMLElement>("[data-playground]");
 if (playground) {
   const operationSelect = playground.querySelector<HTMLSelectElement>("[data-playground-operation]");
@@ -50,22 +86,7 @@ if (playground) {
   const copyStatus = playground.querySelector<HTMLElement>("[data-playground-copy-status]");
   let selectedRecord = records[0];
 
-  if (code && copyButton && copyStatus) {
-    copyButton.hidden = false;
-    copyButton.addEventListener("click", async () => {
-      const record = selectedRecord;
-      let message: string | undefined;
-      try {
-        await navigator.clipboard.writeText(code.textContent ?? "");
-        message = copyButton.dataset.copied;
-      } catch {
-        message = copyButton.dataset.copyFailed;
-      }
-      if (record !== selectedRecord) return;
-      copyStatus.textContent = message ?? "";
-      copyStatus.classList.remove("sr-only");
-    });
-  }
+  const clearCopy = bindCopy(code, copyButton, copyStatus);
 
   if (operationSelect && languageSelect && exampleSelect && code && entrypoint && setup && records.length > 0) {
     const languageTitles = new Map([...languageSelect.options].map((option) => [option.value, option.textContent ?? option.value]));
@@ -91,10 +112,7 @@ if (playground) {
         if (recipe) setup.replaceChildren(...[...recipe.childNodes].map((node) => node.cloneNode(true)));
         const result = record.content.querySelector("[data-playground-record-output]");
         if (result && output) output.replaceChildren(...[...result.childNodes].map((node) => node.cloneNode(true)));
-        if (copyStatus) {
-          copyStatus.textContent = "";
-          copyStatus.classList.add("sr-only");
-        }
+        clearCopy();
         selectedRecord = record;
       }
       entrypoint.textContent = record.dataset.entrypoint ?? "";

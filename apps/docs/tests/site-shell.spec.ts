@@ -248,6 +248,45 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
               const shell = readHydratedShell(browser.client, url);
               controls?.resolve();
               expect(await shell).toEqual({ url, locale: targetLocale, theme: lastTheme, selection: lastTheme, logo: base + "assets/branding/logo.png", overflow: false });
+              if (section === "distribution/") {
+                const copied = await browser.client.evaluate(`(async () => {
+                  const written = [];
+                  Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+                    writeText: async text => { written.push(text); }
+                  } });
+                  const guides = [...document.querySelectorAll(".install__choice")];
+                  for (const guide of guides) {
+                    guide.querySelector("input").click();
+                    const details = guide.querySelector("details");
+                    if (details) details.open = true;
+                    for (const block of guide.querySelectorAll("[data-install-snippet]")) {
+                      const button = block.querySelector("button");
+                      if (button.hidden || !button.offsetWidth) return false;
+                      button.click();
+                      await Promise.resolve();
+                      await Promise.resolve();
+                      if (written.at(-1) !== block.querySelector("code").textContent ||
+                          !block.querySelector('[role="status"]').textContent) return false;
+                    }
+                    if (document.documentElement.scrollWidth > innerWidth) return false;
+                  }
+                  const block = guides.at(-1).querySelector("[data-install-snippet]");
+                  const button = block.querySelector("button");
+                  const status = block.querySelector('[role="status"]');
+                  let resolve;
+                  navigator.clipboard.writeText = () => new Promise(done => { resolve = done; });
+                  button.click();
+                  navigator.clipboard.writeText = async () => { throw new Error("Permission denied"); };
+                  button.click();
+                  await Promise.resolve();
+                  resolve();
+                  await Promise.resolve();
+                  if (status.textContent !== button.dataset.copyFailed) return false;
+                  guides[0].querySelector("input").click();
+                  return !status.textContent && written.length >= guides.length * 2;
+                })()`);
+                expect(copied).toBe(true);
+              }
             } finally {
               controls?.resolve();
               waitForSiteControls = undefined;
