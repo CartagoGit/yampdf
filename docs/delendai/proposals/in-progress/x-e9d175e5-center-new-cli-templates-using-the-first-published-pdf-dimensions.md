@@ -2,7 +2,7 @@
 id: x-e9d175e5
 title: "Center new CLI templates using the first published PDF dimensions"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
