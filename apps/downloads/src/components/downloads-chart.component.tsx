@@ -34,7 +34,7 @@ interface DailySeries {
 	readonly byDay: Map<string, DailyMeasurement>;
 }
 
-function dailySeries(observations: readonly DownloadObservation[], packages: readonly PackageIdentity[]): DailySeries[] {
+export function dailySeries(observations: readonly DownloadObservation[], packages: readonly PackageIdentity[]) {
 	const series = new Map<string, DailySeries>();
 	const byId = new Map(packages.map(item => [item.componentId, item]));
 	for (const observation of observations) {
@@ -42,7 +42,7 @@ function dailySeries(observations: readonly DownloadObservation[], packages: rea
 		if (level !== 'package' || interval !== 'daily' || !start || start !== end || downloads === null
 			|| (status !== 'measured' && status !== 'reportable-zero')) continue;
 		const item = byId.get(componentId);
-		if (!item || item.registry !== observation.registry) continue;
+		if (!item || item.registry !== observation.registry || item.packageName !== observation.packageName) continue;
 		let entry = series.get(componentId);
 		if (!entry) {
 			const index = seriesColors.indexOf(componentId);
@@ -56,12 +56,14 @@ function dailySeries(observations: readonly DownloadObservation[], packages: rea
 			entry.byDay.set(start, { count: downloads, observedAt });
 		}
 	}
-	return [...series.values()].sort((left, right) => left.color - right.color);
+	return [...series.values()].map(entry => ({
+		...entry,
+		total: [...entry.byDay.values()].reduce((sum, day) => sum + day.count, 0),
+	})).sort((left, right) => right.total - left.total || left.color - right.color);
 }
 
-export function DownloadsChart({ observations, packages, locale, prefix, end, days, interactive }: {
-	observations: readonly DownloadObservation[];
-	packages: readonly PackageIdentity[];
+export function DownloadsChart({ series, locale, prefix, end, days, interactive }: {
+	series: ReturnType<typeof dailySeries>;
 	locale: DownloadsLocale;
 	prefix: string;
 	end: string;
@@ -70,7 +72,6 @@ export function DownloadsChart({ observations, packages, locale, prefix, end, da
 }) {
 	const [cursor, setCursor] = useState<string | null>(null);
 	const [showDetails, setShowDetails] = useState(false);
-	const series = dailySeries(observations, packages);
 	const text = downloadsCopy[locale];
 	if (!series.length) return (
 		<details class="downloads__disclosure" data-downloads-section="chart">
@@ -113,10 +114,11 @@ export function DownloadsChart({ observations, packages, locale, prefix, end, da
 					<span>{date.formatRange(firstDay, lastDay)} · {text.daysWithData}: {measured.length}</span>
 				</figcaption>
 				<ul class="downloads__legend" aria-label={text.languages}>
-					{series.map(({ package: item, color, label }) => <li key={item.componentId} data-series-color={color}>
+					{series.map(({ package: item, color, label, total }) => <li key={item.componentId} data-series-color={color}>
 						<span class="downloads__series-swatch" aria-hidden="true" />
 						<DownloadLanguageIcon id={item.componentId} locale={locale} prefix={prefix} />
 						<span>{label}</span>
+						<strong data-series-total={item.componentId}>{number.format(total)}</strong>
 					</li>)}
 				</ul>
 				<div class="downloads__plot"

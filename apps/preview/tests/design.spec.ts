@@ -370,8 +370,8 @@ describe('themes are token-based (tanit aesthetic, logo palette)', () => {
 		expect(css).toContain('--font-display: "Avenir Next"');
 		expect(css).toContain('--font-code: "Ubuntu Mono"');
 		expect(css).toContain('grid-template-columns: repeat(2, minmax(0, 144px))');
-		expect(css).toContain('color: var(--icon-idle)');
-		expect(css).toContain('color: var(--icon-active)');
+		expect(css).toMatch(/\.f-link\s*\{[^}]*color:\s*var\(--icon-idle\)/);
+		expect(css).toMatch(/\.f-link:hover,\s*\.f-link:focus-visible\s*\{[^}]*color:\s*var\(--icon-active\)/);
 		expect(css).toContain('--viewer-bg: #D8DEDE');
 		expect(css).toContain('--viewer-grid: rgba(10, 30, 94, .08)');
 	});
@@ -581,6 +581,73 @@ async function navigateBrowser(width: number, height: number): Promise<void> {
 		})()`);
 		return ready === true ? true : null;
 	}, 30000);
+}
+
+for (const [width, height] of [[1440, 900], [390, 844], [320, 568]] as const) {
+	test(`${width}px stylesheet menu fits the selected label, icon and checkmark`, async () => {
+		await navigateBrowser(width, height);
+		const result = await browser!.evaluate(`(async () => {
+			document.getElementById('editorTabStyles').click();
+			await new Promise(requestAnimationFrame);
+			const select = document.getElementById('styleType');
+			const panel = select.closest('.editor-code-panel');
+			await Promise.all(panel.getAnimations().map(animation => animation.finished));
+			const dropdown = select.closest('.dd');
+			const trigger = dropdown.querySelector('.dd-btn');
+			const menu = dropdown.querySelector('.dd-menu');
+			const labelFits = (clip) => {
+				const range = document.createRange();
+				range.selectNodeContents(clip.querySelector('.dd-option-label'));
+				const text = range.getBoundingClientRect();
+				const bounds = clip.getBoundingClientRect();
+				return text.width > 0 && text.left >= bounds.left - .5 && text.right <= bounds.right + .5;
+			};
+			const values = [];
+			for (const value of ['css', 'scss', 'sass']) {
+				trigger.click();
+				if (select.value !== value) {
+					menu.querySelector('[data-value="' + value + '"]').click();
+					trigger.click();
+				}
+				await Promise.all(menu.getAnimations().map(animation => animation.finished));
+				const selected = menu.querySelector('[aria-selected="true"]');
+				const images = [trigger, selected].map(node => node.querySelector('img[data-icon-kind="language"]'));
+				await Promise.all(images.map(image => image.decode()));
+				const menuBox = menu.getBoundingClientRect();
+				const panelBox = panel.getBoundingClientRect();
+				const rowBox = selected.getBoundingClientRect();
+				const check = getComputedStyle(selected, '::after');
+				values.push({
+					value: select.value,
+					label: selected.querySelector('.dd-option-label').textContent,
+					rowFits: labelFits(selected.querySelector('.dd-option-copy')) && menu.scrollWidth === menu.clientWidth,
+					triggerFits: labelFits(trigger.querySelector('.dd-value')),
+					checked: check.content.includes('✓') && parseFloat(check.width) > 0,
+					contained: menuBox.left >= Math.max(0, panelBox.left) - .5
+						&& menuBox.right <= Math.min(innerWidth, panelBox.right) + .5
+						&& menuBox.top >= Math.max(0, panelBox.top) - .5
+						&& menuBox.bottom <= Math.min(innerHeight, panelBox.bottom) + .5
+						&& selected.contains(document.elementFromPoint(rowBox.right - 4, rowBox.top + rowBox.height / 2)),
+					geometry: { menu: menuBox.toJSON(), panel: panelBox.toJSON(), row: rowBox.toJSON(), viewport: [innerWidth, innerHeight],
+						hit: document.elementFromPoint(rowBox.right - 4, rowBox.top + rowBox.height / 2)?.className },
+					artwork: images.map(image => image.isConnected && image.naturalWidth > 0
+						&& getComputedStyle(image).filter === 'none' && getComputedStyle(image).maskImage === 'none'
+						&& new URL(image.currentSrc).pathname),
+				});
+				trigger.click();
+			}
+			return values;
+		})()`) as Array<{ geometry: unknown }>;
+		const details = result.map(({ geometry, ...state }) => ({ geometry, state }));
+		expect(details.map(({ state }) => state), JSON.stringify(details.filter(({ state }) => !Object.values(state).every(Boolean)))).toEqual([
+			['css', 'CSS', 'css3'],
+			['scss', 'SCSS', 'sass'],
+			['sass', 'Sass', 'sass'],
+		].map(([value, label, icon]) => ({
+			value, label, rowFits: true, triggerFits: true, checked: true, contained: true,
+			artwork: [`/assets/languages/${icon}.svg`, `/assets/languages/${icon}.svg`],
+		})));
+	}, 30_000);
 }
 
 async function exerciseBrowserViewport(width: number, height: number, itemSize: [string, string]) {
@@ -1041,14 +1108,16 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			const icons = [...dropdown.querySelectorAll('.dd-option img[data-icon-kind="language"]')];
 			const selected = trigger.querySelector('img[data-icon-kind="language"]');
 			const expected = [...select.options].filter((option) => option.value);
-			await Promise.all(icons.map((icon) => icon.decode()));
-			trigger.click();
-			return icons.length === expected.length && icons.length > 0
-				&& (select.value ? selected?.getAttribute('src') === select.selectedOptions[0].dataset.iconSrc : !selected)
-				&& icons.every((icon, index) => icon.naturalWidth > 0 && icon.alt === ''
+			await Promise.all([...icons, ...(selected ? [selected] : [])].map((icon) => icon.decode()));
+			const isOriginalImage = (icon) => icon?.isConnected && icon.naturalWidth > 0 && icon.alt === ''
+				&& getComputedStyle(icon).filter === 'none' && getComputedStyle(icon).maskImage === 'none';
+			const ready = icons.length === expected.length && icons.length > 0
+				&& (select.value ? isOriginalImage(selected) && selected.getAttribute('src') === select.selectedOptions[0].dataset.iconSrc : !selected)
+				&& icons.every((icon, index) => isOriginalImage(icon)
 					&& icon.getAttribute('src').startsWith('/assets/languages/')
-					&& icon.getAttribute('src') === expected[index].dataset.iconSrc
-					&& getComputedStyle(icon).filter === 'none' && getComputedStyle(icon).maskImage === 'none');
+					&& icon.getAttribute('src') === expected[index].dataset.iconSrc);
+			trigger.click();
+			return ready;
 		};
 		const sdkLanguageMenusReady = await inspectLanguageMenu('sdkLang')
 			&& await inspectLanguageMenu('summaryLanguage') && await inspectLanguageMenu('sdkExecution');
@@ -1075,7 +1144,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			document.documentElement.dataset.theme = theme;
 			return editorLanguageIcons.every((icon) => {
 				const style = getComputedStyle(icon);
-				return icon.alt === '' && icon.naturalWidth > 0 && style.maskImage === 'none'
+				return icon.isConnected && icon.alt === '' && icon.naturalWidth > 0 && style.maskImage === 'none'
 					&& style.filter === 'none' && style.opacity === '1';
 			});
 		});
