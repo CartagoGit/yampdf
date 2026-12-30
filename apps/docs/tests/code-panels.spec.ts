@@ -37,6 +37,28 @@ test("the mobile SDK panel copies only its own highlighted content and restores 
         readyExpression: '!!document.querySelector("[data-playground-copy]")',
       });
       try {
+        // Let the browser render the same documents without running their enhancement scripts.
+        expect(await browser.client.evaluate(`(async () => {
+          const frame = document.createElement("iframe");
+          frame.sandbox = "allow-same-origin";
+          frame.style.width = "360px";
+          document.body.append(frame);
+          const results = [];
+          for (const page of ["distribution", "playground"]) {
+            await new Promise(resolve => {
+              frame.onload = resolve;
+              frame.src = "../" + page + "/";
+            });
+            const blocks = [...frame.contentDocument.querySelectorAll("[data-code-language] > pre")]
+              .filter(block => block.clientWidth && block.scrollWidth > block.clientWidth);
+            results.push(blocks.length > 0 && blocks.every(block => {
+              block.scrollLeft = 100;
+              return block.scrollLeft > 0 && frame.contentWindow.getComputedStyle(block).overflowX === "auto";
+            }));
+          }
+          frame.remove();
+          return results;
+        })()`)).toEqual([true, true]);
         expect(await browser.client.evaluate(`(async () => {
           Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
           let copied = "";
