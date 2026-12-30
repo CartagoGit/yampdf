@@ -2,7 +2,7 @@
 id: x-971e4393
 title: "Start the hosted Preview in its final gallery mode before loading capabilities"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
