@@ -17,6 +17,7 @@ nothing here is typed by hand.
 - Anchor the mobile drawer footer and isolate scrolling
 - Keep mobile brand height consistent across pages
 - Stabilize scrolling gutters and give narrow task selectors room
+- Align mobile headers and give benchmark tasks and preview controls room
 
 ## 0.1.26 - 2026-12-30
 
