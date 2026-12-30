@@ -2,6 +2,9 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { h } from "preact";
+import { render } from "preact-render-to-string";
+import { StudioView } from "../../benchmarks/src/components/studio-view.component.tsx";
 import { jsonPanelLabels } from "../../../libs/app-shell/json-panel.ui.ts";
 import { PREVIEW_LINK_LOCALES, PREVIEW_LINK_THEMES } from "../../../libs/capabilities/preview-link-preferences.constant.ts";
 import type { StudioData } from "../../benchmarks/src/data/studio.model.ts";
@@ -37,16 +40,27 @@ test("the two benchmark evidence links open highlighted JSON and retain original
   const output = await mkdtemp(join(tmpdir(), "yampdf-json-"));
   try {
     await buildDocs(base, output);
+    const studio = render(h(StudioView, { locale: "es", assetBase: evidence, data: fixture }));
+    let releaseHydration!: () => void;
+    const hydration = new Promise<void>(resolve => { releaseHydration = resolve; });
     let unavailable = false;
     const server = Bun.serve({
       hostname: "127.0.0.1", port: 0,
       async fetch(request) {
         const path = new URL(request.url).pathname;
         if (!path.startsWith(base)) return new Response(null, { status: 404 });
-        if (path === base + "assets/benchmarks/data.json") return Response.json(fixture);
+        if (path === base + "assets/benchmarks/data.json") {
+          await hydration;
+          return Response.json(fixture);
+        }
         const item = files.find(item => path === evidence + item.path);
         if (item) return unavailable ? new Response(null, { status: 503 }) : Response.json(item.value);
         const file = Bun.file(join(output, path.slice(base.length), path.endsWith("/") ? "index.html" : ""));
+        if (path === base + "es/benchmarks/") {
+          const html = (await file.text()).replace(/(<div id="benchmark-studio"[^>]*>)[\s\S]*?(<\/div><script src="[^"]+studio.ui.js")/,
+            (_, start, end) => start + studio + end);
+          return new Response(html, { headers: { "content-type": "text/html" } });
+        }
         return await file.exists() ? new Response(file) : new Response(null, { status: 404 });
       },
     });
@@ -56,18 +70,29 @@ test("the two benchmark evidence links open highlighted JSON and retain original
         profilePrefix: "docs-json-", width: 390, height: 844, noSandbox: process.platform === "linux",
         defaultEvaluateTimeoutMs: 8_000, evaluateTimeoutMessage: () => "JSON panel did not respond",
         startupStderr: "capture", startupError: (error, w, h, diagnostics) => `JSON panel at ${w}x${h}: ${error} ${diagnostics}`,
-        readyExpression: 'document.querySelectorAll("#benchmark-studio[data-ready] .bench-studio__downloads a[data-json-action]").length === 2',
+        readyExpression: 'document.readyState === "complete" && !!document.querySelector(".bench-studio__reproduction code")',
       });
       try {
         const client = browser.client;
+        // Release the fetch only after all deferred modules have seen the populated server markup.
+        releaseHydration();
+        await client.evaluate(`(async () => {
+          while (!document.querySelector("#benchmark-studio[data-ready]")) await new Promise(resolve => setTimeout(resolve, 20));
+        })()`);
         const press = async (key: string, windowsVirtualKeyCode: number) => {
           for (const type of ["keyDown", "keyUp"]) await client.send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode });
         };
-        const anchors = 'document.querySelectorAll(".bench-studio__downloads a")';
+        const anchors = 'document.querySelectorAll(".bench-studio__downloads a[data-json-action]")';
         expect(await client.evaluate(`Array.from(${anchors}, a => a.textContent)`)).toEqual(["Resumen de ejecución", "Manifiesto de evidencia"]);
         await client.evaluate(`Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
           writeText: async text => { window.copied = text; }
         } })`);
+        expect(await client.evaluate(`(() => {
+          const command = document.querySelector(".bench-studio__reproduction");
+          const buttons = command.querySelectorAll("button");
+          buttons[0]?.click();
+          return [buttons.length, !!command.querySelector(".tk-pn"), window.copied];
+        })()`)).toEqual([1, true, "bun run benchmarks -- --check"]);
         for (const [index, theme] of PREVIEW_LINK_THEMES.entries()) {
           const locale = PREVIEW_LINK_LOCALES[index % PREVIEW_LINK_LOCALES.length]!;
           const labels = jsonPanelLabels[locale];
@@ -86,8 +111,16 @@ test("the two benchmark evidence links open highlighted JSON and retain original
             const panel = document.querySelector(".json-panel[open]");
             while (panel.querySelector("pre").hidden) await new Promise(resolve => setTimeout(resolve, 20));
             const copy = panel.querySelector(".json-panel__copy");
+            if (${index} === 1) {
+              Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+              document.execCommand = cmd => {
+                window.copied = document.activeElement.value;
+                return cmd === "copy" && document.activeElement.matches("textarea");
+              };
+            }
+            window.copied = null;
             copy.click();
-            await Promise.resolve();
+            await new Promise(resolve => setTimeout(resolve, 0));
             const code = panel.querySelector("code");
             const rect = panel.getBoundingClientRect();
             const download = panel.querySelector("a[download]");
@@ -142,6 +175,7 @@ test("the two benchmark evidence links open highlighted JSON and retain original
         await browser.close();
       }
     } finally {
+      releaseHydration();
       await server.stop(true);
     }
   } finally {
