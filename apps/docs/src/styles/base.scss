@@ -1,6 +1,6 @@
 @use "../../../../libs/app-shell/primitives";
 @use "../../../../libs/app-shell/chrome";
-@use "../../../../libs/app-shell/select";
+@use "../../../../libs/app-shell/language-artwork";
 @use "../../../../libs/app-shell/json-panel";
 @use "../../../../libs/app-shell/code-panel";
 @use "./dashboard";
@@ -222,7 +222,7 @@ small {
   margin: 0 var(--page-gutter) var(--space-8);
 }
 :is(.install, .bench-studio) img[data-language-icon] {
-  @include select.language-artwork;
+  @include language-artwork.tile;
 }
 .bench-studio__select-field label:has(img) {
   display: inline-flex;
