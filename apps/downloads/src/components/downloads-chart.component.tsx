@@ -1,5 +1,6 @@
 /** @jsx h */
-import { h } from 'preact';
+import { Fragment, h } from 'preact';
+import { DownloadsShare, npmVersionShares, versionShares } from './downloads-share.component.tsx';
 import { useState } from 'preact/hooks';
 import { AppPanel } from '../../../../libs/app-shell/app-panel.component.tsx';
 import type { DownloadObservation, PackageIdentity } from '../../../../libs/package-downloads/downloads.model.ts';
@@ -62,8 +63,12 @@ export function dailySeries(observations: readonly DownloadObservation[], packag
 	})).sort((left, right) => right.total - left.total || left.color - right.color);
 }
 
-export function DownloadsChart({ series, locale, prefix, end, days, interactive }: {
+export function DownloadsChart({ series, locale, prefix, end, days, interactive, observations, packages, singleSource, npmWeek }: {
 	series: ReturnType<typeof dailySeries>;
+	observations: readonly DownloadObservation[];
+	packages: readonly PackageIdentity[];
+	singleSource: boolean;
+	npmWeek: boolean;
 	locale: DownloadsLocale;
 	prefix: string;
 	end: string;
@@ -73,12 +78,6 @@ export function DownloadsChart({ series, locale, prefix, end, days, interactive 
 	const [cursor, setCursor] = useState<string | null>(null);
 	const [showDetails, setShowDetails] = useState(false);
 	const text = downloadsCopy[locale];
-	if (!series.length) return (
-		<details class="downloads__disclosure" data-downloads-section="chart">
-			<summary><h2>{text.chart}</h2></summary>
-			<p class="downloads__disclosure-body downloads__notice">{text.noFreshMeasurement}</p>
-		</details>
-	);
 	const number = new Intl.NumberFormat(locale);
 	const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' });
 	const tick = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -105,10 +104,15 @@ export function DownloadsChart({ series, locale, prefix, end, days, interactive 
 		setCursor(iso);
 		setShowDetails(true);
 	};
+	const period = date.formatRange(firstDay, lastDay);
+	const rolling = npmWeek ? npmVersionShares(observations) : [];
+	const versions = rolling.length ? rolling : singleSource ? versionShares(observations, packages, timeline[0]!.iso, end) : [];
+	const shares = versions.length ? versions : series.map(row => ({ key: row.package.componentId, label: row.label, count: row.total, color: row.color }));
 	return (
-		<details class="downloads__disclosure" data-downloads-section="chart">
-			<summary><h2>{text.chart}</h2></summary>
+		<div class="downloads__charts" data-downloads-section="chart">
 			<AppPanel as="figure" className="downloads__chart">
+				<h2>{text.chart}</h2>
+				{series.length > 0 ? <Fragment>
 				<figcaption class="downloads__result">
 					<strong data-downloads-daily-total={total}>{number.format(total)}</strong> {text.measuredDownloads}
 					<span>{date.formatRange(firstDay, lastDay)} · {text.daysWithData}: {measured.length}</span>
@@ -168,7 +172,9 @@ export function DownloadsChart({ series, locale, prefix, end, days, interactive 
 						</ul>
 					</div>
 				</div>
+			</Fragment> : <p>{text.noFreshMeasurement}</p>}
 			</AppPanel>
-		</details>
+			<DownloadsShare items={shares} versions={versions.length > 0} rolling={rolling.length > 0} locale={locale} period={period} interactive={interactive} />
+		</div>
 	);
 }

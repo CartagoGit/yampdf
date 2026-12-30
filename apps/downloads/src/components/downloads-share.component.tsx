@@ -1,0 +1,102 @@
+/** @jsx h */
+import { h } from 'preact';
+import { useState } from 'preact/hooks';
+import { AppPanel } from '../../../../libs/app-shell/app-panel.component.tsx';
+import type { DownloadObservation, PackageIdentity } from '../../../../libs/package-downloads/downloads.model.ts';
+import { downloadsCopy, type DownloadsLocale } from './downloads-copy.constant.ts';
+
+const labels = {
+	en: ['Measured downloads by package', 'Measured downloads by version'],
+	es: ['Descargas medidas por paquete', 'Descargas medidas por versión'],
+	fr: ['Téléchargements mesurés par paquet', 'Téléchargements mesurés par version'],
+	pt: ['Downloads medidos por pacote', 'Downloads medidos por versão'],
+} as const;
+
+export interface ShareItem { key: string; label: string; count: number; color: number }
+
+// Only dated version observations can describe a specific period. Prefer one
+// exact-period observation over its constituent daily rows for the same version.
+export function versionShares(observations: readonly DownloadObservation[], packages: readonly PackageIdentity[], start: string, end: string): ShareItem[] {
+	const items = new Map<string, { label: string; days: Map<string, DownloadObservation>; period?: DownloadObservation }>();
+	const identities = new Map(packages.map(item => [item.componentId, item]));
+	for (const row of observations) {
+		const identity = identities.get(row.componentId);
+		if (!identity || row.registry !== identity.registry || row.packageName !== identity.packageName || row.level !== 'version'
+			|| !row.version || row.downloads === null || !row.start || !row.end || row.start < start || row.end > end
+			|| (row.status !== 'measured' && row.status !== 'reportable-zero')) continue;
+		const daily = row.interval === 'daily' && row.start === row.end;
+		const exact = (row.interval === 'seven-day-version' || row.interval === 'weekly') && row.start === start && row.end === end;
+		if (!daily && !exact) continue;
+		const key = JSON.stringify([row.componentId, row.version]);
+		const item = items.get(key) ?? { label: `${identity.packageName} · ${row.version}`, days: new Map<string, DownloadObservation>() };
+		const previous = daily ? item.days.get(row.start) : item.period;
+		if (!previous || Date.parse(row.observedAt) > Date.parse(previous.observedAt)) {
+			if (daily) item.days.set(row.start, row);
+			else item.period = row;
+		}
+		items.set(key, item);
+	}
+	return [...items].sort(([a], [b]) => a.localeCompare(b)).map(([key, item], index) => ({
+		key, label: item.label, color: index % 9,
+		count: item.period?.downloads ?? [...item.days.values()].reduce((sum, day) => sum + day.downloads!, 0),
+	})).sort((a, b) => b.count - a.count);
+}
+
+const rollingLabels = {
+	en: 'Last 7 days reported by npm', es: 'Últimos 7 días según npm',
+	fr: '7 derniers jours selon npm', pt: 'Últimos 7 dias segundo o npm',
+};
+export function npmVersionShares(observations: readonly DownloadObservation[]): ShareItem[] {
+	const rows = observations.filter(row => row.componentId === 'ts' && row.registry === 'npm' && row.packageName === 'yampdf'
+		&& row.level === 'version' && row.interval === 'seven-day-version' && row.start === null && row.end === null);
+	// A later response replaces the whole rolling breakdown, including versions no longer returned.
+	const newest = rows.reduce((time, row) => Math.max(time, Date.parse(row.observedAt)), -Infinity);
+	const counts = new Map<string, number>();
+	for (const row of rows) {
+		if (Date.parse(row.observedAt) !== newest || !row.version || row.downloads === null
+			|| !['measured', 'partial', 'reportable-zero'].includes(row.status)) continue;
+		counts.set(row.version, row.downloads);
+	}
+	return [...counts].sort(([a], [b]) => a.localeCompare(b)).map(([version, count], i) => ({
+		key: version, label: version, count, color: i % 9,
+	})).sort((a, b) => b.count - a.count);
+}
+
+export function DownloadsShare({ items, versions, rolling, locale, period, interactive }: {
+	items: readonly ShareItem[]; versions: boolean; rolling: boolean; locale: DownloadsLocale; period: string; interactive: boolean;
+}) {
+	const [selection, select] = useState('');
+	const active = items.find(row => row.key === selection) ?? items[0];
+	const total = items.reduce((sum, row) => sum + row.count, 0);
+	const number = new Intl.NumberFormat(locale);
+	const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 });
+	const share = (count: number) => total ? percent.format(count / total) : '—';
+	let offset = 0;
+	return <AppPanel as="figure" className="downloads__share">
+		<figcaption><h2>{labels[locale][versions ? 1 : 0]}</h2><small>{rolling ? rollingLabels[locale] : period}</small></figcaption>
+		{items.length ? <div class="downloads__share-content">
+			<div class="downloads__ring">
+				<svg viewBox="0 0 120 120" aria-hidden="true">
+					<circle cx="60" cy="60" r="48" class="downloads__ring-track" />
+					{items.map(row => {
+						const length = total ? row.count / total * 100 : 0;
+						const from = offset;
+						offset += length;
+						return length > 0 && <circle key={row.key} cx="60" cy="60" r="48" pathLength="100"
+							class="downloads__ring-segment" data-series-color={row.color} data-selected={active?.key === row.key || undefined}
+							stroke-dasharray={`${length} ${100 - length}`} stroke-dashoffset={-from}
+							onPointerEnter={event => { if (event.pointerType === 'mouse') select(row.key); }}
+							onClick={() => select(row.key)} />;
+					})}
+				</svg>
+				{active && <div class="downloads__ring-value" aria-hidden="true"><strong>{share(active.count)}</strong><span>{number.format(active.count)}</span></div>}
+			</div>
+			<ul class="downloads__share-list">{items.map(row => <li key={row.key}><button type="button" disabled={!interactive}
+				data-series-color={row.color} aria-pressed={row.key === active?.key} onClick={() => select(row.key)}
+				onFocus={() => select(row.key)} onPointerEnter={event => { if (event.pointerType === 'mouse') select(row.key); }}>
+				<span class="downloads__series-swatch" aria-hidden="true" /><span>{row.label}</span>
+				<strong>{number.format(row.count)}</strong><small>{share(row.count)}</small>
+			</button></li>)}</ul>
+		</div> : <p>{downloadsCopy[locale].noFreshMeasurement}</p>}
+	</AppPanel>;
+}

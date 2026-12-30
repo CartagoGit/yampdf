@@ -296,7 +296,7 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
             const download = document.querySelector('.downloads');
             const initiallyOpen = [...download.querySelectorAll('details.downloads__disclosure[open]')]
               .map(section => section.classList.contains('downloads__package-overview'));
-            for (const section of download.querySelectorAll('[data-downloads-section]')) section.querySelector('summary').click();
+            for (const section of download.querySelectorAll('details[data-downloads-section]:not([open])')) section.querySelector('summary').click();
             await new Promise(resolve => setTimeout(resolve, 300));
             const total = document.querySelector('[data-downloads-daily-total]');
             const box = total?.getBoundingClientRect();
