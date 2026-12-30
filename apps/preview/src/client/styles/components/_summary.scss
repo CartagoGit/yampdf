@@ -1,4 +1,5 @@
 .summary-workspace {
+	container: summary / inline-size;
 	display: flex;
 	flex: 1;
 	min-height: 0;
@@ -125,15 +126,18 @@
 	&__files {
 		flex-shrink: 0;
 		display: flex;
+		flex-wrap: wrap;
+		max-height: 7rem;
 		gap: var(--space-1);
-		overflow-x: auto;
+		overflow: auto;
 		padding-bottom: 2px;
 	}
 
 	&__file {
 		display: flex;
 		align-items: stretch;
-		flex: 0 0 auto;
+		flex: 1 0 auto;
+		max-width: 100%;
 		overflow: hidden;
 		border: 1px solid var(--line-soft);
 		border-radius: var(--radius-sm);
@@ -152,6 +156,11 @@
 	}
 
 	&__file-select {
+		flex: 1;
+		min-width: 0;
+		padding-inline: .5rem;
+		overflow-wrap: anywhere;
+		white-space: normal;
 		background: transparent;
 		color: var(--muted);
 
@@ -163,6 +172,7 @@
 	}
 
 	&__file-download {
+		flex: none;
 		width: 32px;
 		padding: 0;
 	}
@@ -230,5 +240,16 @@
 		font: 12px/1.55 var(--font-code);
 		white-space: pre;
 		max-height: 70dvh;
+	}
+
+	@container summary (width < 25rem) {
+		&__toolbar {
+			grid-template-columns: minmax(0, 1fr) auto;
+			.summary-language-field { grid-column: 1 / -1; }
+			.dd-value { white-space: normal; overflow-wrap: anywhere; }
+		}
+
+		&__file-select { font-size: .75rem; }
+		&__editor-head { gap: var(--space-1); }
 	}
 }
