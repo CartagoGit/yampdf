@@ -2,7 +2,7 @@
 id: x-4d3690df
 title: "Show measured downloads next to each language and rank daily stacks by volume"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: downloads
 date: 2026-12-30
