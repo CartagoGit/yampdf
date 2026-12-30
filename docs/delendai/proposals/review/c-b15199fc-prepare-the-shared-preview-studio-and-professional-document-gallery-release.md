@@ -2,7 +2,7 @@
 id: c-b15199fc
 title: "Prepare the shared Preview studio and professional document gallery release"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-30
@@ -29,13 +29,16 @@ The published site needs the same editor shell, template gallery, zoom controls 
 - global_gate: none
 
 ### S1 — Generate and verify component changelogs, manifests and compatibility ledger
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [c-3a7c0842, c-637d23b9, c-659e9656, c-a3488dcf, c-a6ac5e3e, c-b23f099e, f-0b044d36, f-9ec4effc, f-fc33d192, x-1885165a, x-48f6691f, x-5865eb97, x-830e2606, x-8aaf05a2, x-aab4fb9d, x-d7a659ae]
 - **Files**: `CHANGELOG.md`, `apps/benchmarks/CHANGELOG.md`, `apps/docs/CHANGELOG.md`, `apps/downloads/CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `apps/preview/src/server/version.constant.ts`, `package.json`, `releases/compatibility.json`, `releases/state.json`
 - **Gate**: type
 - **Decisions**: Use Release Engine outputs and verify the exact version deltas and unchanged publication receipts. Certify the candidate before promotion.
 - acceptance:
   - "Run `bun run validate` and verify a second Release Engine preparation produces no changes."
+- shipped-in: `47d5d98ec4d5`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -44,4 +47,4 @@ The published site needs the same editor shell, template gallery, zoom controls 
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-30T14:35:28.631Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/c-b15199fc-all/release-gallery"}
+- ledger: {"activeMs":592567,"agent":"gpt-6.3-astra","at":"2026-12-30T14:35:28.631Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/c-b15199fc-all/release-gallery","wallMs":3175567}
