@@ -2,7 +2,7 @@
 id: x-9799e87f
 title: "Keep download observations readable across desktop and phone layouts"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-30
