@@ -2,7 +2,7 @@
 id: x-b3c92cd4
 title: "Verify formatted template HTML when selecting a shipping label in the browser"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
