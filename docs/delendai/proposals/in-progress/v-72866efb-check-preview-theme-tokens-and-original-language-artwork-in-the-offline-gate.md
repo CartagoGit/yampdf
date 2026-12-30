@@ -2,7 +2,7 @@
 id: v-72866efb
 title: "Check Preview theme tokens and original language artwork in the offline gate"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
