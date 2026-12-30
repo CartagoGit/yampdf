@@ -18,6 +18,26 @@ import type { SiteAppVersions } from "../data/app-versions.service";
 export const SiteVersions = createContext<SiteAppVersions | null>(null);
 export const DocsThemeBootstrap = createContext("");
 
+export function destinationLabels(language: Locale) {
+  const t = copy[language];
+  return {
+    distribution: t.navDistribution,
+    preview: t.navPlayground,
+    playground: "SDK",
+    downloads: t.navDownloads,
+    benchmarks: t.navBenchmarks,
+  };
+}
+
+// The SDK gallery and interactive editor ship together in the Preview release.
+export function applicationForRoute(applications: SiteAppVersions["applications"], locale: Locale, routePath: string) {
+  if (routePath === docsRoutePath(locale, DOCS_PAGES.preview)) return "playground";
+  return (["benchmarks", "downloads", "playground"] as const).find((key) => {
+    const prefix = applications[key].routes[locale];
+    return routePath === prefix || routePath.startsWith(prefix + "/");
+  }) ?? "docs";
+}
+
 export type SiteProps = {
   locale: Locale;
   base: string;
@@ -50,10 +70,7 @@ export function SiteLayout({
   const manifest = useContext(SiteVersions);
   if (!manifest) throw new Error("Missing site version manifest");
   const { applications, projectVersion } = manifest;
-  const section = routePath === docsRoutePath(locale, DOCS_PAGES.preview) ? "playground" : (["benchmarks", "downloads", "playground"] as const).find((key) => {
-    const prefix = applications[key].routes[locale];
-    return routePath === prefix || routePath.startsWith(prefix + "/");
-  }) ?? "docs";
+  const section = applicationForRoute(applications, locale, routePath);
   const labels = { docs: t.footerDescription, playground: t.navPlayground, downloads: t.navDownloads, benchmarks: t.navBenchmarks };
   const { component, version } = applications[section];
   const repository = "https://github.com/CartagoGit/yampdf";
@@ -71,13 +88,7 @@ export function SiteLayout({
   const alternatives = PREVIEW_LINK_LOCALES.filter((target) => target !== locale)
     .map((target) => ({ target, href: docsLocaleSwitch(base, locale, routePath, target) }));
   const localeLinks = Object.fromEntries(alternatives.map(({ target, href }) => [target, href]));
-  const navigation = (language: Locale) => docsNavigation(base, language, routePath, {
-    distribution: copy[language].navDistribution,
-    preview: { en: "Preview", es: "Vista previa", fr: "Aperçu", pt: "Prévia" }[language],
-    playground: "SDK",
-    downloads: copy[language].navDownloads,
-    benchmarks: copy[language].navBenchmarks,
-  });
+  const navigation = (language: Locale) => docsNavigation(base, language, routePath, destinationLabels(language));
   const items = navigation(locale).map(item => {
     const page = destinationPages.find(page => docsHref(base, locale, page) === item.href);
     return { ...item, icon: page && <DestinationIcon page={page} /> };
@@ -163,7 +174,7 @@ export function SiteLayout({
         <script dangerouslySetInnerHTML={{ __html: themeBootstrap }} />
         <link rel="stylesheet" href={`${base}assets/${studio ? "studio/style.css" : "site.css"}`} />
       </head>
-      <body class={studio ? undefined : "app-shell"}>
+      <body>
         {studio ? <>
           <div class="app-shell"><div id="preview-chrome">
             <PreviewChrome locale={locale} header={header} footer={footer} translateInPlace />
@@ -174,12 +185,14 @@ export function SiteLayout({
         </> : <>
         <a class="site-skip"  href="#site-content">{t.skipToContent}</a>
         <PageBackdrop />
-        {header}
-        <noscript>{alternatives.map(({ target, href }) => (
-          <a key={target} class="site-locale-fallback" href={href} lang={target}>{LOCALE_LABELS[target]}</a>
-        ))}</noscript>
-        <main id="site-content" tabIndex={-1}>{children}</main>
-        {footer}
+        <div class="app-shell">
+          {header}
+          <noscript>{alternatives.map(({ target, href }) => (
+            <a key={target} class="site-locale-fallback" href={href} lang={target}>{LOCALE_LABELS[target]}</a>
+          ))}</noscript>
+          <main id="site-content" tabIndex={-1}>{children}</main>
+          {footer}
+        </div>
         <script type="module" src={`${base}assets/site-controls.ui.js`} />
         </>}
       </body>

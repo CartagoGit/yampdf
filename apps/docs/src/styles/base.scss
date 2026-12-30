@@ -17,6 +17,7 @@
 }
 body {
   margin: 0;
+  background-color: var(--surface);
   transition: color var(--speed-theme) var(--motion-standard);
   isolation: isolate;
   --site-paper: linear-gradient(118deg, color-mix(in srgb, var(--panel-soft) 68%, var(--panel)), var(--panel) 90%);
@@ -28,6 +29,7 @@ body {
     height: clamp(31rem, 48vw, 43rem);
     z-index: -2;
     pointer-events: none;
+    mask-image: linear-gradient(transparent 4rem, #000 14rem);
     background:
       radial-gradient(ellipse 52% 85% at 92% 9%, color-mix(in srgb, var(--accent) 23%, transparent), transparent 90%),
       radial-gradient(ellipse 70% 75% at 4% 30%, color-mix(in srgb, var(--accent-2) 17%, transparent), transparent);
@@ -36,7 +38,7 @@ body {
 .site-current {
   position: fixed;
   z-index: -1;
-  inset: 0 0 auto;
+  inset: 5rem 0 auto;
   width: 100%;
   height: clamp(25rem, 40vw, 38rem);
   pointer-events: none;

@@ -381,12 +381,14 @@ test.each([["en", 1360], ["es", 390]] as const)("dashboard opens hosted examples
         const url = new URL(studio.href);
         return {
           path: url.pathname, theme: document.documentElement.dataset.theme,
+          visible: [...document.querySelectorAll('.dashboard__destination')].every(card =>
+            card.getBoundingClientRect().bottom <= (innerWidth > 960 ? document.querySelector("main").getBoundingClientRect().bottom : innerHeight)),
           active: studio === document.activeElement, projects: Array.from(document.querySelectorAll('.dashboard__destination'), link => new URL(link.href).pathname),
           fits: document.documentElement.scrollWidth === document.documentElement.clientWidth,
         };
       })()`);
-      expect(result).toEqual({ path: localizedBase + "preview/", theme: "dark", active: true, fits: true,
-        projects: ["playground", "distribution", "benchmarks", "downloads"].map((project) => `${localizedBase}${project}/`) });
+      expect(result).toEqual({ path: localizedBase + "preview/", theme: "dark", active: true, visible: true, fits: true,
+        projects: ["distribution", "playground", "preview", "downloads", "benchmarks"].map((project) => `${localizedBase}${project}/`) });
     } finally {
       await browser.close();
     }

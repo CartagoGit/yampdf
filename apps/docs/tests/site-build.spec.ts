@@ -26,7 +26,17 @@ test("static docs output contains all configured locales and every route", () =>
   for (const locale of PREVIEW_LINK_LOCALES) {
     const home = readFileSync(join(dist, docsRoutePath(locale, ""), "index.html"), "utf8");
     expect(home).toContain(`lang="${locale}"`);
-    expect(home).toContain(copy[locale].exploreExamples);
+    const cards = home.match(/<a [^>]*class="app-panel dashboard__destination"[^>]*>[\s\S]*?<\/a>/gu) ?? [];
+    expect(cards).toHaveLength(destinationPages.length);
+    for (const [index, [route, component]] of ([
+      ["distribution", "docs"], ["playground", "preview"], ["preview", "preview"],
+      ["downloads", "downloads"], ["benchmarks", "benchmarks"],
+    ] as const).entries()) {
+      const card = cards[index]!;
+      expect(card).toContain(docsHref("/yampdf", locale, route));
+      expect(card).toContain(`>v${ledger.versions[component]}<`);
+    }
+    expect(cards[2]).toContain(copy[locale].previewNote);
     expect(home).toContain(copy[locale].coverLead);
     expect(home).toContain(copy[locale].coverFocus);
     expect(home).toContain('class="app-shell__banner-image"');
