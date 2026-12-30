@@ -2,7 +2,7 @@
 id: x-9c45969b
 title: "Paint newly visible PDF pages during continuous preview scroll"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-29
