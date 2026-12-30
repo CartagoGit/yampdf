@@ -172,6 +172,8 @@ export function SiteLayout({
         {alternatives.map(({ target, href }) => <link key={target} rel="alternate" hreflang={target} href={href} />)}
         <link rel="icon" href={brandAssetHref(base, "favicon")} />
         <script dangerouslySetInnerHTML={{ __html: themeBootstrap }} />
+        {/* Preview can paint its empty shell before the editor stylesheet has loaded. */}
+        {studio && <style media="(prefers-reduced-motion: no-preference)">{"@view-transition { navigation: auto; }"}</style>}
         <link rel="stylesheet" href={`${base}assets/${studio ? "studio/style.css" : "site.css"}`} />
       </head>
       <body>

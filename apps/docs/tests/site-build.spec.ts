@@ -49,6 +49,9 @@ test("static docs output contains all configured locales and every route", () =>
       expect(navigation.match(/app-shell__destination-icon/g)).toHaveLength(destinationPages.length);
       if (page === "preview") {
         expect(html).toContain("assets/studio/app.js");
+        expect(html.split("assets/studio/style.css")[0]).toContain(
+          '<style media="(prefers-reduced-motion: no-preference)">@view-transition { navigation: auto; }</style>',
+        );
         expect(html).toContain('id="preview-content"');
         expect(html).toContain('id="appFooter"');
         expect(html).not.toContain("<iframe");
