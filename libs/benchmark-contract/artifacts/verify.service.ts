@@ -45,6 +45,13 @@ function participantEvidence(summary: Record<string, unknown>, id: string): { ve
 		version = pkg?.version;
 		digest = normalizedDigest(pkg?.sha256);
 		packageIntegrity = pkg?.integrity;
+	} else if (id === 'fpdi') {
+		const pins = object(participant.comparator)?.packages;
+		packageRows = Array.isArray(pins) ? pins.map(object).filter((entry): entry is Record<string, unknown> => entry !== null) : [];
+		const [fpdi, fpdf] = packageRows;
+		if (packageRows.length !== 2 || fpdi?.name !== 'setasign/fpdi' || fpdf?.name !== 'setasign/fpdf') throw new Error('Missing PHP comparator packages.');
+		version = `${fpdi.version} + FPDF ${fpdf.version}`;
+		digest = normalizedDigest(evidenceDigest(packageRows.map(({ name, version, sha256 }) => ({ name, version, sha256 }))));
 	} else if (id === 'pypdf') {
 		const pkg = object(participant.package);
 		version = pkg?.version;
@@ -145,6 +152,39 @@ function verifyPairedSamples(
 	if (raw && raw.size !== expectedReceipts.size) throw new Error('Artifact contains unexpected attempt or oracle receipts.');
 }
 
+function verifyPhpAdmission(summary: Record<string, unknown>, plan: BenchmarkPlan): void {
+	const [sdk, comparator] = plan.participants;
+	const admission = object(summary.admission);
+	const rows = object(summary.participants);
+	const yampdf = object(rows?.yampdf);
+	const pkg = object(yampdf?.package);
+	const worker = object(yampdf?.worker);
+	const manifest = object(yampdf?.workerManifest);
+	const assets = Array.isArray(manifest?.assets) ? manifest.assets.map(object) : [];
+	const asset = assets.find((item) => item?.target === 'linux-x64-glibc');
+	const pins = object(object(rows?.fpdi)?.comparator)?.packages;
+	const closure = Array.isArray(pins) ? pins.map((pin) => {
+		const row = object(pin);
+		return { name: row?.name, version: row?.version, filename: row?.filename, sha256: normalizedDigest(row?.sha256), integrity: row?.sourceCommit };
+	}) : [];
+	closure.push({ name: 'yampdf-worker', version: worker?.version, filename: asset?.filename, sha256: normalizedDigest(worker?.sha256), integrity: worker?.revision });
+	if (plan.schemaVersion !== 2 || plan.workload.id !== 'merge-10-ordered-memory' || sdk?.id !== 'yampdf' || comparator?.id !== 'fpdi'
+		|| plan.participants.some((p) => p.language !== 'php' || p.source !== 'public-registry')
+		|| admission?.registry !== 'packagist' || !/^[a-f0-9]{40}$/u.test(String(pkg?.commit)) || admission.sourceCommit !== pkg?.commit
+		|| sdk.artifact !== `yampdf/yampdf@${pkg?.commit}` || !worker || !manifest || !asset
+		|| worker.version !== manifest.coreVersion || worker.revision !== manifest.revision || worker.releaseTag !== manifest.releaseTag
+		|| worker.sha256 !== asset.sha256 || worker.bytes !== asset.bytes || asset.filename !== 'yampdf-worker-linux-x64-glibc'
+		|| closure.some((pin) => !/^[a-f0-9]{40}$/u.test(String(pin.integrity))) || evidenceDigest(closure) !== evidenceDigest(plan.packageClosure)) {
+		throw new Error('PHP admission differs from the verified Composer source, worker or comparator closure.');
+	}
+	for (const expected of plan.participants) {
+		const actual = object(object(object(rows?.[expected.id])?.evidence)?.participant);
+		if (actual?.library !== expected.id || actual.version !== expected.version || actual.packageDigest !== expected.sha256) {
+			throw new Error('PHP participant identity differs from its measured evidence.');
+		}
+	}
+}
+
 export function verifyRunSummary(summaryValue: unknown, plan: BenchmarkPlan, raw?: ReadonlyMap<string, unknown>): void {
 	const summary = object(summaryValue);
 	if (!summary || summary.schemaVersion !== 1 || typeof summary.runId !== 'string' || !summary.runId
@@ -166,6 +206,7 @@ export function verifyRunSummary(summaryValue: unknown, plan: BenchmarkPlan, raw
 	}
 	const participants = object(summary.participants);
 	if (!participants) throw new Error('Run summary participant list is missing.');
+	if (plan.participants.some((p) => p.language === 'php' || p.id === 'fpdi')) verifyPhpAdmission(summary, plan);
 	for (const expected of plan.participants) {
 		const actual = participantEvidence(summary, expected.id);
 		if (actual.version !== expected.version || actual.digest !== expected.sha256
