@@ -987,7 +987,7 @@ const templateFeature = new TemplateFeatureService({
 	renderFinalDocument: async () => {
 		if (staticStudio) scheduleLivePreview();
 		else if (sdkExecutionLanguage) markPreviewDirty();
-		else await previewCommand.renderFinalDocument();
+		else await previewCommand.renderFinalDocument('fit-first-page');
 	},
 	setStatus,
 	selectedOperation: () => installedCapabilityCatalog?.operations.find(({ id }) => id === operationType.value) ?? null,
