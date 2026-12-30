@@ -21,6 +21,8 @@ nothing here is typed by hand.
 - Restore SDK choices and export current Pages drafts with original logos
 - Preserve dropdown nodes across identical refreshes
 - Bundle Sass as a module worker on pinned and current Bun
+- Theme profile icon interactions without tinting language artwork
+- Fit stylesheet menu labels and selection marks
 
 ## 0.11.14 - 2026-12-30
 
