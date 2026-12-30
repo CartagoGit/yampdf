@@ -16,6 +16,9 @@ nothing here is typed by hand.
 - Restore SDK choices and export current Pages drafts with original logos
 - Preserve dropdown nodes across identical refreshes
 - Bundle Sass as a module worker on pinned and current Bun
+- Show measured counts by language and rank daily stacks by volume
+- Distinguish filtered version counts and partial npm windows
+- Theme profile icon interactions without tinting language artwork
 
 ## 0.1.36 - 2026-12-30
 
