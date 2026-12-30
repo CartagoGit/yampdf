@@ -1,3 +1,4 @@
+import { languageIconHref } from "../../../../libs/app-shell/language-icons.constant.ts";
 import { writeCodeToClipboard } from '../../../../libs/app-shell/clipboard.ui.ts';
 import { byPair, comparisonMetrics, pairedMedians, pairedMeasurements, formatNumber, median, range, timestamp } from '../data/measurement.service.ts';
 import { Fragment, h } from 'preact';
@@ -505,6 +506,8 @@ export function StudioView({ locale, assetBase, data, loadError = false }: Props
   const currentCount = data.comparisons.filter((item) => item.current).length;
   const languages = useMemo(() => [...new Set([...data.comparisons.map((item) => item.language), ...(data.laneAttempts ?? []).map(({ language }) => language)])].sort(), [data.comparisons, data.laneAttempts]);
   const [selection, setSelection] = useState(() => defaultSelection(data));
+  const rootPath = assetBase.match(/^([/](?:[a-z0-9_-]+[/])*)assets[/]benchmarks[/]/i)?.[1];
+  const icon = rootPath && languageIconHref(rootPath, selection.language);
   const [notice, setNotice] = useState('');
   const [copying, setCopying] = useState(false);
   const [jumpToDetails, setJumpToDetails] = useState(false);
@@ -608,7 +611,7 @@ export function StudioView({ locale, assetBase, data, loadError = false }: Props
       </header>
       {loadError && <p class="bench-studio__alert" role="alert">{t.loadFailed}</p>}
       {data.comparisons.length > 0 && <section class="bench-studio__selection" aria-label={t.selectedData}>
-        <div class="bench-studio__select-field"><label for="bench-language">{t.language}</label><AppSelect id="bench-language" value={selection.language} disabled={!languages.length} onChange={(event) => chooseLanguage((event.currentTarget as HTMLSelectElement).value)}>
+        <div class="bench-studio__select-field"><label for="bench-language">{icon && <img data-language-icon={selection.language} src={icon} width="20" height="20" alt="" />}{t.language}</label><AppSelect id="bench-language" value={selection.language} disabled={!languages.length} onChange={(event) => chooseLanguage((event.currentTarget as HTMLSelectElement).value)}>
           {languages.length ? languages.map((language) => <option value={language} key={language}>{languageLabel(language, locale)}</option>) : <option value="">{t.choose}</option>}
         </AppSelect></div>
         <div class="bench-studio__select-field"><label for="bench-workload">{t.workload}</label><AppSelect id="bench-workload" value={selection.workload} title={selection.workload ? workloadLabel(selection.workload, locale) : t.choose} disabled={!workloads.length} onChange={(event) => chooseWorkload((event.currentTarget as HTMLSelectElement).value)}>

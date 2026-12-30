@@ -35,6 +35,9 @@ describe('dropdown decoration contract', () => {
 		expect(normalizeDropdownIconSrc('/yampdf/assets/preview/flags/es.svg')).toBe('/yampdf/assets/preview/flags/es.svg');
 		expect(normalizeDropdownIconSrc('//example.org/assets/preview/flags/es.svg')).toBeUndefined();
 		expect(normalizeDropdownIconSrc('/assets/preview/icons/typescript.svg')).toBe('/assets/preview/icons/typescript.svg');
+		expect(normalizeDropdownIconSrc('/yampdf/assets/languages/cplusplus.svg')).toBe('/yampdf/assets/languages/cplusplus.svg');
+		expect(normalizeDropdownIconSrc('//host/assets/languages/php.svg')).toBeUndefined();
+		expect(normalizeDropdownIconSrc('/assets/languages/../other.svg')).toBeUndefined();
 		expect(normalizeDropdownIconSrc('https://example.com/en.svg')).toBeUndefined();
 		expect(normalizeDropdownIconSrc('/assets/preview/flags/../secret.svg')).toBeUndefined();
 		expect(normalizeDropdownIconSrc('/assets/preview/flags/en.png')).toBeUndefined();

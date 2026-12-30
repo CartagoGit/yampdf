@@ -1,4 +1,5 @@
 /** @jsx h */
+import { languageIconHref } from "../../../../libs/app-shell/language-icons.constant.ts";
 import { h } from "preact";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -13,7 +14,6 @@ const instructions = {
   pt: ["Instalar YamPdf", "Confira a versão no registro. Execute o comando na pasta do projeto.", "Exemplo de uso", "Guia completo e requisitos", "Outros gerenciadores de pacotes"],
 } as const;
 
-export const sdkIcons: Readonly<Record<string, string>> = { ts: "typescript", python: "python", php: "php", c: "c" };
 const guides = new Map(Object.entries(registry.components).flatMap(([id, component]) => {
   if (!("packageReadme" in component)) return [];
   const path = component.packageReadme;
@@ -42,10 +42,10 @@ export function InstallGuides({ locale, base, distribution }: { locale: Locale; 
       <legend class="sr-only">{title}</legend>
       {packages.map(({ id, title, registry, installation, readme }, index) => {
         const name = title.replace(/^YamPdf | (binding|SDK|core)$/gu, "");
-        const icon = sdkIcons[id];
+        const icon = languageIconHref(base, id);
         return <div key={id} class="install__choice">
           <input class="sr-only" type="radio" name="sdk" id={`sdk-${id}`} checked={index === 0} aria-controls={`guide-${id}`} />
-          <label htmlFor={`sdk-${id}`}>{icon && <img src={`${base}assets/preview/icons/${icon}.svg`} alt="" width="20" height="20" />}{name}</label>
+          <label htmlFor={`sdk-${id}`}>{icon && <img data-language-icon={id} src={icon} alt="" width="20" height="20" />}{name}</label>
           <article id={`guide-${id}`} class="install__guide">
             <div>
               <h3 data-step="01"><a href={installation.url}>{registry ?? name} · {installation.version} ↗</a></h3>

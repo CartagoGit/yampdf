@@ -4,6 +4,7 @@ import { sdkSetupRows, type SdkExampleSetup } from "../../../../libs/capabilitie
 import { AppPanel } from "../../../../libs/app-shell/app-panel.component.tsx";
 import { AppSelect } from "../../../../libs/app-shell/app-select.component.tsx";
 import { AppActionLink } from "../../../../libs/app-shell/app-action.component.tsx";
+import { languageIconHref } from "../../../../libs/app-shell/language-icons.constant.ts";
 import { Fragment, h } from "preact";
 import { Reader } from "./reader.component";
 import { SiteLayout } from "./site-layout.component";
@@ -114,7 +115,7 @@ export function PlaygroundPage({
           <label>
             <span>{t.playgroundLanguage}</span>
             <AppSelect data-playground-language>
-              {languages.map(([id, title]) => <option value={id} selected={id === initial.language}>{title}</option>)}
+              {languages.map(([id, title]) => <option value={id} selected={id === initial.language} data-icon-src={languageIconHref(base, id)}>{title}</option>)}
             </AppSelect>
           </label>
           <label>
@@ -153,7 +154,7 @@ export function PlaygroundPage({
             <span>{t.playgroundExecution}</span>
             <AppSelect data-playground-execution aria-describedby="playgroundPreviewHint">
               <option value="">{t.playgroundExecutionDefault}</option>
-              {executionTitles.map(([id, title]) => <option value={id}>{title}</option>)}
+              {executionTitles.map(([id, title]) => <option value={id} data-icon-src={languageIconHref(base, id)}>{title}</option>)}
             </AppSelect>
           </label>
           <AppActionLink data-playground-preview href={localPreviewHref(initialQuery)} target="_blank" rel="noreferrer">{t.playgroundOpenPreview}</AppActionLink>
