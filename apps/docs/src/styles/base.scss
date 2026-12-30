@@ -489,7 +489,8 @@ small {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
     gap: var(--space-5);
 
-    > div { min-width: 0; margin-inline: 0; }
+    > div { min-width: 0; }
+    > div:first-child pre { white-space: pre-wrap; overflow-wrap: anywhere; }
     summary { cursor: pointer; margin-block-end: var(--space-3); }
     pre {
       padding: var(--space-4);
@@ -505,6 +506,23 @@ small {
 .site-header {
   .brand-mode { display: none; }
   .app-shell__navigation { border: 0; }
+  @media (width <= 700px) {
+    .app-shell__tools { flex: 1 1 0; }
+    .app-shell__controls {
+      width: auto;
+      grid-template-columns: repeat(2, minmax(0, 3.8rem));
+      .field-label, .dd-value {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      .dd-menu { left: auto; min-width: min(13rem, 60vw); }
+      .dd-btn { min-height: 44px; }
+    }
+    .app-shell__navigation a { font-size: .81rem; }
+  }
 }
 
 main {

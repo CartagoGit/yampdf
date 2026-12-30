@@ -10,11 +10,34 @@
     align-items: center;
     margin-block-end: var(--section-gap);
 
-    h1 { margin: var(--space-3) 0; font-size: clamp(2rem, 4.5vw, 3.5rem); }
-    .lede { margin-block: 0 var(--space-4); max-width: 38ch; }
-    .app-shell__banner-image {
-      border-radius: var(--radius-xl) var(--radius-xl) var(--radius-sm) var(--radius-sm);
-      box-shadow: 0 1rem 2rem var(--shadow);
+    h1 {
+      font-size: clamp(3rem, 6.4vw, 5.6rem);
+      line-height: .96;
+      letter-spacing: -.055em;
+      margin-block: var(--space-4);
+      em { display: block; color: var(--accent-text); }
+    }
+    .lede { margin-block: 0 var(--space-5); max-width: 35ch; }
+  }
+
+  &__press { width: 100%; max-height: 23rem; color: var(--ink); }
+  @media (prefers-reduced-motion: no-preference) {
+    &__proof { transition: transform var(--speed-slow) var(--motion-emphasized); }
+    &__intro:focus-within &__proof, &__press:hover &__proof { transform: translateY(-9px); }
+  }
+
+  &__contents {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    margin: 0;
+    font: 600 clamp(1.25rem, 2vw, 1.65rem)/1.2 Georgia, serif;
+    letter-spacing: -.02em;
+    &::after {
+      content: '';
+      flex: 1;
+      height: 5px;
+      background: radial-gradient(circle, var(--accent-text) 1px, transparent 1.6px) left center / 8px 5px;
     }
   }
 
@@ -58,7 +81,7 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     counter-reset: chapter;
-    margin: var(--space-8) 0;
+    margin: var(--space-4) 0;
     padding: var(--space-3) 0;
     border-radius: var(--radius-sm) var(--radius-xl);
     background: linear-gradient(90deg, transparent 47%, color-mix(in srgb, var(--print) 9%, transparent) 49.8%, var(--rule) 50%, color-mix(in srgb, var(--print) 7%, transparent) 50.2%, transparent 53%), var(--sheet);
@@ -105,7 +128,7 @@
       &::after { transform: translate(2px, -2px); }
     }
     &:focus-visible { outline: 3px solid var(--stamp); outline-offset: -2px; }
-    h2 { grid-area: label; margin: 0; font-size: 1.28rem; line-height: 1.25; }
+    h3 { grid-area: label; margin: 0; font-size: 1.28rem; line-height: 1.25; }
     p { grid-area: body; margin: 0; color: var(--caption); line-height: 1.42; font-size: .96rem; }
   }
 
@@ -124,7 +147,7 @@
 
   @media (width <= 760px) {
     &__intro { grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
-    &__intro .app-shell__banner-image { max-width: 32rem; margin-inline: auto; }
+    &__press { width: min(74%, 19rem); margin-inline: auto; }
     &__destinations {
       grid-template-columns: minmax(0, 1fr);
       background: var(--sheet);
@@ -133,7 +156,7 @@
     &__destinations &__destination {
       column-gap: var(--space-3);
       padding-block: var(--space-4);
-      h2 { font-size: 1.1rem; }
+      h3 { font-size: 1.1rem; }
     }
   }
 
