@@ -17,7 +17,7 @@ import { documentProtectionMetadata, groupPageMeasurements, groupRepeatedPageMea
 import type { ImageEvidencePlacement, PublishedImageEvidence } from '../domain/image-evidence.model.ts';
 import { enhanceDropdown, type Dropdown } from '../client/dropdown.ui.ts';
 import { footerHtml } from '../client/footer.ui.ts';
-import { mountTechnologyIcons, preloadTechnologyIcons, sdkLanguageIcon, uiIcon, type UiIconName } from '../client/icons.ui.ts';
+import { previewLanguageIcon, uiIcon, type UiIconName } from '../client/icons.ui.ts';
 import type { SdkLanguage } from '../client/sdk-examples.ui.ts';
 import { operationOptionRecords, parseCapabilityCatalog, projectionLanguageRecords } from '../client/capability-catalog.model.ts';
 import { DataFeatureService } from '../features/data/data-feature.service.ts';
@@ -154,7 +154,6 @@ function mountIcons(): void {
 		const name = slot.dataset.uiIcon as UiIconName | undefined;
 		if (name) slot.innerHTML = uiIcon(name);
 	});
-	mountTechnologyIcons();
 }
 function wireFoldouts(): void {
 	document.querySelectorAll<HTMLElement>('[data-foldout]').forEach((foldout) => {
@@ -275,7 +274,7 @@ function renderSdkExecutionChoices(): void {
 		sdkExecutionOptionSignature = signature;
 		sdkExecutionSelect.replaceChildren(...choices.map(({ value, label, disabled }) => {
 			const option = new Option(label, value);
-			const icon = sdkLanguageIcon(value);
+			const icon = previewLanguageIcon(value);
 			if (icon) option.dataset.iconSrc = icon;
 			option.disabled = disabled;
 			return option;
@@ -311,7 +310,7 @@ function populateCapabilityLanguages(
 		const option = document.createElement('option');
 		option.value = language.id;
 		option.textContent = `${language.title} · ${languageGroupLabel(language.transport)}`;
-		const iconSrc = sdkLanguageIcon(language.id);
+		const iconSrc = previewLanguageIcon(language.id);
 		if (iconSrc) option.dataset.iconSrc = iconSrc;
 		if (language.transport === 'local-http') browser.append(option);
 		else if (language.transport === 'c-abi') abi.append(option);
@@ -1392,7 +1391,6 @@ if (staticStudio) {
 	}
 	for (const option of styleType.options) option.disabled = option.value === 'less';
 }
-preloadTechnologyIcons();
 operationType.addEventListener('change', () => selectCapabilityOperation(operationType.value));
 sdkExecutionSelect.addEventListener('change', () => {
 	if (sdkExecutionSelect.disabled || sdkExecutionSelect.selectedIndex < 0) return;

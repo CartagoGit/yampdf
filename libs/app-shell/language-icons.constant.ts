@@ -11,6 +11,10 @@ const LANGUAGE_ICON_FILES = {
 	dotnet: 'dotnetcore.svg', dotnetcore: 'dotnetcore.svg', '.net': 'dotnetcore.svg', net: 'dotnetcore.svg',
 	csharp: 'csharp.svg', cs: 'csharp.svg', 'c#': 'csharp.svg',
 	php: 'php.svg',
+	html: 'html5.svg', html5: 'html5.svg',
+	css: 'css3.svg', css3: 'css3.svg',
+	scss: 'sass.svg', sass: 'sass.svg',
+	less: 'less.svg',
 	kotlin: 'kotlin.svg', kt: 'kotlin.svg',
 } as const;
 
