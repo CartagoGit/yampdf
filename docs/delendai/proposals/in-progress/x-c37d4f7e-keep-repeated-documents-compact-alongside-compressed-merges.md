@@ -2,7 +2,7 @@
 id: x-c37d4f7e
 title: "Keep repeated documents compact alongside compressed merges"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: pdf
 date: 2026-12-30
