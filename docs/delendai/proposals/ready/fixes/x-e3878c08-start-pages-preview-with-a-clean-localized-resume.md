@@ -30,7 +30,7 @@ The localized Pages studio opens its English starter source and may present a di
 
 ### S1 — Load the localized Pages starter resume as a clean template
 - **Status**: pending
-- **Files**: `apps/preview/src/client/styles/components/_workspace.scss`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/features/templates/template-feature.service.ts`, `new:apps/preview/src/browser/studio-template.model.ts`, `apps/docs/src/server/studio-pdf.service.ts`, `apps/docs/tests/playground.spec.ts`, `apps/docs/tests/studio-pdf.spec.ts`
+- **Files**: `apps/preview/src/client/styles/components/_workspace.scss`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/features/templates/template-feature.service.ts`, `new:apps/preview/src/browser/studio-template.model.ts`, `apps/preview/src/browser/static-studio.service.ts`, `apps/docs/src/server/studio-pdf.service.ts`, `apps/docs/tests/playground.spec.ts`, `apps/docs/tests/studio-pdf.spec.ts`
 - **Gate**: type
 - **Decisions**: none
 - acceptance:
