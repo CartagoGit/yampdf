@@ -104,6 +104,9 @@ export interface PackageDistribution {
 	readonly carriedVersion: string | null;
 	readonly coreVersion: string | null;
 	readonly verifiedPublishedVersion: string | null;
+	/** Last verified registry command, even when the working tree carries a newer SDK. */
+	readonly publicInstallation?: Extract<PackageInstallation, { kind: 'published' }>;
+	/** Installation matching the exact carried source, for runnable examples. */
 	readonly installation: PackageInstallation;
 }
 

@@ -6,6 +6,47 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.70.1] - 2026-12-30
+
+Lifecycle stage: alpha.
+
+- YamPdf Rust core 0.19.7. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.19.7. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.18.7. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf Preview 0.11.16. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.37. See [component changelog](apps/runner/CHANGELOG.md).
+- YamPdf Benchmarks Studio 0.1.26. See [component changelog](apps/benchmarks/CHANGELOG.md).
+- YamPdf package downloads 0.1.38. See [component changelog](apps/downloads/CHANGELOG.md).
+- YamPdf Documentation dashboard 0.1.17. See [component changelog](apps/docs/CHANGELOG.md).
+- YamPdf external MCP server 0.1.7. See [component changelog](apps/external-mcp/CHANGELOG.md).
+
+### Changed
+
+- Restore undersized static CSS sheet edges without scaling or moving printed marks
+- Keep static sheet inspection optional when Chromium rejects the probe
+- Slide the shared destination highlight and tighten workspace footers
+- Fit gallery originals in their measured viewer before the first paint
+- Share the WeasyPrint font map and version common render typography independently of historical workloads
+
+### Fixed
+
+- Load localized Pages resumes as clean templates
+- Discard drafts reverted to their pristine source
+- Use compact shared SDK language labels
+- Enlarge original language artwork in selectors
+- Use readable language artwork in filter pills
+- Initialize SDK jobs directly from project files
+- Bind each localized Pages destination to its release owner
+- Compile Less offline and export the rendered stylesheet with its source
+- Expand the full source set and copy individual files in place
+- Keep project files visible on compact displays
+- Keep source choices readable and zoom individual project files
+- Preserve source comparison scroll and identify file controls
+- Center draft paper through style resets and verify first PDF frames
+- Fit local PDFs before first paint and restore the original reading position
+- Keep verified SDK installation tabs while certifying newer versions
+- Fit new CLI templates before first paint without resetting edits
+
 ## [0.70.0] - 2026-12-30
 
 Lifecycle stage: alpha.

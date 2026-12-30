@@ -4,6 +4,33 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.11.16 - 2026-12-30
+
+### Compatibility
+- Updated YamPdf Core to 0.19.7.
+
+### Changed
+
+- Slide the shared destination highlight and tighten workspace footers
+- Fit gallery originals in their measured viewer before the first paint
+
+### Fixed
+
+- Load localized Pages resumes as clean templates
+- Discard drafts reverted to their pristine source
+- Use compact shared SDK language labels
+- Enlarge original language artwork in selectors
+- Use readable language artwork in filter pills
+- Initialize SDK jobs directly from project files
+- Compile Less offline and export the rendered stylesheet with its source
+- Expand the full source set and copy individual files in place
+- Keep project files visible on compact displays
+- Keep source choices readable and zoom individual project files
+- Preserve source comparison scroll and identify file controls
+- Center draft paper through style resets and verify first PDF frames
+- Fit local PDFs before first paint and restore the original reading position
+- Fit new CLI templates before first paint without resetting edits
+
 ## 0.11.15 - 2026-12-30
 
 ### Added

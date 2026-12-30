@@ -4,6 +4,13 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: crates.io);
 nothing here is typed by hand.
 
+## 0.19.7 - 2026-12-30
+
+### Changed
+
+- Restore undersized static CSS sheet edges without scaling or moving printed marks
+- Keep static sheet inspection optional when Chromium rejects the probe
+
 ## 0.19.6 - 2026-12-30
 
 ### Changed

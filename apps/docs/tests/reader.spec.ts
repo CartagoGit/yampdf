@@ -5,6 +5,8 @@ import { join, resolve } from "node:path";
 import { docsBrowser } from "./browser-fixture.helper.ts";
 import { syntheticPdf } from "../../../libs/benchmark-contract/pdf-corpus.service.ts";
 import { openOwnedPreviewBrowser } from "../../preview/tests/devtools-browser.helper.ts";
+import { languageIconHref } from "../../../libs/app-shell/language-icons.constant.ts";
+import { distribution } from "../src/data/distribution.service.ts";
 import { buildDocs } from "../src/server/build.script.ts";
 
 const root = resolve(import.meta.dir, "../../..");
@@ -76,7 +78,17 @@ test("SDK selector and install tabs show readable original language artwork at d
           })()`) as { paths: string[]; readable: boolean; fits: boolean };
           expect(readable, `${route} at ${width}px`).toBe(true);
           expect(fits, `${route} at ${width}px`).toBe(true);
-          expect(new Set(paths).size, `${route} at ${width}px`).toBeGreaterThanOrEqual(7);
+          if (playground) {
+            expect(new Set(paths).size, `${route} at ${width}px`).toBeGreaterThanOrEqual(7);
+          } else {
+            const expected = distribution.rows.filter(row => row.publishedVersion)
+              .map(row => {
+                const icon = languageIconHref(base, row.id);
+                if (!icon) throw new Error(`Missing SDK artwork for ${row.id}`);
+                return icon;
+              });
+            expect(paths.sort()).toEqual(expected.sort());
+          }
           for (const path of new Set(paths)) {
             const asset = path.slice(base.length);
             expect(await Bun.file(join(output, asset)).bytes()).toEqual(await Bun.file(join(root, asset)).bytes());

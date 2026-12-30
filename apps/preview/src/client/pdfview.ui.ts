@@ -436,8 +436,22 @@ export async function cachedPageCount(bytes: ArrayBuffer, digest: string, signal
 	return pdf.numPages;
 }
 
+function pageBounds(page: PDFPageProxy): PdfPageBounds {
+	const { width, height } = page.getViewport({ scale: 1 });
+	return { width, height };
+}
+
+/** Draft and range responses can omit geometry. Reuse the page proxy for the first raster. */
+export async function cachedFirstPageBounds(
+	bytes: Parameters<typeof loadCachedDocument>[0],
+	options: Pick<PdfWindowRenderOptions, 'revision' | 'publicationId' | 'knownPdfSha256' | 'signal'>,
+): Promise<PdfPageBounds> {
+	const cached = await loadCachedDocument(bytes, options.revision ?? 0, options.publicationId, options.knownPdfSha256, options.signal);
+	return pageBounds(await waitForCurrentPdfWork(loadCachedPage(cached, 1), cached, options.signal));
+}
+
 /** Inspect disposable upload bytes without disturbing the live viewer cache. */
-export async function inspectUploadPageCount(bytes: Uint8Array, signal: AbortSignal): Promise<number> {
+async function inspectUpload<T>(bytes: Uint8Array, signal: AbortSignal, read: (pdf: PDFDocumentProxy) => T | Promise<T>): Promise<T> {
 	signal.throwIfAborted();
 	const pdfjs = await loadPdfJs();
 	signal.throwIfAborted();
@@ -449,11 +463,23 @@ export async function inspectUploadPageCount(bytes: Uint8Array, signal: AbortSig
 	try {
 		const document = await task.promise;
 		signal.throwIfAborted();
-		return document.numPages;
+		return await read(document);
 	} finally {
 		signal.removeEventListener('abort', onAbort);
 		await destroy();
 	}
+}
+
+export function inspectUploadPageCount(bytes: Uint8Array, signal: AbortSignal): Promise<number> {
+	return inspectUpload(bytes, signal, pdf => pdf.numPages);
+}
+
+export function inspectLocalPdf(bytes: Uint8Array, signal: AbortSignal) {
+	return inspectUpload(bytes, signal, async pdf => {
+		const page = await pdf.getPage(1);
+		signal.throwIfAborted();
+		return { pages: pdf.numPages, firstPage: pageBounds(page) };
+	});
 }
 
 function loadCachedPage(cached: CachedPdfDocument, pageNumber: number): Promise<PDFPageProxy> {
@@ -486,10 +512,7 @@ async function renderCachedPages(
 	const pdfDocument = await waitForCurrentPdfWork(cached.document, cached, signal);
 	const numbers = selectedPageNumbers(pageNumbers, pdfDocument.numPages, maximum);
 	const pages = await Promise.all(numbers.map((pageNumber) => waitForCurrentPdfWork(loadCachedPage(cached, pageNumber), cached, signal)));
-	const bounds = pages.map((page) => {
-		const viewport = page.getViewport({ scale: 1 });
-		return { width: viewport.width, height: viewport.height };
-	});
+	const bounds = pages.map(pageBounds);
 	const scales = boundPdfRasterScales(bounds, scalesForBounds(bounds), rasterBudget.perPagePixels, rasterBudget.totalPixels);
 	const results: PdfPageCanvasRender[] = [];
 	for (let index = 0; index < pages.length; index++) {
