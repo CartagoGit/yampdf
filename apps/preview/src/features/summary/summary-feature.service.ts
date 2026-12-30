@@ -62,6 +62,11 @@ export class SummaryFeatureService {
 		this.files.addEventListener('click', (event) => this.handleFileAction(event));
 		bindCopyCodeControl({
 			button: this.copyButton,
+			panes: () => (this.currentSet?.files ?? []).map(file => ({
+				name: file.path,
+				source: file.content,
+				paint: code => { code.innerHTML = this.highlightFile(file); },
+			})),
 			status: this.copyStatus,
 			source: () => this.currentSet?.files.find((file) => file.path === this.selectedPath)?.content ?? '',
 			language: this.dependencies.language,
@@ -94,7 +99,10 @@ export class SummaryFeatureService {
 			this.clearSource('summaryLanguageUnavailable');
 			return;
 		}
-		const selectedStyleSource = publication?.selectedStyleSource;
+		const draft = browserDraft && documentState.read();
+		const selectedStyleSource = draft?.styleType === 'less'
+			? { language: draft.styleType, content: draft.css }
+			: publication?.selectedStyleSource;
 		const authorStyles = selectedStyleSource ? [associateAuthorStyleSource(job, { type: selectedStyleSource.language, content: selectedStyleSource.content })] : [];
 		const sourceSet = sdkSourceSet(language, this.mode.value as SdkSourceMode, { job, authorStyles });
 		this.currentSet = sourceSet;
@@ -217,16 +225,21 @@ export class SummaryFeatureService {
 		return item;
 	}
 
-	private renderFile(file: SdkSourceFile): void {
-		this.selectedPath = file.path;
-		this.copyStatus.textContent = '';
-		this.fileLabel.textContent = file.path;
+	private highlightFile(file: SdkSourceFile): string {
 		let highlighted = file.content;
 		if (file.language === 'html') highlighted = highlightHtml(file.content);
 		else if (['css', 'less', 'scss', 'sass'].includes(file.language)) highlighted = highlightCss(file.content);
 		else if (file.language === 'json') highlighted = highlightJson(file.content);
 		else highlighted = highlightSdk(file.content, file.language === 'web-ts' ? 'ts' : file.language === 'web-js' ? 'js' : file.language as SdkHighlightLanguage);
-		this.source.innerHTML = highlighted;
+		return highlighted;
+	}
+
+	private renderFile(file: SdkSourceFile): void {
+		this.selectedPath = file.path;
+		this.copyStatus.textContent = '';
+		this.fileLabel.textContent = file.path;
+		this.source.innerHTML = this.highlightFile(file);
+		this.source.scrollTo(0, 0);
 		const hintKey = file.path === 'job.json'
 			? 'summaryJobHint'
 			: file.language === 'html'

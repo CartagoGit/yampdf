@@ -45,6 +45,13 @@ test("the browser compiler cancels stale edits and reuses only the same syntax a
     compiler.compile(input, receive);
     compiler.cancel();
     expect(instances[2]!.stopped).toBe(true);
+    compiler.compile({ language: "less", source: "p {}" }, receive);
+    const less = instances[3]!;
+    expect(less.url.pathname).toBe("/studio-less.worker.js");
+    less.onmessage({ data: { css: "p {}" } });
+    compiler.compile(input, receive);
+    expect(less.stopped).toBe(true);
+    expect(instances[4]!.url.pathname).toBe("/studio-sass.worker.js");
   } finally {
     compiler.dispose();
     globalThis.Worker = original;

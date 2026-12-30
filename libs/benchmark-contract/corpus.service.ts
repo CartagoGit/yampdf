@@ -60,15 +60,20 @@ export function createDocument(workload: BenchmarkWorkload, index: number) {
 	const { template, content } = documentContent(workload, index);
 	const html = `<!doctype html><html lang="${template.language}" dir="${template.direction}"><head><meta charset="utf-8"><title>${template.title}</title></head><body><main><h1>${template.title}</h1>${template.style === 'media' ? media : ''}${content}</main></body></html>`;
 	const { widthMm, heightMm } = template;
+	// Keep the original reference CSS for archived inputs and non-render operations.
+	const fixedLines = workload.corpus.renderLayoutVersion === 2;
+	const bodyType = fixedLines ? 'text-rendering:geometricPrecision;font:10pt/16px' : 'font:10pt';
+	const heading = fixedLines ? 'line-height:20px;margin:0 0 8px' : 'margin:0 0 2mm';
+	const spacing = fixedLines ? '4px' : '1mm';
 	const css = `${fixtureFonts}
 @page {size:${widthMm}mm ${heightMm}mm;margin:4mm}
-body {font:10pt "Fixture Sans",sans-serif;color:#142744}
-h1 {font-size:13pt;margin:0 0 2mm}
+body {${bodyType} "Fixture Sans",sans-serif;color:#142744}
+h1 {font-size:13pt;${heading}}
 table {border-collapse:collapse;width:100%;text-align:start}
 th,td {padding:.6mm;border-bottom:1px solid #bac1cb;text-align:start}
 ul {margin:0;padding:0;list-style:none}
-.grid,.media {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1mm}
-li {padding:1mm;break-inside:avoid}
+.grid,.media {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:${spacing}}
+li {padding:${spacing};break-inside:avoid}
 .paged li {min-height:8mm}
 .paged li:nth-child(30n + 1):not(:first-child) {break-before:page}
 figure {display:flex;align-items:center;gap:3mm;margin:0 0 2mm}${'sections' in template ? sectionStyles : ''}`;

@@ -1,5 +1,5 @@
 export interface StudioStyleRequest {
-	language: 'sass' | 'scss';
+	language: 'sass' | 'scss' | 'less';
 	source: string;
 }
 
@@ -13,10 +13,12 @@ export type StudioStyleResult = { css: string } | {
 const COMPILE_TIMEOUT_MS = 8_000;
 const IDLE_TIMEOUT_MS = 30_000;
 
-/** Keep one warm compiler across edits. Terminate stale synchronous Sass work
+/** Keep one warm compiler across edits. Terminate stale compilation
  * instead of queueing another compilation behind it. CSS never starts a worker. */
 export function studioStyleCompiler(workerUrl: URL) {
 	let worker: Worker | undefined;
+	let activeUrl: URL | undefined;
+	const lessUrl = new URL('studio-less.worker.js', workerUrl);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let busy = false;
 	let last: (StudioStyleRequest & { css: string }) | undefined;
@@ -38,7 +40,10 @@ export function studioStyleCompiler(workerUrl: URL) {
 		}
 		clearTimeout(timer);
 		try {
-			const instance = worker ??= new Worker(workerUrl, { type: 'module' });
+			const url = request.language === 'less' ? lessUrl : workerUrl;
+			if (activeUrl !== url) dispose();
+			activeUrl = url;
+			const instance = worker ??= new Worker(url, { type: 'module' });
 			busy = true;
 			const finish = (result: StudioStyleResult) => {
 				if (instance !== worker || !busy) return;

@@ -1,5 +1,6 @@
 /* ---------- buttons & icon primitives ---------- */
 @use '../../../../../../libs/app-shell/primitives' as primitives;
+@use '../../../../../../libs/app-shell/code-focus';
 
 .ui-icon,
 .profile-icon {
@@ -41,9 +42,30 @@ button.mini:hover:not(:disabled) { color: var(--ink); border-color: var(--accent
 	align-items: center;
 	gap: var(--space-1);
 
-	&__button { flex: 0 0 auto; }
+	position: relative;
+	flex-shrink: 0;
+	&__button.mini,
+	.code-focus__action {
+		display: inline-grid;
+		place-items: center;
+		min-width: 34px;
+		min-height: 34px;
+		width: 34px;
+		height: 34px;
+		padding: 0;
+		color: var(--ink);
+		background: var(--panel-soft);
+		border: 0;
+	}
 
 	&__status {
+		position: absolute;
+		pointer-events: none;
+		inset: 0 100% auto auto;
+		background: var(--panel);
+		padding: 5px;
+		border-radius: var(--radius-sm);
+		width: max-content;
 		max-width: min(160px, 32vw);
 		color: var(--ok);
 		font-size: .66rem;
