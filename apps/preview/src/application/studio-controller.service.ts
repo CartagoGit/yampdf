@@ -23,6 +23,7 @@ import { operationOptionRecords, parseCapabilityCatalog, projectionLanguageRecor
 import { DataFeatureService } from '../features/data/data-feature.service.ts';
 import { SummaryFeatureService } from '../features/summary/summary-feature.service.ts';
 import { TemplateFeatureService } from '../features/templates/template-feature.service.ts';
+import { studioTemplateHtml } from '../browser/studio-template.model.ts';
 import type { CompiledCapabilityCatalog } from '../../../../libs/capabilities/capability.model.ts';
 import { parsePreviewLinkQuery, PREVIEW_LINK_LOCALES } from '../../../../libs/capabilities/preview-link.model.ts';
 import { applyAppTheme, isAppTheme, readAppLocale, readAppTheme, requestedAppLocale, requestedAppTheme, saveAppLocale, saveAppTheme } from '../../../../libs/app-shell/preferences.service.ts';
@@ -967,6 +968,7 @@ const previewCommand = new PreviewCommandService({
 	health,
 });
 const templateFeature = new TemplateFeatureService({
+	templateHtml: staticStudio ? (template) => studioTemplateHtml(template, lang) : undefined,
 	onTemplateApplied: (id, restore) => browserOutput?.applyTemplate(id, restore),
 	documentState,
 	storage,
