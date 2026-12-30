@@ -93,7 +93,7 @@ test("Pages opens only the selected native output and drops stale exports on edi
         document.querySelector('#viewerSource').hidden, back.hidden];
     })()`);
     expect(edit).toEqual([true, false, true, true]);
-    const resumeResult = await client.evaluate(`(async () => {
+    const openResume = () => client.evaluate(`(async () => {
       const select = document.querySelector('#examples');
       select.value = 'resume';
       select.dispatchEvent(new Event('change'));
@@ -104,11 +104,22 @@ test("Pages opens only the selected native output and drops stale exports on edi
         document.querySelector('#templateDirtyBadge').hidden,
         hash && Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('')];
     })()`);
-    expect(resumeResult).toEqual([true, true, spanishResume.sha256]);
+    expect(await openResume()).toEqual([true, true, spanishResume.sha256]);
     expect(requests.filter(url => url.endsWith(".pdf"))).toEqual([
       "GET /yampdf/assets/studio/" + presentation.sha256 + ".pdf",
       "GET /yampdf/assets/studio/" + spanishResume.sha256 + ".pdf",
     ]);
+    expect(await client.evaluate(`(() => {
+      const html = document.querySelector('#html');
+      const badge = document.querySelector('#templateDirtyBadge');
+      const pristine = html.value;
+      html.value += '<!-- Temporary edit -->';
+      html.dispatchEvent(new Event('input', { bubbles: true }));
+      const dirty = !badge.hidden;
+      html.value = pristine;
+      html.dispatchEvent(new Event('input', { bubbles: true }));
+      return [dirty, badge.hidden];
+    })()`)).toEqual([true, true]);
     corrupt = true;
     await client.evaluate(`(() => {
       const select = document.querySelector('#examples');
@@ -119,6 +130,8 @@ test("Pages opens only the selected native output and drops stale exports on edi
     expect(requests.filter(url => url.endsWith(".pdf"))).toHaveLength(3);
     await Bun.sleep(150);
     expect(await client.evaluate("!!document.querySelector('#downloadPdf[href], #openPdf[href]')")).toBe(false);
+    corrupt = false;
+    expect(await openResume()).toEqual([true, true, spanishResume.sha256]);
     expect(requests.every(url => url.startsWith("GET /yampdf/") && !url.includes("/api/"))).toBe(true);
   } finally {
     await browser?.close();
