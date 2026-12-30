@@ -2,7 +2,7 @@
 id: x-f2cbd7c6
 title: "Keep Preview pages horizontally centered from the first visible frame"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-30
@@ -29,7 +29,7 @@ A document can fit the viewer and still flash against the left edge before cente
 - global_gate: none
 
 ### S1 — Keep first and settled frame centering consistent
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-1abf932e, x-6e8cba11, x-9c311ab3]
 - **Files**: `apps/docs/tests/gallery-selection.spec.ts`, `apps/preview/src/browser/browser-preview.model.ts`, `apps/preview/src/client/styles/components/_viewer.scss`, `apps/preview/src/client/components/pdf-viewer.controller.ts`
 - **Gate**: type
@@ -37,6 +37,9 @@ A document can fit the viewer and still flash against the left edge before cente
 - acceptance:
   - "Run `bun test apps/docs/tests/gallery-selection.spec.ts` with delayed PDFs, desktop and narrow viewports."
   - "Run `bun test apps/preview/tests/viewer-layout.spec.ts` and `bun run validate`."
+- shipped-in: `a862b09f57aa`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -46,4 +49,4 @@ A document can fit the viewer and still flash against the left edge before cente
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-30T20:49:59.072Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-f2cbd7c6-all/viewer-center"}
+- ledger: {"activeMs":180000,"agent":"gpt-6.3-astra","at":"2026-12-30T20:49:59.072Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-f2cbd7c6-all/viewer-center","wallMs":180000}
