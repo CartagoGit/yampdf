@@ -31,7 +31,7 @@ The editor is hidden inside a query mode of SDK examples.
 ### S1 — Expose a dedicated localized browser studio
 - **Status**: pending
 - **DependsOn**: [f-9ec4effc]
-- **Files**: `apps/docs/src/components/home-page.component.tsx`, `apps/docs/src/components/playground-page.component.tsx`, `apps/docs/src/components/site-layout.component.tsx`, `apps/docs/src/server/build.script.ts`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/tests/reader.spec.ts`, `apps/docs/tests/playground.spec.ts`, `apps/docs/tests/site-build.spec.ts`, `libs/app-shell/navigation.service.ts`, `libs/app-shell/app-header.component.tsx`, `libs/app-shell/tests/navigation.spec.ts`
+- **Files**: `apps/docs/src/components/home-page.component.tsx`, `apps/docs/src/components/playground-page.component.tsx`, `apps/docs/src/components/site-layout.component.tsx`, `apps/docs/src/server/build.script.ts`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/tests/reader.spec.ts`, `apps/docs/tests/playground.spec.ts`, `apps/docs/tests/site-build.spec.ts`, `libs/app-shell/navigation.service.ts`, `libs/app-shell/app-header.component.tsx`, `libs/app-shell/tests/navigation.spec.ts`, `apps/docs/tests/site-shell.spec.ts`
 - **Gate**: type
 - **Decisions**: Reuse the editor, file reader and application version. Preserve existing links.
 - acceptance:
