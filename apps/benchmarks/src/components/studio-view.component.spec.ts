@@ -86,7 +86,7 @@ test('shows selected packages from the same verified cohort and flags slower Yam
   expect(html).toContain('data-comparator-id="weasyprint"');
   expect(html).not.toContain('data-comparator-id="fpdi"');
   expect(html).toContain('1.33× slower than pdf-lib 1.17.1');
-  expect(html).toContain('Higher YamPdf medians to investigate: Wall time +30 ms, CPU time +15 ms, Peak process memory +1 MiB, PDF size +4 KiB.');
+  expect(html).toContain('Higher YamPdf medians to investigate: Wall time +30 ms, CPU time +15 ms, Peak process memory +1 MiB, Scratch space +1 KiB, PDF size +4 KiB.');
   expect(html).toContain('type="checkbox"');
   expect(html).toContain('aria-describedby="bench-package-hint"');
 });
@@ -226,4 +226,18 @@ test('uses only shared pairs for each measured gap, including optional CPU data'
   }
   item.right.observations = [{ ...b, pair: 5 }];
   expect(render(h(StudioView, { locale: 'en', assetBase: '/evidence/', data: data(item) }))).not.toContain('bench-studio-optimization-candidate');
+});
+
+test('sample table distinguishes unavailable metrics from zero and partial observations', () => {
+  const table = (item: StudioComparison) => render(h(StudioView, {
+    locale: 'en', assetBase: '/', data: data(item),
+  })).split('bench-studio__table-scroll')[1]!.split('</table>')[0]!;
+  const item = comparison();
+  const omitted = { ...item.left, observations: item.left.observations.map((sample) => ({ ...sample, scratchBytes: null })) };
+  const partial = table({ ...item, left: omitted });
+  expect(partial).toContain('scope="col">Scratch space');
+  expect(partial).not.toContain('Not reported · Scratch space');
+  const absent = table({ ...item, left: omitted, right: { ...item.right, observations: omitted.observations } });
+  expect(absent).not.toContain('scope="col">Scratch space');
+  expect(absent).toContain('Not reported · Scratch space');
 });
