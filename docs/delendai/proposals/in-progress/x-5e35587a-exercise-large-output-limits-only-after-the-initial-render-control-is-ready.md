@@ -2,7 +2,7 @@
 id: x-5e35587a
 title: "Exercise large output limits only after the initial render control is ready"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
