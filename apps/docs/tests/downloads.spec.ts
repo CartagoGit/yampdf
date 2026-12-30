@@ -231,7 +231,7 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
     });
     try {
       const enginePath = browserPath();
-      for (const [width, route, locale] of [[1440, "downloads/", "en"], [390, "es/downloads/", "es"], [390, "es/downloads/ts/", "es"], [1440, "downloads/ts/", "en"]] as const) {
+      for (const [width, route, locale] of [[1440, "downloads/", "en"], [1024, "es/downloads/", "es"], [320, "es/downloads/", "es"], [390, "es/downloads/", "es"], [390, "es/downloads/ts/", "es"], [1440, "downloads/ts/", "en"]] as const) {
         const browser = await openOwnedPreviewBrowser({
           root, enginePath, url: new URL(`/yampdf/${route}`, server.url).href, profilePrefix: "docs-downloads-",
           width, height: 920, noSandbox: process.platform === "linux", defaultEvaluateTimeoutMs: 5_000,
@@ -255,7 +255,54 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
               packageCard:!!document.querySelector('.downloads__package-card') };
           })()`)).toEqual({ locale, total: "17", withinViewport: true, fits: true, detailsOpen: false,
             registrySection: true, assetSection: true, assetRows: 2, sourceLinks: 1, packageCard: route.endsWith("downloads/") });
+          expect(await browser.client.evaluate(`(() => {
+            const tables = [...document.querySelectorAll('[data-downloads-table]')];
+            const rows = tables.flatMap(table => [...table.tBodies[0].rows]);
+            const fits = node => node.scrollWidth <= node.clientWidth + 1;
+            const unbroken = node => {
+              const range = document.createRange();
+              range.selectNodeContents(node);
+              const rects = [...range.getClientRects()];
+              return rects.length > 0 && rects.every(rect => rect.top === rects[0].top);
+            };
+            const times = rows.map(row => row.cells[5].querySelector('time small'));
+            const counts = rows.map(row => row.cells[3].querySelector('strong'));
+            const evidence = document.querySelector('.downloads__table details');
+            evidence.open = true;
+            const result = {
+              fits: tables.every(table => fits(table.parentElement)) && rows.every(row => [...row.cells].every(fits)),
+              times: times.every(time => time && time.textContent.endsWith(' UTC') && unbroken(time)),
+              counts: counts.every(count => count && unbroken(count)),
+              measuredFirst: tables.every(table => {
+                const values = [...table.tBodies[0].rows].map(row => row.cells[3].textContent);
+                const missing = values.indexOf('—');
+                return missing < 0 || values.slice(missing).every(value => value === '—');
+              })
+            };
+            evidence.open = false;
+            return result;
+          })()`)).toEqual({ fits: true, times: true, counts: true, measuredFirst: true });
           if (route.endsWith("ts/")) {
+            const exported = await browser.client.evaluate(`(async () => {
+              let blob;
+              const create = URL.createObjectURL;
+              const click = HTMLAnchorElement.prototype.click;
+              try {
+                URL.createObjectURL = value => { blob = value; return "blob:test"; };
+                HTMLAnchorElement.prototype.click = () => {};
+                document.querySelector('.downloads__filters button').click();
+                const data = JSON.parse(await blob.text());
+                const table = document.querySelector('[data-downloads-table="registry"]');
+                return {
+                  displayed: [...table.querySelectorAll('tbody strong')].map(node => node.textContent),
+                  exported: data.observations.filter(item => item.level === 'package').map(item => item.downloads)
+                };
+              } finally {
+                URL.createObjectURL = create;
+                HTMLAnchorElement.prototype.click = click;
+              }
+            })()`);
+            expect(exported).toEqual({ displayed: ["0", "11", "17", "13"], exported: [17, 0, 11, 13] });
             const results = await browser.client.evaluate(`(async () => {
               const panel = document.querySelector('[data-secondary-channels="ts"]');
               panel.querySelector('summary').click();

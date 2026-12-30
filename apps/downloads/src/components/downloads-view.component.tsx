@@ -53,12 +53,21 @@ function exportReport(value: unknown): void {
 	setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function dayLabel(observation: DownloadObservation, text: typeof downloadsCopy[DownloadsLocale]): string {
+function recentCountsFirst(a: DownloadObservation, b: DownloadObservation): number {
+	// Missing counts sort last. Use the reporting day, not the snapshot retrieval time.
+	const missing = Number(a.downloads === null) - Number(b.downloads === null);
+	const dayA = a.end ?? a.start ?? '';
+	const dayB = b.end ?? b.start ?? '';
+	return missing || dayB.localeCompare(dayA) || b.observedAt.localeCompare(a.observedAt);
+}
+
+function dayLabel(observation: DownloadObservation, text: typeof downloadsCopy[DownloadsLocale], date: Intl.DateTimeFormat): string {
 	if (observation.interval === 'cumulative') return text.lifetime;
-	if (!observation.start) return text.noDate;
+	if (!observation.start) return intervalLabel(observation, text);
+	const start = new Date(observation.start);
 	return observation.end && observation.end !== observation.start
-		? `${observation.start} – ${observation.end}`
-		: observation.start;
+		? date.formatRange(start, new Date(observation.end))
+		: date.format(start);
 }
 
 function intervalLabel(observation: DownloadObservation, text: typeof downloadsCopy[DownloadsLocale]): string {
@@ -255,12 +264,17 @@ function ObservationTable({
 	const number = new Intl.NumberFormat(locale);
 	const dateTime = utcDateTime(locale);
 	if (observations.length === 0) return <p class="downloads__notice" role="status">{emptyMessage}</p>;
+	const day = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' });
+	const clock = new Intl.DateTimeFormat(locale, { timeStyle: 'short', timeZone: 'UTC' });
+	const rows = [...observations].sort(recentCountsFirst);
 	return (
 		<div class="downloads__table" role="region" aria-label={tableName === 'assets' ? text.releaseAssets : text.registryActivity} tabIndex={0}>
 			<table data-downloads-table={tableName}>
 				<thead><tr>{[text.packageName, text.provider, text.period, text.total, text.state, text.observed]
 					.map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
-				<tbody>{observations.map((item) => {
+				<tbody>{rows.map((item) => {
+					const observed = new Date(item.observedAt);
+					const provider = providerLabel(item.registry, text);
 					const sourceUrl = safeHttpsUrl(item.provenance?.url);
 					const digest = item.provenance?.responseSha256;
 					const retrievedAt = item.provenance?.retrievedAt;
@@ -269,21 +283,31 @@ function ObservationTable({
 						<tr key={JSON.stringify([item.componentId, item.registry, item.level, item.version, item.sourceReleaseTag, item.assetName, item.start, item.end])}
 							data-downloads-observation={item.level}>
 							<th scope="row">{identity}<small>{item.level === 'native-asset' ? text.projectReleaseAsset : text.levels[item.level]}
-								{item.version ? ` · ${text.version} ${item.version}` : ''}
+								{item.version && (item.level === 'version' ? ` ${item.version}` : ` · ${text.version} ${item.version}`)}
 								{item.sourceReleaseTag ? ` · ${text.projectReleaseTag} ${item.sourceReleaseTag}` : ''}</small></th>
 							<td data-label={text.provider}>
-								<span>{providerLabel(item.registry, text)}</span>
-								{sourceUrl ? <a class="downloads__source-link" href={sourceUrl} target="_blank" rel="noopener noreferrer">{text.sourceRecord}</a> : <span class="downloads__source-unavailable">{text.sourceUnavailable}</span>}
+								{sourceUrl
+									? <a class="downloads__source-link" href={sourceUrl} target="_blank" rel="noopener noreferrer"
+										aria-label={`${provider} · ${text.sourceRecord}`}>{provider} ↗</a>
+									: <span>{provider}</span>}
+								{!sourceUrl && item.registry && <small>{text.sourceUnavailable}</small>}
 								{digest && retrievedAt && <details class="downloads__provenance">
 									<summary>{text.provenance}</summary>
 									<p>{text.sourceRetrieved}: <time dateTime={retrievedAt}>{dateTime.format(new Date(retrievedAt))} UTC</time></p>
 									<p>{text.responseDigest}: <code>{digest}</code></p>
 								</details>}
 							</td>
-							<td data-label={text.period}><span>{dayLabel(item, text)}</span><small>{intervalLabel(item, text)}</small></td>
-							<td data-label={text.total}>{item.downloads === null ? '—' : number.format(item.downloads)}</td>
+							<td data-label={text.period}>
+								<span>{dayLabel(item, text, day)}</span>
+								{(item.start || item.interval === 'cumulative') && <small>{intervalLabel(item, text)}</small>}
+							</td>
+							<td data-label={text.total}><strong class={item.downloads === null ? undefined : 'downloads__count'}>
+								{item.downloads === null ? '—' : number.format(item.downloads)}
+							</strong></td>
 							<td data-label={text.state}>{text.statuses[item.status]}</td>
-							<td data-label={text.observed}><time dateTime={item.observedAt}>{dateTime.format(new Date(item.observedAt))} UTC</time></td>
+							<td data-label={text.observed}><time dateTime={item.observedAt}>
+								{day.format(observed)}<small>{clock.format(observed)} UTC</small>
+							</time></td>
 						</tr>
 					);
 				})}</tbody>
