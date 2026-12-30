@@ -2,7 +2,7 @@
 id: x-9c311ab3
 title: "Compile Less locally in the hosted studio and preserve the matching SDK export"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
