@@ -4,6 +4,21 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.18 - 2026-12-30
+
+### Changed
+
+- Benchmark four canonical Preview templates through paired offline renderers
+
+### Fixed
+
+- Share heading and workspace geometry across applications
+- Equalize shared navigation and fade the chrome edges
+- Anchor the mobile drawer footer and isolate scrolling
+- Mount gallery controls directly and load capabilities in the background
+- Keep mobile brand height consistent across pages
+- Stabilize scrolling gutters and give narrow task selectors room
+
 ## 0.1.17 - 2026-12-30
 
 ### Changed
