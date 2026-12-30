@@ -398,6 +398,25 @@ function checkPreviewApp(): void {
 	else ok('apps/preview app workspace has SCSS/TSX sources and no committed generated artifacts');
 }
 
+function checkPreviewDesign(): void {
+	const tests = ['apps/preview/tests/design-tokens.spec.ts', 'libs/app-shell/tests/language-icons.spec.ts'];
+	// Bun treats test paths as filters and succeeds if just one file matches.
+	const missing = tests.filter(path => !existsSync(join(root, path)));
+	if (missing.length) {
+		fail('Preview design', `missing ${missing.join(', ')}`);
+		return;
+	}
+	const result = spawnSync(process.execPath, ['test', '--bail', ...tests], { cwd: root, encoding: 'utf8' });
+	if (result.status !== 0) {
+		// A mismatched selector can print the entire stylesheet. Keep the failing assertion and its location.
+		const diagnostic = (result.stderr || result.error?.message || 'could not check Preview design')
+			.split('\n').map(line => line.slice(0, 240)).join('\n').trim().slice(-2400);
+		fail('Preview design', diagnostic);
+		return;
+	}
+	ok('Preview theme tokens and original language artwork');
+}
+
 function checkBuildOutputExclusions(): void {
 	const tsconfigPath = join(root, 'tsconfig.json');
 	const settingsPath = join(root, '.vscode/settings.json');
@@ -864,6 +883,7 @@ const steps: Record<string, () => void> = {
 	rustNaming: checkRustNaming,
 	bytecode: checkTrackedArtifactsAndLegacyWording,
 	apps: checkPreviewApp,
+	previewDesign: checkPreviewDesign,
 	buildExclusions: checkBuildOutputExclusions,
 	previewGuard: checkPreviewGuardedRoutes,
 	networkOption: checkNetworkOption,

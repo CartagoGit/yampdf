@@ -32,8 +32,6 @@ const html = readPreviewViewSource();
 const chromeMarkup = render(h(PreviewChrome, { translateInPlace: true }));
 const app = readFileSync(join(HERE, '../src/application/studio-controller.service.ts'), 'utf8');
 const dd = readFileSync(join(HERE, '../../../libs/app-shell/dropdown.ui.ts'), 'utf8');
-const metrics = readFileSync(join(HERE, '../src/client/document-metrics.ui.ts'), 'utf8');
-const viewer = readFileSync(join(HERE, '../src/client/components/pdf-viewer.component.tsx'), 'utf8');
 const templateFeature = readFileSync(join(HERE, '../src/features/templates/template-feature.service.ts'), 'utf8');
 // The HTML load event can precede the deferred controller and its draft restoration.
 const previewControlsReady = `document.readyState === 'complete'
@@ -336,78 +334,6 @@ async function exerciseNativePreview(url: string): Promise<void> {
 	console.log(JSON.stringify({ kind: 'native-preview', platform: process.platform, arch: process.arch, browser: installed.version, browserSha256: installed.sha256, sandbox: !noSandbox, results }));
 }
 
-describe('themes are token-based (tanit aesthetic, logo palette)', () => {
-	test('brand is the PRIMARY theme with canonical roots and softened active derivatives', () => {
-		expect(html).toContain('data-theme="brand"'); // default on <html>
-		const start = css.indexOf("[data-theme='brand']");
-		const end = css.indexOf("[data-theme='light']");
-		expect(start).toBeGreaterThan(-1);
-		expect(end).toBeGreaterThan(start);
-		const roots = css.slice(0, start).toUpperCase();
-		const brand = css.slice(start, end).toUpperCase();
-		for (const hex of ['#0A1E5E', '#3FE0D0', '#F7F0E3', '#2E6FD8', '#E63946']) {
-			expect(roots).toContain(hex);
-		}
-		expect(roots).toContain('--THEME-SWATCH-BRAND: #9BD3CA');
-		expect(roots).toContain('--THEME-SWATCH-LIGHT: #2E6FD8');
-		expect(roots).toContain('--THEME-SWATCH-DARK: #A3BFFC');
-		expect(brand).toContain('--ACCENT: VAR(--THEME-SWATCH-BRAND)');
-		expect(brand).toContain('--ACCENT-2: #7898C8');
-	});
-	test('light and dark themes exist besides brand', () => {
-		expect(css).toContain("[data-theme='light']");
-		expect(css).toContain("[data-theme='dark']");
-	});
-	test('component rules consume tokens, not hard-coded theme colors', () => {
-		expect(css).toContain('var(--panel)');
-		expect(css).toContain('var(--ink)');
-		expect(css).toContain('var(--accent)');
-		expect(css).toContain('var(--line)');
-		// tanit-style motion + radii tokens
-		expect(css).toContain('--motion-standard: cubic-bezier(.2, .9, .2, 1)');
-		expect(css).toContain('--radius-lg');
-		expect(css).toContain('--font-ui: "Segoe UI"');
-		expect(css).toContain('--font-display: "Avenir Next"');
-		expect(css).toContain('--font-code: "Ubuntu Mono"');
-		expect(css).toContain('grid-template-columns: repeat(2, minmax(0, 144px))');
-		expect(css).toContain('color: var(--icon-idle)');
-		expect(css).toContain('color: var(--icon-active)');
-		expect(css).toContain('--viewer-bg: #D8DEDE');
-		expect(css).toContain('--viewer-grid: rgba(10, 30, 94, .08)');
-	});
-	test('transitions on interactive states + reduced-motion override', () => {
-		expect(css).toContain('.dd-btn:hover');
-		expect(css).toContain(':focus-visible');
-		expect(css).toContain('prefers-reduced-motion: reduce');
-		expect(css).toMatch(/button:hover:not\(:disabled\)[^}]*transform/);
-	});
-	test('workbench rows align while empty chrome collapses and loading stays calm', () => {
-		expect(css).toMatch(/\.editor-panel-head\s*\{[^}]*grid-template-rows:\s*auto auto auto/s);
-		expect(css).toMatch(/\.result-panel\s*>\s*\.panel-head\s*\{[^}]*min-height:\s*108px[^}]*height:\s*108px/s);
-		expect(css).toContain('--workbench-heading-row-height: 32px');
-		expect(css).toContain('--workbench-controls-row-height: 48px');
-		expect(viewer).toContain('data-measurement-rail="collapsed"');
-		expect(viewer).toContain('aria-controls="measurementRail"');
-		expect(viewer).toContain('aria-expanded="false"');
-		expect(viewer).toContain('data-i18n-title="measurements"');
-		expect(metrics).toContain('resultBody.dataset.measurementRail');
-		expect(css).toContain('--measurement-rail-column: 0px');
-		expect(css).toContain("&[data-measurement-rail='expanded']");
-		expect(css).toContain('grid-template-columns: minmax(0, 1fr) var(--measurement-rail-column)');
-		expect(css).not.toMatch(/&__measurements\s*\{[^}]*position:\s*absolute/s);
-		expect(css).not.toContain('.result-body:has(#measurementState[hidden])');
-		expect(css).toContain('&__page-jump {');
-		expect(css).toMatch(/\.page-jump-input\s*\{[^}]*height:\s*26px/s);
-		expect(css).toMatch(/\.zoom-level\s*\{[^}]*height:\s*32px/s);
-		expect(css).toMatch(/\.status-row\s*\{[^}]*justify-content:\s*space-between/s);
-		expect(css).toMatch(/\.format-state\s*\{[^}]*margin-left:\s*auto/s);
-		expect(css).toContain('&__hint');
-		expect(css).toContain('&:empty { display: none; }');
-		expect(css).not.toMatch(/\.frame-wrap\s*\{[^}]*linear-gradient/s);
-		expect(css).toMatch(/\.viewer-progress-border\s*\{[^}]*padding:\s*(?:9|10|11|12)px/s);
-	});
-});
-
 describe('custom animated dropdowns', () => {
 	test('menu opens/closes with opacity+transform transition and caret rotation', () => {
 		expect(css).toMatch(/\.dd-menu\s*{[^}]*transition:[^}]*opacity/s);
@@ -441,14 +367,6 @@ describe('custom animated dropdowns', () => {
 		expect(html).toContain('id="sdkBackendGroup"');
 		expect(html).toContain('id="sdkBrowserGroup"');
 		expect(css).toContain("mask: url('/branding/cartago-current.svg') center / 100% 100% no-repeat");
-	});
-});
-
-describe('themed scrollbars', () => {
-	test('Firefox + WebKit scrollbar styling uses theme tokens', () => {
-		expect(css).toContain('scrollbar-color: var(--thumb)');
-		expect(css).toContain('::-webkit-scrollbar-thumb');
-		expect(css).toMatch(/::-webkit-scrollbar-thumb:hover[^}]*--thumb-hover/);
 	});
 });
 
@@ -581,6 +499,73 @@ async function navigateBrowser(width: number, height: number): Promise<void> {
 		})()`);
 		return ready === true ? true : null;
 	}, 30000);
+}
+
+for (const [width, height] of [[1440, 900], [390, 844], [320, 568]] as const) {
+	test(`${width}px stylesheet menu fits the selected label, icon and checkmark`, async () => {
+		await navigateBrowser(width, height);
+		const result = await browser!.evaluate(`(async () => {
+			document.getElementById('editorTabStyles').click();
+			await new Promise(requestAnimationFrame);
+			const select = document.getElementById('styleType');
+			const panel = select.closest('.editor-code-panel');
+			await Promise.all(panel.getAnimations().map(animation => animation.finished));
+			const dropdown = select.closest('.dd');
+			const trigger = dropdown.querySelector('.dd-btn');
+			const menu = dropdown.querySelector('.dd-menu');
+			const labelFits = (clip) => {
+				const range = document.createRange();
+				range.selectNodeContents(clip.querySelector('.dd-option-label'));
+				const text = range.getBoundingClientRect();
+				const bounds = clip.getBoundingClientRect();
+				return text.width > 0 && text.left >= bounds.left - .5 && text.right <= bounds.right + .5;
+			};
+			const values = [];
+			for (const value of ['css', 'scss', 'sass']) {
+				trigger.click();
+				if (select.value !== value) {
+					menu.querySelector('[data-value="' + value + '"]').click();
+					trigger.click();
+				}
+				await Promise.all(menu.getAnimations().map(animation => animation.finished));
+				const selected = menu.querySelector('[aria-selected="true"]');
+				const images = [trigger, selected].map(node => node.querySelector('img[data-icon-kind="language"]'));
+				await Promise.all(images.map(image => image.decode()));
+				const menuBox = menu.getBoundingClientRect();
+				const panelBox = panel.getBoundingClientRect();
+				const rowBox = selected.getBoundingClientRect();
+				const check = getComputedStyle(selected, '::after');
+				values.push({
+					value: select.value,
+					label: selected.querySelector('.dd-option-label').textContent,
+					rowFits: labelFits(selected.querySelector('.dd-option-copy')) && menu.scrollWidth === menu.clientWidth,
+					triggerFits: labelFits(trigger.querySelector('.dd-value')),
+					checked: check.content.includes('✓') && parseFloat(check.width) > 0,
+					contained: menuBox.left >= Math.max(0, panelBox.left) - .5
+						&& menuBox.right <= Math.min(innerWidth, panelBox.right) + .5
+						&& menuBox.top >= Math.max(0, panelBox.top) - .5
+						&& menuBox.bottom <= Math.min(innerHeight, panelBox.bottom) + .5
+						&& selected.contains(document.elementFromPoint(rowBox.right - 4, rowBox.top + rowBox.height / 2)),
+					geometry: { menu: menuBox.toJSON(), panel: panelBox.toJSON(), row: rowBox.toJSON(), viewport: [innerWidth, innerHeight],
+						hit: document.elementFromPoint(rowBox.right - 4, rowBox.top + rowBox.height / 2)?.className },
+					artwork: images.map(image => image.isConnected && image.naturalWidth > 0
+						&& getComputedStyle(image).filter === 'none' && getComputedStyle(image).maskImage === 'none'
+						&& new URL(image.currentSrc).pathname),
+				});
+				trigger.click();
+			}
+			return values;
+		})()`) as Array<{ geometry: unknown }>;
+		const details = result.map(({ geometry, ...state }) => ({ geometry, state }));
+		expect(details.map(({ state }) => state), JSON.stringify(details.filter(({ state }) => !Object.values(state).every(Boolean)))).toEqual([
+			['css', 'CSS', 'css3'],
+			['scss', 'SCSS', 'sass'],
+			['sass', 'Sass', 'sass'],
+		].map(([value, label, icon]) => ({
+			value, label, rowFits: true, triggerFits: true, checked: true, contained: true,
+			artwork: [`/assets/languages/${icon}.svg`, `/assets/languages/${icon}.svg`],
+		})));
+	}, 30_000);
 }
 
 async function exerciseBrowserViewport(width: number, height: number, itemSize: [string, string]) {

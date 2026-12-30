@@ -6,6 +6,36 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.70.0] - 2026-12-30
+
+Lifecycle stage: alpha.
+
+- YamPdf Preview 0.11.15. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf Benchmarks Studio 0.1.25. See [component changelog](apps/benchmarks/CHANGELOG.md).
+- YamPdf package downloads 0.1.37. See [component changelog](apps/downloads/CHANGELOG.md).
+- YamPdf Documentation dashboard 0.1.16. See [component changelog](apps/docs/CHANGELOG.md).
+
+### Added
+
+- Isolate browser Sass compilation in a lazy cancellable worker
+- Preserve Sass drafts, page size and safe printing on Pages
+
+### Changed
+
+- Share render inputs between native jobs and browser draft exports
+- Admit paired PHP merge receipts and verify the full comparator and worker identity
+
+### Fixed
+
+- Use original-color editor language icons
+- Restore SDK choices and export current Pages drafts with original logos
+- Preserve dropdown nodes across identical refreshes
+- Bundle Sass as a module worker on pinned and current Bun
+- Show measured counts by language and rank daily stacks by volume
+- Distinguish filtered version counts and partial npm windows
+- Fit stylesheet menu labels and selection marks
+- Theme profile icon interactions without tinting language artwork
+
 ## [0.69.0] - 2026-12-30
 
 Lifecycle stage: alpha.

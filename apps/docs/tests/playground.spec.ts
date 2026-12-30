@@ -191,6 +191,80 @@ function serveBuiltDocs(beforeControls?: () => Promise<void> | undefined) {
   });
 }
 
+test("Pages opens a clean localized starter and preserves edits when switching templates", async () => {
+  const server = serveBuiltDocs();
+  try {
+    for (const [locale, heading] of [["es", "Experiencia"], ["fr", "Expérience"], ["pt", "Experiência"]]) {
+      const browser = await openOwnedPreviewBrowser({
+        root, enginePath: browserPath(), url: new URL(`/yampdf/${locale}/preview/`, server.url).href,
+        profilePrefix: "docs-starter-", width: 1440, height: 900, noSandbox: process.platform === "linux",
+        defaultEvaluateTimeoutMs: 10_000,
+        evaluateTimeoutMessage: () => "Starter resume evaluation timed out",
+        startupStderr: "capture",
+        startupError: (error, width, height, diagnostics) => `Starter at ${width}x${height}: ${error} ${diagnostics}`,
+        readyExpression: 'document.querySelector("#examples")?.value === "resume" && !!document.querySelector(".studio-output")?.contentDocument?.querySelector("main[data-yampdf-resume]")',
+      });
+      try {
+        const result = await browser.client.evaluate(`(async () => {
+          const field = id => document.getElementById(id);
+          const select = field('examples');
+          const html = field('html');
+          const css = field('css');
+          const badge = field('templateDirtyBadge');
+          const frame = document.querySelector('.studio-output');
+          const inspect = () => ({
+            hidden: badge.hidden,
+            visible: getComputedStyle(badge).display !== 'none' && badge.getClientRects().length > 0,
+            dirty: select.closest('.dd').classList.contains('is-dirty'),
+          });
+          const change = (element, value, event = 'change') => {
+            element.value = value;
+            element.dispatchEvent(new Event(event, { bubbles: true }));
+          };
+          const switchTo = async (id, done) => {
+            change(select, id);
+            for (let i = 0; i < 180 && !done(); i++) await new Promise(requestAnimationFrame);
+            if (!done()) throw Error('Template did not finish loading: ' + id);
+          };
+          const source = new DOMParser().parseFromString(html.value, 'text/html');
+          const rendered = frame.contentDocument.querySelector('main[data-yampdf-resume]');
+          const starter = {
+            ...inspect(),
+            sourceLocale: source.documentElement.lang,
+            renderedLocale: rendered.lang,
+            heading: rendered.querySelector('h2').textContent,
+          };
+          const initialHtml = html.value;
+          const initialCss = css.value;
+          change(html, initialHtml + '<!-- restored HTML -->', 'input');
+          change(css, initialCss + '/* restored CSS */', 'input');
+          const edited = inspect();
+          await switchTo('invoice', () => !html.value.includes('data-yampdf-resume'));
+          const switched = inspect();
+          await switchTo('resume', () => html.value.endsWith('<!-- restored HTML -->') && css.value.endsWith('/* restored CSS */'));
+          const restored = inspect();
+          change(html, initialHtml, 'input');
+          change(css, initialCss, 'input');
+          return { starter, edited, switched, restored, reverted: inspect() };
+        })()`);
+        const clean = { hidden: true, visible: false, dirty: false };
+        const modified = { hidden: false, visible: true, dirty: true };
+        expect(result, locale).toEqual({
+          starter: { ...clean, sourceLocale: locale, renderedLocale: locale, heading },
+          edited: modified,
+          switched: clean,
+          restored: modified,
+          reverted: clean,
+        });
+      } finally {
+        await browser.close();
+      }
+    }
+  } finally {
+    await server.stop(true);
+  }
+}, 30_000);
+
 test("the Pages browser edition previews safe edits without executing, requesting, or navigating", async () => {
   const base = "/yampdf/";
   let blockedRequests = 0;
