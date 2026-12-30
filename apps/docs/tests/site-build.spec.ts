@@ -38,7 +38,7 @@ test("static docs output contains all configured locales and every route", () =>
       const navigation = html.split('class="app-shell__navigation"')[1]!.split("</nav>")[0]!;
       expect(navigation.match(/app-shell__destination-icon/g)).toHaveLength(destinationPages.length);
       if (page === "preview") {
-        expect(html).toContain("data-browser-preview-frame");
+        expect(html).toContain(`assets/studio/${locale}.html`);
         expect(html).not.toContain("data-playground-record");
         expect(html).not.toContain("127.0.0.1:4780");
       }

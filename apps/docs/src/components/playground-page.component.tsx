@@ -9,9 +9,8 @@ import { Reader } from "./reader.component";
 import { SiteLayout } from "./site-layout.component";
 import { operationTitle } from "../../../../libs/app-shell/operation-titles.constant.ts";
 import { copy, type Locale } from "../i18n/site.constant";
-import { localPreviewHref } from "../../../../libs/app-shell/navigation.service.ts";
+import { DOCS_PAGES, docsHref, localPreviewHref } from "../../../../libs/app-shell/navigation.service.ts";
 import { BROWSER_PREVIEW_COPY } from "./browser-preview-copy.constant.ts";
-import { BROWSER_PREVIEW_SAMPLES, BROWSER_PREVIEW_TEMPLATE } from "../../../preview/src/browser/browser-preview.model.ts";
 
 export type PlaygroundResult = {
   sdkVersion: string;
@@ -98,11 +97,7 @@ export function PlaygroundPage({
       <section class="playground" data-playground>
         <div class="playground__mast">
           <h1>{browserPreview.sdkExamples}</h1>
-        <fieldset class="playground__mode" data-playground-mode aria-label={browserPreview.modeLabel}>
-          <legend class="sr-only">{browserPreview.modeLabel}</legend>
-          <label><input type="radio" name="playground-mode" value="sdk" checked data-playground-mode-choice="sdk" />{browserPreview.sdkExamples}</label>
-          <label><input type="radio" name="playground-mode" value="live" data-playground-mode-choice="live" />{browserPreview.liveEditor}</label>
-        </fieldset>
+          <AppActionLink data-studio-link href={docsHref(base, locale, DOCS_PAGES.preview)}>{browserPreview.liveEditor}</AppActionLink>
           <Reader locale={locale} base={base} />
         </div>
         <div class="playground__mode-panel" data-playground-panel="sdk">
@@ -166,7 +161,6 @@ export function PlaygroundPage({
         <p class="playground__hint" id="playgroundPreviewHint">{t.playgroundPreviewHint}</p>
         </>}
         </div>
-        <BrowserEditor locale={locale} />
         {examples.map((example) => (
           <template
             data-playground-record
@@ -195,66 +189,13 @@ export function PreviewPage({ locale, base, routePath }: { locale: Locale; base:
       <section class="playground">
         <div class="playground__mast">
           <h1>{title}</h1>
-          <Reader locale={locale} base={base} />
         </div>
-        <BrowserEditor locale={locale} standalone />
+        <details class="studio-note">
+          <summary>{BROWSER_PREVIEW_COPY[locale].title}</summary>
+          <p>{BROWSER_PREVIEW_COPY[locale].staticNote}</p>
+        </details>
+        <iframe class="studio-frame" data-studio data-src={`${base}assets/studio/${locale}.html`} title={title} allow="fullscreen" />
       </section>
     </SiteLayout>
-  );
-}
-
-function BrowserEditor({ locale, standalone = false }: { locale: Locale; standalone?: boolean }) {
-  const t = copy[locale];
-  const browserPreview = BROWSER_PREVIEW_COPY[locale];
-  return (
-    <section class="browser-preview playground__mode-panel" data-playground-panel={standalone ? undefined : "live"} hidden={!standalone} data-browser-preview
-      data-ready={browserPreview.ready}
-      data-updated={browserPreview.updated}
-      data-print-unavailable={browserPreview.printUnavailable}
-      data-print-started={browserPreview.printStarted}
-      data-too-long={browserPreview.tooLong}>
-      <div class="browser-preview__toolbar">
-      <details class="browser-preview__heading">
-        <summary>{browserPreview.title}</summary>
-        <p>{browserPreview.description}</p>
-        <p>{browserPreview.staticNote}</p>
-      </details>
-      <label class="browser-preview__template">
-        <span>{browserPreview.templateLabel}</span>
-        <select data-browser-preview-template>
-          {BROWSER_PREVIEW_SAMPLES.map((sample) => <option value={sample.id} selected={sample.id === BROWSER_PREVIEW_TEMPLATE.id}>{sample.name[locale]}</option>)}
-        </select>
-      </label>
-      </div>
-      <div class="browser-preview__workspace">
-        <AppPanel className="browser-preview__editors">
-          <div class="browser-preview__tabs">
-            {(["html", "css"] as const).map((field) => (
-              <div class="browser-preview__choice" key={field}>
-                <input type="radio" class="sr-only" name="editor" id={`edit-${field}`} checked={field === "html"} />
-                <label htmlFor={`edit-${field}`}>{field.toUpperCase()}</label>
-                <div class="browser-preview__field">
-                  <pre aria-hidden="true"><code /></pre>
-                  <textarea aria-label={field === "html" ? browserPreview.htmlLabel : browserPreview.cssLabel}
-                    data-browser-preview-html={field === "html" || undefined} data-browser-preview-css={field === "css" || undefined}
-                    wrap="off" maxLength={16_000} spellcheck={false}>{BROWSER_PREVIEW_TEMPLATE[field]}</textarea>
-                </div>
-              </div>
-            ))}
-            <AppActionButton type="button" data-editor-copy hidden data-copied={t.playgroundCopied}
-              data-copy-failed={t.playgroundCopyFailed}>{t.playgroundCopy}</AppActionButton>
-          </div>
-          <div class="browser-preview__actions">
-            <span class="sr-only" data-editor-feedback role="status" />
-            <AppActionButton type="button" data-browser-preview-print disabled>{browserPreview.print}</AppActionButton>
-            <p class="browser-preview__status" data-browser-preview-status role="status" aria-live="polite" />
-          </div>
-        </AppPanel>
-        <AppPanel className="browser-preview__result">
-          <iframe class="browser-preview__frame" data-browser-preview-frame title={browserPreview.frameTitle}
-            sandbox="allow-same-origin allow-modals" referrerPolicy="no-referrer" />
-        </AppPanel>
-      </div>
-    </section>
   );
 }

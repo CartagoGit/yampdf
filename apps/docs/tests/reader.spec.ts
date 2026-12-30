@@ -14,8 +14,11 @@ const base = "/yampdf/";
 test("the public reader opens a device PDF privately, paints one page and releases it on close", () =>
   exerciseReader("pt/", false), 40_000);
 
-test("the live editor keeps reading when the inspection adapter cannot be fetched", () =>
-  exerciseReader("pt/preview/?template=invoice", true), 40_000);
+test("the reader keeps reading when the inspection adapter cannot be fetched", () =>
+  exerciseReader("pt/", true), 40_000);
+
+test("the compiled CLI studio opens a local PDF and returns to the selected template", () =>
+  exerciseReader("pt/preview/?template=invoice", false), 40_000);
 
 async function exerciseReader(route: string, failAdapter: boolean) {
   const output = await mkdtemp(join(tmpdir(), "yampdf-reader-"));
@@ -47,27 +50,40 @@ async function exerciseReader(route: string, failAdapter: boolean) {
       evaluateTimeoutMessage: () => "Reader evaluation timed out",
       startupStderr: "capture",
       startupError: (error, width, height, diagnostics) => `Reader at ${width}x${height}: ${error} ${diagnostics}`,
-      readyExpression: 'document.querySelector("[data-reader-open]")?.hidden === false',
+      readyExpression: route.includes("preview/") ? 'document.querySelector("[data-studio]")?.contentDocument?.querySelector("#examples")?.value === "invoice"' : 'document.querySelector("[data-reader-open]")?.hidden === false',
     });
     expect(requests.some((url) => /pdfview|pdf\.worker|inspect\.worker|yampdf\.wasm/.test(url))).toBe(false);
+    if (route.includes("preview/")) {
+      const result = await browser.client.evaluate(`(async () => {
+        const frame = document.querySelector('[data-studio]');
+        const doc = frame.contentDocument;
+        const select = doc.querySelector('#examples');
+        select.value = 'resume';
+        select.dispatchEvent(new frame.contentWindow.Event("change"));
+        for (let i = 0; i < 80 && !doc.querySelector("#html").value.includes("Mara"); i++) await new Promise(resolve => setTimeout(resolve, 25));
+        const transfer = new frame.contentWindow.DataTransfer();
+        transfer.items.add(new frame.contentWindow.File([frame.contentWindow.Uint8Array.from(atob('${Buffer.from(pdf).toString('base64')}'), ch => ch.charCodeAt(0))], 'private-test.pdf', { type: 'application/pdf' }));
+        const file = doc.querySelector('#localPdfFile');
+        file.files = transfer.files;
+        file.dispatchEvent(new frame.contentWindow.Event("change"));
+        for (let i = 0; i < 250 && !doc.querySelector('#pages canvas'); i++) {
+          await new Promise(resolve => setTimeout(resolve, 30));
+        }
+        const visible = Boolean(doc.querySelector('#pages canvas')?.getClientRects().length);
+        const pages = doc.querySelector('#pageJumpTotal').textContent;
+        doc.querySelector('#returnToPreview').click();
+        if (!visible) throw new Error([doc.getElementById('localPdfStatus').textContent, doc.getElementById('status').textContent, doc.querySelector('#pages').innerHTML.slice(0, 100)].join(' '));
+        return [visible, pages, Boolean(doc.querySelector('.studio-output').getClientRects().length), location.search];
+      })()`);
+      expect(result).toEqual([true, "2", true, "?template=resume"]);
+      expect(requests).toContain("GET /yampdf/assets/studio/app.js");
+      expect(requests.filter(url => !url.startsWith("GET /yampdf/") || url.includes("/api/") || url.includes("private-test"))).toEqual([]);
+      return;
+    }
     const result = await browser.client.evaluate(`(async () => {
       const dialog = document.querySelector('.reader__dialog');
       const open = document.querySelector('[data-reader-open]');
       if (!open.getClientRects().length) throw new Error("Reader hidden");
-      if (location.pathname.endsWith('/preview/')) {
-        const frame = document.querySelector('[data-browser-preview-frame]');
-        const select = document.querySelector('[data-browser-preview-template]');
-        for (let i = 0; i < 100 && select.value !== "invoice"; i++) {
-          await new Promise(resolve => setTimeout(resolve, 25));
-        }
-        if (select.value !== "invoice" || !frame?.getClientRects().length || !frame.srcdoc) throw new Error("Missing invoice editor");
-        select.value = "resume";
-        select.dispatchEvent(new Event("change"));
-        const params = new URLSearchParams(location.search);
-        if (!frame.getClientRects().length || params.get("template") !== "resume" || params.has("mode")) {
-          throw new Error("Standalone template switch failed");
-        }
-      }
       open.click();
       const input = dialog.querySelector('input[type=file]');
       const wait = async () => {
@@ -111,7 +127,8 @@ async function exerciseReader(route: string, failAdapter: boolean) {
     const report = failAdapter ? "Rust · Inspeção indisponível" : "Número de páginas · Rust (WebAssembly) · 2";
     expect(result).toEqual({ inspection: enabled ? report : null, rejected: true, first: [1, false, "1"], second: [1, true, "2"], fits: true, released: true, remote: false });
     expect(requests).toContain("GET /yampdf/assets/pdf.worker.js");
-    expect(requests.every((url) => url.startsWith("GET /yampdf/") && !url.includes("private-test"))).toBe(true);
+    expect(requests.filter(url => url.includes("/api/"))).toEqual([]);
+    expect(requests.filter((url) => !url.startsWith("GET /yampdf/") || url.includes("private-test"))).toEqual([]);
   } finally {
     await browser?.close();
     await server.stop(true);
