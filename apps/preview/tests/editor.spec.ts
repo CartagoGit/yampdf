@@ -375,8 +375,8 @@ describe('examples gallery', () => {
 		expect(mediaArchivePreviewUrl('{"format":"yampdf-media","version":1,"assets":[{"mimeType":"text/html","dataUrl":"data:text/html;base64,AA=="}]}')).toBeNull();
 	});
 
-	test('>=19 built-in examples, bilingual names, advanced source and local visual assets', () => {
-		expect(BUILTIN_EXAMPLES.length).toBeGreaterThanOrEqual(19);
+	test('>=23 built-in examples, bilingual names, advanced source and local visual assets', () => {
+		expect(BUILTIN_EXAMPLES.length).toBeGreaterThanOrEqual(23);
 		expect(new Set(BUILTIN_EXAMPLES.map((example) => example.id)).size).toBe(BUILTIN_EXAMPLES.length);
 		const withImages = BUILTIN_EXAMPLES.filter((example) => /asset:[a-zA-Z0-9_-]+/.test(`${example.html}\n${example.css}`));
 		expect(withImages.length).toBeGreaterThanOrEqual(12);
@@ -397,13 +397,13 @@ describe('examples gallery', () => {
 			expect(e.builtin).toBe(true);
 		}
 	});
-	test('19 canonical archive files are complete, portable and parse through Import/Export', async () => {
+	test('canonical archive files are complete, portable and parse through Import/Export', async () => {
 		const templateDirectory = join(import.meta.dir, '../templates');
 		const assetDirectory = join(import.meta.dir, '../public/template-assets');
 		const files = readdirSync(templateDirectory).filter((file) => file.endsWith('.template.json')).sort();
 		const ids = new Set<string>();
 		const referencedAliases = new Set<string>();
-		expect(files).toHaveLength(19);
+		expect(files).toHaveLength(BUILTIN_EXAMPLES.length);
 		for (const file of files) {
 			const source = readFileSync(join(templateDirectory, file), 'utf8');
 			const archive = JSON.parse(source) as { format?: unknown; version?: unknown; templates?: unknown[] };

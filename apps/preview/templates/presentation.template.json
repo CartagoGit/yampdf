@@ -1,0 +1,39 @@
+{
+  "format": "yampdf-templates",
+  "version": 3,
+  "exportedAt": "2026-12-07T00:00:00.000Z",
+  "templates": [
+    {
+      "id": "presentation",
+      "builtin": true,
+      "name": {
+        "en": "Transit review · 16:9",
+        "es": "Presentación de movilidad · 16:9",
+        "fr": "Mobilité · 16:9",
+        "pt": "Mobilidade · 16:9"
+      },
+      "html": "<section>\n  <header>\n    HARBOUR / MOBILITY LAB\n    <b>01</b>\n  </header>\n  <h1>Night bus pilot</h1>\n  <p>\n    Service review for\n    <span data-copy=\"true\">the transport committee</span>\n  </p>\n  <footer>SEPTEMBER – NOVEMBER 2026 · DEMONSTRATION DATA</footer>\n</section>\n<section>\n  <header>\n    NIGHT NETWORK / RIDERSHIP\n    <b>02</b>\n  </header>\n  <h2>Saturday demand nearly doubled.</h2>\n  <div class=\"bars\">\n    <p>\n      Sep\n      <b>460</b>\n    </p>\n    <p>\n      Oct\n      <b>650</b>\n    </p>\n    <p>\n      Nov\n      <b>880</b>\n    </p>\n  </div>\n  <footer>AVERAGE BOARDINGS PER SATURDAY · ROUTES N1 AND N2</footer>\n</section>\n<section>\n  <header>\n    OPERATIONS / NEXT QUARTER\n    <b>03</b>\n  </header>\n  <h2>Close the 01:15 service gap.</h2>\n  <article>\n    <strong>+2</strong>\n    <p>\n      Add departures from Central Station at 01:15 and 01:45 on Saturdays for\n      eight weeks. Track missed connections and cost per boarding.\n    </p>\n  </article>\n  <footer>DECISION REQUESTED · 12 DECEMBER 2026</footer>\n</section>\n",
+      "css": "* {\n  box-sizing: border-box;\n}\nbody,\nh1,\nh2,\nh3,\np {\n  margin: 0;\n}\nbody {\n  font:\n    11pt/1.5 Ubuntu,\n    Arial,\n    sans-serif;\n  color: #142e39;\n}\nimg {\n  display: block;\n  width: 100%;\n  object-fit: cover;\n}\n@page {\n  size: 256mm 144mm;\n  margin: 0;\n}\nsection {\n  position: relative;\n  width: 256mm;\n  height: 144mm;\n  padding: 13mm 16mm;\n  background: #102e41;\n  color: #f8efd6;\n  break-after: page;\n}\nsection:nth-child(2) {\n  background: #f8efd6;\n  color: #102e41;\n}\nsection:last-child {\n  break-after: auto;\n  background: #a5debd;\n  color: #102e41;\n}\nheader,\nfooter {\n  font: 10pt monospace;\n  letter-spacing: 1pt;\n}\nheader {\n  display: flex;\n  justify-content: space-between;\n}\nfooter {\n  position: absolute;\n  bottom: 13mm;\n}\nh1 {\n  font:\n    64pt Georgia,\n    serif;\n  margin: 22mm 0 3mm;\n  color: #a5debd;\n}\nh2 {\n  font:\n    32pt Georgia,\n    serif;\n  margin: 12mm 0;\n}\np {\n  font-size: 17pt;\n}\n.bars p {\n  display: flex;\n  justify-content: space-between;\n  background: #165a57;\n  color: white;\n  font: 13pt monospace;\n  margin: 3mm 0;\n  padding: 3mm;\n  width: 46%;\n}\n.bars p:nth-child(2) {\n  width: 65%;\n}\n.bars p:last-child {\n  width: 88%;\n}\narticle {\n  display: flex;\n  gap: 16mm;\n  align-items: center;\n}\nstrong {\n  font:\n    70pt Georgia,\n    serif;\n}\n",
+      "styleType": "css",
+      "size": [
+        "256mm",
+        "144mm"
+      ],
+      "dataJson": "[]",
+      "projection": "",
+      "projectionRuntime": "web-ts",
+      "repeatEnabled": false,
+      "repeatOrder": "sequential",
+      "repeatCount": 1,
+      "mediaArchive": "{\"format\":\"yampdf-media\",\"version\":1,\"assets\":[]}",
+      "dataVariants": {
+        "registry": "data-variants.registry.json",
+        "ids": [
+          "presentation-1",
+          "presentation-2",
+          "presentation-3"
+        ]
+      }
+    }
+  ]
+}

@@ -11,12 +11,12 @@ These six reviewed CC BY 2.0 photographs represent the preview's architecture, b
 
 `provenance.json` is the complete license ledger. Every entry records the source URL, creator and rights holder, license identifier and URL, attribution, retrieval date, source and output dimensions, transformation, final byte count and SHA-256 digest. The current six files are 720 by 480 pixels, sRGB WebP and at most 48 KiB.
 
-## Portable template illustrations
+## Portable examples
 
-The gallery uses original artwork embedded in each version 3 template's `mediaArchive`. The six photographs above remain available separately. The CLI and web studio resolve the same `asset:<alias>` references offline. The resume stays text-only.
+Both clients load the same version 3 archives. The photographs in the examples are synthetic editorial images generated for YamPdf. People, organizations and project data are fictional. The six licensed photographs above are separate library assets.
 
-For the speaker badge and both single labels, use a lossless symbol with its quiet zone. Keep its encoded payload, printed reference, alternate text and ledger entry in sync. Decode a raster of the final PDF at 150 and 300 dpi before release.
+Use one original photograph per photographic example. Preserve the aspect ratio and use WebP with the metadata stripped. Keep each picture within 128 KiB and all embedded media together within 1 MiB. Keep commercial documents readable in print without decorative pictures. The original résumé uses selectable text throughout.
 
-Render artwork at 1440 × 960 from original compositions and encode it as lossless WebP. Keep each image within 48 KiB and the combined archive images within 832 KiB. Preserve aliases referenced by the data variants. Record each illustration's dimensions, origin, license, byte count and SHA-256 in `provenance.json`. Run `bun test apps/preview/tests/sdk-media.spec.ts` to validate the archives and their provenance.
+The speaker badge and both single labels contain lossless symbols with quiet zones. Keep each encoded payload, printed reference, alternate text and ledger entry in sync. Decode a raster of the final PDF at 150 and 300 dpi before release.
 
-The local preview server exposes only the allowlisted physical WebP set under the template-assets route.
+Every embedded asset has a local alias, source, dimensions, byte count and SHA-256 in `provenance.json`. Run `bun test apps/preview/tests/sdk-media.spec.ts` to validate the archives and their provenance. The preview server exposes only the allowlisted physical WebP set under the template-assets route.

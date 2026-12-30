@@ -167,1562 +167,19 @@
     {
       "file": "badge-view-01.webp",
       "storage": "template-archive",
-      "category": "portrait",
+      "category": "photograph",
       "templateId": "badge",
-      "section": 1,
       "alias": "badge-view-01",
-      "title": "Ada • analytical engine / portrait 1",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
+      "creator": "OpenAI ImageGen",
+      "sourceCatalogue": "Synthetic editorial photography for YamPdf",
       "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/badge.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
+      "transformation": "WebP, quality 71, metadata stripped",
       "dimensions": {
-        "width": 1440,
-        "height": 960
+        "width": 881,
+        "height": 1320
       },
-      "bytes": 19952,
-      "sha256": "0615757352aac2bf77888339b7437fe7417e04261225831e07b0ef7da2686523"
-    },
-    {
-      "file": "badge-view-02.webp",
-      "storage": "template-archive",
-      "category": "gear",
-      "templateId": "badge",
-      "section": 2,
-      "alias": "badge-view-02",
-      "title": "Ada • analytical engine / gear 2",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/badge.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 16154,
-      "sha256": "5efc920cde11a08187abdc0a4486aad593676b826b878483a6b37656dfbb896e"
-    },
-    {
-      "file": "badge-view-03.webp",
-      "storage": "template-archive",
-      "category": "stars",
-      "templateId": "badge",
-      "section": 3,
-      "alias": "badge-view-03",
-      "title": "Ada • analytical engine / stars 3",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/badge.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 22812,
-      "sha256": "ea91fa9182e783f993f875f67619ddb81c2aa99acb795d47367ef3effdcb0ca6"
-    },
-    {
-      "file": "case-study-view-01.webp",
-      "storage": "template-archive",
-      "category": "arches",
-      "templateId": "case-study",
-      "section": 1,
-      "alias": "case-study-view-01",
-      "title": "Casa de la Luz / arches 1",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/case-study.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 10082,
-      "sha256": "11fdc41d6a97e9e239c75ef4f730f15e76127b702a4b1902241a8f9f4b52aa57"
-    },
-    {
-      "file": "case-study-view-02.webp",
-      "storage": "template-archive",
-      "category": "room",
-      "templateId": "case-study",
-      "section": 2,
-      "alias": "case-study-view-02",
-      "title": "Casa de la Luz / room 2",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/case-study.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 6170,
-      "sha256": "36c4af256598a21eafec0ebc1320ca5d3ccad69766f6f432b4852b8864782699"
-    },
-    {
-      "file": "case-study-view-03.webp",
-      "storage": "template-archive",
-      "category": "window",
-      "templateId": "case-study",
-      "section": 3,
-      "alias": "case-study-view-03",
-      "title": "Casa de la Luz / window 3",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/case-study.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 7058,
-      "sha256": "2116cbcafec3805be2c576470c1608f27c5746063e79a5163a65f3031e54e3b7"
-    },
-    {
-      "file": "catalog-view-01.webp",
-      "storage": "template-archive",
-      "category": "lamp",
-      "templateId": "catalog",
-      "section": 1,
-      "alias": "catalog-view-01",
-      "title": "Atelier North / lamp 1",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/catalog.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 9414,
-      "sha256": "2c6dce94c53ec6cada9d5e1e3f0e1b7eae8db0436d01c813e5095e5e0d5dfc81"
-    },
-    {
-      "file": "catalog-view-02.webp",
-      "storage": "template-archive",
-      "category": "orbit",
-      "templateId": "catalog",
-      "section": 2,
-      "alias": "catalog-view-02",
-      "title": "Atelier North / orbit 2",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/catalog.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 19050,
-      "sha256": "e896462aa13ad08b91ccfaa9a0a037c9702c2a1804357993f7bacd835e898efe"
-    },
-    {
-      "file": "catalog-view-03.webp",
-      "storage": "template-archive",
-      "category": "room",
-      "templateId": "catalog",
-      "section": 3,
-      "alias": "catalog-view-03",
-      "title": "Atelier North / room 3",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/catalog.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 7142,
-      "sha256": "97b16b67f57e944c4a563e89d912f24fe1e229d620b0e2e5349e1fead1545576"
-    },
-    {
-      "file": "catalog-view-04.webp",
-      "storage": "template-archive",
-      "category": "ribs",
-      "templateId": "catalog",
-      "section": 4,
-      "alias": "catalog-view-04",
-      "title": "Atelier North / ribs 4",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/catalog.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 3786,
-      "sha256": "29e9a66ead6f0991530cf98b3bf5d3c612823f6e1391829fa56498d11dbf8422"
-    },
-    {
-      "file": "certificate-view-01.webp",
-      "storage": "template-archive",
-      "category": "flower",
-      "templateId": "certificate",
-      "section": 1,
-      "alias": "certificate-view-01",
-      "title": "Pressed flowers / flower 1",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/certificate.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 23454,
-      "sha256": "20d0aadd9fea4d49292fc41fa7f06e214768e89120d2a28db687307cd327acb9"
-    },
-    {
-      "file": "certificate-view-02.webp",
-      "storage": "template-archive",
-      "category": "leaves",
-      "templateId": "certificate",
-      "section": 2,
-      "alias": "certificate-view-02",
-      "title": "Pressed flowers / leaves 2",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/certificate.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 16082,
-      "sha256": "2d1ac2b66a051b2cda96e05ab418bc8ccdc7d2e045c3baac0f52d45576008a42"
-    },
-    {
-      "file": "certificate-view-03.webp",
-      "storage": "template-archive",
-      "category": "petals",
-      "templateId": "certificate",
-      "section": 3,
-      "alias": "certificate-view-03",
-      "title": "Pressed flowers / petals 3",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/certificate.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 21066,
-      "sha256": "0e2d2f01193f76d22b3542cf8939e55b8f5ff76cf23498ca83d2dd268e99e900"
-    },
-    {
-      "file": "event-ticket-view-01.webp",
-      "storage": "template-archive",
-      "category": "night",
-      "templateId": "event-ticket",
-      "section": 1,
-      "alias": "event-ticket-view-01",
-      "title": "Night Shift / night 1",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/event-ticket.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 6914,
-      "sha256": "225df58f00b5bc16fb0c48305db7588a181e5f289a668c3f425d8bfa737ce7c4"
-    },
-    {
-      "file": "event-ticket-view-02.webp",
-      "storage": "template-archive",
-      "category": "moon",
-      "templateId": "event-ticket",
-      "section": 2,
-      "alias": "event-ticket-view-02",
-      "title": "Night Shift / moon 2",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/event-ticket.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 9370,
-      "sha256": "fbe2dade62f09d1cc814a9b400ea7ec33873da47d83ec0c9d9cc2da568529fd7"
-    },
-    {
-      "file": "event-ticket-view-03.webp",
-      "storage": "template-archive",
-      "category": "lens",
-      "templateId": "event-ticket",
-      "section": 3,
-      "alias": "event-ticket-view-03",
-      "title": "Night Shift / lens 3",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/event-ticket.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 18622,
-      "sha256": "37b9b548dcc8c868d00e0c5fda8efe383fdcbb05208390741e81777f9413f19c"
-    },
-    {
-      "file": "invoice-view-01.webp",
-      "storage": "template-archive",
-      "category": "stairs",
-      "templateId": "invoice",
-      "section": 1,
-      "alias": "invoice-view-01",
-      "title": "Atelier North studio / stairs 1",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/invoice.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 7878,
-      "sha256": "d87b0a31c91edb76e7b15c271eb10f07f651696b344b6ac66a6a8efaa8babfca"
-    },
-    {
-      "file": "invoice-view-02.webp",
-      "storage": "template-archive",
-      "category": "window",
-      "templateId": "invoice",
-      "section": 2,
-      "alias": "invoice-view-02",
-      "title": "Atelier North studio / window 2",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/invoice.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 6908,
-      "sha256": "a964d419afa7ceeadfad944b3ff9c923d9cfd3321697ad3297e20d21d79562b0"
-    },
-    {
-      "file": "invoice-view-03.webp",
-      "storage": "template-archive",
-      "category": "arches",
-      "templateId": "invoice",
-      "section": 3,
-      "alias": "invoice-view-03",
-      "title": "Atelier North studio / arches 3",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/invoice.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 9884,
-      "sha256": "71fbea3809fbdbabb94f207518ebec9208c101020c9a2000aeda65a62ed1b560"
-    },
-    {
-      "file": "label-view-01.webp",
-      "storage": "template-archive",
-      "category": "lamp",
-      "templateId": "label",
-      "section": 1,
-      "alias": "label-view-01",
-      "title": "Pulse luminaire / lamp 1",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/label.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 9776,
-      "sha256": "d01ff261ee54e23efca58b79f28e197dd9a852ba488b786f41b59c09cb9a054e"
-    },
-    {
-      "file": "label-view-02.webp",
-      "storage": "template-archive",
-      "category": "ribs",
-      "templateId": "label",
-      "section": 2,
-      "alias": "label-view-02",
-      "title": "Pulse luminaire / ribs 2",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/label.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 3342,
-      "sha256": "f49351ba929d46bcfcb9e21acdd7ee92b1f63a4a655fea4b7982283abd4ac6a4"
-    },
-    {
-      "file": "label-view-03.webp",
-      "storage": "template-archive",
-      "category": "orbit",
-      "templateId": "label",
-      "section": 3,
-      "alias": "label-view-03",
-      "title": "Pulse luminaire / orbit 3",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/label.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 19268,
-      "sha256": "ee63b5556736ebf53e0088001ef0b32323be999f19b186234a467349ad75ddd5"
-    },
-    {
-      "file": "labels-view-01.webp",
-      "storage": "template-archive",
-      "category": "vessel",
-      "templateId": "labels",
-      "section": 1,
-      "alias": "labels-view-01",
-      "title": "Ceramic studies / vessel 1",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/labels.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 7504,
-      "sha256": "c1078065b841aaedf34d76fe03775e489b75e1701d16ccdb4a7bb38fe15ec8b6"
-    },
-    {
-      "file": "labels-view-02.webp",
-      "storage": "template-archive",
-      "category": "vessel",
-      "templateId": "labels",
-      "section": 2,
-      "alias": "labels-view-02",
-      "title": "Ceramic studies / vessel 2",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/labels.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 7306,
-      "sha256": "4f075bbc98eed5d66c2bae2fc342b6c307bb9d968a04a8fccbd40e419d19b863"
-    },
-    {
-      "file": "labels-view-03.webp",
-      "storage": "template-archive",
-      "category": "vessel",
-      "templateId": "labels",
-      "section": 3,
-      "alias": "labels-view-03",
-      "title": "Ceramic studies / vessel 3",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/labels.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 7696,
-      "sha256": "0d8422e2dea6849f24be0a417461149d183ad8354043975f0a30a0ea80288fdf"
-    },
-    {
-      "file": "labels-view-04.webp",
-      "storage": "template-archive",
-      "category": "vessel",
-      "templateId": "labels",
-      "section": 4,
-      "alias": "labels-view-04",
-      "title": "Ceramic studies / vessel 4",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/labels.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 11136,
-      "sha256": "6826a74e9f726808736cc214a9421369fc7522bf1c7d47b29619003eadca96ba"
-    },
-    {
-      "file": "labels-view-05.webp",
-      "storage": "template-archive",
-      "category": "vessel",
-      "templateId": "labels",
-      "section": 5,
-      "alias": "labels-view-05",
-      "title": "Ceramic studies / vessel 5",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/labels.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 8866,
-      "sha256": "e34b3ed8ddba5c35f306991e73b909d21e7a8d1bcb8c1c307c8211226e1b0639"
-    },
-    {
-      "file": "labels-view-06.webp",
-      "storage": "template-archive",
-      "category": "vessel",
-      "templateId": "labels",
-      "section": 6,
-      "alias": "labels-view-06",
-      "title": "Ceramic studies / vessel 6",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/labels.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 6188,
-      "sha256": "c252424b3da499245fa1a2d851467e82727903a128b198453121eefbcdf921b9"
-    },
-    {
-      "file": "labels-view-07.webp",
-      "storage": "template-archive",
-      "category": "vessel",
-      "templateId": "labels",
-      "section": 7,
-      "alias": "labels-view-07",
-      "title": "Ceramic studies / vessel 7",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/labels.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 8194,
-      "sha256": "9d6f92baf91f6650b411584d912157d0032302a11a2f87b0617b110aad5aed71"
-    },
-    {
-      "file": "labels-view-08.webp",
-      "storage": "template-archive",
-      "category": "vessel",
-      "templateId": "labels",
-      "section": 8,
-      "alias": "labels-view-08",
-      "title": "Ceramic studies / vessel 8",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/labels.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 8092,
-      "sha256": "7ea8ba1bd313c83952a8e330c83a634ab8d99e7c9ba20a71c3687b935939cd94"
-    },
-    {
-      "file": "labels-view-09.webp",
-      "storage": "template-archive",
-      "category": "vessel",
-      "templateId": "labels",
-      "section": 9,
-      "alias": "labels-view-09",
-      "title": "Ceramic studies / vessel 9",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/labels.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 8376,
-      "sha256": "3248573c06318452e739abb24cd1fb4d096512923572ec621a7bb82a0bdffa6a"
-    },
-    {
-      "file": "labels-view-10.webp",
-      "storage": "template-archive",
-      "category": "vessel",
-      "templateId": "labels",
-      "section": 10,
-      "alias": "labels-view-10",
-      "title": "Ceramic studies / vessel 10",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/labels.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 11762,
-      "sha256": "e373d686116abf9a156ae08d3c72a7abb9b3d31410b012e134964e884663f4b3"
-    },
-    {
-      "file": "labels-view-11.webp",
-      "storage": "template-archive",
-      "category": "vessel",
-      "templateId": "labels",
-      "section": 11,
-      "alias": "labels-view-11",
-      "title": "Ceramic studies / vessel 11",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/labels.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 7072,
-      "sha256": "2dccf20dbce96f1d673273174fc1db4ae02d40d14759e06023ab2ff05b2993c9"
-    },
-    {
-      "file": "labels-view-12.webp",
-      "storage": "template-archive",
-      "category": "vessel",
-      "templateId": "labels",
-      "section": 12,
-      "alias": "labels-view-12",
-      "title": "Ceramic studies / vessel 12",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/labels.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 7206,
-      "sha256": "4238548a664770f7c0620e9a925d62f3405e4b31c6d2ec99e176d5e329f60c18"
-    },
-    {
-      "file": "lookbook-view-01.webp",
-      "storage": "template-archive",
-      "category": "vessel",
-      "templateId": "lookbook",
-      "section": 1,
-      "alias": "lookbook-view-01",
-      "title": "Still life / vessel 1",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/lookbook.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 7938,
-      "sha256": "1f143ec8a4760e523e0c9b1d04f275a1eaa3188c7f503812430444085e8bedec"
-    },
-    {
-      "file": "lookbook-view-02.webp",
-      "storage": "template-archive",
-      "category": "orbit",
-      "templateId": "lookbook",
-      "section": 2,
-      "alias": "lookbook-view-02",
-      "title": "Still life / orbit 2",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/lookbook.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 18522,
-      "sha256": "d72a7ceb284d7f593a0f31a5cefda0553c76fc6baa67b665d6e2cbddaa721401"
-    },
-    {
-      "file": "lookbook-view-03.webp",
-      "storage": "template-archive",
-      "category": "room",
-      "templateId": "lookbook",
-      "section": 3,
-      "alias": "lookbook-view-03",
-      "title": "Still life / room 3",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/lookbook.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 7194,
-      "sha256": "1de21dc5e9404c46db6da6dabd57466a86107e7a74a608e252c5ea50a52e2aa5"
-    },
-    {
-      "file": "magazine-view-01.webp",
-      "storage": "template-archive",
-      "category": "portrait",
-      "templateId": "magazine",
-      "section": 1,
-      "alias": "magazine-view-01",
-      "title": "Future craft / portrait 1",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/magazine.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 19118,
-      "sha256": "c590c6887f4e1102b9f624c1f92726313728a6ea6ebdaa40d4bdda26ed5fa918"
-    },
-    {
-      "file": "magazine-view-02.webp",
-      "storage": "template-archive",
-      "category": "room",
-      "templateId": "magazine",
-      "section": 2,
-      "alias": "magazine-view-02",
-      "title": "Future craft / room 2",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/magazine.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 6056,
-      "sha256": "aa520534ee94107f661f8caee21192e96b77622888bcd10ec7c5fde2261b9280"
-    },
-    {
-      "file": "magazine-view-03.webp",
-      "storage": "template-archive",
-      "category": "arches",
-      "templateId": "magazine",
-      "section": 3,
-      "alias": "magazine-view-03",
-      "title": "Future craft / arches 3",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/magazine.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 10348,
-      "sha256": "867b444acfef2ef468a2bf229a3a1119c0ab8b84b1b36377fbbf307ba8daac8f"
-    },
-    {
-      "file": "menu-view-01.webp",
-      "storage": "template-archive",
-      "category": "tomato",
-      "templateId": "menu",
-      "section": 1,
-      "alias": "menu-view-01",
-      "title": "Materia / tomato 1",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/menu.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 32282,
-      "sha256": "3667d7bf0a3a9dcd0bb4f3cabc052b3ed50d2e50ca7f4933e6fdb9d24269385a"
-    },
-    {
-      "file": "menu-view-02.webp",
-      "storage": "template-archive",
-      "category": "leaves",
-      "templateId": "menu",
-      "section": 2,
-      "alias": "menu-view-02",
-      "title": "Materia / leaves 2",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/menu.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 15996,
-      "sha256": "c6b49045a5f4b7452c4689af200f75eb6d138591c6aa8bfa5e9cd2ff28dfeb5f"
-    },
-    {
-      "file": "menu-view-03.webp",
-      "storage": "template-archive",
-      "category": "petals",
-      "templateId": "menu",
-      "section": 3,
-      "alias": "menu-view-03",
-      "title": "Materia / petals 3",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/menu.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 21304,
-      "sha256": "50a1e5d396570d00b0940c8c4377fac161f488b515707067670b13c990598584"
-    },
-    {
-      "file": "mixed-view-01.webp",
-      "storage": "template-archive",
-      "category": "orbit",
-      "templateId": "mixed",
-      "section": 1,
-      "alias": "mixed-view-01",
-      "title": "Scale / orbit 1",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/mixed.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 18174,
-      "sha256": "6527890ab17b1c498919ee1be63e710bdde28549c468b1678c67305a709e07b0"
-    },
-    {
-      "file": "mixed-view-02.webp",
-      "storage": "template-archive",
-      "category": "window",
-      "templateId": "mixed",
-      "section": 2,
-      "alias": "mixed-view-02",
-      "title": "Scale / window 2",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/mixed.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 6728,
-      "sha256": "476f24e6600521ca29c4a3d0fed57d6217bcb01f3a115550a3e93e8db9222e37"
-    },
-    {
-      "file": "mixed-view-03.webp",
-      "storage": "template-archive",
-      "category": "ribs",
-      "templateId": "mixed",
-      "section": 3,
-      "alias": "mixed-view-03",
-      "title": "Scale / ribs 3",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/mixed.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 3904,
-      "sha256": "5e7340f1252ec349257fb6807037af591987b6fba306704735162f58d21da9ad"
-    },
-    {
-      "file": "portfolio-view-01.webp",
-      "storage": "template-archive",
-      "category": "room",
-      "templateId": "portfolio",
-      "section": 1,
-      "alias": "portfolio-view-01",
-      "title": "Identity / room 1",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/portfolio.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 7072,
-      "sha256": "4b5c6e7345086492b9362ae9afb14d6772a8f6b99a322d3b6d05877e5ef2b17f"
-    },
-    {
-      "file": "portfolio-view-02.webp",
-      "storage": "template-archive",
-      "category": "portrait",
-      "templateId": "portfolio",
-      "section": 2,
-      "alias": "portfolio-view-02",
-      "title": "Identity / portrait 2",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/portfolio.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 20158,
-      "sha256": "cd3d1463ae992cb20c7b3f145515f2d0dbb69f642d901f92e3f6dc8d327e021d"
-    },
-    {
-      "file": "portfolio-view-03.webp",
-      "storage": "template-archive",
-      "category": "stars",
-      "templateId": "portfolio",
-      "section": 3,
-      "alias": "portfolio-view-03",
-      "title": "Identity / stars 3",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/portfolio.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 19922,
-      "sha256": "e3ac773afd989a5cd645d277c2630df3feb008090a348f3f23bb75b6cf71b5de"
-    },
-    {
-      "file": "portfolio-view-04.webp",
-      "storage": "template-archive",
-      "category": "vessel",
-      "templateId": "portfolio",
-      "section": 4,
-      "alias": "portfolio-view-04",
-      "title": "Identity / vessel 4",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/portfolio.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 8696,
-      "sha256": "7dde049a0a6fc67852670308efea3e503cd196dba143012bf84481dddc8c85d9"
-    },
-    {
-      "file": "proposal-view-01.webp",
-      "storage": "template-archive",
-      "category": "window",
-      "templateId": "proposal",
-      "section": 1,
-      "alias": "proposal-view-01",
-      "title": "Structure / window 1",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/proposal.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 6942,
-      "sha256": "54a2a130ce7707a70155dbcdfcbdee0ee28febde1e82caf8de672b3c376cd353"
-    },
-    {
-      "file": "proposal-view-02.webp",
-      "storage": "template-archive",
-      "category": "stairs",
-      "templateId": "proposal",
-      "section": 2,
-      "alias": "proposal-view-02",
-      "title": "Structure / stairs 2",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/proposal.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 6812,
-      "sha256": "8bb455e139c2910c82cb72734b93950322855f6fa01a1c5862c425e55d01ffa8"
-    },
-    {
-      "file": "proposal-view-03.webp",
-      "storage": "template-archive",
-      "category": "room",
-      "templateId": "proposal",
-      "section": 3,
-      "alias": "proposal-view-03",
-      "title": "Structure / room 3",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/proposal.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 6118,
-      "sha256": "486fa83a454d797bfa1292127f260de93259af6b29f8f15415cc212822e73fc5"
-    },
-    {
-      "file": "recipe-view-01.webp",
-      "storage": "template-archive",
-      "category": "roots",
-      "templateId": "recipe",
-      "section": 1,
-      "alias": "recipe-view-01",
-      "title": "Kitchen garden / roots 1",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/recipe.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 22978,
-      "sha256": "fafa63d05348ffe356855795240da59d939f3a753f3ef03a4e0e8c16a2df74d6"
-    },
-    {
-      "file": "recipe-view-02.webp",
-      "storage": "template-archive",
-      "category": "leaves",
-      "templateId": "recipe",
-      "section": 2,
-      "alias": "recipe-view-02",
-      "title": "Kitchen garden / leaves 2",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/recipe.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 16106,
-      "sha256": "939af868aa91403615402037a851cf41ea57e2af6056f8024c424711f6b80ba9"
-    },
-    {
-      "file": "recipe-view-03.webp",
-      "storage": "template-archive",
-      "category": "flower",
-      "templateId": "recipe",
-      "section": 3,
-      "alias": "recipe-view-03",
-      "title": "Kitchen garden / flower 3",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/recipe.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 23742,
-      "sha256": "75be04ded8209b2559db33ab21ffb5bf51eb0be6006e77927c82aa1e24cadf69"
-    },
-    {
-      "file": "report-view-01.webp",
-      "storage": "template-archive",
-      "category": "ribs",
-      "templateId": "report",
-      "section": 1,
-      "alias": "report-view-01",
-      "title": "Progress / ribs 1",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/report.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 3384,
-      "sha256": "4da6070a40dedae04f7c56932da6982a3bd826b9f89bbdccaec0ace00f3490f1"
-    },
-    {
-      "file": "report-view-02.webp",
-      "storage": "template-archive",
-      "category": "room",
-      "templateId": "report",
-      "section": 2,
-      "alias": "report-view-02",
-      "title": "Progress / room 2",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/report.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 6608,
-      "sha256": "d3471df1d0bd67acb78029c4dbecc15cb4df93afbd6a7a1725f4c48dd0695cc6"
-    },
-    {
-      "file": "report-view-03.webp",
-      "storage": "template-archive",
-      "category": "stairs",
-      "templateId": "report",
-      "section": 3,
-      "alias": "report-view-03",
-      "title": "Progress / stairs 3",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/report.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 6842,
-      "sha256": "d3686d6b76f12999aa0578ecdff6fed3041ed48fce87ce6571fab9bb7641905d"
-    },
-    {
-      "file": "shipping-label-view-01.webp",
-      "storage": "template-archive",
-      "category": "route",
-      "templateId": "shipping-label",
-      "section": 1,
-      "alias": "shipping-label-view-01",
-      "title": "Dispatch / route 1",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/shipping-label.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 31874,
-      "sha256": "8bf43cfbe3f65f5f3f2d8400c90aa5d6d6375640ea24df354fda9637f1218eb7"
-    },
-    {
-      "file": "shipping-label-view-02.webp",
-      "storage": "template-archive",
-      "category": "window",
-      "templateId": "shipping-label",
-      "section": 2,
-      "alias": "shipping-label-view-02",
-      "title": "Dispatch / window 2",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/shipping-label.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 6798,
-      "sha256": "b23278cf29ccc4896d4abe4d83f8875ad2d7a288e583f371dda94c6076e75522"
-    },
-    {
-      "file": "shipping-label-view-03.webp",
-      "storage": "template-archive",
-      "category": "stars",
-      "templateId": "shipping-label",
-      "section": 3,
-      "alias": "shipping-label-view-03",
-      "title": "Dispatch / stars 3",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/shipping-label.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 20950,
-      "sha256": "849555fe387b1248a60c4ee49a404a5b1222d1e673f20852a32b2eddc48b12fb"
-    },
-    {
-      "file": "unicode-view-01.webp",
-      "storage": "template-archive",
-      "category": "leaves",
-      "templateId": "unicode",
-      "section": 1,
-      "alias": "unicode-view-01",
-      "title": "Botanical forms / leaves 1",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/unicode.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 15750,
-      "sha256": "246221aaf5796b67a0bc97a11cf68dd7d2135f3d64dbb49137266af1ef92a323"
-    },
-    {
-      "file": "unicode-view-02.webp",
-      "storage": "template-archive",
-      "category": "flower",
-      "templateId": "unicode",
-      "section": 2,
-      "alias": "unicode-view-02",
-      "title": "Botanical forms / flower 2",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/unicode.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 23248,
-      "sha256": "cdc58f7ac36b896d69faf896b03a3bcc899b0161b8d49e9a4bfc1cacef15a155"
-    },
-    {
-      "file": "unicode-view-03.webp",
-      "storage": "template-archive",
-      "category": "petals",
-      "templateId": "unicode",
-      "section": 3,
-      "alias": "unicode-view-03",
-      "title": "Botanical forms / petals 3",
-      "creator": "YamPdf contributors",
-      "license": {
-        "identifier": "BSD-3-Clause",
-        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
-      },
-      "attribution": "Original illustration for YamPdf",
-      "sourceCatalogue": "YamPdf",
-      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/unicode.template.json",
-      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
-      "dimensions": {
-        "width": 1440,
-        "height": 960
-      },
-      "bytes": 21122,
-      "sha256": "1354c1c0e2379fc9ae5174f1d3b7ac5d6d9f69e1cfe9408dcfbb5a30188ea166"
+      "bytes": 44578,
+      "sha256": "ec362e1f3d7c9c6f48202d524ff334a81bfc1b15a9dc9654de2f7c76035dbf12"
     },
     {
       "file": "badge-symbol.webp",
@@ -1747,6 +204,91 @@
       "sha256": "f900a6045d88e87f1a7f294a45a33646a06c43567291239f0e0bc00832fdbde3"
     },
     {
+      "file": "case-study-view-01.webp",
+      "storage": "template-archive",
+      "category": "photograph",
+      "templateId": "case-study",
+      "alias": "case-study-view-01",
+      "creator": "OpenAI ImageGen",
+      "sourceCatalogue": "Synthetic editorial photography for YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/case-study.template.json",
+      "transformation": "WebP, quality 71, metadata stripped",
+      "dimensions": {
+        "width": 1320,
+        "height": 880
+      },
+      "bytes": 111478,
+      "sha256": "ea4ef5f0f46ae917c2a805354c2aa0d66e50ea304de679e9fb05f7a337a7c031"
+    },
+    {
+      "file": "catalog-view-01.webp",
+      "storage": "template-archive",
+      "category": "photograph",
+      "templateId": "catalog",
+      "alias": "catalog-view-01",
+      "creator": "OpenAI ImageGen",
+      "sourceCatalogue": "Synthetic editorial photography for YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/catalog.template.json",
+      "transformation": "WebP, quality 71, metadata stripped",
+      "dimensions": {
+        "width": 1320,
+        "height": 743
+      },
+      "bytes": 43576,
+      "sha256": "c56d7d3cf2d03ee92e07e6fd47ca42e1d1e5fbe478e80b10a6da63a68e3f077b"
+    },
+    {
+      "file": "certificate-view-01.webp",
+      "storage": "template-archive",
+      "category": "photograph",
+      "templateId": "certificate",
+      "alias": "certificate-view-01",
+      "creator": "OpenAI ImageGen",
+      "sourceCatalogue": "Synthetic editorial photography for YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/certificate.template.json",
+      "transformation": "WebP, quality 71, metadata stripped",
+      "dimensions": {
+        "width": 587,
+        "height": 880
+      },
+      "bytes": 22470,
+      "sha256": "6bffb62ade9f97e5b9bc5552537388985d0b1be8667e4308aff0b40d26ef02e9"
+    },
+    {
+      "file": "delivery-note-view-01.webp",
+      "storage": "template-archive",
+      "category": "photograph",
+      "templateId": "delivery-note",
+      "alias": "delivery-note-view-01",
+      "creator": "OpenAI ImageGen",
+      "sourceCatalogue": "Synthetic editorial photography for YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/delivery-note.template.json",
+      "transformation": "WebP, quality 71, metadata stripped",
+      "dimensions": {
+        "width": 880,
+        "height": 587
+      },
+      "bytes": 82892,
+      "sha256": "92c0a403966c12c7478349c3b398be09d74293786cd8920347f1de03f97137cb"
+    },
+    {
+      "file": "event-ticket-view-01.webp",
+      "storage": "template-archive",
+      "category": "photograph",
+      "templateId": "event-ticket",
+      "alias": "event-ticket-view-01",
+      "creator": "OpenAI ImageGen",
+      "sourceCatalogue": "Synthetic editorial photography for YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/event-ticket.template.json",
+      "transformation": "WebP, quality 71, metadata stripped",
+      "dimensions": {
+        "width": 880,
+        "height": 588
+      },
+      "bytes": 63480,
+      "sha256": "d20ff2b67561501e2780470075831bd2cb86d624292e93184defe58b7b369a78"
+    },
+    {
       "file": "label-symbol.webp",
       "storage": "template-archive",
       "category": "symbol",
@@ -1769,6 +311,159 @@
       "sha256": "fcb8e7239e451639fb0699e41383fe3e54b7567a93c005a6734e2bd0308992dc"
     },
     {
+      "file": "lookbook-view-01.webp",
+      "storage": "template-archive",
+      "category": "photograph",
+      "templateId": "lookbook",
+      "alias": "lookbook-view-01",
+      "creator": "OpenAI ImageGen",
+      "sourceCatalogue": "Synthetic editorial photography for YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/lookbook.template.json",
+      "transformation": "WebP, quality 71, metadata stripped",
+      "dimensions": {
+        "width": 1320,
+        "height": 880
+      },
+      "bytes": 74078,
+      "sha256": "18201ebf74ec09a50ecf64f77fc75a12f68499700750424583571b9b6f4c0fb8"
+    },
+    {
+      "file": "magazine-view-01.webp",
+      "storage": "template-archive",
+      "category": "photograph",
+      "templateId": "magazine",
+      "alias": "magazine-view-01",
+      "creator": "OpenAI ImageGen",
+      "sourceCatalogue": "Synthetic editorial photography for YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/magazine.template.json",
+      "transformation": "WebP, quality 71, metadata stripped",
+      "dimensions": {
+        "width": 946,
+        "height": 1320
+      },
+      "bytes": 80826,
+      "sha256": "b289e71618247c95748cc6b1d0ba26c9faf4c5ccf5717c45945c9231a2cbb2f3"
+    },
+    {
+      "file": "menu-view-01.webp",
+      "storage": "template-archive",
+      "category": "photograph",
+      "templateId": "menu",
+      "alias": "menu-view-01",
+      "creator": "OpenAI ImageGen",
+      "sourceCatalogue": "Synthetic editorial photography for YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/menu.template.json",
+      "transformation": "WebP, quality 71, metadata stripped",
+      "dimensions": {
+        "width": 1000,
+        "height": 563
+      },
+      "bytes": 74180,
+      "sha256": "ad056855dc727cd869677a4cb5dde111bdebbfb0a8923a519ac610256a2a10f4"
+    },
+    {
+      "file": "mixed-view-01.webp",
+      "storage": "template-archive",
+      "category": "photograph",
+      "templateId": "mixed",
+      "alias": "mixed-view-01",
+      "creator": "OpenAI ImageGen",
+      "sourceCatalogue": "Synthetic editorial photography for YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/mixed.template.json",
+      "transformation": "WebP, quality 71, metadata stripped",
+      "dimensions": {
+        "width": 880,
+        "height": 1320
+      },
+      "bytes": 108116,
+      "sha256": "16778105f3219f665283d14707fd306b9e5dff96fbe0b17e25650b6b5982396d"
+    },
+    {
+      "file": "photo-resume-view-01.webp",
+      "storage": "template-archive",
+      "category": "photograph",
+      "templateId": "photo-resume",
+      "alias": "photo-resume-view-01",
+      "creator": "OpenAI ImageGen",
+      "sourceCatalogue": "Synthetic editorial photography for YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/photo-resume.template.json",
+      "transformation": "WebP, quality 71, metadata stripped",
+      "dimensions": {
+        "width": 880,
+        "height": 880
+      },
+      "bytes": 28236,
+      "sha256": "fa39933f3769ee6a6ecf2fb13001531af6c7723817186fc4a8cac6305f1ddd05"
+    },
+    {
+      "file": "portfolio-view-01.webp",
+      "storage": "template-archive",
+      "category": "photograph",
+      "templateId": "portfolio",
+      "alias": "portfolio-view-01",
+      "creator": "OpenAI ImageGen",
+      "sourceCatalogue": "Synthetic editorial photography for YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/portfolio.template.json",
+      "transformation": "WebP, quality 71, metadata stripped",
+      "dimensions": {
+        "width": 880,
+        "height": 1320
+      },
+      "bytes": 49068,
+      "sha256": "3e0c24f4357893cb70e8b7d0349280102d271bb2402fd90a208e5ec4e85986c6"
+    },
+    {
+      "file": "recipe-view-01.webp",
+      "storage": "template-archive",
+      "category": "photograph",
+      "templateId": "recipe",
+      "alias": "recipe-view-01",
+      "creator": "OpenAI ImageGen",
+      "sourceCatalogue": "Synthetic editorial photography for YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/recipe.template.json",
+      "transformation": "WebP, quality 71, metadata stripped",
+      "dimensions": {
+        "width": 1000,
+        "height": 667
+      },
+      "bytes": 108894,
+      "sha256": "e5e042cbf3c4d262bae85c012cdd8a6a2ef055c984e882d346d5edbe29178f6a"
+    },
+    {
+      "file": "report-view-01.webp",
+      "storage": "template-archive",
+      "category": "photograph",
+      "templateId": "report",
+      "alias": "report-view-01",
+      "creator": "OpenAI ImageGen",
+      "sourceCatalogue": "Synthetic editorial photography for YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/report.template.json",
+      "transformation": "WebP, quality 71, metadata stripped",
+      "dimensions": {
+        "width": 1440,
+        "height": 480
+      },
+      "bytes": 19386,
+      "sha256": "0b16baf15e7373b1f2e2cc3fdea15a2b17b95c39ee8e08fddb158c194c8d5574"
+    },
+    {
+      "file": "service-agreement-view-01.webp",
+      "storage": "template-archive",
+      "category": "photograph",
+      "templateId": "service-agreement",
+      "alias": "service-agreement-view-01",
+      "creator": "OpenAI ImageGen",
+      "sourceCatalogue": "Synthetic editorial photography for YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/service-agreement.template.json",
+      "transformation": "WebP, quality 71, metadata stripped",
+      "dimensions": {
+        "width": 880,
+        "height": 587
+      },
+      "bytes": 53098,
+      "sha256": "928b0916dd08f163f926252e7b2bac3411429b9df35b19f73b0b1eb70da0a345"
+    },
+    {
       "file": "shipping-label-symbol.webp",
       "storage": "template-archive",
       "category": "symbol",
@@ -1789,6 +484,26 @@
       },
       "bytes": 154,
       "sha256": "10bf890666991fba3f821879c82d940f7b7bb37860853cc41b41dec400da582b"
+    },
+    {
+      "file": "folio-mark.webp",
+      "storage": "template-archive",
+      "category": "wordmark",
+      "templateId": "invoice",
+      "alias": "folio-mark",
+      "creator": "YamPdf contributors",
+      "license": {
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
+      },
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/invoice.template.json",
+      "transformation": "Original folded paper monogram, lossless WebP",
+      "dimensions": {
+        "width": 900,
+        "height": 900
+      },
+      "bytes": 3908,
+      "sha256": "513b3b9ee794628b56e39a80e4c159b384781df4fe9e1a2db9128a6995cf2429"
     }
   ]
 }
