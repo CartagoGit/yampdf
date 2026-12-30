@@ -295,6 +295,7 @@ ${studioStyles}`);
   }
   await buildReader(repositoryRoot, join(output, "assets"));
   await buildStudio(repositoryRoot, output, nativeGallery);
+  await writeFile(join(output, "assets/studio/capabilities.json"), JSON.stringify(catalog));
   const controls = await Bun.build({
     entrypoints: [join(appRoot, "src/client/site-controls.ui.ts")],
     splitting: true,
