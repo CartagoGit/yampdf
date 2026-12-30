@@ -2,7 +2,7 @@
 id: c-bf403556
 title: "Record the certified merge and benchmark patch and activate its Pages handoff"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
