@@ -6,7 +6,7 @@ import { AppActionButton, AppActionLink } from '../../../../libs/app-shell/app-a
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { StudioComparison, StudioData, StudioVisual } from '../data/studio.model.ts';
 import { NativeCapacityPanel } from './native-capacity-panel.component.tsx';
-import { CoverageOverview } from './coverage.component.tsx';
+import { compareWorkloads, CoverageOverview } from './coverage.component.tsx';
 import type { PreviewLinkLocale } from '../../../../libs/capabilities/preview-link-preferences.constant.ts';
 
 type Locale = PreviewLinkLocale;
@@ -527,7 +527,7 @@ export function StudioView({ locale, assetBase, data, loadError = false }: Props
   const selectedComparisons = cohort.filter((item) => selectedAlternativeIds.includes(alternativeId(item)));
   const selected = selectedAlternativeIds.length === 0 ? undefined
     : selectedComparisons.find((item) => item.key === selection.comparison) ?? selectedComparisons[0] ?? selectedRecord;
-  const workloads = [...new Set((eligibleForLanguage.length ? eligibleForLanguage : comparisonsForLanguage).map((item) => item.workloadId))].sort();
+  const workloads = [...new Set((eligibleForLanguage.length ? eligibleForLanguage : comparisonsForLanguage).map((item) => item.workloadId))].sort(compareWorkloads);
   const laneAttempt = data.laneAttempts?.find(({ language }) => language === selection.language);
 
   useEffect(() => {

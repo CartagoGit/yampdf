@@ -305,3 +305,15 @@ test('chart offers only matched metrics and preserves measured zeros without a t
     expect(chart).not.toMatch(/NaN|Infinity|speed-ratio/);
   }
 });
+
+test('coverage groups two aligned library rows per workload in numeric order', () => {
+  const comparisons = [10, 100, 2].map(n => comparison('comparable', [], { key: String(n), workloadId: 'merge-' + n }));
+  const html = render(h(CoverageOverview, { comparisons, locale: 'en', selectedKey: '', onSelect: () => {},
+    workloadName: id => id, languageName: id => id }));
+  const table = html.split('<table')[1]!.split('</table>')[0]!;
+  expect(table.match(/merge-\d+(?=<)/g)).toEqual(['merge-2', 'merge-10', 'merge-100']);
+  expect(table.match(/scope="rowgroup"/g)).toHaveLength(3);
+  expect(table.match(/scope="row"/g)).toHaveLength(6);
+  expect(table.match(/<tbody/g)).toHaveLength(3);
+  expect(table).toMatch(/YamPdf[^]*120 ms[^]*<\/tr><tr>[^]*pdf-lib[^]*90 ms/);
+});
