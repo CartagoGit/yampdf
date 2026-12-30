@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.11.10 - 2026-12-30
+
+### Fixed
+
+- Share Preview syntax colors and simplify installation
+
 ## 0.11.9 - 2026-12-30
 
 ### Fixed
