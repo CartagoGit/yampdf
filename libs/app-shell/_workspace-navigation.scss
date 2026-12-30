@@ -138,8 +138,34 @@ html:has(.site-drawer[open]) { overflow: hidden; }
 
 .site-header.app-shell__bar {
   align-items: center;
-  .app-shell__navigation { border: 0; }
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+
+  // Fade the surface and its blur together, beneath the interactive content.
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--surface);
+    mask-image: linear-gradient(to bottom, black calc(100% - var(--space-2)), transparent);
+    @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+      background: color-mix(in srgb, var(--surface) 88%, transparent);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+  }
+
+  .app-shell__navigation {
+    border: 0;
+    justify-content: stretch;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
   .app-shell__navigation a {
+    padding: .375rem .625rem;
     white-space: nowrap;
     isolation: isolate;
     border-radius: 100vmax;
@@ -156,16 +182,23 @@ html:has(.site-drawer[open]) { overflow: hidden; }
       }
     }
   }
-  @media (min-width: 961px) and (max-width: 1240px) {
+  @media (min-width: 701px) and (max-width: 1200px) {
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
     .app-shell__navigation {
-      order: 0;
-      flex: 1 1 auto;
-      grid-auto-columns: minmax(0, auto);
-      a { flex-direction: column; font-size: .73rem; gap: .15rem; }
+      order: 1;
+      flex: 1 1 100%;
     }
-    .app-shell__controls { grid-template-columns: repeat(2, minmax(0, 7rem)); }
-    .sub { display: none; }
   }
+  @media (min-width: 1201px) {
+    flex-wrap: nowrap;
+    .app-shell__navigation { order: 0; flex: 1 1 0; }
+    .app-shell__controls { grid-template-columns: repeat(2, minmax(0, 7rem)); }
+  }
+  @media (min-width: 1201px) and (max-width: 1379px) {
+    .app-shell__navigation a { flex-direction: column; font-size: .78rem; gap: .15rem; }
+  }
+  @media (min-width: 961px) and (max-width: 1240px) { .sub { display: none; } }
   .site-menu[hidden] { display: none; }
   @media (max-width: 700px) {
     .app-shell__identity, .app-shell__brand { flex: 1; }
@@ -176,6 +209,11 @@ html:has(.site-drawer[open]) { overflow: hidden; }
 .site-header, .site-footer {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+}
+
+.app-shell .app-footer.site-footer:not(:where(.site-drawer *)) {
+  padding-block-start: var(--space-2);
+  background: linear-gradient(to bottom, transparent, var(--surface) var(--space-2));
 }
 
 @media (min-width: 961px) {
