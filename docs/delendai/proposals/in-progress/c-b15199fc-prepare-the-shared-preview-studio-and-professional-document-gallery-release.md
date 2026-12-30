@@ -2,7 +2,7 @@
 id: c-b15199fc
 title: "Prepare the shared Preview studio and professional document gallery release"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
