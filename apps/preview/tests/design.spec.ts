@@ -1055,7 +1055,25 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			dropdown.querySelector('.dd-btn').click();
 			return ready;
 		};
-		const sdkTechnologyMenuReady = inspectTechnologyMenu('sdkLang');
+		const inspectLanguageMenu = async (id) => {
+			const select = byId(id);
+			const dropdown = select.closest('.dd');
+			const trigger = dropdown.querySelector('.dd-btn');
+			trigger.click();
+			const icons = [...dropdown.querySelectorAll('.dd-option img[data-icon-kind="language"]')];
+			const selected = trigger.querySelector('img[data-icon-kind="language"]');
+			const expected = [...select.options].filter((option) => option.value);
+			await Promise.all(icons.map((icon) => icon.decode()));
+			trigger.click();
+			return icons.length === expected.length && icons.length > 0
+				&& (select.value ? selected?.getAttribute('src') === select.selectedOptions[0].dataset.iconSrc : !selected)
+				&& icons.every((icon, index) => icon.naturalWidth > 0 && icon.alt === ''
+					&& icon.getAttribute('src').startsWith('/assets/languages/')
+					&& icon.getAttribute('src') === expected[index].dataset.iconSrc
+					&& getComputedStyle(icon).filter === 'none');
+		};
+		const sdkLanguageMenusReady = await inspectLanguageMenu('sdkLang')
+			&& await inspectLanguageMenu('summaryLanguage') && await inspectLanguageMenu('sdkExecution');
 		const languageDropdown = byId('lang').closest('.dd');
 		languageDropdown.querySelector('.dd-btn').click();
 		const nativeFlags = [...languageDropdown.querySelectorAll('.dd-option img')];
@@ -1069,7 +1087,6 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const technologyMarks = [
 			document.querySelector('[data-technology-icon="html"]'),
 			byId('styleType').closest('.dd')?.querySelector('.dd-btn .technology-icon'),
-			byId('sdkLang').closest('.dd')?.querySelector('.dd-btn .technology-icon'),
 		];
 		const technologyIconsReady = technologyMarks.every((icon) => {
 			if (!icon) return false;
@@ -1975,7 +1992,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			serverProjectionExplicit,
 			technologyPreloaded,
 			technologyIconsReady,
-			sdkTechnologyMenuReady,
+			sdkLanguageMenusReady,
 			styleTechnologyMenuReady,
 			flagIconsNative,
 			technologyThemeColors,
@@ -2680,7 +2697,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 				serverProjectionExplicit: true,
 				technologyPreloaded: true,
 				technologyIconsReady: true,
-				sdkTechnologyMenuReady: true,
+				sdkLanguageMenusReady: true,
 				styleTechnologyMenuReady: true,
 				flagIconsNative: true,
 				noPageOverflow: true,
@@ -2850,7 +2867,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 				for (const kind of ['idle', 'busy', 'ok', 'error']) {
 					expect(themeStateStyles[theme]![kind]!.badgeColor).not.toBe('');
 				}
-				expect(technologyThemeColors[theme]).toHaveLength(3);
+				expect(technologyThemeColors[theme]).toHaveLength(2);
 				for (const style of technologyThemeColors[theme]!) {
 					expect(style.maskImage).not.toBe('none');
 					expect(style.backgroundColor).toBe(style.color);
