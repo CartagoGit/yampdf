@@ -224,6 +224,15 @@ async function exerciseReader(route: string, failAdapter: boolean) {
             throw Error(fit + ' lost the local PDF page-two anchor after rendering');
           }
         }
+        // The last page has no following sheet to supply the scroll room for this alignment.
+        jump.value = '3';
+        jump.dispatchEvent(new Event('change', { bubbles: true }));
+        doc.getElementById('fitPageHeight').click();
+        await waitFor('Last page fit', () => {
+          const last = doc.querySelector('#pages .pdf-sheet[data-page="3"]');
+          return jump.value === '3' && last?.querySelector('canvas') && Math.abs(last.getBoundingClientRect().top
+            - viewer.getBoundingClientRect().top - viewer.clientTop - parseFloat(getComputedStyle(viewer).paddingTop)) <= 1;
+        });
         doc.querySelector('#returnToPreview').click();
         if (doc.querySelector('#zoomLevel').value !== '125%') throw Error('Lost browser zoom after local PDF');
         if (doc.querySelector('#pages canvas')) throw Error('Local PDF was retained after return');
