@@ -26,6 +26,8 @@ for (const { label, large, repaint, lang, expected } of scenarios) {
 		let job: Record<string, unknown> | undefined;
 		let clock = 0;
 		let startupSignal: AbortSignal | undefined;
+		let resumeStartup: (() => void) | undefined;
+		let draftRequests = 0;
 		let preparations = 0;
 		let publications = 0;
 		const setRangeSource = () => { clock += 5; };
@@ -67,7 +69,7 @@ for (const { label, large, repaint, lang, expected } of scenarios) {
 			if (path === '/api/session') {
 				if (!job) {
 					startupSignal = init?.signal ?? undefined;
-					if (large) throw new DOMException('Session timed out', 'TimeoutError');
+					if (large) await new Promise<void>(resolve => { resumeStartup = resolve; });
 					return Response.json({ hasPdf: false });
 				}
 				clock += 1200;
@@ -83,7 +85,7 @@ for (const { label, large, repaint, lang, expected } of scenarios) {
 				language: () => lang, syncDocumentState: noop, setStatus: (...status) => statuses.push(status),
 				setCodeState: noop, renderViewerProgress: () => finalRenderActivity.push(command.isFinalRendering), setStyleDiagnostic: noop,
 				cancelAutoPreview: noop, cancelProjectionValidation: noop,
-				scheduleLivePreview: noop, currentRepeatMode: () => large ? 'count' : 'off', useProjectionConsent: () => false,
+				scheduleLivePreview: () => { draftRequests++; }, currentRepeatMode: () => large ? 'count' : 'off', useProjectionConsent: () => false,
 				expectedPublicationIdentity: () => identity, pdfViewer: viewer as unknown as PreviewCommandDependencies['pdfViewer'],
 				renderSummary: noop, markMeasurementsPrevious: noop, publishMeasurements: noop,
 				friendlyError: String, health: async () => {},
@@ -93,11 +95,13 @@ for (const { label, large, repaint, lang, expected } of scenarios) {
 			command.setExecutionSelectionBlock(null);
 			expect(controls.disabled).toBe(true);
 			const bootstrap = command.bootstrapFinalSession();
-			expect(controls.disabled).toBe(true);
-			await bootstrap;
-			expect(startupSignal).toBeInstanceOf(AbortSignal);
 			expect(controls.disabled).toBe(false);
+			expect(startupSignal).toBeInstanceOf(AbortSignal);
+			if (!large) await bootstrap;
 			await command.renderFinalDocument('fit-first-page');
+			resumeStartup?.();
+			await bootstrap;
+			expect(draftRequests).toBe(large ? 0 : 1);
 			expect(placements).toEqual(repaint ? ['fit-first-page', 'fit-first-page'] : ['fit-first-page']);
 			expect(finalRenderActivity).toEqual([true, false]);
 			expect(statuses).toEqual([['rendering', 'busy'], ['rendered', 'ok', expected]]);
