@@ -2,7 +2,7 @@
 id: x-0e29ce98
 title: "Use original-color HTML and stylesheet icons in Preview"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-30
