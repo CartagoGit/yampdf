@@ -7,7 +7,6 @@
 	.status-row > .status { min-block-size: 2lh; }
 }
 @media (max-width: 860px) {
-	.app-shell { width: calc(100% - 24px); }
 	.field-examples { grid-column: 1 / -1; }
 	.field-examples .dd,
 	.field-compact .dd { width: 100%; min-width: 0; }
@@ -16,13 +15,6 @@
 	.viewer-workspace { flex: 0 0 560px; width: 100%; height: 560px; min-height: 560px; }
 }
 @media (max-width: 640px) {
-	.app-shell { width: calc(100% - 16px); }
-	.app-bar {
-		top: var(--space-2);
-		min-height: 0;
-		margin: var(--space-2) 0 var(--space-3);
-		padding: var(--space-2) var(--space-3);
-	}
 	.workspace { gap: var(--space-3); }
 	.panel { padding: var(--space-3); }
 	.panel-head { align-items: flex-start; flex-wrap: wrap; }

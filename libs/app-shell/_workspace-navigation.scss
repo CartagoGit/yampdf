@@ -1,3 +1,7 @@
+@media screen and (max-width: 960px) {
+  :root:has(.site-header) { scrollbar-width: thin; scrollbar-gutter: stable; }
+}
+
 .site-menu {
   display: grid;
   place-items: center;
@@ -76,7 +80,7 @@ html:has(.site-drawer[open]) { overflow: hidden; }
 }
 
 .site-footer {
-  padding: .65rem var(--page-gutter);
+  padding: .65rem 0;
   border: 0;
   gap: .35rem;
   grid-template-columns: auto auto 1fr;
@@ -139,7 +143,51 @@ html:has(.site-drawer[open]) { overflow: hidden; }
   }
   .site-menu[hidden] { display: none; }
   @media (max-width: 700px) {
-    .app-shell__brand { flex: 1; }
+    .app-shell__identity, .app-shell__brand { flex: 1; }
     .sub { display: none; }
   }
+}
+
+.site-header, .site-footer {
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+@media (min-width: 961px) {
+  .site-header .app-shell__identity { flex: 0 0 260px; }
+  .site-header .app-shell__brand { width: 100%; }
+  .site-footer { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+  .site-footer__identity { justify-content: start; }
+  .site-footer .f-link { width: min(2.45rem, 3.4vw); }
+  .site-footer__owner small { font-size: min(.79rem, 1.12vw); }
+}
+
+.site-header.app-shell__bar, .site-footer { animation: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+
+  .site-header { view-transition-name: masthead; }
+  .site-footer { view-transition-name: colophon; }
+
+  ::view-transition-group(*) {
+    animation-duration: var(--speed-slow);
+    animation-timing-function: var(--motion-emphasized);
+  }
+
+  // The root captures only the viewport, including on long comparison pages.
+  ::view-transition-old(root) { animation: sheet-out var(--speed) ease-in both; }
+  ::view-transition-new(root) { animation: sheet-in var(--speed-slow) var(--motion-emphasized) both; }
+  // A browser can skip the snapshot even when it supports document transitions.
+  @supports not (view-transition-name: page) { :where(#site-content, [data-static-studio] main) { animation: sheet-settle var(--speed) var(--motion-standard); } }
+}
+
+@keyframes sheet-out {
+  to { transform: translateY(-.45rem); }
+}
+@keyframes sheet-in {
+  from { opacity: 0; transform: translateY(.45rem); }
+}
+@keyframes sheet-settle {
+  from { opacity: .9; translate: 0 .45rem; }
 }

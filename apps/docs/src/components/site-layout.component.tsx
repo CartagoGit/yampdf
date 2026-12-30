@@ -163,7 +163,7 @@ export function SiteLayout({
         <script dangerouslySetInnerHTML={{ __html: themeBootstrap }} />
         <link rel="stylesheet" href={`${base}assets/${studio ? "studio/style.css" : "site.css"}`} />
       </head>
-      <body>
+      <body class={studio ? undefined : "app-shell"}>
         {studio ? <>
           <div class="app-shell"><div id="preview-chrome">
             <PreviewChrome locale={locale} header={header} footer={footer} translateInPlace />
