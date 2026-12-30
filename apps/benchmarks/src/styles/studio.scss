@@ -38,43 +38,40 @@
   --bench-accent-ink: var(--accent-ink);
   --bench-teal: var(--accent);
   --bench-radius: var(--radius-lg);
-  width: min(100% - 2 * var(--page-gutter), 76rem);
-  margin: 0 auto;
-  padding: var(--section-gap) 0 var(--space-8);
+  @include primitives.page-content;
   color: var(--bench-ink);
   font-family: var(--font-ui);
 
-  &__hero {
+  &__hero { @include primitives.page-mast; }
+  &__hero-copy { @include primitives.page-intro; }
+  &__hero-state {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(13rem, 19rem);
-    align-items: end;
-    gap: clamp(1rem, 3vw, 2rem);
-    padding: clamp(1.1rem, 2.5vw, 1.8rem);
-    position: relative;
-    padding-inline: 0;
-  }
+    justify-items: end;
+    gap: var(--space-1);
+    color: var(--bench-muted);
+    font-size: .85rem;
+    line-height: 1.4;
 
-  &__hero-copy > p:last-child { max-width: 46rem; margin: .4rem 0 0; color: var(--bench-muted); font-size: clamp(.9rem, 1.3vw, 1rem); line-height: 1.45; }
-  &__hero h1 { margin: .2rem 0 .35rem; @include primitives.page-title; }
-  &__eyebrow { margin: 0; color: var(--bench-accent); font-size: .76rem; font-weight: 850; letter-spacing: .13em; text-transform: uppercase; }
-  &__hero-state { display: grid; gap: .45rem; padding: 1rem 1.15rem; border-radius: var(--radius-lg); background: color-mix(in srgb, var(--bench-accent) 6%, var(--bench-panel)); }
-  &__state-label { color: var(--bench-muted); font-size: .78rem; font-weight: 700; }
-  &__hero-state strong { overflow-wrap: anywhere; }
+    a { color: var(--accent-text); font-weight: 700; text-underline-offset: .2em; }
+    strong { color: var(--bench-ink); }
+  }
+  &__eyebrow { margin: 0; color: var(--accent-text); font-size: .76rem; font-weight: 850; letter-spacing: .13em; text-transform: uppercase; }
 
   &__selection {
     @include primitives.panel-surface($background: var(--bench-panel), $border: 0, $radius: var(--bench-radius), $shadow: none);
     display: grid;
-    grid-template-columns: 1fr 1.1fr 1.55fr minmax(10rem, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1.4fr) minmax(10rem, .8fr);
     align-items: end;
     gap: .65rem .8rem;
-    margin: .8rem 0;
-    padding: .8rem;
+    padding: var(--space-4);
   }
 
   &__select-field { display: grid; gap: .42rem; min-width: 0; }
+  &__select-field label { display: flex; align-items: center; gap: var(--space-2); min-height: 1.75rem; }
   &__select-field label, &__section-heading label { color: var(--bench-muted); font-size: .8rem; font-weight: 750; }
   &__select-field select, &__section-heading select {
     width: 100%;
+    text-overflow: ellipsis;
   }
   &__package-field { min-width: 0; margin: 0; padding: 0; border: 0; }
   &__package-field legend { margin-bottom: .35rem; color: var(--bench-muted); font-size: .8rem; font-weight: 750; }
@@ -109,6 +106,7 @@
     padding: clamp(.8rem, 2vw, 1.2rem);
   }
 
+  &__record > .app-action { margin-top: var(--space-3); }
   &__badge { display: inline-flex; align-items: center; padding: .4rem .65rem; border-radius: 999px; color: var(--bench-accent-ink); background: var(--bench-accent); font-size: .77rem; font-weight: 800; }
   &__badge--incompatible { color: var(--bench-ink); background: color-mix(in srgb, var(--danger) 26%, var(--bench-panel)); }
   &__metadata-grid dt, &__participant dt { color: var(--bench-muted); font-size: .875rem; font-weight: 750; }
@@ -303,7 +301,13 @@
 
 @media (max-width: 850px) {
   .bench-studio {
-    &__hero { grid-template-columns: 1fr; }
+    &__hero-state {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: var(--space-1) var(--space-3);
+      font-size: .8rem;
+    }
     &__selection { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     &__package-field, &__share { grid-column: 1 / -1; }
   }
@@ -311,19 +315,17 @@
 
 @media (max-width: 560px) {
   .bench-studio {
-    padding-top: 0;
-    &__hero { grid-template-columns: minmax(0, 1fr); gap: .3rem; padding: .45rem; border-radius: .75rem; }
-    &__hero h1 { font-size: 1.5rem; }
-    &__hero-copy > p:last-child { margin-top: .2rem; font-size: .875rem; line-height: 1.2; }
-    &__hero-state { grid-template-columns: auto 1fr; align-items: center; gap: .3rem; padding: .3rem .4rem; border-inline-start-width: 2px; font-size: .72rem; }
-    &__selection { grid-template-columns: repeat(2, minmax(0, 1fr)); min-width: 0; gap: var(--space-2); margin: .3rem 0; padding: .4rem; }
+    &__selection { grid-template-columns: minmax(0, 1fr); min-width: 0; gap: var(--space-2); padding: var(--space-2); }
     &__select-field { gap: var(--space-1); }
+    &__select-field:first-child { grid-template-columns: 1fr minmax(0, 1fr); align-items: center; }
+    &__select-field label { min-height: 0; font-size: .8rem; }
+    &__record > .app-action { margin-top: var(--space-2); }
     &__package-field { grid-column: 1 / -1; padding: .2rem .15rem; }
-    &__select-field label { font-size: .8rem; }
+    &__package-field > p { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     &__select-field select { min-height: var(--control-height); padding: .35rem 1.2rem .35rem .4rem; font-size: .875rem; }
     &__share { grid-column: 1 / -1; align-items: center; }
-    &__share > span { display: none; }
-    &__button { min-height: var(--control-height); padding: .4rem .55rem; font-size: .875rem; }
+    &__share > span:not([role="status"]) { display: none; }
+    &__button { width: 100%; min-height: var(--control-height); padding: .4rem .55rem; font-size: .875rem; }
     &__record, &__metadata, &__metrics, &__samples, &__visuals, &__chart, &__speed-chart, &__empty { margin-top: .4rem; padding: .5rem; }
     &__eyebrow { letter-spacing: .025em; text-transform: none; }
     &__section-heading { align-items: start; flex-direction: column; gap: .45rem; }
