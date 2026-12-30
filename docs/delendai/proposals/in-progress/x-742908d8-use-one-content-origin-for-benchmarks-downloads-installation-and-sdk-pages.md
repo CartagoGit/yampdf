@@ -2,7 +2,7 @@
 id: x-742908d8
 title: "Use one content origin for Benchmarks, Downloads, installation and SDK pages"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
