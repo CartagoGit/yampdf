@@ -130,6 +130,13 @@ interface BrowserViewport {
 export class PdfViewerController {
 	private browserViewport: BrowserViewport | null = null;
 
+	fitBrowserPage(mode: PdfFitMode, [width, height]: readonly [number, number], output: HTMLElement): number {
+		const pointsPerMm = 72 / 25.4;
+		const inset = 32;
+		return calculateFitZoom([{ width: width * pointsPerMm, height: height * pointsPerMm }], mode,
+			{ width: output.clientWidth - inset, height: output.clientHeight - inset });
+	}
+
 	setBrowserViewport(viewport: BrowserViewport | null): void {
 		if (viewport && this.localMode) {
 			this.localMode = false;

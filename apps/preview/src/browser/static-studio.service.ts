@@ -5,7 +5,7 @@ import type { PageSize } from '../client/page-size.ui.ts';
 import type { MediaAsset } from '../client/media.ui.ts';
 import type { Lang } from '../client/i18n.ui.ts';
 import type { PdfViewerController } from '../client/components/pdf-viewer.controller.ts';
-import { calculateFitZoom, type PdfFitMode } from '../client/pdfview.ui.ts';
+import type { PdfFitMode } from '../client/pdfview.ui.ts';
 
 interface StudioBindings {
 	pdfViewer: PdfViewerController;
@@ -41,10 +41,7 @@ export function mountStaticStudio({ pdfViewer, html, css, styleType, viewer, ass
 	const viewport = {
 		zoom: 1,
 		fit(mode: PdfFitMode) {
-			const [width, height] = dimensions;
-			const pointsPerMm = 72 / 25.4;
-			return calculateFitZoom([{ width: width * pointsPerMm, height: height * pointsPerMm }], mode,
-				{ width: output.clientWidth - 32, height: output.clientHeight - 32 });
+			return pdfViewer.fitBrowserPage(mode, dimensions, output);
 		},
 		apply(zoom: number) {
 			manualZoom = zoom;
