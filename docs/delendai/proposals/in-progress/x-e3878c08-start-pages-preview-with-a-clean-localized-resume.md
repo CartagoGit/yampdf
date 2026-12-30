@@ -2,7 +2,7 @@
 id: x-e3878c08
 title: "Start Pages Preview with a clean localized resume"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-30
