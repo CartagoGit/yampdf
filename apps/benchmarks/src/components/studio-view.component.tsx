@@ -50,7 +50,7 @@ const copy: Record<Locale, Copy> = {
     showOverlay: 'Show reversible overlay', showSideBySide: 'Show pages side by side', noVisuals: 'No verified page images are attached to this comparison.',
     selectedData: 'Test details', sourcePublic: 'Public release', sourceCandidate: 'Candidate build', sourceUnknown: 'Source not classified',
     failureNote: 'Refresh status is separate from measured comparison evidence.', candidateVersion: 'Candidate version', currentVersion: 'Verified version',
-    chartTitle: 'Time per run', chartDescription: 'All runs use the same time scale.', speedTitle: 'Compare packages', chartMetric: 'Metric', speedDescription: 'Bars show medians on the same scale. Each package uses its own matched runs against YamPdf.', optimizationCandidate: 'Higher YamPdf medians to investigate: {metrics}.', speedFaster: 'YamPdf is {ratio}× faster than {package}.', speedSlower: 'YamPdf is {ratio}× slower than {package}.', speedSimilar: 'The median wall times are equal.', noPackages: 'Select at least one measured package to show its comparison.', matchedPairs: 'matched pairs', reproducibility: 'Reproducibility', verifyCommand: 'Verify the saved evidence', commandNote: 'Re-measurement requires the exact receipt-bound packages, worker and engine named by this record.',
+    chartTitle: 'Time per run', chartDescription: 'All runs use the same time scale.', speedTitle: 'Compare packages', chartMetric: 'Metric', speedDescription: 'Bars show paired medians on a shared logarithmic scale, so large differences stay visible. Values and matched-pair counts come from verified measurements.', optimizationCandidate: 'Higher YamPdf medians to investigate: {metrics}.', speedFaster: 'YamPdf is {ratio}× faster than {package}.', speedSlower: 'YamPdf is {ratio}× slower than {package}.', speedSimilar: 'The median wall times are equal.', noPackages: 'Select at least one measured package to show its comparison.', matchedPairs: 'matched pairs', reproducibility: 'Reproducibility', verifyCommand: 'Verify the saved evidence', commandNote: 'Re-measurement requires the exact receipt-bound packages, worker and engine named by this record.',
   },
   es: {
     eyebrow: 'Todas las comparativas', title: 'Rendimiento de PDF',
@@ -70,7 +70,7 @@ const copy: Record<Locale, Copy> = {
     showOverlay: 'Superponer las páginas', showSideBySide: 'Mostrar páginas en paralelo', noVisuals: 'Esta comparación no incluye imágenes de página verificadas.',
     selectedData: 'Detalles de la prueba', sourcePublic: 'Versión pública', sourceCandidate: 'Paquete candidato', sourceUnknown: 'Origen sin clasificar',
     failureNote: 'El estado de actualización es independiente de la evidencia medida.', candidateVersion: 'Versión candidata', currentVersion: 'Versión verificada',
-    chartTitle: 'Tiempo por ejecución', chartDescription: 'Todas las ejecuciones usan la misma escala de tiempo.', speedTitle: 'Comparar paquetes', chartMetric: 'Métrica', speedDescription: 'Las barras muestran medianas en una misma escala. Cada paquete se compara con YamPdf usando sus propias ejecuciones emparejadas.', optimizationCandidate: 'Medianas más altas de YamPdf que conviene revisar: {metrics}.', speedFaster: 'YamPdf es {ratio}× más rápido que {package}.', speedSlower: 'YamPdf es {ratio}× más lento que {package}.', speedSimilar: 'Los tiempos medianos son iguales.', noPackages: 'Selecciona al menos un paquete medido para mostrar la comparación.', matchedPairs: 'parejas medidas', reproducibility: 'Reproducibilidad', verifyCommand: 'Verificar la evidencia guardada', commandNote: 'Para volver a medir se necesitan los paquetes, worker y motor exactos vinculados a los recibos de este registro.',
+    chartTitle: 'Tiempo por ejecución', chartDescription: 'Todas las ejecuciones usan la misma escala de tiempo.', speedTitle: 'Comparar paquetes', chartMetric: 'Métrica', speedDescription: 'Las barras muestran medianas emparejadas en una escala logarítmica compartida para que se vean las diferencias grandes. Los valores y las parejas medidas proceden de mediciones verificadas.', optimizationCandidate: 'Medianas más altas de YamPdf que conviene revisar: {metrics}.', speedFaster: 'YamPdf es {ratio}× más rápido que {package}.', speedSlower: 'YamPdf es {ratio}× más lento que {package}.', speedSimilar: 'Los tiempos medianos son iguales.', noPackages: 'Selecciona al menos un paquete medido para mostrar la comparación.', matchedPairs: 'parejas medidas', reproducibility: 'Reproducibilidad', verifyCommand: 'Verificar la evidencia guardada', commandNote: 'Para volver a medir se necesitan los paquetes, worker y motor exactos vinculados a los recibos de este registro.',
   },
   fr: {
     eyebrow: 'Toutes les comparaisons', title: 'Performances PDF',
@@ -90,7 +90,7 @@ const copy: Record<Locale, Copy> = {
     showOverlay: 'Afficher la superposition réversible', showSideBySide: 'Afficher les pages côte à côte', noVisuals: 'Aucune image de page vérifiée n’est jointe à cette comparaison.',
     selectedData: 'Détails du test', sourcePublic: 'Version publique', sourceCandidate: 'Paquet candidat', sourceUnknown: 'Source non classée',
     failureNote: 'L’état de l’actualisation est distinct des mesures comparatives.', candidateVersion: 'Version candidate', currentVersion: 'Version vérifiée',
-    chartTitle: 'Durée par essai', chartDescription: 'Tous les essais utilisent la même échelle de temps.', speedTitle: 'Comparer les paquets', chartMetric: 'Mesure', speedDescription: 'Les barres montrent les médianes à la même échelle. Chaque paquet est comparé à YamPdf sur ses propres essais appariés.', optimizationCandidate: 'Médianes plus élevées de YamPdf à examiner : {metrics}.', speedFaster: 'YamPdf est {ratio}× plus rapide que {package}.', speedSlower: 'YamPdf est {ratio}× plus lent que {package}.', speedSimilar: 'Les durées médianes sont identiques.', noPackages: 'Sélectionnez au moins un paquet mesuré pour afficher sa comparaison.', matchedPairs: 'paires mesurées', reproducibility: 'Reproductibilité', verifyCommand: 'Vérifier les preuves enregistrées', commandNote: 'Une nouvelle mesure exige les paquets, le worker et le moteur exacts liés aux reçus de cet enregistrement.',
+    chartTitle: 'Durée par essai', chartDescription: 'Tous les essais utilisent la même échelle de temps.', speedTitle: 'Comparer les paquets', chartMetric: 'Mesure', speedDescription: 'Les barres montrent les médianes appariées sur une échelle logarithmique commune, afin de rendre visibles les grands écarts. Valeurs et nombres de paires proviennent des mesures vérifiées.', optimizationCandidate: 'Médianes plus élevées de YamPdf à examiner : {metrics}.', speedFaster: 'YamPdf est {ratio}× plus rapide que {package}.', speedSlower: 'YamPdf est {ratio}× plus lent que {package}.', speedSimilar: 'Les durées médianes sont identiques.', noPackages: 'Sélectionnez au moins un paquet mesuré pour afficher sa comparaison.', matchedPairs: 'paires mesurées', reproducibility: 'Reproductibilité', verifyCommand: 'Vérifier les preuves enregistrées', commandNote: 'Une nouvelle mesure exige les paquets, le worker et le moteur exacts liés aux reçus de cet enregistrement.',
   },
   pt: {
     eyebrow: 'Todas as comparações', title: 'Desempenho de PDF',
@@ -110,7 +110,7 @@ const copy: Record<Locale, Copy> = {
     showOverlay: 'Mostrar sobreposição reversível', showSideBySide: 'Mostrar páginas lado a lado', noVisuals: 'Esta comparação não inclui imagens de páginas verificadas.',
     selectedData: 'Detalhes do teste', sourcePublic: 'Versão pública', sourceCandidate: 'Pacote candidato', sourceUnknown: 'Origem não classificada',
     failureNote: 'O estado da atualização é independente das medições comparativas.', candidateVersion: 'Versão candidata', currentVersion: 'Versão verificada',
-    chartTitle: 'Tempo por execução', chartDescription: 'Todas as execuções usam a mesma escala de tempo.', speedTitle: 'Comparar pacotes', chartMetric: 'Métrica', speedDescription: 'As barras mostram medianas na mesma escala. Cada pacote é comparado com YamPdf nas suas próprias execuções emparelhadas.', optimizationCandidate: 'Medianas superiores do YamPdf a investigar: {metrics}.', speedFaster: 'YamPdf é {ratio}× mais rápido que {package}.', speedSlower: 'YamPdf é {ratio}× mais lento que {package}.', speedSimilar: 'Os tempos medianos são iguais.', noPackages: 'Selecione pelo menos um pacote medido para mostrar a comparação.', matchedPairs: 'pares medidos', reproducibility: 'Reprodutibilidade', verifyCommand: 'Verificar as evidências guardadas', commandNote: 'Uma nova medição exige os pacotes, o worker e o motor exatos associados aos comprovativos deste registo.',
+    chartTitle: 'Tempo por execução', chartDescription: 'Todas as execuções usam a mesma escala de tempo.', speedTitle: 'Comparar pacotes', chartMetric: 'Métrica', speedDescription: 'As barras mostram medianas pareadas numa escala logarítmica compartilhada para manter diferenças grandes visíveis. Valores e quantidades de pares vêm das medições verificadas.', optimizationCandidate: 'Medianas superiores do YamPdf a investigar: {metrics}.', speedFaster: 'YamPdf é {ratio}× mais rápido que {package}.', speedSlower: 'YamPdf é {ratio}× mais lento que {package}.', speedSimilar: 'Os tempos medianos são iguais.', noPackages: 'Selecione pelo menos um pacote medido para mostrar a comparação.', matchedPairs: 'pares medidos', reproducibility: 'Reprodutibilidade', verifyCommand: 'Verificar as evidências guardadas', commandNote: 'Uma nova medição exige os pacotes, o worker e o motor exatos associados aos comprovativos deste registo.',
   },
 };
 
@@ -276,6 +276,11 @@ function MetricCards({ item, locale, t }: { item: StudioComparison; locale: Loca
   );
 }
 
+function logarithmicBarWidth(value: number, maximum: number): number {
+  if (value <= 0 || maximum <= 0) return 0;
+  return 100 * Math.log1p(value) / Math.log1p(maximum);
+}
+
 function MultiComparatorChart({ items, locale, t }: { items: readonly StudioComparison[]; locale: Locale; t: Copy }) {
   const [requested, setRequested] = useState<typeof comparisonMetrics[number]['key']>('wallMs');
   const labels = metricLabels(t);
@@ -288,7 +293,7 @@ function MultiComparatorChart({ items, locale, t }: { items: readonly StudioComp
   const maximum = Math.max(...comparisons.flatMap(({ value }) => [value.left ?? 0, value.right ?? 0]));
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
   return (
-    <figure class="bench-studio__speed-chart" data-testid="bench-studio-multi-comparator-chart" aria-labelledby="bench-speed-title">
+    <figure class="bench-studio__speed-chart" data-testid="bench-studio-multi-comparator-chart" data-scale="logarithmic" aria-labelledby="bench-speed-title">
       <figcaption>
         <div class="bench-studio__section-heading">
           <h2 id="bench-speed-title">{t.speedTitle}</h2>
@@ -318,7 +323,7 @@ function MultiComparatorChart({ items, locale, t }: { items: readonly StudioComp
             {left !== null && right !== null && <div class="bench-studio__speed-bars" aria-label={labels[selected.key]} role="group">
               {([{ label: item.left.library, value: left, tone: 'baseline' }, { label: item.right.library, value: right, tone: 'alternative' }] as const).map(({ label, value, tone }) => (
                 <div class="bench-studio__speed-bar-row" key={tone}>
-                  <span>{label}</span><div class="bench-studio__speed-track" aria-hidden="true"><i class={`bench-studio__speed-fill bench-studio__speed-fill--${tone}`} style={{ width: `${maximum ? 100 * value / maximum : 0}%` }} /></div>
+                  <span>{label}</span><div class="bench-studio__speed-track" aria-hidden="true"><i class={`bench-studio__speed-fill bench-studio__speed-fill--${tone}`} style={{ width: `${logarithmicBarWidth(value, maximum)}%` }} /></div>
                   <strong>{formatNumber(value, locale, unit)}</strong>
                 </div>
               ))}

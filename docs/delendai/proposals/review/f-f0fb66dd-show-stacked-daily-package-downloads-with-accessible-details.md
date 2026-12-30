@@ -2,7 +2,7 @@
 id: f-f0fb66dd
 title: "Show stacked daily package downloads with accessible details"
 kind: feat
-status: ready
+status: review
 type: proposal
 track: general
 date: 2026-12-30
@@ -30,12 +30,15 @@ The daily graph only exposes npm totals and report sections compete for space.
 - global_gate: none
 
 ### S1 — Build the localized stacked chart and collapsible report
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/downloads/src/components/downloads-view.component.tsx`, `apps/downloads/src/components/downloads-copy.constant.ts`, `apps/downloads/src/styles/downloads.scss`, `new:apps/downloads/src/components/downloads-chart.component.tsx`, `apps/docs/tests/downloads.spec.ts`
 - **Gate**: type
 - **Decisions**: none
 - acceptance:
   - "Run `bun test apps/docs/tests/downloads.spec.ts` with stacked daily series, report disclosures and tooltip interactions."
+- shipped-in: `f7831a86c692`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
