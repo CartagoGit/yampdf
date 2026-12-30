@@ -29,8 +29,59 @@ function millimeters(length: string): number {
 	return value;
 }
 
+// A screen canvas represents the first, unnamed page. Mirror the applicable
+// descriptors into an isolated element so Chromium resolves importance, source
+// order, feature queries and cascade layers itself.
+function canvasPaperRules(rules: CSSRuleList): string {
+	const output: string[] = [];
+	for (const rule of rules) {
+		if (rule instanceof CSSPageRule) {
+			const size = rule.style.getPropertyValue('size');
+			if (!size) continue;
+			for (const selector of rule.selectorText.split(',')) {
+				const page = selector.trim();
+				if (page !== '' && page !== ':first' && page !== ':right') continue;
+				const target = page === ':first' ? '.page.page' : page === ':right' ? '.page' : ':where(.page)';
+				output.push(`${target}{--paper-size:${size}${rule.style.getPropertyPriority('size') ? '!important' : ''}}`);
+			}
+		} else if (rule instanceof CSSMediaRule) {
+			// A print-only group contributes to paper geometry even on screen.
+			const media = Array.from(rule.media).map(query => query.replace(/^(not\s+|only\s+)?(print|screen)\b/iu,
+				(_, modifier: string | undefined, type: string) => (modifier ?? '') + (type === 'print' ? 'all' : 'print')));
+			output.push(`@media ${media.join(',')}{${canvasPaperRules(rule.cssRules)}}`);
+		} else if (rule instanceof CSSSupportsRule) {
+			output.push(`@supports ${rule.conditionText}{${canvasPaperRules(rule.cssRules)}}`);
+		} else if (typeof CSSLayerBlockRule !== 'undefined' && rule instanceof CSSLayerBlockRule) {
+			output.push(`@layer ${rule.name}{${canvasPaperRules(rule.cssRules)}}`);
+		} else if (typeof CSSLayerStatementRule !== 'undefined' && rule instanceof CSSLayerStatementRule) {
+			output.push(rule.cssText);
+		}
+	}
+	return output.join('\n');
+}
+
+function declaredPaper(css: string): string | undefined {
+	// Non-browser catalog consumers operate on the catalog's simple page declarations.
+	if (typeof document === 'undefined') return /@page\s*\{[^}]*?\bsize\s*:\s*([^;}]+)/iu.exec(css)?.[1];
+	const sheet = new CSSStyleSheet();
+	sheet.replaceSync(css);
+	const cascade = canvasPaperRules(sheet.cssRules);
+	if (!cascade) return undefined;
+	sheet.replaceSync(cascade);
+	const host = document.createElement('div');
+	host.hidden = true;
+	const shadow = host.attachShadow({ mode: 'closed' });
+	const page = document.createElement('div');
+	page.className = 'page';
+	shadow.adoptedStyleSheets = [sheet];
+	shadow.append(page);
+	document.body.append(host);
+	try { return getComputedStyle(page).getPropertyValue('--paper-size').trim() || undefined; }
+	finally { host.remove(); }
+}
+
 export function browserPageSize(size: PageSize | null, css: string): readonly [number, number] {
-	const declaration = size === 'css' ? /@page\s*\{[^}]*?\bsize\s*:\s*([^;}]+)/iu.exec(css)?.[1] : undefined;
+	const declaration = size === 'css' ? declaredPaper(css) : undefined;
 	const orientation = declaration?.match(/\b(landscape|portrait)\b/iu)?.[0];
 	const paper = declaration?.replace(/!important\s*$/iu, '').replace(/\b(landscape|portrait)\b/iu, '').trim().toLowerCase();
 	const named = Object.keys(paperMm).find(key => key.toLowerCase() === paper);
