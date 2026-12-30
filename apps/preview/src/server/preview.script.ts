@@ -1127,10 +1127,10 @@ export async function createPreviewServer(opts: {
 					const asset = url.pathname.slice('/branding/'.length);
 					return new Response(Bun.file(join(ROOT, 'assets/branding', asset)), { headers: { 'content-type': 'image/svg+xml' } });
 				}
-				if (url.pathname.startsWith('/assets/preview/')) {
-					const asset = url.pathname.slice('/assets/preview/'.length);
-					if (!/^(?:flags|icons)\/[a-z0-9-]+\.svg$/i.test(asset)) return new Response('bad path', { status: 400 });
-					const file = Bun.file(join(ROOT, 'assets/preview', asset));
+				if (url.pathname.startsWith('/assets/preview/') || url.pathname.startsWith('/assets/languages/')) {
+					const asset = url.pathname.slice('/assets/'.length);
+					if (!/^(?:preview\/(?:flags|icons)|languages)\/[a-z0-9-]+\.svg$/i.test(asset)) return new Response('bad path', { status: 400 });
+					const file = Bun.file(join(ROOT, 'assets', asset));
 					if (!(await file.exists())) return new Response('not found', { status: 404 });
 					return new Response(file, { headers: { 'content-type': 'image/svg+xml; charset=utf-8' } });
 				}
