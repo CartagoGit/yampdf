@@ -2,7 +2,7 @@
 id: c-659e9656
 title: "Prepare the public Preview workspace and shared application refresh"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
