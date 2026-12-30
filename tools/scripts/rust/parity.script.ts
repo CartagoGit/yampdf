@@ -17,6 +17,9 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { dlopen, FFIType, CString, ptr, read } from 'bun:ffi';
+import { openRepositoryFixture } from '../cache/repository-cache.service.ts';
+import { rustTargetIdentity } from '../ci/rust-all-targets.script.ts';
+import { localCargoRoute } from './cargo-route.service.ts';
 import { cargoLibraryName, runLocalCargo } from './cargo-cache.service.ts';
 import { qpdfInspect } from '../../../libs/native/qpdf.helper.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
@@ -29,23 +32,32 @@ const BENCH = join(ROOT, '.cache/yampdf/bench');
 const ENGINE_SCOPE = `native-parity-${process.pid}-${randomUUID()}`;
 process.env.YAMPDF_TEST_ENGINE_SCOPE = ENGINE_SCOPE;
 
-function sh(cmd: string, args: string[], cwd = ROOT): { status: number; out: string } {
-	const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-	return { status: r.status ?? 1, out: (r.stdout ?? '') + (r.stderr ?? '') };
-}
 function fail(msg: string): never { console.error(`PARITY FAIL: ${msg}`); process.exit(1); }
 
 mkdirSync(BENCH, { recursive: true });
 
 // 1. Build + Rust tests (real renders; engine must be provisioned).
-console.log('· cargo build --release');
-if (runLocalCargo(ROOT, 'build', 'release').status !== 0) fail('cargo build');
-const corpus = sh(process.execPath, ['run', 'fixtures:images']);
-if (corpus.status !== 0) fail(`shared image corpus:\n${corpus.out.slice(-1500)}`);
-console.log('· cargo test --release -- --test-threads=1');
-const rt = runLocalCargo(ROOT, 'test', 'release', 'pipe');
-if (rt.status !== 0) fail(`cargo test:\n${rt.out.slice(-1500)}`);
-const rustPassed = [...rt.out.matchAll(/(\d+) passed/g)].reduce((a, m) => a + Number(m[1]), 0);
+function runRustSuite(): number {
+	// Dirty sources cannot share the repository cache. Keep one private target through
+	// the offline JPEG export and the suite, then dispose it even on test failure.
+	const toolbox = localCargoRoute(CRATE, process.env) === 'toolbox';
+	const scratch = toolbox && !process.env.CARGO_TARGET_DIR && !rustTargetIdentity(ROOT, CRATE)
+		? openRepositoryFixture(ROOT) : undefined;
+	const env = scratch ? { ...process.env, CARGO_TARGET_DIR: scratch.path } : process.env;
+	try {
+		console.log('· cargo build --release');
+		if (runLocalCargo(ROOT, 'build', 'release', 'inherit', env).status !== 0) throw new Error('cargo build');
+		const corpus = spawnSync(process.execPath, ['run', 'fixtures:images'], { cwd: ROOT, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+		if (corpus.status !== 0) throw new Error(`shared image corpus: ${corpus.error?.message ?? corpus.stderr?.slice(-1500)}`);
+		console.log('· cargo test --release -- --test-threads=1');
+		const rt = runLocalCargo(ROOT, 'test', 'release', 'pipe', env);
+		if (rt.status !== 0) throw new Error(`cargo test:\n${rt.out.slice(-1500)}`);
+		const passed = [...rt.out.matchAll(/(\d+) passed/g)].reduce((a, m) => a + Number(m[1]), 0);
+		if (!passed) throw new Error('Cargo reported no passing tests');
+		return passed;
+	} finally { scratch?.dispose(); }
+}
+const rustPassed = runRustSuite();
 
 // 2. Load the C ABI through bun:ffi — the exact path a TS adapter will use.
 if (!existsSync(LIB)) fail(`missing ${LIB}`);

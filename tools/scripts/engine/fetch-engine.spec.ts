@@ -13,7 +13,9 @@ test.skipIf(process.platform === 'win32')('engine verification rejects a foreign
 	try {
 		for (const path of [script, 'releases/components.json', 'libs/native/product-path.helper.ts',
 			'libs/repository-cache/repository-cache.service.ts', 'tools/scripts/cache/repository-cache.service.ts',
-			'tools/scripts/ci/rust-all-targets.script.ts', 'tools/scripts/rust/cargo-cache.service.ts']) {
+			'tools/scripts/ci/rust-all-targets.script.ts', 'tools/scripts/rust/cargo-cache.service.ts',
+			'tools/scripts/rust/cargo-route.service.ts', 'tools/scripts/toolbox/toolbox.script.ts',
+			'libs/native/platform-package.service.ts', 'libs/native/java-toolchain.helper.ts']) {
 			const target = join(fixture, path);
 			mkdirSync(dirname(target), { recursive: true });
 			copyFileSync(join(root, path), target);
