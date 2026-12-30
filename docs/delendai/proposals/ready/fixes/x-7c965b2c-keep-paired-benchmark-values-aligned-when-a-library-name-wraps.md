@@ -31,7 +31,7 @@ Independent stacks can drift by a full line when individual library names or mea
 ### S1 — Share row tracks across paired measurements
 - **Status**: pending
 - **DependsOn**: [x-01ce3a8b]
-- **Files**: `apps/benchmarks/src/styles/studio.scss`, `apps/docs/tests/benchmarks.spec.ts`
+- **Files**: `apps/benchmarks/src/styles/studio.scss`, `apps/docs/tests/benchmarks.spec.ts`, `apps/benchmarks/src/components/studio-view.component.tsx`
 - **Gate**: type
 - **Decisions**: Test the rendered table with long labels and values in the pinned browser.
 - acceptance:
