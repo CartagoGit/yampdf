@@ -206,8 +206,14 @@ jobs:
             cp -- "$npm_candidate/receipt.json" "$npm_candidate/yampdf-$npm_version.tgz" "$npm_receipt/"
           fi
           bun install --frozen-lockfile
-          bun run toolbox build
-          bun run build
+          # The toolbox reads its own Docker context. Cargo writes to the host target.
+          # Join both before provisioning the browser, even if the core build fails.
+          bun run toolbox build &
+          toolbox_pid=$!
+          core_status=0
+          CARGO_BUILD_JOBS=2 bun run build || core_status=$?
+          wait "$toolbox_pid" || exit $?
+          if (( core_status != 0 )); then exit "$core_status"; fi
           engine_cache="$GITHUB_WORKSPACE/.cache/yampdf/engine"
           source_engine_cache="$source/.cache/yampdf/engine"
           if [[ -e "$engine_cache" || -L "$engine_cache" ]]; then
