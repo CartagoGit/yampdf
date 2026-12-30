@@ -1,3 +1,4 @@
+import { docsHref } from '../../../../libs/app-shell/navigation.service.ts';
 import { languageIconHref } from "../../../../libs/app-shell/language-icons.constant.ts";
 import { writeCodeToClipboard } from '../../../../libs/app-shell/clipboard.ui.ts';
 import { byPair, comparisonMetrics, pairedMedians, pairedMeasurements, formatNumber, median, range, timestamp } from '../data/measurement.service.ts';
@@ -15,7 +16,7 @@ type Locale = PreviewLinkLocale;
 type Props = { locale: Locale; assetBase: string; data: StudioData; loadError?: boolean };
 
 type Copy = {
-  eyebrow: string; title: string; intro: string; dataState: string; loadFailed: string;
+  eyebrow: string; title: string; intro: string; emptyIntro: string; dataState: string; loadFailed: string;
   language: string; comparison: string; packages: string; packageHint: string; workload: string; choose: string; share: string;
   copied: string; copyFailed: string; shareHint: string; noData: string; noLanguage: string;
   latestAttempt: string; generated: string; freshness: string; current: string; historical: string;
@@ -37,6 +38,7 @@ const copy: Record<Locale, Copy> = {
   en: {
     eyebrow: 'All comparisons', title: 'PDF benchmarks',
     intro: 'Choose a library and a task to compare time, memory and the resulting PDFs.',
+    emptyIntro: 'Each comparison uses the same documents and task for both libraries.',
     dataState: 'Data updated', loadFailed: 'Saved benchmark data could not be loaded. This view is using its local empty state; no measurements were substituted.',
     language: 'SDK language', comparison: 'Packages', packages: 'Measured packages', packageHint: 'Select one or more verified packages for this language and task.', workload: 'Task', choose: 'Choose',
     share: 'Copy link', copied: 'Selection link copied.', copyFailed: 'Could not copy the link. Copy it from the address bar instead.',
@@ -57,6 +59,7 @@ const copy: Record<Locale, Copy> = {
   es: {
     eyebrow: 'Todas las comparativas', title: 'Rendimiento de PDF',
     intro: 'Elige la biblioteca y la tarea para comparar tiempos, memoria y los PDF resultantes.',
+    emptyIntro: 'Cada comparativa usa los mismos documentos y la misma tarea para ambas bibliotecas.',
     dataState: 'Datos actualizados', loadFailed: 'No se pudieron cargar los datos guardados. Esta vista muestra su estado local vacío; no se han sustituido mediciones.',
     language: 'Lenguaje del SDK', comparison: 'Paquetes', packages: 'Paquetes medidos', packageHint: 'Selecciona uno o más paquetes verificados para este lenguaje y tarea.', workload: 'Tarea', choose: 'Elegir',
     share: 'Copiar enlace', copied: 'Enlace de selección copiado.', copyFailed: 'No se pudo copiar. Copia el enlace desde la barra de direcciones.',
@@ -77,6 +80,7 @@ const copy: Record<Locale, Copy> = {
   fr: {
     eyebrow: 'Toutes les comparaisons', title: 'Performances PDF',
     intro: 'Choisissez une bibliothèque et une tâche pour comparer les durées, la mémoire et les PDF obtenus.',
+    emptyIntro: 'Chaque comparaison utilise les mêmes documents et la même tâche pour les deux bibliothèques.',
     dataState: 'Données mises à jour', loadFailed: 'Impossible de charger les données enregistrées. Cette vue affiche son état vide local ; aucune mesure de remplacement n’a été utilisée.',
     language: 'Langage du SDK', comparison: 'Paquets', packages: 'Paquets mesurés', packageHint: 'Sélectionnez un ou plusieurs paquets vérifiés pour ce langage et cette tâche.', workload: 'Tâche', choose: 'Choisir',
     share: 'Copier le lien', copied: 'Lien de sélection copié.', copyFailed: 'Impossible de copier le lien. Copiez-le depuis la barre d’adresse.',
@@ -97,6 +101,7 @@ const copy: Record<Locale, Copy> = {
   pt: {
     eyebrow: 'Todas as comparações', title: 'Desempenho de PDF',
     intro: 'Escolha uma biblioteca e uma tarefa para comparar tempos, memória e os PDF gerados.',
+    emptyIntro: 'Cada comparação usa os mesmos documentos e a mesma tarefa para as duas bibliotecas.',
     dataState: 'Dados atualizados', loadFailed: 'Não foi possível carregar os dados guardados. Esta vista apresenta o estado vazio local; não foram substituídas medições.',
     language: 'Linguagem do SDK', comparison: 'Pacotes', packages: 'Pacotes medidos', packageHint: 'Selecione um ou mais pacotes verificados para esta linguagem e tarefa.', workload: 'Tarefa', choose: 'Selecionar',
     share: 'Copiar ligação', copied: 'Ligação da seleção copiada.', copyFailed: 'Não foi possível copiar a ligação. Copie-a a partir da barra de endereço.',
@@ -159,6 +164,10 @@ function workloadLabel(id: string, locale: Locale): string {
     'render-statement': { en: 'Account statement', es: 'Extracto bancario', fr: 'Relevé de compte', pt: 'Extrato bancário' },
     'render-label': { en: 'Shipping label', es: 'Etiqueta de envío', fr: 'Étiquette d’expédition', pt: 'Etiqueta de envio' },
     'render-media': { en: 'Images and SVG chart', es: 'Imágenes y gráfico SVG', fr: 'Images et graphique SVG', pt: 'Imagens e gráfico SVG' },
+    'render-preview-resume': { en: 'Preview · Operations coordinator résumé', es: 'Preview · Currículum de coordinación de operaciones', fr: 'Preview · CV de coordination des opérations', pt: 'Preview · Currículo de coordenação de operações' },
+    'render-preview-invoice': { en: 'Preview · Folio & Fold invoice', es: 'Preview · Factura de Folio & Fold', fr: 'Preview · Facture Folio & Fold', pt: 'Preview · Fatura da Folio & Fold' },
+    'render-preview-certificate': { en: 'Preview · Botanical art certificate', es: 'Preview · Certificado de arte botánico', fr: 'Preview · Certificat d’art botanique', pt: 'Preview · Certificado de arte botânica' },
+    'render-preview-event-ticket': { en: 'Preview · Photo festival ticket', es: 'Preview · Entrada al festival de fotografía', fr: 'Preview · Billet du festival photo', pt: 'Preview · Bilhete do festival de fotografia' },
     'render-invoice': { en: 'Invoice rendering', es: 'Renderizado de factura', fr: 'Rendu de facture', pt: 'Renderização de fatura' },
     'merge-10-ordered-memory-warm': { en: 'Warm ordered merge · 10 PDFs', es: 'Fusión ordenada en caliente · 10 PDF', fr: 'Fusion ordonnée à chaud · 10 PDF', pt: 'Fusão ordenada em cache quente · 10 PDF' },
   };
@@ -501,6 +510,27 @@ function defaultSelection(data: StudioData): Selection {
   };
 }
 
+function StudioChoice({ id, label, value, values, placeholder, describe, onSelect, icon }: {
+  id: string; label: string; value: string; values: string[]; placeholder: string;
+  describe: (value: string) => string; onSelect: (value: string) => void; icon?: string | null;
+}) {
+  const selected = values.includes(value) ? describe(value) : placeholder;
+  return (
+    <div class="bench-studio__select-field">
+      <label for={id}>{icon && <img data-language-icon={value} src={icon} width="20" height="20" alt="" />}{label}</label>
+      <div class="bench-studio__choice">
+        <AppSelect id={id} value={value} title={selected} disabled={!values.length}
+          onChange={event => onSelect(event.currentTarget.value)}>
+          {values.length ? values.map(item => <option value={item} key={item}>{describe(item)}</option>)
+            : <option value="">{placeholder}</option>}
+        </AppSelect>
+        {/* Native selects cannot wrap long task names. Keep the picker and its keyboard behavior. */}
+        <span class="app-select" aria-hidden="true">{selected}</span>
+      </div>
+    </div>
+  );
+}
+
 export function StudioView({ locale, assetBase, data, loadError = false }: Props) {
   const t = copy[locale];
   const currentCount = data.comparisons.filter((item) => item.current).length;
@@ -606,17 +636,21 @@ export function StudioView({ locale, assetBase, data, loadError = false }: Props
   return (
     <div class="bench-studio" data-benchmark-studio>
       <header class="bench-studio__hero">
-        <div class="bench-studio__hero-copy">{selected && currentCount > 0 && <a class="bench-studio__eyebrow" href="#bench-coverage-title">{t.eyebrow} ({currentCount}) ↓</a>}<h1>{t.title}</h1>{data.comparisons.length > 0 && <p>{t.intro}</p>}</div>
-        <div class="bench-studio__hero-state"><span class="bench-studio__state-label">{t.dataState}</span><strong>{data.status === 'verified' ? (data.generatedAt ? timestamp(data.generatedAt, locale) : t.current) : t.unavailable}</strong></div>
+        <div class="bench-studio__hero-copy">
+          <h1>{t.title}</h1>
+          <p>{data.comparisons.length ? t.intro : t.emptyIntro}</p>
+        </div>
+        <div class="bench-studio__hero-state">
+          <span>{t.dataState} <strong>{data.status === 'verified' ? (data.generatedAt ? timestamp(data.generatedAt, locale) : t.current) : t.unavailable}</strong></span>
+          {selected && currentCount > 0 && <a href="#bench-coverage-title">{t.eyebrow} ({currentCount}) ↓</a>}
+        </div>
       </header>
       {loadError && <p class="bench-studio__alert" role="alert">{t.loadFailed}</p>}
       {data.comparisons.length > 0 && <section class="bench-studio__selection" aria-label={t.selectedData}>
-        <div class="bench-studio__select-field"><label for="bench-language">{icon && <img data-language-icon={selection.language} src={icon} width="20" height="20" alt="" />}{t.language}</label><AppSelect id="bench-language" value={selection.language} disabled={!languages.length} onChange={(event) => chooseLanguage((event.currentTarget as HTMLSelectElement).value)}>
-          {languages.length ? languages.map((language) => <option value={language} key={language}>{languageLabel(language, locale)}</option>) : <option value="">{t.choose}</option>}
-        </AppSelect></div>
-        <div class="bench-studio__select-field"><label for="bench-workload">{t.workload}</label><AppSelect id="bench-workload" value={selection.workload} title={selection.workload ? workloadLabel(selection.workload, locale) : t.choose} disabled={!workloads.length} onChange={(event) => chooseWorkload((event.currentTarget as HTMLSelectElement).value)}>
-          {workloads.length ? workloads.map((workload) => <option value={workload} key={workload}>{workloadLabel(workload, locale)}</option>) : <option value="">{t.choose}</option>}
-        </AppSelect></div>
+        <StudioChoice id="bench-language" label={t.language} value={selection.language} values={languages}
+          icon={icon} placeholder={t.choose} describe={value => languageLabel(value, locale)} onSelect={chooseLanguage} />
+        <StudioChoice id="bench-workload" label={t.workload} value={selection.workload} values={workloads}
+          placeholder={t.choose} describe={value => workloadLabel(value, locale)} onSelect={chooseWorkload} />
         {alternatives.length > 0 && <fieldset class="bench-studio__package-field" aria-describedby="bench-package-hint" data-testid="bench-studio-package-selector">
           <legend>{t.packages}</legend><p id="bench-package-hint">{t.packageHint}</p>
           <div class="bench-studio__package-options">{alternatives.map((item) => {
@@ -624,7 +658,7 @@ export function StudioView({ locale, assetBase, data, loadError = false }: Props
             return <label class="bench-studio__package-option" key={id}><input type="checkbox" value={id} checked={selectedAlternativeIds.includes(id)} onChange={(event) => toggleAlternative(id, (event.currentTarget as HTMLInputElement).checked)} /><span>{item.right.library} {item.right.version}</span></label>;
           })}</div>
         </fieldset>}
-        <div class="bench-studio__share"><AppActionButton type="button" className="bench-studio__button" data-testid="bench-studio-copy-selection" onClick={copySelection} disabled={!selected || copying}>{t.share}</AppActionButton><span aria-live="polite">{notice || t.shareHint}</span></div>
+        <div class="bench-studio__share"><AppActionButton type="button" className="bench-studio__button" data-testid="bench-studio-copy-selection" onClick={copySelection} disabled={!selected || copying}>{t.share}</AppActionButton><span role={notice ? "status" : undefined} aria-live="polite">{notice || t.shareHint}</span></div>
       </section>}
 
       {!data.comparisons.length ? (
@@ -640,6 +674,10 @@ export function StudioView({ locale, assetBase, data, loadError = false }: Props
         <>
           <section class={`bench-studio__record bench-studio__record--${selected.status}`} data-testid="bench-studio-record-status" data-comparison-key={selected.key} data-workload-id={selected.workloadId} data-profile-id={selected.profileTitle} aria-labelledby="bench-record-title" tabIndex={-1}>
             <div class="bench-studio__section-heading"><div><p class="bench-studio__eyebrow">{selected.current ? t.current : t.historical} · {sourceLabel(selected.left.source, t)}</p><h2 id="bench-record-title">{workloadLabel(selected.workloadId, locale)}</h2></div><span class={`bench-studio__badge bench-studio__badge--${selected.status}`}>{selected.status === 'comparable' ? t.comparable : t.incompatible}</span></div>
+            {rootPath && selected.workloadId.startsWith('render-preview-') &&
+              <AppActionLink href={docsHref(rootPath, selected.workloadId === 'render-preview-resume' ? 'en' : locale, 'preview') + '?template=' + encodeURIComponent(selected.workloadId.slice('render-preview-'.length))}>
+                {{ en: 'Open the template in Preview', es: 'Abrir la plantilla en Preview', fr: 'Ouvrir le modèle dans Preview', pt: 'Abrir o modelo no Preview' }[locale]}
+              </AppActionLink>}
             {selected.status === 'incompatible' && <p class="bench-studio__alert">{selected.limitations.join(' · ') || t.incompatible}</p>}
           </section>
           <MetricCards item={selected} locale={locale} t={t} />

@@ -9,6 +9,7 @@ main {
     min-height: 0;
     overflow: auto;
     scrollbar-width: thin;
+    scrollbar-gutter: stable;
     scrollbar-color: var(--thumb) transparent;
     scroll-padding-block: var(--space-3);
   }

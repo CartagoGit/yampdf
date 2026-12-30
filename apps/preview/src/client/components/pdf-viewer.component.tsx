@@ -1,11 +1,16 @@
 import { toggleMeasurementRail } from '../document-metrics.ui.ts';
 import { AppActionButton, AppActionLink } from '../../../../../libs/app-shell/app-action.component.tsx';
+import { WorkspaceJump } from './workspace-jump.component.tsx';
 
 export function PdfViewerComponent() {
 	return (
 		<>
 			<div className="panel-head result-panel-head">
-				<div className="panel-heading"><span className="panel-icon" data-ui-icon="eye" aria-hidden="true" /><h2 id="resultTitle" data-i18n="resultPanel">Result</h2></div>
+				<div className="panel-heading">
+					<span className="panel-icon" data-ui-icon="eye" aria-hidden="true" />
+					<h2 id="resultTitle" data-i18n="resultPanel" tabIndex={-1}>Result</h2>
+					<WorkspaceJump destination="editor" />
+				</div>
 				<div id="pdfMergeMount" />
 				<div className="viewer-bar result-viewer__bar">
 					<div className="viewer-caption result-viewer__caption">
@@ -18,7 +23,6 @@ export function PdfViewerComponent() {
 					<div className="viewer-tools result-viewer__tools" role="toolbar" data-i18n-aria-label="viewerToolsLabel" aria-label="PDF viewer controls">
 						<AppActionButton id="openLocalPdf" className="icon-btn viewer-open-local" type="button" data-i18n-title="openLocalPdfTitle" data-i18n-aria-label="openLocalPdfTitle" title="Open a local PDF" aria-label="Open a local PDF">
 							<span className="button-icon" data-ui-icon="upload" />
-							<span className="viewer-open-local__label" data-i18n="openLocalPdf">Open PDF</span>
 						</AppActionButton>
 						<input id="localPdfFile" type="file" accept="application/pdf,.pdf" hidden />
 						<span className="vsep" aria-hidden="true" />

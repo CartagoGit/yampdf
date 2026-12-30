@@ -34,10 +34,9 @@ export function DistributionPage({
       routePath={routePath}
       title={`YamPdf · ${t.navDistribution}`}
     >
-      <section class="page-heading">
-        <p class="eyebrow">{t.matrixEyebrow}</p>
+      <section class="page-heading" aria-label={t.matrixEyebrow}>
         <h1>{t.matrixTitle}</h1>
-        <p class="lede">{t.matrixIntro}</p>
+        <p>{t.matrixIntro}</p>
       </section>
       <InstallGuides locale={locale} base={base} distribution={distribution} />
       <details class="reference">

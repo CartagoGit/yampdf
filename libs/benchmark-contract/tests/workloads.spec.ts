@@ -1,3 +1,5 @@
+import { resolveBuiltinTemplateEntry } from '../../../apps/preview/src/client/template-gallery.registry.ts';
+import { parseMediaArchive, resolveMediaSourceReferences } from '../../../apps/preview/src/client/media.ui.ts';
 import { expect, test } from 'bun:test';
 import type { BenchmarkEvidence } from '../benchmark.model.ts';
 import { comparisonStatus } from '../comparison.service.ts';
@@ -97,7 +99,7 @@ test('render typography has its own identity without changing archived inputs or
 	expect(workloadIdentity(current).workloadDigest).not.toBe(workloadIdentity(archived).workloadDigest);
 	expect(workloadIdentity(current).semanticsDigest).toBe(workloadIdentity(archived).semanticsDigest);
 	expect(workload('merge-10-ordered-memory').corpus.renderLayoutVersion).toBeUndefined();
-	for (const fixture of BENCHMARK_WORKLOADS.filter(({ operation }) => operation === 'render')) {
+	for (const fixture of BENCHMARK_WORKLOADS.filter(({ corpus }) => corpus.renderLayoutVersion === 2)) {
 		const { css, ...document } = createDocument(fixture, 0);
 		const previous = createDocument(originalLayout(fixture), 0);
 		expect(previous).toMatchObject(document);
@@ -204,6 +206,24 @@ test('paired document fixtures bind their own expected text and geometry', () =>
 		const fixture = workload(id);
 		expect(createDocument(fixture, 0)).toMatchObject({ widthMm, heightMm });
 		expect(createDocumentExpectedText(fixture, 0)).toContain(title);
+		expect(fixture.semantics).toEqual(workload('render-invoice').semantics);
+	}
+});
+
+test('paired gallery workloads keep Preview artwork, authored copy, styles and page size', async () => {
+	for (const [id, widthMm, heightMm, marker] of [
+		['invoice', 210, 297, 'FF-2026-184'], ['certificate', 297, 210, 'Alex Rivera'],
+		['event-ticket', 180, 70, 'A—014'], ['resume', 210, 297, 'Mara Soler'],
+	] as const) {
+		const fixture = workload(`render-preview-${id}`);
+		const record = resolveBuiltinTemplateEntry(id)!.record;
+		const assets = await parseMediaArchive(record.mediaArchive!);
+		const input = createDocument(fixture, 0);
+		expect(input).toMatchObject({ widthMm, heightMm, html: resolveMediaSourceReferences(record.html, assets) });
+		expect(input.css).toEndWith(resolveMediaSourceReferences(record.css, assets));
+		if (assets.length) expect(input.html).toContain('data:image/');
+		expect(input.html).not.toContain('asset:');
+		expect(createDocumentExpectedText(fixture, 0)).toContain(marker);
 		expect(fixture.semantics).toEqual(workload('render-invoice').semantics);
 	}
 });

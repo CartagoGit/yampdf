@@ -96,16 +96,18 @@ export function PlaygroundPage({
   return (
     <SiteLayout locale={locale} base={base} routePath={routePath} title={`YamPdf · ${t.navPlayground}`}>
       <section class="playground" data-playground>
-        <div class="playground__mast">
-          <h1>{browserPreview.sdkExamples}</h1>
-          <AppActionLink data-studio-link href={docsHref(base, locale, DOCS_PAGES.preview)}>{browserPreview.liveEditor}</AppActionLink>
-          <Reader locale={locale} base={base} />
-        </div>
+        <header class="playground__mast">
+          <div class="playground__intro">
+            <h1>{browserPreview.sdkExamples}</h1>
+            <p class="lede">{t.playgroundIntro}</p>
+          </div>
+          <div class="playground__actions">
+            <AppActionLink data-studio-link href={docsHref(base, locale, DOCS_PAGES.preview)}>{browserPreview.liveEditor}</AppActionLink>
+            <Reader locale={locale} base={base} />
+          </div>
+        </header>
         <div class="playground__mode-panel" data-playground-panel="sdk">
-        <p class="eyebrow">{t.playgroundEyebrow}</p>
-        <h2>{t.playgroundTitle}</h2>
-        <p class="lede">{t.playgroundIntro}</p>
-        <div class="playground__controls">
+        <div class="playground__controls" role="group" aria-label={t.playgroundTitle}>
           <label>
             <span>{t.playgroundOperation}</span>
             <AppSelect data-playground-operation>
@@ -147,7 +149,7 @@ export function PlaygroundPage({
             </div>
           </AppPanel>
         </div>
-        <p class="playground__truth">{t.playgroundNotExecuted}</p>
+        <p class="playground__truth"><span class="eyebrow">{t.playgroundEyebrow}</span> {t.playgroundNotExecuted}</p>
         {localStudio && <>
         <div class="playground__handoff">
           <label hidden data-playground-execution-field>

@@ -5,6 +5,7 @@ import { TemplateLibraryWorkspace } from './template-workspace.component.tsx';
 import { OperationWorkspaceComponent } from '../operation-workspace.ui.ts';
 import { ImageOptimizationComponent } from './image-optimization.component.tsx';
 import { CopyCodeControlComponent } from './copy-code-control.component.tsx';
+import { WorkspaceJump } from './workspace-jump.component.tsx';
 import { previewLanguageIcon } from '../icons.ui.ts';
 import { MAX_PREVIEW_REPEAT_COUNT } from '../document-state.model.ts';
 import { AppActionButton } from '../../../../../libs/app-shell/app-action.component.tsx';
@@ -50,7 +51,8 @@ export function EditorComponent() {
 			<div className="panel-head editor-panel-head">
 				<div className="panel-heading editor-panel-head__heading">
 					<span className="panel-icon" data-ui-icon="code" aria-hidden="true" />
-					<h2 id="editorTitle" data-i18n="editorPanel">Editor</h2>
+					<h2 id="editorTitle" data-i18n="editorPanel" tabIndex={-1}>Editor</h2>
+					<WorkspaceJump destination="result" />
 				</div>
 				<div className="panel-actions editor-header-actions editor-panel-head__actions">
 					<OperationWorkspaceComponent />

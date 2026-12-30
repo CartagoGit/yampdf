@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import documents from '../../fixtures/benchmarks/render-documents.json';
-import type { BenchmarkWorkload } from './workload.registry.ts';
+import { isPreviewDocument, type BenchmarkWorkload } from './workload.registry.ts';
+import { previewBenchmarkDocument, previewBenchmarkText } from './preview-corpus.service.ts';
 
 const fixtureFonts = readFileSync(new URL('../../fixtures/styles/fonts.css', import.meta.url), 'utf8');
 const rasterSwatch = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
@@ -19,6 +20,7 @@ export function evidenceDigest(value: unknown): string {
 function documentContent(workload: BenchmarkWorkload, index: number) {
 	const { document, seed, sourceCount, uniqueSources } = workload.corpus;
 	if (!Number.isSafeInteger(index) || index < 0 || index >= sourceCount) throw new RangeError('Benchmark corpus index is out of range');
+	if (isPreviewDocument(document)) throw new Error('Expected a synthetic benchmark document');
 	const template = documents.documents[document];
 	if ('sections' in template) {
 		const content = `<dl class="${template.style}">${template.sections.map(([key, value]) =>
@@ -57,6 +59,7 @@ dt {font-weight:bold}
 .statement div:last-child {font-weight:bold;border-top:2px solid #142744}`;
 
 export function createDocument(workload: BenchmarkWorkload, index: number) {
+	if (isPreviewDocument(workload.corpus.document)) return previewBenchmarkDocument(workload.corpus.document, index);
 	const { template, content } = documentContent(workload, index);
 	const html = `<!doctype html><html lang="${template.language}" dir="${template.direction}"><head><meta charset="utf-8"><title>${template.title}</title></head><body><main><h1>${template.title}</h1>${template.style === 'media' ? media : ''}${content}</main></body></html>`;
 	const { widthMm, heightMm } = template;
@@ -81,6 +84,7 @@ figure {display:flex;align-items:center;gap:3mm;margin:0 0 2mm}${'sections' in t
 }
 
 export function createDocumentExpectedText(workload: BenchmarkWorkload, index: number): string[] {
+	if (isPreviewDocument(workload.corpus.document)) return previewBenchmarkText(workload.corpus.document, index);
 	return documentContent(workload, index).expectedText;
 }
 

@@ -5,7 +5,7 @@ import { closeSync, copyFileSync, existsSync, lstatSync, openSync, mkdirSync, re
 import { join } from 'node:path';
 import { createRepositoryFixture } from '../cache/repository-cache.service.ts';
 import { git, ROOT } from '../release/engine/git.helper.ts';
-import { awaitPypiSimpleIndex, observePypiVersion, pythonRegistryVersion, readPypiArchive, verifyPythonArchiveInventory, type PythonArchive } from '../release/engine/pypi-metadata.service.ts';
+import { awaitPypiSimpleIndex, awaitPypiVisibility, PypiVisibilityTimeout, observePypiVersion, pythonRegistryVersion, readPypiArchive, verifyPythonArchiveInventory, type PythonArchive } from '../release/engine/pypi-metadata.service.ts';
 import { type RegistryRead } from '../release/engine/composer-metadata.service.ts';
 import { parseWorkerAssetManifest, type WorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
 import { assertOneA5Page, assertRenderedText, runPhpProofToolbox } from './php-default-render-proof.script.ts';
@@ -22,6 +22,7 @@ export interface PythonProofDependencies {
 	plan: typeof planRegistryPublication;
 	git: typeof git;
 	read: RegistryRead;
+	pause?: (milliseconds: number) => Promise<unknown>;
 	readManifest: (tag: string) => Promise<Buffer>;
 	toolbox: typeof runPhpProofToolbox;
 	fixture: typeof createRepositoryFixture;
@@ -86,6 +87,19 @@ assert not any(not line.split()[0].startswith('Z') and any(name in line for name
 print(json.dumps({'milliseconds':elapsed,'version':yampdf.version(),'bytes':len(pdf),'inspection':inspection,'noWorkerProcessRemained':True,'module':yampdf.__file__,'runtime':sys.version.split()[0]}))
 `;
 
+/** pip can see an older healthy index than the host that checked the public archive bytes. */
+function pipListsOtherVersions(error: unknown, version: string): boolean {
+	if (!(error instanceof Error) || !('status' in error) || error.status !== 1
+		|| !('stderr' in error) || !Buffer.isBuffer(error.stderr)) return false;
+	const lines = error.stderr.toString('utf8').trim().split(/\r?\n/u);
+	const requirement = `yampdf==${version}`;
+	const prefix = `ERROR: Could not find a version that satisfies the requirement ${requirement} (from versions: `;
+	if (lines.length !== 2 || lines[1] !== `ERROR: No matching distribution found for ${requirement}`
+		|| !lines[0]!.startsWith(prefix) || !lines[0]!.endsWith(')')) return false;
+	const versions = lines[0]!.slice(prefix.length, -1).split(', ');
+	return versions.every(value => /^\d+\.\d+\.\d+(?:(?:a|b|rc)\d+)?$/u.test(value)) && !versions.includes(version);
+}
+
 /** Caller admits source/provenance and validates a new owner-held output path before invoking. */
 export async function proveInstalledPython(origin: 'candidate' | 'public', candidate: AdmittedPythonCandidate,
 	root: string, deps: PythonProofDependencies): Promise<Record<string, unknown>> {
@@ -121,8 +135,16 @@ export async function proveInstalledPython(origin: 'candidate' | 'public', candi
 		const pep = pythonRegistryVersion(candidate.version);
 		if (origin === 'public') {
 			writeFileSync(join(scratch, 'consumer', 'requirements.txt'), `yampdf==${pep} --hash=sha256:${wheel.sha256}\n`);
-			run([python, '-IB', '-m', 'pip', '--isolated', '--disable-pip-version-check', '--no-cache-dir', 'install',
-				'--index-url', 'https://pypi.org/simple', '--only-binary=:all:', '--require-hashes', '--report', '/proof/consumer/install-report.json', '-r', '/proof/consumer/requirements.txt'], true);
+			await awaitPypiVisibility(() => {
+				try {
+					run([python, '-IB', '-m', 'pip', '--isolated', '--disable-pip-version-check', '--no-cache-dir', 'install',
+						'--index-url', 'https://pypi.org/simple', '--only-binary=:all:', '--require-hashes', '--report', '/proof/consumer/install-report.json', '-r', '/proof/consumer/requirements.txt'], true);
+					return true;
+				} catch (error) {
+					if (!pipListsOtherVersions(error, pep)) throw error;
+					return false;
+				}
+			}, 'Timed out waiting for pip to see the certified public wheel', deps.pause);
 			const report = JSON.parse(readFileSync(join(scratch, 'consumer/install-report.json'), 'utf8'));
 			ensure(report.install?.length === 1 && report.install[0].metadata?.name === 'yampdf' && report.install[0].metadata?.version === pep
 				&& report.install[0].download_info?.url === publicObservation!.files.find(file => file.file === wheel.file)?.url
@@ -178,7 +200,10 @@ print(json.dumps({'version':importlib.metadata.version('yampdf'),'module':yampdf
 			sha256: asset.sha256, bytes: asset.bytes, manifestSha256: sha(candidate.manifestBytes) };
 		proof.engine = { version: activation.version, archiveSha256: activation.sha256, binarySha256: activation.binarySha256, recordSha256: sha(recordBytes) };
 		proof.result = 'passed';
-	} catch { proof.result = 'failed'; proof.error = 'Installed Python default-render proof failed'; }
+	} catch (error) {
+		proof.result = 'failed';
+		proof.error = error instanceof PypiVisibilityTimeout ? error.message : 'Installed Python default-render proof failed';
+	}
 	finally {
 		deps.remove(scratch);
 		proof.scratchRemoved = !existsSync(scratch);

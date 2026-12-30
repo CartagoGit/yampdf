@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, npmPackageIntegrityMatches, parseQpdfPageEvidence, parseToolboxImageInspection, parseToolboxPins, participantElapsedMs, pdfPageFixture, sampleWallRange, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, renderSmokeWorkload, selectWorkload, smokeWorkload, smokeWorkloads, verifyOutputEvidence, verifyRenderOutputEvidence, wheelLockPackageDigest, writeInputs } from '../benchmark.service.ts';
+import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, npmPackageIntegrityMatches, parseQpdfPageEvidence, parseToolboxImageInspection, parseToolboxPins, participantElapsedMs, pdfEvidenceCommand, renderEvidenceCommand, pdfPageFixture, sampleWallRange, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, renderSmokeWorkload, selectWorkload, smokeWorkload, smokeWorkloads, verifyOutputEvidence, verifyRenderOutputEvidence, wheelLockPackageDigest, writeInputs } from '../benchmark.service.ts';
 import { evidenceDigest, workloadIdentity } from '../../../../libs/benchmark-contract/corpus.service.ts';
 import { createHash } from 'node:crypto';
 import {
@@ -31,6 +31,12 @@ function qpdfFixtureJson(order = Array.from({ length: 10 }, (_, index) => index)
 	});
 	return JSON.stringify({ pages, qpdf: [{}, objectTable] });
 }
+
+test('render receipts keep PDF dictionaries and extracted text while merge retains content streams for its ordering oracle', () => {
+	expect(renderEvidenceCommand).toContain('--json-key=pages --json-key=qpdf --json-stream-data=none');
+	expect(pdfEvidenceCommand).toContain('--json-stream-data=inline');
+	for (const command of [renderEvidenceCommand, pdfEvidenceCommand]) expect(command).toContain('pdftotext -enc UTF-8 -layout');
+});
 
 test('cold sample timing uses each participant helper clock and retains container wall separately', () => {
 	expect(participantElapsedMs({ apiWallMs: 42, wallMs: 43 })).toBe(42);
@@ -385,7 +391,7 @@ test('native stress admission rejects release, manifest and worker byte identity
 
 test('only render fixtures with declared page count and raster tolerance enter the paired runner', () => {
 	const renders = smokeWorkloads.filter(({ operation }) => operation === 'render');
-	expect(renders.map(({ id }) => id).sort()).toEqual(['render-invoice', 'render-label', 'render-media', 'render-receipt', 'render-resume', 'render-statement', 'render-ticket']);
+	expect(renders.map(({ id }) => id).sort()).toEqual(['render-invoice', 'render-label', 'render-media', 'render-preview-certificate', 'render-preview-event-ticket', 'render-preview-invoice', 'render-preview-resume', 'render-receipt', 'render-resume', 'render-statement', 'render-ticket']);
 	for (const { semantics } of renders) {
 		expect(semantics.outputPageCount).toBe(1);
 		expect(semantics.rasterTolerance).toEqual({ dpi: 96, maxMeanLumaDifference: 5, maxPixelsOver16Ratio: 0.05 });

@@ -1,5 +1,5 @@
 import {expect,test} from 'bun:test';
-import {assertSameRunPublicProof,assertPythonPublisherJobs,updatePythonLedger} from '../record-pypi.script.ts';
+import {assertObserverRetry,assertSameRunPublicProof,assertPythonPublisherJobs,updatePythonLedger} from '../record-pypi.script.ts';
 const commit='a'.repeat(40);
 const base=JSON.stringify({components:{python:{releasedVersion:'0.15.0',releasedCommit:commit}},published:{php:'0.14.0'},publicationReceipts:{php:{preserve:true}},publicationHistory:{php:{preserve:true}}});
 const files = ['yampdf-0.15.0-py3-none-any.whl', 'yampdf-0.15.0.tar.gz'].map(file => ({file,sha256:'b'.repeat(64)}));
@@ -59,4 +59,23 @@ test('an already-recorded historical version stays byte-identical and unverified
  const raw = JSON.stringify(historical);
  expect(updatePythonLedger(raw, {...receipt, provenance: undefined})).toBe(raw);
  expect(updatePythonLedger(raw, receipt)).toBe(raw);
+});
+
+test('observation-only retries preserve the original publisher and require a successful install step', () => {
+ const step = 'Prove ordinary public Python install and disconnected warm rendering';
+ const run = (conclusion: string) => ({ total_count: 4, jobs: [
+  ...['candidate / stage-candidate','qualify','publish'].map(name => ({
+   name, conclusion: 'success', started_at: '2026-12-30T21:59:01Z', completed_at: '2026-12-30T22:09:43Z',
+  })),
+  { name:'observe', conclusion, steps:[{ name:step, conclusion }] },
+ ] });
+ const initial = run('failure'), observed = run('success');
+ expect(() => assertObserverRetry(initial, observed)).not.toThrow();
+ expect(() => assertObserverRetry(initial, initial)).toThrow();
+ expect(() => assertObserverRetry(observed, observed)).toThrow();
+ expect(() => assertObserverRetry(initial, {...observed, total_count: 5})).toThrow();
+ for (const name of ['candidate / stage-candidate', 'qualify', 'publish', 'observe']) {
+  const changed = observed.jobs.map(job => job.name === name ? {...job, completed_at:'2026-12-30T23:11:00Z', steps:[]} : job);
+  expect(() => assertObserverRetry(initial, {...observed, jobs:changed})).toThrow();
+ }
 });

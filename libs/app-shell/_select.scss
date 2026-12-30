@@ -42,6 +42,13 @@ select.dd-native { display: none; }
 	transition: border-color var(--speed) var(--motion-standard),
 		background-color var(--speed) var(--motion-standard),
 		box-shadow var(--speed) var(--motion-standard);
+
+	// A full-size SDK tile uses the trigger's padding budget, not extra height.
+	&:where(:has(> .dd-visual > [data-icon-kind="language"])) {
+		min-height: var(--control-height);
+		padding-block: var(--space-1);
+		padding-inline-start: var(--space-1);
+	}
 }
 .dd-btn:hover { border-color: var(--accent); background: color-mix(in srgb, var(--panel-soft) 80%, var(--accent) 6%); }
 .dd-btn:focus-visible { outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 30%, transparent); }

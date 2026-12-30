@@ -56,6 +56,17 @@ YamPdf runs the candidate's in-memory `YamPdf\mergeBytes` API, which starts a fr
 
 ## Offline HTML rendering pairs
 
+The four gallery workloads read the English Preview template, paper dimensions, sample data and embedded images directly from the shared catalog. Both Python renderers receive the same resolved HTML/CSS manifest offline. The workload digest changes when an input changes.
+
+| Workload | Preview document |
+| --- | --- |
+| `render-preview-invoice` | Invoice, portrait |
+| `render-preview-certificate` | Certificate, landscape |
+| `render-preview-event-ticket` | Event ticket, landscape |
+| `render-preview-resume` | Résumé, portrait |
+
+Select a gallery ID with `--workload` in the runner example below, or with `--render-workload` in the artifact refresh workflow. Verify the resulting directory with `bun tools/scripts/benchmark-artifacts/verify.script.ts --profile=smoke --artifact=/absolute/path/to/artifact`. Open it in Studio with `YAMPDF_BENCHMARK_ARTIFACT=/absolute/path/to/artifact bun run benchmarks`. The current verified comparison links back to the measured template. Each of the three cold pairs must pass page geometry, text and raster checks before its timings qualify for comparison.
+
 The single-page render profiles exercise different layouts. Each profile uses its own generated HTML, CSS, text and geometry expectations.
 
 | Workload | Fixture | Page |

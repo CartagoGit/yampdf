@@ -92,10 +92,13 @@ export function canUseLargeRepeat(state: Readonly<DocumentState>, mode = repeatM
 	return mode === 'count' && state.repeatOrder === 'sequential';
 }
 
+const INITIAL_SESSION_TIMEOUT_MS = 10_000;
+
 export class PreviewCommandService {
 	private projectionController: AbortController | null = null;
 	private finalController: AbortController | null = null;
 	private executionSelectionBlock: ExecutionSelectionBlock | null = null;
+	private initialTemplatePending = true;
 	private finalReady = false;
 	private displayedRevision = 0;
 	private displayedMerge = false;
@@ -115,6 +118,8 @@ export class PreviewCommandService {
 		this.renderLabel = renderLabel as HTMLSpanElement;
 		this.runButton.addEventListener('click', () => void this.executeProjectionDraft());
 		if (document.documentElement.dataset.staticStudio === undefined) {
+			// Restoring the initial template can supersede an early render.
+			this.renderButton.disabled = true;
 			this.renderButton.addEventListener('click', () => void this.renderFinalDocument());
 		}
 	}
@@ -156,7 +161,7 @@ export class PreviewCommandService {
 		const rendering = this.isFinalRendering;
 		const labelKey = rendering ? 'rendering' : this.executionSelectionBlock ?? 'renderBtn';
 		const label = t(labelKey, this.dependencies.language());
-		this.renderButton.disabled = rendering || this.executionSelectionBlock !== null;
+		this.renderButton.disabled = this.initialTemplatePending || rendering || this.executionSelectionBlock !== null;
 		this.renderButton.classList.toggle('is-busy', rendering);
 		this.renderButton.dataset.i18nTitle = labelKey;
 		this.renderButton.dataset.i18nAriaLabel = labelKey;
@@ -185,6 +190,7 @@ export class PreviewCommandService {
 	async renderFinalDocument(placement?: 'fit-first-page'): Promise<void> {
 		this.dependencies.syncDocumentState();
 		if (this.executionSelectionBlock !== null) return;
+		this.sessionAttempt++;
 		this.dependencies.cancelAutoPreview();
 		this.cancelPending();
 		this.dependencies.cancelProjectionValidation();
@@ -414,8 +420,16 @@ export class PreviewCommandService {
 		this.dependencies.setStatus('rendered', 'ok', ` (${humanByteLength} · ${generationTiming} · ${viewerTiming})`);
 	}
 
+	markSourceReady(): void {
+		if (!this.initialTemplatePending) return;
+		this.initialTemplatePending = false;
+		this.syncRenderControl();
+	}
+
 	async bootstrapFinalSession(): Promise<void> {
-		await this.restorePublishedSession();
+		this.markSourceReady();
+		// A manual render may have started while an optional catalog was loading.
+		if (this.sessionAttempt === 0) await this.restorePublishedSession();
 	}
 
 	private async uploadLargeMerge(files: readonly File[], inputBytes: number, revision: number, signal: AbortSignal,
@@ -519,7 +533,9 @@ export class PreviewCommandService {
 		const attempt = ++this.sessionAttempt;
 		const state = this.dependencies.documentState;
 		const restoreToken = mergeOnly ? null : state.capture();
-		const request = { cache: 'no-store' as const, signal: mergeOnly?.signal };
+		// Bound startup I/O independently of the caller-owned merge signal.
+		const signal = mergeOnly ? mergeOnly.signal : AbortSignal.timeout(INITIAL_SESSION_TIMEOUT_MS);
+		const request = { cache: 'no-store' as const, signal };
 		const isCurrent = () => attempt === this.sessionAttempt && !mergeOnly?.signal?.aborted;
 		try {
 			const sessionResponse = await fetch('/api/session', request);
@@ -534,6 +550,7 @@ export class PreviewCommandService {
 				generation?: SessionGeneration | null;
 				imageEvidence?: unknown;
 			};
+			if (!isCurrent()) return false;
 			if (!session.hasPdf || !session.info || !session.generation) {
 				if (!mergeOnly) this.dependencies.scheduleLivePreview();
 				return false;

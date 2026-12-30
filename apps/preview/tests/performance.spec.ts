@@ -203,6 +203,10 @@ test('400000-page file-backed preview', async () => {
 	const { url } = server;
 	const browser = await openPerformanceBrowser(url, 1440, 900);
 	try {
+		// The HTML can finish loading before the initial template enables rendering.
+		await waitFor(async () => await browser.client.evaluate(
+			"document.querySelector('#render:enabled') !== null",
+		) ? true : null, 15_000);
 		const controls = await browser.client.evaluate(`(async () => {
 			const count = document.getElementById('repeatCount');
 			const optIn = document.getElementById('allowLargeOutput');

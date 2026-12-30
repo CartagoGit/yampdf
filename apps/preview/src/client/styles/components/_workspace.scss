@@ -64,6 +64,8 @@
 }
 .panel-heading { display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: 32px; }
 .panel-heading h2 { font-size: 1rem; line-height: 1.2; }
+.panel-heading h2:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: var(--radius-sm); }
+.workspace-jump { display: none; }
 .editor-panel-head {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
@@ -152,6 +154,14 @@
 @media (max-width: 960px) {
 	.workspace { grid-template-columns: 1fr; height: auto; flex: none; }
 	.panel { height: auto; }
+	.workspace-jump {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		margin-inline-start: auto;
+		white-space: nowrap;
+	}
+	.workspace:has(:fullscreen) .workspace-jump { display: none; }
 	.result-panel > .panel-head {
 		grid-template-rows: 32px auto;
 		height: auto;
