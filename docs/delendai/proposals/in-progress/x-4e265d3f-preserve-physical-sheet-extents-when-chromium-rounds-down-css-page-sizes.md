@@ -2,7 +2,7 @@
 id: x-4e265d3f
 title: "Preserve physical sheet extents when Chromium rounds down CSS page sizes"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: runtime
 date: 2026-12-30
