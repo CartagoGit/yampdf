@@ -6,6 +6,7 @@ import { AppSelect } from '../../../../libs/app-shell/app-select.component.tsx';
 import { AppPanel } from '../../../../libs/app-shell/app-panel.component.tsx';
 import { AppActionButton, AppActionLink } from '../../../../libs/app-shell/app-action.component.tsx';
 import { CANONICAL_RELEASE_REPOSITORY, STATISTICS_SOURCES, isStatisticsSource, snapshotObservations, type DownloadObservation, type DownloadRegistry, type DownloadSnapshot, type PackageIdentity, type SecondaryChannel } from '../../../../libs/package-downloads/downloads.model.ts';
+import type { NativeArchiveCounter } from '../../../../libs/package-downloads/native-counter.service.ts';
 import type { NativeDistributionLane } from '../../../../libs/package-downloads/native-distribution.service.ts';
 import { selectPackageDownloads } from '../../../../libs/package-downloads/downloads-query.service.ts';
 import { downloadsCopy, type DownloadsLocale } from './downloads-copy.constant.ts';
@@ -15,6 +16,7 @@ export interface DownloadsViewProps extends DownloadsData {
 	readonly locale: DownloadsLocale;
 	readonly prefix: string;
 	readonly packageId?: string;
+	readonly archiveCounters?: readonly NativeArchiveCounter[];
 }
 
 export interface DownloadsData {
@@ -160,7 +162,19 @@ function PackageCount({ item, metrics, locale }: { item: PackageIdentity; metric
 	);
 }
 
-function PackageCards({ packages, nativeChannels, metrics, locale, prefix }: {
+function ArchiveCounts({ counters, locale }: { counters: readonly NativeArchiveCounter[]; locale: DownloadsLocale }) {
+	const text = downloadsCopy[locale];
+	return <>{counters.map(counter => (
+		<p key={counter.releaseUrl} class="downloads__package-count" data-archive-count={counter.downloads}>
+			<a href={counter.releaseUrl}>{counter.languages.map(id => text.nativeLanguageNames[id] ?? id).join(' / ')} · v{counter.version}</a>
+			<span><strong>{counter.downloads.toLocaleString(locale)}</strong> {text.nativeArchiveDownloads}</span>
+			<time dateTime={counter.observedAt}>{utcDateTime(locale).format(new Date(counter.observedAt))} UTC</time>
+		</p>
+	))}</>;
+}
+
+function PackageCards({ packages, nativeChannels, metrics, locale, prefix, archiveCounters }: {
+	readonly archiveCounters: readonly NativeArchiveCounter[];
 	readonly metrics: PackageMetrics | null;
 	readonly packages: readonly PackageIdentity[];
 	readonly nativeChannels: readonly NativeDistributionLane[];
@@ -173,6 +187,7 @@ function PackageCards({ packages, nativeChannels, metrics, locale, prefix }: {
 			<summary><h2>{text.packages}</h2></summary>
 			<div class="downloads__disclosure-body">
 				<p>{text.packageOverview}</p>
+				<ArchiveCounts counters={archiveCounters} locale={locale} />
 				<div class="downloads__package-grid">
 					{packages.map((item) => {
 						const registryUrl = registryPackageUrl(item);
@@ -219,7 +234,8 @@ function PackageCards({ packages, nativeChannels, metrics, locale, prefix }: {
 	);
 }
 
-function NativeSdkDetails({ channel, locale, prefix }: {
+function NativeSdkDetails({ channel, locale, prefix, archiveCounters }: {
+	readonly archiveCounters: readonly NativeArchiveCounter[];
 	readonly channel: NativeDistributionLane;
 	readonly locale: DownloadsLocale;
 	readonly prefix: string;
@@ -236,6 +252,7 @@ function NativeSdkDetails({ channel, locale, prefix }: {
 				<a class="downloads__back" href={`${prefix}downloads/`}>← {text.backToPackages}</a>
 				<h1>{name} · {text.nativeArchive}</h1>
 				<p>{currentVerified ? text.publicConsumerVerified : text.nativeInstallPending}</p>
+				<ArchiveCounts counters={archiveCounters} locale={locale} />
 				<p class="downloads__release-identity">{text.nativeCoreVersion} <strong>{channel.version}</strong></p>
 				{previous && <p class="downloads__release-identity">{text.previousNativeVersion} <strong>{previous.version}</strong></p>}
 				<div class="downloads__links">
@@ -321,7 +338,7 @@ function ObservationTable({
 	);
 }
 
-export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannels = [], packageId }: DownloadsViewProps) {
+export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannels = [], packageId, archiveCounters = [] }: DownloadsViewProps) {
 	const text = downloadsCopy[locale];
 	const [interactive, setInteractive] = useState(false);
 	useEffect(() => setInteractive(true), []);
@@ -330,7 +347,7 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 	const [languages, setLanguages] = useState<string[]>([]);
 	const [version, setVersion] = useState('');
 	const native = nativeChannels.find(({ id }) => id === packageId);
-	if (native) return <NativeSdkDetails channel={native} locale={locale} prefix={prefix} />;
+	if (native) return <NativeSdkDetails archiveCounters={archiveCounters} channel={native} locale={locale} prefix={prefix} />;
 	const packages = catalog.filter((item) => item.registry && downloadsPackageId(item.componentId));
 	const selected = packages.find(({ componentId }) => componentId === packageId);
 	const now = new Date();
@@ -438,7 +455,7 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 				</label>}
       <AppActionButton type="button" className="button" disabled={!interactive || exportValue === null} onClick={() => exportValue && exportReport(exportValue)}>{text.exportReport}</AppActionButton>
 			</div>}
-			{!packageId && <PackageCards metrics={metrics} packages={visiblePackages} nativeChannels={languages.length ? [] : nativeChannels} locale={locale} prefix={prefix} />}
+			{!packageId && <PackageCards archiveCounters={!languages.length && !version && (!registry || registry === 'github') ? archiveCounters : []} metrics={metrics} packages={visiblePackages} nativeChannels={languages.length ? [] : nativeChannels} locale={locale} prefix={prefix} />}
 			{totals.length > 0 && <details class="downloads__disclosure">
 				<summary><h2>{text.registryTotals}</h2></summary>
 				<div class="downloads__disclosure-body downloads__totals" aria-live="polite">

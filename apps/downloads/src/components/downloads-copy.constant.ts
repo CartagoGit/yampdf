@@ -54,6 +54,7 @@ export const downloadsCopy = {
 	en: {
 		languages: 'Languages', allLanguages: 'All languages', registryTotals: 'Total by registry',
     title: 'Package activity', packages: 'Packages', packageOverview: 'Registry packages and native SDK status.',
+		nativeArchiveDownloads: 'archive downloads · languages share one file',
 		nativeLanguageNames, nativeArchive: 'Native SDK', nativePending: 'Public installation pending',
 		nativeCoreVersion: 'Core version', previousNativeVersion: 'Last verified installer', nativeCoreRelease: 'Core release on GitHub',
 		nativeInstallPending: 'A verified public installer for this SDK is pending.',
@@ -96,6 +97,7 @@ export const downloadsCopy = {
 	es: {
 		languages: 'Lenguajes', allLanguages: 'Todos los lenguajes', registryTotals: 'Total por registro',
     title: 'Actividad de paquetes', packages: 'Paquetes', packageOverview: 'Estado de los paquetes y de los SDK nativos.',
+		nativeArchiveDownloads: 'descargas del archivo · ambos lenguajes comparten el mismo archivo',
 		nativeLanguageNames, nativeArchive: 'SDK nativo', nativePending: 'Instalación pública pendiente',
 		nativeCoreVersion: 'Versión del núcleo', previousNativeVersion: 'Último instalador verificado', nativeCoreRelease: 'Release del núcleo en GitHub',
 		nativeInstallPending: 'La instalación pública verificada de este SDK está pendiente.',
@@ -138,6 +140,7 @@ export const downloadsCopy = {
 	fr: {
 		languages: 'Langages', allLanguages: 'Tous les langages', registryTotals: 'Total par registre',
 		title: 'Activité des paquets', packages: 'Paquets', packageOverview: 'État des paquets de registre et des SDK natifs.',
+		nativeArchiveDownloads: 'téléchargements de l’archive commune aux deux langages',
 		nativeLanguageNames, nativeArchive: 'SDK natif', nativePending: 'Installation publique en attente',
 		nativeCoreVersion: 'Version du noyau', previousNativeVersion: 'Dernier installateur vérifié', nativeCoreRelease: 'Version du noyau sur GitHub',
 		nativeInstallPending: 'Un installateur public vérifié pour ce SDK est en attente.',
@@ -179,6 +182,7 @@ export const downloadsCopy = {
 	pt: {
 		languages: 'Linguagens', allLanguages: 'Todas as linguagens', registryTotals: 'Total por registro',
 		title: 'Atividade dos pacotes', packages: 'Pacotes', packageOverview: 'Estado dos pacotes nos registos e dos SDKs nativos.',
+		nativeArchiveDownloads: 'transferências do arquivo partilhado pelos dois idiomas',
 		nativeLanguageNames, nativeArchive: 'SDK nativo', nativePending: 'Instalação pública pendente',
 		nativeCoreVersion: 'Versão do núcleo', previousNativeVersion: 'Último instalador verificado', nativeCoreRelease: 'Versão do núcleo no GitHub',
 		nativeInstallPending: 'Está pendente um instalador público verificado para este SDK.',
