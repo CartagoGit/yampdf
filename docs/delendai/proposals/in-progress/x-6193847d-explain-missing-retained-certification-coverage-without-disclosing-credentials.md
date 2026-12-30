@@ -2,7 +2,7 @@
 id: x-6193847d
 title: "Explain missing retained certification coverage without disclosing credentials"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
