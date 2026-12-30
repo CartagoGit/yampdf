@@ -6,20 +6,50 @@ import { AppPanel } from "../../../../libs/app-shell/app-panel.component.tsx";
 import { DOCS_NAVIGATION, DOCS_PAGES, docsHref, docsRoutePath } from "../../../../libs/app-shell/navigation.service.ts";
 import type { SiteAppVersions } from "../data/app-versions.service";
 import { BROWSER_PREVIEW_COPY } from "./browser-preview-copy.constant.ts";
+import type { PlaygroundExample } from "./playground-page.component";
 import { Reader } from "./reader.component";
 import { applicationForRoute, destinationLabels, SiteLayout } from "./site-layout.component";
 import { copy, type Locale } from "../i18n/site.constant";
+
+function SdkTasks({ locale, base, examples }: {
+  locale: Locale;
+  base: string;
+  examples: readonly PlaygroundExample[];
+}) {
+  const t = copy[locale];
+  const tasks = [
+    ["render-label", t.generateLabel],
+    ["merge-documents", t.mergeDocuments],
+    ["split-ranges", t.splitPages],
+    ["inspect-pages", t.inspectPages],
+  ] as const;
+  const links = new Map<string, string>();
+  for (const [id, label] of tasks) {
+    const matches = examples.filter(item => item.example === id);
+    const selected = matches.find(item => item.result) ?? matches.find(item => item.language === "ts") ?? matches[0];
+    if (!selected) continue;
+    const { operation, language, example } = selected;
+    const query = new URLSearchParams({ operation, language, example });
+    links.set(label, `${docsHref(base, locale, DOCS_PAGES.playground)}?${query}`);
+  }
+  if (!links.size) return <p class="lede">{t.intro}</p>;
+  const list = new Intl.ListFormat(locale, { type: "disjunction" }).formatToParts(links.keys());
+  return <p class="lede">{t.sdkLead} {list.map(({ type, value }) =>
+    type === "element" ? <a key={value} href={links.get(value)}>{value}</a> : value)}.</p>;
+}
 
 export function HomePage({
   locale,
   base,
   routePath,
   appVersions,
+  examples,
 }: {
   locale: Locale;
   base: string;
   routePath: string;
   appVersions: SiteAppVersions;
+  examples: readonly PlaygroundExample[];
 }) {
   const t = copy[locale];
   const labels = destinationLabels(locale);
@@ -41,7 +71,7 @@ export function HomePage({
           <div>
             <a class="dashboard__version" href={`${base}app-versions.json`}>YamPdf {appVersions.projectVersion} · {t.buildVersions}</a>
             <h1 id="dashboard-title">{t.coverLead} <em>{t.coverFocus}</em></h1>
-            <p class="lede">{t.intro}</p>
+            <SdkTasks locale={locale} base={base} examples={examples} />
             <div class="dashboard__actions">
               <AppActionLink href={`${docsHref(base, locale, DOCS_PAGES.preview)}`}>
                 {BROWSER_PREVIEW_COPY[locale].liveEditor}<span aria-hidden="true">→</span>
