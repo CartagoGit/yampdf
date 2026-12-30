@@ -54,6 +54,11 @@ async function exerciseReader(route: string, failAdapter: boolean) {
     });
     expect(requests.some((url) => /pdfview|pdf\.worker|inspect\.worker|yampdf\.wasm/.test(url))).toBe(false);
     if (route.includes("preview/")) {
+      const secondPdf = syntheticPdf([
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 160 160] /Resources << >> >>",
+      ]);
       const result = await browser.client.evaluate(`(async () => {
         const frame = document.querySelector('[data-studio]');
         const doc = frame.contentDocument;
@@ -61,16 +66,27 @@ async function exerciseReader(route: string, failAdapter: boolean) {
         select.value = 'resume';
         select.dispatchEvent(new frame.contentWindow.Event("change"));
         for (let i = 0; i < 80 && !doc.querySelector("#html").value.includes("Mara"); i++) await new Promise(resolve => setTimeout(resolve, 25));
-        const transfer = new frame.contentWindow.DataTransfer();
-        transfer.items.add(new frame.contentWindow.File([frame.contentWindow.Uint8Array.from(atob('${Buffer.from(pdf).toString('base64')}'), ch => ch.charCodeAt(0))], 'private-test.pdf', { type: 'application/pdf' }));
-        const file = doc.querySelector('#localPdfFile');
-        file.files = transfer.files;
-        file.dispatchEvent(new frame.contentWindow.Event("change"));
-        for (let i = 0; i < 250 && !doc.querySelector('#pages canvas'); i++) {
-          await new Promise(resolve => setTimeout(resolve, 30));
-        }
+        doc.querySelector('#resetView').click();
+        doc.querySelector('#zoomIn').click();
+        const openFile = async (encoded, name) => {
+          const transfer = new frame.contentWindow.DataTransfer();
+          transfer.items.add(new frame.contentWindow.File([frame.contentWindow.Uint8Array.from(atob(encoded), ch => ch.charCodeAt(0))], name, { type: 'application/pdf' }));
+          const file = doc.querySelector('#localPdfFile');
+          file.files = transfer.files;
+          file.dispatchEvent(new frame.contentWindow.Event("change"));
+          for (let i = 0; i < 250 && !doc.querySelector('#pages canvas'); i++) {
+            await new Promise(resolve => setTimeout(resolve, 30));
+          }
+        };
+        await openFile('${Buffer.from(pdf).toString('base64')}', 'private-test.pdf');
         const visible = Boolean(doc.querySelector('#pages canvas')?.getClientRects().length);
         const pages = doc.querySelector('#pageJumpTotal').textContent;
+        if (doc.querySelector('#zoomLevel').value === '125%') throw Error('Document zoom leaked to local PDF');
+        doc.querySelector('#returnToPreview').click();
+        if (doc.querySelector('#zoomLevel').value !== '125%') throw Error('Lost browser zoom after local PDF');
+        if (doc.querySelector('#pages canvas')) throw Error('Local PDF was retained after return');
+        await openFile('${Buffer.from(secondPdf).toString('base64')}', 'private-test-2.pdf');
+        if (doc.querySelector('#pageJumpTotal').textContent !== '1' || !doc.querySelector('#pages canvas')?.getClientRects().length) throw Error('Second local PDF did not replace the first');
         doc.querySelector('#returnToPreview').click();
         if (!visible) throw new Error([doc.getElementById('localPdfStatus').textContent, doc.getElementById('status').textContent, doc.querySelector('#pages').innerHTML.slice(0, 100)].join(' '));
         return [visible, pages, Boolean(doc.querySelector('.studio-output').getClientRects().length), location.search];

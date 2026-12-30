@@ -1451,7 +1451,7 @@ if (staticStudio) {
 	try {
 		const { mountStaticStudio } = await import('../browser/static-studio.service.ts');
 		browserOutput = mountStaticStudio({
-			html, css, styleType, viewer: viewerEl, size: sizeValue,
+			html, css, styleType, pdfViewer, viewer: viewerEl, size: sizeValue,
 			assets: () => dataFeature.mediaAssets, applyTheme: (value) => {
 				if (isAppTheme(value)) { theme = value; applyTheme(true); }
 			},
