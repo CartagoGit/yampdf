@@ -1,0 +1,47 @@
+---
+id: f-f0fb66dd
+title: "Show stacked daily package downloads with accessible details"
+kind: feat
+status: ready
+type: proposal
+track: general
+date: 2026-12-30
+delendai-version: 0.5.0
+createdAt: 2026-12-30T16:56:27.250Z
+---
+
+# f-f0fb66dd — Show stacked daily package downloads with accessible details
+
+## goal
+
+Make daily published counts comparable across packages and keep report sections navigable on small screens.
+
+## why
+
+The daily graph only exposes npm totals and report sections compete for space.
+
+## non-goals
+
+- No collector or provider changes.
+- No synthetic production measurements.
+
+## slices
+
+- global_gate: none
+
+### S1 — Build the localized stacked chart and collapsible report
+- **Status**: pending
+- **Files**: `apps/downloads/src/components/downloads-view.component.tsx`, `apps/downloads/src/components/downloads-copy.constant.ts`, `apps/downloads/src/styles/downloads.scss`, `new:apps/downloads/src/components/downloads-chart.component.tsx`, `apps/docs/tests/downloads.spec.ts`
+- **Gate**: type
+- **Decisions**: none
+- acceptance:
+  - "Run `bun test apps/docs/tests/downloads.spec.ts` with stacked daily series, report disclosures and tooltip interactions."
+
+## acceptance
+
+- Run `bun test apps/docs/tests/downloads.spec.ts` with stacked daily series, report disclosures and tooltip interactions.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-30T16:56:31.002Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/f-f0fb66dd-all/work"}
