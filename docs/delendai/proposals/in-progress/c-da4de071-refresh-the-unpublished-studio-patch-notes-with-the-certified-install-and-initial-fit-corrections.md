@@ -2,7 +2,7 @@
 id: c-da4de071
 title: "Refresh the unpublished studio patch notes with the certified install and initial fit corrections"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
