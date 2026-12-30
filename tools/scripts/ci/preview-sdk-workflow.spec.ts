@@ -343,3 +343,40 @@ test.each([0, 7])('the packaged step forwards JUnit only after bun test exits ze
 		rmSync(scratch, { recursive: true, force: true });
 	}
 });
+
+for (const [toolbox, core] of [[0, 0], [17, 0], [0, 23]] as const) {
+	test(`Preview overlaps cold prerequisites and joins both (toolbox ${toolbox}, core ${core})`, () => {
+		const start = prepare!.indexOf('bun run toolbox build');
+		const end = prepare!.indexOf('engine_cache=', start);
+		expect(start).toBeGreaterThan(0);
+		expect(end).toBeGreaterThan(start);
+		const scratch = mkdtempSync(join(tmpdir(), 'preview-builds-'));
+		try {
+			const result = Bun.spawnSync(['bash', '-euc', `
+				bun() {
+					local own=core peer=toolbox status=${core}
+					if [[ "$*" == "run toolbox build" ]]; then
+						own=toolbox peer=core status=${toolbox}
+					else
+						[[ "$*" == "run build" ]] || return 99
+					fi
+					touch "$own.started"
+					for i in {1..100}; do
+						if [[ -f "$peer.started" ]]; then
+							touch "$own.finished"
+							return "$status"
+						fi
+						sleep .01
+					done
+					return 98
+				}
+				${prepare!.slice(start, end)}
+				[[ -f core.finished && -f toolbox.finished ]]
+			`], { cwd: scratch });
+			expect(result.exitCode, result.stderr.toString()).toBe(toolbox || core);
+			for (const name of ['core', 'toolbox']) expect(existsSync(join(scratch, name + '.finished'))).toBe(true);
+		} finally {
+			rmSync(scratch, { recursive: true, force: true });
+		}
+	});
+}
