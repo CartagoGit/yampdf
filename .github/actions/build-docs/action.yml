@@ -124,9 +124,7 @@ runs:
     - name: Test the Docs shell, Playground and verified outputs
       shell: bash
       run: bun test apps/docs/tests/ libs/app-shell/tests/ tools/scripts/docs/playground-output.spec.ts tools/scripts/toolbox/toolbox-build.spec.ts --bail
-    - name: Generate the pinned synthetic PDF fixtures
-      shell: bash
-      run: bun run fixtures:images
+    - uses: ./.github/actions/prepare-image-corpus
     - name: Build the project toolbox
       id: toolbox
       uses: ./.github/actions/build-toolbox

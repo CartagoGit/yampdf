@@ -203,8 +203,7 @@ jobs:
         uses: ./.github/actions/build-toolbox
         with:
           cache-mode: read
-      - name: Prepare the shared PDF image corpus
-        run: bun run fixtures:images
+      - uses: ./.github/actions/prepare-image-corpus
       - name: Test Preview
         shell: bash
         run: |

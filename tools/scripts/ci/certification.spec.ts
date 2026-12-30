@@ -958,6 +958,8 @@ test.each([
 	['libs/benchmark-contract/artifacts/verify.service.ts', ['docs']],
 	['apps/docs/tests/shell-handoff.spec.ts', ['docs']],
 	['.github/actions/build-docs/action.yml', ['docs']],
+	['.github/actions/prepare-image-corpus/action.yml', ['docs', 'preview']],
+	['tools/scripts/fixtures/jpeg-source.service.ts', ['bindings', 'core', 'docs', 'preview']],
 	['.github/actions/release-engine-checks/action.yml', []],
 	['.github/workflows/pr.yml', ['bindings', 'core', 'docs', 'mcp', 'offlinePlatform', 'preview']],
 	['.github/actions/build-toolbox/action.yml', ['bindings', 'core', 'docs', 'preview']],
