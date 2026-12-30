@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { compileAsync } from 'sass';
 import { ensureTestChrome } from '../../../libs/native/chrome-toolchain.helper.ts';
 import { normalizeDropdownIconSrc, normalizeDropdownSwatch, normalizeDropdownText } from '../src/client/dropdown.ui.ts';
-import { LANGUAGE_FLAG_PATHS, sdkLanguageIcon, TECHNOLOGY_ICON_PATHS } from '../src/client/icons.ui.ts';
+import { LANGUAGE_FLAG_PATHS, previewLanguageIcon } from '../src/client/icons.ui.ts';
 import { openOwnedPreviewBrowser, type PreviewCdpClient } from './devtools-browser.helper.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -17,23 +17,23 @@ describe('local dropdown assets', () => {
 		for (const [id, file] of Object.entries({
 			ts: 'typescript', js: 'javascript', 'web-ts': 'typescript', 'web-js': 'javascript',
 			python: 'python', php: 'php', go: 'go', dotnet: 'dotnetcore', java: 'java', c: 'c',
+			html: 'html5', css: 'css3', scss: 'sass', less: 'less', sass: 'sass',
 		})) {
 			const path = `/assets/languages/${file}.svg`;
-			expect(sdkLanguageIcon(id)).toBe(path);
-			expect(sdkLanguageIcon(id, '/public/site/assets/')).toBe('/public/site' + path);
+			expect(previewLanguageIcon(id)).toBe(path);
+			expect(previewLanguageIcon(id, '/public/site/assets/')).toBe('/public/site' + path);
 			expect(existsSync(join(ROOT, path))).toBe(true);
 		}
-		expect(sdkLanguageIcon('')).toBeUndefined();
-		expect(sdkLanguageIcon('unknown')).toBeUndefined();
+		expect(previewLanguageIcon('')).toBeUndefined();
+		expect(previewLanguageIcon('unknown')).toBeUndefined();
 	});
 
-	test('ships every portfolio language flag and requested technology logo', () => {
+	test('ships every portfolio language flag', () => {
 		expect(Object.keys(LANGUAGE_FLAG_PATHS)).toHaveLength(19);
-		expect(Object.keys(TECHNOLOGY_ICON_PATHS)).toHaveLength(9);
 
-		for (const assetPath of [...Object.values(LANGUAGE_FLAG_PATHS), ...Object.values(TECHNOLOGY_ICON_PATHS)]) {
+		for (const assetPath of Object.values(LANGUAGE_FLAG_PATHS)) {
 			const filePath = join(ROOT, assetPath.slice(1));
-			expect(assetPath).toMatch(/^\/assets\/preview\/(?:flags|icons)\/[a-z0-9-]+\.svg$/);
+			expect(assetPath).toMatch(/^\/assets\/preview\/flags\/[a-z0-9-]+\.svg$/);
 			expect(existsSync(filePath)).toBe(true);
 			const svg = readFileSync(filePath, 'utf8');
 			expect(svg).toContain('<svg');
@@ -48,7 +48,7 @@ describe('dropdown decoration contract', () => {
 		expect(normalizeDropdownIconSrc('/assets/preview/flags/en.svg')).toBe('/assets/preview/flags/en.svg');
 		expect(normalizeDropdownIconSrc('/yampdf/assets/preview/flags/es.svg')).toBe('/yampdf/assets/preview/flags/es.svg');
 		expect(normalizeDropdownIconSrc('//example.org/assets/preview/flags/es.svg')).toBeUndefined();
-		expect(normalizeDropdownIconSrc('/assets/preview/icons/typescript.svg')).toBe('/assets/preview/icons/typescript.svg');
+		expect(normalizeDropdownIconSrc('/assets/preview/icons/typescript.svg')).toBeUndefined();
 		expect(normalizeDropdownIconSrc('/yampdf/assets/languages/cplusplus.svg')).toBe('/yampdf/assets/languages/cplusplus.svg');
 		expect(normalizeDropdownIconSrc('//host/assets/languages/php.svg')).toBeUndefined();
 		expect(normalizeDropdownIconSrc('/assets/languages/../other.svg')).toBeUndefined();

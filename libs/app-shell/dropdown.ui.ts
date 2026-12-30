@@ -7,12 +7,6 @@
 
 import { isAppTheme } from './preferences.service.ts';
 
-export function applyTechnologyIcon(element: HTMLElement, source: string): void {
-	element.classList.add('technology-icon');
-	element.dataset.iconKind = 'technology';
-	element.style.setProperty('--technology-icon-mask', `url("${source}")`);
-}
-
 export interface DropdownOption {
 	value: string;
 	label: string;
@@ -34,7 +28,7 @@ export interface Dropdown {
 }
 
 export function normalizeDropdownIconSrc(value: string | undefined): string | undefined {
-	return value && /^\/(?:[a-z0-9_-]+\/)*assets\/(?:preview\/(?:flags|icons)|languages)\/[a-z0-9-]+\.svg$/i.test(value) ? value : undefined;
+	return value && /^\/(?:[a-z0-9_-]+\/)*assets\/(?:preview\/flags|languages)\/[a-z0-9-]+\.svg$/i.test(value) ? value : undefined;
 }
 export function normalizeDropdownSwatch(value: string | undefined): string | undefined {
 	return isAppTheme(value)
@@ -73,16 +67,6 @@ function collectOptions(select: HTMLSelectElement): DropdownOption[] {
 
 function optionVisual(option: DropdownOption): HTMLElement | null {
 	if (option.iconSrc) {
-		if (option.iconSrc.includes('/assets/preview/icons/')) {
-			const icon = document.createElement('span');
-			icon.className = 'dd-option-icon technology-icon';
-			icon.style.width = '18px';
-			icon.style.height = '18px';
-			icon.style.flex = '0 0 18px';
-			icon.setAttribute('aria-hidden', 'true');
-			applyTechnologyIcon(icon, option.iconSrc);
-			return icon;
-		}
 		const image = document.createElement('img');
 		image.className = 'dd-option-icon';
 		image.dataset.iconKind = option.iconSrc.includes('/assets/languages/') ? 'language' : 'flag';
