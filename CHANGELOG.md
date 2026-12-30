@@ -6,6 +6,23 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.65.1] - 2026-12-30
+
+Lifecycle stage: alpha.
+
+- YamPdf Preview 0.11.10. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf Benchmarks Studio 0.1.20. See [component changelog](apps/benchmarks/CHANGELOG.md).
+- YamPdf package downloads 0.1.32. See [component changelog](apps/downloads/CHANGELOG.md).
+- YamPdf Documentation dashboard 0.1.11. See [component changelog](apps/docs/CHANGELOG.md).
+
+### Fixed
+
+- Copy each installer and SDK example independently
+- Keep Pages navigation steady and organize SDK steps
+- Share Preview syntax colors and simplify installation
+- Label daily downloads and simplify benchmark surfaces
+- Center header controls and share navigation in a mobile drawer
+
 ## [0.65.0] - 2026-12-30
 
 Lifecycle stage: alpha.

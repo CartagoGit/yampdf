@@ -1,8 +1,55 @@
+import { highlightSdk, isSdkHighlightLanguage } from "../../../preview/src/client/highlight.ui.ts";
 import { enhanceDropdown } from "../../../../libs/app-shell/dropdown.ui.ts";
 import { applyAppTheme, isAppTheme, readAppTheme, saveAppLocale, saveAppTheme } from "../../../../libs/app-shell/preferences.service.ts";
 import { PREVIEW_LINK_LOCALES, resolveAppLocale } from "../../../../libs/capabilities/preview-link-preferences.constant.ts";
 
 const root = document.documentElement;
+function mountNavigation() {
+  const header = document.querySelector(".site-header");
+  const navigation = header?.querySelector(".app-shell__navigation");
+  const preferences = header?.querySelector(".app-shell__tools");
+  const trigger = header?.querySelector<HTMLButtonElement>('[aria-controls="site-drawer"]');
+  const drawer = header?.querySelector<HTMLDialogElement>("#site-drawer");
+  const footer = document.querySelector(".site-footer");
+  if (!header || !navigation || !preferences || !trigger || !drawer?.showModal || !footer) return;
+
+  // Move the existing controls so the selected theme, locale and event bindings survive resizing.
+  const compact = matchMedia("(max-width: 700px)");
+  const place = () => {
+    const focused = document.activeElement;
+    if (compact.matches) {
+      trigger.hidden = false;
+      drawer.append(navigation, preferences, footer);
+      if (drawer.contains(focused)) trigger.focus({ preventScroll: true });
+    } else if (drawer.contains(navigation)) {
+      const restore = drawer.open || focused === trigger;
+      drawer.close();
+      trigger.before(navigation, preferences);
+      document.getElementById("site-content")?.after(footer);
+      trigger.hidden = true;
+      if (restore) {
+        const target = focused instanceof HTMLElement && (navigation.contains(focused) || preferences.contains(focused))
+          ? focused : navigation.querySelector<HTMLElement>("[aria-current]") ?? navigation.querySelector("a");
+        target?.focus({ preventScroll: true });
+      }
+    }
+  };
+  trigger.addEventListener("click", () => {
+    drawer.showModal();
+    trigger.setAttribute("aria-expanded", "true");
+  });
+  drawer.querySelector("button")?.addEventListener("click", () => drawer.close());
+  drawer.addEventListener("close", () => trigger.setAttribute("aria-expanded", String(drawer.open)));
+  drawer.addEventListener("click", event => {
+    if (event.target !== drawer) return;
+    const rect = drawer.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right) drawer.close();
+  });
+  compact.addEventListener("change", place);
+  place();
+}
+mountNavigation();
+
 const themeSelect = document.querySelector<HTMLSelectElement>("#theme");
 const localeSelect = document.querySelector<HTMLSelectElement>("#lang");
 const theme = readAppTheme();
@@ -33,6 +80,53 @@ if (localeSelect) {
   });
 }
 
+function bindCopy(code: HTMLElement | null, button: HTMLButtonElement | null, status: HTMLElement | null) {
+  let request = 0;
+  const clear = () => {
+    request++;
+    if (status) {
+      status.textContent = "";
+      status.classList.add("sr-only");
+    }
+  };
+  if (code && button && status) {
+    button.hidden = false;
+    button.addEventListener("click", async () => {
+      clear();
+      const current = request;
+      let message: string | undefined;
+      try {
+        await navigator.clipboard.writeText(code.textContent ?? "");
+        message = button.dataset.copied;
+      } catch {
+        message = button.dataset.copyFailed;
+      }
+      if (current !== request) return;
+      status.textContent = message ?? "";
+      status.classList.remove("sr-only");
+    });
+  }
+  return clear;
+}
+
+function renderSource(code: HTMLElement, language: string, source = code.textContent ?? "") {
+  if (isSdkHighlightLanguage(language)) code.innerHTML = highlightSdk(source, language);
+  else code.textContent = source;
+}
+
+const install = document.querySelector(".install");
+if (install) {
+  for (const guide of install.querySelectorAll(".install__guide")) {
+    for (const code of guide.querySelectorAll<HTMLElement>("pre code")) {
+      renderSource(code, code.closest("div[data-install-snippet]")?.parentElement?.querySelector('[data-step="02"]')
+        ? guide.id.slice("guide-".length) : "shell");
+    }
+  }
+  const resets = [...install.querySelectorAll("[data-install-snippet]")].map(snippet =>
+    bindCopy(snippet.querySelector("code"), snippet.querySelector("button"), snippet.querySelector('[role="status"]')));
+  install.addEventListener("change", () => resets.forEach(reset => reset()));
+}
+
 const playground = document.querySelector<HTMLElement>("[data-playground]");
 if (playground) {
   const operationSelect = playground.querySelector<HTMLSelectElement>("[data-playground-operation]");
@@ -48,26 +142,14 @@ if (playground) {
   const output = playground.querySelector<HTMLElement>("[data-playground-output]");
   const copyButton = playground.querySelector<HTMLButtonElement>("[data-playground-copy]");
   const copyStatus = playground.querySelector<HTMLElement>("[data-playground-copy-status]");
-  let selectedRecord = records[0];
+  let selectedRecord: HTMLTemplateElement | undefined;
 
-  if (code && copyButton && copyStatus) {
-    copyButton.hidden = false;
-    copyButton.addEventListener("click", async () => {
-      const record = selectedRecord;
-      let message: string | undefined;
-      try {
-        await navigator.clipboard.writeText(code.textContent ?? "");
-        message = copyButton.dataset.copied;
-      } catch {
-        message = copyButton.dataset.copyFailed;
-      }
-      if (record !== selectedRecord) return;
-      copyStatus.textContent = message ?? "";
-      copyStatus.classList.remove("sr-only");
-    });
-  }
+  const clearCopy = bindCopy(code, copyButton, copyStatus);
 
   if (operationSelect && languageSelect && exampleSelect && code && entrypoint && setup && records.length > 0) {
+    const selectors = new Map([operationSelect, languageSelect, exampleSelect, executionSelect]
+      .filter((select): select is HTMLSelectElement => select !== null)
+      .map(select => [select, enhanceDropdown(select)] as const));
     const languageTitles = new Map([...languageSelect.options].map((option) => [option.value, option.textContent ?? option.value]));
     const executionTitles = new Map([...executionSelect?.options ?? []].map((option) => [option.value, option.textContent ?? option.value]));
     const selectOptions = (select: HTMLSelectElement, values: readonly string[], titles: ReadonlyMap<string, string>, selected: string): void => {
@@ -78,6 +160,7 @@ if (playground) {
         option.selected = value === selected;
         return option;
       }));
+      selectors.get(select)?.refresh();
     };
 
     refreshPlaygroundLink = (): void => {
@@ -86,15 +169,12 @@ if (playground) {
         && item.dataset.example === exampleSelect.value);
       if (!record) return;
       if (record !== selectedRecord) {
-        code.textContent = record.content.querySelector("[data-playground-record-source]")?.textContent ?? "";
+        renderSource(code, languageSelect.value, record.content.querySelector("[data-playground-record-source]")?.textContent ?? "");
         const recipe = record.content.querySelector("[data-playground-record-setup]");
         if (recipe) setup.replaceChildren(...[...recipe.childNodes].map((node) => node.cloneNode(true)));
         const result = record.content.querySelector("[data-playground-record-output]");
         if (result && output) output.replaceChildren(...[...result.childNodes].map((node) => node.cloneNode(true)));
-        if (copyStatus) {
-          copyStatus.textContent = "";
-          copyStatus.classList.add("sr-only");
-        }
+        clearCopy();
         selectedRecord = record;
       }
       entrypoint.textContent = record.dataset.entrypoint ?? "";
@@ -150,6 +230,8 @@ if (playground) {
       executionSelect.value = execution;
       refreshPlaygroundLink();
     }
+
+    selectors.forEach(selector => selector.refresh());
 
     const onSelectionChange = (event: Event): void => {
       if (event.target === operationSelect || event.target === languageSelect) refreshChoices();

@@ -76,8 +76,8 @@ test("the built site serves the matching manifest and labels in both locales", a
           const footer = html.slice(html.lastIndexOf("<footer"), html.lastIndexOf("</footer>"));
           const component = key === "playground" ? "preview" : key;
           expect(footer).toContain(`/releases/tag/${component}/v${app.version}`);
-          expect(footer).toContain(` v${app.version}</a>`);
-          expect(footer).toContain(`YamPdf v${manifest.projectVersion}</a>`);
+          expect(footer).toContain(` v${app.version}<a`);
+          expect(footer).toContain(`YamPdf v${manifest.projectVersion}<a`);
           for (const link of PROFILE_LINKS) expect(footer).toContain(`href="${link.href}"`);
         }
       }

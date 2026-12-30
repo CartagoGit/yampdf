@@ -163,6 +163,17 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
           });
           expect(await browser.client.evaluate(resultAnimation)).toBe("none");
           expect(await browser.client.evaluate('document.querySelector("#theme option[value=forest]").textContent')).toBe(locale === "es" ? "Bosque" : "Forest");
+          if (width <= 700) {
+            const toggle = `document.querySelector('[aria-controls="site-drawer"]')`;
+            await browser.client.evaluate(`${toggle}.focus()`);
+            await press(browser.client, " ", "Space", 32);
+            expect(await browser.client.evaluate('document.querySelector("#site-drawer").open')).toBe(true);
+            expect(await browser.client.evaluate('document.querySelector("#site-drawer footer") !== null')).toBe(true);
+            await press(browser.client, "Escape", "Escape", 27);
+            expect(await browser.client.evaluate(`document.activeElement === ${toggle}`)).toBe(true);
+            await press(browser.client, " ", "Space", 32);
+          }
+          expect(await browser.client.evaluate('Array.from(document.querySelectorAll("footer a")).every(link => !link.textContent.trim() && link.hasAttribute("aria-label"))')).toBe(true);
           for (const [index, theme] of PREVIEW_LINK_THEMES.entries()) {
             await browser.client.evaluate(`document.getElementById('theme').closest('.dd').querySelector('[role="combobox"]').focus()`);
             await press(browser.client, " ", "Space", 32);
@@ -248,6 +259,52 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
               const shell = readHydratedShell(browser.client, url);
               controls?.resolve();
               expect(await shell).toEqual({ url, locale: targetLocale, theme: lastTheme, selection: lastTheme, logo: base + "assets/branding/logo.png", overflow: false });
+              expect(await browser.client.evaluate(`[".site-header", ".site-footer"].map(selector =>
+                getComputedStyle(document.querySelector(selector)).animationName)`)).toEqual(["none", "none"]);
+              expect(await browser.client.evaluate(`getComputedStyle(document.querySelector("main")).animationName ===
+                (matchMedia("(prefers-reduced-motion: reduce)").matches ? "none" : "sheet-settle")`)).toBe(true);
+              if (section === "distribution/") {
+                const copied = await browser.client.evaluate(`(async () => {
+                  const written = [];
+                  Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+                    writeText: async text => { written.push(text); }
+                  } });
+                  const guides = [...document.querySelectorAll(".install__choice")];
+                  const references = document.querySelectorAll("details.reference");
+                  if (!references.length || [...references].some(item => item.open)) return false;
+                  for (const guide of guides) {
+                    if (!guide.querySelector(".tk-st") || !guide.querySelector(".tk-kw")) return false;
+                    guide.querySelector("input").click();
+                    const details = guide.querySelector("details");
+                    if (details) details.open = true;
+                    for (const block of guide.querySelectorAll("[data-install-snippet]")) {
+                      const button = block.querySelector("button");
+                      if (button.hidden || !button.offsetWidth) return false;
+                      button.click();
+                      await Promise.resolve();
+                      await Promise.resolve();
+                      if (written.at(-1) !== block.querySelector("code").textContent ||
+                          !block.querySelector('[role="status"]').textContent) return false;
+                    }
+                    if (document.documentElement.scrollWidth > innerWidth) return false;
+                  }
+                  const block = guides.at(-1).querySelector("[data-install-snippet]");
+                  const button = block.querySelector("button");
+                  const status = block.querySelector('[role="status"]');
+                  let resolve;
+                  navigator.clipboard.writeText = () => new Promise(done => { resolve = done; });
+                  button.click();
+                  navigator.clipboard.writeText = async () => { throw new Error("Permission denied"); };
+                  button.click();
+                  await Promise.resolve();
+                  resolve();
+                  await Promise.resolve();
+                  if (status.textContent !== button.dataset.copyFailed) return false;
+                  guides[0].querySelector("input").click();
+                  return !status.textContent && written.length >= guides.length * 2;
+                })()`);
+                expect(copied).toBe(true);
+              }
             } finally {
               controls?.resolve();
               waitForSiteControls = undefined;

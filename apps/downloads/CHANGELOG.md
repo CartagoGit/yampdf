@@ -4,6 +4,16 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.32 - 2026-12-30
+
+### Fixed
+
+- Copy each installer and SDK example independently
+- Keep Pages navigation steady and organize SDK steps
+- Share Preview syntax colors and simplify installation
+- Label daily downloads and simplify benchmark surfaces
+- Center header controls and share navigation in a mobile drawer
+
 ## 0.1.31 - 2026-12-30
 
 ### Fixed

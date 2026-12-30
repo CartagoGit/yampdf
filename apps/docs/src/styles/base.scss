@@ -2,6 +2,7 @@
 @use "../../../../libs/app-shell/chrome";
 @use "./dashboard";
 @use "./reader";
+@use "./navigation";
 
 [hidden] { display: none !important; }
 
@@ -127,7 +128,8 @@ article:not(.app-panel, .install__guide) {
 
   &__component {
     padding: 1rem;
-    border: 1px solid var(--line);
+    border: 0;
+    box-shadow: none;
     background: var(--panel);
     overflow-wrap: anywhere;
 
@@ -166,7 +168,7 @@ article:not(.app-panel, .install__guide) {
 }
 .site-footer {
   padding-inline: var(--page-gutter);
-  border-top: 1px solid var(--line-soft);
+  border: 0;
   grid-template-columns: minmax(0, 1fr) auto minmax(240px, 1fr);
   font-size: .82rem;
 
@@ -185,7 +187,16 @@ article:not(.app-panel, .install__guide) {
   }
 
   &__identity { flex-direction: column; align-items: flex-start; }
-  &__version { font-weight: 800; font-family: var(--font-code); }
+  &__version {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    max-width: 19rem;
+    font-weight: 700;
+    font-family: var(--font-code);
+  }
+  .f-link { border: 0; background: transparent; flex-shrink: 0; width: 44px; height: 44px; }
   &__links {
     justify-content: center;
     small { flex-basis: 100%; text-align: center; font-size: inherit; }
@@ -214,7 +225,7 @@ article:not(.app-panel, .install__guide) {
 }
 .stat-strip div {
   padding: var(--panel-padding);
-  border-left: 3px solid var(--accent);
+  background: var(--panel-soft);
 }
 .stat-strip strong,
 .stat-strip span {
@@ -285,6 +296,20 @@ small {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 1rem;
     margin-bottom: 1.5rem;
+  }
+
+  :is(.playground__controls, .playground__handoff) {
+    .dd-btn {
+      border: 0;
+      min-height: 44px;
+      text-align: start;
+      gap: var(--space-2);
+      background: var(--panel-soft);
+    }
+    .dd-menu { border: 0; background: var(--panel); }
+    .dd-caret { width: .8rem; flex-shrink: 0; }
+    .dd-value { white-space: normal; overflow-wrap: anywhere; }
+    .dd-option { white-space: normal; min-height: 44px; }
   }
 
   &__handoff {
@@ -469,6 +494,12 @@ small {
 .install {
   padding: 0 var(--page-gutter) var(--space-4);
 
+  > h2 {
+    margin: 0 0 var(--space-3);
+    font: 600 1.4rem/1.2 Georgia, serif;
+    letter-spacing: -.025em;
+  }
+
   &__choices {
     display: flex;
     flex-wrap: wrap;
@@ -477,6 +508,26 @@ small {
     padding: 0;
     border: 0;
     gap: var(--space-2);
+
+    @media (width <= 62rem) {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      .install__guide { grid-column: 1 / -1; }
+      .install__choice label {
+        justify-content: center;
+        padding-inline: .25rem;
+        font-size: .88rem;
+        background-color: var(--panel);
+      }
+      label[for="sdk-ts"] { grid-column: span 2; }
+    }
+
+    @media (width <= 23rem) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      label[for="sdk-ts"] { grid-column: auto; }
+      .install__choice label[for="sdk-ts"] { font-size: .75rem; overflow-wrap: anywhere; }
+      label img { display: none; }
+    }
   }
 
   &__choice {
@@ -490,15 +541,16 @@ small {
       min-height: 2.75rem;
       cursor: pointer;
       font-weight: 700;
-      transition: color var(--speed), box-shadow var(--speed);
+      border-radius: var(--radius-md);
+      transition: background-color var(--speed), color var(--speed), transform var(--speed);
 
-      &:hover { color: var(--accent-text); }
+      &:hover { background: var(--panel-soft); transform: translateY(-2px); }
     }
 
     input:focus-visible + label { outline: 2px solid var(--accent-text); }
     input:checked + label {
-      color: var(--accent-text);
-      box-shadow: inset 0 -3px var(--accent);
+      color: var(--accent-ink);
+      background: var(--accent);
     }
 
     label img {
@@ -515,19 +567,75 @@ small {
     }
   }
 
+  &__snippet {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    margin-block: var(--space-3);
+    background: var(--code-bg);
+    border-radius: var(--radius-md);
+    container-type: inline-size;
+    min-width: 0;
+
+    [role="status"]:not(.sr-only) {
+      grid-column: 1 / -1;
+      color: var(--code-ink);
+      font-size: .85rem;
+      line-height: 1.4;
+      animation: section-reveal var(--speed) var(--motion-standard);
+    }
+  }
+
+  &__copy.app-action {
+    min-height: 44px;
+    font-size: .8rem;
+    border: 0;
+    @container (width < 27rem) {
+      width: 44px;
+      padding: 0;
+      span { display: none; }
+    }
+  }
+
   &__guide {
     display: none;
     order: 1;
     flex: 1 0 100%;
     min-inline-size: 0;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
-    gap: var(--space-5);
+    margin-top: var(--space-2);
+    background: var(--site-paper);
+    border-radius: var(--radius-lg);
+    padding: clamp(1rem, 3vw, 2rem);
+    gap: clamp(1.5rem, 4vw, 3rem);
+    line-height: 1.55;
 
     > div { min-width: 0; }
-    > div:first-child pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+    h3 {
+      display: flex;
+      align-items: baseline;
+      gap: var(--space-3);
+      margin: 0 0 var(--space-4);
+      font: 600 clamp(1.18rem, 2vw, 1.5rem)/1.2 Georgia, serif;
+      &::before {
+        content: attr(data-step);
+        color: var(--accent-text);
+        font: 700 1rem/1 var(--font-code);
+      }
+    }
+    p { margin: 0; max-width: 48ch; color: var(--muted); }
+    a { text-underline-offset: .25em; }
+    a:hover, summary:hover { color: var(--accent-text); }
+    > div:last-child:not(:first-child) .install__snippet { grid-template-columns: minmax(0, 1fr); }
+    > div:last-child:not(:first-child) .install__copy { justify-self: end; }
     summary { cursor: pointer; margin-block-end: var(--space-3); }
     pre {
-      padding: var(--space-4);
+      margin: 0;
+      padding: var(--space-1);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
       overflow: auto;
       color: var(--code-ink);
       background: var(--code-bg);
@@ -545,24 +653,12 @@ small {
     background: var(--panel);
     &:hover, &:focus-visible { background: var(--panel-soft); border-color: var(--focus); }
   }
-  @media (width <= 700px) {
-    .app-shell__tools { flex: 1 1 0; }
-    .app-shell__controls {
-      width: auto;
-      grid-template-columns: repeat(2, minmax(0, 3.8rem));
-      .field-label { justify-content: center; font-size: .65rem; }
-      .field-icon { display: none; }
-      .dd-value {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
-      }
-      .dd-menu { left: auto; min-width: min(13rem, 60vw); }
-      .dd-btn { min-height: 44px; }
-    }
-    .app-shell__navigation a { font-size: .81rem; }
+  > .app-shell__tools .field-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 
@@ -580,8 +676,6 @@ main {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  @view-transition { navigation: auto; }
-  ::view-transition-group(root) { animation-duration: var(--speed); }
   :where(main, footer) :where(a, button, summary, select, input, [role='tab']) {
     transition: color var(--speed) var(--motion-standard), background-color var(--speed) var(--motion-standard),
       box-shadow var(--speed) var(--motion-standard), translate var(--speed-fast) var(--motion-standard);
@@ -594,4 +688,42 @@ main {
 @keyframes section-reveal {
   from { opacity: 0; translate: 0 -.3rem; }
   to { opacity: 1; translate: 0 0; }
+}
+
+.reference {
+  margin: var(--space-2) var(--page-gutter);
+  padding: 0 var(--space-4);
+  background: color-mix(in srgb, var(--panel-soft) 46%, transparent);
+  border-radius: var(--radius-md);
+
+  > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding-block: 1rem;
+    cursor: pointer;
+    font-weight: 650;
+    list-style: none;
+    &::-webkit-details-marker { display: none; }
+    &::after {
+      content: "+";
+      color: var(--accent-text);
+      font: 1.5rem/1 var(--font-code);
+      transition: transform var(--speed) var(--motion-standard);
+    }
+    &:hover { color: var(--accent-text); }
+  }
+  &[open] {
+    padding-bottom: var(--space-4);
+    > summary::after { transform: rotate(45deg); }
+  }
+  .table-wrap, .stat-strip { padding-inline: 0; }
+}
+
+main pre code {
+  @each $token in at, st, cm, kw, pr, nm, pn {
+    .tk-#{$token} { color: var(--tk-#{$token}); }
+  }
+  .tk-cm { font-style: italic; }
 }

@@ -84,18 +84,33 @@ function providerLabel(provider: DownloadRegistry | null, text: typeof downloads
 	return provider ? text.providers[provider] : text.noProvider;
 }
 
-function DownloadChart({ observations, locale }: { observations: readonly DownloadObservation[]; locale: DownloadsLocale }) {
+function DownloadChart({ observations, locale, end, days, interactive }: {
+	observations: readonly DownloadObservation[]; locale: DownloadsLocale; end: string; days: number; interactive: boolean;
+}) {
+	const [cursor, setCursor] = useState<number | null>(null);
 	const series = observations.filter((item) => item.registry === 'npm' && item.level === 'package' && item.interval === 'daily'
 		&& item.start && item.downloads !== null && (item.status === 'measured' || item.status === 'reportable-zero'))
 		.sort((left, right) => (left.start ?? '').localeCompare(right.start ?? ''));
 	if (!series.length) return null;
 	const text = downloadsCopy[locale];
 	const total = series.reduce((sum, item) => sum + (item.downloads ?? 0), 0);
-	const max = Math.max(1, ...series.map(({ downloads }) => downloads ?? 0));
+	const peak = Math.max(1, ...series.map(({ downloads }) => downloads ?? 0));
+	// Keep the midpoint integral and the tick positions proportional.
+	const step = Math.max(2, 10 ** Math.floor(Math.log10(peak)));
+	const max = peak === 1 ? 1 : Math.ceil(peak / step) * step;
 	const number = new Intl.NumberFormat(locale);
 	const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' });
-	const firstDay = new Date(`${series[0]!.start}T00:00:00Z`);
-	const lastDay = new Date(`${series.at(-1)!.start}T00:00:00Z`);
+	const byDate = new Map(series.map(item => [item.start, item.downloads]));
+	const lastDay = new Date(`${end}T00:00:00Z`);
+	const timeline = Array.from({ length: days }, (_, index) => {
+		const day = new Date(lastDay.getTime() - (days - index - 1) * 86_400_000);
+		const iso = day.toISOString().slice(0, 10);
+		const count = byDate.get(iso);
+		return { day, iso, count, label: `${date.format(day)} · ${count == null ? text.noFreshMeasurement : number.format(count)}` };
+	});
+	const firstDay = timeline[0]!.day;
+	const active = cursor ?? timeline.findIndex(item => item.iso === series.at(-1)!.start);
+	const tick = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' });
 	return (
       <AppPanel as="figure" className="downloads__chart">
 			<figcaption>{text.chart} · {series[0]!.packageName ?? series[0]!.componentId}</figcaption>
@@ -103,9 +118,27 @@ function DownloadChart({ observations, locale }: { observations: readonly Downlo
 				<strong data-downloads-daily-total={total}>{number.format(total)}</strong> {text.measuredDownloads}
 				<span>{date.formatRange(firstDay, lastDay)} · {text.daysWithData}: {series.length}</span>
 			</p>
-			<div class="downloads__bars" aria-hidden="true">
-				{series.map((item) => <span key={item.start} title={`${item.start} · ${item.downloads}`}
-					style={{ '--download-bar-size': `${((item.downloads ?? 0) / max) * 100}%` }} />)}
+			<div class="downloads__plot">
+				<div class="downloads__scale" aria-hidden="true">
+					<span>{number.format(max)}</span>
+					{max > 1 && <span>{number.format(max / 2)}</span>}
+					<span>0</span>
+				</div>
+				<div class="downloads__bars" aria-hidden="true">
+					{timeline.map(({ iso, label, count }, index) => <span key={iso} title={label}
+						data-day={iso} data-count={count ?? 'missing'} data-current={active === index || undefined}
+						onPointerEnter={() => setCursor(index)}
+						style={{ '--download-bar-size': count == null ? '0%' : `${count / max * 100}%` }} />)}
+				</div>
+				<div class="downloads__ticks" aria-hidden="true">
+					<span>{tick.format(firstDay)}</span>
+					{days > 3 && <span>{tick.format(timeline[Math.floor(days / 2)]!.day)}</span>}
+					{days > 1 && <span>{tick.format(lastDay)}</span>}
+				</div>
+				<input type="range" min="0" max={days - 1} value={active} disabled={!interactive || days === 1}
+					aria-label={text.chart} aria-valuetext={timeline[active]!.label}
+					onInput={event => setCursor(event.currentTarget.valueAsNumber)} />
+				<output>{timeline[active]!.label}</output>
 			</div>
       </AppPanel>
 	);
@@ -379,8 +412,9 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 					{workflowLink && <a href={workflowLink} target="_blank" rel="noopener noreferrer">{text.publicationWorkflow}</a>}
 				</details> : <p>{text.publicConsumerPending}</p>)}
 			</header>
-			{report && report.packages.filter((item) => item.registry === 'npm' && (!packageId || item.componentId === packageId))
-				.map((item) => <DownloadChart key={item.componentId} locale={locale}
+			{report && snapshot && report.packages.filter((item) => item.registry === 'npm' && (!packageId || item.componentId === packageId))
+				.map((item) => <DownloadChart key={`${item.componentId}-${days}`} locale={locale}
+					end={snapshot.requestedWindow.end} days={report.coverage.requestedDays} interactive={interactive}
 					observations={report.observations.filter(({ componentId, level }) => componentId === item.componentId && level === 'package')} />)}
 			{!!selected?.secondaryChannels?.length && <details class="downloads__provenance" data-secondary-channels={selected.componentId}>
 				<summary>{text.secondaryChannels}</summary>

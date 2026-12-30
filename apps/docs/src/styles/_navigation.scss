@@ -1,0 +1,108 @@
+// Keep the shared chrome visible during a document swap, even without JS.
+@media (width > 62rem) { :root { scrollbar-gutter: stable; } }
+.site-header.app-shell__bar, .site-footer { animation: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+
+  .site-header { view-transition-name: masthead; }
+  .site-footer { view-transition-name: colophon; }
+
+  ::view-transition-group(*) {
+    animation-duration: var(--speed-slow);
+    animation-timing-function: var(--motion-emphasized);
+  }
+
+  // The root captures only the viewport, including on long comparison pages.
+  ::view-transition-old(root) { animation: sheet-out var(--speed) ease-in both; }
+  ::view-transition-new(root) { animation: sheet-in var(--speed-slow) var(--motion-emphasized) both; }
+  // A browser can skip the snapshot even when it supports document transitions.
+  main { animation: sheet-settle var(--speed) var(--motion-standard); }
+}
+
+@keyframes sheet-out {
+  to { opacity: 0; transform: translateY(-.45rem); }
+}
+@keyframes sheet-in {
+  from { opacity: 0; transform: translateY(.45rem); }
+}
+@keyframes sheet-settle {
+  from { opacity: .9; translate: 0 .45rem; }
+}
+
+.site-menu {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--ink);
+  background: var(--panel-soft);
+  border: 0;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: color var(--speed), background-color var(--speed);
+  &:hover { color: var(--accent-text); background: var(--panel); }
+}
+
+html:has(.site-drawer[open]) { overflow: hidden; }
+
+.site-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(23rem, 92vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
+  border: 0;
+  background: radial-gradient(ellipse at top right, color-mix(in srgb, var(--accent) 15%, transparent), transparent 60%), var(--surface);
+  color: var(--ink);
+  overscroll-behavior: contain;
+  translate: 100% 0;
+  transition: translate var(--speed-slow) var(--motion-emphasized),
+    display var(--speed-slow) allow-discrete, overlay var(--speed-slow) allow-discrete;
+  &::backdrop {
+    background: rgb(3 12 33 / 55%);
+    opacity: 0;
+    transition: opacity var(--speed-slow), display var(--speed-slow) allow-discrete, overlay var(--speed-slow) allow-discrete;
+  }
+  &[open] {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    translate: 0 0;
+    &::backdrop { opacity: 1; }
+  }
+  &__heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font: 1.25rem/1.2 Georgia, serif;
+  }
+  .app-shell__navigation {
+    order: 0;
+    grid-template-columns: 1fr;
+    flex: none;
+    a { min-height: 46px; justify-content: start; gap: .85rem; }
+  }
+  .app-shell__tools { flex: none; }
+  .app-shell__controls {
+    gap: var(--space-3);
+    grid-template-columns: minmax(0, 1fr);
+    .dd-btn { min-height: 44px; }
+    .dd-menu { max-height: min(15rem, 32dvh); }
+  }
+  .site-footer {
+    margin-top: auto;
+    padding: 1rem 0 0;
+    view-transition-name: none;
+    .f-links { justify-content: center; gap: .2rem; }
+    .site-footer__identity { width: 100%; gap: 0; align-items: center; }
+  }
+}
+
+@starting-style {
+  .site-drawer[open] { translate: 100% 0; }
+  .site-drawer[open]::backdrop { opacity: 0; }
+}

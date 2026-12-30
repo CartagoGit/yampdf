@@ -356,9 +356,15 @@ test.each(['en', 'es', 'fr', 'pt'] as const)('installation choices follow proven
 			continue;
 		}
 		expect(article).toContain(installation.command);
+		expect(article?.match(/data-step="0[12]"/g)).toEqual(['data-step="01"', 'data-step="02"']);
 		expect(article).toContain(installation.url);
 		expect(article).toContain('README.md');
 		expect(article?.match(/<pre>/gu)?.length).toBeGreaterThanOrEqual(2);
-		if (id !== 'ts') expect(article).not.toContain('bun add');
+		expect(article?.match(/data-install-snippet/g)).toHaveLength(article!.match(/<pre>/g)!.length);
+		if (id === 'ts') {
+			for (const command of ['npm install yampdf', 'pnpm add yampdf', 'yarn add yampdf', 'bun add yampdf']) {
+				expect(article).toContain('<code>' + command + '</code>');
+			}
+		} else expect(article).not.toContain('bun add');
 	}
 });
