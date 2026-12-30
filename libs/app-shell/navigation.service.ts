@@ -9,7 +9,7 @@ export const DOCS_PAGES = {
   benchmarks: 'benchmarks',
 } as const;
 
-const DOCS_NAVIGATION = [DOCS_PAGES.distribution, DOCS_PAGES.playground, DOCS_PAGES.preview, DOCS_PAGES.downloads, DOCS_PAGES.benchmarks] as const;
+export const DOCS_NAVIGATION = [DOCS_PAGES.distribution, DOCS_PAGES.playground, DOCS_PAGES.preview, DOCS_PAGES.downloads, DOCS_PAGES.benchmarks] as const;
 const LOCAL_PREVIEW_HOME = 'http://127.0.0.1:4780/';
 type DocsNavigationPage = (typeof DOCS_NAVIGATION)[number];
 

@@ -3,11 +3,11 @@ import { h } from "preact";
 import { AppActionLink } from "../../../../libs/app-shell/app-action.component.tsx";
 import { AppBrandBanner, DestinationIcon } from "../../../../libs/app-shell/app-header.component.tsx";
 import { AppPanel } from "../../../../libs/app-shell/app-panel.component.tsx";
-import { DOCS_PAGES, docsHref } from "../../../../libs/app-shell/navigation.service.ts";
+import { DOCS_NAVIGATION, DOCS_PAGES, docsHref, docsRoutePath } from "../../../../libs/app-shell/navigation.service.ts";
 import type { SiteAppVersions } from "../data/app-versions.service";
 import { BROWSER_PREVIEW_COPY } from "./browser-preview-copy.constant.ts";
 import { Reader } from "./reader.component";
-import { SiteLayout } from "./site-layout.component";
+import { applicationForRoute, destinationLabels, SiteLayout } from "./site-layout.component";
 import { copy, type Locale } from "../i18n/site.constant";
 
 export function HomePage({
@@ -22,12 +22,18 @@ export function HomePage({
   appVersions: SiteAppVersions;
 }) {
   const t = copy[locale];
-  const destinations = [
-    { page: DOCS_PAGES.playground, label: t.exploreExamples, version: appVersions.applications.playground.version, description: t.playgroundNote },
-    { page: DOCS_PAGES.distribution, label: t.navDistribution, version: appVersions.applications.docs.version, description: t.installNote },
-    { page: DOCS_PAGES.benchmarks, label: t.navBenchmarks, version: appVersions.applications.benchmarks.version, description: t.benchmarksNote },
-    { page: DOCS_PAGES.downloads, label: t.navDownloads, version: appVersions.applications.downloads.version, description: t.downloadsNote },
-  ];
+  const labels = destinationLabels(locale);
+  const descriptions = {
+    distribution: t.installNote,
+    playground: t.playgroundNote,
+    preview: t.previewNote,
+    downloads: t.downloadsNote,
+    benchmarks: t.benchmarksNote,
+  };
+  const destinations = DOCS_NAVIGATION.map(page => {
+    const section = applicationForRoute(appVersions.applications, locale, docsRoutePath(locale, page));
+    return { page, label: labels[page], description: descriptions[page], version: appVersions.applications[section].version };
+  });
   return (
     <SiteLayout locale={locale} base={base} routePath={routePath} title={`YamPdf · ${t.navHome}`}>
       <section class="dashboard" aria-labelledby="dashboard-title">

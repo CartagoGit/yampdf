@@ -16,30 +16,29 @@
   box-sizing: border-box;
 }
 body {
-  display: flex;
-  flex-direction: column;
   margin: 0;
-  min-height: 100vh;
+  background-color: var(--surface);
   transition: color var(--speed-theme) var(--motion-standard);
   isolation: isolate;
   --site-paper: linear-gradient(118deg, color-mix(in srgb, var(--panel-soft) 68%, var(--panel)), var(--panel) 90%);
 
   &::before {
     content: "";
-    position: absolute;
+    position: fixed;
     inset: 0 0 auto;
     height: clamp(31rem, 48vw, 43rem);
     z-index: -2;
     pointer-events: none;
+    mask-image: linear-gradient(transparent 4rem, #000 14rem);
     background:
       radial-gradient(ellipse 52% 85% at 92% 9%, color-mix(in srgb, var(--accent) 23%, transparent), transparent 90%),
       radial-gradient(ellipse 70% 75% at 4% 30%, color-mix(in srgb, var(--accent-2) 17%, transparent), transparent);
   }
 }
 .site-current {
-  position: absolute;
+  position: fixed;
   z-index: -1;
-  inset: 0 0 auto;
+  inset: 5rem 0 auto;
   width: 100%;
   height: clamp(25rem, 40vw, 38rem);
   pointer-events: none;
@@ -59,30 +58,13 @@ a {
 .site-skip {
   position: absolute;
   inset: 0.75rem auto auto 0.75rem;
-  z-index: 1;
+  z-index: 80;
   padding: 0.75rem 1rem;
   color: var(--accent-ink);
   background: var(--accent);
 
   &:not(:focus) {
     clip-path: inset(50%);
-  }
-}
-main {
-  flex: 1 0 auto;
-  width: min(100%, 1160px);
-  margin-inline: auto;
-}
-.site-header,
-.site-footer {
-  width: min(100%, 1740px);
-  margin-inline: auto;
-}
-.site-header {
-  padding-inline: var(--page-gutter);
-
-  .app-shell__brand {
-    min-width: 0;
   }
 }
 .site-locale-fallback {
@@ -399,21 +381,6 @@ small {
   }
 }
 @media (max-width: 700px) {
-  .site-header,
-  .site-footer {
-    padding-inline: var(--page-gutter);
-  }
-  .site-header.app-shell__bar {
-    min-height: 0;
-    gap: var(--space-2);
-    padding-block: var(--space-1);
-    margin-bottom: var(--space-2);
-  }
-  .site-footer {
-    grid-template-columns: 1fr;
-    gap: var(--space-2);
-
-  }
   .hero,
   .page-heading {
     padding-block: var(--space-3);
