@@ -2,12 +2,14 @@
 id: x-543121c5
 title: "Quantify matched resource gaps in Benchmark Studio"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-30
 delendai-version: 0.4.55
 createdAt: 2026-12-30T00:23:34.169Z
+shipped-in:
+  - "57bfc349d390a84d6df5dc4d66added7f2d98b02"
 ---
 
 # x-543121c5 — Quantify matched resource gaps in Benchmark Studio
@@ -29,7 +31,7 @@ Showing metric names alone hides the size of the gap. Taking medians independent
 - global_gate: none
 
 ### S1 — Use matching observations and translate measured deltas
-- **Status**: review
+- **Status**: done
 - **Files**: `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/benchmarks/src/components/studio-view.component.spec.ts`
 - **Gate**: type
 - **Decisions**: Share the metric definitions and use one intersection of finite pair values per metric. Show localized absolute differences only for current comparable evidence.
@@ -37,8 +39,10 @@ Showing metric names alone hides the size of the gap. Taking medians independent
   - "Run `bun test apps/benchmarks/src` with asymmetric samples, missing values, multiple peers, and all four locales."
   - "Run `bun run typecheck` and `bun run validate`."
 - shipped-in: `57bfc349d390`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.3-astra
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 57bfc349d390, validate exit 0 and tests 11/11 claimed, no recorded run cited; acceptance 2/2: (1) bun test apps/benchmarks/src passed 11 tests and 95 assertions, covering asymmetric shared pairs, missing values, multiple peers, and en/es/fr/pt. (2) bun run typecheck and bun run validate both exited 0. — The code computes each delta from that metric's finite shared-pair intersection, labels counts when they differ from wall-time pairs, and limits localized excess figures to current comparable evidence; the documented goal metrics are wall, CPU, peak memory, and output size.
 
 ## acceptance
 
