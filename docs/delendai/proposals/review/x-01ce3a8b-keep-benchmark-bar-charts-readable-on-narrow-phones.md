@@ -2,7 +2,7 @@
 id: x-01ce3a8b
 title: "Keep benchmark bar charts readable on narrow phones"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: quality
 date: 2026-12-30
@@ -29,13 +29,16 @@ A later duplicate chart block overrides the phone grid with desktop minimum widt
 - global_gate: none
 
 ### S1 — Consolidate chart layout and assert browser geometry at narrow widths
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/benchmarks/src/styles/studio.scss`, `apps/docs/tests/benchmarks.spec.ts`
 - **Gate**: type
 - **Decisions**: Reuse nested BEM selectors and theme tokens. Exercise real measurements at 320 px alongside existing phone and desktop cases.
 - acceptance:
   - "Run `bun test apps/docs/tests/benchmarks.spec.ts` with a verified comparison artifact and a pinned browser."
   - "Run `bun run typecheck` and `bun run validate`."
+- shipped-in: `e4d06e02525f`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -45,4 +48,4 @@ A later duplicate chart block overrides the phone grid with desktop minimum widt
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-30T03:13:56.368Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-01ce3a8b-all/responsive-comparison-bars"}
+- ledger: {"activeMs":726000,"agent":"gpt-6.3-astra","at":"2026-12-30T03:13:56.368Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-01ce3a8b-all/responsive-comparison-bars","wallMs":726000}
