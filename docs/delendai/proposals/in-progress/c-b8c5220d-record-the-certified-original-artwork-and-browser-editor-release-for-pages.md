@@ -2,7 +2,7 @@
 id: c-b8c5220d
 title: "Record the certified original artwork and browser editor release for Pages"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
