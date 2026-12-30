@@ -1,4 +1,4 @@
-import { browserPreviewCanvasStyle } from './browser-preview.model.ts';
+import { browserPaperSize, browserPreviewCanvasStyle } from './browser-preview.model.ts';
 import { MEDIA_IMAGE_TYPES } from '../client/media.ui.ts';
 
 const ALLOWED_ELEMENTS = new Set([
@@ -68,7 +68,7 @@ export function safeBrowserPreviewMarkup(source: string, assets: Readonly<Record
 }
 
 export function paintBrowserDocument(document: Document, style: HTMLElement, html: string, css: string,
-	currentAssets: Readonly<Record<string, string>>, canvasSize: readonly [number, number]): void {
+	currentAssets: Readonly<Record<string, string>>, canvasSize: readonly [number, number], useCssSize: boolean): void {
 	const safe = safeMarkup(document, html, currentAssets);
 	document.body.replaceChildren(safe);
 	style.textContent = css.replace(/url\(\s*(['"]?)asset:([A-Za-z0-9_-]+)\1\s*\)/gu, (_match, _quote: string, alias: string) => {
@@ -77,4 +77,6 @@ export function paintBrowserDocument(document: Document, style: HTMLElement, htm
 	});
 	const canvas = document.getElementById('browser-preview-canvas');
 	if (canvas) canvas.textContent = browserPreviewCanvasStyle(...canvasSize);
+	const paper = document.getElementById('browser-preview-paper')!;
+	paper.textContent = useCssSize ? '' : `@page{${browserPaperSize(...canvasSize)}}`;
 }

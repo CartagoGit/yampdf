@@ -50,7 +50,7 @@ test("switching apps keeps title baselines and content gutters aligned", async (
             const doc = frame.contentDocument;
             if (page === "preview") {
               const deadline = performance.now() + 10000;
-              while (!doc.querySelector("#preview-content:not([inert]) .result-panel-head #render")) {
+              while (!doc.querySelector("#preview-content:not([inert]) #openLocalPdf + #render")) {
                 if (performance.now() > deadline) throw new Error("Preview did not mount its print control for " + locale);
                 await new Promise(requestAnimationFrame);
               }
@@ -72,7 +72,14 @@ test("switching apps keeps title baselines and content gutters aligned", async (
               }
               if (page === "preview" && width <= 700) {
                 const jump = doc.querySelector(".result-panel-head .workspace-jump").getBoundingClientRect();
-                const print = doc.querySelector(".result-panel-head #render").getBoundingClientRect();
+                const open = doc.querySelector("#openLocalPdf");
+                const action = doc.querySelector("#openLocalPdf + #render");
+                const print = action.getBoundingClientRect();
+                const start = open.getBoundingClientRect();
+                if (start.top !== print.top || start.height !== print.height || start.right > print.left ||
+                    open.textContent.trim() || [open, action].some(el => !el.getAttribute("aria-label") || !el.querySelector("svg"))) {
+                  overlaps.push({ width, start: start.toJSON(), print: print.toJSON() });
+                }
                 const value = doc.querySelector(".template-selector-field .dd-value");
                 if (!print.width || !jump.width || (jump.right > print.left && jump.bottom > print.top)
                   || !value || value.scrollWidth > value.clientWidth) overlaps.push({

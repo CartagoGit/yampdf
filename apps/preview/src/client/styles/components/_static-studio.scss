@@ -6,7 +6,6 @@
 	&[data-gallery-pdf], &[data-gallery-loading] {
 		.viewer-title { display: none; }
 		.viewer-source-label { font-size: .75rem; white-space: nowrap; color: var(--muted); }
-		.viewer-open-local__label { display: none; }
 	}
 	&[data-gallery-loading] {
 		.result-viewer__surface, .studio-output { visibility: hidden; }
@@ -30,13 +29,8 @@
 	}
 	&:not([data-show-pdf]) {
 		.viewer-page-jump, .viewer-page-jump + .vsep, .viewer-title, #viewerSource, #pageCount { display: none; }
-		.viewer-open-local__label { display: inline; }
-		#openLocalPdf { width: auto; gap: .4rem; }
 	}
 	&[data-show-pdf] #render, .editor-panel #render { display: none; }
-	#render { grid-area: 1 / 2; justify-self: end; width: auto; padding-inline: var(--space-3); }
-	#render .button-icon { display: none; }
-	#renderLabel { position: static; clip-path: none; clip: auto; width: auto; height: auto; overflow: visible; }
 
 	@media (max-width: 560px) {
 		.template-selector-field {
@@ -44,13 +38,6 @@
 			align-items: stretch;
 			.dd-btn { min-height: var(--control-height); }
 			.dd-value { white-space: normal; overflow-wrap: anywhere; text-align: start; }
-		}
-
-		.result-panel-head:has(#render:not([hidden])) {
-			grid-template-columns: minmax(0, 1fr);
-			grid-template-rows: auto;
-			.viewer-bar { grid-row: auto; }
-			#render { grid-area: auto; justify-self: stretch; min-height: var(--control-height); }
 		}
 	}
 }

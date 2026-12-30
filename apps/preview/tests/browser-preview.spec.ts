@@ -29,6 +29,9 @@ describe('Preview browser edition boundary', () => {
 
 	test('reads the CLI paper size and custom units from the selected template', () => {
 		expect(browserPageSize('A5', '')).toEqual([148, 210]);
+		expect(browserPageSize('css', '@page { size: a4 landscape; }')).toEqual([297, 210]);
+		expect(browserPageSize('css', '@page { size: landscape Letter; }')).toEqual([279.4, 215.9]);
+		expect(browserPageSize('100x50', '@page { size: A4; }')).toEqual([100, 50]);
 		expect(browserPageSize('css', '@page { size: 100mm 150mm; }')).toEqual([100, 150]);
 		expect(browserPageSize(['2in', '7cm'], '')).toEqual([50.8, 70]);
 		expect(browserPageSize(['72pt', '10mm'], '')).toEqual([25.4, 10]);
