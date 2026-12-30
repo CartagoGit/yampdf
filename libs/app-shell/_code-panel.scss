@@ -1,3 +1,8 @@
+// Keep server-rendered commands reachable before or without script enhancement.
+main [data-code-language] > pre {
+  overflow: auto;
+}
+
 // The copy action stays anchored while long lines scroll inside the source only.
 main .code-panel {
   display: grid;
