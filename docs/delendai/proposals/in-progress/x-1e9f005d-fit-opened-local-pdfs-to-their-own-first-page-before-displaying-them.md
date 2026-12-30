@@ -2,7 +2,7 @@
 id: x-1e9f005d
 title: "Fit opened local PDFs to their own first page before displaying them"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
