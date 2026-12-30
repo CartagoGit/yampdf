@@ -2,7 +2,7 @@
 id: x-76c904ff
 title: "Print the designed paper size from the browser viewer toolbar"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
