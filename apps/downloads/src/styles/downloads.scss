@@ -279,26 +279,39 @@
         overflow: hidden;
       }
 
-      table, tbody, tr, th { display: block; }
+      table, tbody, th, td { display: block; }
 
-      tbody tr { padding: var(--space-2); }
-      th[scope="row"] { color: var(--accent-text); }
-      tr > :nth-child(4) { text-align: start; white-space: normal; }
-
-      td {
+      tbody tr {
         display: grid;
-        grid-template-columns: minmax(0, 35%) minmax(0, 1fr);
-        gap: var(--space-1) var(--space-2);
-        padding-block: var(--space-2);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--space-3);
+        align-items: start;
+        padding: var(--space-3);
 
-        &::before {
-          content: attr(data-label);
-          color: var(--muted);
-          font-weight: 500;
+        > * { min-width: 0; padding: 0; }
+        > :nth-child(even) { text-align: end; }
+        > :nth-child(4) { white-space: normal; }
+
+        &:has(details[open]) > :nth-child(-n + 2) {
+          grid-column: 1 / -1;
           text-align: start;
         }
+      }
 
-        > * { grid-column: 2; }
+      th[scope="row"] { color: var(--accent-text); }
+
+      td::before {
+        display: block;
+        margin-bottom: .125rem;
+        color: var(--muted);
+        font-size: .8125rem;
+        font-weight: 500;
+        content: attr(data-label);
+      }
+
+      td > span + small {
+        display: inline;
+        margin-inline-start: var(--space-1);
       }
     }
 

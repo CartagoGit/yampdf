@@ -99,3 +99,35 @@ impl SourceFonts<'_> {
         Ok((fresh()?, false))
     }
 }
+
+/// Once font IDs are canonical, identical page-local font maps can share
+/// one indirect dictionary. Other resource types stay on their own pages.
+pub(super) fn share_uniform_font_resources(doc: &mut Document, pages: &[ObjectId]) {
+    // Amortize the new object header and cross-reference entry even for
+    // short resource names. No second index or per-page allocations.
+    if pages.len() < 8 {
+        return;
+    }
+    let resources = |id| doc.objects.get(&id)?.as_dict().ok()?.get(b"Resources").ok();
+    let Some(first @ Object::Dictionary(map)) = resources(pages[0]) else { return };
+    let Ok(fonts) = map.get(b"Font").and_then(Object::as_dict) else { return };
+    if map.len() != 1 || fonts.is_empty() || fonts.len() > 32
+        || !fonts.iter().all(|(_, font)| matches!(font, Object::Reference(_)))
+        || !pages[1..].iter().all(|&id| resources(id) == Some(first))
+    {
+        return;
+    }
+    // Move the first map into the shared object and overwrite the existing
+    // values in place, without cloning names or allocating a key per page.
+    let shared = doc.new_object_id();
+    for (index, &id) in pages.iter().enumerate() {
+        let Ok(slot) = doc.get_dictionary_mut(id).and_then(|page| page.get_mut(b"Resources")) else {
+            // All slots were verified above and the page tree is unchanged.
+            continue;
+        };
+        let original = std::mem::replace(slot, Object::Reference(shared));
+        if index == 0 {
+            doc.objects.insert(shared, original);
+        }
+    }
+}

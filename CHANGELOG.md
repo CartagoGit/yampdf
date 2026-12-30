@@ -6,6 +6,28 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.64.1] - 2026-12-30
+
+Lifecycle stage: alpha.
+
+- YamPdf Rust core 0.19.5. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.19.5. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.18.5. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf Preview 0.11.7. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.35. See [component changelog](apps/runner/CHANGELOG.md).
+- YamPdf package downloads 0.1.30. See [component changelog](apps/downloads/CHANGELOG.md).
+- YamPdf Documentation dashboard 0.1.8. See [component changelog](apps/docs/CHANGELOG.md).
+- YamPdf external MCP server 0.1.4. See [component changelog](apps/external-mcp/CHANGELOG.md).
+
+### Changed
+
+- Share identical font resource maps across merged pages
+
+### Fixed
+
+- Pair narrow activity fields and expand source evidence across the row
+- Retain table navigation semantics on narrow displays
+
 ## [0.64.0] - 2026-12-30
 
 Lifecycle stage: alpha.

@@ -1116,6 +1116,8 @@ fn merge_document<T: AsRef<[u8]>>(
     out.prune_objects();
     out.max_id = out.objects.keys().map(|(id, _)| *id).max().unwrap_or(0);
     validate_merge_output(&out, op)?;
+    // Validate before allocating an ID so it cannot hide a dangling source reference.
+    standard_font_service::share_uniform_font_resources(&mut out, &page_ids);
     Ok(out)
 }
 

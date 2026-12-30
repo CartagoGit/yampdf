@@ -181,3 +181,60 @@ fn file_merge_preserves_separate_descriptors_and_text_maps() {
     let ids = program_ids(&Document::load(target).unwrap(), b"FontFile2");
     assert_eq!(ids[0], ids[1]);
 }
+
+#[test]
+fn uniform_pages_share_resources_but_mixed_fonts_keep_their_own_maps() {
+    let mut inputs: Vec<_> = (100..164).map(|w| fixture(w, "Helvetica", |_| {})).collect();
+    let merged = merge_bytes(&inputs, "merge").unwrap();
+    let mut doc = Document::load_mem(&merged).unwrap();
+    let pages = doc.get_pages();
+    let shared = doc.get_dictionary(pages[&1]).unwrap().get(b"Resources").unwrap().as_reference().unwrap();
+    let resources = doc.get_object(shared).unwrap().clone();
+    let mut direct = Vec::new();
+    for &page in pages.values() {
+        let dict = doc.get_dictionary_mut(page).unwrap();
+        assert_eq!(dict.get(b"Resources").unwrap().as_reference().unwrap(), shared);
+        dict.set("Resources", resources.clone());
+    }
+    doc.objects.remove(&shared);
+    doc.save_to(&mut direct).unwrap();
+    assert!(merged.len() < direct.len());
+    assert_eq!(font_ids(&doc).len(), 64);
+
+    inputs[63] = fixture(163, "Courier", |_| {});
+    let mixed = Document::load_mem(&merge_bytes(&inputs, "merge").unwrap()).unwrap();
+    let ids = font_ids(&mixed);
+    assert_ne!(ids[0], ids[63]);
+}
+
+#[test]
+fn extra_page_resources_and_distinct_font_names_remain_local() {
+    let source = fixture(100, "Helvetica", |_| {});
+    for extra in [true, false] {
+        let mut doc = Document::load_mem(&source).unwrap();
+        let id = doc.get_pages()[&1];
+        let resources = doc.get_dictionary_mut(id).unwrap()
+            .get_mut(b"Resources").unwrap().as_dict_mut().unwrap();
+        if extra {
+            resources.set("ProcSet", vec![Object::Name(b"Text".to_vec())]);
+        } else {
+            let fonts = resources.get_mut(b"Font").unwrap().as_dict_mut().unwrap();
+            let font = fonts.remove(b"F1").unwrap();
+            fonts.set("Body", font);
+        }
+        let mut modified = Vec::new();
+        doc.save_to(&mut modified).unwrap();
+        let mut pages = vec![modified; 10];
+        if !extra {
+            pages[9] = source.clone();
+        }
+        let output = Document::load_mem(&merge_bytes(&pages, "merge").unwrap()).unwrap();
+        for (page, id) in output.get_pages() {
+            let local = output.get_dictionary(id).unwrap().get(b"Resources").unwrap().as_dict().unwrap();
+            assert_eq!(local.has(b"ProcSet"), extra);
+            let fonts = local.get(b"Font").unwrap().as_dict().unwrap();
+            assert_eq!(fonts.has(b"Body"), !extra && page != 10);
+            assert_eq!(fonts.has(b"F1"), extra || page == 10);
+        }
+    }
+}

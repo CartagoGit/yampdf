@@ -4,6 +4,13 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.30 - 2026-12-30
+
+### Fixed
+
+- Pair narrow activity fields and expand source evidence across the row
+- Retain table navigation semantics on narrow displays
+
 ## 0.1.29 - 2026-12-30
 
 ### Fixed
