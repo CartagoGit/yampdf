@@ -1,11 +1,14 @@
+import { mountJsonPanels } from "../../../../libs/app-shell/json-panel.ui.ts";
 import { mountNavigation } from "../../../../libs/app-shell/workspace-navigation.ui.ts";
-import { highlightSdk, isSdkHighlightLanguage } from "../../../preview/src/client/highlight.ui.ts";
+import { highlightJson, highlightSdk, isSdkHighlightLanguage } from "../../../preview/src/client/highlight.ui.ts";
 import { enhanceDropdown } from "../../../../libs/app-shell/dropdown.ui.ts";
 import { applyAppTheme, isAppTheme, readAppTheme, saveAppLocale, saveAppTheme } from "../../../../libs/app-shell/preferences.service.ts";
 import { PREVIEW_LINK_LOCALES, resolveAppLocale } from "../../../../libs/capabilities/preview-link-preferences.constant.ts";
 
 const root = document.documentElement;
 mountNavigation();
+const benchmarkStudio = document.getElementById("benchmark-studio");
+if (benchmarkStudio) mountJsonPanels(benchmarkStudio, ".bench-studio__downloads a[href]", highlightJson);
 
 const themeSelect = document.querySelector<HTMLSelectElement>("#theme");
 const localeSelect = document.querySelector<HTMLSelectElement>("#lang");
