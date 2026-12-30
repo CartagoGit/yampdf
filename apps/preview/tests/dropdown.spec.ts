@@ -259,6 +259,9 @@ test('the animated dropdown mirrors the native label, availability and keyboard 
 					&& relabelledRows[0].getAttribute('aria-selected') === 'false'
 					&& relabelledRows[1].getAttribute('aria-selected') === 'true'
 					&& relabelledRows.every(row => row.isConnected);
+				size.options[0].textContent = 'A4';
+				size.selectedIndex = 0;
+				refreshDropdown('size');
 				return { unchanged, activeRetained, relabelled, selectionUpdated };
 			})()`)).toEqual({ unchanged: true, activeRetained: true, relabelled: true, selectionUpdated: true });
 			await client.evaluate('document.getElementById("size-scope").disabled = true;');
