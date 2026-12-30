@@ -515,6 +515,38 @@ small {
     }
   }
 
+  &__snippet {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    margin-block: var(--space-3);
+    background: var(--code-bg);
+    border-radius: var(--radius-md);
+    container-type: inline-size;
+    min-width: 0;
+
+    [role="status"]:not(.sr-only) {
+      grid-column: 1 / -1;
+      color: var(--code-ink);
+      font-size: .85rem;
+      line-height: 1.4;
+      animation: section-reveal var(--speed) var(--motion-standard);
+    }
+  }
+
+  &__copy.app-action {
+    min-height: 44px;
+    font-size: .8rem;
+    border: 0;
+    @container (width < 27rem) {
+      width: 44px;
+      padding: 0;
+      span { display: none; }
+    }
+  }
+
   &__guide {
     display: none;
     order: 1;
@@ -524,10 +556,14 @@ small {
     gap: var(--space-5);
 
     > div { min-width: 0; }
-    > div:first-child pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+    > div:last-child:not(:first-child) .install__snippet { grid-template-columns: minmax(0, 1fr); }
+    > div:last-child:not(:first-child) .install__copy { justify-self: end; }
     summary { cursor: pointer; margin-block-end: var(--space-3); }
     pre {
-      padding: var(--space-4);
+      margin: 0;
+      padding: var(--space-1);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
       overflow: auto;
       color: var(--code-ink);
       background: var(--code-bg);
