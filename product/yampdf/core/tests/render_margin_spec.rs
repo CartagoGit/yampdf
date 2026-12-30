@@ -326,3 +326,31 @@ fn static_css_label_retains_the_requested_physical_sheet() {
         assert!((points - mm * 72.0 / 25.4).abs() <= 0.5, "{mm} mm printed as {points} pt");
     }
 }
+
+#[test]
+fn css_sheet_correction_leaves_printed_marks_and_conditional_rules_alone() {
+    fn sheet(css: &str) -> Option<(Vec<f64>, Vec<u8>)> {
+        let pdf = render(serde_json::json!({
+            "contractVersion": 0, "operation": "render", "size": "css",
+            "html": "<main>Etiqueta de envío</main>",
+            "styles": [{"type":"css", "content":css}],
+        }));
+        if pdf.is_empty() { return None; }
+        let doc = Document::load_mem(&pdf).unwrap();
+        let id = doc.get_pages()[&1];
+        let media = doc.get_dictionary(id).unwrap().get(b"MediaBox").unwrap().as_array().unwrap();
+        let edges = media.iter().map(|edge| edge.as_float_f64().unwrap()).collect();
+        Some((edges, doc.get_page_content(id)))
+    }
+
+    let css = "@page {size:100mm 60mm;margin:4mm}";
+    let Some((corrected, marks)) = sheet(css) else { return };
+    let (conditional, original) = sheet(&format!("@media print {{ {css} }}")).unwrap();
+    assert!(!marks.is_empty());
+    assert_eq!(marks, original, "the print stream must not be scaled or repositioned");
+    assert!(corrected[2] >= conditional[2]);
+    for extra in ["@page other {size:80mm 50mm}", "@page :left {size:80mm 50mm}", css] {
+        let (ambiguous, _) = sheet(&format!("{css} {extra}")).unwrap();
+        assert_eq!(ambiguous, conditional, "unsupported cascade: {extra}");
+    }
+}
