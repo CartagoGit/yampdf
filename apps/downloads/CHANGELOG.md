@@ -4,6 +4,19 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.37 - 2026-12-30
+
+### Added
+
+- Isolate browser Sass compilation in a lazy cancellable worker
+
+### Fixed
+
+- Use original-color editor language icons
+- Restore SDK choices and export current Pages drafts with original logos
+- Preserve dropdown nodes across identical refreshes
+- Bundle Sass as a module worker on pinned and current Bun
+
 ## 0.1.36 - 2026-12-30
 
 ### Added
