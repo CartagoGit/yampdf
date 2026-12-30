@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { nativePlatformTargets } from '../../../libs/native/platform-package.service.ts';
 import { workerAssetFilename } from '../../../libs/native/worker-assets.service.ts';
-import { awaitPythonWorkerRelease, pythonWorkerReleaseAssets } from './worker-release-readiness.service.ts';
+import { awaitPythonWorkerRelease, remainingWorkerWait, pythonWorkerReleaseAssets } from './worker-release-readiness.service.ts';
 
 const source = { tag: 'v0.46.0', commit: 'a'.repeat(40) };
 const released = pythonWorkerReleaseAssets.map(name => ({ name, state: 'uploaded' }));
@@ -77,4 +77,26 @@ test('rejects a wrong-source, duplicate, or draft worker bundle immediately', as
 	const draft = { ...fixture.observation, readRelease: () => ({ ...fixture.observation.readRelease(), isDraft: true }) };
 	await expect(awaitPythonWorkerRelease(source, draft)).rejects.toThrow('exact published project release');
 	expect(fixture.calls().sleeps).toEqual([]);
+});
+
+test('toolbox time consumes the original worker budget and cannot extend it', async () => {
+	const start = 1_800_000_000_000;
+	const budget = remainingWorkerWait(undefined, start);
+	expect(budget).toBe(1_200_000);
+	expect(remainingWorkerWait(String(start), start + 188_000)).toBe(budget - 188_000);
+	for (const invalid of ['', 'NaN', '1e3', '-1', String(start + 1), '9999999999999999999']) {
+		expect(() => remainingWorkerWait(invalid, start)).toThrow('Invalid worker wait start');
+	}
+	const waiting = scenario([[]]);
+	const short = remainingWorkerWait(String(start), start + budget - 1_234);
+	await expect(awaitPythonWorkerRelease(source, waiting.observation, short)).rejects.toThrow('Timed out');
+	expect(waiting.calls().sleeps).toEqual([1_234]);
+	const expired = remainingWorkerWait(String(start), start + budget + 1);
+	expect(expired).toBe(0);
+	const missing = scenario([[]]);
+	await expect(awaitPythonWorkerRelease(source, missing.observation, expired)).rejects.toThrow('Timed out');
+	expect(missing.calls().sleeps).toEqual([]);
+	const ready = scenario();
+	await awaitPythonWorkerRelease(source, ready.observation, expired);
+	expect(ready.calls().manifestReads).toBe(1);
 });

@@ -4,7 +4,7 @@ build-backend = "flit_core.buildapi"
 
 [project]
 name = "yampdf"
-version = "0.18.2"
+version = "0.18.3"
 description = "Generate PDFs from HTML and CSS in Python with the native YamPdf worker. Uses only the standard library and downloads nothing on import."
 readme = "README.md"
 license = "BSD-3-Clause"

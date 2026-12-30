@@ -1097,8 +1097,19 @@ if (registryCandidate) {
 		|| steps[build]?.env?.CANDIDATE_PATH !== '${{ steps.source.outputs.path }}') {
 		fail('registry-candidate.yml: build the exact candidate toolbox and confine layer restoration to manual read-only staging');
 	} else ok('registry-candidate.yml uses read-only toolbox layers for direct dispatch and a cold build for workflow calls');
+	const readiness = steps.findIndex(step => step.id === 'python-worker-release');
+	if (readiness <= Math.max(cachedToolbox, coldToolbox) || readiness >= build
+		|| steps[readiness]?.if !== "steps.tooling.outputs.python_worker_release == 'true'"
+		|| steps[readiness]?.['continue-on-error']
+		|| steps[readiness]?.env?.WORKER_WAIT_STARTED_MS !== '${{ steps.tooling.outputs.worker_wait_started_ms }}'
+		|| steps[readiness]?.env?.CERTIFIED_COMMIT !== '${{ steps.provenance.outputs.commit }}'
+		|| !steps[readiness]?.run?.includes('worker-release-readiness.service.ts "$CERTIFIED_COMMIT"')
+		|| steps[build]?.env?.PYTHON_WORKER_TAG !== '${{ steps.python-worker-release.outputs.tag }}') {
+		fail('registry-candidate.yml: verify Python workers after toolbox preparation and before packaging within the original polling budget');
+	}
 	const preflight = steps[tooling];
 	const requiredPreflight = [
+		'echo "worker_wait_started_ms=$(date +%s%3N)" >> "$GITHUB_OUTPUT"',
 		`commit=$(jq -er '.commit' "$provenance")`,
 		`component=$(jq -er '.component' "$provenance")`,
 		'required=(package.json bun.lock tools/scripts/package/registry-candidate.script.ts)',

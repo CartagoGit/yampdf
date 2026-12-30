@@ -50,7 +50,7 @@ const copy: Record<Locale, Copy> = {
     showOverlay: 'Show reversible overlay', showSideBySide: 'Show pages side by side', noVisuals: 'No verified page images are attached to this comparison.',
     selectedData: 'Test details', sourcePublic: 'Public release', sourceCandidate: 'Candidate build', sourceUnknown: 'Source not classified',
     failureNote: 'Refresh status is separate from measured comparison evidence.', candidateVersion: 'Candidate version', currentVersion: 'Verified version',
-    chartTitle: 'Time per run', chartDescription: 'All runs use the same time scale.', speedTitle: 'Relative wall time', speedDescription: 'Each package is compared with YamPdf using its own matched samples. Lower median time is faster; only current records with the same verified workload, inputs and environment are grouped.', optimizationCandidate: 'Potential optimization candidate: YamPdf had higher median {metrics} than this package.', speedFaster: 'YamPdf is {ratio}× faster than {package}.', speedSlower: 'YamPdf is {ratio}× slower than {package}.', speedSimilar: 'The median wall times are equal.', noPackages: 'Select at least one measured package to show its comparison.', matchedPairs: 'matched pairs', reproducibility: 'Reproducibility', verifyCommand: 'Verify the saved evidence', commandNote: 'Re-measurement requires the exact receipt-bound packages, worker and engine named by this record.',
+    chartTitle: 'Time per run', chartDescription: 'All runs use the same time scale.', speedTitle: 'Relative wall time', speedDescription: 'Each package is compared with YamPdf using its own matched samples. Lower median time is faster; only current records with the same verified workload, inputs and environment are grouped.', optimizationCandidate: 'Higher YamPdf medians to investigate: {metrics}.', speedFaster: 'YamPdf is {ratio}× faster than {package}.', speedSlower: 'YamPdf is {ratio}× slower than {package}.', speedSimilar: 'The median wall times are equal.', noPackages: 'Select at least one measured package to show its comparison.', matchedPairs: 'matched pairs', reproducibility: 'Reproducibility', verifyCommand: 'Verify the saved evidence', commandNote: 'Re-measurement requires the exact receipt-bound packages, worker and engine named by this record.',
   },
   es: {
     eyebrow: 'Todas las comparativas', title: 'Rendimiento de PDF',
@@ -70,7 +70,7 @@ const copy: Record<Locale, Copy> = {
     showOverlay: 'Superponer las páginas', showSideBySide: 'Mostrar páginas en paralelo', noVisuals: 'Esta comparación no incluye imágenes de página verificadas.',
     selectedData: 'Detalles de la prueba', sourcePublic: 'Versión pública', sourceCandidate: 'Paquete candidato', sourceUnknown: 'Origen sin clasificar',
     failureNote: 'El estado de actualización es independiente de la evidencia medida.', candidateVersion: 'Versión candidata', currentVersion: 'Versión verificada',
-    chartTitle: 'Tiempo por ejecución', chartDescription: 'Todas las ejecuciones usan la misma escala de tiempo.', speedTitle: 'Tiempo relativo', speedDescription: 'Cada paquete se compara con YamPdf usando sus propias muestras emparejadas. Una mediana menor es más rápida; solo se agrupan registros actuales con la misma carga, entradas y entorno verificados.', optimizationCandidate: 'Posible candidato de optimización: YamPdf tuvo medianas más altas de {metrics} que este paquete.', speedFaster: 'YamPdf es {ratio}× más rápido que {package}.', speedSlower: 'YamPdf es {ratio}× más lento que {package}.', speedSimilar: 'Los tiempos medianos son iguales.', noPackages: 'Selecciona al menos un paquete medido para mostrar la comparación.', matchedPairs: 'parejas medidas', reproducibility: 'Reproducibilidad', verifyCommand: 'Verificar la evidencia guardada', commandNote: 'Para volver a medir se necesitan los paquetes, worker y motor exactos vinculados a los recibos de este registro.',
+    chartTitle: 'Tiempo por ejecución', chartDescription: 'Todas las ejecuciones usan la misma escala de tiempo.', speedTitle: 'Tiempo relativo', speedDescription: 'Cada paquete se compara con YamPdf usando sus propias muestras emparejadas. Una mediana menor es más rápida; solo se agrupan registros actuales con la misma carga, entradas y entorno verificados.', optimizationCandidate: 'Medianas más altas de YamPdf que conviene revisar: {metrics}.', speedFaster: 'YamPdf es {ratio}× más rápido que {package}.', speedSlower: 'YamPdf es {ratio}× más lento que {package}.', speedSimilar: 'Los tiempos medianos son iguales.', noPackages: 'Selecciona al menos un paquete medido para mostrar la comparación.', matchedPairs: 'parejas medidas', reproducibility: 'Reproducibilidad', verifyCommand: 'Verificar la evidencia guardada', commandNote: 'Para volver a medir se necesitan los paquetes, worker y motor exactos vinculados a los recibos de este registro.',
   },
   fr: {
     eyebrow: 'Toutes les comparaisons', title: 'Performances PDF',
@@ -90,7 +90,7 @@ const copy: Record<Locale, Copy> = {
     showOverlay: 'Afficher la superposition réversible', showSideBySide: 'Afficher les pages côte à côte', noVisuals: 'Aucune image de page vérifiée n’est jointe à cette comparaison.',
     selectedData: 'Détails du test', sourcePublic: 'Version publique', sourceCandidate: 'Paquet candidat', sourceUnknown: 'Source non classée',
     failureNote: 'L’état de l’actualisation est distinct des mesures comparatives.', candidateVersion: 'Version candidate', currentVersion: 'Version vérifiée',
-    chartTitle: 'Durée par essai', chartDescription: 'Tous les essais utilisent la même échelle de temps.', speedTitle: 'Durée relative', speedDescription: 'Chaque paquet est comparé à YamPdf avec ses propres échantillons appariés. Une médiane plus faible est plus rapide ; seuls les enregistrements actuels partageant la même charge, les mêmes entrées et le même environnement vérifiés sont regroupés.', optimizationCandidate: 'Candidat d’optimisation possible : les médianes YamPdf pour {metrics} dépassent celles de ce paquet.', speedFaster: 'YamPdf est {ratio}× plus rapide que {package}.', speedSlower: 'YamPdf est {ratio}× plus lent que {package}.', speedSimilar: 'Les durées médianes sont identiques.', noPackages: 'Sélectionnez au moins un paquet mesuré pour afficher sa comparaison.', matchedPairs: 'paires mesurées', reproducibility: 'Reproductibilité', verifyCommand: 'Vérifier les preuves enregistrées', commandNote: 'Une nouvelle mesure exige les paquets, le worker et le moteur exacts liés aux reçus de cet enregistrement.',
+    chartTitle: 'Durée par essai', chartDescription: 'Tous les essais utilisent la même échelle de temps.', speedTitle: 'Durée relative', speedDescription: 'Chaque paquet est comparé à YamPdf avec ses propres échantillons appariés. Une médiane plus faible est plus rapide ; seuls les enregistrements actuels partageant la même charge, les mêmes entrées et le même environnement vérifiés sont regroupés.', optimizationCandidate: 'Médianes plus élevées de YamPdf à examiner : {metrics}.', speedFaster: 'YamPdf est {ratio}× plus rapide que {package}.', speedSlower: 'YamPdf est {ratio}× plus lent que {package}.', speedSimilar: 'Les durées médianes sont identiques.', noPackages: 'Sélectionnez au moins un paquet mesuré pour afficher sa comparaison.', matchedPairs: 'paires mesurées', reproducibility: 'Reproductibilité', verifyCommand: 'Vérifier les preuves enregistrées', commandNote: 'Une nouvelle mesure exige les paquets, le worker et le moteur exacts liés aux reçus de cet enregistrement.',
   },
   pt: {
     eyebrow: 'Todas as comparações', title: 'Desempenho de PDF',
@@ -110,7 +110,7 @@ const copy: Record<Locale, Copy> = {
     showOverlay: 'Mostrar sobreposição reversível', showSideBySide: 'Mostrar páginas lado a lado', noVisuals: 'Esta comparação não inclui imagens de páginas verificadas.',
     selectedData: 'Detalhes do teste', sourcePublic: 'Versão pública', sourceCandidate: 'Pacote candidato', sourceUnknown: 'Origem não classificada',
     failureNote: 'O estado da atualização é independente das medições comparativas.', candidateVersion: 'Versão candidata', currentVersion: 'Versão verificada',
-    chartTitle: 'Tempo por execução', chartDescription: 'Todas as execuções usam a mesma escala de tempo.', speedTitle: 'Tempo relativo', speedDescription: 'Cada pacote é comparado com YamPdf usando as suas próprias amostras emparelhadas. Uma mediana mais baixa é mais rápida; só são agrupados registos atuais com a mesma carga, entradas e ambiente verificados.', optimizationCandidate: 'Possível candidato a otimização: YamPdf teve medianas superiores de {metrics} às deste pacote.', speedFaster: 'YamPdf é {ratio}× mais rápido que {package}.', speedSlower: 'YamPdf é {ratio}× mais lento que {package}.', speedSimilar: 'Os tempos medianos são iguais.', noPackages: 'Selecione pelo menos um pacote medido para mostrar a comparação.', matchedPairs: 'pares medidos', reproducibility: 'Reprodutibilidade', verifyCommand: 'Verificar as evidências guardadas', commandNote: 'Uma nova medição exige os pacotes, o worker e o motor exatos associados aos comprovativos deste registo.',
+    chartTitle: 'Tempo por execução', chartDescription: 'Todas as execuções usam a mesma escala de tempo.', speedTitle: 'Tempo relativo', speedDescription: 'Cada pacote é comparado com YamPdf usando as suas próprias amostras emparelhadas. Uma mediana mais baixa é mais rápida; só são agrupados registos atuais com a mesma carga, entradas e ambiente verificados.', optimizationCandidate: 'Medianas superiores do YamPdf a investigar: {metrics}.', speedFaster: 'YamPdf é {ratio}× mais rápido que {package}.', speedSlower: 'YamPdf é {ratio}× mais lento que {package}.', speedSimilar: 'Os tempos medianos são iguais.', noPackages: 'Selecione pelo menos um pacote medido para mostrar a comparação.', matchedPairs: 'pares medidos', reproducibility: 'Reprodutibilidade', verifyCommand: 'Verificar as evidências guardadas', commandNote: 'Uma nova medição exige os pacotes, o worker e o motor exatos associados aos comprovativos deste registo.',
   },
 };
 
@@ -230,15 +230,26 @@ function pairedMetric(samples: readonly StudioSample[], key: 'wallMs' | 'cpuMs' 
   };
 }
 
-function MetricCards({ item, locale, t }: { item: StudioComparison; locale: Locale; t: Copy }) {
-  const whole = new Intl.NumberFormat(locale);
-  const metrics = [
+function studioMetrics(t: Copy) {
+  return [
     { label: t.wall, key: 'wallMs' as const, unit: 'ms' as const },
     { label: t.cpuTime, key: 'cpuMs' as const, unit: 'ms' as const },
     { label: t.memory, key: 'peakProcessTreeBytes' as const, unit: 'bytes' as const },
     { label: t.scratch, key: 'scratchBytes' as const, unit: 'bytes' as const },
     { label: t.output, key: 'outputBytes' as const, unit: 'bytes' as const },
   ];
+}
+
+function sampleMetrics(item: StudioComparison, t: Copy) {
+  const metrics = studioMetrics(t);
+  const measured = metrics.filter(({ key }) =>
+    [item.left, item.right].some(({ observations }) => observations.some((sample) => Number.isFinite(sample[key]))));
+  return { measured, missing: metrics.filter((metric) => !measured.includes(metric)) };
+}
+
+function MetricCards({ item, locale, t }: { item: StudioComparison; locale: Locale; t: Copy }) {
+  const whole = new Intl.NumberFormat(locale);
+  const { measured: metrics } = sampleMetrics(item, t);
   return (
     <AppPanel as="section" className="bench-studio__metrics" aria-labelledby="bench-metrics-title">
       <div class="bench-studio__section-heading">
@@ -248,7 +259,6 @@ function MetricCards({ item, locale, t }: { item: StudioComparison; locale: Loca
         {metrics.map((metric) => {
           const left = pairedMetric(item.left.observations, metric.key, locale, metric.unit, t);
           const right = pairedMetric(item.right.observations, metric.key, locale, metric.unit, t);
-          if (left.value === null && right.value === null && metric.key === 'scratchBytes') return null;
           const maximum = Math.max(left.value ?? 0, right.value ?? 0);
           const showScale = item.status === 'comparable' && left.value !== null && right.value !== null && maximum > 0;
           return (
@@ -277,24 +287,24 @@ function MetricCards({ item, locale, t }: { item: StudioComparison; locale: Loca
 
 function MultiComparatorChart({ items, locale, t }: { items: readonly StudioComparison[]; locale: Locale; t: Copy }) {
   const rows = items.filter((item) => item.status === 'comparable').flatMap((item) => {
-    const left = median(item.left.observations.map(({ wallMs }) => wallMs));
-    const right = median(item.right.observations.map(({ wallMs }) => wallMs));
-    const pairIds = new Set(item.left.observations.map(({ pair }) => pair));
-    const pairedCount = item.right.observations.filter(({ pair }) => pairIds.has(pair)).length;
-    if (left === null || right === null || left <= 0 || right <= 0 || pairedCount === 0) return [];
+    const alternatives = byPair(item.right.observations);
+    const medians = sampleMetrics(item, t).measured.map((metric) => {
+      const pairs = item.left.observations.flatMap((sample) => {
+        const a = sample[metric.key];
+        const b = alternatives.get(sample.pair)?.[metric.key];
+        return a != null && b != null && Number.isFinite(a) && Number.isFinite(b) ? [{ a, b }] : [];
+      });
+      return { ...metric, count: pairs.length, left: median(pairs.map(({ a }) => a)), right: median(pairs.map(({ b }) => b)) };
+    });
+    const wall = medians.find(({ key }) => key === 'wallMs');
+    if (!wall || wall.left === null || wall.right === null || wall.left <= 0 || wall.right <= 0) return [];
+    const { left, right, count: pairedCount } = wall;
     const slower = left > right;
     const ratio = slower ? left / right : right / left;
-    const metrics = [
-      { key: 'wallMs' as const, label: t.wall, unit: 'ms' as const },
-      { key: 'peakProcessTreeBytes' as const, label: t.memory, unit: 'bytes' as const },
-      { key: 'outputBytes' as const, label: t.output, unit: 'bytes' as const },
-    ];
-    const medians = metrics.map((metric) => ({
-      ...metric,
-      left: pairedMetric(item.left.observations, metric.key, locale, metric.unit, t).value,
-      right: pairedMetric(item.right.observations, metric.key, locale, metric.unit, t).value,
-    }));
-    const higherMetrics = item.current ? medians.filter((metric) => metric.left !== null && metric.right !== null && metric.left > metric.right).map(({ label }) => label) : [];
+    const higherMetrics = item.current ? medians.flatMap((metric) => {
+      if (metric.left === null || metric.right === null || metric.left <= metric.right) return [];
+      return [`${metric.label} +${formatNumber(metric.left - metric.right, locale, metric.unit)}`];
+    }) : [];
     return [{ item, left, right, pairedCount, slower, ratio, medians, higherMetrics }];
   });
   if (!rows.length) return null;
@@ -320,7 +330,7 @@ function MultiComparatorChart({ items, locale, t }: { items: readonly StudioComp
             </div>
             <dl class="bench-studio__speed-metrics">
               {medians.map((metric) => metric.left === null && metric.right === null ? null : <div key={metric.key}>
-                <dt>{metric.label}</dt><dd>{item.left.library}: {formatNumber(metric.left, locale, metric.unit)} · {item.right.library}: {formatNumber(metric.right, locale, metric.unit)}</dd>
+                <dt>{metric.label}{metric.count !== pairedCount && ` (${number.format(metric.count)} ${t.matchedPairs})`}</dt><dd>{item.left.library}: {formatNumber(metric.left, locale, metric.unit)} · {item.right.library}: {formatNumber(metric.right, locale, metric.unit)}</dd>
               </div>)}
             </dl>
             <p class="bench-studio__speed-ratio">{speedText}</p>
@@ -365,19 +375,16 @@ function SampleTable({ item, locale, t }: { item: StudioComparison; locale: Loca
   const left = byPair(item.left.observations);
   const right = byPair(item.right.observations);
   const pairs = [...new Set([...left.keys(), ...right.keys()])].sort((a, b) => a - b);
-  const cols = [
-    { label: t.wall, key: 'wallMs' as const, unit: 'ms' as const },
-    { label: t.cpuTime, key: 'cpuMs' as const, unit: 'ms' as const },
-    { label: t.memory, key: 'peakProcessTreeBytes' as const, unit: 'bytes' as const },
-    { label: t.scratch, key: 'scratchBytes' as const, unit: 'bytes' as const },
-    { label: t.output, key: 'outputBytes' as const, unit: 'bytes' as const },
-  ];
+  const { measured: cols, missing } = sampleMetrics(item, t);
   return (
     <section class="bench-studio__samples" aria-labelledby="bench-samples-title">
       <h2 id="bench-samples-title">{t.pairTable}</h2>
       <div class="bench-studio__table-scroll" role="region" tabIndex={0} aria-label={t.pairTable}>
         <table>
-          <caption>{t.pairCaption}</caption>
+          <caption>
+            {t.pairCaption}
+            {missing.length > 0 && <span>{t.notReported} · {missing.map(({ label }) => label).join(', ')}</span>}
+          </caption>
           <thead><tr>
             <th scope="col">{t.sample}</th>
             {cols.map(({ key, label }) => <th key={key} scope="col">{label}</th>)}

@@ -13,6 +13,10 @@ import { verifyFileStressWorkerIdentity } from '../../benchmark-artifacts/proven
 import { nativePlatformTargets } from '../../../../libs/native/platform-package.service.ts';
 import { workerAssetFilename } from '../../../../libs/native/worker-assets.service.ts';
 
+function extractedMarkers(count = 10) {
+	return Array.from({ length: count }, (_, index) => `YAMPDF_BENCH_PAGE_${String(index + 1).padStart(2, '0')}\n\f`).join('');
+}
+
 function qpdfFixtureJson(order = Array.from({ length: 10 }, (_, index) => index)) {
 	const objectTable: Record<string, unknown> = {};
 	const pages = order.map((index) => {
@@ -212,8 +216,12 @@ test('PHP comparator lock binds official FPDI and FPDF source archives with its 
 test('independent qpdf oracle resolves page objects and validates geometry, text, and order', () => {
 	const valid = qpdfFixtureJson();
 	expect(parseQpdfPageEvidence(valid).markers).toHaveLength(10);
-	expect(verifyOutputEvidence(valid).passed).toBe(true);
-	expect(verifyOutputEvidence(qpdfFixtureJson([1, 0, 2, 3, 4, 5, 6, 7, 8, 9])).passed).toBe(false);
+	expect(verifyOutputEvidence(valid, extractedMarkers()).passed).toBe(true);
+	for (const text of ['', extractedMarkers().replace('PAGE_01', 'PA'), extractedMarkers().replace('01', '02'),
+		extractedMarkers().replace('\f', ''), extractedMarkers() + '\f']) {
+		expect(verifyOutputEvidence(valid, text).passed).toBe(false);
+	}
+	expect(verifyOutputEvidence(qpdfFixtureJson([1, 0, 2, 3, 4, 5, 6, 7, 8, 9]), extractedMarkers()).passed).toBe(false);
 	expect(() => parseQpdfPageEvidence('{"pages":[],"qpdf":[]}')).toThrow();
 });
 
@@ -396,11 +404,11 @@ test('ordered cold merges check every page and reject truncated three-digit mark
 			expect(workload.corpus.sourceCount).toBe(count);
 			expect(() => pdfPageFixture(count, workload)).toThrow(RangeError);
 			const json = qpdfFixtureJson(order);
-			expect(verifyOutputEvidence(json, workload).passed).toBe(true);
-			expect(verifyOutputEvidence(qpdfFixtureJson(order.slice(1)), workload).passed).toBe(false);
+			expect(verifyOutputEvidence(json, extractedMarkers(count), workload).passed).toBe(true);
+			expect(verifyOutputEvidence(qpdfFixtureJson(order.slice(1)), extractedMarkers(count), workload).passed).toBe(false);
 			if (count === 100) {
 				expect(Buffer.from(pdfPageFixture(99, workload)).toString()).toContain('YAMPDF_BENCH_PAGE_100');
-				expect(verifyOutputEvidence(qpdfFixtureJson([...order.slice(0, 99), 9]), workload).passed).toBe(false);
+				expect(verifyOutputEvidence(qpdfFixtureJson([...order.slice(0, 99), 9]), extractedMarkers(count), workload).passed).toBe(false);
 			}
 		}
 	}

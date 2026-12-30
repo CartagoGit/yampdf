@@ -158,15 +158,8 @@ jobs:
             fi
           done
           echo "python_worker_release=$python_worker_release" >> "$GITHUB_OUTPUT"
-      - name: Wait for the certified Python worker bundle
-        id: python-worker-release
-        if: steps.tooling.outputs.python_worker_release == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CERTIFIED_COMMIT: ${{ steps.provenance.outputs.commit }}
-        run: |
-          worker_tag=$(bun tools/scripts/package/worker-release-readiness.service.ts "$CERTIFIED_COMMIT")
-          echo "tag=$worker_tag" >> "$GITHUB_OUTPUT"
+          # Preserve the original polling budget while the native producer runs independently.
+          echo "worker_wait_started_ms=$(date +%s%3N)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v7
         if: inputs.component == 'ts'
         with:
@@ -204,6 +197,16 @@ jobs:
         with:
           name: ${{ inputs.npm_engine_artifact }}
           path: ${{ runner.temp }}/npm-engine-manager
+      - name: Wait for the certified Python worker bundle
+        id: python-worker-release
+        if: steps.tooling.outputs.python_worker_release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKER_WAIT_STARTED_MS: ${{ steps.tooling.outputs.worker_wait_started_ms }}
+          CERTIFIED_COMMIT: ${{ steps.provenance.outputs.commit }}
+        run: |
+          worker_tag=$(bun tools/scripts/package/worker-release-readiness.service.ts "$CERTIFIED_COMMIT")
+          echo "tag=$worker_tag" >> "$GITHUB_OUTPUT"
       - name: Build and verify the exact registry candidate
         env:
           GH_TOKEN: ${{ github.token }}
