@@ -2,7 +2,7 @@
 id: x-9122978c
 title: "Align benchmark rows and order workloads by numeric scale"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
