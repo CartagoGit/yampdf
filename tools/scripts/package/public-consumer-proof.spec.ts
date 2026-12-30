@@ -152,6 +152,40 @@ test('ordinary npm and exact/default Composer measured paths emit durable compat
 		} finally { f.cleanup(); }
 	}
 });
+
+test('npm and Composer proof durations stay nonnegative integer milliseconds when the wall clock moves backwards', async () => {
+	for (const kind of ['npm', 'php'] as const) {
+		const f = fixture(kind);
+		const originalNow = Date.now;
+		let wallTime = originalNow();
+		let elapsed = 0;
+		const toolbox = f.deps.toolbox;
+		f.deps.monotonicNow = () => elapsed;
+		f.deps.toolbox = (path, command, network) => {
+			const output = toolbox(path, command, network);
+			if (command[0] === 'npm' || command.includes('composer')) {
+				elapsed += 11.6;
+				wallTime -= 730;
+			} else if (command.includes('probe.cjs') || command.includes('probe.php')) {
+				elapsed += command.includes('warm') ? 9.7 : 7.3;
+				wallTime -= 730;
+			}
+			return output;
+		};
+		Date.now = () => wallTime;
+		try {
+			const proof = await runPublicConsumerProof([...f.args, '--live'], f.root, f.deps);
+			const utc = expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u);
+			expect(proof).toMatchObject({ result: 'passed', installMilliseconds: 12,
+				cold: { milliseconds: 7 }, warm: { milliseconds: 10 }, startedAt: utc, finishedAt: utc });
+			expect(f.calls.find(call => call.command.includes('warm'))).toMatchObject({ network: false });
+		} finally {
+			Date.now = originalNow;
+			f.cleanup();
+		}
+	}
+});
+
 test('npm waits for a temporarily unpropagated exact archive and keeps the ordinary install', async () => {
 	const f = fixture('npm', { tarballStatuses: [404, 200] });
 	try {
@@ -161,6 +195,31 @@ test('npm waits for a temporarily unpropagated exact archive and keeps the ordin
 		expect(f.delays).toHaveLength(1);
 		expect(f.delays[0]).toBeLessThanOrEqual(15_000);
 	} finally { f.cleanup(); }
+});
+
+test('npm readiness respects the remaining monotonic budget after a late wake and clock rollback', async () => {
+	const f = fixture('npm', { tarballStatuses: [404] });
+	const originalNow = Date.now;
+	let wallTime = originalNow();
+	let elapsed = 0.25;
+	const wait = f.deps.wait!;
+	f.deps.monotonicNow = () => elapsed;
+	f.deps.wait = async milliseconds => {
+		await wait(milliseconds);
+		elapsed += f.delays.length === 1 ? 299_992.4 : milliseconds;
+		wallTime -= 730;
+	};
+	Date.now = () => wallTime;
+	try {
+		const proof = await runPublicConsumerProof([...f.args, '--live'], f.root, f.deps);
+		expect(proof).toMatchObject({ result: 'failed', scratchRemoved: true,
+			error: 'Public npm tarball remained unavailable after the propagation window (HTTP 404)' });
+		expect(f.calls.map(({ command }) => [command[0], command.at(-1)])).toEqual([['node', '15000'], ['node', '7']]);
+		expect(f.delays).toEqual([15_000, 7]);
+	} finally {
+		Date.now = originalNow;
+		f.cleanup();
+	}
 });
 
 test('npm readiness fails closed on a persistent 404, a nonretryable status or an unapproved tarball', async () => {
