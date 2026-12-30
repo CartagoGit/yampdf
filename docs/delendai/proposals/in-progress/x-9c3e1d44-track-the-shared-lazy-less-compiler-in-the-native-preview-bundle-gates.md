@@ -2,7 +2,7 @@
 id: x-9c3e1d44
 title: "Track the shared lazy Less compiler in the native Preview bundle gates"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
