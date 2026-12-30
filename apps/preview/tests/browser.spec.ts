@@ -111,6 +111,7 @@ test('validated documentation links restore the operation SDK example, locale, a
 			theme: document.documentElement.dataset.theme,
 			operation: document.getElementById('operationType').value,
 			sdkExampleLanguage: document.getElementById('operationSdkExampleLanguage').value,
+			sdkExampleTitle: document.querySelector('#operationSdkExampleLanguage + .dd-btn .dd-option-label')?.textContent,
 			sdkExampleIcon: document.querySelector('#operationSdkExampleLanguage + .dd-btn img')?.getAttribute('src'),
 			example: document.getElementById('operationSdkExample').dataset.selectedExample,
 			source: document.getElementById('operationSdkExampleSource').textContent,
@@ -122,6 +123,7 @@ test('validated documentation links restore the operation SDK example, locale, a
 			theme: 'dark',
 			operation: 'merge',
 			sdkExampleLanguage: 'go',
+			sdkExampleTitle: 'Go',
 			sdkExampleIcon: '/assets/languages/go.svg',
 			example: 'merge-documents',
 			execution: '',
@@ -2180,24 +2182,26 @@ test('merge dialog orders PDF inputs and updates another tab without changing ed
 		});
 		const goExample = await author.client.evaluate(`(() => ({
 			source: document.querySelector('.pdf-merge__example-source').textContent,
-			languages: [...document.getElementById('mergeSdkLanguage').options].map(option => option.value),
+			languages: [...document.getElementById('mergeSdkLanguage').options].map(option => [option.value, option.textContent]),
 			runtimeLanguages: [...document.getElementById('sdkLang').options].map(option => option.value),
-		}))()`) as { source: string; languages: string[]; runtimeLanguages: string[] };
+		}))()`) as { source: string; languages: [string, string][]; runtimeLanguages: string[] };
 		expect(goExample.source).toContain(`paths := []string{${JSON.stringify('wide "draft".pdf')}, "merge-input-1.pdf"}`);
 		expect(goExample.source).toContain('client.MergeBytes(context.Background(), inputs)');
 		expect(goExample.source).not.toContain('render(');
-		expect(goExample.languages).toEqual(['go', 'dotnet', 'java']);
+		expect(goExample.languages).toEqual([['go', 'Go'], ['dotnet', '.NET'], ['java', 'Java']]);
 		expect(goExample.runtimeLanguages).not.toContain('go');
 		expect(goExample.runtimeLanguages).not.toContain('dotnet');
 		expect(goExample.runtimeLanguages).not.toContain('java');
-		const dotnet = await author.client.evaluate(`(() => {
+		const mergeIcons = await author.client.evaluate(`(async () => {
 			const dropdown = document.getElementById('mergeSdkLanguage').closest('.dd');
 			dropdown.querySelector('.dd-btn').click();
-			const option = dropdown.querySelector('[data-value="dotnet"]');
-			option.click();
-			return option.querySelector('img')?.getAttribute('src');
+			const icons = [...dropdown.querySelectorAll('.dd-option img[data-icon-kind="language"]')];
+			await Promise.all(icons.map(icon => icon.decode()));
+			const paths = icons.map(icon => icon.isConnected && icon.naturalWidth > 0 && new URL(icon.currentSrc).pathname);
+			dropdown.querySelector('[data-value="dotnet"]').click();
+			return paths;
 		})()`);
-		expect(dotnet).toBe('/assets/languages/dotnetcore.svg');
+		expect(mergeIcons).toEqual(['/assets/languages/go.svg', '/assets/languages/dotnetcore.svg', '/assets/languages/java.svg']);
 		await evaluateEventually(author.client, `document.querySelector('.pdf-merge__example-source').textContent.includes('client.MergeBytesAsync(inputs)')`);
 		await author.client.evaluate(`(() => {
 			const select = document.getElementById('mergeSdkLanguage');
