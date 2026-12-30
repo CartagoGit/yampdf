@@ -74,8 +74,11 @@ a {
   display: inline-block;
   margin: var(--space-2);
 }
-.hero,
 .page-heading {
+  @include primitives.page-content;
+  @include primitives.page-intro;
+}
+.hero {
   max-width: 850px;
   padding: var(--section-gap) var(--page-gutter);
 }
@@ -224,15 +227,10 @@ small {
 :is(.install, .bench-studio) img[data-language-icon] {
   @include language-artwork.tile;
 }
-.bench-studio__select-field label:has(img) {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
 .playground {
   max-width: 100%;
   margin: 0 auto 4rem;
-  padding: 0 var(--page-gutter);
+  @include primitives.page-content;
 
   &__controls {
     display: grid;
@@ -378,8 +376,7 @@ small {
   }
 }
 @media (max-width: 700px) {
-  .hero,
-  .page-heading {
+  .hero {
     padding-block: var(--space-3);
   }
   .stat-strip { grid-template-columns: 1fr; }
@@ -503,12 +500,12 @@ small {
 }
 
 main {
-  :is(.bench-studio__hero, .downloads__heading, .hero, .page-heading) h1, h1 {
+  :is(.bench-studio__hero, .downloads__heading, .playground__mast, .hero, .page-heading) h1, h1 {
     font-family: Georgia, 'Liberation Serif', serif;
     letter-spacing: -.035em;
     text-wrap: balance;
   }
-  .page-heading, .hero {
+  .hero {
     padding-block: var(--section-gap);
     .eyebrow { margin-top: 0; }
     .lede { margin-block-end: 0; }

@@ -22,6 +22,46 @@
 	text-wrap: balance;
 }
 
+@mixin page-content {
+	min-width: 0;
+	padding: var(--section-gap) var(--page-gutter);
+}
+
+@mixin page-intro {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-2);
+
+	> h1 {
+		@include page-title;
+		margin: 0;
+	}
+
+	> p {
+		margin: 0;
+		color: var(--muted);
+		line-height: 1.5;
+		text-wrap: pretty;
+
+		// At tablet widths the adjacent tools leave room for two lines of copy.
+		@media (850px < width <= 1200px) {
+			&:first-of-type { min-block-size: 2lh; }
+		}
+	}
+}
+
+@mixin page-mast {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: start;
+	gap: var(--space-3) var(--space-6);
+	margin-bottom: var(--section-gap);
+
+	@media (max-width: 850px) {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
 @mixin action-control {
 	font: inherit;
 	font-size: .84rem;

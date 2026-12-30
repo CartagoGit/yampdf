@@ -2225,7 +2225,7 @@ test('merge dialog orders PDF inputs and updates another tab without changing ed
 			const language = document.getElementById('lang');
 			language.value = 'es';
 			language.dispatchEvent(new Event('change', {bubbles: true}));
-			await new Promise(resolve => setTimeout(resolve, 0));
+			// A click in the same event turn must use the just-selected locale.
 			const source = document.querySelector('.pdf-merge__example-source').textContent;
 			document.getElementById('copyMergeSdkExample').click();
 			const deadline = Date.now() + 5000;
