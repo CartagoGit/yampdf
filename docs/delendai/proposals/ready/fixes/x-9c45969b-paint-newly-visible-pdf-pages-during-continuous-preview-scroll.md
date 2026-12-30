@@ -42,6 +42,14 @@ The scroll handler schedules a 50 ms render by clearing the prior timer on each 
 - Run `bun test apps/preview/tests/performance.spec.ts --test-name-pattern=scroll`; demonstrate a newly exposed page paints before uninterrupted scroll ends, retained canvases stay painted on reverse scroll, and the 2000-page raster window stays bounded.
 - Run `bun run typecheck` and `bun run validate`.
 
+## Verification
+
+Commit `15c7f37be530dca5fbf5056e6bfed81604478b3b` implements the coalesced window timer and retains painted canvases. The implementation and its regression test were verified again at `3cef296bc02db62f339463f4a35e004b39181098` using Bun 1.5.0 and the pinned Chromium 158.0.8127.107 on Linux x64. The browser and native worker were reused from the local cache in offline mode.
+
+- `bun test apps/preview/tests/performance.spec.ts --test-name-pattern=scroll` passed four tests and 99 assertions. A newly exposed page painted before continuous scrolling ended, sampled reverse-scroll frames retained the same opaque canvas with ink, and the 2,000-page document retained at most nine canvases.
+- `bun test apps/preview/tests/viewer-window.spec.ts apps/preview/tests/viewer-layout.spec.ts` passed eleven tests and 684 assertions, including the bounded 400,000-page browser geometry fixture.
+- `bun run typecheck` and `bun run validate` passed.
+
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
