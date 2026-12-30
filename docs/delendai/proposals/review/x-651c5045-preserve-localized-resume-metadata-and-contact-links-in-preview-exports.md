@@ -2,7 +2,7 @@
 id: x-651c5045
 title: "Preserve localized resume metadata and contact links in Preview exports"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: preview
 date: 2026-12-29
@@ -29,13 +29,17 @@ The current Spanish resume produces ordered UTF-8 text and tagged headings, but 
 - global_gate: none
 
 ### S1 — Carry the canonical resume language into the PDF catalog
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/templates/resume.template.json`, `apps/preview/templates/data-variants.registry.json`, `apps/preview/tests/template-operation.spec.ts`
 - **Gate**: type
 - **Decisions**: Make the canonical template a complete document with a title. Keep compatibility for saved fragment forms. Preserve literal visible contact text and only make ordinary email addresses clickable. Reuse the current safe projection and keep all other templates on their existing path.
 - acceptance:
   - "Run `bun test apps/preview/tests/template-operation.spec.ts` with both built-in languages, legacy fragments and editable names and contacts. Check that unusual contacts remain text."
   - "Render both exact gallery variants using `yampdf render` and independently confirm /Lang, title, ordered Unicode text and contact action with qpdf and Poppler. Run `bun run validate` and `bun run typecheck`."
+- shipped-in: `5dce5b6f5b39`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
+- criterion-evidence: 1 pass apps/preview/tests/template-operation.spec.ts @8e12d46
 
 ## acceptance
 
