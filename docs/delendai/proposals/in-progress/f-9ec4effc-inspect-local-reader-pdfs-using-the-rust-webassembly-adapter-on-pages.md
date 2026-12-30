@@ -2,7 +2,7 @@
 id: f-9ec4effc
 title: "Inspect local reader PDFs using the Rust WebAssembly adapter on Pages"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
