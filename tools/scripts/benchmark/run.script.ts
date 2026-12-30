@@ -11,7 +11,7 @@ import { resolveRenderInputs } from '../benchmark-artifacts/render-plan.service.
 import { verifyCurrentPublicNpmReceipt } from '../benchmark-artifacts/provenance.service.ts';
 import { runFileMergeStress } from './file-merge-stress.service.ts';
 import { tryParseVersion } from '../release/engine/version.helper.ts';
-import { MEDIA_BOX_TOLERANCE_PT, classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, npmPackageIntegrityMatches, parseToolboxImageInspection, parseToolboxPins, participantElapsedMs, sampleWallRange, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, selectWorkload, sha256, smokeWorkload, verifyOutputEvidence, verifyRenderOutputEvidence, wheelLockPackageDigest, writeInputs } from './benchmark.service.ts';
+import { MEDIA_BOX_TOLERANCE_PT, classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, npmPackageIntegrityMatches, parseToolboxImageInspection, parseToolboxPins, participantElapsedMs, pdfEvidenceCommand, textSeparator, sampleWallRange, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, selectWorkload, sha256, smokeWorkload, verifyOutputEvidence, verifyRenderOutputEvidence, wheelLockPackageDigest, writeInputs } from './benchmark.service.ts';
 
 const ROOT = resolve(import.meta.dir, '../../..');
 const TOOLBOX = process.env.YAMPDF_TOOLBOX_IMAGE ?? 'yampdf-toolbox';
@@ -741,8 +741,8 @@ async function invokeRenderParticipant(participant: RenderParticipant, pair: num
 		const pdf = `/output/${basename(outputPath)}`;
 		const oracleName = `yampdf-bench-render-oracle-${runId}-${sampleName}`;
 		const oracleResult = runNamedContainer(oracleName, ['run', '--name', oracleName, '--rm', '--network', 'none', '--read-only', '--memory=256m', '--memory-swap=256m', '--cpus=1', '--pids-limit=64',
-			'-v', `${outputDir}:/output:ro`, state.toolbox.imageId, 'sh', '-c', `qpdf --check '${pdf}' >&2 && qpdf --json --json-stream-data=inline '${pdf}' && printf '\n__YAMPDF_BENCH_TEXT__\n' && pdftotext -enc UTF-8 -layout '${pdf}' -`], { timeout: 30_000, maxBuffer: 8 * 1024 * 1024 });
-		const marker = '\n__YAMPDF_BENCH_TEXT__\n';
+			'-v', `${outputDir}:/output:ro`, state.toolbox.imageId, 'sh', '-c', `qpdf --check "$1" >&2 && ${pdfEvidenceCommand}`, 'oracle', pdf], { timeout: 30_000, maxBuffer: 8 * 1024 * 1024 });
+		const marker = textSeparator;
 		const at = oracleResult.stdout.indexOf(marker);
 		let qpdfJson = '';
 		let extractedText = '';
@@ -929,20 +929,23 @@ async function qpdfOracle(outputPath: string, runDir: string, uid: number, gid: 
 	const jsonName = `yampdf-bench-qjson-${runId}-${outputName}`;
 	const json = runNamedContainer(jsonName, [
 		'run', '--name', jsonName, '--rm', '--network', 'none', '--read-only', '--memory=256m', '--memory-swap=256m', '--cpus=1', '--pids-limit=64', '--user', `${uid}:${gid}`,
-		'-v', `${outputDir}:/output:ro`, imageId, 'qpdf', '--json', '--json-stream-data=inline', mountPath,
+		'-v', `${outputDir}:/output:ro`, imageId, 'sh', '-c', pdfEvidenceCommand, 'oracle', mountPath,
 	], { timeout: 20_000, maxBuffer: 8 * 1024 * 1024 });
 	let evidence: Record<string, unknown>;
+	const boundary = json.stdout.indexOf(textSeparator);
+	const graph = boundary < 0 ? json.stdout : json.stdout.slice(0, boundary);
+	const extractedText = boundary < 0 ? '' : json.stdout.slice(boundary + textSeparator.length);
 	let semanticsPassed: boolean | null = null;
 	if (check.status === 0 && json.status === 0 && !check.timedOut && !json.timedOut) {
 		try {
-			evidence = verifyOutputEvidence(json.stdout, workload);
+			evidence = verifyOutputEvidence(graph, extractedText, workload);
 			semanticsPassed = evidence.passed === true;
 		} catch (error) {
 			evidence = { passed: false, reason: error instanceof Error ? error.message : String(error) };
 			semanticsPassed = null;
 		}
 	} else {
-		evidence = { passed: false, reason: 'qpdf could not produce a complete semantic receipt.' };
+		evidence = { passed: false, reason: 'qpdf or pdftotext could not produce a complete semantic receipt.' };
 	}
 	const status = classifyQpdfOutcome({
 		checkExitCode: check.status, jsonExitCode: json.status,
@@ -952,7 +955,7 @@ async function qpdfOracle(outputPath: string, runDir: string, uid: number, gid: 
 	const receipt = {
 		oracle: 'qpdf', version: qpdfVersion, independentOf: 'all measured participant packages', status,
 		check: { exitCode: check.status, signal: check.signal ?? null, stdout: check.stdout, stderr: check.stderr, cleanup: check.cleanup },
-		json: { exitCode: json.status, signal: json.signal ?? null, stdout: json.stdout, stderr: json.stderr, cleanup: json.cleanup },
+		json: { exitCode: json.status, signal: json.signal ?? null, stdout: graph, extractedText, stderr: json.stderr, cleanup: json.cleanup },
 		evidence,
 	};
 	const qpdfReceiptPath = join(runDir, 'oracles', `${outputName}.qpdf.json`);
