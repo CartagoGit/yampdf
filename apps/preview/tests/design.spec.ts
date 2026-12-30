@@ -976,14 +976,21 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const workspace = document.querySelector('.workspace');
 		const editorPanel = document.querySelector('.editor-panel');
 		const resultPanel = document.querySelector('.result-panel');
-		const mainChrome = [appBar, globalControls, workspace, editorPanel, resultPanel];
-		const mainChromeUnframed = mainChrome.every((element) => {
+		const panelsUnframed = [globalControls, workspace, editorPanel, resultPanel].every((element) => {
 			const style = getComputedStyle(element);
 			return isTransparent(style.backgroundColor)
 				&& isBorderless(style)
 				&& style.boxShadow === 'none'
 				&& style.backdropFilter === 'none';
 		});
+		const appBarStyle = getComputedStyle(appBar);
+		const scrimSample = document.createElement('canvas').getContext('2d');
+		scrimSample.fillStyle = appBarStyle.backgroundColor;
+		scrimSample.fillRect(0, 0, 1, 1);
+		const scrimOpacity = scrimSample.getImageData(0, 0, 1, 1).data[3] / 255;
+		const canBlurBackdrop = CSS.supports('backdrop-filter: blur(1px)') || CSS.supports('-webkit-backdrop-filter: blur(1px)');
+		const headerScrimLegible = isBorderless(appBarStyle) && appBarStyle.boxShadow === 'none'
+			&& (canBlurBackdrop ? scrimOpacity >= 0.85 && appBarStyle.backdropFilter.includes('blur(') : scrimOpacity === 1);
 		const preferenceButtons = [...globalControls.querySelectorAll('.dd-btn')];
 		const nativePreferenceStyle = getComputedStyle(byId('theme'));
 		const preferenceControlsUseSharedSurface = preferenceButtons.length === 2 && preferenceButtons.every((button) => {
@@ -1951,7 +1958,8 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			viewerGuideLinesRemoved,
 			headerControlGap,
 			headerControlsUnified,
-			mainChromeUnframed,
+			panelsUnframed,
+			headerScrimLegible,
 			preferenceControlsUseSharedSurface,
 			panelsDoNotOverlap,
 			proofingSurfaceDistinct,
@@ -2113,12 +2121,24 @@ async function observeStartupCanvas(client: OwnedPreviewBrowser['client'], width
 	const sample = await waitFor(async () => await client.evaluate(`(() => {
 		const canvas = document.querySelector('#pages canvas');
 		if (!canvas?.width || !canvas.height || !canvas.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null;
+		const viewer = document.getElementById('viewer');
+		// A phone stacks the result after the editor. Reach the viewer only once its canvas exists.
+		if (innerWidth <= 640 && viewer.getBoundingClientRect().top >= innerHeight) {
+			viewer.scrollIntoView({ block: 'center', behavior: 'instant' });
+		}
 		const bounds = canvas.getBoundingClientRect();
-		const left = Math.max(bounds.left, 0), top = Math.max(bounds.top, 0);
-		const right = Math.min(bounds.right, innerWidth), bottom = Math.min(bounds.bottom, innerHeight);
+		const frame = viewer.getBoundingClientRect();
+		const frameLeft = frame.left + viewer.clientLeft;
+		const frameTop = frame.top + viewer.clientTop;
+		const left = Math.max(bounds.left, frameLeft, 0);
+		const top = Math.max(bounds.top, frameTop, 0);
+		const right = Math.min(bounds.right, frameLeft + viewer.clientWidth, innerWidth);
+		const bottom = Math.min(bounds.bottom, frameTop + viewer.clientHeight, innerHeight);
 		if (right <= left || bottom <= top) return null;
-		const x = Math.floor(((left + right) / 2 - bounds.left) * canvas.width / bounds.width);
-		const y = Math.floor(((top + bottom) / 2 - bounds.top) * canvas.height / bounds.height);
+		const visibleX = (left + right) / 2, visibleY = (top + bottom) / 2;
+		if (document.elementFromPoint(visibleX, visibleY) !== canvas) return null;
+		const x = Math.floor((visibleX - bounds.left) * canvas.width / bounds.width);
+		const y = Math.floor((visibleY - bounds.top) * canvas.height / bounds.height);
 		// PDF.js paints an opaque white background even for the empty startup template.
 		if (canvas.getContext('2d')?.getImageData(x, y, 1, 1).data[3] !== 255) return null;
 		const navigation = performance.getEntriesByType('navigation')[0];
@@ -2644,7 +2664,8 @@ describe('browser acceptance at 1440px and 390px', () => {
 				loadingPerimeterStable: true,
 				viewerGuideLinesRemoved: true,
 				headerControlsUnified: true,
-				mainChromeUnframed: true,
+				panelsUnframed: true,
+				headerScrimLegible: true,
 				preferenceControlsUseSharedSurface: true,
 				panelsDoNotOverlap: true,
 				proofingSurfaceDistinct: true,
