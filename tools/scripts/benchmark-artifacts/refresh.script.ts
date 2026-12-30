@@ -8,7 +8,8 @@ import { orderedMergeWorkloads } from '../../../libs/benchmark-contract/workload
 import { workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
 import { pairedRenderWorkloads, parseToolboxPins, selectWorkload, writeInputs } from '../benchmark/benchmark.service.ts';
 import { benchmarkComparisonSlotKey, benchmarkPlanKey, currentPlanKey, manifestDigest, parseBenchmarkManifest, refreshPlan, sha256, verifyAttemptEnvelope } from '../../../libs/benchmark-contract/artifacts/refresh.service.ts';
-import { AwaitingPublicationVerification, resolveCertifiedPythonInputs, resolveCurrentPublicNpmInputs, stageResolvedPublicNpmInputs, type NpmPackageLock, type ResolvedNpmInputs, type ResolvedPythonInputs } from './provenance.service.ts';
+import { AwaitingPublicationVerification, resolveCertifiedPythonInputs, resolveCurrentPublicNpmInputs, stagePublicJavaInputs, stageResolvedPublicNpmInputs, type NpmPackageLock, type ResolvedNpmInputs, type ResolvedPythonInputs } from './provenance.service.ts';
+import { measureJavaWorkload } from '../benchmark/java-pdfbox-lane.script.ts';
 import { EMPTY_BENCHMARK_MANIFEST, type BenchmarkAttempt, type BenchmarkFileReceipt, type BenchmarkManifest, type BenchmarkPlan, type Sha256 } from '../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts';
 import { listRunEvidenceFiles, verifyBenchmarkArtifact, verifyRunSummary } from '../../../libs/benchmark-contract/artifacts/verify.service.ts';
 
@@ -44,7 +45,7 @@ export function parseArgs(argv: readonly string[]): Args {
 	const profile = values.get('profile') ?? '';
 	const output = values.get('output') ?? '';
 	const languageValue = values.get('language') ?? 'javascript';
-	if (profile !== 'smoke' || !output || (languageValue !== 'javascript' && languageValue !== 'python' && languageValue !== 'php')) throw new Error('Usage: bun tools/scripts/benchmark-artifacts/refresh.script.ts --profile=smoke --output=<artifact-dir> [--language=javascript|python|php] [--previous=<verified-artifact-dir>] [Python: --wheel= --wheel-receipt= --worker= --worker-manifest= --worker-tag=]');
+	if (profile !== 'smoke' || !output || (languageValue !== 'javascript' && languageValue !== 'python' && languageValue !== 'php' && languageValue !== 'java')) throw new Error('Usage: bun tools/scripts/benchmark-artifacts/refresh.script.ts --profile=smoke --output=<artifact-dir> [--language=javascript|python|php|java] [--previous=<verified-artifact-dir>] [Python: --wheel= --wheel-receipt= --worker= --worker-manifest= --worker-tag=]');
 	const language: Args['language'] = languageValue;
 	const pathOption = (key: string) => values.has(key) ? resolve(ROOT, values.get(key)!) : undefined;
 	const result = {
@@ -90,6 +91,7 @@ async function hashFiles(paths: readonly string[], root = ROOT): Promise<Sha256>
 }
 
 export const BENCHMARK_RUNNER_INPUT_FILES = [
+	'releases/state.json',
 	'libs/benchmark-contract/benchmark.model.ts',
 	'libs/benchmark-contract/workload.registry.ts',
 	'libs/benchmark-contract/corpus.service.ts',
@@ -111,6 +113,9 @@ export const BENCHMARK_RUNNER_INPUT_FILES = [
 	'tools/scripts/benchmark/participant_helper.py',
 	'tools/scripts/benchmark/js-participant-helper.script.mjs',
 	'tools/scripts/benchmark/php-participant-helper.script.php',
+	'tools/scripts/benchmark/java-pdfbox-lane.script.ts',
+	'tools/scripts/benchmark/java-participant-helper.script.java',
+	'tools/scripts/benchmark/java-pdfbox-dependencies.lock.json',
 	'tools/scripts/benchmark/raster_oracle_helper.py',
 	'tools/scripts/benchmark/npm-packages.registry.json',
 	'tools/scripts/benchmark/php-packages.registry.json',
@@ -125,7 +130,7 @@ export function benchmarkRunnerInputDigest(root = ROOT): Promise<Sha256> {
 	return hashFiles(BENCHMARK_RUNNER_INPUT_FILES, root);
 }
 
-type LaneLanguage = 'javascript' | 'python' | 'php';
+type LaneLanguage = 'javascript' | 'python' | 'php' | 'java';
 type LaneIndexEntry =
 	{ language: LaneLanguage; receipt?: { attemptSha256: Sha256; manifestSha256: Sha256 | null };
 		unavailable?: { status: 'failed' | 'awaiting-verification'; attemptedAt: string; candidateVersion: string | null; currentVersion: string | null; reason: string } };
@@ -135,7 +140,7 @@ export async function updateLaneIndex(output: string, entry: LaneIndexEntry): Pr
 	const existing = await readFile(path, 'utf8').then((text) => parseJson<{ schemaVersion: number; lanes: LaneIndexEntry[] }>(text, 'Benchmark lane status index'))
 		.catch((error: NodeJS.ErrnoException) => error.code === 'ENOENT' ? { schemaVersion: 1, lanes: [] } : Promise.reject(error));
 	if (existing.schemaVersion !== 1 || !Array.isArray(existing.lanes)) throw new Error('Benchmark lane status index has an unsupported schema.');
-	if (existing.lanes.length > 3 || existing.lanes.some((lane, index) => !['javascript', 'python', 'php'].includes(lane.language)
+	if (existing.lanes.length > 4 || existing.lanes.some((lane, index) => !['javascript', 'python', 'php', 'java'].includes(lane.language)
 		|| existing.lanes.findIndex(({ language }) => language === lane.language) !== index)) throw new Error('Benchmark lane status index contains an unsupported or duplicate language.');
 	const prior = existing.lanes.find((lane) => lane.language === entry.language);
 	const merged = entry.unavailable && prior?.receipt ? { ...entry, receipt: prior.receipt } : entry;
@@ -236,10 +241,10 @@ async function copyPreviousArtifact(previous: string | undefined, output: string
 		(error: NodeJS.ErrnoException) => error.code === 'ENOENT' ? false : Promise.reject(error));
 	if (laneIndexExists) {
 		const laneIndex = parseJson<{ schemaVersion: number; lanes: LaneIndexEntry[] }>(await readFile(laneIndexPath, 'utf8'), 'Benchmark lane status index');
-		if (laneIndex.schemaVersion !== 1 || !Array.isArray(laneIndex.lanes) || laneIndex.lanes.length > 3) throw new Error('Previous benchmark lane status index has an unsupported schema.');
+		if (laneIndex.schemaVersion !== 1 || !Array.isArray(laneIndex.lanes) || laneIndex.lanes.length > 4) throw new Error('Previous benchmark lane status index has an unsupported schema.');
 		const seenLanguages = new Set<string>();
 		for (const lane of laneIndex.lanes) {
-			if (!['javascript', 'python', 'php'].includes(lane.language) || seenLanguages.has(lane.language)) throw new Error('Previous benchmark lane status has an unsupported or duplicate language.');
+			if (!['javascript', 'python', 'php', 'java'].includes(lane.language) || seenLanguages.has(lane.language)) throw new Error('Previous benchmark lane status has an unsupported or duplicate language.');
 			seenLanguages.add(lane.language);
 			if (!lane.receipt) continue;
 			if (!/^sha256:[a-f0-9]{64}$/u.test(lane.receipt.attemptSha256)
@@ -318,6 +323,43 @@ async function makePythonPlan(resolved: ResolvedPythonInputs, inputDigest: strin
 			participants: [resolved.packageIdentity, resolved.comparatorIdentity],
 			packageClosure: [{ name: 'pypdf', version: pins.pypdfVersion, filename: pins.pypdfWheelFilename, sha256: resolved.comparatorIdentity.sha256, integrity: `sha256:${pins.pypdfWheelSha256}` }],
 		}),
+		toolbox: { imageId: await dockerImageId(), dockerfileSha256: sha256(dockerfile), platform: `${process.platform}-${process.arch}` },
+		runnerDigest: await benchmarkRunnerInputDigest(root),
+	};
+}
+
+async function makeJavaPlan(
+	resolved: Awaited<ReturnType<typeof stagePublicJavaInputs>>,
+	inputDigest: string,
+	workload: ReturnType<typeof selectWorkload>,
+	root: string,
+): Promise<BenchmarkPlan> {
+	const identity = workloadIdentity(workload);
+	const dockerfile = await readFile(join(root, 'docker/toolbox/Dockerfile'), 'utf8');
+	const pdfboxDigest = evidenceDigest(resolved.lock.packages.map(({ groupId, artifactId, version, sha256 }) => ({
+		name: `${groupId}:${artifactId}`, version, sha256: `sha256:${sha256}`,
+	})));
+	return {
+		schemaVersion: 2,
+		environment: process.env.GITHUB_ACTIONS === 'true' ? 'hosted' : 'local',
+		profile: 'smoke',
+		workload: { id: workload.id, version: workload.version, digest: identity.workloadDigest as Sha256, semanticsDigest: identity.semanticsDigest as Sha256 },
+		inputDigest: inputDigest as Sha256,
+		participants: [
+			{ id: 'yampdf', language: 'java', version: resolved.version, artifact: resolved.sdkFilename,
+				sha256: `sha256:${resolved.sdkSha256}` as Sha256, source: 'public-registry' },
+			{ id: 'pdfbox', language: 'java', version: resolved.lock.version,
+				artifact: `${resolved.lock.comparator}@${resolved.lock.version}`,
+				sha256: `sha256:${pdfboxDigest}` as Sha256, source: 'public-registry' },
+		],
+		packageClosure: [
+			{ name: 'tools.jackson.core:jackson-core', version: resolved.jacksonVersion, filename: basename(resolved.jacksonPath),
+				sha256: `sha256:${resolved.jacksonSha256}` as Sha256, integrity: `sha256:${resolved.jacksonSha256}` },
+			...resolved.lock.packages.map((pin) => ({ name: `${pin.groupId}:${pin.artifactId}`, version: pin.version,
+				filename: pin.filename, sha256: `sha256:${pin.sha256}` as Sha256, integrity: `sha1:${pin.sha1}` })),
+			{ name: 'yampdf-worker', version: resolved.coreVersion, filename: basename(resolved.workerPath),
+				sha256: `sha256:${resolved.workerSha256}` as Sha256, integrity: resolved.workerManifestSha256 },
+		],
 		toolbox: { imageId: await dockerImageId(), dockerfileSha256: sha256(dockerfile), platform: `${process.platform}-${process.arch}` },
 		runnerDigest: await benchmarkRunnerInputDigest(root),
 	};
@@ -469,7 +511,8 @@ async function appendEvidenceAttempt(
 }
 
 export function mergeRefreshWorkloads(language: Args['language']) {
-	return orderedMergeWorkloads.filter(({ id, profile }) => language === 'php' ? id === 'merge-10-ordered-memory' : language === 'python' || profile.input === 'memory');
+	return orderedMergeWorkloads.filter(({ id, profile }) => language === 'php' || language === 'java'
+		? id === 'merge-10-ordered-memory' : language === 'python' || profile.input === 'memory');
 }
 
 export async function refreshBenchmarks(args: Args, root = ROOT): Promise<{ outcome: 'measured' | 'unchanged' | 'failed' | 'awaiting-verification'; output: string; attempt: BenchmarkAttempt }> {
@@ -490,6 +533,7 @@ export async function refreshBenchmarks(args: Args, root = ROOT): Promise<{ outc
 		const stageDir = join(output, 'staging');
 		let pythonInputs: ResolvedPythonInputs | null = null;
 		let phpInputs: PhpInputs | null = null;
+		let javaInputs: Awaited<ReturnType<typeof stagePublicJavaInputs>> | null = null;
 		if (args.language === 'php') {
 			phpInputs = await preparePublicPhpBenchmark(root, stageDir);
 			candidateVersion = phpInputs.version;
@@ -507,6 +551,13 @@ export async function refreshBenchmarks(args: Args, root = ROOT): Promise<{ outc
 				const inputProof = await writeInputs(inputDirectory, selectWorkload(workloadId));
 				plans.push(await makePythonPlan(pythonInputs, inputProof.digest, workloadId, root, render));
 			}
+		} else if (args.language === 'java') {
+			const lock = parseJson<unknown>(await readFile(join(root, 'tools/scripts/benchmark/java-pdfbox-dependencies.lock.json'), 'utf8'), 'Java/PDFBox dependency lock');
+			javaInputs = await stagePublicJavaInputs(root, stageDir, lock);
+			candidateVersion = javaInputs.version;
+			const workload = selectWorkload('merge-10-ordered-memory');
+			const inputProof = await writeInputs(join(output, '.plan-inputs', workload.id), workload);
+			plans.push(await makeJavaPlan(javaInputs, inputProof.digest, workload, root));
 		} else {
 			const state = parseJson<unknown>(await readFile(join(root, 'releases/state.json'), 'utf8'), 'Certified release ledger');
 			const lock = parseJson<NpmPackageLock>(await readFile(join(root, 'tools/scripts/benchmark/npm-packages.registry.json'), 'utf8'), 'Comparator package lock');
@@ -525,6 +576,14 @@ export async function refreshBenchmarks(args: Args, root = ROOT): Promise<{ outc
 			if (phpInputs) {
 				try {
 					await phpInputs.measure(runnerDirectory);
+					return await stageRunRecord(runnerDirectory, output, runPlan);
+				} finally {
+					await rm(runnerDirectory, { recursive: true, force: true });
+				}
+			}
+			if (javaInputs) {
+				try {
+					await measureJavaWorkload(javaInputs, runPlan, runnerDirectory);
 					return await stageRunRecord(runnerDirectory, output, runPlan);
 				} finally {
 					await rm(runnerDirectory, { recursive: true, force: true });

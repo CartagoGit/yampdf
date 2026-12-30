@@ -10,7 +10,7 @@ import type { BenchmarkIdentity, Sha256 } from '../../../libs/benchmark-contract
 
 const MAX_METADATA_BYTES = 8 * 1024 * 1024;
 const MAX_PACKAGE_BYTES = 128 * 1024 * 1024;
-const ALLOWED_HOSTS = new Set(['repo.packagist.org', 'codeload.github.com', 'registry.npmjs.org', 'api.github.com', 'github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com']);
+const ALLOWED_HOSTS = new Set(['repo.packagist.org', 'codeload.github.com', 'registry.npmjs.org', 'repo.maven.apache.org', 'api.github.com', 'github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com']);
 
 export interface PublicationReceipt {
 	registry: string;
@@ -62,6 +62,43 @@ export interface ResolvedPythonInputs {
 	readonly comparatorIdentity: BenchmarkIdentity;
 }
 
+export interface JavaPdfBoxPin {
+	readonly groupId: string;
+	readonly artifactId: string;
+	readonly version: string;
+	readonly filename: string;
+	readonly url: string;
+	readonly bytes: number;
+	readonly sha256: string;
+	readonly sha1: string;
+	readonly license: string;
+	readonly role: string;
+}
+
+export interface JavaPdfBoxLock {
+	readonly schemaVersion: 1;
+	readonly comparator: 'org.apache.pdfbox:pdfbox';
+	readonly version: '3.0.6';
+	readonly registry: 'https://repo.maven.apache.org/maven2';
+	readonly source: string;
+	readonly packages: readonly JavaPdfBoxPin[];
+	readonly excludedOptionalDependencies: readonly { groupId: string; artifactIds: readonly string[]; reason: string }[];
+}
+
+export interface ResolvedJavaInputs {
+	readonly receipt: Record<string, unknown>;
+	readonly consumer: Record<string, unknown>;
+	readonly version: string;
+	readonly commit: string;
+	readonly coreVersion: string;
+	readonly sdkFilename: string;
+	readonly sdkSha256: string;
+	readonly sdkBytes: number;
+	readonly pomFilename: string;
+	readonly pomSha256: string;
+	readonly lock: JavaPdfBoxLock;
+}
+
 export class AwaitingPublicationVerification extends Error {
 	readonly candidateVersion: string;
 	readonly currentVersion: string;
@@ -71,6 +108,122 @@ export class AwaitingPublicationVerification extends Error {
 		this.candidateVersion = candidateVersion;
 		this.currentVersion = currentVersion;
 	}
+}
+
+export function verifyPublicJavaSource(ledgerValue: unknown, lockValue: unknown): ResolvedJavaInputs {
+	const ledger = object(ledgerValue);
+	const receipt = object(object(ledger?.publicationReceipts)?.java);
+	const state = object(object(ledger?.components)?.java);
+	const published = object(ledger?.published);
+	const consumer = object(receipt?.publicConsumer);
+	const version = exactString(receipt?.version, 'Maven Central version');
+	const commit = exactString(receipt?.commit, 'Java component revision');
+	const coreVersion = exactString(state?.adoptedCoreVersion, 'Java adopted core version');
+	const lock = object(lockValue) as unknown as JavaPdfBoxLock | null;
+	const archives = Array.isArray(receipt?.archives) ? receipt.archives.map(object).filter((entry): entry is Record<string, unknown> => entry !== null) : [];
+	const jar = archives.filter((entry) => entry.kind === 'archive' && entry.name === `yampdf-java-${version}.jar`);
+	const pom = archives.filter((entry) => entry.kind === 'archive' && entry.name === `yampdf-java-${version}.pom`);
+	if (!receipt || !state || !consumer || receipt.schemaVersion !== 1 || receipt.kind !== 'verified-maven-publication'
+		|| receipt.registry !== 'maven-central' || receipt.package !== 'io.github.cartagogit:yampdf-java'
+		|| !tryParseVersion(version) || !/^[a-f0-9]{40}$/u.test(commit)
+		|| state.releasedVersion !== version || state.releasedCommit !== commit || state.publishedVersion !== version
+		|| published?.java !== version || receipt.componentTag !== `java/v${version}`
+		|| typeof receipt.projectTag !== 'string' || !/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u.test(receipt.projectTag)
+		|| jar.length !== 1 || pom.length !== 1 || !Number.isSafeInteger(jar[0]?.bytes) || !/^[a-f0-9]{64}$/u.test(String(jar[0]?.sha256))
+		|| !Number.isSafeInteger(pom[0]?.bytes) || !/^[a-f0-9]{64}$/u.test(String(pom[0]?.sha256))
+		|| consumer.protocol !== 'maven-public-installed-default-render-v1' || consumer.schemaVersion !== 1 || consumer.kind !== 'java'
+		|| consumer.origin !== 'public' || consumer.package !== receipt.package || consumer.version !== version || consumer.commit !== commit
+		|| consumer.jarSha256 !== jar[0]?.sha256 || consumer.pomSha256 !== pom[0]?.sha256
+		|| !/^[a-f0-9]{64}$/u.test(String(consumer.workerManifestSha256)) || !/^[a-f0-9]{64}$/u.test(String(consumer.workerSha256))
+		|| consumer.platform !== 'linux-x64-glibc' || consumer.result !== 'passed'
+		|| !lock || lock.schemaVersion !== 1 || lock.comparator !== 'org.apache.pdfbox:pdfbox' || lock.version !== '3.0.6'
+		|| lock.registry !== 'https://repo.maven.apache.org/maven2' || lock.source !== 'https://pdfbox.apache.org/3.0/dependencies.html'
+		|| !Array.isArray(lock.packages) || lock.packages.length !== 4
+		|| lock.packages.map(({ artifactId }) => artifactId).join(',') !== 'pdfbox,fontbox,pdfbox-io,commons-logging'
+		|| lock.packages.some((pin) => pin.version !== (pin.artifactId === 'commons-logging' ? '1.3.5' : '3.0.6')
+			|| !/^[a-f0-9]{64}$/u.test(pin.sha256) || !/^[a-f0-9]{40}$/u.test(pin.sha1)
+			|| !Number.isSafeInteger(pin.bytes) || pin.bytes <= 0 || pin.license !== 'Apache-2.0'
+			|| pin.url !== `${lock.registry}/${pin.groupId.replaceAll('.', '/')}/${pin.artifactId}/${pin.version}/${pin.filename}`
+			|| pin.filename !== `${pin.artifactId}-${pin.version}.jar`)) {
+		throw new Error('Java publication receipt or PDFBox dependency lock is inconsistent.');
+	}
+	return {
+		receipt, consumer, version, commit, coreVersion,
+		sdkFilename: jar[0]!.name as string, sdkSha256: jar[0]!.sha256 as string, sdkBytes: jar[0]!.bytes as number,
+		pomFilename: pom[0]!.name as string, pomSha256: pom[0]!.sha256 as string,
+		lock,
+	};
+}
+
+export async function stagePublicJavaInputs(root: string, directory: string, lockValue: unknown) {
+	const lockText = await readFile(join(root, 'tools/scripts/benchmark/java-pdfbox-dependencies.lock.json'), 'utf8');
+	const lock = await getJsonFile(join(root, 'tools/scripts/benchmark/java-pdfbox-dependencies.lock.json'), 'Java/PDFBox dependency lock');
+	if (evidenceDigest(lock) !== evidenceDigest(lockValue)) throw new Error('Java/PDFBox lock changed while staging its inputs.');
+	const resolved = verifyPublicJavaSource(await getJsonFile(join(root, 'releases/state.json'), 'release ledger'), lock);
+	const receipt = resolved.receipt;
+	for (const tag of [String(receipt.projectTag), `java/v${resolved.version}`]) {
+		const ref = `refs/tags/${tag}`;
+		if (git(['cat-file', '-t', ref], root).trim() !== 'tag'
+			|| git(['rev-parse', '--verify', `${ref}^{commit}`], root).trim() !== resolved.commit) {
+			throw new Error('Java Maven publication tags do not identify their exact certified component commit.');
+		}
+	}
+	git(['merge-base', '--is-ancestor', resolved.commit, 'refs/remotes/origin/main'], root);
+	const stageDir = join(directory, 'java-inputs');
+	const libraryDir = join(stageDir, 'lib');
+	await mkdir(libraryDir, { recursive: true });
+	const mavenPath = `io/github/cartagogit/yampdf-java/${resolved.version}`;
+	const sdkUrl = `${resolved.lock.registry}/${mavenPath}/${resolved.sdkFilename}`;
+	const pomUrl = `${resolved.lock.registry}/${mavenPath}/${resolved.pomFilename}`;
+	const sdkPath = await downloadVerified(sdkUrl, libraryDir, resolved.sdkFilename, resolved.sdkSha256);
+	const pomPath = await downloadVerified(pomUrl, libraryDir, resolved.pomFilename, resolved.pomSha256);
+	if ((await lstat(sdkPath)).size !== resolved.sdkBytes) throw new Error('Public Maven Java SDK archive size differs from its certified publication receipt.');
+	const pomText = await readFile(pomPath, 'utf8');
+	const xmlValue = (tag: string): string | null => new RegExp(`<${tag}>([^<]+)<\\/${tag}>`, 'u').exec(pomText)?.[1]?.trim() ?? null;
+	const jacksonVersion = xmlValue('jackson-core.version');
+	const jacksonSha256 = xmlValue('jackson-core.sha256');
+	if (xmlValue('groupId') !== 'io.github.cartagogit' || xmlValue('artifactId') !== 'yampdf-java' || xmlValue('version') !== resolved.version
+		|| !jacksonVersion || !/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/u.test(jacksonVersion)
+		|| !jacksonSha256 || !/^[a-f0-9]{64}$/u.test(jacksonSha256)
+		|| !/<groupId>tools\.jackson\.core<\/groupId>\s*<artifactId>jackson-core<\/artifactId>/u.test(pomText)) {
+		throw new Error('Public Java SDK POM does not contain its exact coordinates and pinned Jackson runtime dependency.');
+	}
+	const jacksonFilename = `jackson-core-${jacksonVersion}.jar`;
+	const jacksonUrl = `${resolved.lock.registry}/tools/jackson/core/jackson-core/${jacksonVersion}/${jacksonFilename}`;
+	const jacksonPath = await downloadVerified(jacksonUrl, libraryDir, jacksonFilename, jacksonSha256);
+	const comparatorPaths: string[] = [];
+	for (const pin of resolved.lock.packages) {
+		const response = await fetch(pin.url, { method: 'HEAD', redirect: 'error', signal: AbortSignal.timeout(15_000) });
+		if (!response.ok || response.headers.get('x-checksum-sha1') !== pin.sha1) throw new Error(`Maven Central SHA-1 metadata differs from the checked PDFBox pin: ${pin.filename}`);
+		const path = await downloadVerified(pin.url, libraryDir, pin.filename, pin.sha256);
+		if ((await lstat(path)).size !== pin.bytes) throw new Error(`Maven Central PDFBox archive size differs from the checked pin: ${pin.filename}`);
+		comparatorPaths.push(path);
+	}
+	const worker = await stageWorkerRelease(String(receipt.projectTag), resolved.commit, resolved.coreVersion, join(stageDir, 'worker'));
+	const workerManifestText = await readFile(worker.manifestPath, 'utf8');
+	const manifestSha256 = digestBytes(Buffer.from(workerManifestText, 'utf8'));
+	if (manifestSha256 !== resolved.consumer.workerManifestSha256 || worker.workerHash !== resolved.consumer.workerSha256) {
+		throw new Error('Staged Java worker manifest or bytes differ from the exact public Java consumer receipt.');
+	}
+	return {
+		...resolved,
+		directory: stageDir,
+		libraryDir,
+		sdkPath,
+		pomPath,
+		sdkPomText: pomText,
+		lockText,
+		jacksonPath,
+		jacksonVersion,
+		jacksonSha256,
+		comparatorPaths,
+		workerPath: worker.workerPath,
+		workerManifestPath: worker.manifestPath,
+		workerManifestText,
+		workerManifestSha256: manifestSha256,
+		workerSha256: worker.workerHash,
+		workerManifest: worker.manifest,
+	};
 }
 
 export async function resolveCertifiedPythonInputs(wheelInput: string, receiptInput: string, workerInput: string, manifestInput: string, expectedWorkerReleaseTag: string): Promise<ResolvedPythonInputs> {

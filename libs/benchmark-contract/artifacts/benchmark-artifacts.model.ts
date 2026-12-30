@@ -1,10 +1,10 @@
 export type Sha256 = `sha256:${string}`;
-export type ParticipantId = 'yampdf' | 'pdf-lib' | 'pypdf' | 'weasyprint' | 'fpdi';
+export type ParticipantId = 'yampdf' | 'pdf-lib' | 'pypdf' | 'weasyprint' | 'fpdi' | 'pdfbox';
 
 export interface BenchmarkIdentity {
 	readonly id: ParticipantId;
 	/** Present in current plan records; omitted only in immutable schema-1 history. */
-	readonly language?: 'javascript' | 'python' | 'php';
+	readonly language?: 'javascript' | 'python' | 'php' | 'java';
 	readonly version: string;
 	readonly artifact: string;
 	readonly sha256: Sha256;

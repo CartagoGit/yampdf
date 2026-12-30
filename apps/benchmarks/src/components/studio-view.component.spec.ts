@@ -96,7 +96,7 @@ test('shows selected packages from the same verified cohort and flags slower Yam
 });
 
 test('keeps every available SDK language in its own package comparison set', () => {
-  for (const language of ['javascript', 'python', 'php']) {
+  for (const language of ['javascript', 'python', 'php', 'java']) {
     const first = comparison('comparable', [], { language, comparisonSetKey: `${language}-cohort` });
     const second = comparison('comparable', [], {
       language, comparisonSetKey: `${language}-cohort`, key: `${first.key.slice(0, -1)}8`,

@@ -141,6 +141,7 @@ function languageLabel(language: string, locale: Locale): string {
   if (language === 'javascript') return 'JavaScript';
   if (language === 'python') return 'Python';
   if (language === 'php') return 'PHP';
+  if (language === 'java') return 'Java';
   return language;
 }
 

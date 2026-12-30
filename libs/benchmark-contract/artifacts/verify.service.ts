@@ -52,6 +52,12 @@ function participantEvidence(summary: Record<string, unknown>, id: string): { ve
 		if (packageRows.length !== 2 || fpdi?.name !== 'setasign/fpdi' || fpdf?.name !== 'setasign/fpdf') throw new Error('Missing PHP comparator packages.');
 		version = `${fpdi.version} + FPDF ${fpdf.version}`;
 		digest = normalizedDigest(evidenceDigest(packageRows.map(({ name, version, sha256 }) => ({ name, version, sha256 }))));
+	} else if (id === 'pdfbox') {
+		const comparator = object(participant.comparator);
+		packageRows = Array.isArray(comparator?.packages) ? comparator.packages.map(object).filter((entry): entry is Record<string, unknown> => entry !== null) : [];
+		version = comparator?.version;
+		digest = normalizedDigest(comparator?.sha256);
+		packageIntegrity = comparator?.lockSha256;
 	} else if (id === 'pypdf') {
 		const pkg = object(participant.package);
 		version = pkg?.version;
@@ -185,6 +191,89 @@ function verifyPhpAdmission(summary: Record<string, unknown>, plan: BenchmarkPla
 	}
 }
 
+function verifyJavaAdmission(summary: Record<string, unknown>, plan: BenchmarkPlan): void {
+	const admission = object(summary.admission);
+	const receipt = object(admission?.receipt);
+	const consumer = object(receipt?.publicConsumer);
+	const rows = object(summary.participants);
+	const yampdf = object(rows?.yampdf);
+	const package = object(yampdf?.package);
+	const worker = object(yampdf?.worker);
+	const workerManifest = object(yampdf?.workerManifest);
+	const workerAssets = Array.isArray(workerManifest?.assets) ? workerManifest.assets.map(object) : [];
+	const workerAsset = workerAssets.find((asset) => asset?.target === 'linux-x64-glibc' && asset.filename === worker?.filename);
+	const pdfbox = object(rows?.pdfbox);
+	const comparator = object(pdfbox?.comparator);
+	const comparatorPins = Array.isArray(comparator?.packages) ? comparator.packages.map(object).filter((entry): entry is Record<string, unknown> => entry !== null) : [];
+	const lock = object(admission?.pdfboxLock);
+	const lockPackages = Array.isArray(lock?.packages) ? lock.packages.map(object).filter((entry): entry is Record<string, unknown> => entry !== null) : [];
+	const sdkPomText = string(admission?.sdkPomText);
+	const workerManifestText = string(admission?.workerManifestText);
+	const lockText = string(admission?.pdfboxLockText);
+	const lockSha256 = normalizedDigest(admission?.pdfboxLockSha256);
+	const pomSha256 = normalizedDigest(admission?.pomSha256);
+	const workerManifestSha256 = normalizedDigest(admission?.workerManifestSha256);
+	const sdkArchive = Array.isArray(receipt?.archives) ? receipt.archives.map(object).find((archive) => archive?.name === package?.filename) : undefined;
+	const pomArchive = Array.isArray(receipt?.archives) ? receipt.archives.map(object).find((archive) => archive?.name === `yampdf-java-${package?.version}.pom`) : undefined;
+	const jackson = object(admission?.jackson);
+	const expectedLockPins = lockPackages.map((pin) => ({
+		name: `${String(pin.groupId)}:${String(pin.artifactId)}`, version: pin.version, filename: pin.filename,
+		sha256: `sha256:${String(pin.sha256)}`, integrity: `sha1:${String(pin.sha1)}`,
+	}));
+	const actualPins = comparatorPins.map((pin) => ({ name: pin.name, version: pin.version, filename: pin.filename,
+		sha256: normalizedDigest(pin.sha256), integrity: pin.integrity }));
+	const expectedClosure = [
+		{ name: 'tools.jackson.core:jackson-core', version: jackson?.version, filename: `jackson-core-${String(jackson?.version)}.jar`,
+			sha256: normalizedDigest(jackson?.sha256), integrity: `sha256:${String(jackson?.sha256)}` },
+		...expectedLockPins.map((pin) => ({ ...pin, sha256: normalizedDigest(pin.sha256) })),
+		{ name: 'yampdf-worker', version: worker?.version, filename: worker?.filename, sha256: normalizedDigest(worker?.sha256), integrity: workerManifestSha256 },
+	].sort((a, b) => String(a.name).localeCompare(String(b.name)));
+	const planClosure = plan.packageClosure.map((pin) => ({ ...pin })).sort((a, b) => a.name.localeCompare(b.name));
+	const manifestHashMatches = workerManifestText !== null && workerManifestSha256 !== null
+		&& sha256(Buffer.from(workerManifestText, 'utf8')) === workerManifestSha256;
+	const lockHashMatches = lockText !== null && lockSha256 !== null && sha256(Buffer.from(lockText, 'utf8')) === lockSha256;
+	const pomHashMatches = sdkPomText !== null && pomSha256 !== null && sha256(Buffer.from(sdkPomText, 'utf8')) === pomSha256;
+	const sdkManifestPinsMatch = sdkPomText !== null && jackson && sdkPomText.includes(`<artifactId>yampdf-java</artifactId>`)
+		&& sdkPomText.includes(`<version>${String(package?.version)}</version>`)
+		&& sdkPomText.includes(`<jackson-core.version>${String(jackson.version)}</jackson-core.version>`)
+		&& sdkPomText.includes(`<jackson-core.sha256>${String(jackson.sha256)}</jackson-core.sha256>`)
+		&& sdkPomText.includes('<groupId>tools.jackson.core</groupId>') && sdkPomText.includes('<artifactId>jackson-core</artifactId>');
+	const sourceReceiptMatches = receipt?.schemaVersion === 1 && receipt.kind === 'verified-maven-publication'
+		&& receipt.registry === 'maven-central' && receipt.package === 'io.github.cartagogit:yampdf-java'
+		&& receipt.version === package?.version && receipt.commit === admission?.commit && receipt.projectTag === admission?.projectTag
+		&& receipt.componentTag === `java/v${String(package?.version)}` && consumer?.protocol === 'maven-public-installed-default-render-v1'
+		&& consumer.origin === 'public' && consumer.package === receipt.package && consumer.version === receipt.version && consumer.commit === receipt.commit
+		&& consumer.jarSha256 === package?.sha256 && consumer.pomSha256 === admission?.pomSha256
+		&& consumer.workerSha256 === admission?.workerSha256 && consumer.workerManifestSha256 === admission?.workerManifestSha256
+		&& typeof consumer.run === 'number' && consumer.result === 'passed'
+		&& sdkArchive?.sha256 === package?.sha256 && sdkArchive?.bytes === package?.bytes
+		&& pomArchive?.sha256 === admission?.pomSha256;
+	if (plan.schemaVersion !== 2 || plan.workload.id !== 'merge-10-ordered-memory'
+		|| plan.participants[0]?.id !== 'yampdf' || plan.participants[1]?.id !== 'pdfbox'
+		|| plan.participants.some((participant) => participant.language !== 'java' || participant.source !== 'public-registry')
+		|| admission?.registry !== 'maven-central' || admission.package !== 'io.github.cartagogit:yampdf-java'
+		|| !sourceReceiptMatches || !sdkManifestPinsMatch || !pomHashMatches || !manifestHashMatches || !lockHashMatches
+		|| !worker || !workerManifest || !workerAsset || workerManifest.releaseTag !== receipt?.projectTag
+		|| workerManifest.revision !== receipt?.commit || workerManifest.coreVersion !== worker.version
+		|| workerAsset.sha256 !== worker.sha256 || workerAsset.bytes !== worker.bytes
+		|| worker.sha256 !== admission?.workerSha256 || workerManifestSha256 !== normalizedDigest(consumer?.workerManifestSha256)
+		|| lock?.schemaVersion !== 1 || lock?.comparator !== 'org.apache.pdfbox:pdfbox' || lock?.version !== comparator?.version
+		|| lockPackages.length !== 4 || actualPins.length !== 4 || evidenceDigest(actualPins) !== evidenceDigest(expectedLockPins.map((pin) => ({ ...pin, sha256: normalizedDigest(pin.sha256) })))
+		|| comparator.sha256 !== plan.participants[1]?.sha256 || evidenceDigest(planClosure) !== evidenceDigest(expectedClosure)
+		|| plan.participants[0]?.version !== package?.version || plan.participants[0]?.sha256 !== `sha256:${String(package?.sha256)}`
+		|| plan.participants[1]?.version !== lock.version || plan.participants[1]?.sha256 !== `sha256:${evidenceDigest(lockPackages.map((pin) => ({
+			name: `${String(pin.groupId)}:${String(pin.artifactId)}`, version: pin.version, sha256: `sha256:${String(pin.sha256)}`,
+		}))}`) {
+		throw new Error('Java/PDFBox admission differs from the exact published Maven SDK, worker, POM dependency, or comparator closure.');
+	}
+	for (const expected of plan.participants) {
+		const actual = object(object(object(rows?.[expected.id])?.evidence)?.participant);
+		if (actual?.library !== expected.id || actual.version !== expected.version || actual.packageDigest !== expected.sha256) {
+			throw new Error('Java participant identity differs from its measured evidence.');
+		}
+	}
+}
+
 export function verifyRunSummary(summaryValue: unknown, plan: BenchmarkPlan, raw?: ReadonlyMap<string, unknown>): void {
 	const summary = object(summaryValue);
 	if (!summary || summary.schemaVersion !== 1 || typeof summary.runId !== 'string' || !summary.runId
@@ -207,6 +296,7 @@ export function verifyRunSummary(summaryValue: unknown, plan: BenchmarkPlan, raw
 	const participants = object(summary.participants);
 	if (!participants) throw new Error('Run summary participant list is missing.');
 	if (plan.participants.some((p) => p.language === 'php' || p.id === 'fpdi')) verifyPhpAdmission(summary, plan);
+	if (plan.participants.some((p) => p.language === 'java' || p.id === 'pdfbox')) verifyJavaAdmission(summary, plan);
 	for (const expected of plan.participants) {
 		const actual = participantEvidence(summary, expected.id);
 		if (actual.version !== expected.version || actual.digest !== expected.sha256
@@ -221,6 +311,13 @@ export function verifyRunSummary(summaryValue: unknown, plan: BenchmarkPlan, raw
 				.sort((left, right) => String(left.name).localeCompare(String(right.name)));
 			const expectedPins = plan.packageClosure.map((pkg) => ({ ...pkg })).sort((left, right) => left.name.localeCompare(right.name));
 			if (JSON.stringify(actualPins) !== JSON.stringify(expectedPins)) throw new Error('Run summary comparator closure differs from the exact digest-pinned plan.');
+		}
+		if (expected.id === 'pdfbox') {
+			const actualPins = actual.packages.map((pkg) => ({ name: pkg.name, version: pkg.version, filename: pkg.filename,
+				sha256: normalizedDigest(pkg.sha256), integrity: pkg.integrity })).sort((left, right) => String(left.name).localeCompare(String(right.name)));
+			const expectedPins = plan.packageClosure.filter((pkg) => pkg.name.startsWith('org.apache.pdfbox:') || pkg.name === 'commons-logging:commons-logging')
+				.map((pkg) => ({ ...pkg })).sort((left, right) => left.name.localeCompare(right.name));
+			if (JSON.stringify(actualPins) !== JSON.stringify(expectedPins)) throw new Error('Java PDFBox dependency closure differs from its exact digest-pinned plan.');
 		}
 	}
 	const attempts = summary.attempts.map(object);
