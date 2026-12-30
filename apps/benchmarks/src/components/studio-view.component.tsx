@@ -240,9 +240,16 @@ function studioMetrics(t: Copy) {
   ];
 }
 
+function sampleMetrics(item: StudioComparison, t: Copy) {
+  const metrics = studioMetrics(t);
+  const measured = metrics.filter(({ key }) =>
+    [item.left, item.right].some(({ observations }) => observations.some((sample) => Number.isFinite(sample[key]))));
+  return { measured, missing: metrics.filter((metric) => !measured.includes(metric)) };
+}
+
 function MetricCards({ item, locale, t }: { item: StudioComparison; locale: Locale; t: Copy }) {
   const whole = new Intl.NumberFormat(locale);
-  const metrics = studioMetrics(t);
+  const { measured: metrics } = sampleMetrics(item, t);
   return (
     <AppPanel as="section" className="bench-studio__metrics" aria-labelledby="bench-metrics-title">
       <div class="bench-studio__section-heading">
@@ -252,7 +259,6 @@ function MetricCards({ item, locale, t }: { item: StudioComparison; locale: Loca
         {metrics.map((metric) => {
           const left = pairedMetric(item.left.observations, metric.key, locale, metric.unit, t);
           const right = pairedMetric(item.right.observations, metric.key, locale, metric.unit, t);
-          if (left.value === null && right.value === null && metric.key === 'scratchBytes') return null;
           const maximum = Math.max(left.value ?? 0, right.value ?? 0);
           const showScale = item.status === 'comparable' && left.value !== null && right.value !== null && maximum > 0;
           return (
@@ -282,7 +288,7 @@ function MetricCards({ item, locale, t }: { item: StudioComparison; locale: Loca
 function MultiComparatorChart({ items, locale, t }: { items: readonly StudioComparison[]; locale: Locale; t: Copy }) {
   const rows = items.filter((item) => item.status === 'comparable').flatMap((item) => {
     const alternatives = byPair(item.right.observations);
-    const medians = studioMetrics(t).filter(({ key }) => key !== 'scratchBytes').map((metric) => {
+    const medians = sampleMetrics(item, t).measured.map((metric) => {
       const pairs = item.left.observations.flatMap((sample) => {
         const a = sample[metric.key];
         const b = alternatives.get(sample.pair)?.[metric.key];
@@ -369,13 +375,16 @@ function SampleTable({ item, locale, t }: { item: StudioComparison; locale: Loca
   const left = byPair(item.left.observations);
   const right = byPair(item.right.observations);
   const pairs = [...new Set([...left.keys(), ...right.keys()])].sort((a, b) => a - b);
-  const cols = studioMetrics(t);
+  const { measured: cols, missing } = sampleMetrics(item, t);
   return (
     <section class="bench-studio__samples" aria-labelledby="bench-samples-title">
       <h2 id="bench-samples-title">{t.pairTable}</h2>
       <div class="bench-studio__table-scroll" role="region" tabIndex={0} aria-label={t.pairTable}>
         <table>
-          <caption>{t.pairCaption}</caption>
+          <caption>
+            {t.pairCaption}
+            {missing.length > 0 && <span>{t.notReported} · {missing.map(({ label }) => label).join(', ')}</span>}
+          </caption>
           <thead><tr>
             <th scope="col">{t.sample}</th>
             {cols.map(({ key, label }) => <th key={key} scope="col">{label}</th>)}
