@@ -2,7 +2,7 @@
 id: v-1c711333
 title: "Load full size built-in photography on demand in the shared Preview client"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
