@@ -355,6 +355,7 @@ test.each(['en', 'es', 'fr', 'pt'] as const)('installation choices follow proven
 			expect(article).toBeUndefined();
 			continue;
 		}
+		expect(html).toContain('data-language-icon="' + id + '"');
 		expect(article).toContain(installation.command);
 		expect(article?.match(/data-step="0[12]"/g)).toEqual(['data-step="01"', 'data-step="02"']);
 		expect(article).toContain(installation.url);

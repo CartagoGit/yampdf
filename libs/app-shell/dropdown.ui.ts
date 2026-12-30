@@ -33,7 +33,7 @@ export interface Dropdown {
 }
 
 export function normalizeDropdownIconSrc(value: string | undefined): string | undefined {
-	return value && /^\/(?:[a-z0-9_-]+\/)*assets\/preview\/(?:flags|icons)\/[a-z0-9-]+\.svg$/i.test(value) ? value : undefined;
+	return value && /^\/(?:[a-z0-9_-]+\/)*assets\/(?:preview\/(?:flags|icons)|languages)\/[a-z0-9-]+\.svg$/i.test(value) ? value : undefined;
 }
 export function normalizeDropdownSwatch(value: string | undefined): string | undefined {
 	return isAppTheme(value)
@@ -83,7 +83,7 @@ function optionVisual(option: DropdownOption): HTMLElement | null {
 		}
 		const image = document.createElement('img');
 		image.className = 'dd-option-icon';
-		image.dataset.iconKind = 'flag';
+		image.dataset.iconKind = option.iconSrc.includes('/assets/languages/') ? 'language' : 'flag';
 		image.src = option.iconSrc;
 		image.alt = option.iconAlt ?? '';
 		image.style.width = '18px';
