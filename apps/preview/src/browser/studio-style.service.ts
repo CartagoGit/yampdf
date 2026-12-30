@@ -38,7 +38,7 @@ export function studioStyleCompiler(workerUrl: URL) {
 		}
 		clearTimeout(timer);
 		try {
-			const instance = worker ??= new Worker(workerUrl);
+			const instance = worker ??= new Worker(workerUrl, { type: 'module' });
 			busy = true;
 			const finish = (result: StudioStyleResult) => {
 				if (instance !== worker || !busy) return;

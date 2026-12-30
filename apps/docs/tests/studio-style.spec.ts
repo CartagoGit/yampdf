@@ -8,7 +8,7 @@ test("the browser compiler cancels stale edits and reuses only the same syntax a
     requests: StudioStyleRequest[] = [];
     onmessage!: (event: { data: StudioStyleResult }) => void;
     onerror!: () => void;
-    constructor() { instances.push(this); }
+    constructor(readonly url: URL, readonly options: WorkerOptions) { instances.push(this); }
     postMessage(request: StudioStyleRequest) { this.requests.push(request); }
     terminate() { this.stopped = true; }
   }
@@ -23,6 +23,8 @@ test("the browser compiler cancels stale edits and reuses only the same syntax a
     const input = { language: "scss", source: "$ink: red;" } as const;
     compiler.compile(input, receive);
     const first = instances[0]!;
+    expect(first.options.type).toBe("module");
+    expect(first.url.pathname).toBe("/studio-sass.worker.js");
     compiler.compile({ ...input, source: "p {}" }, receive);
     expect(first.stopped).toBe(true);
     first.onmessage({ data: { css: "stale" } });
