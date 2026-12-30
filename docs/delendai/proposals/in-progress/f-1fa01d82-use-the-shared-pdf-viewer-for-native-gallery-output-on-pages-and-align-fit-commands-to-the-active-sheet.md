@@ -2,7 +2,7 @@
 id: f-1fa01d82
 title: "Use the shared PDF viewer for native gallery output on Pages and align fit commands to the active sheet"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
