@@ -31,7 +31,7 @@ A 390px phone opening a landscape original after a portrait contract inherits th
 ### S1 — Use the actual visible viewport to fit local files and test their first visible frame
 - **Status**: pending
 - **DependsOn**: [x-f2cbd7c6, x-1abf932e, x-9c311ab3]
-- **Files**: `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/docs/tests/gallery-selection.spec.ts`, `apps/preview/src/browser/static-studio.service.ts`
+- **Files**: `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/docs/tests/gallery-selection.spec.ts`, `apps/preview/src/browser/static-studio.service.ts`, `apps/preview/src/client/pdfview.ui.ts`, `apps/preview/src/client/local-pdf-open.ui.ts`
 - **Gate**: type
 - **Decisions**: Route first-page placement through the existing PDF layout. Do not rely on a delayed repaint or download local bytes.
 - acceptance:
