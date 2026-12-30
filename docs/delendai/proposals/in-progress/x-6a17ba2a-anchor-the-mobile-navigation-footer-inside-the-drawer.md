@@ -2,7 +2,7 @@
 id: x-6a17ba2a
 title: "Anchor the mobile navigation footer inside the drawer"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-30
