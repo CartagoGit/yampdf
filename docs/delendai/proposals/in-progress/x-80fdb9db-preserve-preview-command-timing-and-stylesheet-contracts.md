@@ -2,7 +2,7 @@
 id: x-80fdb9db
 title: "Preserve Preview command timing and stylesheet contracts"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
