@@ -349,6 +349,21 @@
 	}
 }
 
+@media (width <= 390px) {
+	.site-header .app-shell__brand-copy {
+		.app-shell__name {
+			flex-flow: column nowrap;
+			align-items: flex-start;
+			gap: 2px;
+		}
+
+		.brand-mode {
+			padding-inline-start: 0;
+			border-inline-start: 0;
+		}
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.app-action,
 	.app-shell__bar,

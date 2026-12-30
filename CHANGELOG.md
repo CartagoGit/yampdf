@@ -6,6 +6,35 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.71.0] - 2026-12-30
+
+Lifecycle stage: alpha.
+
+- YamPdf Preview 0.11.17. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf Benchmarks Studio 0.1.27. See [component changelog](apps/benchmarks/CHANGELOG.md).
+- YamPdf package downloads 0.1.39. See [component changelog](apps/downloads/CHANGELOG.md).
+- YamPdf Documentation dashboard 0.1.18. See [component changelog](apps/docs/CHANGELOG.md).
+
+### Added
+
+- Add editor and result shortcuts in stacked layouts
+
+### Changed
+
+- Benchmark four canonical Preview templates through paired offline renderers
+
+### Fixed
+
+- Preserve the first render after startup and verify single interactions
+- Let a manual render supersede a slow session restore
+- Share heading and workspace geometry across applications
+- Equalize shared navigation and fade the chrome edges
+- Anchor the mobile drawer footer and isolate scrolling
+- Mount gallery controls directly and load capabilities in the background
+- Preserve authored native renders while optional modules load
+- Keep mobile brand height consistent across pages
+- Stabilize scrolling gutters and give narrow task selectors room
+
 ## [0.70.1] - 2026-12-30
 
 Lifecycle stage: alpha.
