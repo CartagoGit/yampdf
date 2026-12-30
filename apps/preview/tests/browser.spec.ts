@@ -4487,6 +4487,8 @@ test('template gallery search localizes, ignores accents, and keeps selection an
 			['a5', ['badge', 'recipe', 'unicode']],
 			['100mm × 150mm', ['shipping-label']],
 			['100X150mm', ['shipping-label']],
+			['100 mm × 150 mm', ['shipping-label']],
+			['@page', ['mixed']],
 			['100 x 50', ['label']],
 		] as const) {
 			const results = await browser.client.evaluate(`(() => {

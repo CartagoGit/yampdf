@@ -62,10 +62,12 @@ type TemplateSnapshot = Omit<Example, 'id' | 'builtin' | 'name'>;
 
 function templateSearchKey(value: string): string {
 	return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+		.replace(/(\d)\s+(mm|cm|in|pt)(?=\s|[×x]|$)/gu, '$1$2')
 		.replace(/(\d(?:mm|cm|in|pt)?)\s*[×x]\s*(?=\d)/g, '$1x');
 }
 
 function templateSizeLabel(size: PageSize): string {
+	if (size === 'css') return '@page';
 	return typeof size === 'string' ? size : size.join(' × ');
 }
 
