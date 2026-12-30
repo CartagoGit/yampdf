@@ -14,6 +14,22 @@ describe('Pages release handoff planner', () => {
 	test('dispatches relevant public receipt updates without a new tag', () => {
 		expect(planPagesRelease(base, { ...base, publicationReceipts: { ts: { version: '0.20.0' } } }).dispatch).toBe(true);
 	});
+	test('dispatches native SDK availability and withdrawal without an accompanying registry update', () => {
+		const native = { ...base, nativeSdkPublications: { '0.19.3': { target: 'linux-x64-glibc', version: '0.19.3' } } };
+		expect(planPagesRelease(base, native)).toMatchObject({ dispatch: true, reason: 'public receipts changed: native-sdk' });
+		expect(planPagesRelease(native, base).dispatch).toBe(true);
+		expect(planPagesRelease(native, { ...base, nativeSdkPublications: {
+			'0.19.3': { version: '0.19.3', target: 'linux-x64-glibc' },
+		} }).dispatch).toBe(false);
+		expect(planPagesRelease(base, { ...base, nativeSdkPublications: {} }).dispatch).toBe(false);
+	});
+	test('keeps receipt changes when an SDK-only release advances in the same commit', () => {
+		const combined = { ...base, lastRelease: { ...base.lastRelease!, tag: 'v0.61.0', revision: 'b'.repeat(40) },
+			publicationReceipts: { ts: { version: '0.19.1' } } };
+		expect(planPagesRelease(base, combined)).toMatchObject({
+			dispatch: true, tag: 'v0.61.0', revision: 'b'.repeat(40), reason: 'public receipts changed: ts',
+		});
+	});
 	test('ignores unchanged records and non app release metadata changes', () => {
 		expect(planPagesRelease(base, structuredClone(base)).dispatch).toBe(false);
 		expect(planPagesRelease(next, structuredClone(next)).dispatch).toBe(false);
