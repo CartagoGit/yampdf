@@ -1,3 +1,4 @@
+import { inspectExportControls } from "../../preview/tests/export-controls.helper.ts";
 import { beforeAll, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -198,6 +199,28 @@ function serveBuiltDocs(beforeControls?: () => Promise<void> | undefined) {
     },
   });
 }
+
+test("static Preview export controls align with and without artwork", async () => {
+  const server = serveBuiltDocs();
+  try {
+    const browser = await openOwnedPreviewBrowser({
+      root, enginePath: browserPath(), url: new URL("/yampdf/es/preview/", server.url).href,
+      profilePrefix: "docs-export-controls-", width: 1440, height: 900, noSandbox: process.platform === "linux",
+      defaultEvaluateTimeoutMs: 10_000, evaluateTimeoutMessage: () => "Export controls did not settle",
+      startupStderr: "capture",
+      startupError: (error, w, h, diagnostics) => `Export controls at ${w}x${h}: ${error} ${diagnostics}`,
+      readyExpression: visibleResumeDraft,
+    });
+    try {
+      for (const width of [1440, 960, 390, 320]) {
+        await browser.client.send("Emulation.setDeviceMetricsOverride", {
+          width, height: 900, deviceScaleFactor: 1, mobile: width <= 700,
+        });
+        expect(await browser.client.evaluate(inspectExportControls), String(width)).toEqual([]);
+      }
+    } finally { await browser.close(); }
+  } finally { server.stop(true); }
+}, 60_000);
 
 test("source comparison restores both scroll axes and identifies each file action", async () => {
   const server = serveBuiltDocs();
