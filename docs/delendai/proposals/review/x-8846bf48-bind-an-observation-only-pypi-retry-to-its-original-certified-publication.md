@@ -2,7 +2,7 @@
 id: x-8846bf48
 title: "Bind an observation-only PyPI retry to its original certified publication"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-30
@@ -29,7 +29,7 @@ After pip initially saw a stale index the observer could rerun without another u
 - global_gate: none
 
 ### S1 — Admit exact Python observer retries and record component release evidence
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [c-54c5b3ff]
 - **Files**: `tools/scripts/release/engine/record-pypi.script.ts`, `tools/scripts/release/engine/tests/record-pypi.spec.ts`, `releases/state.json`
 - **Gate**: type
@@ -37,6 +37,9 @@ After pip initially saw a stale index the observer could rerun without another u
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/record-pypi.spec.ts` with both valid and mismatched retry evidence."
   - "Run `bun run validate` and verify the component ledger against public downloads."
+- shipped-in: `549808ff37a3`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -46,4 +49,4 @@ After pip initially saw a stale index the observer could rerun without another u
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-30T22:31:38.285Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-8846bf48-all/proof-retry"}
+- ledger: {"activeMs":376000,"agent":"gpt-6.3-astra","at":"2026-12-30T22:31:38.285Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"},{"model":"gpt-6.2-sol","role":"subagent"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-8846bf48-all/proof-retry","wallMs":376000}
