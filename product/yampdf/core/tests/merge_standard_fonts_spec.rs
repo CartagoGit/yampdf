@@ -238,3 +238,62 @@ fn extra_page_resources_and_distinct_font_names_remain_local() {
         }
     }
 }
+
+#[test]
+fn packed_pages_round_trip_across_object_stream_boundaries() {
+    let inputs: Vec<_> = (100..356).map(|w| fixture(w, "Helvetica", |_| {})).collect();
+    let merged = merge_bytes(&inputs, "merge").unwrap();
+    assert!(merged.windows(7).any(|w| w == b"/ObjStm"));
+    let doc = Document::load_mem(&merged).unwrap();
+    assert_eq!(doc.version, "1.5");
+    let pages = doc.get_pages();
+    assert_eq!(pages.len(), inputs.len());
+    for (number, page) in pages {
+        let dict = doc.get_dictionary(page).unwrap();
+        let bounds = dict.get(b"MediaBox").unwrap().as_array().unwrap();
+        assert_eq!(bounds[2].as_i64().unwrap(), 99 + i64::from(number));
+        let resources = dict.get_deref(b"Resources", &doc).unwrap().as_dict().unwrap();
+        let fonts = resources.get(b"Font").unwrap().as_dict().unwrap();
+        assert!(fonts.get_deref(b"F1", &doc).unwrap().as_dict().unwrap().has_type(b"Font"));
+    }
+}
+
+#[test]
+fn small_merges_and_indirect_values_keep_the_plain_writer() {
+    let source = fixture(100, "Helvetica", |_| {});
+    let small = merge_bytes(&vec![source.clone(); 7], "merge").unwrap();
+    assert!(!small.windows(7).any(|w| w == b"/ObjStm"));
+    let mut doc = Document::load_mem(&source).unwrap();
+    let page = doc.get_pages()[&1];
+    let rotation = doc.add_object(Object::Integer(90));
+    doc.get_dictionary_mut(page).unwrap().set("Rotate", rotation);
+    let mut bytes = Vec::new();
+    doc.save_to(&mut bytes).unwrap();
+    let merged = merge_bytes(&vec![bytes; 8], "merge").unwrap();
+    assert!(!merged.windows(7).any(|w| w == b"/ObjStm"));
+    let result = Document::load_mem(&merged).unwrap();
+    for page in result.get_pages().into_values() {
+        let dict = result.get_dictionary(page).unwrap();
+        assert_eq!(dict.get_deref(b"Rotate", &result).unwrap().as_i64().unwrap(), 90);
+    }
+}
+
+#[test]
+fn large_dictionary_payloads_stay_outside_object_streams() {
+    let source = fixture(100, "Helvetica", |_| {});
+    let mut doc = Document::load_mem(&source).unwrap();
+    let page = doc.get_pages()[&1];
+    let payload = vec![b'x'; 512 * 1024];
+    doc.get_dictionary_mut(page).unwrap().set("PrivateData", Object::string_literal(payload.clone()));
+    let mut bytes = Vec::new();
+    doc.save_to(&mut bytes).unwrap();
+    let merged = merge_bytes(&[bytes.as_slice(); 8], "merge").unwrap();
+    assert!(!merged.windows(7).any(|w| w == b"/ObjStm"));
+    let result = Document::load_mem(&merged).unwrap();
+    let pages = result.get_pages();
+    assert_eq!(pages.len(), 8);
+    for id in pages.into_values() {
+        let data = result.get_dictionary(id).unwrap().get(b"PrivateData").unwrap();
+        assert_eq!(data.as_str().unwrap(), payload);
+    }
+}
