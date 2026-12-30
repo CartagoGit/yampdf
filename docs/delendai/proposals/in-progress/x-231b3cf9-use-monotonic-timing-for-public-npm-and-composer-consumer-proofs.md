@@ -2,7 +2,7 @@
 id: x-231b3cf9
 title: "Use monotonic timing for public npm and Composer consumer proofs"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-30
