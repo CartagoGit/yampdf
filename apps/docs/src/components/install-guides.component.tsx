@@ -31,9 +31,9 @@ function CopySnippet({ source, label, language = "shell" }: { source: string; la
 
 export function InstallGuides({ locale, base, distribution }: { locale: Locale; base: string; distribution: DistributionModel }) {
   const [title, setup, usage, guide, others] = instructions[locale];
-  const packages = distribution.rows.flatMap(({ id, title, installation, registry }) => {
+  const packages = distribution.rows.flatMap(({ id, title, publicInstallation: installation, registry }) => {
     const readme = guides.get(id);
-    return installation.kind === "published" && readme ? [{ id, title, installation, registry, readme }] : [];
+    return installation && readme ? [{ id, title, installation, registry, readme }] : [];
   });
   if (!packages.length) return null;
   return <section class="install" aria-labelledby="install-title">
