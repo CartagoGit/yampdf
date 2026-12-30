@@ -4483,6 +4483,25 @@ test('template gallery search localizes, ignores accents, and keeps selection an
 		})()`);
 		await evaluateEventually(browser.client, `document.querySelectorAll('#templateQuickList [data-example-id]').length === ${BUILTIN_TEMPLATE_IDS.length}
 			&& document.querySelector('#templateLibraryHeading')?.textContent === 'Plantillas'`);
+		for (const [query, expected] of [
+			['a5', ['badge', 'recipe', 'unicode']],
+			['100mm × 150mm', ['shipping-label']],
+			['100X150mm', ['shipping-label']],
+			['100 x 50', ['label']],
+		] as const) {
+			const results = await browser.client.evaluate(`(() => {
+				const search = document.getElementById('templateQuickSearch');
+				search.value = ${JSON.stringify(query)};
+				search.dispatchEvent(new Event('input', { bubbles: true }));
+				return [...document.querySelectorAll('#templateQuickList [data-example-id]:not([hidden])')]
+					.map((item) => {
+						const detail = item.querySelector('small');
+						if (!detail.clientWidth || detail.scrollWidth > detail.clientWidth) throw new Error('Clipped template details');
+						return item.dataset.exampleId;
+					}).sort();
+			})()`);
+			expect(results).toEqual(expected);
+		}
 		const matches = await browser.client.evaluate(`(() => {
 			const search = document.getElementById('templateQuickSearch');
 			search.focus();
