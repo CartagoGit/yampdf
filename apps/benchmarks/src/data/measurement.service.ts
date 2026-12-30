@@ -1,3 +1,4 @@
+import type { StudioComparison, StudioSample } from './studio.model.ts';
 import type { PreviewLinkLocale as Locale } from '../../../../libs/capabilities/preview-link-preferences.constant.ts';
 
 export function timestamp(value: string | null, locale: Locale): string {
@@ -33,4 +34,22 @@ export function median(values: readonly number[]): number | null {
 export function range(values: readonly number[]): [number, number] | null {
   if (!values.length) return null;
   return [Math.min(...values), Math.max(...values)];
+}
+
+export function byPair(samples: readonly StudioSample[]): Map<number, StudioSample> {
+  return new Map(samples.map((sample) => [sample.pair, sample]));
+}
+
+export function pairedMeasurements(item: StudioComparison, key: Exclude<keyof StudioSample, 'pair'>) {
+  const alternatives = byPair(item.right.observations);
+  const left: number[] = [];
+  const right: number[] = [];
+  for (const sample of item.left.observations) {
+    const a = sample[key];
+    const b = alternatives.get(sample.pair)?.[key];
+    if (a == null || b == null || !Number.isFinite(a) || !Number.isFinite(b)) continue;
+    left.push(a);
+    right.push(b);
+  }
+  return { left, right, count: left.length };
 }
