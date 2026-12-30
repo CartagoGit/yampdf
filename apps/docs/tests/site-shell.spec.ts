@@ -119,6 +119,19 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
             expect(selected.encodedBytes ?? Infinity).toBeLessThan(BRAND_LOGO_MAX_BYTES);
           }
 
+          if (width > 700) {
+            for (const viewport of [768, 1241, 1280, width]) {
+              await browser.client.send("Emulation.setDeviceMetricsOverride", {
+                width: viewport, height: 900, deviceScaleFactor: 1, mobile: false,
+              });
+              expect(await browser.client.evaluate(`(() => {
+                const links = [...document.querySelectorAll('header nav a')];
+                return new Set(links.map(link => link.offsetTop)).size === 1 &&
+                  links.every(link => link.scrollWidth <= link.clientWidth) &&
+                  document.documentElement.scrollWidth <= innerWidth;
+              })()`)).toBe(true);
+            }
+          }
           await press(browser.client, "Tab", "Tab", 9);
           expect(await browser.client.evaluate('document.activeElement?.className')).toBe("site-skip");
           await press(browser.client, "Enter", "Enter", 13);
