@@ -46,6 +46,8 @@ test("fresh gallery selections stay clean and show their fitted PDF on the first
             select.value = ${JSON.stringify(id)};
             select.dispatchEvent(new Event("change", { bubbles: true }));
             let flashed = false;
+            let firstPaint;
+            let centered = true;
             const deadline = performance.now() + 12000;
             while (performance.now() < deadline) {
               await new Promise(requestAnimationFrame);
@@ -55,8 +57,12 @@ test("fresh gallery selections stay clean and show their fitted PDF on the first
                   !pages.dataset.pdfPublicationId?.startsWith("gallery:") || before === pages.dataset.pdfPublicationId) continue;
               const page = sheet.getBoundingClientRect();
               const bounds = viewer.getBoundingClientRect();
+              firstPaint ??= performance.now();
+              const center = bounds.left + viewer.clientLeft + viewer.clientWidth / 2;
+              centered &&= Math.abs(page.left + page.width / 2 - center) <= 1;
+              if (performance.now() - firstPaint < 250) continue;
               return {
-                flashed, clean: document.querySelector("#templateDirtyBadge").hidden,
+                flashed, centered, clean: document.querySelector("#templateDirtyBadge").hidden,
                 fits: page.width > 0 && page.height > 0 && page.left >= bounds.left - 1 &&
                   page.top >= bounds.top - 1 && page.right <= bounds.right + 1 && page.bottom <= bounds.bottom + 1,
                 selected: select.value,
@@ -64,8 +70,32 @@ test("fresh gallery selections stay clean and show their fitted PDF on the first
             }
             throw Error("No gallery publication for " + select.value + " at " + innerWidth);
           })()`);
-          expect(result, `${id} at ${width}x${height}`).toEqual({ flashed: false, clean: true, fits: true, selected: id });
+          expect(result, `${id} at ${width}x${height}`).toEqual({ flashed: false, centered: true, clean: true, fits: true, selected: id });
         }
+        // Template resets must not pin the editable paper to the iframe's left edge.
+        const draft = await browser.client.evaluate(`(async () => {
+          const css = document.querySelector("#css");
+          const original = css.value;
+          css.value = "html, body { margin: 0 }";
+          css.dispatchEvent(new Event("input", { bubbles: true }));
+          const frame = document.querySelector(".studio-output");
+          const deadline = performance.now() + 4000;
+          let centered = true;
+          while (performance.now() < deadline) {
+            await new Promise(requestAnimationFrame);
+            if (!frame.checkVisibility({ visibilityProperty: true })) continue;
+            const doc = frame.contentDocument;
+            const paper = doc.body.getBoundingClientRect();
+            centered &&= Math.abs(paper.left + paper.width / 2 - doc.documentElement.clientWidth / 2) <= 1;
+            if (doc.querySelector("#browser-preview-user-style").textContent === css.value) {
+              css.value = original;
+              css.dispatchEvent(new Event("input", { bubbles: true }));
+              return centered;
+            }
+          }
+          throw Error("Editable paper did not appear");
+        })()`);
+        expect(draft, `Draft alignment at ${width}x${height}`).toBe(true);
         if (width === 1440) {
           const clean = await browser.client.evaluate(`(async () => {
             const select = document.querySelector("#examples");
