@@ -41,6 +41,10 @@ The Studio already supports multiple measured libraries, but a single shared lin
   - "apps/benchmarks/src/components/studio-view.component.spec.ts verifies readable chart bars across substantially different values"
   - "apps/benchmarks/src/components/studio-view.component.spec.ts verifies displayed timing and sample context comes only from evidence"
   - "bun test apps/benchmarks/src/components/studio-view.component.spec.ts passes"
+- criterion-evidence: 1 pass apps/benchmarks/src/components/studio-view.component.spec.ts @cfab217
+- criterion-evidence: 2 pass apps/benchmarks/src/components/studio-view.component.spec.ts @cfab217
+- criterion-evidence: 3 pass apps/benchmarks/src/components/studio-view.component.spec.ts @cfab217
+- criterion-evidence: 4 pass apps/benchmarks/src/components/studio-view.component.spec.ts @cfab217
 
 ## acceptance
 
