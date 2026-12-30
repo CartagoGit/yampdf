@@ -1,3 +1,4 @@
+import { mountCodePanels } from "../../../../libs/app-shell/code-panel.ui.ts";
 import { mountJsonPanels } from "../../../../libs/app-shell/json-panel.ui.ts";
 import { mountNavigation } from "../../../../libs/app-shell/workspace-navigation.ui.ts";
 import { highlightJson, highlightSdk, isSdkHighlightLanguage } from "../../../preview/src/client/highlight.ui.ts";
@@ -40,51 +41,25 @@ if (localeSelect) {
   });
 }
 
-function bindCopy(code: HTMLElement | (() => string) | null, button: HTMLButtonElement | null, status: HTMLElement | null) {
-  let request = 0;
-  const clear = () => {
-    request++;
-    if (status) {
-      status.textContent = "";
-      status.classList.add("sr-only");
-    }
-  };
-  if (code && button && status) {
-    button.hidden = false;
-    button.addEventListener("click", async () => {
-      clear();
-      const current = request;
-      let message: string | undefined;
-      try {
-        await navigator.clipboard.writeText(typeof code === "function" ? code() : code.textContent ?? "");
-        message = button.dataset.copied;
-      } catch {
-        message = button.dataset.copyFailed;
-      }
-      if (current !== request) return;
-      status.textContent = message ?? "";
-      status.classList.remove("sr-only");
-    });
-  }
-  return clear;
+function renderSource(code: HTMLElement, language: string) {
+  const source = code.textContent ?? "";
+  if (language === "json") {
+    let formatted = source;
+    try { formatted = JSON.stringify(JSON.parse(source), null, 2); } catch { /* Preserve malformed reports for inspection. */ }
+    code.innerHTML = highlightJson(formatted);
+  } else if (isSdkHighlightLanguage(language)) code.innerHTML = highlightSdk(source, language);
 }
 
-function renderSource(code: HTMLElement, language: string, source = code.textContent ?? "") {
-  if (isSdkHighlightLanguage(language)) code.innerHTML = highlightSdk(source, language);
-  else code.textContent = source;
-}
-
+const actions = document.querySelector<HTMLTemplateElement>("#code-actions");
+const panels = actions && mountCodePanels(actions, renderSource);
 const install = document.querySelector(".install");
-if (install) {
-  for (const guide of install.querySelectorAll(".install__guide")) {
-    for (const code of guide.querySelectorAll<HTMLElement>("pre code")) {
-      renderSource(code, code.closest("div[data-install-snippet]")?.parentElement?.querySelector('[data-step="02"]')
-        ? guide.id.slice("guide-".length) : "shell");
-    }
-  }
-  const resets = [...install.querySelectorAll("[data-install-snippet]")].map(snippet =>
-    bindCopy(snippet.querySelector("code"), snippet.querySelector("button"), snippet.querySelector('[role="status"]')));
-  install.addEventListener("change", () => resets.forEach(reset => reset()));
+if (install && panels) install.addEventListener("change", () => panels.clear(install));
+if (panels && benchmarkStudio && !benchmarkStudio.dataset.ready) {
+  const observer = new MutationObserver(() => {
+    observer.disconnect();
+    panels.enhance(benchmarkStudio);
+  });
+  observer.observe(benchmarkStudio, { attributes: true, attributeFilter: ["data-ready"] });
 }
 
 const playground = document.querySelector<HTMLElement>("[data-playground]");
@@ -100,11 +75,7 @@ if (playground) {
   const executionField = playground.querySelector<HTMLElement>("[data-playground-execution-field]");
   const records = [...playground.querySelectorAll<HTMLTemplateElement>("template[data-playground-record]")];
   const output = playground.querySelector<HTMLElement>("[data-playground-output]");
-  const copyButton = playground.querySelector<HTMLButtonElement>("[data-playground-copy]");
-  const copyStatus = playground.querySelector<HTMLElement>("[data-playground-copy-status]");
   let selectedRecord: HTMLTemplateElement | undefined;
-
-  const clearCopy = bindCopy(code, copyButton, copyStatus);
 
   if (operationSelect && languageSelect && exampleSelect && code && entrypoint && setup && records.length > 0) {
     const selectors = new Map([operationSelect, languageSelect, exampleSelect, executionSelect]
@@ -129,13 +100,13 @@ if (playground) {
         && item.dataset.example === exampleSelect.value);
       if (!record) return;
       if (record !== selectedRecord) {
-        renderSource(code, languageSelect.value, record.content.querySelector("[data-playground-record-source]")?.textContent ?? "");
+        panels?.refresh(code, languageSelect.value, record.content.querySelector("[data-playground-record-source]")?.textContent ?? "");
         const recipe = record.content.querySelector("[data-playground-record-setup]");
         if (recipe) setup.replaceChildren(...[...recipe.childNodes].map((node) => node.cloneNode(true)));
-        for (const command of setup.querySelectorAll<HTMLElement>("[data-sdk-setup] code")) renderSource(command, "shell");
+        panels?.enhance(setup);
         const result = record.content.querySelector("[data-playground-record-output]");
         if (result && output) output.replaceChildren(...[...result.childNodes].map((node) => node.cloneNode(true)));
-        clearCopy();
+        if (output) panels?.enhance(output);
         if (selectedRecord && matchMedia("(prefers-reduced-motion: no-preference)").matches) {
           for (const panel of [code.parentElement, setup, output]) {
             panel?.animate([{ opacity: .8, translate: "0 .4rem" }, { opacity: 1, translate: "0 0" }],
