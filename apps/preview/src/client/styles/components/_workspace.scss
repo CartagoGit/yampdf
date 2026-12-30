@@ -121,7 +121,7 @@
 	top: -6px;
 	right: -6px;
 	z-index: 8;
-	display: grid;
+	&:not([hidden]) { display: grid; }
 	width: 18px;
 	height: 18px;
 	place-items: center;
