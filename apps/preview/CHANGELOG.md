@@ -4,6 +4,21 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.11.13 - 2026-12-30
+
+### Added
+
+- Build a shared gallery of professional print templates with original photography
+
+### Fixed
+
+- Preserve HTML and CSS drafts across rapid template switches
+- Share zoom and fit commands and release local PDF state on return
+- Serve the full CLI workspace directly with shared responsive navigation
+- Keep PDF loader and fit calculations in the viewer bundle
+- Illustrate the gallery and replace simulated codes with readable symbols
+- Find templates by paper size and spaced dimensions
+
 ## 0.11.12 - 2026-12-30
 
 ### Added

@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.14 - 2026-12-30
+
+### Fixed
+
+- Serve the full CLI workspace directly with shared responsive navigation
+
 ## 0.1.13 - 2026-12-30
 
 ### Added
