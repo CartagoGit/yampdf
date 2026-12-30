@@ -439,16 +439,25 @@ async function renderMergeControl(): Promise<void> {
 	if (staticStudio) return;
 	const mount = document.getElementById('pdfMergeMount');
 	if (!mount) return;
+	const shortcut = $<HTMLButtonElement>('templateOpenMergeDialog');
+	shortcut.disabled = true;
 	const module = await import('../client/components/pdf-merge.component.tsx').catch(error => {
 		console.error('[preview merge]', error);
 		return null;
 	});
-	if (module) render(h(module.PdfMergeComponent, {
+	if (!module) {
+		shortcut.title = t('mergePdfFailed', lang);
+		setStatus('mergePdfFailed', 'error');
+		return;
+	}
+	render(h(module.PdfMergeComponent, {
 		lang,
 		catalog: installedCapabilityCatalog,
 		countPages: inspectUploadPageCount,
 		merge: (selection, signal, reportProgress) => previewCommand.mergePdfs(selection, signal, reportProgress),
 	}), mount);
+	shortcut.disabled = false;
+	shortcut.removeAttribute('title');
 }
 function applyTheme(animate = false): void {
 	applyAppTheme(document.documentElement, theme, animate);
@@ -1385,8 +1394,11 @@ function reportViewerFailure(error: unknown): void {
 livePreview.checked = localStorage.getItem('yampdf-live-preview') !== '0';
 wireEditor(html, htmlHl, highlightHtml);
 wireEditor(css, cssHl, highlightCss);
-html.addEventListener('input', scheduleSourceDiagnostics);
-css.addEventListener('input', scheduleSourceDiagnostics);
+for (const editor of [html, css]) editor.addEventListener('input', () => {
+	// Authored input prevents the empty starter from replacing the document.
+	if (!staticStudio && editor.value.trim()) previewCommand.markSourceReady();
+	scheduleSourceDiagnostics();
+});
 html.addEventListener('scroll', () => positionEditorMarker(html, htmlErrorMarker, lastHtmlDiagnostic));
 css.addEventListener('scroll', () => {
 	positionEditorMarker(css, cssErrorMarker, styleDiagnosticFor(css.value, styleType.value));
