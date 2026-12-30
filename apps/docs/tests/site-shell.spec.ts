@@ -248,6 +248,10 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
               const shell = readHydratedShell(browser.client, url);
               controls?.resolve();
               expect(await shell).toEqual({ url, locale: targetLocale, theme: lastTheme, selection: lastTheme, logo: base + "assets/branding/logo.png", overflow: false });
+              expect(await browser.client.evaluate(`[".site-header", ".site-footer"].map(selector =>
+                getComputedStyle(document.querySelector(selector)).animationName)`)).toEqual(["none", "none"]);
+              expect(await browser.client.evaluate(`getComputedStyle(document.querySelector("main")).animationName ===
+                (matchMedia("(prefers-reduced-motion: reduce)").matches ? "none" : "sheet-settle")`)).toBe(true);
               if (section === "distribution/") {
                 const copied = await browser.client.evaluate(`(async () => {
                   const written = [];

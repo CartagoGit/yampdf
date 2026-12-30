@@ -2,6 +2,7 @@
 @use "../../../../libs/app-shell/chrome";
 @use "./dashboard";
 @use "./reader";
+@use "./navigation";
 
 [hidden] { display: none !important; }
 
@@ -469,6 +470,12 @@ small {
 .install {
   padding: 0 var(--page-gutter) var(--space-4);
 
+  > h2 {
+    margin: 0 0 var(--space-3);
+    font: 600 1.4rem/1.2 Georgia, serif;
+    letter-spacing: -.025em;
+  }
+
   &__choices {
     display: flex;
     flex-wrap: wrap;
@@ -477,6 +484,26 @@ small {
     padding: 0;
     border: 0;
     gap: var(--space-2);
+
+    @media (width <= 62rem) {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      .install__guide { grid-column: 1 / -1; }
+      .install__choice label {
+        justify-content: center;
+        padding-inline: .25rem;
+        font-size: .88rem;
+        background-color: var(--panel);
+      }
+      label[for="sdk-ts"] { grid-column: span 2; }
+    }
+
+    @media (width <= 23rem) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      label[for="sdk-ts"] { grid-column: auto; }
+      .install__choice label[for="sdk-ts"] { font-size: .75rem; overflow-wrap: anywhere; }
+      label img { display: none; }
+    }
   }
 
   &__choice {
@@ -490,15 +517,16 @@ small {
       min-height: 2.75rem;
       cursor: pointer;
       font-weight: 700;
-      transition: color var(--speed), box-shadow var(--speed);
+      border-radius: var(--radius-md);
+      transition: background-color var(--speed), color var(--speed), transform var(--speed);
 
-      &:hover { color: var(--accent-text); }
+      &:hover { background: var(--panel-soft); transform: translateY(-2px); }
     }
 
     input:focus-visible + label { outline: 2px solid var(--accent-text); }
     input:checked + label {
-      color: var(--accent-text);
-      box-shadow: inset 0 -3px var(--accent);
+      color: var(--accent-ink);
+      background: var(--accent);
     }
 
     label img {
@@ -553,9 +581,29 @@ small {
     flex: 1 0 100%;
     min-inline-size: 0;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
-    gap: var(--space-5);
+    margin-top: var(--space-2);
+    background: var(--site-paper);
+    border-radius: var(--radius-lg);
+    padding: clamp(1rem, 3vw, 2rem);
+    gap: clamp(1.5rem, 4vw, 3rem);
+    line-height: 1.55;
 
     > div { min-width: 0; }
+    h3 {
+      display: flex;
+      align-items: baseline;
+      gap: var(--space-3);
+      margin: 0 0 var(--space-4);
+      font: 600 clamp(1.18rem, 2vw, 1.5rem)/1.2 Georgia, serif;
+      &::before {
+        content: attr(data-step);
+        color: var(--accent-text);
+        font: 700 1rem/1 var(--font-code);
+      }
+    }
+    p { margin: 0; max-width: 48ch; color: var(--muted); }
+    a { text-underline-offset: .25em; }
+    a:hover, summary:hover { color: var(--accent-text); }
     > div:last-child:not(:first-child) .install__snippet { grid-template-columns: minmax(0, 1fr); }
     > div:last-child:not(:first-child) .install__copy { justify-self: end; }
     summary { cursor: pointer; margin-block-end: var(--space-3); }
@@ -616,8 +664,6 @@ main {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  @view-transition { navigation: auto; }
-  ::view-transition-group(root) { animation-duration: var(--speed); }
   :where(main, footer) :where(a, button, summary, select, input, [role='tab']) {
     transition: color var(--speed) var(--motion-standard), background-color var(--speed) var(--motion-standard),
       box-shadow var(--speed) var(--motion-standard), translate var(--speed-fast) var(--motion-standard);

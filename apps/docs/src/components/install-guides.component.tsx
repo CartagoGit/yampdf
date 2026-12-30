@@ -58,14 +58,14 @@ export function InstallGuides({ locale, base, distribution }: { locale: Locale; 
           <label htmlFor={`sdk-${id}`}>{icon && <img src={`${base}assets/preview/icons/${icon}.svg`} alt="" width="20" height="20" />}{name}</label>
           <article id={`guide-${id}`} class="install__guide">
             <div>
-              <h3><a href={installation.url}>{registry ?? name} · {installation.version} ↗</a></h3>
+              <h3 data-step="01"><a href={installation.url}>{registry ?? name} · {installation.version} ↗</a></h3>
               <p>{setup}</p>
               <CopySnippet locale={locale} source={installation.command} label={registry ?? name} />
               {id === "ts" && <details><summary>{others}</summary>{readme.alternatives.map(command =>
                 <CopySnippet key={command} locale={locale} source={command} label={command} />)}</details>}
               <a href={`https://github.com/CartagoGit/yampdf/blob/main/${readme.path}`}>{guide} ↗</a>
             </div>
-            {readme.example && <div><h3>{usage}</h3><CopySnippet locale={locale} source={readme.example} label={usage} /></div>}
+            {readme.example && <div><h3 data-step="02">{usage}</h3><CopySnippet locale={locale} source={readme.example} label={usage} /></div>}
           </article>
         </div>;
       })}
