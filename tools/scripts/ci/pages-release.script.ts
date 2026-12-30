@@ -1,8 +1,10 @@
 #!/usr/bin/env bun
 import { appendFileSync, readFileSync } from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
 
 export interface ReleaseState {
 	readonly lastRelease?: { readonly tag?: string; readonly revision?: string; readonly versions?: Readonly<Record<string, string>> };
+	readonly nativeSdkPublications?: Readonly<Record<string, unknown>>;
 	readonly publicationReceipts?: Readonly<Record<string, unknown>>;
 }
 
@@ -22,11 +24,19 @@ export function planPagesRelease(before: ReleaseState, after: ReleaseState): {
 	const releaseChanged = previous?.tag !== release.tag || previous?.revision !== release.revision;
 	const appChanges = appComponents.filter((name) => before.lastRelease?.versions?.[name] !== release.versions?.[name]
 		&& release.versions?.[name] !== undefined);
-	const receiptChanges = publicReceiptComponents.filter((name) =>
-		JSON.stringify(before.publicationReceipts?.[name] ?? null) !== JSON.stringify(after.publicationReceipts?.[name] ?? null));
-	if (!releaseChanged && receiptChanges.length === 0) return { dispatch: false, reason: 'unchanged release and public receipts' };
-	if (releaseChanged && appChanges.length === 0) return { dispatch: false, reason: 'release identity changed without an app version change' };
-	return { dispatch: true, reason: releaseChanged ? `app versions changed: ${appChanges.join(', ')}` : `public receipts changed: ${receiptChanges.join(', ')}`, tag: release.tag, revision: release.revision };
+	const receiptChanges: string[] = publicReceiptComponents.filter((name) =>
+		!isDeepStrictEqual(before.publicationReceipts?.[name] ?? null, after.publicationReceipts?.[name] ?? null));
+	if (!isDeepStrictEqual(before.nativeSdkPublications ?? {}, after.nativeSdkPublications ?? {})) {
+		receiptChanges.push('native-sdk');
+	}
+	const reasons = [];
+	if (releaseChanged && appChanges.length) reasons.push(`app versions changed: ${appChanges.join(', ')}`);
+	if (receiptChanges.length) reasons.push(`public receipts changed: ${receiptChanges.join(', ')}`);
+	if (!reasons.length) return {
+		dispatch: false,
+		reason: releaseChanged ? 'release identity changed without an app version change' : 'unchanged release and public receipts',
+	};
+	return { dispatch: true, reason: reasons.join(' / '), tag: release.tag, revision: release.revision };
 }
 
 if (import.meta.main) {
