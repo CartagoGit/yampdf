@@ -52,6 +52,15 @@
     button:disabled { opacity: .5; cursor: default; }
   }
 
+  &__inspection:not(:empty) {
+    display: block;
+    margin-block: var(--space-2);
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+    animation: rise var(--speed) var(--motion-standard);
+  }
+
   &__sheet {
     background: var(--viewer-bg);
     &[aria-busy="true"] { outline: 2px solid var(--focus); }

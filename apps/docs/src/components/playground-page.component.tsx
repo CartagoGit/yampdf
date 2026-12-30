@@ -103,6 +103,7 @@ export function PlaygroundPage({
           <label><input type="radio" name="playground-mode" value="sdk" checked data-playground-mode-choice="sdk" />{browserPreview.sdkExamples}</label>
           <label><input type="radio" name="playground-mode" value="live" data-playground-mode-choice="live" />{browserPreview.liveEditor}</label>
         </fieldset>
+          <Reader locale={locale} base={base} />
         </div>
         <div class="playground__mode-panel" data-playground-panel="sdk">
         <p class="eyebrow">{t.playgroundEyebrow}</p>
@@ -144,7 +145,6 @@ export function PlaygroundPage({
           <AppPanel className="playground__result" aria-labelledby="playground-result-title">
             <div class="playground__panel-heading">
               <h2 id="playground-result-title">{t.playgroundResult}</h2>
-              <Reader locale={locale} base={base} />
             </div>
             <div data-playground-output aria-live="polite">
               <PlaygroundExampleOutput example={initial} locale={locale} />

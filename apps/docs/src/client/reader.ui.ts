@@ -16,9 +16,41 @@ function mountReader(root: HTMLElement): void {
   let active: AbortController | undefined;
   let documentState: { bytes: ArrayBuffer; digest: string; pages: number } | undefined;
   let current = 1;
+  const report = dialog.querySelector<HTMLOutputElement>("[data-reader-inspection]");
+  let cancelInspection: (() => void) | undefined;
+
+  function inspect(source: File, pages: number): void {
+    if (!report) return;
+    const unavailable = () => { report.value = "Rust · " + report.dataset.unavailable; };
+    try {
+      const worker = new Worker(assets + "inspect.worker.js");
+      const finish = (count?: number) => {
+        if (cancelInspection !== cancel) return;
+        cancel();
+        if (!count || !Number.isSafeInteger(count) || count < 1) return unavailable();
+        const comparison = count === pages ? "" : " / PDF.js · " + pages;
+        report.value = report.dataset.label + " · Rust (WebAssembly) · " + count + comparison;
+      };
+      const timer = window.setTimeout(() => finish(), 10_000);
+      const cancel = () => {
+        window.clearTimeout(timer);
+        worker.terminate();
+        cancelInspection = undefined;
+      };
+      cancelInspection = cancel;
+      worker.onmessage = event => finish(event.data);
+      worker.onerror = worker.onmessageerror = () => finish();
+      worker.postMessage(source);
+    } catch {
+      cancelInspection?.();
+      unavailable();
+    }
+  }
 
   function reset(): void {
     active?.abort();
+    cancelInspection?.();
+    if (report) report.value = "";
     documentState = undefined;
     sheet.replaceChildren();
     controls.hidden = true;
@@ -43,6 +75,7 @@ function mountReader(root: HTMLElement): void {
         const pages = await viewer.cachedPageCount(bytes, digest, signal);
         if (signal.aborted) return;
         documentState = { bytes, digest, pages };
+        inspect(source, pages);
       }
       if (!documentState || !viewer) return;
       const { pages, bytes, digest } = documentState;
