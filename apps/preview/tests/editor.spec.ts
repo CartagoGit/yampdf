@@ -12,7 +12,8 @@ import { buildSdkSourceSet } from '../src/client/sdk-source.registry.ts';
 import { formatHtml, formatCss, formatStyle } from '../src/client/format.ui.ts';
 import { pageSizeControlState, resolvePageSize } from '../src/client/page-size.ui.ts';
 import { compilePreviewStyle } from '../src/client/style-compiler.ui.ts';
-import { STRINGS } from '../src/client/i18n.ui.ts';
+import { bindCopyCodeControl } from '../src/client/copy-code.ui.ts';
+import { STRINGS, t } from '../src/client/i18n.ui.ts';
 import { mediaArchivePreviewUrl, parseMediaArchive, resolveMediaSourceReferences, type MediaAsset } from '../src/client/media.ui.ts';
 import { readPreviewStyleEntry } from './view-source.helper.ts';
 
@@ -98,14 +99,38 @@ describe('Preact application ownership', () => {
 		}
 	});
 
+	test('copy uses current source verbatim and detaches its click listener', async () => {
+		const button = new EventTarget() as HTMLButtonElement;
+		const status = { textContent: '' } as HTMLElement;
+		const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+		const copies: string[] = [];
+		let source = 'initial';
+		const dispose = bindCopyCodeControl({ button, status, source: () => source, language: () => 'es' });
+		try {
+			Object.defineProperty(navigator, 'clipboard', {
+				configurable: true,
+				value: { writeText: async (text: string) => { copies.push(text); } },
+			});
+			source = '  <p>á & β</p>\n\t\n';
+			button.dispatchEvent(new Event('click'));
+			await Bun.sleep(0);
+			expect(status.textContent).toBe(t('codeCopied', 'es'));
+			dispose();
+			button.dispatchEvent(new Event('click'));
+			expect(copies).toEqual([source]);
+		} finally {
+			dispose();
+			if (original) Object.defineProperty(navigator, 'clipboard', original);
+			else Reflect.deleteProperty(navigator, 'clipboard');
+		}
+	});
+
 	test('every Preview source surface shares the exact-source copy control', () => {
 		const copyComponent = readFileSync(join(import.meta.dir, '../src/client/components/copy-code-control.component.tsx'), 'utf8');
-		const copyHelper = readFileSync(join(import.meta.dir, '../src/client/copy-code.ui.ts'), 'utf8');
 		const templateService = readFileSync(join(import.meta.dir, '../src/features/templates/template-feature.service.ts'), 'utf8');
 		const dataService = readFileSync(join(import.meta.dir, '../src/features/data/data-feature.service.ts'), 'utf8');
 		const summaryService = readFileSync(join(import.meta.dir, '../src/features/summary/summary-feature.service.ts'), 'utf8');
 		expect(copyComponent).toContain('role="status" aria-live="polite"');
-		expect(copyHelper).toContain('navigator.clipboard.writeText(source)');
 		expect(templateService).toContain("() => this.html.value");
 		expect(templateService).toContain("() => this.htmlPreview.dataset.copySource ?? ''");
 		expect(dataService).toContain("() => this.repeatData.value");

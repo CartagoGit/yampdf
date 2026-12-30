@@ -1258,7 +1258,7 @@ describe('preview server (localhost only, real core)', () => {
 		expect(iconsText).not.toContain('link.rel = \'preload\'');
 		expect(iconsText).toContain('Object.values(TECHNOLOGY_ICON_PATHS)');
 		expect(dropdownText).toContain("option.iconSrc.includes('/assets/preview/icons/')");
-		expect(dropdownText).toContain("image.dataset.iconKind = 'flag'");
+		expect(dropdownText).toContain("image.dataset.iconKind = option.iconSrc.includes('/assets/languages/') ? 'language' : 'flag'");
 		expect(dropdownText).toContain('applyTechnologyIcon(icon, option.iconSrc)');
 	});
 	test('serves pdf.js worker same-origin and canonical favicon (no copies)', async () => {
@@ -1341,19 +1341,26 @@ describe('preview server (localhost only, real core)', () => {
 	});
 
 	test('serves bundled modules from canonical manifest paths', async () => {
-		const js = await (await fetch(`${server.url}/app.js`)).text();
-		expect(js).toContain('pdfjs');
-		expect(js).not.toContain('https://cdn.');
-		expect(js).not.toContain('unpkg.com');
-		const optionalChunks = [...new Set(js.match(/\/preview-chunks\/(?:standalone|html|estree|postcss|less)-[a-z0-9]+\.js/gu))];
-		expect(optionalChunks).toHaveLength(5);
-		for (const path of optionalChunks) {
+		// Code splitting can put PDF.js and the formatter imports in shared modules.
+		const modules = new Set(['/app.js']);
+		let foundPdfJs = false;
+		for (const path of modules) {
 			const chunk = await requestAsset(path, 'GET', { 'accept-encoding': 'gzip' });
-			expect(chunk.status).toBe(200);
+			expect(chunk.status, path).toBe(200);
 			expect(chunk.headers['content-type']).toContain('javascript');
 			expect(chunk.headers['content-encoding']).toBe('gzip');
-			expect(Bun.gunzipSync(chunk.body).byteLength).toBeGreaterThan(0);
+			const js = new TextDecoder().decode(Bun.gunzipSync(chunk.body));
+			expect(js.length).toBeGreaterThan(0);
+			expect(js).not.toContain('https://cdn.');
+			expect(js).not.toContain('unpkg.com');
+			foundPdfJs ||= js.includes('pdfjs');
+			for (const [, specifier] of js.matchAll(/(?:from\s*|import\s*\(\s*)["'](\.\/(?:preview-chunks\/)?[\w.-]+-[a-z0-9]+\.js)["']/gu)) {
+				modules.add(new URL(specifier!, server.url + path).pathname);
+			}
 		}
+		expect(foundPdfJs).toBe(true);
+		const optionalChunks = [...modules].filter((path) => /^\/preview-chunks\/(?:standalone|html|estree|postcss|less)-[a-z0-9]+\.js$/u.test(path));
+		expect(optionalChunks).toHaveLength(5);
 		const chunkPath = optionalChunks[0]!;
 		for (const path of [
 			'/preview-chunks/standalone-unlisted.js',
