@@ -288,6 +288,35 @@ describe('local media records', () => {
 });
 
 describe('portable built-in data variants', () => {
+	test('projects business references and addresses as text while preserving totals and barcode', () => {
+		const registry = JSON.parse(readFileSync(join(TEMPLATE_ROOT, 'data-variants.registry.json'), 'utf8')) as DataVariantRegistry;
+		const project = new Function('item', 'index', 'asset', 'base', registry.projection);
+		for (const [id, fields, fixed] of [
+			['invoice', ['copy', 'invoiceNumber', 'purchaseOrder'], '€4,422.68'],
+			['shipping-label', ['copy', 'street', 'postalCode'], 'Code 128 YM-204-26'],
+			['delivery-note', ['copy', 'deliveryNumber', 'purchaseOrder'], '738 lb'],
+		] as const) {
+			const template = readTemplate(id);
+			for (const variant of registry.variants.filter((entry) => entry.templateId === id)) {
+				const preset = BUILTIN_DATA_PRESETS.find((entry) => entry.id === variant.id)!;
+				for (const field of fields) {
+					const label = preset.schema!.find((entry) => entry.field === field)!.label!;
+					expect(Object.keys(label).sort()).toEqual(['en', 'es', 'fr', 'pt']);
+					expect(new Set(variant.data.map((row) => row[field])).size).toBe(variant.data.length);
+					const escaped = project({ [field]: "<i>&\"'" }, 0, null, template);
+					expect(escaped.html).toContain('&lt;i&gt;&amp;&quot;&#39;');
+				}
+				for (const row of variant.data) {
+					const { html } = project(row, 0, null, template);
+					for (const field of fields) expect(html).toContain(row[field] as string);
+					expect(html).toContain(fixed);
+					if (id === 'invoice') expect(html.split(row.invoiceNumber).length).toBe(3);
+					if (id === 'shipping-label') expect(html.split('YM-204-26').length).toBe(3);
+				}
+			}
+		}
+	});
+
 	test('indexes at least three material bilingual ordinary presets for every canonical template', async () => {
 		const registry = JSON.parse(readFileSync(join(TEMPLATE_ROOT, 'data-variants.registry.json'), 'utf8')) as DataVariantRegistry;
 		expect(registry).toMatchObject({ format: 'yampdf-data-variants', version: 1 });
