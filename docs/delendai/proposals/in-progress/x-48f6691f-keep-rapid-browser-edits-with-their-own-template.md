@@ -2,7 +2,7 @@
 id: x-48f6691f
 title: "Keep rapid browser edits with their own template"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
