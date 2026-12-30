@@ -11,7 +11,7 @@ import { validatePythonConsumerReceipt, type PythonConsumerExpectation } from '.
 const sha = (data: Uint8Array | string) => createHash('sha256').update(data).digest('hex');
 const owned: string[] = [];
 afterEach(() => { for (const path of owned.splice(0)) rmSync(path, { recursive: true, force: true }); });
-function fixture(options: { mismatch?: string; cleanupFailure?: boolean } = {}) {
+function fixture(options: { mismatch?: string; cleanupFailure?: boolean; pipErrors?: string[] } = {}) {
 	const root = mkdtempSync(join(tmpdir(), 'yampdf-python-proof-')); owned.push(root);
 	const directory = join(root, 'archives'); mkdirSync(directory);
 	const scratch = join(root, 'scratch');
@@ -36,6 +36,9 @@ function fixture(options: { mismatch?: string; cleanupFailure?: boolean } = {}) 
 		readManifest: async () => manifestBytes,
 		async read(url, request) {
 			expect(request.credentials).toBe('omit'); expect(new Headers(request.headers).has('authorization')).toBe(false);
+			if (url.endsWith('/simple/yampdf/')) return Response.json({ name: 'yampdf', meta: { 'api-version': '1.0' },
+				files: archives.map(archive => ({ filename: archive.file, hashes: { sha256: archive.sha256 }, size: archive.bytes,
+					yanked: false, url: `https://files.pythonhosted.org/packages/aa/bb/${archive.file}` })) });
 			if (url.includes('/json')) return Response.json({ info: { name: 'yampdf', version: candidate.version }, urls: archives.map((archive, index) => ({
 				filename: archive.file, size: archive.bytes, digests: { sha256: archive.sha256 }, yanked: false,
 				packagetype: index === 0 ? 'bdist_wheel' : 'sdist', url: `https://files.pythonhosted.org/packages/aa/bb/${archive.file}`,
@@ -48,6 +51,8 @@ function fixture(options: { mismatch?: string; cleanupFailure?: boolean } = {}) 
 		toolbox(path, command, network) {
 			calls.push({ command, network }); expect(path).toBe(scratch);
 			if (command.includes('--report')) {
+				const error = options.pipErrors?.shift();
+				if (error) throw Object.assign(new Error('pip failed'), { status: 1, stderr: Buffer.from(error) });
 				put(join(path, 'consumer/install-report.json'), { install: [{ metadata: { name: 'yampdf', version: candidate.version },
 					download_info: { url: `https://files.pythonhosted.org/packages/aa/bb/${archives[0]!.file}`, archive_info: { hashes: { sha256: options.mismatch === 'pip' ? 'f'.repeat(64) : archives[0]!.sha256 } } } }] });
 			}
@@ -99,6 +104,28 @@ test('actual install source, engine, process and cleanup failures are never succ
 		expect(proof.result).toBe('failed');
 		expect(() => validatePythonConsumerReceipt(proof, item.expectation('public'))).toThrow();
 		if (mismatch !== 'cleanup') expect(existsSync(item.scratch)).toBe(false);
+	}
+});
+test('public pip retries only a healthy index listing other versions, retaining hash-checked installation', async () => {
+	const missing = 'ERROR: Could not find a version that satisfies the requirement yampdf==0.99.0 (from versions: 0.18.6, 0.98.0)\nERROR: No matching distribution found for yampdf==0.99.0';
+	for (const scenario of [
+		{ errors: [missing], attempts: 2, result: 'passed' },
+		{ errors: Array(21).fill(missing), attempts: 20, result: 'failed' },
+		{ errors: [missing.replace('0.98.0', '0.99.0')], attempts: 1, result: 'failed' },
+		{ errors: [missing.replace('0.18.6, 0.98.0', 'none')], attempts: 1, result: 'failed' },
+		{ errors: ['WARNING: Retrying after a connection error\n' + missing], attempts: 1, result: 'failed' },
+		{ errors: ['ERROR: THESE PACKAGES DO NOT MATCH THE HASHES'], attempts: 1, result: 'failed' },
+	]) {
+		const item = fixture({ pipErrors: scenario.errors });
+		const delays: number[] = [];
+		item.deps.pause = async ms => { delays.push(ms); };
+		const proof = await proveInstalledPython('public', item.candidate, item.root, item.deps);
+		expect(proof.result).toBe(scenario.result);
+		const installs = item.calls.filter(call => call.command.includes('--report'));
+		expect(installs).toHaveLength(scenario.attempts);
+		expect(delays).toEqual(Array(scenario.attempts - 1).fill(5_000));
+		expect(installs.every(call => call.network && call.command.includes('--require-hashes'))).toBe(true);
+		expect(item.calls.filter(call => call.command.includes('cold'))).toHaveLength(scenario.result === 'passed' ? 1 : 0);
 	}
 });
 test('CLI help/default plan is inert and invalid opt-in cannot call candidate admission', async () => {
