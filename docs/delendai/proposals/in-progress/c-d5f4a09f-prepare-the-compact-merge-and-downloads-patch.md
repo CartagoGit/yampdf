@@ -2,7 +2,7 @@
 id: c-d5f4a09f
 title: "Prepare the compact merge and Downloads patch"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
