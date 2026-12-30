@@ -2,7 +2,7 @@
   "format": "yampdf-data-variants",
   "version": 1,
   "capabilityOperationId": "repeat",
-  "projection": "const escapeText = (value) => String(value).replace(/[&<>\"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' })[character]);\nconst source = typeof base.html === 'string' ? base.html : '';\nif (source.includes('data-yampdf-resume=\"true\"') && (item?.language === 'en' || item?.language === 'es')) {\n  const language = item.language;\n  const localized = source\n    .replace(/(<html lang=\")(?:en|es)(\">)/u, (_, start, end) => start + language + end)\n    .replace(/(<main lang=\")(?:en|es)(\" data-yampdf-resume=\"true\">)/u, (_, start, end) => start + language + end)\n    .replace(/(<p data-resume-field=\"contact\">)(?:<a href=\"mailto:[^\"]*\">[^<]*<\\/a>|[^<]*)(<\\/p>)/u, (original, start, end) => {\n      if (typeof item.contact !== 'string') return original;\n      const text = escapeText(item.contact);\n      const email = /^[a-z0-9._+-]+@[a-z0-9.-]+\\.[a-z]{2,}$/iu.test(item.contact)\n        ? encodeURIComponent(item.contact).replace('%40', '@')\n        : null;\n      return start + (email === null ? text : '<a href=\"mailto:' + email + '\">' + text + '</a>') + end;\n    })\n    .replace(/(<(?:title|h[1-3]|p|li) data-resume-field=\"([a-z][a-zA-Z]*)\">)[^<]*(<\\/(?:title|h[1-3]|p|li)>)/gu, (original, start, field, end) =>\n      Object.hasOwn(item, field) && typeof item[field] === 'string' ? start + escapeText(item[field]) + end : original);\n  return item.size === undefined ? { html: localized } : { html: localized, size: item.size };\n}\nconst html = typeof item?.copy === 'string'\n  ? source.replace(/(<span data-copy=\"true\">)[^<]*(<\\/span>)/u, (_, start, end) => start + escapeText(item.copy) + end)\n  : source;\nreturn item?.size === undefined ? { html } : { html, size: item.size };",
+  "projection": "const escapeText = (value) => String(value).replace(/[&<>\"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' })[character]);\nconst source = typeof base.html === 'string' ? base.html : '';\nif (source.includes('data-yampdf-resume=\"true\"') && (item?.language === 'en' || item?.language === 'es')) {\n  const language = item.language;\n  const localized = source\n    .replace(/(<html lang=\")(?:en|es)(\">)/u, (_, start, end) => start + language + end)\n    .replace(/(<main lang=\")(?:en|es)(\" data-yampdf-resume=\"true\">)/u, (_, start, end) => start + language + end)\n    .replace(/(<p data-resume-field=\"contact\">)(?:<a href=\"mailto:[^\"]*\">[^<]*<\\/a>|[^<]*)(<\\/p>)/u, (original, start, end) => {\n      if (typeof item.contact !== 'string') return original;\n      const text = escapeText(item.contact);\n      const email = /^[a-z0-9._+-]+@[a-z0-9.-]+\\.[a-z]{2,}$/iu.test(item.contact)\n        ? encodeURIComponent(item.contact).replace('%40', '@')\n        : null;\n      return start + (email === null ? text : '<a href=\"mailto:' + email + '\">' + text + '</a>') + end;\n    })\n    .replace(/(<(?:title|h[1-3]|p|li) data-resume-field=\"([a-z][a-zA-Z]*)\">)[^<]*(<\\/(?:title|h[1-3]|p|li)>)/gu, (original, start, field, end) =>\n      Object.hasOwn(item, field) && typeof item[field] === 'string' ? start + escapeText(item[field]) + end : original);\n  return item.size === undefined ? { html: localized } : { html: localized, size: item.size };\n}\nconst documentHtml = source.replace(/(<span data-print-field=\"([a-z][a-zA-Z]*)\">)[^<]*(<\\/span>)/gu, (original, start, field, end) =>\n  item != null && Object.hasOwn(item, field) && typeof item[field] === 'string' ? start + escapeText(item[field]) + end : original);\nconst html = typeof item?.copy === 'string'\n  ? documentHtml.replace(/(<span data-copy=\"true\">)[^<]*(<\\/span>)/u, (_, start, end) => start + escapeText(item.copy) + end)\n  : documentHtml;\nreturn item?.size === undefined ? { html } : { html, size: item.size };",
   "variants": [
     {
       "id": "badge-keynote",
@@ -782,10 +782,10 @@
         "delivery-note"
       ],
       "help": {
-        "en": "Replace the editable text with each row of data.",
-        "es": "Sustituye el campo editable por cada fila de datos.",
-        "fr": "Remplace le champ modifiable pour chaque ligne.",
-        "pt": "Substitui o campo editável a cada linha."
+        "en": "Match each delivery to its order and unloading point. The case counts stay the same.",
+        "es": "Asocia cada entrega con su pedido y punto de descarga. El número de cajas se mantiene.",
+        "fr": "Associez chaque livraison à sa commande et à son point de déchargement. Le nombre de caisses reste identique.",
+        "pt": "Associe cada entrega à encomenda e ao local de descarga. O número de caixas mantém-se."
       },
       "schema": [
         {
@@ -793,16 +793,50 @@
           "type": "string",
           "required": true,
           "label": {
-            "en": "Variant copy",
-            "es": "Texto de variante",
-            "fr": "Texte de la variante",
-            "pt": "Texto da variante"
+            "en": "Unloading point",
+            "es": "Punto de descarga",
+            "fr": "Point de déchargement",
+            "pt": "Local de descarga"
           },
           "help": {
-            "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante.",
-            "fr": "Texte traduit affiché pour cette variante.",
-            "pt": "Texto traduzido apresentado nesta variante."
+            "en": "Entrance or dock for the driver.",
+            "es": "Entrada o muelle para el conductor.",
+            "fr": "Entrée ou quai pour le conducteur.",
+            "pt": "Entrada ou cais para o motorista."
+          }
+        },
+        {
+          "field": "deliveryNumber",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Delivery note number",
+            "es": "Número de albarán",
+            "fr": "Numéro du bon de livraison",
+            "pt": "Número da guia de entrega"
+          },
+          "help": {
+            "en": "Dispatch reference for the signed receipt.",
+            "es": "Referencia de expedición para el justificante firmado.",
+            "fr": "Référence d’expédition pour le reçu signé.",
+            "pt": "Referência de expedição para o recibo assinado."
+          }
+        },
+        {
+          "field": "purchaseOrder",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Purchase order",
+            "es": "Pedido de compra",
+            "fr": "Bon de commande",
+            "pt": "Pedido de compra"
+          },
+          "help": {
+            "en": "Customer’s order reference.",
+            "es": "Referencia del pedido del cliente.",
+            "fr": "Référence de commande du client.",
+            "pt": "Referência da encomenda do cliente."
           }
         },
         {
@@ -825,10 +859,14 @@
       "data": [
         {
           "copy": "South dock 2",
+          "deliveryNumber": "DN-261018-05",
+          "purchaseOrder": "PO 5173",
           "size": "Letter"
         },
         {
-          "copy": "West loading bay"
+          "copy": "West loading bay",
+          "deliveryNumber": "DN-261018-06",
+          "purchaseOrder": "PO 5174"
         }
       ]
     },
@@ -845,10 +883,10 @@
         "delivery-note"
       ],
       "help": {
-        "en": "Replace the editable text with each row of data.",
-        "es": "Sustituye el campo editable por cada fila de datos.",
-        "fr": "Remplace le champ modifiable pour chaque ligne.",
-        "pt": "Substitui o campo editável a cada linha."
+        "en": "Match each delivery to its order and unloading point. The case counts stay the same.",
+        "es": "Asocia cada entrega con su pedido y punto de descarga. El número de cajas se mantiene.",
+        "fr": "Associez chaque livraison à sa commande et à son point de déchargement. Le nombre de caisses reste identique.",
+        "pt": "Associe cada entrega à encomenda e ao local de descarga. O número de caixas mantém-se."
       },
       "schema": [
         {
@@ -856,16 +894,50 @@
           "type": "string",
           "required": true,
           "label": {
-            "en": "Variant copy",
-            "es": "Texto de variante",
-            "fr": "Texte de la variante",
-            "pt": "Texto da variante"
+            "en": "Unloading point",
+            "es": "Punto de descarga",
+            "fr": "Point de déchargement",
+            "pt": "Local de descarga"
           },
           "help": {
-            "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante.",
-            "fr": "Texte traduit affiché pour cette variante.",
-            "pt": "Texto traduzido apresentado nesta variante."
+            "en": "Entrance or dock for the driver.",
+            "es": "Entrada o muelle para el conductor.",
+            "fr": "Entrée ou quai pour le conducteur.",
+            "pt": "Entrada ou cais para o motorista."
+          }
+        },
+        {
+          "field": "deliveryNumber",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Delivery note number",
+            "es": "Número de albarán",
+            "fr": "Numéro du bon de livraison",
+            "pt": "Número da guia de entrega"
+          },
+          "help": {
+            "en": "Dispatch reference for the signed receipt.",
+            "es": "Referencia de expedición para el justificante firmado.",
+            "fr": "Référence d’expédition pour le reçu signé.",
+            "pt": "Referência de expedição para o recibo assinado."
+          }
+        },
+        {
+          "field": "purchaseOrder",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Purchase order",
+            "es": "Pedido de compra",
+            "fr": "Bon de commande",
+            "pt": "Pedido de compra"
+          },
+          "help": {
+            "en": "Customer’s order reference.",
+            "es": "Referencia del pedido del cliente.",
+            "fr": "Référence de commande du client.",
+            "pt": "Referência da encomenda do cliente."
           }
         },
         {
@@ -888,10 +960,14 @@
       "data": [
         {
           "copy": "West loading bay",
+          "deliveryNumber": "DN-261018-06",
+          "purchaseOrder": "PO 5174",
           "size": "Letter"
         },
         {
-          "copy": "Market stall 7"
+          "copy": "Market stall 7",
+          "deliveryNumber": "DN-261018-07",
+          "purchaseOrder": "PO 5175"
         }
       ]
     },
@@ -908,10 +984,10 @@
         "delivery-note"
       ],
       "help": {
-        "en": "Replace the editable text with each row of data.",
-        "es": "Sustituye el campo editable por cada fila de datos.",
-        "fr": "Remplace le champ modifiable pour chaque ligne.",
-        "pt": "Substitui o campo editável a cada linha."
+        "en": "Match each delivery to its order and unloading point. The case counts stay the same.",
+        "es": "Asocia cada entrega con su pedido y punto de descarga. El número de cajas se mantiene.",
+        "fr": "Associez chaque livraison à sa commande et à son point de déchargement. Le nombre de caisses reste identique.",
+        "pt": "Associe cada entrega à encomenda e ao local de descarga. O número de caixas mantém-se."
       },
       "schema": [
         {
@@ -919,16 +995,50 @@
           "type": "string",
           "required": true,
           "label": {
-            "en": "Variant copy",
-            "es": "Texto de variante",
-            "fr": "Texte de la variante",
-            "pt": "Texto da variante"
+            "en": "Unloading point",
+            "es": "Punto de descarga",
+            "fr": "Point de déchargement",
+            "pt": "Local de descarga"
           },
           "help": {
-            "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante.",
-            "fr": "Texte traduit affiché pour cette variante.",
-            "pt": "Texto traduzido apresentado nesta variante."
+            "en": "Entrance or dock for the driver.",
+            "es": "Entrada o muelle para el conductor.",
+            "fr": "Entrée ou quai pour le conducteur.",
+            "pt": "Entrada ou cais para o motorista."
+          }
+        },
+        {
+          "field": "deliveryNumber",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Delivery note number",
+            "es": "Número de albarán",
+            "fr": "Numéro du bon de livraison",
+            "pt": "Número da guia de entrega"
+          },
+          "help": {
+            "en": "Dispatch reference for the signed receipt.",
+            "es": "Referencia de expedición para el justificante firmado.",
+            "fr": "Référence d’expédition pour le reçu signé.",
+            "pt": "Referência de expedição para o recibo assinado."
+          }
+        },
+        {
+          "field": "purchaseOrder",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Purchase order",
+            "es": "Pedido de compra",
+            "fr": "Bon de commande",
+            "pt": "Pedido de compra"
+          },
+          "help": {
+            "en": "Customer’s order reference.",
+            "es": "Referencia del pedido del cliente.",
+            "fr": "Référence de commande du client.",
+            "pt": "Referência da encomenda do cliente."
           }
         },
         {
@@ -951,10 +1061,14 @@
       "data": [
         {
           "copy": "Market stall 7",
+          "deliveryNumber": "DN-261018-07",
+          "purchaseOrder": "PO 5175",
           "size": "Letter"
         },
         {
-          "copy": "South dock 2"
+          "copy": "South dock 2",
+          "deliveryNumber": "DN-261018-05",
+          "purchaseOrder": "PO 5173"
         }
       ]
     },
@@ -1169,10 +1283,10 @@
         "invoice"
       ],
       "help": {
-        "en": "Replace the editable text with each row of data.",
-        "es": "Sustituye el campo editable por cada fila de datos.",
-        "fr": "Remplace le champ modifiable pour chaque ligne.",
-        "pt": "Substitui o campo editável a cada linha."
+        "en": "Each invoice uses its own payment reference and the same print rates and quantities.",
+        "es": "Cada factura usa su propia referencia de pago y las mismas tarifas y cantidades de impresión.",
+        "fr": "Chaque facture a sa référence de paiement, avec les mêmes tarifs et quantités d’impression.",
+        "pt": "Cada fatura usa a sua referência de pagamento e os mesmos preços e quantidades de impressão."
       },
       "schema": [
         {
@@ -1180,16 +1294,50 @@
           "type": "string",
           "required": true,
           "label": {
-            "en": "Variant copy",
-            "es": "Texto de variante",
-            "fr": "Texte de la variante",
-            "pt": "Texto da variante"
+            "en": "Print project",
+            "es": "Proyecto de impresión",
+            "fr": "Projet d’impression",
+            "pt": "Projeto de impressão"
           },
           "help": {
-            "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante.",
-            "fr": "Texte traduit affiché pour cette variante.",
-            "pt": "Texto traduzido apresentado nesta variante."
+            "en": "Title of the publication.",
+            "es": "Título de la publicación.",
+            "fr": "Titre de la publication.",
+            "pt": "Título da publicação."
+          }
+        },
+        {
+          "field": "invoiceNumber",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Invoice number",
+            "es": "Número de factura",
+            "fr": "Numéro de facture",
+            "pt": "Número da fatura"
+          },
+          "help": {
+            "en": "Also used as the bank transfer reference.",
+            "es": "También se usa como referencia de la transferencia.",
+            "fr": "Sert aussi de référence du virement.",
+            "pt": "Também usado como referência da transferência."
+          }
+        },
+        {
+          "field": "purchaseOrder",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Purchase order",
+            "es": "Pedido de compra",
+            "fr": "Bon de commande",
+            "pt": "Pedido de compra"
+          },
+          "help": {
+            "en": "Customer’s order reference.",
+            "es": "Referencia del pedido del cliente.",
+            "fr": "Référence de commande du client.",
+            "pt": "Referência da encomenda do cliente."
           }
         },
         {
@@ -1212,10 +1360,14 @@
       "data": [
         {
           "copy": "Autumn trail map",
+          "invoiceNumber": "FF-2026-185",
+          "purchaseOrder": "PO-6092",
           "size": "A4"
         },
         {
-          "copy": "Orchard guide"
+          "copy": "Orchard guide",
+          "invoiceNumber": "FF-2026-186",
+          "purchaseOrder": "PO-6105"
         }
       ]
     },
@@ -1232,10 +1384,10 @@
         "invoice"
       ],
       "help": {
-        "en": "Replace the editable text with each row of data.",
-        "es": "Sustituye el campo editable por cada fila de datos.",
-        "fr": "Remplace le champ modifiable pour chaque ligne.",
-        "pt": "Substitui o campo editável a cada linha."
+        "en": "Each invoice uses its own payment reference and the same print rates and quantities.",
+        "es": "Cada factura usa su propia referencia de pago y las mismas tarifas y cantidades de impresión.",
+        "fr": "Chaque facture a sa référence de paiement, avec les mêmes tarifs et quantités d’impression.",
+        "pt": "Cada fatura usa a sua referência de pagamento e os mesmos preços e quantidades de impressão."
       },
       "schema": [
         {
@@ -1243,16 +1395,50 @@
           "type": "string",
           "required": true,
           "label": {
-            "en": "Variant copy",
-            "es": "Texto de variante",
-            "fr": "Texte de la variante",
-            "pt": "Texto da variante"
+            "en": "Print project",
+            "es": "Proyecto de impresión",
+            "fr": "Projet d’impression",
+            "pt": "Projeto de impressão"
           },
           "help": {
-            "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante.",
-            "fr": "Texte traduit affiché pour cette variante.",
-            "pt": "Texto traduzido apresentado nesta variante."
+            "en": "Title of the publication.",
+            "es": "Título de la publicación.",
+            "fr": "Titre de la publication.",
+            "pt": "Título da publicação."
+          }
+        },
+        {
+          "field": "invoiceNumber",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Invoice number",
+            "es": "Número de factura",
+            "fr": "Numéro de facture",
+            "pt": "Número da fatura"
+          },
+          "help": {
+            "en": "Also used as the bank transfer reference.",
+            "es": "También se usa como referencia de la transferencia.",
+            "fr": "Sert aussi de référence du virement.",
+            "pt": "Também usado como referência da transferência."
+          }
+        },
+        {
+          "field": "purchaseOrder",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Purchase order",
+            "es": "Pedido de compra",
+            "fr": "Bon de commande",
+            "pt": "Pedido de compra"
+          },
+          "help": {
+            "en": "Customer’s order reference.",
+            "es": "Referencia del pedido del cliente.",
+            "fr": "Référence de commande du client.",
+            "pt": "Referência da encomenda do cliente."
           }
         },
         {
@@ -1275,10 +1461,14 @@
       "data": [
         {
           "copy": "Orchard guide",
+          "invoiceNumber": "FF-2026-186",
+          "purchaseOrder": "PO-6105",
           "size": "A4"
         },
         {
-          "copy": "Coastal atlas"
+          "copy": "Coastal atlas",
+          "invoiceNumber": "FF-2026-187",
+          "purchaseOrder": "PO-6112"
         }
       ]
     },
@@ -1295,10 +1485,10 @@
         "invoice"
       ],
       "help": {
-        "en": "Replace the editable text with each row of data.",
-        "es": "Sustituye el campo editable por cada fila de datos.",
-        "fr": "Remplace le champ modifiable pour chaque ligne.",
-        "pt": "Substitui o campo editável a cada linha."
+        "en": "Each invoice uses its own payment reference and the same print rates and quantities.",
+        "es": "Cada factura usa su propia referencia de pago y las mismas tarifas y cantidades de impresión.",
+        "fr": "Chaque facture a sa référence de paiement, avec les mêmes tarifs et quantités d’impression.",
+        "pt": "Cada fatura usa a sua referência de pagamento e os mesmos preços e quantidades de impressão."
       },
       "schema": [
         {
@@ -1306,16 +1496,50 @@
           "type": "string",
           "required": true,
           "label": {
-            "en": "Variant copy",
-            "es": "Texto de variante",
-            "fr": "Texte de la variante",
-            "pt": "Texto da variante"
+            "en": "Print project",
+            "es": "Proyecto de impresión",
+            "fr": "Projet d’impression",
+            "pt": "Projeto de impressão"
           },
           "help": {
-            "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante.",
-            "fr": "Texte traduit affiché pour cette variante.",
-            "pt": "Texto traduzido apresentado nesta variante."
+            "en": "Title of the publication.",
+            "es": "Título de la publicación.",
+            "fr": "Titre de la publication.",
+            "pt": "Título da publicação."
+          }
+        },
+        {
+          "field": "invoiceNumber",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Invoice number",
+            "es": "Número de factura",
+            "fr": "Numéro de facture",
+            "pt": "Número da fatura"
+          },
+          "help": {
+            "en": "Also used as the bank transfer reference.",
+            "es": "También se usa como referencia de la transferencia.",
+            "fr": "Sert aussi de référence du virement.",
+            "pt": "Também usado como referência da transferência."
+          }
+        },
+        {
+          "field": "purchaseOrder",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Purchase order",
+            "es": "Pedido de compra",
+            "fr": "Bon de commande",
+            "pt": "Pedido de compra"
+          },
+          "help": {
+            "en": "Customer’s order reference.",
+            "es": "Referencia del pedido del cliente.",
+            "fr": "Référence de commande du client.",
+            "pt": "Referência da encomenda do cliente."
           }
         },
         {
@@ -1338,10 +1562,14 @@
       "data": [
         {
           "copy": "Coastal atlas",
+          "invoiceNumber": "FF-2026-187",
+          "purchaseOrder": "PO-6112",
           "size": "A4"
         },
         {
-          "copy": "Autumn trail map"
+          "copy": "Autumn trail map",
+          "invoiceNumber": "FF-2026-185",
+          "purchaseOrder": "PO-6092"
         }
       ]
     },
@@ -4422,10 +4650,10 @@
         "shipping-label"
       ],
       "help": {
-        "en": "Replace the editable text with each row of data.",
-        "es": "Sustituye el campo editable por cada fila de datos.",
-        "fr": "Remplace le champ modifiable pour chaque ligne.",
-        "pt": "Substitui o campo editável a cada linha."
+        "en": "Compare Barcelona addresses on sample labels. All share one demo barcode.",
+        "es": "Compara direcciones de Barcelona en etiquetas de muestra. Todas comparten un código de barras de prueba.",
+        "fr": "Comparez des adresses à Barcelone sur des étiquettes avec un même code-barres de démonstration.",
+        "pt": "Compare moradas de Barcelona em etiquetas de exemplo com o mesmo código de barras de demonstração."
       },
       "schema": [
         {
@@ -4433,16 +4661,50 @@
           "type": "string",
           "required": true,
           "label": {
-            "en": "Variant copy",
-            "es": "Texto de variante",
-            "fr": "Texte de la variante",
-            "pt": "Texto da variante"
+            "en": "Recipient",
+            "es": "Destinatario",
+            "fr": "Destinataire",
+            "pt": "Destinatário"
           },
           "help": {
-            "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante.",
-            "fr": "Texte traduit affiché pour cette variante.",
-            "pt": "Texto traduzido apresentado nesta variante."
+            "en": "Full name on the parcel.",
+            "es": "Nombre completo en el paquete.",
+            "fr": "Nom complet sur le colis.",
+            "pt": "Nome completo na encomenda."
+          }
+        },
+        {
+          "field": "street",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Street address",
+            "es": "Dirección",
+            "fr": "Adresse",
+            "pt": "Morada"
+          },
+          "help": {
+            "en": "Include the building number.",
+            "es": "Incluye el número del edificio.",
+            "fr": "Indiquez le numéro de l’immeuble.",
+            "pt": "Inclua o número do edifício."
+          }
+        },
+        {
+          "field": "postalCode",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Postal code",
+            "es": "Código postal",
+            "fr": "Code postal",
+            "pt": "Código postal"
+          },
+          "help": {
+            "en": "Keep the initial zero.",
+            "es": "Conserva el cero inicial.",
+            "fr": "Conservez le zéro initial.",
+            "pt": "Mantenha o zero inicial."
           }
         },
         {
@@ -4465,13 +4727,17 @@
       "data": [
         {
           "copy": "Rita Torres",
+          "street": "18 Carrer del Rec",
+          "postalCode": "08003",
           "size": [
             "100mm",
             "150mm"
           ]
         },
         {
-          "copy": "Max Miller"
+          "copy": "Max Miller",
+          "street": "72 Carrer de Sants",
+          "postalCode": "08014"
         }
       ]
     },
@@ -4488,10 +4754,10 @@
         "shipping-label"
       ],
       "help": {
-        "en": "Replace the editable text with each row of data.",
-        "es": "Sustituye el campo editable por cada fila de datos.",
-        "fr": "Remplace le champ modifiable pour chaque ligne.",
-        "pt": "Substitui o campo editável a cada linha."
+        "en": "Compare Barcelona addresses on sample labels. All share one demo barcode.",
+        "es": "Compara direcciones de Barcelona en etiquetas de muestra. Todas comparten un código de barras de prueba.",
+        "fr": "Comparez des adresses à Barcelone sur des étiquettes avec un même code-barres de démonstration.",
+        "pt": "Compare moradas de Barcelona em etiquetas de exemplo com o mesmo código de barras de demonstração."
       },
       "schema": [
         {
@@ -4499,16 +4765,50 @@
           "type": "string",
           "required": true,
           "label": {
-            "en": "Variant copy",
-            "es": "Texto de variante",
-            "fr": "Texte de la variante",
-            "pt": "Texto da variante"
+            "en": "Recipient",
+            "es": "Destinatario",
+            "fr": "Destinataire",
+            "pt": "Destinatário"
           },
           "help": {
-            "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante.",
-            "fr": "Texte traduit affiché pour cette variante.",
-            "pt": "Texto traduzido apresentado nesta variante."
+            "en": "Full name on the parcel.",
+            "es": "Nombre completo en el paquete.",
+            "fr": "Nom complet sur le colis.",
+            "pt": "Nome completo na encomenda."
+          }
+        },
+        {
+          "field": "street",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Street address",
+            "es": "Dirección",
+            "fr": "Adresse",
+            "pt": "Morada"
+          },
+          "help": {
+            "en": "Include the building number.",
+            "es": "Incluye el número del edificio.",
+            "fr": "Indiquez le numéro de l’immeuble.",
+            "pt": "Inclua o número do edifício."
+          }
+        },
+        {
+          "field": "postalCode",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Postal code",
+            "es": "Código postal",
+            "fr": "Code postal",
+            "pt": "Código postal"
+          },
+          "help": {
+            "en": "Keep the initial zero.",
+            "es": "Conserva el cero inicial.",
+            "fr": "Conservez le zéro initial.",
+            "pt": "Mantenha o zero inicial."
           }
         },
         {
@@ -4531,13 +4831,17 @@
       "data": [
         {
           "copy": "Max Miller",
+          "street": "72 Carrer de Sants",
+          "postalCode": "08014",
           "size": [
             "100mm",
             "150mm"
           ]
         },
         {
-          "copy": "Eva Costa"
+          "copy": "Eva Costa",
+          "street": "31 Carrer de Verdi",
+          "postalCode": "08012"
         }
       ]
     },
@@ -4554,10 +4858,10 @@
         "shipping-label"
       ],
       "help": {
-        "en": "Replace the editable text with each row of data.",
-        "es": "Sustituye el campo editable por cada fila de datos.",
-        "fr": "Remplace le champ modifiable pour chaque ligne.",
-        "pt": "Substitui o campo editável a cada linha."
+        "en": "Compare Barcelona addresses on sample labels. All share one demo barcode.",
+        "es": "Compara direcciones de Barcelona en etiquetas de muestra. Todas comparten un código de barras de prueba.",
+        "fr": "Comparez des adresses à Barcelone sur des étiquettes avec un même code-barres de démonstration.",
+        "pt": "Compare moradas de Barcelona em etiquetas de exemplo com o mesmo código de barras de demonstração."
       },
       "schema": [
         {
@@ -4565,16 +4869,50 @@
           "type": "string",
           "required": true,
           "label": {
-            "en": "Variant copy",
-            "es": "Texto de variante",
-            "fr": "Texte de la variante",
-            "pt": "Texto da variante"
+            "en": "Recipient",
+            "es": "Destinatario",
+            "fr": "Destinataire",
+            "pt": "Destinatário"
           },
           "help": {
-            "en": "Visible localized variant copy.",
-            "es": "Texto localizable visible de la variante.",
-            "fr": "Texte traduit affiché pour cette variante.",
-            "pt": "Texto traduzido apresentado nesta variante."
+            "en": "Full name on the parcel.",
+            "es": "Nombre completo en el paquete.",
+            "fr": "Nom complet sur le colis.",
+            "pt": "Nome completo na encomenda."
+          }
+        },
+        {
+          "field": "street",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Street address",
+            "es": "Dirección",
+            "fr": "Adresse",
+            "pt": "Morada"
+          },
+          "help": {
+            "en": "Include the building number.",
+            "es": "Incluye el número del edificio.",
+            "fr": "Indiquez le numéro de l’immeuble.",
+            "pt": "Inclua o número do edifício."
+          }
+        },
+        {
+          "field": "postalCode",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Postal code",
+            "es": "Código postal",
+            "fr": "Code postal",
+            "pt": "Código postal"
+          },
+          "help": {
+            "en": "Keep the initial zero.",
+            "es": "Conserva el cero inicial.",
+            "fr": "Conservez le zéro initial.",
+            "pt": "Mantenha o zero inicial."
           }
         },
         {
@@ -4597,13 +4935,17 @@
       "data": [
         {
           "copy": "Eva Costa",
+          "street": "31 Carrer de Verdi",
+          "postalCode": "08012",
           "size": [
             "100mm",
             "150mm"
           ]
         },
         {
-          "copy": "Rita Torres"
+          "copy": "Rita Torres",
+          "street": "18 Carrer del Rec",
+          "postalCode": "08003"
         }
       ]
     },

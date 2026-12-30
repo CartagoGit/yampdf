@@ -19,6 +19,14 @@ describe('Preview browser edition boundary', () => {
 		expect(resume.css).toContain('@page { size: A4; margin: 18mm; }');
 	});
 
+	test('preserves print colors when background graphics are disabled and the renderer appends nodes', () => {
+		const shell = browserPreviewShellDocument();
+		expect(shell).toMatch(/@media print\{html\{[^}]*print-color-adjust:exact/u);
+		const deck = BUILTIN_TEMPLATE_EXAMPLES.find(template => template.id === 'presentation')!;
+		expect(deck.css).toContain('section:last-of-type');
+		expect(deck.css).not.toContain('section:last-child');
+	});
+
 	test('reads the CLI paper size and custom units from the selected template', () => {
 		expect(browserPageSize('A5', '')).toEqual([148, 210]);
 		expect(browserPageSize('css', '@page { size: 100mm 150mm; }')).toEqual([100, 150]);
