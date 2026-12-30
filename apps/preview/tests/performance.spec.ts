@@ -1238,6 +1238,12 @@ async function capturePdfPages<T>(url: string, pageCount: number, sampler: strin
 			const pageJump = byId('pageJump');
 			const output = [];
 			await browserWait(() => pages.dataset.renderedPublicationId === generation.publicationId, 'report image publication', 10_000);
+			// Compare pixels at the reference scale, independent of the opening fit.
+			if (Number(pages.dataset.zoomRatio) !== 1) {
+				const zoom = byId('zoomLevel');
+				zoom.value = '100%';
+				zoom.dispatchEvent(new Event('change', { bubbles: true }));
+			}
 			for (let index = 0; index < ${pageCount}; index++) {
 				const page = index + 1;
 				pageJump.value = String(page);
@@ -1245,8 +1251,11 @@ async function capturePdfPages<T>(url: string, pageCount: number, sampler: strin
 				pageJump.dispatchEvent(new Event('change', { bubbles: true }));
 				const rendered = await browserWait(() => {
 					if (pages.dataset.renderedPublicationId !== generation.publicationId || pageJump.value !== String(page)) return null;
-					if (!canvasEvidence().some((canvas) => canvas.page === page && canvas.nonBlank)) return null;
-					return pages.querySelector('.pdf-sheet[data-page="' + page + '"] canvas');
+					if (Number(pages.dataset.zoomRatio) !== 1) return null;
+					// The viewer retains the previous bitmap while rerasterizing in place.
+					const surface = pages.querySelector('.pdf-sheet[data-page="' + page + '"] canvas');
+					if (!surface || Math.abs(surface.width - surface.clientWidth) > 1 || Math.abs(surface.height - surface.clientHeight) > 1) return null;
+					return canvasEvidence().some((canvas) => canvas.page === page && canvas.nonBlank) ? surface : null;
 				}, 'report image raster for page ' + page, 8_000);
 				output.push(await samplePage(page, rendered, index));
 			}

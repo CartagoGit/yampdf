@@ -2,12 +2,14 @@
 id: x-2d27d722
 title: "Restore scroll position when returning to source comparison"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-30
 delendai-version: 0.5.0
 createdAt: 2026-12-30T20:41:18.967Z
+shipped-in:
+  - "9706b2ade5c957bd98a3ed5574fc6ce99e32131d"
 ---
 
 # x-2d27d722 — Restore scroll position when returning to source comparison
@@ -29,7 +31,7 @@ Expanding a source pane can clamp its scroll coordinates, and identical accessib
 - global_gate: none
 
 ### S1 — Restore comparison offsets and identify file actions
-- **Status**: review
+- **Status**: done
 - **Files**: `libs/app-shell/code-focus.ui.ts`, `apps/docs/tests/playground.spec.ts`
 - **Gate**: none
 - **Decisions**: none
@@ -37,8 +39,10 @@ Expanding a source pane can clamp its scroll coordinates, and identical accessib
   - "Run `bun run typecheck` and `bun run validate`."
   - "Run `bun test apps/docs/tests/playground.spec.ts` to verify localized accessible names, stable focus and both scroll axes in Chromium at narrow and wide viewport widths."
 - shipped-in: `9706b2ade5c9`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 9706b2ade5c9, validate exit 0 and tests 17/17 claimed, no recorded run cited; acceptance 2/2: (1) `bun run typecheck` passed in G101. The G100 DelendAI full certification passed `bun run validate` against 2b4a48e4; the shipped 9706b2a commit is an ancestor … (2) The full Docs playground Chromium suite passed: 17 tests, 532 assertions. The source-comparison case checks Spanish at 390px and English at 1440px, per-file lo… — The relevant Chromium test passed at narrow and wide viewport sizes, and the certified full validate base contains the shipped change.
 
 ## acceptance
 
