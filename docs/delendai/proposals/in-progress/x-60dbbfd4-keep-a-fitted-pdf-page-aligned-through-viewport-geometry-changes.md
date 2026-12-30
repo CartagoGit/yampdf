@@ -2,7 +2,7 @@
 id: x-60dbbfd4
 title: "Keep a fitted PDF page aligned through viewport geometry changes"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-30
