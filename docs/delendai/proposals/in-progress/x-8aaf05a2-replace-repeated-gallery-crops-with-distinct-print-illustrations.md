@@ -2,7 +2,7 @@
 id: x-8aaf05a2
 title: "Replace repeated gallery crops with distinct print illustrations"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
