@@ -37,6 +37,10 @@ pub use large_repeat_service::{LargeRepeatLimits, LargeRepeatResult, repeat_to_p
 mod repeat_link_service;
 use repeat_link_service::{LinkDestinations, LinkTemplate, resolve as resolve_link_object};
 
+#[path = "pdf_service/standard_font_service.rs"]
+mod standard_font_service;
+use standard_font_service::StandardFontPool;
+
 const PT_PER_MM: f64 = 72.0 / 25.4;
 
 /// The most pages a repeat may produce. Every page of a repeated document
@@ -574,16 +578,16 @@ fn prepare_merge_source_import<F, C>(
     mut charge_inherited: C,
 ) -> Result<MergeSourceImportPlan, YamPdfError>
 where
-    F: FnMut(ObjectId) -> Result<(ObjectId, bool), YamPdfError>,
+    F: FnMut(ObjectId, &Object) -> Result<(ObjectId, bool), YamPdfError>,
     C: FnMut(&[u8], &Object) -> Result<(), YamPdfError>,
 {
     let mut mapping = BTreeMap::new();
     let mut alias_source_ids = std::collections::BTreeSet::new();
-    for old_id in src.objects.keys().copied() {
+    for (&old_id, object) in &src.objects {
         if selected_ids.as_ref().is_some_and(|ids| !ids.contains(&old_id)) {
             continue;
         }
-        let (new_id, is_alias) = allocate_id(old_id)?;
+        let (new_id, is_alias) = allocate_id(old_id, object)?;
         mapping.insert(old_id, new_id);
         if is_alias {
             alias_source_ids.insert(old_id);
@@ -1033,6 +1037,7 @@ fn merge_document<T: AsRef<[u8]>>(
         return Err(YamPdfError::new(INVALID_INPUT, op, "merge requires at least one input"));
     }
     let mut out = Document::with_version("1.0");
+    let mut fonts = StandardFontPool::default();
     let mut pages_by_input: Vec<Vec<ObjectId>> = Vec::with_capacity(inputs.len());
 
     for (input_index, bytes) in inputs.iter().enumerate() {
@@ -1071,7 +1076,7 @@ fn merge_document<T: AsRef<[u8]>>(
             op,
             input_index,
             None,
-            |_| Ok((out.new_object_id(), false)),
+            |_, object| fonts.allocate(object, || Ok(out.new_object_id())),
             |key, value| {
                 if let Some(budget) = &mut budget {
                     let cost = 32usize
@@ -1396,7 +1401,7 @@ pub fn arrange_pages_in_order<T: AsRef<[u8]>>(
             op,
             source.input_index,
             None,
-            |_| Ok((out.new_object_id(), false)),
+            |_, _| Ok((out.new_object_id(), false)),
             |_, _| Ok(()),
         )?;
         let imported = emit_merge_source(source.document, plan, op, |new_id, object| {

@@ -7,7 +7,7 @@ use super::bounded_pdf_writer_service::{
 use super::bulk_merge_form_service::{MergedForms, read_source_form};
 use super::{
     effective_pdf_version, emit_merge_source, load_merge_source, prepare_merge_source_import,
-    preserve_pdf_version,
+    preserve_pdf_version, StandardFontPool,
 };
 use crate::contract::errors_constant::{
     YamPdfError, CANCELLED, INVALID_INPUT, IO_ERROR, RESOURCE_MISSING,
@@ -208,6 +208,7 @@ pub fn merge_files_to_path_with_receipt<P: AsRef<Path>>(
     let mut imported_objects = 0_usize;
     let mut total_input_bytes = 0_u64;
     let mut merged_forms = MergedForms::default();
+    let mut fonts = StandardFontPool::default();
     let mut canonical_images = HashMap::<[u8; 32], ObjectId>::new();
     let output_object_limit = limits
         .max_objects
@@ -314,24 +315,19 @@ pub fn merge_files_to_path_with_receipt<P: AsRef<Path>>(
             .collect();
         let selected_ids =
             reachable_source_ids(&src, &source_page_ids, Some(&aliases), |_| true, input_index, OPERATION)?;
-        let alias_count = selected_ids
-            .iter()
-            .filter(|source_id| aliases.contains_key(source_id))
-            .count();
-        let selected_object_count = selected_ids.len().saturating_sub(alias_count);
-        let next_objects = imported_objects
-            .checked_add(selected_object_count)
-            .ok_or_else(|| invalid("total retained object count overflow"))?;
         let next_pages = page_tree.pages().checked_add(source_page_ids.len())
             .ok_or_else(|| invalid("total page count overflow"))?;
         let tree_nodes = page_tree.extra_nodes(next_pages)
             .ok_or_else(|| invalid("page tree object count overflow"))?;
-        if next_objects.checked_add(tree_nodes).is_none_or(|count| count > output_object_limit - 2) {
-            return Err(indexed_invalid(
-                input_index,
-                "retained object count exceeds configured limit",
-            ));
-        }
+        // Charge only emitted objects. Both image and standard-font aliases reuse IDs.
+        let mut allocate = || {
+            imported_objects = imported_objects.checked_add(1)
+                .ok_or_else(|| invalid("total retained object count overflow"))?;
+            if imported_objects.checked_add(tree_nodes).is_none_or(|count| count > output_object_limit - 2) {
+                return Err(indexed_invalid(input_index, "retained object count exceeds configured limit"));
+            }
+            allocate_output_id(&mut next_id, input_index)
+        };
 
         preserve_pdf_version(&mut version, effective_pdf_version(&src));
         writer
@@ -345,7 +341,7 @@ pub fn merge_files_to_path_with_receipt<P: AsRef<Path>>(
             OPERATION,
             input_index,
             Some(selected_ids.clone()),
-            |source_id| match image_decisions.get(&source_id).copied() {
+            |source_id, object| match image_decisions.get(&source_id).copied() {
                 Some(ImageDecision::EarlierOutput(output_id)) => Ok((output_id, true)),
                 Some(ImageDecision::SourceObject(canonical_source_id)) => {
                     let output_id = local_output_ids
@@ -360,12 +356,12 @@ pub fn merge_files_to_path_with_receipt<P: AsRef<Path>>(
                     Ok((output_id, true))
                 }
                 Some(ImageDecision::Canonical(identity)) => {
-                    let output_id = allocate_output_id(&mut next_id, input_index)?;
+                    let output_id = allocate()?;
                     local_output_ids.insert(source_id, output_id);
                     pending_canonical_images.push((identity, source_id, output_id));
                     Ok((output_id, false))
                 }
-                None => Ok((allocate_output_id(&mut next_id, input_index)?, false)),
+                None => fonts.allocate(object, &mut allocate),
             },
             |_, _| Ok(()),
         )?;
@@ -414,7 +410,6 @@ pub fn merge_files_to_path_with_receipt<P: AsRef<Path>>(
                 canonical_images.entry(identity).or_insert(output_id);
             }
         }
-        imported_objects = next_objects;
     }
 
     check_progress(cancel, deadline)?;
