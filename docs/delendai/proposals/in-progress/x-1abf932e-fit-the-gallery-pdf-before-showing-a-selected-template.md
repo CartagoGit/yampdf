@@ -2,7 +2,7 @@
 id: x-1abf932e
 title: "Fit the gallery PDF before showing a selected template"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-30
