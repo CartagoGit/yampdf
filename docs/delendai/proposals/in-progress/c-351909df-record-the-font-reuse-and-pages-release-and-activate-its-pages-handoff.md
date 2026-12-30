@@ -2,7 +2,7 @@
 id: c-351909df
 title: "Record the font reuse and Pages release and activate its Pages handoff"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
