@@ -2,7 +2,7 @@
 id: x-1149a991
 title: "Separate superseded benchmark inputs from active comparisons"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-29
