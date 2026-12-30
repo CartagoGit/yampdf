@@ -2,7 +2,7 @@
 id: c-4b49811a
 title: "Record the certified Pages layout and print size release at the validated merge"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-30
@@ -29,13 +29,16 @@ Pages must receive a reconciled ledger matching the source and GitHub Releases a
 - global_gate: none
 
 ### S1 — Follow the promoted commit and verify all tagged release notes
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [c-67966f61, x-76c904ff, x-4bb9421a]
 - **Files**: `releases/state.json`, `new:docs/delendai/evidence/git-release-0.71.0.md`
 - **Gate**: type
 - **Decisions**: Verify annotated tag objects, public notes and an identical merge tree. Use the Release Engine twice and compare the resulting ledger.
 - acceptance:
   - "Run `bun run validate` and verify idempotent application release recording against public GitHub Releases."
+- shipped-in: `143e9302cd30`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -44,4 +47,4 @@ Pages must receive a reconciled ledger matching the source and GitHub Releases a
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-30T23:46:02.996Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/c-4b49811a-all/record-0710"}
+- ledger: {"activeMs":159345,"agent":"gpt-6.3-astra","at":"2026-12-30T23:46:02.996Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/c-4b49811a-all/record-0710","wallMs":159345}
