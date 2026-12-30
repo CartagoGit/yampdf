@@ -241,7 +241,7 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
     expect(spanish).toContain('data-day="2026-12-08" data-count="17"');
     expect(spanish).toContain('data-day="2026-12-09" data-count="missing"');
     expect(spanish).toContain('data-day="2026-12-10" data-count="0"');
-    expect(spanish).toContain('aria-valuetext="10 dic 2026 · 0"');
+    expect(spanish).toContain('aria-label="10 dic 2026 · 0"');
     expect(spanish).not.toContain('data-downloads-combined-total');
     expect(await Bun.file(join(output, "assets", "downloads.ui.js")).exists()).toBe(true);
     const embedded = await Bun.file(join(output, "assets", "downloads-data.json")).json() as { snapshot: DownloadSnapshot };
@@ -351,6 +351,8 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
             }
             expect(geometry[4]).toBeLessThanOrEqual(geometry[5]);
             expect(geometry[6]).toContain("5");
+            expect(await browser.client.evaluate(`document.getElementById('downloads-share-name').textContent`)).toContain("test-daily-package");
+            expect(await browser.client.evaluate(`document.querySelector('.downloads__chart input[type=range]')`)).toBeNull();
             expect(await browser.client.evaluate(`document.querySelector('.downloads__ring-value strong').textContent`)).toMatch(/22[,.]7/);
             const firstChoice = await browser.client.evaluate(`(() => {
               const button = document.querySelector('.downloads__share-list button');
@@ -383,8 +385,8 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
             expect(await browser.client.evaluate(`(() => {
               const chart = document.querySelector('.downloads__chart');
               const bars = [...chart.querySelector('[data-day="2026-12-08"]').children].map(node => node.getBoundingClientRect());
-              const slider = chart.querySelector('input[type=range]');
-              slider.focus({ preventScroll: true });
+              const dayButton = chart.querySelector('[data-day="2026-12-08"]');
+              dayButton.focus({ preventScroll: true });
               return bars.length === 2 && bars[0].height > bars[1].height && Math.abs(bars[0].top - bars[1].bottom) < 1;
             })()`)).toBe(true);
             expect(await details()).toEqual(measured);

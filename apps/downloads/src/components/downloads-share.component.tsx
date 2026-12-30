@@ -1,5 +1,5 @@
 /** @jsx h */
-import { h } from 'preact';
+import { h, type VNode } from 'preact';
 import { useState } from 'preact/hooks';
 import { AppPanel } from '../../../../libs/app-shell/app-panel.component.tsx';
 import type { DownloadObservation, PackageIdentity } from '../../../../libs/package-downloads/downloads.model.ts';
@@ -12,7 +12,7 @@ const labels = {
 	pt: ['Downloads medidos por pacote', 'Downloads medidos por versão'],
 } as const;
 
-export interface ShareItem { key: string; label: string; compactLabel?: string; count: number; color: number }
+export interface ShareItem { key: string; label: string; icon?: VNode | null; count: number; color: number }
 
 // Only dated version observations can describe a specific period. Prefer one
 // exact-period observation over its constituent daily rows for the same version.
@@ -69,7 +69,9 @@ export function npmVersionShares(observations: readonly DownloadObservation[]): 
 export function DownloadsShare({ items, versions, rolling, locale, period, interactive }: {
 	items: readonly ShareItem[]; versions: boolean; rolling: boolean; locale: DownloadsLocale; period: string; interactive: boolean;
 }) {
-	const [selection, select] = useState('');
+	const [selection, setSelection] = useState('');
+	const [tooltip, setTooltip] = useState(false);
+	const select = (key: string) => { setSelection(key); setTooltip(true); };
 	const active = items.find(row => row.key === selection) ?? items[0];
 	const total = items.reduce((sum, row) => sum + row.count, 0);
 	const number = new Intl.NumberFormat(locale);
@@ -78,7 +80,10 @@ export function DownloadsShare({ items, versions, rolling, locale, period, inter
 	let offset = 0;
 	return <AppPanel as="figure" className="downloads__share">
 		<figcaption><h2>{labels[locale][versions ? 1 : 0]}</h2><small>{rolling ? rollingLabels[locale] : period}{versions && ` · ${reportedTotals[locale]}: ${number.format(total)}`}</small></figcaption>
-		{items.length ? <div class="downloads__share-content">
+		{items.length ? <div class="downloads__share-content"
+			onPointerLeave={event => { if (event.pointerType === 'mouse' && !event.currentTarget.contains(document.activeElement)) setTooltip(false); }}
+			onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setTooltip(false); }}
+			onKeyDown={event => { if (event.key === 'Escape') setTooltip(false); }}>
 			<div class="downloads__ring">
 				<svg viewBox="0 0 120 120" aria-hidden="true">
 					<circle cx="60" cy="60" r="48" class="downloads__ring-track" />
@@ -96,12 +101,14 @@ export function DownloadsShare({ items, versions, rolling, locale, period, inter
 				{active && <div class="downloads__ring-value" aria-hidden="true"><strong>{share(active.count)}</strong><span>{number.format(active.count)}</span></div>}
 			</div>
 			<ul class="downloads__share-list">{items.map(row => <li key={row.key}><button type="button" disabled={!interactive}
-				data-series-color={row.color} aria-pressed={row.key === active?.key} onClick={() => select(row.key)}
+				data-series-color={row.color} aria-label={`${row.label} · ${number.format(row.count)} · ${share(row.count)}`}
+				aria-describedby={tooltip && row.key === active?.key ? 'downloads-share-name' : undefined} aria-pressed={row.key === active?.key} onClick={() => select(row.key)}
 				onFocus={() => select(row.key)} onPointerEnter={event => { if (event.pointerType === 'mouse') select(row.key); }}>
-				<span class="downloads__series-swatch" aria-hidden="true" /><span class={row.compactLabel ? 'downloads__legend-full' : undefined}>{row.label}</span>
-				{row.compactLabel && <span class="downloads__legend-short" aria-hidden="true">{row.compactLabel}</span>}
+				<span class="downloads__series-swatch" aria-hidden="true" />
+				{versions ? <span>{row.label}</span> : row.icon ?? <span aria-hidden="true">◇</span>}
 				<strong>{number.format(row.count)}</strong><small>{share(row.count)}</small>
 			</button></li>)}</ul>
+			<span id="downloads-share-name" role="tooltip" class="downloads__share-tooltip" hidden={!tooltip || active?.key !== selection}>{active?.label}</span>
 		</div> : <p>{downloadsCopy[locale].noFreshMeasurement}</p>}
 	</AppPanel>;
 }

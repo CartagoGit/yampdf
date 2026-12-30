@@ -271,11 +271,18 @@
   }
 
   &__share-content {
+    position: relative;
     display: grid;
     grid-template-columns: minmax(5rem, .7fr) minmax(0, 1.3fr);
     gap: var(--space-3);
     align-items: center;
     font-variant-numeric: tabular-nums;
+  }
+  &__share-tooltip {
+    position: absolute; z-index: 1; inset-inline-end: 0; bottom: 100%; max-width: 100%;
+    padding: var(--space-1) var(--space-2); background: var(--panel); color: var(--ink);
+    border: 1px solid var(--line); border-radius: var(--radius-sm); pointer-events: none;
+    overflow-wrap: anywhere;
   }
   &__ring {
     position: relative;
@@ -404,19 +411,7 @@
     font-size: .8rem;
     font-variant-numeric: tabular-nums;
 
-    input, .downloads__ticks { grid-column: 2; }
-    input {
-      width: 100%;
-      min-height: 2.75rem;
-      margin: 0;
-      accent-color: var(--accent-text);
-      cursor: pointer;
-
-      &:focus-visible {
-        outline: 2px solid var(--focus);
-        outline-offset: 2px;
-      }
-    }
+    .downloads__ticks { grid-column: 2; }
   }
 
   &__scale, &__ticks { display: flex; justify-content: space-between; }
@@ -430,6 +425,9 @@
   }
 
   &__bar {
+    appearance: none; padding: 0; min-height: 0; border: 0; border-radius: 0;
+    background: transparent; align-items: stretch;
+    &:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; }
     display: flex;
     flex: 1 1 0;
     flex-direction: column-reverse;
@@ -458,7 +456,7 @@
   }
 
   &__day-details {
-    position: absolute; z-index: 1; bottom: 3rem; inset-inline-end: 0;
+    position: absolute; z-index: 1; bottom: calc(100% - var(--space-1)); inset-inline-end: 0;
     max-width: min(100%, 22rem); pointer-events: none;
     grid-column: 1 / -1;
     display: grid;

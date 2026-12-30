@@ -111,7 +111,7 @@ export function DownloadsChart({ series, locale, prefix, end, days, interactive,
 	const period = date.formatRange(firstDay, lastDay);
 	const rolling = npmWeek ? npmVersionShares(observations) : [];
 	const versions = rolling.length ? rolling : singleSource ? versionShares(observations, packages, timeline[0]!.iso, end) : [];
-	const shares = versions.length ? versions : series.map(row => ({ key: row.package.componentId, label: row.label, compactLabel: compactLanguage(row.package), count: row.total, color: row.color }));
+	const shares = versions.length ? versions : series.map(row => ({ key: row.package.componentId, label: row.label, icon: DownloadLanguageIcon({ id: row.package.componentId, locale, prefix }), count: row.total, color: row.color }));
 	return (
 		<div class="downloads__charts" data-downloads-section="chart">
 			<AppPanel as="figure" className="downloads__chart">
@@ -142,8 +142,20 @@ export function DownloadsChart({ series, locale, prefix, end, days, interactive,
 						{max > 1 && <span>{number.format(max / 2)}</span>}
 						<span>0</span>
 					</div>
-					<div class="downloads__bars" aria-hidden="true">
-						{timeline.map(({ iso, known, total: count, entries }) => <span class="downloads__bar" key={iso}
+					<div class="downloads__bars" role="group" aria-label={text.chart}
+						onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setShowDetails(false); }}
+						onKeyDown={event => {
+							const buttons = [...event.currentTarget.querySelectorAll('button')];
+							const index = buttons.indexOf(event.target as HTMLButtonElement);
+							const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: buttons.length - 1 }[event.key];
+							if (next === undefined) return;
+							event.preventDefault();
+							buttons[Math.max(0, Math.min(next, buttons.length - 1))]?.focus();
+						}}>
+						{timeline.map(({ iso, known, total: count, entries }) => <button type="button" class="downloads__bar" key={iso} disabled={!interactive}
+							tabIndex={iso === active.iso ? 0 : -1} onFocus={() => describe(iso)}
+							aria-label={`${date.format(new Date(iso + 'T00:00:00Z'))} · ${known ? number.format(count) : text.noFreshMeasurement}`}
+							aria-describedby={iso === active.iso && showDetails ? 'downloads-day-details' : undefined}
 							data-day={iso} data-count={known ? count : 'missing'} data-current={active.iso === iso || undefined}
 							onPointerEnter={event => { if (event.pointerType !== 'touch') describe(iso); }}
 							onClick={() => describe(iso)}>
@@ -152,20 +164,13 @@ export function DownloadsChart({ series, locale, prefix, end, days, interactive,
 									data-series={item.componentId} data-series-color={color} data-series-count={count}
 									style={{ '--download-bar-size': `${count / max * 100}%` }} />
 							) : null)}
-						</span>)}
+						</button>)}
 					</div>
 					<div class="downloads__ticks" aria-hidden="true">
 						<span>{tick.format(firstDay)}</span>
 						{days > 3 && <span>{tick.format(timeline[Math.floor(days / 2)]!.day)}</span>}
 						{days > 1 && <span>{tick.format(lastDay)}</span>}
 					</div>
-					<input type="range" min="0" max={days - 1} value={timeline.indexOf(active)} disabled={!interactive}
-						aria-label={text.chart}
-						aria-valuetext={`${activeDate} · ${active.known ? number.format(active.total) : text.noFreshMeasurement}`}
-						aria-describedby={showDetails ? 'downloads-day-details' : undefined}
-						onInput={event => describe(timeline[event.currentTarget.valueAsNumber]!.iso)}
-						onFocus={() => setShowDetails(true)}
-						onBlur={() => setShowDetails(false)} />
 					<div class="downloads__day-details" id="downloads-day-details" role="tooltip" hidden={!showDetails}>
 						<time dateTime={active.iso}>{activeDate}</time>
 						<ul>
