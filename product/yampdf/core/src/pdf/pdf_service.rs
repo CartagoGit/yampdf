@@ -1496,9 +1496,49 @@ fn validate_arrangement_catalog(
     Ok(())
 }
 
+// The merge writer already uses a PDF 1.5+ cross-reference stream. Pack
+// repeated page dictionaries only when the extra serialization scratch is
+// bounded. Stream payloads are passed through, never recompressed here.
+fn can_pack_merge_objects(document: &Document) -> bool {
+    const MIN_PAGES: usize = 8;
+    const MAX_PACKING_WEIGHT: usize = 4 * 1024 * 1024;
+    if document.page_iter().nth(MIN_PAGES - 1).is_none() {
+        return false;
+    }
+    // The writer also indexes direct objects, including streams.
+    let mut weight = document.objects.len().saturating_mul(MergeGraphBudget::OBJECT_INDEX_BYTES);
+    if weight > MAX_PACKING_WEIGHT {
+        return false;
+    }
+    for object in document.objects.values() {
+        match object {
+            Object::Stream(stream) => {
+                if matches!(stream.dict.get(b"Length"), Ok(Object::Reference(_)))
+                    || stream.dict.has_type(b"ObjStm") || stream.dict.has_type(b"XRef")
+                {
+                    return false;
+                }
+            }
+            Object::Dictionary(_) => {
+                weight = weight.saturating_add(estimated_object_bytes(object));
+                if weight > MAX_PACKING_WEIGHT {
+                    return false;
+                }
+            }
+            // Keep indirect scalars (including stream lengths) and arrays standalone.
+            _ => return false,
+        }
+    }
+    true
+}
+
 fn save_merged_document(mut document: Document, op: &str) -> Result<Vec<u8>, YamPdfError> {
     let mut buffer = Vec::new();
-    document.save_to(&mut buffer).map_err(|error| {
+    if can_pack_merge_objects(&document) {
+        document.save_modern(&mut buffer)
+    } else {
+        document.save_to(&mut buffer)
+    }.map_err(|error| {
         YamPdfError::new(IO_ERROR, op, format!("merge save: {error}"))
     })?;
     Ok(buffer)
