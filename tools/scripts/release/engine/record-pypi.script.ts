@@ -55,6 +55,8 @@ function assertNewPythonProvenance(receipt: Record<string, unknown>): void {
  'New Python receipt requires verified publish attestations for the exact wheel and sdist');
 }
 interface PublisherJob {
+ started_at?: string;
+ completed_at?: string;
  name: string;
  conclusion: string;
  steps?: { name: string; conclusion: string }[];
@@ -71,6 +73,29 @@ export function assertPythonPublisherJobs(jobs: { total_count: number; jobs: Pub
   'Recovery requires successful candidate and private qualification before the failed publisher');
 }
 
+type AttemptJobs = { total_count: number; jobs: PublisherJob[] };
+
+export function assertObserverRetry(original: AttemptJobs, retry: AttemptJobs): void {
+ const step = 'Prove ordinary public Python install and disconnected warm rendering';
+ const job = (attempt: AttemptJobs, name: string, conclusion: string) => {
+  ensure(attempt.total_count === 4 && attempt.jobs.length === 4, 'Expected exactly four Python jobs');
+  const matches = attempt.jobs.filter(item => item.name === name);
+  ensure(matches.length === 1 && matches[0]?.conclusion === conclusion, 'Unexpected Python job: ' + name);
+  return matches[0];
+ };
+ for (const name of ['candidate / stage-candidate', 'qualify', 'publish']) {
+  const prior = job(original, name, 'success');
+  const carried = job(retry, name, 'success');
+  // GitHub assigns fresh IDs to carried jobs, but keeps their execution times.
+  ensure(prior.started_at && prior.completed_at && prior.started_at === carried.started_at
+   && prior.completed_at === carried.completed_at, 'Expected an observation-only retry');
+ }
+ for (const [jobs, result] of [[original, 'failure'], [retry, 'success']] as const) {
+  ensure(job(jobs, 'observe', result).steps?.some(item => item.name === step && item.conclusion === result),
+   'Expected the Python public install and rendering step');
+ }
+}
+
 function assertProofCandidateIdentity(proof: unknown, promotion: number, certifiedCandidate: string): void {
  const candidate = (proof as { candidate?: { promotion?: number; certifiedCandidate?: string } }).candidate;
  ensure(candidate?.promotion === promotion && candidate.certifiedCandidate === certifiedCandidate, 'Python proof promotion identity differs');
@@ -79,21 +104,33 @@ function assertProofCandidateIdentity(proof: unknown, promotion: number, certifi
 async function main() {
  const { values, positionals } = parseArgs({ options: {
   candidate: { type: 'string' }, tag: { type: 'string' }, promotion: { type: 'string' }, run: { type: 'string' }, attempt: { type: 'string' },
-  'public-proof': { type: 'string' }, 'recovery-private-proof': { type: 'string' }, 'workflow-promotion': { type: 'string' }, record: { type: 'boolean' },
+  'observation-attempt': { type: 'string' }, 'public-proof': { type: 'string' }, 'recovery-private-proof': { type: 'string' }, 'workflow-promotion': { type: 'string' }, record: { type: 'boolean' },
  } });
  const positive = (value: string | undefined) => /^[1-9]\d*$/u.test(value ?? '') && Number.isSafeInteger(Number(value));
  const recovery = values['recovery-private-proof'] !== undefined;
  ensure(!positionals.length && values.candidate && values.tag && values['public-proof'] && [values.run, values.attempt, values.promotion].every(positive)
   && (recovery ? positive(values['workflow-promotion']) : values['workflow-promotion'] === undefined), 'Expected candidate/tag/promotion/run/attempt/public-proof');
  const run = Number(values.run), attempt = Number(values.attempt);
+ const observer = values['observation-attempt'];
+ const observationAttempt = Number(observer ?? attempt);
+ if (observer !== undefined) ensure(!recovery && positive(observer) && observationAttempt > attempt, 'Expected later observation attempt');
  const workflow = JSON.parse(readGithub(`actions/runs/${run}/attempts/${attempt}`).toString());
  ensure(workflow.id === run && workflow.run_attempt === attempt && workflow.path === '.github/workflows/publish-pypi.yml' && workflow.event === 'workflow_dispatch'
-  && workflow.status === 'completed' && workflow.conclusion === (recovery ? 'failure' : 'success') && workflow.head_branch === 'main'
+  && workflow.status === 'completed' && workflow.conclusion === (recovery || observer ? 'failure' : 'success') && workflow.head_branch === 'main'
   && workflow.repository?.full_name === repository && workflow.head_repository?.full_name === repository && /^[a-f0-9]{40}$/u.test(workflow.head_sha)
   && (!recovery || workflow.display_title === `PyPI ${values.tag} (publish)`),
   'Expected exact protected Python workflow');
  const jobs = JSON.parse(readGithub(`actions/runs/${run}/attempts/${attempt}/jobs?per_page=100`).toString());
  assertPythonPublisherJobs(jobs, recovery);
+ if (observer) {
+  const path = `actions/runs/${run}/attempts/${observationAttempt}`;
+  const retry = JSON.parse(readGithub(path).toString());
+  ensure(retry.id === run && retry.run_attempt === observationAttempt && retry.head_sha === workflow.head_sha
+   && retry.path === workflow.path && retry.event === workflow.event && retry.head_branch === workflow.head_branch
+   && retry.repository?.full_name === repository && retry.head_repository?.full_name === repository
+   && retry.status === 'completed' && retry.conclusion === 'success', 'Observation must succeed on the same protected run');
+  assertObserverRetry(jobs, JSON.parse(readGithub(path + '/jobs?per_page=100').toString()));
+ }
  const evidence = recovery ? null : JSON.parse(readArtifact(run, attempt, 'python-publication', 'python-publication.json', workflow.head_sha).toString());
  const candidate = await admitPythonCandidate({ directory: values.candidate, tag: values.tag, promotion: Number(values.promotion) }, ROOT, pythonDefaultProofDependencies);
  git(['merge-base', '--is-ancestor', workflow.head_sha, 'refs/remotes/origin/main'], ROOT);
@@ -130,7 +167,7 @@ async function main() {
  assertProofCandidateIdentity(privateProof, candidate.promotion, candidate.certifiedCandidate);
  const publicProof = readPublicConsumerReceipt(values['public-proof']);
  const publicBytes = readFileSync(values['public-proof']);
- if (!recovery) assertSameRunPublicProof(readArtifact(run, attempt, 'python-public-proof', 'python-public-proof.json', workflow.head_sha), publicBytes);
+ if (!recovery) assertSameRunPublicProof(readArtifact(run, observationAttempt, 'python-public-proof', 'python-public-proof.json', workflow.head_sha), publicBytes);
  const proof = validatePythonConsumerReceipt(publicProof, { ...expectation, origin: 'public' });
  ensure(sha(JSON.stringify(JSON.parse(publicBytes.toString()))) === proof.sha256, 'Public proof changed during admission');
  assertProofCandidateIdentity(publicProof, candidate.promotion, candidate.certifiedCandidate);
@@ -152,6 +189,7 @@ async function main() {
   pep440Version: observation.pep440Version, commit: candidate.commit, componentTag: candidate.tag, packagePromotion: candidate.promotion,
   workflowCommit: workflow.head_sha, run, attempt, files: observation.files, publicConsumer: proof, observedAt: new Date().toISOString(),
   ...(!historical ? { provenance } : {}),
+  ...(observer ? { observationAttempt } : {}),
   ...(recovery ? { recovery: { originalWorkflowConclusion: 'failure', originalQualification: 'success', workflowPromotion,
    workflowCertifiedCandidate: authority.headRefOid, packageCertifiedCandidate: candidate.certifiedCandidate, candidateReceiptSha256: candidate.receiptSha256,
    privateProofSha256: privateValidation.sha256, privateProofFileSha256: sha(privateBytes), publicProofFileSha256: sha(publicBytes),
