@@ -2,7 +2,7 @@
 id: x-562b2594
 title: "Preserve readable server-rendered commands and copy actions after hydration"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
