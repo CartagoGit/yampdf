@@ -2,7 +2,7 @@
 id: x-6a17ba2a
 title: "Anchor the mobile navigation footer inside the drawer"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-30
@@ -29,13 +29,16 @@ The general page footer style overrides the drawer footer auto margin, leaving e
 - global_gate: none
 
 ### S1 — Keep the drawer footer at the bottom and scroll within its panel
-- **Status**: pending
+- **Status**: review
 - **Files**: `libs/app-shell/_workspace-navigation.scss`, `apps/docs/tests/site-shell.spec.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "Run `bun run typecheck` and `bun run validate`."
   - "Run the mobile drawer case in `bun test apps/docs/tests/site-shell.spec.ts` with Chromium at 366 by 887 and a shorter viewport on Docs and Pages Preview."
+- shipped-in: `47fc531d6b55`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
@@ -45,4 +48,4 @@ The general page footer style overrides the drawer footer auto margin, leaving e
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-30T22:17:31.283Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/x-6a17ba2a-all/mobile-drawer-footer"}
+- ledger: {"activeMs":506000,"agent":"gpt-6.2-sol","at":"2026-12-30T22:17:31.283Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/x-6a17ba2a-all/mobile-drawer-footer","wallMs":506000}
