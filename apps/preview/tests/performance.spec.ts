@@ -709,9 +709,26 @@ const SEMANTIC_BROWSER_HELPERS = `
     }
     return { page: Number(canvas.closest('.pdf-sheet')?.dataset.page), width: canvas.width, height: canvas.height, nonBlank };
   });
+  let sessionReads = 0;
   const readExactPublication = async (expectedTemplateId, previousPublicationId = '') => {
     const root = document.documentElement;
     const pages = byId('pages');
+    // A previous or partially painted PDF cannot satisfy the server checks below.
+    // Recheck identity after the fetch as a newer publication can win during I/O.
+    const committed = root.dataset.committedPublicationId;
+    if (!committed || committed === previousPublicationId
+      || root.dataset.committedTemplateId !== expectedTemplateId
+      || pages?.dataset.pdfPublicationId !== committed
+      || pages.dataset.renderedPublicationId !== committed) {
+      window.__s4PublicationDiagnostic = {
+        expectedTemplateId, previousPublicationId, committed,
+        committedTemplateId: root.dataset.committedTemplateId,
+        viewerPublicationId: pages?.dataset.pdfPublicationId,
+        renderedPublicationId: pages?.dataset.renderedPublicationId,
+      };
+      return null;
+    }
+    sessionReads++;
     const sessionResponse = await fetch('/api/session', { cache: 'no-store' });
     if (!sessionResponse.ok) return null;
     const session = await sessionResponse.json();
@@ -824,6 +841,7 @@ const SEMANTIC_BROWSER_HELPERS = `
     if (!exactDownload || !exactHeaders || !exactSession || !exactPdfMagic) return null;
     return {
       templateId: expectedTemplateId,
+      sessionReads,
       viewport: [innerWidth, innerHeight],
       revision: session.revision,
       publicationId: generation.publicationId,
@@ -868,6 +886,7 @@ interface CanvasEvidence {
 }
 
 interface BrowserPublicationEvidence {
+	readonly sessionReads: number;
 	readonly templateId: string;
 	readonly viewport: readonly [number, number];
 	readonly revision: number;
@@ -1373,6 +1392,16 @@ describe('integrated built-in viewport matrix', () => {
 					expectExactPublication(evidence, templateId, [width, height]);
 					publications.push(evidence);
 				}
+				// Re-reading the current publication as the previous one must stay local.
+				const staleReads = await browser.client.evaluate(`(async () => {
+					${SEMANTIC_BROWSER_HELPERS}
+					const { committedTemplateId, committedPublicationId } = document.documentElement.dataset;
+					await readExactPublication(committedTemplateId, committedPublicationId);
+					return sessionReads;
+				})()`);
+				expect(staleReads).toBe(0);
+				const reads = publications.reduce((sum, item) => sum + item.sessionReads, 0);
+				console.info('Preview matrix', { width, height, sessionReads: reads });
 				expect(new Set(publications.map((evidence) => evidence.templateId))).toEqual(new Set(BUILTIN_TEMPLATE_IDS));
 				expect(new Set(publications.map((evidence) => evidence.publicationId))).toHaveLength(19);
 				expect(new Set(publications.map((evidence) => evidence.applicationIntentId))).toHaveLength(19);
