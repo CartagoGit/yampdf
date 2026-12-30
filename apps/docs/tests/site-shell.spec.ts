@@ -163,6 +163,17 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
           });
           expect(await browser.client.evaluate(resultAnimation)).toBe("none");
           expect(await browser.client.evaluate('document.querySelector("#theme option[value=forest]").textContent')).toBe(locale === "es" ? "Bosque" : "Forest");
+          if (width <= 700) {
+            const toggle = `document.querySelector('[aria-controls="site-drawer"]')`;
+            await browser.client.evaluate(`${toggle}.focus()`);
+            await press(browser.client, " ", "Space", 32);
+            expect(await browser.client.evaluate('document.querySelector("#site-drawer").open')).toBe(true);
+            expect(await browser.client.evaluate('document.querySelector("#site-drawer footer") !== null')).toBe(true);
+            await press(browser.client, "Escape", "Escape", 27);
+            expect(await browser.client.evaluate(`document.activeElement === ${toggle}`)).toBe(true);
+            await press(browser.client, " ", "Space", 32);
+          }
+          expect(await browser.client.evaluate('Array.from(document.querySelectorAll("footer a")).every(link => !link.textContent.trim() && link.hasAttribute("aria-label"))')).toBe(true);
           for (const [index, theme] of PREVIEW_LINK_THEMES.entries()) {
             await browser.client.evaluate(`document.getElementById('theme').closest('.dd').querySelector('[role="combobox"]').focus()`);
             await press(browser.client, " ", "Space", 32);

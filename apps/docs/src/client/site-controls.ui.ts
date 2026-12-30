@@ -4,6 +4,52 @@ import { applyAppTheme, isAppTheme, readAppTheme, saveAppLocale, saveAppTheme } 
 import { PREVIEW_LINK_LOCALES, resolveAppLocale } from "../../../../libs/capabilities/preview-link-preferences.constant.ts";
 
 const root = document.documentElement;
+function mountNavigation() {
+  const header = document.querySelector(".site-header");
+  const navigation = header?.querySelector(".app-shell__navigation");
+  const preferences = header?.querySelector(".app-shell__tools");
+  const trigger = header?.querySelector<HTMLButtonElement>('[aria-controls="site-drawer"]');
+  const drawer = header?.querySelector<HTMLDialogElement>("#site-drawer");
+  const footer = document.querySelector(".site-footer");
+  if (!header || !navigation || !preferences || !trigger || !drawer?.showModal || !footer) return;
+
+  // Move the existing controls so the selected theme, locale and event bindings survive resizing.
+  const compact = matchMedia("(max-width: 700px)");
+  const place = () => {
+    const focused = document.activeElement;
+    if (compact.matches) {
+      trigger.hidden = false;
+      drawer.append(navigation, preferences, footer);
+      if (drawer.contains(focused)) trigger.focus({ preventScroll: true });
+    } else if (drawer.contains(navigation)) {
+      const restore = drawer.open || focused === trigger;
+      drawer.close();
+      trigger.before(navigation, preferences);
+      document.getElementById("site-content")?.after(footer);
+      trigger.hidden = true;
+      if (restore) {
+        const target = focused instanceof HTMLElement && (navigation.contains(focused) || preferences.contains(focused))
+          ? focused : navigation.querySelector<HTMLElement>("[aria-current]") ?? navigation.querySelector("a");
+        target?.focus({ preventScroll: true });
+      }
+    }
+  };
+  trigger.addEventListener("click", () => {
+    drawer.showModal();
+    trigger.setAttribute("aria-expanded", "true");
+  });
+  drawer.querySelector("button")?.addEventListener("click", () => drawer.close());
+  drawer.addEventListener("close", () => trigger.setAttribute("aria-expanded", String(drawer.open)));
+  drawer.addEventListener("click", event => {
+    if (event.target !== drawer) return;
+    const rect = drawer.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right) drawer.close();
+  });
+  compact.addEventListener("change", place);
+  place();
+}
+mountNavigation();
+
 const themeSelect = document.querySelector<HTMLSelectElement>("#theme");
 const localeSelect = document.querySelector<HTMLSelectElement>("#lang");
 const theme = readAppTheme();
