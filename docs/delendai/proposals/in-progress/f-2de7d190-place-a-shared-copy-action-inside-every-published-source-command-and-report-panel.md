@@ -2,7 +2,7 @@
 id: f-2de7d190
 title: "Place a shared copy action inside every published source, command and report panel"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
