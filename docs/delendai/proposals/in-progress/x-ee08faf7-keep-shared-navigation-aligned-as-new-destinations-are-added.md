@@ -2,7 +2,7 @@
 id: x-ee08faf7
 title: "Keep shared navigation aligned as new destinations are added"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
