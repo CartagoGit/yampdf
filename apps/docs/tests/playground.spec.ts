@@ -191,6 +191,58 @@ function serveBuiltDocs(beforeControls?: () => Promise<void> | undefined) {
   });
 }
 
+test("SDK sample selectors use compact labels and original artwork", async () => {
+  const expected = {
+    ts: ["TypeScript", "/yampdf/assets/languages/typescript.svg"],
+    js: ["JavaScript", "/yampdf/assets/languages/javascript.svg"],
+    php: ["PHP", "/yampdf/assets/languages/php.svg"],
+    python: ["Python", "/yampdf/assets/languages/python.svg"],
+    dotnet: [".NET", "/yampdf/assets/languages/dotnetcore.svg"],
+    go: ["Go", "/yampdf/assets/languages/go.svg"],
+    java: ["Java", "/yampdf/assets/languages/java.svg"],
+  };
+  for (const route of ["playground", "es/playground", "fr/playground", "pt/playground"]) {
+    const html = readFileSync(resolve(dist, route, "index.html"), "utf8");
+    const selector = html.match(/<select[^>]*data-playground-language[^>]*>(.*?)<\/select>/s)?.[1];
+    const options = [...(selector ?? "").matchAll(/<option value="([^"]*)"[^>]*data-icon-src="([^"]*)"[^>]*>([^<]*)<\/option>/g)];
+    expect(Object.fromEntries(options.map(([, id, icon, title]) => [id, [title, icon]])), route).toEqual(expected);
+  }
+
+  const server = serveBuiltDocs();
+  let browser: Awaited<ReturnType<typeof openOwnedPreviewBrowser>> | undefined;
+  try {
+    browser = await openOwnedPreviewBrowser({
+      root, enginePath: browserPath(), url: new URL("/yampdf/es/playground/", server.url).href,
+      profilePrefix: "docs-sdk-labels-", width: 900, height: 720, noSandbox: process.platform === "linux",
+      defaultEvaluateTimeoutMs: 10_000, evaluateTimeoutMessage: () => "SDK selector evaluation timed out",
+      startupStderr: "capture",
+      startupError: (error, width, height, diagnostics) => `SDK selector at ${width}x${height}: ${error} ${diagnostics}`,
+      readyExpression: 'document.querySelector("[data-playground-language] + .dd-btn") !== null',
+    });
+    const options = await browser.client.evaluate(`(async () => {
+      const operation = document.querySelector('[data-playground-operation]');
+      operation.value = 'merge';
+      operation.dispatchEvent(new Event('change', { bubbles: true }));
+      const control = document.querySelector('[data-playground-language]').closest('.dd');
+      control.querySelector('.dd-btn').click();
+      const rows = [...control.querySelectorAll('.dd-option[role="option"]')];
+      return Object.fromEntries(await Promise.all(rows.map(async row => {
+        const icon = row.querySelector('img[data-icon-kind="language"]');
+        if (icon) await icon.decode();
+        return [row.dataset.value, [
+          row.querySelector('.dd-option-label').textContent,
+          icon?.naturalWidth > 0 && getComputedStyle(icon).filter === 'none' && getComputedStyle(icon).maskImage === 'none'
+            ? new URL(icon.currentSrc).pathname : null,
+        ]];
+      })));
+    })()`);
+    expect(options).toEqual(expected);
+  } finally {
+    await browser?.close();
+    await server.stop(true);
+  }
+}, 30_000);
+
 test("Pages opens a clean localized starter and preserves edits when switching templates", async () => {
   const server = serveBuiltDocs();
   try {
@@ -706,7 +758,16 @@ test("maps verified result fragments, source and local handoff to the same selec
     previewQuery: "?operation=inspect&language=php&example=inspect-pages&theme=brand",
     result: { kind: "json", sdkVersion: "1.2.3", runtime: "PHP 8.2.36", report: '{"pages":1}' },
   };
-  const html = renderPlayground({ locale: "es", base: "/yampdf/", routePath: "es/playground", examples: [merge, inspect] });
+  const dotnetPdf = "/yampdf/assets/playground-output/dotnet-merge-merge-documents.pdf";
+  const dotnetExample = buildSdkOperationExample(catalog, "dotnet", "merge")!;
+  const dotnet: PlaygroundExample = {
+    ...merge,
+    language: "dotnet", languageTitle: catalog.languages.find(({ id }) => id === "dotnet")!.title,
+    source: dotnetExample.source, entrypoint: dotnetExample.entrypoint, setup: dotnetExample.setup,
+    previewQuery: "?operation=merge&language=dotnet&example=merge-documents&theme=brand",
+    result: { kind: "pdf", sdkVersion: "1.2.3", runtime: ".NET 8.0.10", pdf: dotnetPdf, thumbnail: dotnetPdf.replace(/\.pdf$/, ".png") },
+  };
+  const html = renderPlayground({ locale: "es", base: "/yampdf/", routePath: "es/playground", examples: [merge, inspect, dotnet] });
   for (const command of ["npm install", "pip install", "composer require"]) expect(html).not.toContain(command);
   expect(html).toContain("Resultado del ejemplo");
   expect(html).toContain('<a href="https://example.com/yampdf.zip">Archivo de release verificado 1.2.3</a>');
@@ -716,6 +777,7 @@ test("maps verified result fragments, source and local handoff to the same selec
   expect(html).toContain('loading="lazy"');
   expect(html).toContain("TypeScript SDK 1.2.3 · Bun 1.4.3");
   expect(html).toContain("PHP SDK 1.2.3 · PHP 8.2.36");
+  expect(html).toContain(".NET SDK 1.2.3 · .NET 8.0.10");
   expect(html).toContain("data-playground-report");
   expect(html).toContain("data-playground-record-source");
   expect(html).toContain("data-example=\"inspect-pages\"");
