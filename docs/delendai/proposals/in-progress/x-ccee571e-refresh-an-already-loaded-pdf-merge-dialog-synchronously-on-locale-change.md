@@ -2,7 +2,7 @@
 id: x-ccee571e
 title: "Refresh an already loaded PDF merge dialog synchronously on locale change"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
