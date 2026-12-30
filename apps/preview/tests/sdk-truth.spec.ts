@@ -153,7 +153,7 @@ describe('truthful SDK source registry', () => {
 			const entry = set.files.find((file) => file.path === set.entrypoint)!.content;
 			expect(set.files.some((file) => file.path === 'job.json')).toBe(false);
 			expect(entry).toContain(language === 'php' ? 'YamPdf\\renderJob($job)' : 'render_job(job)');
-			expect(entry).toContain(language === 'php' ? "$job['documents'][0]->html = read_project_file('document.html');" : "job['documents'][0]['html'] = (Path(__file__).resolve().parent / \"document.html\")");
+			expect(entry).toContain(language === 'php' ? "'html' => read_project_file('document.html')" : '"html": (Path(__file__).resolve().parent / "document.html")');
 			expect(entry).toContain('interleaved');
 		}
 	});
@@ -191,8 +191,28 @@ describe('truthful SDK source registry', () => {
 		});
 		const entry = repeatSet.files.find((file) => file.path === repeatSet.entrypoint)!.content;
 		expect(entry).not.toContain('outside-template');
-		expect(entry).toContain("job.repeat.data = JSON.parse(await readFile(new URL('./data.json'");
+		expect(entry).toContain('"data": JSON.parse(await readFile(new URL("./data.json"');
 		expect(JSON.parse(repeatSet.files.find((file) => file.path === 'data.json')!.content)).toEqual([{ id: 'outside-template' }]);
+	});
+
+	test('file reads initialize only assigned values and preserve unrelated strings and empty fields', async () => {
+		const job: NeutralJob = {
+			contractVersion: 0, operation: 'render', html: '<p>Hello</p>',
+			styles: [{ type: 'css', content: 'p{color:red}' }, { type: 'css', content: '' }],
+			baseDir: '"html": ""',
+		};
+		for (const language of ['ts', 'js'] as const) {
+			const set = sdkSourceSet(language, 'files', job);
+			const code = set.files[0]!.content;
+			expect(code).toContain('"html": await readFile(new URL("./document.html"');
+			expect(code).toContain('"content": await readFile(new URL("./styles-00.css"');
+			expect(code).not.toContain('job.html =');
+			const start = code.indexOf('const job = ');
+			const body = code.slice(start, code.indexOf('const pdf =')).replace(' satisfies NeutralRenderJob', '').replaceAll('import.meta.url', '"file:///project/main.js"');
+			const run = new Function('readFile', 'return (async () => { ' + body + ' return job; })()');
+			const read = async (url: URL) => set.files.find(file => '/project/' + file.path === url.pathname)!.content;
+			expect(await run(read)).toEqual(job);
+		}
 	});
 
 	test('selected style provenance attaches only to one exact native source slot', () => {
