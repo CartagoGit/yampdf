@@ -2,7 +2,7 @@
 id: f-1e426a18
 title: "Collect verified daily series and independent registry totals beyond npm"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: downloads
 date: 2026-12-30
