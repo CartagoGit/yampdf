@@ -31,7 +31,7 @@ Mobile commands overflow the viewport without scripts and hydration removes the 
 ### S1 — Preserve readable server-rendered commands and copy actions after hydration
 - **Status**: pending
 - **DependsOn**: [f-2de7d190]
-- **Files**: `libs/app-shell/_code-panel.scss`, `libs/app-shell/code-panel.ui.ts`, `libs/app-shell/json-panel.ui.ts`, `apps/docs/tests/code-panels.spec.ts`, `apps/docs/tests/json-panel.spec.ts`
+- **Files**: `libs/app-shell/_code-panel.scss`, `libs/app-shell/code-panel.ui.ts`, `libs/app-shell/json-panel.ui.ts`, `apps/docs/tests/code-panels.spec.ts`, `apps/docs/tests/json-panel.spec.ts`, `libs/app-shell/clipboard.ui.ts`
 - **Gate**: type
 - **Decisions**: Use CSS scroll containers before enhancement, defer binding until benchmark hydration and share the clipboard helper with JSON evidence.
 - acceptance:
