@@ -195,12 +195,16 @@ test("the Pages browser edition previews safe edits without executing, requestin
   const base = "/yampdf/";
   let blockedRequests = 0;
   let compilerRequests = 0;
+  let catalogs = 0;
+  const backendRequests: string[] = [];
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     async fetch(request) {
       const path = new URL(request.url).pathname;
       if (path === base + "assets/studio/studio-sass.worker.js") compilerRequests++;
+      if (path === base + "assets/studio/capabilities.json") catalogs++;
+      if (path.startsWith("/api/") || path.startsWith(base + "api/")) backendRequests.push(path);
       if (path === "/__blocked") {
         blockedRequests++;
         return new Response("blocked probe");
@@ -317,8 +321,37 @@ test("the Pages browser edition previews safe edits without executing, requestin
       await wait(() => field('css').value !== scss && style.value === 'css');
       change('examples', 'resume');
       await wait(() => field('css').value === scss && style.value === 'scss' && !print.disabled);
+      field('editorTabSummary').click();
+      await wait(() => !field('editorSummaryPanel').hidden && !field('copySummary').disabled);
+      const menus = ['sdkLang', 'summaryLanguage'].map(id => {
+        const select = field(id);
+        const icons = Array.from(select.options, o => o.dataset.iconSrc);
+        if (!icons.length || !icons.every(src => src?.startsWith('/yampdf/assets/languages/'))) throw Error('Missing SDK icon: ' + id);
+        return Array.from(select.options, o => o.value).sort();
+      });
+      const language = field('summaryLanguage');
+      language.closest('.dd').querySelector('.dd-btn').click();
+      const logos = [...language.closest('.dd').querySelectorAll('img[data-icon-kind="language"]')];
+      await Promise.all(logos.map(image => image.decode()));
+      if (logos.length < language.options.length || logos.some(image => !image.naturalWidth || getComputedStyle(image).filter !== 'none')) throw Error('Invalid SDK images');
+      language.closest('.dd').querySelector('.dd-btn').click();
+      change('summaryLanguage', 'python');
+      if (!field('summarySource').textContent.includes('from yampdf import') || field('downloadSummaryProject').hidden) throw Error('Missing Python project');
+      const files = Array.from(document.querySelectorAll('[data-summary-file]'), b => b.dataset.summaryFile);
+      change('summaryMode', 'inline');
+      const python = field('summarySource').textContent;
+      let copied;
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => { copied = text; } } });
+      field('copySummary').click();
+      await wait(() => copied === python);
+      delete navigator.clipboard;
+      if (!python.includes('Proof') || !python.includes('$width') || !python.includes('from yampdf import')) throw Error('Outdated Python draft');
+      change('summaryLanguage', 'php');
+      if (!field('summarySource').textContent.includes('YamPdf') || !field('summarySource').textContent.includes('Proof')) throw Error('Missing PHP draft');
+      const status = field('summaryState').textContent;
       change('css', 'h1 {\\n color: $missing;\\n}', 'input');
       await wait(() => !diagnostic.hidden && diagnostic.textContent.includes('Undefined variable'));
+      if (field('summarySource').textContent || !field('copySummary').disabled || !field('downloadSummaryProject').hidden) throw Error('Stale source after failure');
       const rejected = print.disabled && field('css').getAttribute('aria-invalid') === 'true';
       change('css', '@use "${target}";', 'input');
       await wait(() => !diagnostic.hidden && !diagnostic.textContent.includes('Undefined variable'));
@@ -326,6 +359,8 @@ test("the Pages browser edition previews safe edits without executing, requestin
       change('styleType', 'sass');
       change('css', '$ink: #005544\\nmain\\n  h1\\n    color: $ink', 'input');
       await wait(() => !print.disabled && diagnostic.hidden && color() === 'rgb(0, 85, 68)');
+      if (field('copySummary').disabled || !field('summarySource').textContent.includes('$ink')) throw Error('Missing recovered draft');
+      field('editorTabHtml').click();
       frame.contentWindow.print = () => { frame.dataset.sassPrint = color(); };
       field('livePreview').click();
       change('css', 'h1\\n  color: #993311', 'input');
@@ -333,8 +368,14 @@ test("the Pages browser edition previews safe edits without executing, requestin
       await wait(() => frame.dataset.sassPrint === 'rgb(153, 51, 17)');
       field('livePreview').click();
       change('styleType', 'css');
-      return { enabled, paper, rejected, importDenied, printed: frame.dataset.sassPrint };
-    })()`) as { enabled: string[]; paper: string; rejected: boolean; importDenied: boolean; printed: string };
+      return { menus, files, status, enabled, paper, rejected, importDenied, printed: frame.dataset.sassPrint };
+    })()`) as { menus: string[][]; files: string[]; status: string; enabled: string[]; paper: string; rejected: boolean; importDenied: boolean; printed: string };
+    const exportLanguages = catalog.languages.filter(item => item.purpose !== "code-example" && item.transport !== "local-http").map(item => item.id).sort();
+    expect(compiled.menus).toEqual([exportLanguages, exportLanguages]);
+    expect(compiled.files.some(path => path.endsWith(".scss"))).toBe(true);
+    expect(compiled.status).toBe("Browser draft");
+    expect(catalogs).toBe(1);
+    expect(backendRequests).toEqual([]);
     expect(compiled.enabled).toEqual(["css", "scss", "sass"]);
     expect(compiled.paper).toContain("width:100mm;min-height:150mm");
     expect(compiled.rejected).toBe(true);

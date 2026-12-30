@@ -20,6 +20,7 @@ interface StudioBindings {
 	size(): PageSize | null;
 	assets(): readonly MediaAsset[];
 	syncDropdowns(): void;
+	onDraftReady?(): void;
 	setCodeState(key: 'previewPaused' | 'previewUpdating' | 'previewApplied' | 'previewBlocked', kind: 'idle' | 'busy' | 'ok' | 'error'): void;
 	setStyleSourceDiagnostic(diagnostic: StyleSourceDiagnostic | null, source: string): void;
 	measure(info: GalleryPdfEntry | null): void;
@@ -27,7 +28,7 @@ interface StudioBindings {
 
 /** Replace the HTTP renderer only. The studio owns editing, templates and local PDF viewing. */
 export function mountStaticStudio({
-	pdfViewer, html, css, styleType, viewer, assets, size, measure, syncDropdowns, setCodeState, setStyleSourceDiagnostic,
+	pdfViewer, html, css, styleType, viewer, assets, size, measure, syncDropdowns, onDraftReady, setCodeState, setStyleSourceDiagnostic,
 }: StudioBindings) {
 	const root = document.documentElement;
 	const drafts = new Map<string, { html: string; css: string; syntax: string }>();
@@ -101,6 +102,7 @@ export function mountStaticStudio({
 		pending = undefined;
 	};
 	document.addEventListener('yampdf:cancel-local-pdf-open', cancelLoad);
+	let ready = false;
 	let timer: ReturnType<typeof setTimeout>;
 	const pause = () => {
 		clearTimeout(timer);
@@ -109,6 +111,7 @@ export function mountStaticStudio({
 		setCodeState('previewPaused', 'idle');
 	};
 	const invalidate = () => {
+		ready = false;
 		cancelLoad();
 		compiler.cancel();
 		if (!original) return;
@@ -164,6 +167,8 @@ export function mountStaticStudio({
 			print.disabled = false;
 			setCodeState('previewApplied', 'ok');
 			fit();
+			ready = true;
+			onDraftReady?.();
 			afterPaint?.();
 		};
 		if (language === 'css') return apply(source);
@@ -238,5 +243,5 @@ export function mountStaticStudio({
 		localizeWorkspace(copy);
 	};
 	localize(root.lang as Lang);
-	return { paint, schedule, pause, applyTemplate, localize, invalidate };
+	return { canExport: () => ready, paint, schedule, pause, applyTemplate, localize, invalidate };
 }
