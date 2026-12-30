@@ -460,6 +460,10 @@ if (pr) {
 		|| docsToolbox.with.revision !== '${{ inputs.revision }}'
 		|| sharedToolbox.runs?.using !== 'composite' || sharedToolbox.inputs?.['cache-mode']?.default !== 'off'
 		|| previewToolboxes.length !== 1 || !isToolboxReader(previewToolboxes[0]!)
+		|| previewToolboxes[0]?.with?.['build-native-worker'] !== 'true'
+		|| sharedToolbox.inputs?.['build-native-worker']?.default !== 'false'
+		|| sharedSteps[sharedBuildIndex]?.env?.BUILD_NATIVE_WORKER !== '${{ inputs.build-native-worker }}'
+		|| !sharedSteps[sharedBuildIndex]?.run?.includes('trap join_native_worker EXIT')
 		|| cacheSupport < 0 || cacheRestore <= cacheSupport || sharedBuildIndex <= cacheRestore
 		|| cacheSave <= artifact || artifact <= (orderedDocsSteps.at(-1) ?? -1)
 		|| sharedSteps[cacheSupport]?.['continue-on-error'] !== true

@@ -1,6 +1,9 @@
 name: Build the YamPdf toolbox
 description: Build the standard toolbox, optionally restoring exact local BuildKit layers.
 inputs:
+  build-native-worker:
+    description: Build the native worker alongside the toolbox and require both before returning.
+    default: "false"
   cache-mode:
     description: Use off for a cold build, read to restore layers, or export to prepare layers for the canonical Docs writer.
     default: "off"
@@ -66,10 +69,22 @@ runs:
       shell: bash
       working-directory: ${{ format('{0}/{1}', github.workspace, inputs.source-prefix) }}
       env:
+        BUILD_NATIVE_WORKER: ${{ inputs.build-native-worker }}
         TOOLBOX_CACHE_PATH: ${{ steps.toolbox-cache.outputs.path }}
         TOOLBOX_CACHE_HIT: ${{ steps.toolbox-cache-restore.outputs.cache-hit }}
         TOOLBOX_CACHE_WRITER: ${{ steps.toolbox-cache.outputs.writer }}
       run: |
+        if [[ $BUILD_NATIVE_WORKER == true ]]; then
+          bun run build &
+          native_pid=$!
+          # Cache hits, fallback builds and errors must all join the worker.
+          join_native_worker() {
+            local status=$?
+            wait "$native_pid" || status=$?
+            exit "$status"
+          }
+          trap join_native_worker EXIT
+        fi
         if [[ $TOOLBOX_CACHE_HIT == true && -f $TOOLBOX_CACHE_PATH/index.json ]]; then
           if bun run toolbox build "--local-cache-from=$TOOLBOX_CACHE_PATH"; then
             exit 0

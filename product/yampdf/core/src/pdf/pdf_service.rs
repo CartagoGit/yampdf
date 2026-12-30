@@ -875,7 +875,7 @@ pub fn merge(inputs: &[Vec<u8>], op: &str) -> Result<Vec<u8>, YamPdfError> {
 
 /// Merge owned or borrowed PDF byte buffers without touching the filesystem.
 pub fn merge_bytes<T: AsRef<[u8]>>(inputs: &[T], op: &str) -> Result<Vec<u8>, YamPdfError> {
-    save_merged_document(merge_document(inputs, op, false, None)?, op)
+    save_page_document(merge_document(inputs, op, false, None)?, op)
 }
 
 pub(crate) struct InlineMergeResult {
@@ -911,7 +911,7 @@ pub(crate) fn merge_inline_bytes(
     let inspection = inspect_merged.then(|| inspect_document(&document));
     let estimated_output_graph_bytes =
         measure.then(|| estimated_document_graph_bytes(&document, budget.pages));
-    let pdf = save_merged_document(document, op)?;
+    let pdf = save_page_document(document, op)?;
     let metrics = estimated_output_graph_bytes.map(|output_graph_bytes| InlineMergeMetrics {
         decoded_documents: budget.decoded_documents,
         decoded_bytes: inputs.iter().map(Vec::len).sum(),
@@ -931,7 +931,7 @@ pub(crate) fn merge_inline_bytes(
 /// continue with the documents that have extra pages. Source objects are
 /// copied once per document, just like a normal merge.
 pub fn interleave(inputs: &[Vec<u8>], op: &str) -> Result<Vec<u8>, YamPdfError> {
-    save_merged_document(merge_document(inputs, op, true, None)?, op)
+    save_page_document(merge_document(inputs, op, true, None)?, op)
 }
 
 #[derive(Default)]
@@ -1496,10 +1496,55 @@ fn validate_arrangement_catalog(
     Ok(())
 }
 
-fn save_merged_document(mut document: Document, op: &str) -> Result<Vec<u8>, YamPdfError> {
+const MAX_PACKING_WEIGHT: usize = 4 * 1024 * 1024;
+
+fn packing_index_weight(document: &Document) -> usize {
+    document.objects.len().saturating_mul(MergeGraphBudget::OBJECT_INDEX_BYTES)
+}
+
+// The buffered page writer already uses a PDF 1.5+ cross-reference stream. Pack
+// repeated page dictionaries only when the extra serialization scratch is
+// bounded. Stream payloads are passed through, never recompressed here.
+fn can_pack_page_objects(document: &Document) -> bool {
+    const MIN_PAGES: usize = 8;
+    if document.page_iter().nth(MIN_PAGES - 1).is_none() {
+        return false;
+    }
+    // The writer also indexes direct objects, including streams.
+    let mut weight = packing_index_weight(document);
+    if weight > MAX_PACKING_WEIGHT {
+        return false;
+    }
+    for object in document.objects.values() {
+        match object {
+            Object::Stream(stream) => {
+                if matches!(stream.dict.get(b"Length"), Ok(Object::Reference(_)))
+                    || stream.dict.has_type(b"ObjStm") || stream.dict.has_type(b"XRef")
+                {
+                    return false;
+                }
+            }
+            Object::Dictionary(_) => {
+                weight = weight.saturating_add(estimated_object_bytes(object));
+                if weight > MAX_PACKING_WEIGHT {
+                    return false;
+                }
+            }
+            // Keep indirect scalars (including stream lengths) and arrays standalone.
+            _ => return false,
+        }
+    }
+    true
+}
+
+fn save_page_document(mut document: Document, op: &str) -> Result<Vec<u8>, YamPdfError> {
     let mut buffer = Vec::new();
-    document.save_to(&mut buffer).map_err(|error| {
-        YamPdfError::new(IO_ERROR, op, format!("merge save: {error}"))
+    if can_pack_page_objects(&document) {
+        document.save_modern(&mut buffer)
+    } else {
+        document.save_to(&mut buffer)
+    }.map_err(|error| {
+        YamPdfError::new(IO_ERROR, op, format!("{op} save: {error}"))
     })?;
     Ok(buffer)
 }
@@ -1797,11 +1842,14 @@ pub fn repeat(bytes: &[u8], count: usize, op: &str) -> Result<Vec<u8>, YamPdfErr
     out.trailer.set("Root", Object::Reference(catalog_id));
     out.max_id = out.objects.keys().map(|(id, _)| *id).max().unwrap_or(0) + 1;
 
-    deduplicate_image_xobjects(&mut out);
+    let images = deduplicate_image_xobjects(&mut out);
 
-    let mut buf = Vec::new();
-    out.save_to(&mut buf).map_err(|e| YamPdfError::new(IO_ERROR, op, format!("repeat save: {e}")))?;
-    Ok(buf)
+    // Drop the copied source tree and stale cross-reference streams before
+    // choosing a writer. Keep the existing path for very large repeats.
+    if images.deduplicated_images == 0 && packing_index_weight(&out) <= MAX_PACKING_WEIGHT {
+        out.prune_objects();
+    }
+    save_page_document(out, op)
 }
 
 /// Split by explicit 1-based ranges (e.g. '1-3', '4', '5-'); returns PDFs.
