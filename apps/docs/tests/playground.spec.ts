@@ -464,10 +464,34 @@ test("the Pages browser edition previews safe edits without executing, requestin
       change('summaryLanguage', 'python');
       if (!field('summarySource').textContent.includes('from yampdf import') || field('downloadSummaryProject').hidden) throw Error('Missing Python project');
       const files = Array.from(document.querySelectorAll('[data-summary-file]'), b => b.dataset.summaryFile);
-      change('summaryMode', 'inline');
-      const python = field('summarySource').textContent;
       let copied;
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => { copied = text; } } });
+      const expand = field('copySummary').parentElement.querySelector('[data-code-action="expand"]');
+      const editor = field('summarySource').parentElement;
+      if (!editor.contains(expand) || !editor.contains(field('copySummary'))) throw Error('Detached code actions');
+      if (field('summarySource').getBoundingClientRect().bottom > editor.getBoundingClientRect().bottom + 1) throw Error('Source clipped');
+      const summaryPanel = field('editorSummaryPanel');
+      if (editor.getBoundingClientRect().bottom > summaryPanel.getBoundingClientRect().bottom + 1) throw Error('Code panel exceeds the editor');
+      const guide = summaryPanel.querySelector('details');
+      if (guide.open || !guide.contains(field('summarySetup'))) throw Error('Setup obscures code');
+      guide.open = true;
+      if (!field('summarySetup').offsetHeight) throw Error('Setup not accessible');
+      guide.open = false;
+      expand.focus();
+      expand.click();
+      const dialog = document.querySelector('dialog.code-focus[open]');
+      const panes = [...dialog.querySelectorAll('.code-focus__pane')];
+      if (panes.length !== files.length || files.length < 3) throw Error('Missing source file');
+      for (const [index, pane] of panes.entries()) {
+        const code = pane.querySelector('code');
+        if (pane.querySelector('strong').textContent !== files[index] || !code.querySelector('span')) throw Error('Source label or syntax missing');
+        pane.querySelector('[data-code-action="copy"]').click();
+        await wait(() => copied === code.textContent);
+      }
+      dialog.querySelector('[data-code-action="restore"]').click();
+      if (dialog.open || document.activeElement !== expand) throw Error('Focus was not restored');
+      change('summaryMode', 'inline');
+      const python = field('summarySource').textContent;
       field('copySummary').click();
       await wait(() => copied === python);
       delete navigator.clipboard;
