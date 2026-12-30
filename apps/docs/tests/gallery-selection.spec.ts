@@ -26,7 +26,8 @@ test("fresh gallery selections stay clean and show their fitted PDF on the first
   });
   try {
     await buildDocs("/", dist);
-    await buildStudioPdfs(join(dist, "assets/studio"), BUILTIN_TEMPLATE_EXAMPLES.filter(entry => templates.includes(entry.id)));
+    const gallery = await buildStudioPdfs(join(dist, "assets/studio"), BUILTIN_TEMPLATE_EXAMPLES.filter(entry => templates.includes(entry.id)));
+    const landscape = Object.values(gallery).find(entry => entry.boxesMm[0]!.w > entry.boxesMm[0]!.h)!;
     for (const [width, height] of [[390, 844], [1280, 720], [1440, 900]] as const) {
       const browser = await openOwnedPreviewBrowser({
         root, enginePath: engine(), url: new URL("/preview/?template=certificate", server.url).href,
@@ -36,7 +37,7 @@ test("fresh gallery selections stay clean and show their fitted PDF on the first
         readyExpression: '!!document.querySelector("#pages canvas") && !document.documentElement.hasAttribute("data-gallery-loading")',
       });
       try {
-        for (const id of ["event-ticket", "invoice", "certificate"]) {
+        for (const id of ["event-ticket", "certificate", "invoice"]) {
           const result = await browser.client.evaluate(`(async () => {
             const select = document.querySelector("#examples");
             const viewer = document.querySelector("#viewer");
@@ -72,6 +73,44 @@ test("fresh gallery selections stay clean and show their fitted PDF on the first
           })()`);
           expect(result, `${id} at ${width}x${height}`).toEqual({ flashed: false, centered: true, clean: true, fits: true, selected: id });
         }
+        const openLandscape = () => browser.client.evaluate(`(async () => {
+          const zoom = document.querySelector("#zoomLevel");
+          const previousZoom = zoom.value;
+          const previousId = document.querySelector("#pages").dataset.renderedPublicationId;
+          const draftVisible = () => document.querySelector(".studio-output").checkVisibility({ visibilityProperty: true });
+          const wasDraft = draftVisible();
+          const file = document.querySelector("#localPdfFile");
+          const blob = await fetch("/assets/studio/${landscape.sha256}.pdf").then(response => response.blob());
+          const transfer = new DataTransfer();
+          transfer.items.add(new File([blob], "landscape.pdf", { type: "application/pdf" }));
+          file.files = transfer.files;
+          file.dispatchEvent(new Event("change"));
+          const viewer = document.querySelector("#viewer");
+          const deadline = performance.now() + 5000;
+          while (performance.now() < deadline) {
+            await new Promise(requestAnimationFrame);
+            const canvas = viewer.querySelector("canvas");
+            if (document.querySelector("#viewerSource").hidden || !canvas?.checkVisibility({ visibilityProperty: true })) continue;
+            const page = canvas.getBoundingClientRect();
+            const bounds = viewer.getBoundingClientRect();
+            const center = bounds.left + viewer.clientLeft + viewer.clientWidth / 2;
+            const fits = Math.abs(page.left + page.width / 2 - center) <= 1 &&
+              page.top >= bounds.top - 1 && page.bottom <= bounds.bottom + 1 &&
+              page.width > page.height && page.width <= viewer.clientWidth && page.width > viewer.clientWidth / 2;
+            document.querySelector("#returnToPreview").click();
+            while (performance.now() < deadline) {
+              await new Promise(requestAnimationFrame);
+              const pages = document.querySelector("#pages");
+              if (wasDraft ? draftVisible() : pages.dataset.renderedPublicationId === previousId &&
+                  pages.querySelector("canvas")?.checkVisibility({ visibilityProperty: true })) {
+                return { fits, restored: zoom.value === previousZoom };
+              }
+            }
+            throw Error("Previous document was not restored");
+          }
+          throw Error("Local landscape PDF did not appear");
+        })()`);
+        expect(await openLandscape(), `From gallery at ${width}`).toEqual({ fits: true, restored: true });
         // Template resets must not pin the editable paper to the iframe's left edge.
         const draft = await browser.client.evaluate(`(async () => {
           const css = document.querySelector("#css");
@@ -96,6 +135,7 @@ test("fresh gallery selections stay clean and show their fitted PDF on the first
           throw Error("Editable paper did not appear");
         })()`);
         expect(draft, `Draft alignment at ${width}x${height}`).toBe(true);
+        expect(await openLandscape(), `From draft at ${width}`).toEqual({ fits: true, restored: true });
         if (width === 1440) {
           const clean = await browser.client.evaluate(`(async () => {
             const select = document.querySelector("#examples");
