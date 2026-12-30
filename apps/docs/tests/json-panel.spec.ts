@@ -111,8 +111,16 @@ test("the two benchmark evidence links open highlighted JSON and retain original
             const panel = document.querySelector(".json-panel[open]");
             while (panel.querySelector("pre").hidden) await new Promise(resolve => setTimeout(resolve, 20));
             const copy = panel.querySelector(".json-panel__copy");
+            if (${index} === 1) {
+              Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+              document.execCommand = cmd => {
+                window.copied = document.activeElement.value;
+                return cmd === "copy" && document.activeElement.matches("textarea");
+              };
+            }
+            window.copied = null;
             copy.click();
-            await Promise.resolve();
+            await new Promise(resolve => setTimeout(resolve, 0));
             const code = panel.querySelector("code");
             const rect = panel.getBoundingClientRect();
             const download = panel.querySelector("a[download]");

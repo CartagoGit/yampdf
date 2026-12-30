@@ -1,3 +1,4 @@
+import { writeCodeToClipboard } from './clipboard.ui.ts';
 import { resolveAppLocale, type PreviewLinkLocale } from '../capabilities/preview-link-preferences.constant.ts';
 
 interface JsonLabels {
@@ -94,7 +95,7 @@ async function displayJson(trigger: HTMLAnchorElement, highlight: Highlighter) {
     copy.disabled = false;
     copy.onclick = async () => {
       try {
-        await navigator.clipboard.writeText(text);
+        await writeCodeToClipboard(text);
         status.textContent = t.copied;
       } catch {
         status.textContent = t.copyFailed;
