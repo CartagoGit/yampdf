@@ -16,7 +16,7 @@ type Locale = PreviewLinkLocale;
 type Props = { locale: Locale; assetBase: string; data: StudioData; loadError?: boolean };
 
 type Copy = {
-  eyebrow: string; title: string; intro: string; dataState: string; loadFailed: string;
+  eyebrow: string; title: string; intro: string; emptyIntro: string; dataState: string; loadFailed: string;
   language: string; comparison: string; packages: string; packageHint: string; workload: string; choose: string; share: string;
   copied: string; copyFailed: string; shareHint: string; noData: string; noLanguage: string;
   latestAttempt: string; generated: string; freshness: string; current: string; historical: string;
@@ -38,6 +38,7 @@ const copy: Record<Locale, Copy> = {
   en: {
     eyebrow: 'All comparisons', title: 'PDF benchmarks',
     intro: 'Choose a library and a task to compare time, memory and the resulting PDFs.',
+    emptyIntro: 'Each comparison uses the same documents and task for both libraries.',
     dataState: 'Data updated', loadFailed: 'Saved benchmark data could not be loaded. This view is using its local empty state; no measurements were substituted.',
     language: 'SDK language', comparison: 'Packages', packages: 'Measured packages', packageHint: 'Select one or more verified packages for this language and task.', workload: 'Task', choose: 'Choose',
     share: 'Copy link', copied: 'Selection link copied.', copyFailed: 'Could not copy the link. Copy it from the address bar instead.',
@@ -58,6 +59,7 @@ const copy: Record<Locale, Copy> = {
   es: {
     eyebrow: 'Todas las comparativas', title: 'Rendimiento de PDF',
     intro: 'Elige la biblioteca y la tarea para comparar tiempos, memoria y los PDF resultantes.',
+    emptyIntro: 'Cada comparativa usa los mismos documentos y la misma tarea para ambas bibliotecas.',
     dataState: 'Datos actualizados', loadFailed: 'No se pudieron cargar los datos guardados. Esta vista muestra su estado local vacío; no se han sustituido mediciones.',
     language: 'Lenguaje del SDK', comparison: 'Paquetes', packages: 'Paquetes medidos', packageHint: 'Selecciona uno o más paquetes verificados para este lenguaje y tarea.', workload: 'Tarea', choose: 'Elegir',
     share: 'Copiar enlace', copied: 'Enlace de selección copiado.', copyFailed: 'No se pudo copiar. Copia el enlace desde la barra de direcciones.',
@@ -78,6 +80,7 @@ const copy: Record<Locale, Copy> = {
   fr: {
     eyebrow: 'Toutes les comparaisons', title: 'Performances PDF',
     intro: 'Choisissez une bibliothèque et une tâche pour comparer les durées, la mémoire et les PDF obtenus.',
+    emptyIntro: 'Chaque comparaison utilise les mêmes documents et la même tâche pour les deux bibliothèques.',
     dataState: 'Données mises à jour', loadFailed: 'Impossible de charger les données enregistrées. Cette vue affiche son état vide local ; aucune mesure de remplacement n’a été utilisée.',
     language: 'Langage du SDK', comparison: 'Paquets', packages: 'Paquets mesurés', packageHint: 'Sélectionnez un ou plusieurs paquets vérifiés pour ce langage et cette tâche.', workload: 'Tâche', choose: 'Choisir',
     share: 'Copier le lien', copied: 'Lien de sélection copié.', copyFailed: 'Impossible de copier le lien. Copiez-le depuis la barre d’adresse.',
@@ -98,6 +101,7 @@ const copy: Record<Locale, Copy> = {
   pt: {
     eyebrow: 'Todas as comparações', title: 'Desempenho de PDF',
     intro: 'Escolha uma biblioteca e uma tarefa para comparar tempos, memória e os PDF gerados.',
+    emptyIntro: 'Cada comparação usa os mesmos documentos e a mesma tarefa para as duas bibliotecas.',
     dataState: 'Dados atualizados', loadFailed: 'Não foi possível carregar os dados guardados. Esta vista apresenta o estado vazio local; não foram substituídas medições.',
     language: 'Linguagem do SDK', comparison: 'Pacotes', packages: 'Pacotes medidos', packageHint: 'Selecione um ou mais pacotes verificados para esta linguagem e tarefa.', workload: 'Tarefa', choose: 'Selecionar',
     share: 'Copiar ligação', copied: 'Ligação da seleção copiada.', copyFailed: 'Não foi possível copiar a ligação. Copie-a a partir da barra de endereço.',
@@ -613,7 +617,7 @@ export function StudioView({ locale, assetBase, data, loadError = false }: Props
       <header class="bench-studio__hero">
         <div class="bench-studio__hero-copy">
           <h1>{t.title}</h1>
-          <p>{t.intro}</p>
+          <p>{data.comparisons.length ? t.intro : t.emptyIntro}</p>
         </div>
         <div class="bench-studio__hero-state">
           <span>{t.dataState} <strong>{data.status === 'verified' ? (data.generatedAt ? timestamp(data.generatedAt, locale) : t.current) : t.unavailable}</strong></span>

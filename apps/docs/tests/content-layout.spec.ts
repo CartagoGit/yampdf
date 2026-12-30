@@ -32,40 +32,40 @@ test("switching apps keeps title baselines and content gutters aligned", async (
     try {
       const measurements = await browser.client.evaluate(`(async () => {
         const results = [];
-        for (const [page, region] of Object.entries({
+        for (const locale of ["es", "en", "fr", "pt"]) for (const [page, region] of Object.entries({
           downloads: ".downloads__disclosure", distribution: ".install > h2",
           playground: ".playground__controls", benchmarks: ".bench-studio__selection, .bench-studio__empty"
         })) {
           const frame = document.createElement('iframe');
           frame.height = "850";
           const loaded = new Promise(resolve => { frame.onload = () => resolve(); });
-          frame.src = "/es/" + page + "/";
+          frame.src = (locale === "en" ? "/" : "/" + locale + "/") + page + "/";
           document.body.append(frame);
           await loaded;
           const doc = frame.contentDocument;
           await doc.fonts.ready;
           await Promise.allSettled(doc.getAnimations().filter(animation =>
             animation.effect.getComputedTiming().iterations !== Infinity).map(animation => animation.finished));
-          for (const width of [1440, 1024, 390, 320]) {
+          for (const width of [1920, 1440, 1280, 1024, 768, 390, 320]) {
             frame.width = String(width);
             await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
             const { x, y } = doc.querySelector("main h1").getBoundingClientRect();
             const panel = doc.querySelector(region).getBoundingClientRect();
             const title = frame.contentWindow.getComputedStyle(doc.querySelector("main h1"));
-            results.push({ page, width, x, y, font: title.fontSize, left: panel.left, right: panel.right, top: panel.top,
+            results.push({ locale, page, width, x, y, font: title.fontSize, left: panel.left, right: panel.right, top: panel.top,
               overflow: doc.documentElement.scrollWidth - doc.documentElement.clientWidth });
           }
           frame.remove();
         }
         return results;
-      })()`) as Array<{page: string; width: number; x: number; y: number; font: string; left: number; right: number; top: number; overflow: number}>;
+      })()`) as Array<{locale: string; page: string; width: number; x: number; y: number; font: string; left: number; right: number; top: number; overflow: number}>;
       for (const item of measurements) {
-        const reference = measurements.find(({ width }) => width === item.width)!;
+        const reference = measurements.find(({ locale, page, width }) => locale === item.locale && page === "downloads" && width === item.width)!;
         expect({ page: item.page, width: item.width, x: item.x, y: item.y, font: item.font, overflow: item.overflow })
           .toEqual({ page: item.page, width: item.width, x: reference.x, y: reference.y, font: reference.font, overflow: 0 });
         expect([item.page, item.left, item.right]).toEqual([item.page, reference.left, reference.right]);
         // Tools stack below the lead on narrow screens. Text can wrap there.
-        if (item.width > 850) expect([item.page, item.top]).toEqual([item.page, reference.top]);
+        if (item.width > 850) expect([item.locale, item.page, item.width, item.top]).toEqual([item.locale, item.page, item.width, reference.top]);
       }
     } finally { await browser.close(); }
   } finally {

@@ -60,7 +60,7 @@
   &__selection {
     @include primitives.panel-surface($background: var(--bench-panel), $border: 0, $radius: var(--bench-radius), $shadow: none);
     display: grid;
-    grid-template-columns: 1fr 1.1fr 1.55fr minmax(10rem, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1.4fr) minmax(10rem, .8fr);
     align-items: end;
     gap: .65rem .8rem;
     padding: var(--space-4);
@@ -71,6 +71,7 @@
   &__select-field label, &__section-heading label { color: var(--bench-muted); font-size: .8rem; font-weight: 750; }
   &__select-field select, &__section-heading select {
     width: 100%;
+    text-overflow: ellipsis;
   }
   &__package-field { min-width: 0; margin: 0; padding: 0; border: 0; }
   &__package-field legend { margin-bottom: .35rem; color: var(--bench-muted); font-size: .8rem; font-weight: 750; }
@@ -314,17 +315,17 @@
 
 @media (max-width: 560px) {
   .bench-studio {
-    &__selection { grid-template-columns: repeat(2, minmax(0, 1fr)); min-width: 0; gap: var(--space-2); padding: var(--space-2); }
+    &__selection { grid-template-columns: minmax(0, 1fr); min-width: 0; gap: var(--space-2); padding: var(--space-2); }
     &__select-field { gap: var(--space-1); }
-    &__select-field label { min-height: 0; }
+    &__select-field:first-child { grid-template-columns: 1fr minmax(0, 1fr); align-items: center; }
+    &__select-field label { min-height: 0; font-size: .8rem; }
     &__record > .app-action { margin-top: var(--space-2); }
     &__package-field { grid-column: 1 / -1; padding: .2rem .15rem; }
-    &__select-field label { font-size: .8rem; }
+    &__package-field > p { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     &__select-field select { min-height: var(--control-height); padding: .35rem 1.2rem .35rem .4rem; font-size: .875rem; }
     &__share { grid-column: 1 / -1; align-items: center; }
-    &__share > span:empty { display: none; }
     &__share > span:not([role="status"]) { display: none; }
-    &__button { min-height: var(--control-height); padding: .4rem .55rem; font-size: .875rem; }
+    &__button { width: 100%; min-height: var(--control-height); padding: .4rem .55rem; font-size: .875rem; }
     &__record, &__metadata, &__metrics, &__samples, &__visuals, &__chart, &__speed-chart, &__empty { margin-top: .4rem; padding: .5rem; }
     &__eyebrow { letter-spacing: .025em; text-transform: none; }
     &__section-heading { align-items: start; flex-direction: column; gap: .45rem; }
