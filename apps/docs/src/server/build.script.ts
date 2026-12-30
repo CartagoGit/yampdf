@@ -187,6 +187,15 @@ async function buildStudio(root: string, output: string, nativeGallery: boolean)
   await Promise.all(bundle.outputs.map(async asset => {
     await writeFile(join(directory, asset.path), new Uint8Array(await asset.arrayBuffer()));
   }));
+  // The standalone worker is fetched only after a Sass syntax is selected.
+  const worker = await Bun.build({
+    entrypoints: [join(preview, "src/browser/studio-sass.worker.ts")],
+    outdir: directory,
+    target: "browser",
+    format: "iife",
+    minify: true,
+  });
+  if (!worker.success) throw new Error("Could not build the studio Sass compiler");
   const css = style.css.replace(/url\((["']?)(?:\.|)\/branding\/cartago-current\.svg\1\)/g, 'url("../branding/cartago-current.svg")');
   await writeFile(join(directory, "style.css"), css);
   if (nativeGallery) {
