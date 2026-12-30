@@ -2,7 +2,7 @@
 id: c-4067d389
 title: "Record the professional gallery release and activate the Pages handoff"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
