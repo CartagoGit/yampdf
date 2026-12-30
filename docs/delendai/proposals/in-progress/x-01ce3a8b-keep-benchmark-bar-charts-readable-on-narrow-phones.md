@@ -2,7 +2,7 @@
 id: x-01ce3a8b
 title: "Keep benchmark bar charts readable on narrow phones"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-30
