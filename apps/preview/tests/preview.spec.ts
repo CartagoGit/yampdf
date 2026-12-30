@@ -1,3 +1,4 @@
+import { FORMATTER_CHUNK, LESS_CHUNK } from './preview-chunks.helper.ts';
 import { describe, expect, test, beforeAll, afterAll, afterEach } from 'bun:test';
 import { cpSync, existsSync, readFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -1350,9 +1351,10 @@ describe('preview server (localhost only, real core)', () => {
 			}
 		}
 		expect(foundPdfJs).toBe(true);
-		const optionalChunks = [...modules].filter((path) => /^\/preview-chunks\/(?:standalone|html|estree|postcss|less)-[a-z0-9]+\.js$/u.test(path));
-		expect(optionalChunks).toHaveLength(5);
-		const chunkPath = optionalChunks[0]!;
+		const formatterChunks = [...modules].filter((path) => FORMATTER_CHUNK.test(path));
+		expect(formatterChunks).toHaveLength(4);
+		expect([...modules].filter((path) => LESS_CHUNK.test(path))).toHaveLength(1);
+		const chunkPath = formatterChunks[0]!;
 		for (const path of [
 			'/preview-chunks/standalone-unlisted.js',
 			chunkPath.replace('/preview-chunks/', '/preview-chunks//'),

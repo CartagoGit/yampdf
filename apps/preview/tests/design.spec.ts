@@ -1,3 +1,4 @@
+import { FORMATTER_CHUNK, LESS_CHUNK } from './preview-chunks.helper.ts';
 import { BUILTIN_TEMPLATE_IDS, BUILTIN_TEMPLATE_REGISTRY } from '../src/client/template-gallery.registry.ts';
 // S3 — design system audit: token-based themes (brand PRIMARY keeps the five
 // policy hexes), custom animated dropdowns, themed scrollbars, real app logo,
@@ -2075,8 +2076,6 @@ interface StartupRequest {
 	encodedBytes?: number;
 }
 
-const FORMATTER_CHUNK = /^\/preview-chunks\/(?:standalone|html|estree|postcss)-[a-z0-9]+\.js$/u;
-const LESS_CHUNK = /^\/preview-chunks\/less-[a-z0-9]+\.js$/u;
 
 function observePreviewRequests(client: OwnedPreviewBrowser['client'], origin: string): Map<string, StartupRequest> {
 	const requests = new Map<string, StartupRequest>();
