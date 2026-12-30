@@ -2,7 +2,7 @@
 id: x-971e4393
 title: "Start the hosted Preview in its final gallery mode before loading capabilities"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-30
@@ -29,7 +29,7 @@ The server sends the generic shell and JavaScript mounts the local workspace bef
 - global_gate: none
 
 ### S1 — Start directly in browser gallery mode and exercise delayed startup
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-85ab747b, x-1abf932e, x-f2cbd7c6, f-7122d0dc, x-f6ca3111]
 - **Files**: `apps/docs/src/components/site-layout.component.tsx`, `apps/preview/src/client/styles/components/_static-studio.scss`, `apps/preview/src/application/studio-controller.service.ts`, `new:apps/docs/tests/studio-startup.spec.ts`, `apps/preview/src/application/preview-command.service.ts`
 - **Gate**: type
@@ -37,6 +37,9 @@ The server sends the generic shell and JavaScript mounts the local workspace bef
 - acceptance:
   - "Run `bun test apps/docs/tests/studio-startup.spec.ts` to confirm that no transient actions appear and the fallback remains operable."
   - "Run `bun run typecheck` and `bun run validate` to verify the shared workspace."
+- shipped-in: `d0b0ff5a82c8`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -46,4 +49,4 @@ The server sends the generic shell and JavaScript mounts the local workspace bef
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-30T22:05:38.854Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-971e4393-all/studio-startup"}
+- ledger: {"activeMs":997733,"agent":"gpt-6.3-astra","at":"2026-12-30T22:05:38.854Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"},{"model":"gpt-6.2-sol","role":"subagent"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-971e4393-all/studio-startup","wallMs":997733}
