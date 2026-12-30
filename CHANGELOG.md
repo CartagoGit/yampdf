@@ -6,6 +6,22 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.64.2] - 2026-12-30
+
+Lifecycle stage: alpha.
+
+- YamPdf Rust core 0.19.6. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.19.6. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.18.6. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf Preview 0.11.8. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.36. See [component changelog](apps/runner/CHANGELOG.md).
+- YamPdf Documentation dashboard 0.1.9. See [component changelog](apps/docs/CHANGELOG.md).
+- YamPdf external MCP server 0.1.5. See [component changelog](apps/external-mcp/CHANGELOG.md).
+
+### Changed
+
+- Compress bounded page dictionaries in multi-page memory merges
+
 ## [0.64.1] - 2026-12-30
 
 Lifecycle stage: alpha.
