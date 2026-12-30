@@ -18,7 +18,7 @@
     "external-mcp": "0.1.4"
   },
   "published": {
-    "ts": "0.19.4",
+    "ts": "0.19.5",
     "php": "0.17.1",
     "core": "0.19.4",
     "python": "0.18.4",
@@ -63,7 +63,7 @@
     "ts": {
       "releasedVersion": "0.19.5",
       "releasedCommit": "9daed9fd304f240a05bb0bda2a84132bb29b0aa3",
-      "publishedVersion": "0.19.4",
+      "publishedVersion": "0.19.5",
       "adoptedCoreVersion": "0.19.5",
       "lastPublishedVersion": "0.19.4"
     },
@@ -155,34 +155,34 @@
     "ts": {
       "registry": "npm",
       "package": "yampdf",
-      "version": "0.19.4",
-      "commit": "d386454cc8ba719783d97af9ee88a9c7a3a744c2",
-      "projectTag": "v0.63.3",
-      "componentTag": "ts/v0.19.4",
-      "pullRequest": 118,
-      "certifiedCandidate": "af1a5ea7d0da6edd7a1d76e780bd85acccb4c7a4",
-      "file": "yampdf-0.19.4.tgz",
-      "bytes": 59307,
-      "sha256": "37c9b965c13ca2d45fd6ca53130fb1ed2226a30628630103bf627520651afbf7",
-      "integrity": "sha512-ZpErheRCEiXUx8PzmXjKZRxcO0K1wlcfJkPEgJbsKFStb8+GYfv4e1fdHrMRPouWgABGu6a3s1OL+wiHFgzjbg==",
-      "tarball": "https://registry.npmjs.org/yampdf/-/yampdf-0.19.4.tgz",
+      "version": "0.19.5",
+      "commit": "9daed9fd304f240a05bb0bda2a84132bb29b0aa3",
+      "projectTag": "v0.64.1",
+      "componentTag": "ts/v0.19.5",
+      "pullRequest": 120,
+      "certifiedCandidate": "c23ec92441f916edf0d1369e2c4bda447663ac89",
+      "file": "yampdf-0.19.5.tgz",
+      "bytes": 59309,
+      "sha256": "1fc9d6b2bf686c060330ccf207ca9149d1e8c719f048ae5c8e276305836cc7dc",
+      "integrity": "sha512-0s4JZMU1dayIKZzCxJvmbEg94f68IVkrynamMk01i0juAPKMGPji4BUPzWZLnLPQ5eJaoIaDU+4G17ParMPIEQ==",
+      "tarball": "https://registry.npmjs.org/yampdf/-/yampdf-0.19.5.tgz",
       "channel": "alpha",
-      "channelVersion": "0.19.4",
-      "latest": "0.19.4",
-      "publishedAt": "2026-12-30T04:44:13Z",
+      "channelVersion": "0.19.5",
+      "latest": "0.19.5",
+      "publishedAt": "2026-12-30T06:17:35Z",
       "publicDefaultConsumer": {
-        "sha256": "9af1f0d14729766d75227b1eabb365ddcd04c7ec0b7f878f5c98150a2bd04f50",
-        "version": "0.19.4",
-        "commit": "d386454cc8ba719783d97af9ee88a9c7a3a744c2",
+        "sha256": "6090f4edd71a827cda584c7448cc302586887617e2cd63acb462844d835f7fc8",
+        "version": "0.19.5",
+        "commit": "9daed9fd304f240a05bb0bda2a84132bb29b0aa3",
         "protocol": "public-installed-default-render-v1"
       },
       "workflow": {
         "repository": "CartagoGit/yampdf",
         "path": ".github/workflows/publish-npm.yml",
-        "run": 52677824952,
+        "run": 52690479939,
         "attempt": 1,
-        "artifactId": 18211192958,
-        "artifactDigest": "sha256:673a4d41a9279cf9d834d12003620cd259cfcdd6237f48104641bed2a618b54c"
+        "artifactId": 18216356691,
+        "artifactDigest": "sha256:29a7e0371b8a4be88c427f2f9e3bf831bff37d9fc42d15fb4cd5f5b494b2301a"
       },
       "versions": {
         "0.11.5": {
@@ -981,13 +981,46 @@
             "artifactId": 18211192958,
             "artifactDigest": "sha256:673a4d41a9279cf9d834d12003620cd259cfcdd6237f48104641bed2a618b54c"
           }
+        },
+        "0.19.5": {
+          "registry": "npm",
+          "package": "yampdf",
+          "version": "0.19.5",
+          "commit": "9daed9fd304f240a05bb0bda2a84132bb29b0aa3",
+          "projectTag": "v0.64.1",
+          "componentTag": "ts/v0.19.5",
+          "pullRequest": 120,
+          "certifiedCandidate": "c23ec92441f916edf0d1369e2c4bda447663ac89",
+          "file": "yampdf-0.19.5.tgz",
+          "bytes": 59309,
+          "sha256": "1fc9d6b2bf686c060330ccf207ca9149d1e8c719f048ae5c8e276305836cc7dc",
+          "integrity": "sha512-0s4JZMU1dayIKZzCxJvmbEg94f68IVkrynamMk01i0juAPKMGPji4BUPzWZLnLPQ5eJaoIaDU+4G17ParMPIEQ==",
+          "tarball": "https://registry.npmjs.org/yampdf/-/yampdf-0.19.5.tgz",
+          "channel": "alpha",
+          "channelVersion": "0.19.5",
+          "latest": "0.19.5",
+          "publishedAt": "2026-12-30T06:17:35Z",
+          "publicDefaultConsumer": {
+            "sha256": "6090f4edd71a827cda584c7448cc302586887617e2cd63acb462844d835f7fc8",
+            "version": "0.19.5",
+            "commit": "9daed9fd304f240a05bb0bda2a84132bb29b0aa3",
+            "protocol": "public-installed-default-render-v1"
+          },
+          "workflow": {
+            "repository": "CartagoGit/yampdf",
+            "path": ".github/workflows/publish-npm.yml",
+            "run": 52690479939,
+            "attempt": 1,
+            "artifactId": 18216356691,
+            "artifactDigest": "sha256:29a7e0371b8a4be88c427f2f9e3bf831bff37d9fc42d15fb4cd5f5b494b2301a"
+          }
         }
       },
       "channelObservation": {
         "channel": "alpha",
-        "version": "0.19.4",
-        "latest": "0.19.4",
-        "observedAt": "2026-12-30T04:50:38.533Z"
+        "version": "0.19.5",
+        "latest": "0.19.5",
+        "observedAt": "2026-12-30T06:22:58.165Z"
       }
     },
     "php": {
