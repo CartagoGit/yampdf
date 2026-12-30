@@ -6,6 +6,24 @@ import { BRAND_LOGO_WIDTH, brandAssetHref, brandLogoSrcSet } from './brand-asset
 import type { AppNavigationItem } from './navigation.service.ts';
 import { PREFERENCE_TRANSLATIONS } from './preferences.service.ts';
 
+const destinationIcons = {
+  playground: "m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16",
+  distribution: "m12 2 9 5-9 5-9-5 9-5ZM3 7v10l9 5 9-5V7m-9 5v10M7.5 4.5l9 5",
+  benchmarks: "M3 3v18h18M8 16v-5m5 5V5m5 11V8",
+  downloads: "M3 17v3h18v-3M12 3v12m-5-5 5 5 5-5",
+} as const;
+
+export const destinationPages = Object.keys(destinationIcons) as (keyof typeof destinationIcons)[];
+
+export function DestinationIcon({ page }: { page: keyof typeof destinationIcons }) {
+  return (
+    <svg class="app-shell__destination-icon" width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d={destinationIcons[page]} />
+    </svg>
+  );
+}
+
 interface AppHeaderProps {
   className: string;
   identity: ComponentChildren;
@@ -13,7 +31,7 @@ interface AppHeaderProps {
   navigation?: {
     label: string;
     className: string;
-    items: readonly AppNavigationItem[];
+    items: readonly (AppNavigationItem & { icon?: ComponentChildren })[];
   };
 }
 
@@ -23,8 +41,8 @@ export function AppHeader({ className, identity, controls, navigation }: AppHead
       {identity}
       {navigation && (
         <nav className={navigation.className} aria-label={navigation.label}>
-          {navigation.items.map(({ href, label, current }) => (
-            <a key={href} href={href} aria-current={current}>{label}</a>
+          {navigation.items.map(({ href, label, current, icon }) => (
+            <a key={href} href={href} aria-current={current}>{icon}{label}</a>
           ))}
         </nav>
       )}

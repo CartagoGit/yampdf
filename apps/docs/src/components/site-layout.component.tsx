@@ -4,7 +4,7 @@ import type { ComponentChildren } from "preact";
 import { useContext } from "preact/hooks";
 import { copy, type Locale } from "../i18n/site.constant";
 import { brandAssetHref } from "../../../../libs/app-shell/brand-assets.constant.ts";
-import { AppFooter, AppHeader, AppIdentity } from "../../../../libs/app-shell/app-header.component.tsx";
+import { AppFooter, AppHeader, AppIdentity, DestinationIcon, destinationPages } from "../../../../libs/app-shell/app-header.component.tsx";
 import { DOCS_PAGES, docsHref, docsLocaleSwitch, docsNavigation } from "../../../../libs/app-shell/navigation.service.ts";
 import { PREVIEW_LINK_LOCALES, LOCALE_LABELS } from "../../../../libs/capabilities/preview-link-preferences.constant.ts";
 import { PreferenceControls } from "../../../../libs/app-shell/preferences.component.tsx";
@@ -50,6 +50,9 @@ export function SiteLayout({
     playground: t.navPlayground,
     downloads: t.navDownloads,
     benchmarks: t.navBenchmarks,
+  }).map(item => {
+    const page = destinationPages.find(page => docsHref(base, locale, page) === item.href);
+    return { ...item, icon: page && <DestinationIcon page={page} /> };
   });
   return (
     <html lang={locale} data-theme="brand">

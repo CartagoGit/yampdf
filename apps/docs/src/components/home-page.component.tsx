@@ -1,29 +1,13 @@
 /** @jsx h */
 import { h } from "preact";
 import { AppActionLink } from "../../../../libs/app-shell/app-action.component.tsx";
-import { AppBrandBanner } from "../../../../libs/app-shell/app-header.component.tsx";
+import { AppBrandBanner, DestinationIcon } from "../../../../libs/app-shell/app-header.component.tsx";
 import { AppPanel } from "../../../../libs/app-shell/app-panel.component.tsx";
 import { DOCS_PAGES, docsHref } from "../../../../libs/app-shell/navigation.service.ts";
 import type { SiteAppVersions } from "../data/app-versions.service";
 import { Reader } from "./reader.component";
 import { SiteLayout } from "./site-layout.component";
 import { copy, type Locale } from "../i18n/site.constant";
-
-const destinationIcons = {
-  playground: "m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16",
-  distribution: "m12 2 9 5-9 5-9-5 9-5ZM3 7v10l9 5 9-5V7m-9 5v10M7.5 4.5l9 5",
-  benchmarks: "M3 3v18h18M8 16v-5m5 5V5m5 11V8",
-  downloads: "M3 17v3h18v-3M12 3v12m-5-5 5 5 5-5",
-} as const;
-
-function DestinationIcon({ page }: { page: keyof typeof destinationIcons }) {
-  return (
-    <svg class="dashboard__icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-      <path d={destinationIcons[page]} />
-    </svg>
-  );
-}
 
 export function HomePage({
   locale,

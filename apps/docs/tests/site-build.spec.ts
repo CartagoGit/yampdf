@@ -31,6 +31,9 @@ test("static docs output contains all configured locales and every route", () =>
     expect(existsSync(join(dist, "assets/preview/flags", locale + ".svg"))).toBe(true);
     for (const page of ["", "distribution", "playground", "benchmarks", "downloads", "downloads/ruby"]) {
       const html = readFileSync(join(dist, docsRoutePath(locale, page), "index.html"), "utf8");
+      const navigation = html.split('class="app-shell__navigation"')[1]!.split("</nav>")[0]!;
+      expect(navigation.match(/app-shell__destination-icon/g)).toHaveLength(4);
+      expect(navigation.match(/aria-current=/g) ?? []).toHaveLength(page ? 1 : 0);
       for (const other of PREVIEW_LINK_LOCALES.filter((target) => target !== locale)) {
         const href = docsHref("/yampdf", other, page);
         expect(html).toContain(`hreflang="${other}" href="${href}"`);
