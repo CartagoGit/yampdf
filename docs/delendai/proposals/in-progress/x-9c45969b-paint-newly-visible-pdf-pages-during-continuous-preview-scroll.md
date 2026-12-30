@@ -36,6 +36,7 @@ The scroll handler schedules a 50 ms render by clearing the prior timer on each 
 - acceptance:
   - "Run `bun test apps/preview/tests/performance.spec.ts --test-name-pattern=scroll`; demonstrate a newly exposed page paints before uninterrupted scroll ends, retained canvases stay painted on reverse scroll, and the 2000-page raster window stays bounded."
   - "Run `bun run typecheck` and `bun run validate`."
+- criterion-evidence: 1 pass apps/preview/tests/performance.spec.ts @929e97d
 
 ## acceptance
 
