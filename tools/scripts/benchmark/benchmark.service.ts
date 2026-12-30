@@ -125,7 +125,10 @@ export function parseQpdfPageEvidence(jsonText: string): { boxes: number[][]; ma
 }
 
 export const textSeparator = '\n__YAMPDF_BENCH_TEXT__\n';
-export const pdfEvidenceCommand = `qpdf --json --json-stream-data=inline "$1" && printf '%s' '${textSeparator}' && pdftotext -enc UTF-8 -layout "$1" -`;
+const textEvidenceCommand = `printf '%s' '${textSeparator}' && pdftotext -enc UTF-8 -layout "$1" -`;
+// Merge order uses content stream markers. The render oracle only reads page dictionaries.
+export const renderEvidenceCommand = `qpdf --json --json-key=pages --json-key=qpdf --json-stream-data=none "$1" && ${textEvidenceCommand}`;
+export const pdfEvidenceCommand = `qpdf --json --json-stream-data=inline "$1" && ${textEvidenceCommand}`;
 
 export function verifyOutputEvidence(jsonText: string, extractedText: string, workload: BenchmarkWorkload = smokeWorkload) {
 	const actual = parseQpdfPageEvidence(jsonText);
