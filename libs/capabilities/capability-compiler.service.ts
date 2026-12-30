@@ -1,7 +1,7 @@
 import type { PackageInstallation } from '../package-downloads/downloads.model.ts';
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
-import { CAPABILITY_TRANSPORTS, SDK_EXECUTION_RUNTIMES, SDK_RENDER_OPERATIONS } from './capability.model.ts';
+import { CAPABILITY_TRANSPORTS, SDK_EXECUTION_RUNTIMES, SDK_RENDER_OPERATIONS, sdkLanguageTitle } from './capability.model.ts';
 import type {
 	BindingCapabilityDescriptor,
 	BindingLanguageCapability,
@@ -155,7 +155,7 @@ function parseLanguage(value: unknown, bindingId: string, index: number): Bindin
 	}
 	return {
 		id: identifier(language.id, `${label}.id`),
-		title: text(language.title, `${label}.title`),
+		title: sdkLanguageTitle({ title: text(language.title, `${label}.title`), purpose }),
 		entrypoint: text(language.entrypoint, `${label}.entrypoint`),
 		fileExtension: identifier(language.fileExtension, `${label}.fileExtension`, /^[a-z0-9]+$/u),
 		transport,

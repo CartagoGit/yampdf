@@ -9,7 +9,7 @@ import { brandAssetHref } from "../../../../libs/app-shell/brand-assets.constant
 import { PreviewChrome, WorkspaceHeader } from "../../../../libs/app-shell/preview-chrome.component.tsx";
 import { AppActionButton } from "../../../../libs/app-shell/app-action.component.tsx";
 import { AppFooter, DestinationIcon, destinationPages } from "../../../../libs/app-shell/app-header.component.tsx";
-import { DOCS_PAGES, docsHref, docsRoutePath, docsLocaleSwitch, docsNavigation } from "../../../../libs/app-shell/navigation.service.ts";
+import { DOCS_NAVIGATION, docsHref, docsLocaleSwitch, docsNavigation } from "../../../../libs/app-shell/navigation.service.ts";
 import { PREVIEW_LINK_LOCALES, LOCALE_LABELS } from "../../../../libs/capabilities/preview-link-preferences.constant.ts";
 import { PreferenceControls } from "../../../../libs/app-shell/preferences.component.tsx";
 
@@ -30,10 +30,8 @@ export function destinationLabels(language: Locale) {
   };
 }
 
-// The SDK gallery and interactive editor ship together in the Preview release.
 export function applicationForRoute(applications: SiteAppVersions["applications"], locale: Locale, routePath: string) {
-  if (routePath === docsRoutePath(locale, DOCS_PAGES.preview)) return "playground";
-  return (["benchmarks", "downloads", "playground"] as const).find((key) => {
+  return DOCS_NAVIGATION.find((key) => {
     const prefix = applications[key].routes[locale];
     return routePath === prefix || routePath.startsWith(prefix + "/");
   }) ?? "docs";
@@ -72,7 +70,7 @@ export function SiteLayout({
   if (!manifest) throw new Error("Missing site version manifest");
   const { applications, projectVersion } = manifest;
   const section = applicationForRoute(applications, locale, routePath);
-  const labels = { docs: t.footerDescription, playground: t.navPlayground, downloads: t.navDownloads, benchmarks: t.navBenchmarks };
+  const labels = { docs: t.footerDescription, ...destinationLabels(locale) };
   const { component, version } = applications[section];
   const repository = "https://github.com/CartagoGit/yampdf";
   const releaseLink = (label: string, tag: string) => (

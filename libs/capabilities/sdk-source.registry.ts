@@ -1,4 +1,4 @@
-import { SDK_RENDER_OPERATIONS, type CompiledCapabilityCatalog } from './capability.model.ts';
+import { SDK_RENDER_OPERATIONS, sdkLanguageTitle, type CompiledCapabilityCatalog } from './capability.model.ts';
 import type { PackageInstallation } from '../package-downloads/downloads.model.ts';
 import cDescriptor from '../../product/yampdf/bindings/c/capability.json';
 import dotnetDescriptor from '../../product/yampdf/bindings/dotnet/capability.json';
@@ -159,7 +159,7 @@ const registryByLanguage = new Map<string, SdkRegistryEntry>();
 for (const descriptor of descriptors) {
 	for (const language of descriptor.languages) {
 		registryByLanguage.set(language.id, {
-			title: language.title,
+			title: sdkLanguageTitle(language),
 			kind: supportedTransport(language.id, language.transport),
 			entrypoint: language.entrypoint,
 			setup: language.setup,
