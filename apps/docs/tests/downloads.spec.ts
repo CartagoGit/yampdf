@@ -268,8 +268,17 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
             const times = rows.map(row => row.cells[5].querySelector('time small'));
             const counts = rows.map(row => row.cells[3].querySelector('strong'));
             const evidence = document.querySelector('.downloads__table details');
+            const narrow = matchMedia('(max-width: 60rem)').matches;
+            const aligned = rows.every(row => {
+              const cells = [...row.cells].map(cell => cell.getBoundingClientRect());
+              return cells[2].top === cells[3].top && cells[2].right <= cells[3].left
+                && (narrow ? cells[2].top > cells[0].top : cells[2].top === cells[0].top);
+            });
             evidence.open = true;
+            const source = evidence.closest('td');
             const result = {
+              aligned,
+              expanded: !narrow || source.clientWidth > source.closest('tr').clientWidth * 0.8,
               fits: tables.every(table => fits(table.parentElement)) && rows.every(row => [...row.cells].every(fits)),
               times: times.every(time => time && time.textContent.endsWith(' UTC') && unbroken(time)),
               counts: counts.every(count => count && unbroken(count)),
@@ -281,7 +290,7 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
             };
             evidence.open = false;
             return result;
-          })()`)).toEqual({ fits: true, times: true, counts: true, measuredFirst: true });
+          })()`)).toEqual({ aligned: true, expanded: true, fits: true, times: true, counts: true, measuredFirst: true });
           if (route.endsWith("ts/")) {
             const exported = await browser.client.evaluate(`(async () => {
               let blob;
