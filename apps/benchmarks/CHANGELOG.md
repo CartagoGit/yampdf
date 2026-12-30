@@ -4,6 +4,13 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.15 - 2026-12-30
+
+### Fixed
+
+- Quantify per-metric gaps using matched observations
+- Align paired measurements and distinguish unreported metrics
+
 ## 0.1.14 - 2026-12-30
 
 ### Fixed
