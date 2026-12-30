@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, npmPackageIntegrityMatches, parseQpdfPageEvidence, parseToolboxImageInspection, parseToolboxPins, participantElapsedMs, pdfPageFixture, sampleWallRange, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, renderSmokeWorkload, selectWorkload, smokeWorkload, smokeWorkloads, verifyOutputEvidence, verifyRenderOutputEvidence, wheelLockPackageDigest, writeInputs } from '../benchmark.service.ts';
+import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, npmPackageIntegrityMatches, parseQpdfPageEvidence, parseToolboxImageInspection, parseToolboxPins, participantElapsedMs, pdfEvidenceCommand, renderEvidenceCommand, pdfPageFixture, sampleWallRange, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, renderSmokeWorkload, selectWorkload, smokeWorkload, smokeWorkloads, verifyOutputEvidence, verifyRenderOutputEvidence, wheelLockPackageDigest, writeInputs } from '../benchmark.service.ts';
 import { evidenceDigest, workloadIdentity } from '../../../../libs/benchmark-contract/corpus.service.ts';
 import { createHash } from 'node:crypto';
 import {
@@ -31,6 +31,12 @@ function qpdfFixtureJson(order = Array.from({ length: 10 }, (_, index) => index)
 	});
 	return JSON.stringify({ pages, qpdf: [{}, objectTable] });
 }
+
+test('render receipts keep PDF dictionaries and extracted text while merge retains content streams for its ordering oracle', () => {
+	expect(renderEvidenceCommand).toContain('--json-key=pages --json-key=qpdf --json-stream-data=none');
+	expect(pdfEvidenceCommand).toContain('--json-stream-data=inline');
+	for (const command of [renderEvidenceCommand, pdfEvidenceCommand]) expect(command).toContain('pdftotext -enc UTF-8 -layout');
+});
 
 test('cold sample timing uses each participant helper clock and retains container wall separately', () => {
 	expect(participantElapsedMs({ apiWallMs: 42, wallMs: 43 })).toBe(42);
