@@ -30,7 +30,7 @@ Docs job 162961770823 spent 32 seconds preparing fixtures after already building
 
 ### S1 — Verify the cached JPEG against the checked-in manifest before generating every PDF
 - **Status**: pending
-- **Files**: `.github/actions/build-docs/action.yml`, `.github/workflows/pr.yml`, `new:.github/actions/prepare-image-corpus/action.yml`, `tools/scripts/fixtures/image-corpus.script.ts`, `new:tools/scripts/fixtures/jpeg-source.service.ts`, `new:tools/scripts/fixtures/jpeg-source.spec.ts`
+- **Files**: `.github/actions/build-docs/action.yml`, `.github/workflows/pr.yml`, `new:.github/actions/prepare-image-corpus/action.yml`, `tools/scripts/fixtures/image-corpus.script.ts`, `new:tools/scripts/fixtures/jpeg-source.service.ts`, `new:tools/scripts/fixtures/jpeg-source.spec.ts`, `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.spec.ts`
 - **Gate**: type
 - **Decisions**: Use a single composite action only in Docs and Preview. Fall back to the existing Cargo export for cache misses or invalid data. Retain the default fresh build.
 - acceptance:
