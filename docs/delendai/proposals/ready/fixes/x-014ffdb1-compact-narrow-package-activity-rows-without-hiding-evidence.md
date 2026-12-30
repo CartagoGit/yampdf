@@ -30,7 +30,7 @@ At 390 pixels each daily count consumes 363 vertical pixels in the public Downlo
 
 ### S1 — Pair activity fields in the narrow table
 - **Status**: pending
-- **Files**: `apps/downloads/src/styles/downloads.scss`, `apps/docs/tests/downloads.spec.ts`
+- **Files**: `apps/downloads/src/styles/downloads.scss`, `apps/docs/tests/downloads.spec.ts`, `apps/downloads/src/components/downloads-view.component.tsx`
 - **Gate**: type
 - **Decisions**: Keep native headers, row order and accessible disclosure controls.
 - acceptance:
