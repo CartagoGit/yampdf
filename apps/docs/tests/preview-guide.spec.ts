@@ -6,6 +6,7 @@ import { docsBrowser } from './browser-fixture.helper.ts';
 import { openOwnedPreviewBrowser } from '../../preview/tests/devtools-browser.helper.ts';
 import { buildDocs } from '../src/server/build.script.ts';
 import { DOCS_PAGES, docsHref } from '../../../libs/app-shell/navigation.service.ts';
+import registry from '../../preview/templates/data-variants.registry.json';
 import { PREVIEW_LINK_LOCALES } from '../../../libs/capabilities/preview-link-preferences.constant.ts';
 
 const root = resolve(import.meta.dir, '../../..');
@@ -24,6 +25,8 @@ test('localized invoice guide is reachable from Preview and its example copies o
       const path = docsHref(base, locale, DOCS_PAGES.previewGuide);
       const html = await (await fetch(new URL(path, server.url))).text();
       expect(html).toContain(`lang="${locale}"`);
+      expect(html).toContain(registry.variants.find(variant => variant.id === 'invoice-research')!.name[locale]);
+      expect(html).not.toMatch(/href="https?:\/\/(?:localhost|127\.0\.0\.1)/u);
       expect(html).toContain('id="data"');
       expect(html).toContain('id="code"');
       expect(html).toContain(docsHref(base, locale, DOCS_PAGES.preview) + '?template=invoice');
@@ -46,6 +49,24 @@ test('localized invoice guide is reachable from Preview and its example copies o
         await new Promise(requestAnimationFrame);
         return reachable && document.querySelector('#editorSummaryPanel [data-preview-guide]').getClientRects().length > 0;
       })()`)).toBe(true);
+      expect(await browser.client.evaluate(`(async () => {
+        const get = id => document.getElementById(id);
+        const change = (id, value) => { get(id).value = value; get(id).dispatchEvent(new Event('change', { bubbles: true })); };
+        get('editorTabHtml').click();
+        const html = get('html');
+        html.value = html.value.replace(/(data-print-field="purchaseOrder">)[^<]+/, '$1PO-7000');
+        html.dispatchEvent(new Event('input', { bubbles: true }));
+        get('editorTabSummary').click();
+        change('summaryLanguage', 'python');
+        change('summaryMode', 'inline');
+        const deadline = Date.now() + 5000;
+        while (!get('summarySource').textContent.includes('PO-7000') && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 40));
+        let copied = '';
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => { copied = text; } } });
+        get('copySummary').click();
+        await Promise.resolve();
+        return copied.includes('PO-7000') && copied.includes('from yampdf import') && copied === get('summarySource').textContent;
+      })()`)).toBe(true);
       await browser.client.send('Page.navigate', { url: new URL(guide + '#data', server.url).href });
       const deadline = Date.now() + 10000;
       while (Date.now() < deadline && !await browser.client.evaluateAtCurrentReadyDocument("Boolean(document.querySelector('#data .code-panel button'))", 1000)) await Bun.sleep(40);
@@ -56,9 +77,10 @@ test('localized invoice guide is reachable from Preview and its example copies o
         document.querySelector('#data .code-panel button').click();
         await Promise.resolve();
         return [JSON.parse(copied)[1].invoiceNumber, document.documentElement.scrollWidth <= innerWidth + 1,
-          Boolean(document.querySelector('#code .code-panel button'))];
+          Boolean(document.querySelector('#code .code-panel button')),
+          document.querySelector('#code').getBoundingClientRect().top > document.querySelector('#data').getBoundingClientRect().bottom];
       })()`, 10000);
-      expect(result).toEqual(['FF-2026-186', true, true]);
+      expect(result).toEqual(['FF-2026-186', true, true, true]);
     } finally { await browser.close(); }
   } finally { server.stop(true); await rm(output, { recursive: true, force: true }); }
 }, 45000);

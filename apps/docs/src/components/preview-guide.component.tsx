@@ -4,30 +4,54 @@ import { SiteLayout } from './site-layout.component';
 import type { Locale } from '../i18n/site.constant';
 import { AppPanel } from '../../../../libs/app-shell/app-panel.component.tsx';
 import { AppActionLink } from '../../../../libs/app-shell/app-action.component.tsx';
-import { DOCS_PAGES, docsHref, localPreviewHref } from '../../../../libs/app-shell/navigation.service.ts';
+import { DOCS_PAGES, docsHref } from '../../../../libs/app-shell/navigation.service.ts';
 import registry from '../../../preview/templates/data-variants.registry.json';
 
 const invoice = registry.variants.find(item => item.id === 'invoice-research')!;
 const instructions = {
-  en: ['Preview guide', 'Make two invoices from one template', 'Open the invoice', 'Data', 'In local Preview, choose the invoice template and select Repeat as the operation, then open Data and choose the Autumn trail map preset.', 'Paste these two rows into Data (JSON). Change the second purchaseOrder to PO-7000. Leave the preset projection in place. Each row supplies a project name, invoice number and purchase order.', 'Code', 'The projection reads one item at a time and fills the matching fields in the invoice HTML. In the HTML tab, search for data-print-field to find the fields it updates.', 'Open Summary, select an export language and choose Inline to inspect the generated source. Choose Separate files to see the individual project files. Use the copy control on the source you need.'],
-  es: ['Guía de Preview', 'Crea dos facturas con una plantilla', 'Abrir la factura', 'Datos', 'En Preview local, elige la plantilla de factura y selecciona la operación Repetir, abre Datos y elige el preajuste Autumn trail map.', 'Pega estas dos filas en Datos (JSON). Cambia el segundo purchaseOrder a PO-7000 y conserva la proyección del preajuste. Cada fila aporta un proyecto, un número de factura y un pedido de compra.', 'Código', 'La proyección lee cada fila y rellena los campos correspondientes en el HTML de la factura. En la pestaña HTML, busca data-print-field para encontrar esos campos.', 'Abre Resumen, selecciona el lenguaje de exportación y elige el modo en línea para ver el código generado. Selecciona archivos separados para ver los ficheros del proyecto. Usa el botón de copia del código que necesites.'],
-  fr: ['Guide de Preview', 'Créer deux factures avec un modèle', 'Ouvrir la facture', 'Données', 'Dans Preview local, choisissez le modèle de facture et sélectionnez l’opération Répéter, ouvrez Données et choisissez le préréglage Autumn trail map.', 'Collez ces deux lignes dans Données (JSON). Remplacez le deuxième purchaseOrder par PO-7000 et conservez la projection du préréglage. Chaque ligne fournit un projet, un numéro de facture et un bon de commande.', 'Code', 'La projection lit chaque ligne et remplit les champs correspondants dans le HTML de la facture. Dans l’onglet HTML, recherchez data-print-field pour les retrouver.', 'Ouvrez le résumé, choisissez le langage d’export et le mode en ligne pour lire le code généré. Choisissez les fichiers séparés pour voir les fichiers du projet. Utilisez le bouton de copie du code voulu.'],
-  pt: ['Guia do Preview', 'Crie duas faturas com um modelo', 'Abrir a fatura', 'Dados', 'No Preview local, escolha o modelo de fatura e selecione a operação Repetir, abra Dados e escolha a predefinição Autumn trail map.', 'Cole estas duas linhas em Dados (JSON). Altere o segundo purchaseOrder para PO-7000 e mantenha a projeção da predefinição. Cada linha fornece um projeto, um número de fatura e uma ordem de compra.', 'Código', 'A projeção lê uma linha de cada vez e preenche os campos correspondentes no HTML da fatura. No separador HTML, procure data-print-field para encontrar esses campos.', 'Abra o resumo, selecione a linguagem de exportação e escolha o modo em linha para ver o código gerado. Escolha ficheiros separados para ver os ficheiros do projeto. Use o botão de cópia do código pretendido.'],
+  en: {
+    title: 'Preview guide', heading: 'Edit an invoice and copy its source', open: 'Open the invoice',
+    data: 'Read the invoice data', read: 'Each JSON row contains a project title, invoice number and purchase order. Copy the example and find purchaseOrder in its second row.',
+    code: 'Edit and export in Pages', edit: 'Open the invoice above. In HTML, search for data-print-field="purchaseOrder". Replace the text inside that span with PO-7000. Keep the span tags.',
+    copy: 'Open Summary. Select Python and Inline, find PO-7000 in the generated source and use the copy button in the source panel.',
+    projection: 'Run the projection in an SDK', explain: 'When an application invokes the projection for a data row, item supplies its values and base.html supplies the invoice markup. The callback returns the HTML to render. Editing HTML in Pages changes the browser draft directly.',
+  },
+  es: {
+    title: 'Guía de Preview', heading: 'Edita una factura y copia su código', open: 'Abrir la factura',
+    data: 'Leer los datos de la factura', read: 'Cada fila JSON contiene un proyecto, un número de factura y un pedido de compra. Copia el ejemplo y busca purchaseOrder en la segunda fila.',
+    code: 'Editar y exportar en Pages', edit: 'Abre la factura con el enlace superior. En HTML, busca data-print-field="purchaseOrder". Sustituye el texto dentro de ese span por PO-7000 y conserva las etiquetas.',
+    copy: 'Abre Resumen. Selecciona Python y el modo en línea, busca PO-7000 en el código generado y usa el botón de copia del panel de código.',
+    projection: 'Ejecutar la proyección en un SDK', explain: 'Cuando una aplicación invoca la proyección para una fila, item aporta sus valores y base.html contiene el HTML de la factura. La función devuelve el HTML que se renderiza. En Pages, editar el HTML cambia directamente el borrador del navegador.',
+  },
+  fr: {
+    title: 'Guide de Preview', heading: 'Modifier une facture et copier son code', open: 'Ouvrir la facture',
+    data: 'Lire les données de la facture', read: 'Chaque ligne JSON contient un projet, un numéro de facture et un bon de commande. Copiez l’exemple et repérez purchaseOrder dans la deuxième ligne.',
+    code: 'Modifier et exporter dans Pages', edit: 'Ouvrez la facture avec le lien ci-dessus. Dans HTML, cherchez data-print-field="purchaseOrder". Remplacez le texte de cet élément span par PO-7000 en conservant les balises.',
+    copy: 'Ouvrez le résumé. Sélectionnez Python et le mode en ligne, recherchez PO-7000 dans le code généré et utilisez le bouton de copie du panneau de code.',
+    projection: 'Exécuter la projection avec un SDK', explain: 'Quand une application appelle la projection pour une ligne, item fournit ses valeurs et base.html contient le HTML de la facture. La fonction renvoie le HTML à rendre. Dans Pages, modifier le HTML change directement le brouillon du navigateur.',
+  },
+  pt: {
+    title: 'Guia do Preview', heading: 'Edite uma fatura e copie o código', open: 'Abrir a fatura',
+    data: 'Ler os dados da fatura', read: 'Cada linha JSON contém um projeto, um número de fatura e uma ordem de compra. Copie o exemplo e procure purchaseOrder na segunda linha.',
+    code: 'Editar e exportar no Pages', edit: 'Abra a fatura no link acima. Em HTML, procure data-print-field="purchaseOrder". Substitua o texto dentro desse span por PO-7000 e mantenha as etiquetas.',
+    copy: 'Abra o resumo. Selecione Python e o modo em linha, procure PO-7000 no código gerado e use o botão de cópia do painel de código.',
+    projection: 'Executar a projeção num SDK', explain: 'Quando uma aplicação invoca a projeção para uma linha, item fornece os valores e base.html contém o HTML da fatura. A função devolve o HTML a renderizar. No Pages, editar o HTML altera diretamente o rascunho do navegador.',
+  },
 } as const;
 
 export function PreviewGuide({ locale, base, routePath }: { locale: Locale; base: string; routePath: string }) {
-  const [title, heading, open, data, select, edit, code, projection, exportCode] = instructions[locale];
-  const local = { en: 'Open running local Preview', es: 'Abrir Preview local en ejecución', fr: 'Ouvrir Preview local en cours d’exécution', pt: 'Abrir o Preview local em execução' };
-  return <SiteLayout locale={locale} base={base} routePath={routePath} title={title}>
-    <header class="page-heading"><h1>{heading}</h1>
-      <AppActionLink href={docsHref(base, locale, DOCS_PAGES.preview) + '?template=invoice'}>{open}</AppActionLink>
+  const t = instructions[locale];
+  return <SiteLayout locale={locale} base={base} routePath={routePath} title={t.title}>
+    <div class="preview-guide"><header class="preview-guide__intro"><h1>{t.heading}</h1>
+      <AppActionLink href={docsHref(base, locale, DOCS_PAGES.preview) + '?template=invoice'}>{t.open}</AppActionLink>
     </header>
-    <AppPanel id="data" aria-labelledby="guide-data"><h2 id="guide-data">{data}</h2><AppActionLink href={localPreviewHref('')}>{local[locale]}</AppActionLink><ol><li>{select}</li><li>{edit}</li></ol>
+    <AppPanel id="data" aria-labelledby="guide-data"><h2 id="guide-data">{t.data}</h2><h3>{invoice.name[locale]}</h3><p>{t.read}</p>
       <div data-code-language="json" data-code-label={invoice.name[locale]}><pre><code>{JSON.stringify(invoice.data, null, 2)}</code></pre></div>
     </AppPanel>
-    <AppPanel id="code" aria-labelledby="guide-code"><h2 id="guide-code">{code}</h2><p>{projection}</p>
-      <div data-code-language="javascript" data-code-label={code}><pre><code>{registry.projection}</code></pre></div>
-      <p>{exportCode}</p>
+    <AppPanel id="code" aria-labelledby="guide-code"><h2 id="guide-code">{t.code}</h2>
+      <ol><li>{t.edit}</li><li>{t.copy}</li></ol>
+      <h3>{t.projection}</h3><p>{t.explain}</p>
+      <div data-code-language="javascript" data-code-label={t.projection}><pre><code>{registry.projection}</code></pre></div>
     </AppPanel>
-  </SiteLayout>;
+  </div></SiteLayout>;
 }
