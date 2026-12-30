@@ -2,7 +2,7 @@
 id: c-4e48a2c0
 title: "Verify public SDK receipts for the packed page patch"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
