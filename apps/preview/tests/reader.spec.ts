@@ -470,11 +470,12 @@ describe('examples gallery: multipage, multi-label, mixed sizes', () => {
 		expect((report.html.match(/<section class="page/g) ?? []).length).toBeGreaterThanOrEqual(3);
 		expect(report.css).toMatch(/break-after:\s*page/);
 	});
-	test('label sheet: many labels on a grid that flows to 2 pages', () => {
+	test('label sheet: twelve fixed-size labels fit three columns and four rows of A4 stock', () => {
 		const labels = BUILTIN_EXAMPLES.find((e) => e.id === 'labels')!;
-		expect(labels).toBeDefined();
-		expect((labels.html.match(/<article/g) ?? []).length).toBeGreaterThanOrEqual(12);
-		expect(labels.css).toMatch(/repeat\(3,\s*1fr\)/);
+		expect(labels.size).toBe('A4');
+		expect(labels.html.match(/<article\b/g)).toHaveLength(12);
+		expect(labels.css).toMatch(/grid-template-columns:\s*repeat\(3,\s*62mm\)/);
+		expect(labels.css).toMatch(/grid-template-rows:\s*repeat\(4,\s*64mm\)/);
 		expect(labels.css).toMatch(/break-inside:\s*avoid/);
 	});
 	test('mixed-size document: named @page rules with distinct physical sizes', () => {
