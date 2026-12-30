@@ -220,7 +220,7 @@ pub fn repeat_to_path(
     let mut next_annotation = first_annotation;
     let plan = prepare_merge_source_import(
         &document, source_pages, OPERATION, 0, Some(selected),
-        |id| {
+        |id, _| {
             if let Some(slot) = source_slots.get(&id) {
                 return Ok(((FIRST_PAGE + *slot as u32, 0), false));
             }
