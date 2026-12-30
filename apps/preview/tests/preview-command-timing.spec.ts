@@ -25,6 +25,7 @@ for (const { label, large, repaint, lang, expected } of scenarios) {
 		};
 		let job: Record<string, unknown> | undefined;
 		let clock = 0;
+		let startupSignal: AbortSignal | undefined;
 		let preparations = 0;
 		let publications = 0;
 		const setRangeSource = () => { clock += 5; };
@@ -37,7 +38,7 @@ for (const { label, large, repaint, lang, expected } of scenarios) {
 		};
 		const statuses: unknown[][] = [];
 		const finalRenderActivity: boolean[] = [];
-		const controls = { addEventListener: noop, setAttribute: noop, classList: { toggle: noop }, dataset: {} };
+		const controls = { disabled: false, addEventListener: noop, setAttribute: noop, classList: { toggle: noop }, dataset: {} };
 		const oldDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
 		Object.defineProperty(globalThis, 'document', {
 			configurable: true,
@@ -64,6 +65,11 @@ for (const { label, large, repaint, lang, expected } of scenarios) {
 				return Response.json({ ok: true, revision: 1, info, job, generation });
 			}
 			if (path === '/api/session') {
+				if (!job) {
+					startupSignal = init?.signal ?? undefined;
+					if (large) throw new DOMException('Session timed out', 'TimeoutError');
+					return Response.json({ hasPdf: false });
+				}
 				clock += 1200;
 				return Response.json({ revision: 1, info, generation });
 			}
@@ -82,6 +88,15 @@ for (const { label, large, repaint, lang, expected } of scenarios) {
 				renderSummary: noop, markMeasurementsPrevious: noop, publishMeasurements: noop,
 				friendlyError: String, health: async () => {},
 			});
+			expect(controls.disabled).toBe(true);
+			command.setExecutionSelectionBlock('sdkExecutionChecking');
+			command.setExecutionSelectionBlock(null);
+			expect(controls.disabled).toBe(true);
+			const bootstrap = command.bootstrapFinalSession();
+			expect(controls.disabled).toBe(true);
+			await bootstrap;
+			expect(startupSignal).toBeInstanceOf(AbortSignal);
+			expect(controls.disabled).toBe(false);
 			await command.renderFinalDocument('fit-first-page');
 			expect(placements).toEqual(repaint ? ['fit-first-page', 'fit-first-page'] : ['fit-first-page']);
 			expect(finalRenderActivity).toEqual([true, false]);

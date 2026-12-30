@@ -92,10 +92,13 @@ export function canUseLargeRepeat(state: Readonly<DocumentState>, mode = repeatM
 	return mode === 'count' && state.repeatOrder === 'sequential';
 }
 
+const INITIAL_SESSION_TIMEOUT_MS = 10_000;
+
 export class PreviewCommandService {
 	private projectionController: AbortController | null = null;
 	private finalController: AbortController | null = null;
 	private executionSelectionBlock: ExecutionSelectionBlock | null = null;
+	private initialSessionPending = true;
 	private finalReady = false;
 	private displayedRevision = 0;
 	private displayedMerge = false;
@@ -115,6 +118,8 @@ export class PreviewCommandService {
 		this.renderLabel = renderLabel as HTMLSpanElement;
 		this.runButton.addEventListener('click', () => void this.executeProjectionDraft());
 		if (document.documentElement.dataset.staticStudio === undefined) {
+			// Restoring the initial template can supersede an early render.
+			this.renderButton.disabled = true;
 			this.renderButton.addEventListener('click', () => void this.renderFinalDocument());
 		}
 	}
@@ -156,7 +161,7 @@ export class PreviewCommandService {
 		const rendering = this.isFinalRendering;
 		const labelKey = rendering ? 'rendering' : this.executionSelectionBlock ?? 'renderBtn';
 		const label = t(labelKey, this.dependencies.language());
-		this.renderButton.disabled = rendering || this.executionSelectionBlock !== null;
+		this.renderButton.disabled = this.initialSessionPending || rendering || this.executionSelectionBlock !== null;
 		this.renderButton.classList.toggle('is-busy', rendering);
 		this.renderButton.dataset.i18nTitle = labelKey;
 		this.renderButton.dataset.i18nAriaLabel = labelKey;
@@ -415,7 +420,12 @@ export class PreviewCommandService {
 	}
 
 	async bootstrapFinalSession(): Promise<void> {
-		await this.restorePublishedSession();
+		try {
+			await this.restorePublishedSession();
+		} finally {
+			this.initialSessionPending = false;
+			this.syncRenderControl();
+		}
 	}
 
 	private async uploadLargeMerge(files: readonly File[], inputBytes: number, revision: number, signal: AbortSignal,
@@ -519,7 +529,9 @@ export class PreviewCommandService {
 		const attempt = ++this.sessionAttempt;
 		const state = this.dependencies.documentState;
 		const restoreToken = mergeOnly ? null : state.capture();
-		const request = { cache: 'no-store' as const, signal: mergeOnly?.signal };
+		// A stalled startup request must not lock manual rendering indefinitely.
+		const signal = mergeOnly ? mergeOnly.signal : AbortSignal.timeout(INITIAL_SESSION_TIMEOUT_MS);
+		const request = { cache: 'no-store' as const, signal };
 		const isCurrent = () => attempt === this.sessionAttempt && !mergeOnly?.signal?.aborted;
 		try {
 			const sessionResponse = await fetch('/api/session', request);
