@@ -6,6 +6,22 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.64.0] - 2026-12-30
+
+Lifecycle stage: alpha.
+
+- YamPdf Benchmarks Studio 0.1.18. See [component changelog](apps/benchmarks/CHANGELOG.md).
+- YamPdf Documentation dashboard 0.1.7. See [component changelog](apps/docs/CHANGELOG.md).
+
+### Added
+
+- Report paired optimization opportunities from verified measurements
+
+### Fixed
+
+- Align wrapped measurements with their library across desktop columns
+- Verify reported page boxes against raw qpdf measurements
+
 ## [0.63.3] - 2026-12-30
 
 Lifecycle stage: alpha.
