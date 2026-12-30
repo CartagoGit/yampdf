@@ -32,8 +32,8 @@
     "commit": "aaba3594a1d8ba5f5187caf7ea71dee9e147d13f"
   },
   "lastRelease": {
-    "tag": "v0.66.0",
-    "revision": "f1f5c17742f0456b6b927db96386ec1763fae8a9",
+    "tag": "v0.67.0",
+    "revision": "ee52645dba3bc6db67ecd7bde1f61df7a56ecf4c",
     "versions": {
       "core": "0.19.6",
       "ts": "0.19.6",
@@ -43,11 +43,11 @@
       "dotnet": "0.2.13",
       "java": "0.3.8",
       "ruby": "0.1.4",
-      "preview": "0.11.11",
+      "preview": "0.11.12",
       "runner": "0.1.36",
-      "benchmarks": "0.1.21",
-      "downloads": "0.1.33",
-      "docs": "0.1.12",
+      "benchmarks": "0.1.22",
+      "downloads": "0.1.34",
+      "docs": "0.1.13",
       "external-mcp": "0.1.5"
     }
   },
@@ -105,8 +105,8 @@
       "lastPublishedVersion": "0.2.13"
     },
     "preview": {
-      "releasedVersion": "0.11.11",
-      "releasedCommit": "f1f5c17742f0456b6b927db96386ec1763fae8a9",
+      "releasedVersion": "0.11.12",
+      "releasedCommit": "ee52645dba3bc6db67ecd7bde1f61df7a56ecf4c",
       "publishedVersion": null,
       "adoptedCoreVersion": "0.19.6"
     },
@@ -123,13 +123,13 @@
       "publishedVersion": null
     },
     "downloads": {
-      "releasedVersion": "0.1.33",
-      "releasedCommit": "f1f5c17742f0456b6b927db96386ec1763fae8a9",
+      "releasedVersion": "0.1.34",
+      "releasedCommit": "ee52645dba3bc6db67ecd7bde1f61df7a56ecf4c",
       "publishedVersion": null
     },
     "benchmarks": {
-      "releasedVersion": "0.1.21",
-      "releasedCommit": "f1f5c17742f0456b6b927db96386ec1763fae8a9",
+      "releasedVersion": "0.1.22",
+      "releasedCommit": "ee52645dba3bc6db67ecd7bde1f61df7a56ecf4c",
       "publishedVersion": null
     },
     "ruby": {
@@ -140,8 +140,8 @@
       "lastPublishedVersion": "0.1.4"
     },
     "docs": {
-      "releasedVersion": "0.1.12",
-      "releasedCommit": "f1f5c17742f0456b6b927db96386ec1763fae8a9",
+      "releasedVersion": "0.1.13",
+      "releasedCommit": "ee52645dba3bc6db67ecd7bde1f61df7a56ecf4c",
       "publishedVersion": null
     },
     "external-mcp": {
