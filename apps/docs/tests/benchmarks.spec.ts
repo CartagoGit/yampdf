@@ -81,6 +81,7 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
     try {
       const enginePath = browserPath();
       for (const { width, route, locale } of [
+        { width: 320, route: "es/benchmarks/", locale: "es" },
         { width: 390, route: "es/benchmarks/", locale: "es" },
         { width: 1024, route: "benchmarks/", locale: "en" },
         { width: 1440, route: "benchmarks/", locale: "en" },
@@ -228,12 +229,19 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
                 focused: document.activeElement === details, rendered: details.dataset.comparisonKey,
                 selected: new URL(location.href).searchParams.get('comparison'),
                 visiblePage: document.querySelector('.bench-studio__visual-pair img')?.getAttribute('src') ?? null,
+                clippedBars: [...document.querySelectorAll('.bench-studio__chart-row, .bench-studio__speed-bar-row')].filter(row => {
+                  const [label, track, value] = [...row.children].map(node => node.getBoundingClientRect());
+                  const bounds = row.getBoundingClientRect();
+                  return track.width < 32 || label.right > value.left || label.left < bounds.left - 1 ||
+                    value.right > bounds.right + 1 || row.scrollWidth > row.clientWidth + 1;
+                }).length,
                 runCount: document.querySelectorAll('.bench-studio__chart-measure').length,
                 workload: document.querySelector('#bench-workload').value,
                 noOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
               };
             })()`);
             expect(result).toMatchObject({ focused: true, rendered: item.key, selected: item.key, workload: item.workloadId, noOverflow: true,
+              clippedBars: 0,
               runCount: item.status === 'comparable' ? item.left.observations.length : 0,
               visiblePage: expectedVisual ? `${base}assets/benchmarks/evidence/${expectedVisual.left}` : null,
             });

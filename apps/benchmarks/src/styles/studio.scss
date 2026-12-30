@@ -236,7 +236,7 @@
   &__chart-row > span, &__speed-bar-row > span { min-width: 0; overflow-wrap: anywhere; color: var(--bench-muted); font-size: .8rem; font-weight: 700; }
   &__chart-row strong, &__speed-bar-row strong { text-align: end; white-space: nowrap; }
   &__chart-track, &__speed-track { display: block; min-width: 0; height: .55rem; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--bench-line) 72%, var(--bench-panel)); }
-  &__chart-fill, &__speed-fill { display: block; height: 100%; min-width: 2px; border-radius: inherit; background: var(--bench-accent); }
+  &__chart-fill, &__speed-fill { display: block; height: 100%; border-radius: inherit; background: var(--bench-accent); }
   &__speed-fill--alternative { background: var(--bench-ink); }
   &__speed-list { display: grid; gap: .2rem; margin: .7rem 0 0; padding: 0; list-style: none; }
   &__speed-item { min-width: 0; padding: .8rem 0; border-top: 1px solid var(--bench-line); }
@@ -298,7 +298,9 @@
     &__share > span { display: none; }
     &__button { min-height: var(--control-height); padding: .4rem .55rem; font-size: .875rem; }
     &__record, &__metadata, &__metrics, &__samples, &__visuals, &__chart, &__speed-chart, &__empty { margin-top: .4rem; padding: .5rem; }
-    &__section-heading { align-items: start; flex-direction: column; }
+    &__eyebrow { letter-spacing: .025em; text-transform: none; }
+    &__section-heading { align-items: start; flex-direction: column; gap: .45rem; }
+    &__metrics &__section-heading h2 { font-size: 1.05rem; }
     &__section-heading h2, &__record h2 { font-size: 1.25rem; }
     &__participants, &__visual-pair { grid-template-columns: 1fr; }
     &__visual-pair--overlay { grid-template-columns: 1fr; }
@@ -306,7 +308,12 @@
     &__metric-grid { margin-top: .6rem; }
     &__metric-card { padding: .7rem; }
     &__participant dl > div { grid-template-columns: minmax(5rem, .5fr) 1fr; }
-    &__chart-row, &__speed-bar-row { grid-template-columns: minmax(4.5rem, .7fr) minmax(2rem, 1fr) auto; gap: .35rem; }
+    &__chart-row, &__speed-bar-row {
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: .25rem .5rem;
+      padding-block: .35rem;
+    }
+    &__chart-track, &__speed-track { grid-column: 1 / -1; grid-row: 2; }
     &__chart-row > span, &__speed-bar-row > span { font-size: .72rem; }
     &__chart-row strong, &__speed-bar-row strong { font-size: .78rem; }
     &__speed-item { padding: .65rem 0; }
@@ -334,17 +341,8 @@
 }
 
 .bench-studio {
-  &__chart { @include primitives.panel-surface($background: var(--bench-panel), $border: 0, $radius: var(--bench-radius), $shadow: none); margin: 1.2rem 0 0; padding: clamp(1rem, 3vw, 1.6rem); }
-  &__chart figcaption h2, &__reproduction h2 { margin: 0; font-size: 1.35rem; }
-  &__chart figcaption p, &__reproduction p { margin: .35rem 0 1rem; color: var(--bench-muted); font-size: .85rem; }
-  &__chart-measure + &__chart-measure { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--bench-line); }
-  &__chart-measure h3 { margin: 0 0 .45rem; font-size: .9rem; }
-  &__chart-row { display: grid; grid-template-columns: minmax(7rem, .35fr) minmax(4rem, 1fr) minmax(6rem, .28fr); align-items: center; gap: .75rem; min-height: 2rem; font-size: .82rem; }
-  &__chart-row > span { color: var(--bench-muted); font-weight: 700; }
-  &__chart-row > strong { text-align: end; font-variant-numeric: tabular-nums; }
-  &__chart-track { height: .7rem; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--bench-line) 55%, var(--bench-panel)); }
-  &__chart-fill { display: block; height: 100%; min-width: 0; border-radius: inherit; background: var(--bench-accent); }
-  &__chart-fill--right { background: var(--bench-ink); }
+  &__reproduction h2 { margin: 0; font-size: 1.35rem; }
+  &__reproduction p { margin: .35rem 0 1rem; color: var(--bench-muted); font-size: .85rem; }
   &__reproduction { @include primitives.panel-surface($background: var(--bench-panel), $border: 0, $radius: var(--bench-radius), $shadow: none); margin-top: 1.2rem; padding: clamp(1rem, 3vw, 1.6rem); }
   &__reproduction > div { display: grid; justify-items: start; gap: .35rem; }
   &__reproduction > div span { color: var(--bench-muted); font-size: .78rem; font-weight: 750; }
