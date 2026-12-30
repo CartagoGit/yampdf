@@ -2,7 +2,7 @@
 id: x-19b0bf78
 title: "Preserve print fidelity and coherent business data in the shared gallery"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
