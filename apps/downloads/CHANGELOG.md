@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.29 - 2026-12-30
+
+### Fixed
+
+- Keep counts and observation dates legible across screen sizes
+
 ## 0.1.28 - 2026-12-30
 
 ### Added

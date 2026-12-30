@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: crates.io);
 nothing here is typed by hand.
 
+## 0.19.4 - 2026-12-30
+
+### Changed
+
+- Reuse identical embedded TrueType programs across merged PDFs
+
 ## 0.19.3 - 2026-12-30
 
 ### Changed

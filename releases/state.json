@@ -2,20 +2,20 @@
   "$comment": "Release ledger — the record of what YamPdf has released. `versions` is the version every component CARRIES right now (its own release line); `published` records verified public registry versions; `publicationReceipts` records the supporting registry and workflow evidence; `lastRelease` records the latest git release (tag + revision) the engine compares against. The Release Engine writes this file; a human editing versions by hand fails the validate gate.",
   "schemaVersion": 1,
   "versions": {
-    "core": "0.19.3",
-    "ts": "0.19.3",
-    "python": "0.18.3",
+    "core": "0.19.4",
+    "ts": "0.19.4",
+    "python": "0.18.4",
     "php": "0.17.1",
     "go": "0.2.13",
     "dotnet": "0.2.13",
-    "preview": "0.11.5",
+    "preview": "0.11.6",
     "java": "0.3.8",
-    "runner": "0.1.33",
-    "downloads": "0.1.28",
-    "benchmarks": "0.1.16",
+    "runner": "0.1.34",
+    "downloads": "0.1.29",
+    "benchmarks": "0.1.17",
     "ruby": "0.1.4",
-    "docs": "0.1.5",
-    "external-mcp": "0.1.2"
+    "docs": "0.1.6",
+    "external-mcp": "0.1.3"
   },
   "published": {
     "ts": "0.19.3",
@@ -32,8 +32,8 @@
     "commit": "aaba3594a1d8ba5f5187caf7ea71dee9e147d13f"
   },
   "lastRelease": {
-    "tag": "v0.63.1",
-    "revision": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
+    "tag": "v0.63.2",
+    "revision": "ef3f5957b0885fc8843917e47a085e7e7109d7ce",
     "versions": {
       "core": "0.19.3",
       "ts": "0.19.3",
@@ -45,9 +45,9 @@
       "ruby": "0.1.4",
       "preview": "0.11.5",
       "runner": "0.1.33",
-      "benchmarks": "0.1.15",
+      "benchmarks": "0.1.16",
       "downloads": "0.1.28",
-      "docs": "0.1.4",
+      "docs": "0.1.5",
       "external-mcp": "0.1.2"
     }
   },
@@ -58,21 +58,21 @@
       "releasedVersion": "0.19.3",
       "releasedCommit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
       "publishedVersion": "0.19.3",
-      "lastPublishedVersion": "0.19.2"
+      "lastPublishedVersion": "0.19.3"
     },
     "ts": {
       "releasedVersion": "0.19.3",
       "releasedCommit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
       "publishedVersion": "0.19.3",
       "adoptedCoreVersion": "0.19.3",
-      "lastPublishedVersion": "0.19.2"
+      "lastPublishedVersion": "0.19.3"
     },
     "python": {
       "releasedVersion": "0.18.3",
       "releasedCommit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
       "publishedVersion": "0.18.3",
       "adoptedCoreVersion": "0.19.3",
-      "lastPublishedVersion": "0.18.2"
+      "lastPublishedVersion": "0.18.3"
     },
     "php": {
       "composerTag": "0.17.1",
@@ -128,8 +128,8 @@
       "publishedVersion": null
     },
     "benchmarks": {
-      "releasedVersion": "0.1.15",
-      "releasedCommit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
+      "releasedVersion": "0.1.16",
+      "releasedCommit": "ef3f5957b0885fc8843917e47a085e7e7109d7ce",
       "publishedVersion": null
     },
     "ruby": {
@@ -140,8 +140,8 @@
       "lastPublishedVersion": "0.1.4"
     },
     "docs": {
-      "releasedVersion": "0.1.4",
-      "releasedCommit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
+      "releasedVersion": "0.1.5",
+      "releasedCommit": "ef3f5957b0885fc8843917e47a085e7e7109d7ce",
       "publishedVersion": null
     },
     "external-mcp": {

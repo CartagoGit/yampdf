@@ -1,4 +1,4 @@
-//! Only complete, interchangeable built-in fonts may share an output object.
+//! Merge only interchangeable faces or identical programs, preserving page mappings.
 use lopdf::{Dictionary, Document, Object, ObjectId, dictionary};
 use std::fs;
 use std::path::PathBuf;
@@ -107,4 +107,77 @@ fn file_merge_charges_the_shared_font_once_and_rejects_one_less_object() {
     merge(7).unwrap();
     let ids = font_ids(&Document::load(target).unwrap());
     assert_eq!(ids, vec![ids[0]; paths.len()]);
+}
+
+fn embedded(width: i64, data: u8, length: i64, extra: bool, key: &str) -> Vec<u8> {
+    let mut doc = Document::load_mem(&fixture(width, "Custom", |_| {})).unwrap();
+    let mut program = lopdf::Stream::new(dictionary! { "Length1" => length }, vec![data; 4096]);
+    program.compress().unwrap();
+    if extra {
+        program.dict.set("DecodeParms", Dictionary::new());
+    }
+    let stream = doc.add_object(program);
+    let descriptor = doc.add_object(dictionary! { "Type" => "FontDescriptor", key => stream });
+    let map = doc.add_object(lopdf::Stream::new(Dictionary::new(), width.to_string().into_bytes()));
+    let font = doc.objects.values_mut().find_map(|obj| {
+        obj.as_dict_mut().ok().filter(|dict| dict.has_type(b"Font"))
+    }).unwrap();
+    font.set("Subtype", "TrueType");
+    font.set("FontDescriptor", descriptor);
+    font.set("ToUnicode", map);
+    let mut bytes = Vec::new();
+    doc.save_to(&mut bytes).unwrap();
+    bytes
+}
+
+fn program_ids(doc: &Document, key: &[u8]) -> Vec<ObjectId> {
+    let mut descriptors = std::collections::BTreeSet::new();
+    font_ids(doc).into_iter().enumerate().map(|(index, id)| {
+        let font = doc.get_dictionary(id).unwrap();
+        let map = font.get(b"ToUnicode").unwrap().as_reference().unwrap();
+        let content = &doc.get_object(map).unwrap().as_stream().unwrap().content;
+        assert_eq!(content, (100 + index).to_string().as_bytes());
+        let descriptor = font.get(b"FontDescriptor").unwrap().as_reference().unwrap();
+        assert!(descriptors.insert(descriptor));
+        doc.get_dictionary(descriptor).unwrap().get(key).unwrap().as_reference().unwrap()
+    }).collect()
+}
+
+#[test]
+fn memory_merge_shares_only_identical_supported_truetype_programs() {
+    let inputs = [
+        embedded(100, 1, 4096, false, "FontFile2"),
+        embedded(101, 2, 4096, false, "FontFile2"),
+        embedded(102, 1, 4095, false, "FontFile2"),
+        embedded(103, 1, 4096, true, "FontFile2"),
+        embedded(104, 1, 4096, true, "FontFile2"),
+        embedded(105, 1, 4096, false, "FontFile2"),
+    ];
+    let doc = Document::load_mem(&merge_bytes(&inputs, "merge").unwrap()).unwrap();
+    let ids = program_ids(&doc, b"FontFile2");
+    assert_eq!(ids[0], ids[5]);
+    assert_eq!(ids.iter().collect::<std::collections::BTreeSet<_>>().len(), 5);
+    let other = [100, 101].map(|w| embedded(w, 1, 4096, false, "Other"));
+    let doc = Document::load_mem(&merge_bytes(&other, "merge").unwrap()).unwrap();
+    let ids = program_ids(&doc, b"Other");
+    assert_ne!(ids[0], ids[1]);
+}
+
+#[test]
+fn file_merge_preserves_separate_descriptors_and_text_maps() {
+    let path = std::env::temp_dir().join(format!("yampdf-programs-{}", std::process::id()));
+    fs::create_dir(&path).unwrap();
+    let dir = Scratch(path);
+    let paths = [100, 101].map(|width| {
+        let path = dir.0.join(format!("{width}.pdf"));
+        fs::write(&path, embedded(width, 1, 4096, false, "FontFile2")).unwrap();
+        path
+    });
+    let target = dir.0.join("merged.pdf");
+    let limits = BulkMergeLimits::conservative(
+        2, 32768, 8_000_000, 11, 2, 8_000_000, 8_000_000, 1_000_000, 4_000_000,
+    );
+    merge_files_to_path(&paths, &target, false, limits, &AtomicBool::new(false)).unwrap();
+    let ids = program_ids(&Document::load(target).unwrap(), b"FontFile2");
+    assert_eq!(ids[0], ids[1]);
 }

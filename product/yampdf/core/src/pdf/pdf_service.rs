@@ -39,7 +39,7 @@ use repeat_link_service::{LinkDestinations, LinkTemplate, resolve as resolve_lin
 
 #[path = "pdf_service/standard_font_service.rs"]
 mod standard_font_service;
-use standard_font_service::StandardFontPool;
+use standard_font_service::MergeFontPool;
 
 const PT_PER_MM: f64 = 72.0 / 25.4;
 
@@ -1037,7 +1037,7 @@ fn merge_document<T: AsRef<[u8]>>(
         return Err(YamPdfError::new(INVALID_INPUT, op, "merge requires at least one input"));
     }
     let mut out = Document::with_version("1.0");
-    let mut fonts = StandardFontPool::default();
+    let mut fonts = MergeFontPool::default();
     let mut pages_by_input: Vec<Vec<ObjectId>> = Vec::with_capacity(inputs.len());
 
     for (input_index, bytes) in inputs.iter().enumerate() {
@@ -1070,13 +1070,14 @@ fn merge_document<T: AsRef<[u8]>>(
         };
         preserve_pdf_version(&mut out, effective_pdf_version(&src));
 
+        let mut source_fonts = fonts.for_source(&src);
         let plan = prepare_merge_source_import(
             &src,
             source_pages,
             op,
             input_index,
             None,
-            |_, object| fonts.allocate(object, || Ok(out.new_object_id())),
+            |source_id, object| source_fonts.allocate(source_id, object, || Ok(out.new_object_id())),
             |key, value| {
                 if let Some(budget) = &mut budget {
                     let cost = 32usize
