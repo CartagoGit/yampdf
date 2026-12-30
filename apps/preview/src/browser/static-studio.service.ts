@@ -3,6 +3,7 @@ import { BROWSER_PREVIEW_SOURCE_LIMIT, browserPageSize, browserPreviewShellDocum
 import { paintBrowserDocument } from './browser-preview.ui.ts';
 import { studioStyleCompiler } from './studio-style.service.ts';
 import { styleSourceDiagnosticFromError, type StyleSourceDiagnostic } from '../client/code-diagnostics.ui.ts';
+import { uiIcon } from '../client/icons.ui.ts';
 import type { PageSize } from '../client/page-size.ui.ts';
 import type { MediaAsset } from '../client/media.ui.ts';
 import { galleryPdfLoader, gallerySource, type GalleryPdfEntry } from './gallery-pdf.service.ts';
@@ -53,7 +54,11 @@ export function mountStaticStudio({
 	const label = document.getElementById('renderLabel')!;
 	print.title = label.textContent = root.dataset.print!;
 	print.setAttribute('aria-label', print.title);
-	document.querySelector('.result-panel-head')!.append(print);
+	print.classList.remove('primary');
+	const icon = print.querySelector<HTMLElement>('.button-icon')!;
+	icon.dataset.uiIcon = 'printer';
+	icon.innerHTML = uiIcon('printer');
+	document.getElementById('openLocalPdf')!.after(print);
 	const back = document.getElementById('returnToPreview')!;
 	let dimensions: readonly [number, number] = [210, 297];
 	let manualZoom: number | null = null;
@@ -176,9 +181,16 @@ export function mountStaticStudio({
 		}
 		const apply = (compiled: string) => {
 			compiledLess = language === 'less' ? { source, css: compiled } : undefined;
-			dimensions = browserPageSize(size(), compiled);
+			const selected = size();
+			if (!selected) {
+				ready = false;
+				setCodeState('previewBlocked', 'error');
+				document.getElementById('status')!.textContent = STRINGS.customSizeInvalid[lang];
+				return;
+			}
+			dimensions = browserPageSize(selected, compiled);
 			const images = Object.fromEntries(assets().map(asset => [asset.alias, asset.dataUrl]));
-			paintBrowserDocument(doc, style, html.value, compiled, images, dimensions);
+			paintBrowserDocument(doc, style, html.value, compiled, images, dimensions, selected === 'css');
 			print.disabled = false;
 			setCodeState('previewApplied', 'ok');
 			fit();
