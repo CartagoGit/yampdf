@@ -107,6 +107,26 @@ test('keeps every available SDK language in its own package comparison set', () 
   }
 });
 
+test('multi-comparison chart keeps small measured values visible on its documented shared log scale', () => {
+  const ordinary = comparison();
+  const outlier = comparison('comparable', [], {
+    key: `${ordinary.key.slice(0, -1)}9`,
+    right: { ...ordinary.right, library: 'weasyprint', version: '67.0', observations: [
+      { ...ordinary.right.observations[0]!, wallMs: 1_000_000 },
+    ] },
+  });
+  const html = render(h(StudioView, { locale: 'en', assetBase: '/', data: data([ordinary, outlier]) }));
+  const chart = html.match(/<figure class="bench-studio__speed-chart"[\s\S]*?<\/figure>/)?.[0] ?? '';
+  const widths = [...chart.matchAll(/width:\s*([\d.]+)%/g)].map(([, width]) => Number(width));
+  expect(chart).toContain('data-scale="logarithmic"');
+  expect(chart).toContain('shared logarithmic scale');
+  expect(chart).toContain('120 ms');
+  expect(chart).toContain('1,000,000 ms');
+  expect(chart).toContain('1 matched pairs');
+  expect(widths.length).toBe(4);
+  expect(widths[0]).toBeGreaterThan(30);
+});
+
 test('shows JavaScript lane status first when its prior comparison is not retained', () => {
   const python = { ...comparison(), language: 'python', current: true };
   const html = render(h(StudioView, { locale: 'en', assetBase: '/evidence/', data: {
