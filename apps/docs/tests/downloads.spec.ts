@@ -131,6 +131,8 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
       status: "counter-reset", counterReset: { previous: 23, current: 12 },
     }],
     observations: [
+      observation({ interval: "seven-day-version", level: "version", version: "0.12.3", observedAt: "2026-12-09T01:00:00Z", start: null, end: null,
+        completeThrough: null, confirmedCompleteDays: [], downloads: 4, status: "partial" }),
       observation({ componentId: secondSeries.componentId, packageName: secondSeries.packageName, downloads: 5,
         start: "2026-12-08", end: "2026-12-08", observedAt: "2026-12-09T01:00:00Z" }),
       observation({ start: "2026-12-08", end: "2026-12-08", observedAt: "2026-12-09T01:00:00Z",
@@ -234,7 +236,7 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
     expect(embedded.snapshot).toEqual(snapshot);
     const filters = { packages: ["ts"], days: 2, version: null, registry: "npm" as const };
     const displayed = selectPackageDownloads(embedded.snapshot, filters, new Date(generatedAt));
-    expect(displayed.observations.map(({ downloads }) => downloads)).toEqual([0, 11]);
+    expect(displayed.observations.map(({ interval, downloads }) => [interval, downloads])).toEqual([["seven-day-version", 4], ["daily", 0], ["daily", 11]]);
 
     const overviewView = render(h(DownloadsView, { locale: "en", prefix: "/yampdf/", snapshot, catalog: testCatalog }));
     const englishView = render(h(DownloadsView, { locale: "en", prefix: "/yampdf/", snapshot, catalog: testCatalog, packageId: "ts" }));
@@ -259,13 +261,13 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
     expect(englishView).toContain("project release file");
     expect(englishView).toContain("42");
     expect(englishView).not.toContain("data-downloads-combined-total");
-    expect(englishView).toContain("2 measured, 1 stale, 1 partial");
+    expect(englishView).toContain("2 measured, 1 stale, 2 partial");
     expect(englishView).toContain('datetime="2026-12-09T01:00:00Z"');
     expect(spanishView).toContain("Intervalo seleccionado: 30 días (10 disponibles en esta captura)");
     expect(spanishView).toContain("Cobertura: 2/10 días del registro medidos (4 observados)");
     expect(spanishView).toContain(`Los contadores siguientes pertenecen al release del proyecto ${projectReleaseTag}.`);
     expect(spanishView).toContain("Detalles de evidencia");
-    expect(spanishView).toContain("2 medidos, 1 anteriores, 1 parciales");
+    expect(spanishView).toContain("2 medidos, 1 anteriores, 2 parciales");
     expect(spanishView).toContain('datetime="2026-12-09T01:00:00Z"');
 
     const server = Bun.serve({
@@ -418,14 +420,14 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
                 const table = document.querySelector('[data-downloads-table="registry"]');
                 return {
                   displayed: [...table.querySelectorAll('tbody strong')].map(node => node.textContent),
-                  exported: data.observations.filter(item => item.level === 'package').map(item => item.downloads)
+                  exported: data.observations.filter(item => item.registry === 'npm').map(item => item.downloads)
                 };
               } finally {
                 URL.createObjectURL = create;
                 HTMLAnchorElement.prototype.click = click;
               }
             })()`);
-            expect(exported).toEqual({ displayed: ["0", "11", "17", "13"], exported: [17, 0, 11, 13] });
+            expect(exported).toEqual({ displayed: ["0", "11", "17", "13", "4"], exported: [4, 17, 0, 11, 13] });
             const results = await browser.client.evaluate(`(async () => {
               const panel = document.querySelector('[data-secondary-channels="ts"]');
               panel.querySelector('summary').click();
@@ -469,11 +471,26 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
               await new Promise(requestAnimationFrame);
               const version = counts();
               const versionLabels = labels();
+              const rubyCard = document.querySelector('[data-package-count="ruby"]')?.textContent;
+              const filteredPhp = !!document.querySelector('[data-package-count="php"]');
               await toggle('ruby');
               const reset = counts();
               await toggle('php');
-              return { initial, initialLabels, php, both, version, versionLabels, reset };
+              const npmFilter = [...document.querySelectorAll('.downloads__filters select')].find(el =>
+                [...el.options].some(option => option.value === "0.12.3"));
+              const showVersion = async value => {
+                npmFilter.value = value;
+                npmFilter.dispatchEvent(new Event('change', { bubbles: true }));
+                await new Promise(requestAnimationFrame);
+              };
+              await showVersion("0.12.3");
+              const npmCount = document.querySelector('[data-package-count="ts"]');
+              const npmCard = [npmCount?.textContent, npmCount?.parentElement.textContent.includes("0.12.3"),
+                !!document.querySelector('[data-downloads-daily-total]')];
+              await showVersion("");
+              return { initial, initialLabels, php, both, version, versionLabels, reset, rubyCard, filteredPhp, npmCard };
             })()`)).toEqual({
+              rubyCard: "12", filteredPhp: false, npmCard: ["4", true, false],
               initial: ["25", "33"], php: ["25"], both: ["25", "33"], version: ["12"], reset: ["25"],
               initialLabels: locale === "es"
                 ? ["Contador acumulado del registro · Contador reiniciado", "Contador acumulado del registro"]

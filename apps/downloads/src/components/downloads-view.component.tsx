@@ -153,8 +153,8 @@ function PackageCount({ item, metrics, locale }: { item: PackageIdentity; metric
 		<p class="downloads__package-count">
 			<strong data-package-count={item.componentId}>{count.toLocaleString(locale)}</strong>
 			{daily ? <span>{text.measuredDownloads} · {text.daysWithData}: {daily.byDay.size}/{metrics.days}</span>
-				: <span>{text.registryCumulativeInterval} {counter?.version}
-					{counter?.status === 'counter-reset' && <> · {text.statuses['counter-reset']}</>}
+				: counter && <span>{intervalLabel(counter, text)} {counter.version}
+					{(counter.status === 'counter-reset' || counter.status === 'partial') && <> · {text.statuses[counter.status]}</>}
 				</span>}
 		</p>
 	);
@@ -357,7 +357,10 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 		&& (item.status === 'measured' || item.status === 'reportable-zero' || item.status === 'counter-reset'));
 	const metrics = report ? {
 		series: dailySeries(registryObservations, report.packages),
-		counters: totals,
+		counters: version ? [...totals, ...registryObservations.filter(item =>
+			item.interval === 'seven-day-version' && item.level === 'version' && item.downloads !== null
+			&& (item.status === 'measured' || item.status === 'reportable-zero' || item.status === 'partial'),
+		)] : totals,
 		days: report.coverage.requestedDays,
 	} : null;
 	const snapshotTime = utcDateTime(locale);
