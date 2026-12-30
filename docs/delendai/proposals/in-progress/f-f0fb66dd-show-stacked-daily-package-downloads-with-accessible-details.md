@@ -2,7 +2,7 @@
 id: f-f0fb66dd
 title: "Show stacked daily package downloads with accessible details"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-30
