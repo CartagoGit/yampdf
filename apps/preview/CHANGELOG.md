@@ -21,6 +21,9 @@ nothing here is typed by hand.
 - Inspect local benchmark summaries and evidence manifests in an accessible JSON dialog
 - Keep mobile commands scrollable without scripts and bind copy after benchmark hydration
 - Share clipboard handling with JSON evidence and keep fallback selection inside modal dialogs
+- Respect disabled options and preserve descriptions in enhanced selectors
+- Use licensed local logos across Preview SDK, projection and merge selectors
+- Keep full-colour language artwork legible across Preview themes
 
 ### Fixed
 
