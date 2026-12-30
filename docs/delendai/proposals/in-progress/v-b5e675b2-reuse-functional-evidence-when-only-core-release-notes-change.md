@@ -2,7 +2,7 @@
 id: v-b5e675b2
 title: "Reuse functional evidence when only core release notes change"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
