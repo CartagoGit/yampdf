@@ -611,8 +611,14 @@ export function StudioView({ locale, assetBase, data, loadError = false }: Props
   return (
     <div class="bench-studio" data-benchmark-studio>
       <header class="bench-studio__hero">
-        <div class="bench-studio__hero-copy">{selected && currentCount > 0 && <a class="bench-studio__eyebrow" href="#bench-coverage-title">{t.eyebrow} ({currentCount}) ↓</a>}<h1>{t.title}</h1>{data.comparisons.length > 0 && <p>{t.intro}</p>}</div>
-        <div class="bench-studio__hero-state"><span class="bench-studio__state-label">{t.dataState}</span><strong>{data.status === 'verified' ? (data.generatedAt ? timestamp(data.generatedAt, locale) : t.current) : t.unavailable}</strong></div>
+        <div class="bench-studio__hero-copy">
+          <h1>{t.title}</h1>
+          <p>{t.intro}</p>
+        </div>
+        <div class="bench-studio__hero-state">
+          <span>{t.dataState} <strong>{data.status === 'verified' ? (data.generatedAt ? timestamp(data.generatedAt, locale) : t.current) : t.unavailable}</strong></span>
+          {selected && currentCount > 0 && <a href="#bench-coverage-title">{t.eyebrow} ({currentCount}) ↓</a>}
+        </div>
       </header>
       {loadError && <p class="bench-studio__alert" role="alert">{t.loadFailed}</p>}
       {data.comparisons.length > 0 && <section class="bench-studio__selection" aria-label={t.selectedData}>
@@ -629,7 +635,7 @@ export function StudioView({ locale, assetBase, data, loadError = false }: Props
             return <label class="bench-studio__package-option" key={id}><input type="checkbox" value={id} checked={selectedAlternativeIds.includes(id)} onChange={(event) => toggleAlternative(id, (event.currentTarget as HTMLInputElement).checked)} /><span>{item.right.library} {item.right.version}</span></label>;
           })}</div>
         </fieldset>}
-        <div class="bench-studio__share"><AppActionButton type="button" className="bench-studio__button" data-testid="bench-studio-copy-selection" onClick={copySelection} disabled={!selected || copying}>{t.share}</AppActionButton><span aria-live="polite">{notice || t.shareHint}</span></div>
+        <div class="bench-studio__share"><AppActionButton type="button" className="bench-studio__button" data-testid="bench-studio-copy-selection" onClick={copySelection} disabled={!selected || copying}>{t.share}</AppActionButton><span role={notice ? "status" : undefined} aria-live="polite">{notice || t.shareHint}</span></div>
       </section>}
 
       {!data.comparisons.length ? (
