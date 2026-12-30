@@ -982,7 +982,8 @@ const templateFeature = new TemplateFeatureService({
 	renderTemplateIdentity,
 	setExpectedPublicationIdentity,
 	renderFinalDocument: async () => {
-		if (staticStudio || sdkExecutionLanguage) markPreviewDirty();
+		if (staticStudio) scheduleLivePreview();
+		else if (sdkExecutionLanguage) markPreviewDirty();
 		else await previewCommand.renderFinalDocument();
 	},
 	setStatus,
@@ -1305,7 +1306,8 @@ function refreshPreviewRevision(): void {
 	setFormatState(null);
 	syncDocumentState();
 	previewCommand.cancelPending();
-	if (!staticStudio) pdfViewer.invalidate();
+	if (staticStudio) browserOutput?.invalidate();
+	else pdfViewer.invalidate();
 	measurementsCurrent = false;
 	renderMeasures();
 	summaryFeature.render();
@@ -1456,6 +1458,13 @@ if (staticStudio) {
 		const { mountStaticStudio } = await import('../browser/static-studio.service.ts');
 		browserOutput = mountStaticStudio({
 			html, css, styleType, pdfViewer, viewer: viewerEl, size: sizeValue,
+			measure: (info) => {
+				lastMeasures = info ? { ...info, encrypted: false } : null;
+				measurementsCurrent = !!info;
+				const toggle = $<HTMLButtonElement>('measurementRailToggle');
+				if (!info && toggle.getAttribute('aria-expanded') === 'true') toggle.click();
+				renderMeasures();
+			},
 			assets: () => dataFeature.mediaAssets,
 		});
 		const requested = linkParams.get('template');

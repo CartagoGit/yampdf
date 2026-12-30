@@ -137,6 +137,18 @@ export class PdfViewerController {
 			{ width: output.clientWidth - inset, height: output.clientHeight - inset });
 	}
 
+	// Edits in the static studio invalidate both export links and the document
+	// that a local PDF would otherwise restore when the reader closes.
+	clearBrowserPublication(): void {
+		this.revokeFinalPdfUrl();
+		this.finalPdfBlob = null;
+		this.finalSource = null;
+		this.localReturnSource = null;
+		this.localReturnExportable = false;
+		if (!this.localMode) this.setPdf(new ArrayBuffer(0), { pages: 0 });
+		this.setEnabled(false);
+	}
+
 	setBrowserViewport(viewport: BrowserViewport | null): void {
 		if (viewport && this.localMode) {
 			this.localMode = false;
@@ -430,7 +442,7 @@ export class PdfViewerController {
 			const geometry = candidateGeometry ?? this.geometry;
 			const layout = candidate || !this.layout ? this.createLayout(geometry, pageCount) : this.layout;
 			const active = Math.min(this.activePage, pageCount);
-			const offset = candidate ? this.pageFocusOffset(layout, active) : this.logicalScrollTop();
+			const offset = candidate ? layout.pageStart(active) : this.logicalScrollTop();
 			const { height } = this.viewerSizing();
 			const range = layout.visibleRange(offset, height);
 			const fittedDocument = this.documentFitsVertically(layout, height);
@@ -653,7 +665,7 @@ export class PdfViewerController {
 		this.layout = this.createLayout(this.geometry, this.pageCount);
 		const offset = anchor && this.anchorIsCurrent(anchor)
 			? this.layout.restoreAnchor(anchor)
-			: this.pageFocusOffset(this.layout, this.activePage);
+			: this.layout.pageStart(this.activePage);
 		this.placeOnTrack(offset);
 		this.mountSheets();
 		this.renderFitMode();
