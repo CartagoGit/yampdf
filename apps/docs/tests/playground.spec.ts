@@ -26,6 +26,14 @@ function renderPlayground(props: Parameters<typeof PlaygroundPage>[0]): string {
   return render(h(SiteVersions.Provider, { value: manifest }, h(PlaygroundPage, props)));
 }
 
+// The gallery probes for a native PDF before exposing its editable fallback.
+const visibleResumeDraft = `
+  !document.documentElement.hasAttribute("data-gallery-loading") &&
+  document.querySelector("#examples")?.value === "resume" &&
+  !!document.querySelector(".studio-output")?.clientWidth &&
+  !!document.querySelector(".studio-output")?.contentDocument?.querySelector("main[data-yampdf-resume]")
+`;
+
 beforeAll(async () => {
   await buildDocs("/yampdf");
 }, 30_000);
@@ -254,7 +262,7 @@ test("Pages opens a clean localized starter and preserves edits when switching t
         evaluateTimeoutMessage: () => "Starter resume evaluation timed out",
         startupStderr: "capture",
         startupError: (error, width, height, diagnostics) => `Starter at ${width}x${height}: ${error} ${diagnostics}`,
-        readyExpression: 'document.querySelector("#examples")?.value === "resume" && !!document.querySelector(".studio-output")?.contentDocument?.querySelector("main[data-yampdf-resume]")',
+        readyExpression: visibleResumeDraft,
       });
       try {
         const result = await browser.client.evaluate(`(async () => {
@@ -349,7 +357,7 @@ test("the Pages browser edition previews safe edits without executing, requestin
     evaluateTimeoutMessage: () => "Browser edition evaluation timed out",
     startupStderr: "capture",
     startupError: (error, width, height, diagnostics) => `Browser edition at ${width}x${height}: ${error} ${diagnostics}`,
-    readyExpression: 'document.querySelector("#examples")?.value === "resume" && !!document.querySelector(".studio-output")?.contentDocument?.querySelector("main")',
+    readyExpression: visibleResumeDraft,
   });
   try {
     const sampleChecks = await browser.client.evaluate(`(async () => {
