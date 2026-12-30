@@ -2,7 +2,7 @@
 id: x-f6ca3111
 title: "Expose every site destination in the release manifest and verify localized routes"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-30
@@ -29,13 +29,16 @@ The public v0.70.0 manifest has four keys although the site has a home and five 
 - global_gate: none
 
 ### S1 — Share one page-to-component mapping between Docs and the release gate
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:apps/docs/src/data/app-components.json`, `apps/docs/src/data/app-versions.service.ts`, `apps/docs/src/components/site-layout.component.tsx`, `apps/docs/tests/app-versions.spec.ts`, `.github/workflows/pages.yml`
 - **Gate**: type
 - **Decisions**: Keep the home at docs, associate distribution with docs and both editor and SDK examples with Preview. Validate every mapped component and route against the release source. Preserve validation for older tags without the mapping.
 - acceptance:
   - "Run `bun test apps/docs/tests/app-versions.spec.ts` to check the full navigation, translated routes and actual footer links and versions in the generated site."
   - "Run `bun run typecheck` and `bun run validate`. Verify the Pages gate rejects an omitted page, wrong version or swapped route and supports the earlier four-entry manifests."
+- shipped-in: `1745f828fdda`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -45,4 +48,4 @@ The public v0.70.0 manifest has four keys although the site has a home and five 
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-30T19:44:34.158Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-f6ca3111-all/site-routes"}
+- ledger: {"activeMs":433194,"agent":"gpt-6.3-astra","at":"2026-12-30T19:44:34.158Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-f6ca3111-all/site-routes","wallMs":1997036}
