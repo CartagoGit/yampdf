@@ -2,7 +2,7 @@
 id: c-637d23b9
 title: "Record the browser inspection release and activate its Pages handoff"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-30
@@ -29,12 +29,15 @@ The dashboard needs the exact released source and a verified distribution ledger
 - global_gate: none
 
 ### S1 — Record the tagged main revision and verify application release notes
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/state.json`, `new:docs/delendai/evidence/git-release-0.67.0.md`
 - **Gate**: type
 - **Decisions**: Read the tagged commit twice through the engine and check retained SDK receipts before enabling Pages.
 - acceptance:
   - "Run `bun run validate` and verify idempotent application release recording against public GitHub Releases."
+- shipped-in: `04f4ef5513bf`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -43,4 +46,4 @@ The dashboard needs the exact released source and a verified distribution ledger
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-30T12:37:02.179Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/c-637d23b9-all/record-inspection-release"}
+- ledger: {"activeMs":147325,"agent":"gpt-6.3-astra","at":"2026-12-30T12:37:02.179Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/c-637d23b9-all/record-inspection-release","wallMs":147325}
