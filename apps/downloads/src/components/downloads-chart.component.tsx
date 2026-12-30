@@ -14,6 +14,10 @@ export function packageLanguage(title: string): string {
 	return title.replace(/^YamPdf | (binding|SDK|core)$/gu, '');
 }
 
+function compactLanguage(item: PackageIdentity): string {
+	return item.componentId === 'ts' ? 'TS / JS' : packageLanguage(item.title);
+}
+
 export function DownloadLanguageIcon({ id, locale, prefix }: { id: string; locale: DownloadsLocale; prefix: string }) {
 	const suffix = `/${locale}/`;
 	const base = locale !== 'en' && prefix.endsWith(suffix)
@@ -107,7 +111,7 @@ export function DownloadsChart({ series, locale, prefix, end, days, interactive,
 	const period = date.formatRange(firstDay, lastDay);
 	const rolling = npmWeek ? npmVersionShares(observations) : [];
 	const versions = rolling.length ? rolling : singleSource ? versionShares(observations, packages, timeline[0]!.iso, end) : [];
-	const shares = versions.length ? versions : series.map(row => ({ key: row.package.componentId, label: row.label, count: row.total, color: row.color }));
+	const shares = versions.length ? versions : series.map(row => ({ key: row.package.componentId, label: row.label, compactLabel: compactLanguage(row.package), count: row.total, color: row.color }));
 	return (
 		<div class="downloads__charts" data-downloads-section="chart">
 			<AppPanel as="figure" className="downloads__chart">
@@ -122,7 +126,7 @@ export function DownloadsChart({ series, locale, prefix, end, days, interactive,
 						<span class="downloads__series-swatch" aria-hidden="true" />
 						<DownloadLanguageIcon id={item.componentId} locale={locale} prefix={prefix} />
 						<span class="downloads__legend-full">{label}</span>
-						<span class="downloads__legend-short" aria-hidden="true">{item.componentId === 'ts' ? 'TS / JS' : packageLanguage(item.title)}</span>
+						<span class="downloads__legend-short" aria-hidden="true">{compactLanguage(item)}</span>
 						<strong data-series-total={item.componentId}>{number.format(total)}</strong>
 					</li>)}
 				</ul>

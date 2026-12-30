@@ -384,6 +384,8 @@
     &__legend-short { display: inline; }
     &__legend-full { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
     &__share-content { align-items: start; }
+    &__share-list button { overflow-wrap: normal; }
+    &__legend-short { white-space: nowrap; }
   }
   &__series-swatch {
     display: inline-block;

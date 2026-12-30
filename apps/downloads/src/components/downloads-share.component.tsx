@@ -12,7 +12,7 @@ const labels = {
 	pt: ['Downloads medidos por pacote', 'Downloads medidos por versão'],
 } as const;
 
-export interface ShareItem { key: string; label: string; count: number; color: number }
+export interface ShareItem { key: string; label: string; compactLabel?: string; count: number; color: number }
 
 // Only dated version observations can describe a specific period. Prefer one
 // exact-period observation over its constituent daily rows for the same version.
@@ -98,7 +98,8 @@ export function DownloadsShare({ items, versions, rolling, locale, period, inter
 			<ul class="downloads__share-list">{items.map(row => <li key={row.key}><button type="button" disabled={!interactive}
 				data-series-color={row.color} aria-pressed={row.key === active?.key} onClick={() => select(row.key)}
 				onFocus={() => select(row.key)} onPointerEnter={event => { if (event.pointerType === 'mouse') select(row.key); }}>
-				<span class="downloads__series-swatch" aria-hidden="true" /><span>{row.label}</span>
+				<span class="downloads__series-swatch" aria-hidden="true" /><span class={row.compactLabel ? 'downloads__legend-full' : undefined}>{row.label}</span>
+				{row.compactLabel && <span class="downloads__legend-short" aria-hidden="true">{row.compactLabel}</span>}
 				<strong>{number.format(row.count)}</strong><small>{share(row.count)}</small>
 			</button></li>)}</ul>
 		</div> : <p>{downloadsCopy[locale].noFreshMeasurement}</p>}
