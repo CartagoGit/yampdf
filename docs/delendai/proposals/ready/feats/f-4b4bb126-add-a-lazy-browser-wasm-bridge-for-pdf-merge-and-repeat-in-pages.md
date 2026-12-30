@@ -31,23 +31,23 @@ The browser-WASM adapter currently exposes inspection only. Pages needs an in-br
 
 ### S1 — Expose bounded merge and repeat operations through the lazy browser worker
 - **Status**: pending
-- **Files**: `product/yampdf/browser-wasm/build.rs`, `product/yampdf/browser-wasm/src/lib.rs`, `apps/preview/src/browser/inspect.worker.ts`, `new:apps/preview/src/browser/pdf-operations.service.ts`, `new:apps/preview/tests/browser-pdf-operations.spec.ts`
+- **Files**: `product/yampdf/browser-wasm/Cargo.toml`, `product/yampdf/browser-wasm/build.rs`, `product/yampdf/browser-wasm/src/lib.rs`, `apps/preview/src/browser/inspect.worker.ts`, `new:apps/preview/src/browser/pdf-operations.service.ts`, `new:apps/preview/tests/browser-pdf-operations.spec.ts`
 - **Gate**: type
-- **Decisions**: Reuse the existing Rust browser-WASM core and emitted inspect.worker.js/yampdf.wasm pair. Export createBrowserPdfOperations(assetsUrl: URL) with merge(inputs: readonly Uint8Array[], options) returning Promise<Uint8Array<ArrayBuffer>>, repeat(input: Uint8Array, copies: number, options) returning Promise<Uint8Array<ArrayBuffer>>, and dispose(). The options argument is optional and contains a signal property of type AbortSignal when supplied. Create one worker on the first operation, keep it warm for 30 seconds after the last operation, and terminate it on dispose or cancellation; ignore replies from terminated request ids. Enforce the shared inline PDF limits of 32 MiB per input, 128 MiB aggregate, and 64 merge inputs; enforce repeat copies and the core page ceiling at 100000. Cap each browser operation result at 128 MiB after core serialization and before copying it to the browser message; return OVERFLOW and drop the serialized buffer when it exceeds this cap. The existing core page and graph limits bound the operation, but this byte-returning bridge cannot promise a hard peak-memory cap during the core serializer. Map invalid limits to INVALID_INPUT, malformed or encrypted sources to PDF_INVALID, explicit cancellation to CANCELLED, and unavailable worker or WASM startup to ENGINE_UNAVAILABLE. Rust owns every WASM allocation and frees input, output, and descriptor buffers on every return path.
+- **Decisions**: Reuse the existing Rust browser-WASM core and emitted inspect.worker.js/yampdf.wasm pair. Export createBrowserPdfOperations(assetsUrl: URL) with merge(inputs: readonly Uint8Array[], options) returning Promise<Uint8Array<ArrayBuffer>>, repeat(input: Uint8Array, copies: number, options) returning Promise<Uint8Array<ArrayBuffer>>, and dispose(). The options argument is optional and contains a signal property of type AbortSignal when supplied. Create one worker on the first operation, keep it warm for 30 seconds after the last operation, and terminate it on dispose or active cancellation; ignore replies from terminated request ids. Enforce shared inline limits of 32 MiB per input, 128 MiB aggregate, and 64 merge inputs; enforce repeat copies and the core page ceiling at 100000. Cap each result at 128 MiB after core serialization and before copying it to the browser message; return OVERFLOW and drop the serialized buffer when it exceeds this cap. Existing core page and graph limits bound the operation, but this byte-returning bridge cannot promise a hard peak-memory cap during serialization. Map invalid limits to INVALID_INPUT, malformed PDFs to PDF_INVALID, cancellation to CANCELLED, and unavailable worker or WASM startup to ENGINE_UNAVAILABLE. Rust owns every WASM allocation and frees input, output, and descriptor buffers on every return path.
 - acceptance:
-  - "`cargo test --manifest-path product/yampdf/browser-wasm/Cargo.toml --locked` proves ordered merge and repeat output against real synthetic PDFs, mixed page geometry, shared limits, invalid-input/PDF errors, output overflow, and allocation cleanup."
-  - "`cargo build --manifest-path product/yampdf/browser-wasm/Cargo.toml --locked --target wasm32-unknown-unknown` builds the browser adapter from the pinned lockfile."
-  - "`bun test apps/preview/tests/browser-pdf-operations.spec.ts` exercises that WASM module through the emitted lazy worker: no worker before a call, ordered merge, repeat count, bounded inputs, clear failure codes, cancellation/termination, and reuse or disposal."
-  - "`bun run typecheck` passes with the exported browser API and error types."
-  - "`bun run validate` passes without modifying UI or static-studio files."
+  - "cargo test --manifest-path product/yampdf/browser-wasm/Cargo.toml --locked proves ordered merge and repeat output against real synthetic PDFs, mixed page geometry, shared limits, invalid-input and PDF errors, output overflow, and allocation cleanup."
+  - "cargo build --manifest-path product/yampdf/browser-wasm/Cargo.toml --locked --target wasm32-unknown-unknown builds the browser adapter from the pinned lockfile; libc is scoped to Unix host targets."
+  - "bun test apps/preview/tests/browser-pdf-operations.spec.ts checks validation before worker startup, lazy worker creation, emitted asset URL, and owned exact output buffers."
+  - "bun run typecheck passes with the exported browser API and error types."
+  - "bun run validate passes without modifying UI or static-studio files."
 
 ## acceptance
 
-- `cargo test --manifest-path product/yampdf/browser-wasm/Cargo.toml --locked` proves ordered merge and repeat output against real synthetic PDFs, mixed page geometry, shared limits, invalid-input/PDF errors, output overflow, and allocation cleanup.
-- `cargo build --manifest-path product/yampdf/browser-wasm/Cargo.toml --locked --target wasm32-unknown-unknown` builds the browser adapter from the pinned lockfile.
-- `bun test apps/preview/tests/browser-pdf-operations.spec.ts` exercises that WASM module through the emitted lazy worker: no worker before a call, ordered merge, repeat count, bounded inputs, clear failure codes, cancellation/termination, and reuse or disposal.
-- `bun run typecheck` passes with the exported browser API and error types.
-- `bun run validate` passes without modifying UI or static-studio files.
+- cargo test --manifest-path product/yampdf/browser-wasm/Cargo.toml --locked proves ordered merge and repeat output against real synthetic PDFs, mixed page geometry, shared limits, invalid-input and PDF errors, output overflow, and allocation cleanup.
+- cargo build --manifest-path product/yampdf/browser-wasm/Cargo.toml --locked --target wasm32-unknown-unknown builds the browser adapter from the pinned lockfile; libc is scoped to Unix host targets.
+- bun test apps/preview/tests/browser-pdf-operations.spec.ts checks validation before worker startup, lazy worker creation, emitted asset URL, and owned exact output buffers.
+- bun run typecheck passes with the exported browser API and error types.
+- bun run validate passes without modifying UI or static-studio files.
 
 ## Ledger
 
