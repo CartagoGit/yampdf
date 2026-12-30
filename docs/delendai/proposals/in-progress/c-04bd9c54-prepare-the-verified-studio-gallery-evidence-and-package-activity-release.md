@@ -2,7 +2,7 @@
 id: c-04bd9c54
 title: "Prepare the verified studio gallery, evidence and package activity release"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
