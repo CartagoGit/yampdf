@@ -305,7 +305,8 @@ function populateCapabilityLanguages(
 	browser.label = t('sdkBrowserGroup', lang);
 	const abi = document.createElement('optgroup');
 	abi.label = t('sdkAbiGroup', lang);
-	const projectionLanguages = projectionLanguageRecords(catalog);
+	const projectionLanguages = projectionLanguageRecords(catalog)
+		.filter(language => !staticStudio || language.transport !== 'local-http');
 	for (const language of projectionLanguages) {
 		const option = document.createElement('option');
 		option.value = language.id;
@@ -356,12 +357,20 @@ function populateCapabilityOperations(catalog: CompiledCapabilityCatalog, select
 	selectCapabilityOperation(operations.some(({ operation }) => operation.id === stored) ? stored! : 'render', false);
 }
 
+function populateStudioLanguages(catalog: CompiledCapabilityCatalog): void {
+	populateCapabilityLanguages(sdkLangSel, catalog, 'sdkBackendGroup', 'sdkBrowserGroup');
+	populateCapabilityLanguages(summaryFeature.languageSelect, catalog, 'summaryBackendGroup', 'summaryBrowserGroup');
+}
+
 async function installPreviewCapabilities(): Promise<boolean> {
 	try {
-		const response = await fetch('/api/capabilities', { cache: 'no-store' });
+		const endpoint = staticStudio
+			? new URL('studio/capabilities.json', new URL(document.documentElement.dataset.readerAssets!, location.href))
+			: '/api/capabilities';
+		const response = await fetch(endpoint, { cache: 'no-store' });
 		if (!response.ok) throw new Error(`capabilities ${response.status}`);
 		installedCapabilityCatalog = parseCapabilityCatalog(await response.json());
-		const deepLink = parsePreviewLinkQuery(location.search, installedCapabilityCatalog);
+		const deepLink = staticStudio ? null : parsePreviewLinkQuery(location.search, installedCapabilityCatalog);
 		if (deepLink) {
 			lang = deepLink.locale;
 			sdkExecutionLanguage = deepLink.execution ?? '';
@@ -370,8 +379,8 @@ async function installPreviewCapabilities(): Promise<boolean> {
 			localStorage.setItem('yampdf-operation', deepLink.operation);
 		}
 		imageOptimizationOperationIds = imageOptimizationOptionMetadata(installedCapabilityCatalog).operationIds;
-		populateCapabilityLanguages(sdkLangSel, installedCapabilityCatalog, 'sdkBackendGroup', 'sdkBrowserGroup');
-		populateCapabilityLanguages(summaryFeature.languageSelect, installedCapabilityCatalog, 'summaryBackendGroup', 'summaryBrowserGroup');
+		if (staticStudio) return false;
+		populateStudioLanguages(installedCapabilityCatalog);
 		populateCapabilityOperations(installedCapabilityCatalog);
 		if (deepLink) {
 			const exampleLanguage = document.getElementById('operationSdkExampleLanguage') as HTMLSelectElement | null;
@@ -421,7 +430,10 @@ function applyI18n(): void {
 	dataFeature.fillDataPresets();
 	summaryFeature.render();
 	renderSdkExecutionChoices();
-	if (installedCapabilityCatalog) populateCapabilityOperations(installedCapabilityCatalog);
+	if (installedCapabilityCatalog) {
+		if (staticStudio) populateStudioLanguages(installedCapabilityCatalog);
+		else populateCapabilityOperations(installedCapabilityCatalog);
+	}
 	if (templateFeature.isDialogOpen) templateFeature.renderTemplateManager();
 	if (dataFeature.isDialogOpen) dataFeature.renderDataPresetManager();
 	syncDropdowns();
@@ -914,6 +926,10 @@ dataFeature = new DataFeatureService({
 	downloadSource,
 });
 const summaryFeature = new SummaryFeatureService({
+	browserDraft: staticStudio ? () => {
+		if (!browserOutput?.canExport()) return null;
+		return previewCommand.browserDraftJob();
+	} : undefined,
 	documentState,
 	catalog: () => installedCapabilityCatalog,
 	language: () => lang,
@@ -1406,7 +1422,7 @@ if (executionInLink) {
 	sdkExecutionLinkBlock = 'sdkExecutionChecking';
 	renderSdkExecutionChoices();
 }
-const resolvedExecutionLink = !staticStudio && await installPreviewCapabilities();
+const resolvedExecutionLink = await installPreviewCapabilities();
 sdkExecutionLinkBlock = executionInLink && !resolvedExecutionLink ? 'sdkExecutionLinkUnresolved' : null;
 for (const [id, editor] of [['repeatSuggestion', repeatTemplateTa], ['managedSuggestion', dataCallbackTa]] as const) {
 	const runtimeOptions = $<HTMLElement>(id);
@@ -1452,6 +1468,7 @@ if (staticStudio) {
 		browserOutput = mountStaticStudio({
 			html, css, styleType, pdfViewer, viewer: viewerEl, size: sizeValue,
 			setCodeState, setStyleSourceDiagnostic, syncDropdowns,
+			onDraftReady: () => summaryFeature.render(),
 			measure: (info) => {
 				lastMeasures = info ? { ...info, encrypted: false } : null;
 				measurementsCurrent = !!info;

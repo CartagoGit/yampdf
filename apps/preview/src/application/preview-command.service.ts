@@ -721,12 +721,7 @@ export class PreviewCommandService {
 			code: state.projection,
 			data: resolveMediaReferences(validation.data, this.dependencies.dataFeature.mediaAssets) as unknown[],
 			assets: this.projectionAssetMap(),
-			baseDocument: {
-				html: resolveMediaSourceReferences(state.html, this.dependencies.dataFeature.mediaAssets),
-				styles: [baseStyle],
-				size: state.size,
-				imageOptimization: state.imageOptimization,
-			},
+			baseDocument: this.baseDocument(state, baseStyle),
 			selectedStyleSource: final ? { language: state.styleType, content: state.css } : null,
 			repeatOrder: state.repeatOrder,
 			final,
@@ -770,6 +765,32 @@ export class PreviewCommandService {
 		return ` ${MAX_PREVIEW_REPEAT_COUNT.toLocaleString(this.dependencies.language())}`;
 	}
 
+	private baseDocument(state: Readonly<DocumentState>, baseStyle: { type: string; content: string }) {
+		return {
+			html: resolveMediaSourceReferences(state.html, this.dependencies.dataFeature.mediaAssets),
+			styles: [baseStyle],
+			size: state.size,
+			imageOptimization: state.imageOptimization,
+		};
+	}
+
+	/** A browser draft describes a single render. Never evaluate projections or
+	 * manufacture a final publication or an SDK execution receipt for it. */
+	browserDraftJob() {
+		const state = this.dependencies.documentState.read();
+		if (!state.pageSizeValid || !state.html.trim() || state.styleType === 'less') return null;
+		try {
+			const style = {
+				type: state.styleType,
+				content: resolveMediaSourceReferences(state.css, this.dependencies.dataFeature.mediaAssets),
+			};
+			return { ...this.baseDocument(state, style), contractVersion: 0, operation: 'render' } as const;
+		} catch {
+			// A browser may display markup with blocked remote URLs. The SDK cannot use it.
+			return null;
+		}
+	}
+
 	async buildRepeatJob(notify = true): Promise<Record<string, unknown> | null> {
 		this.dependencies.syncDocumentState();
 		const token = this.dependencies.documentState.capture();
@@ -796,12 +817,7 @@ export class PreviewCommandService {
 		}
 		const baseStyle = await this.resolveStyle(state.styleType, state.css, notify);
 		if (!baseStyle) return null;
-		const base = {
-			html: resolveMediaSourceReferences(state.html, this.dependencies.dataFeature.mediaAssets),
-			styles: [baseStyle],
-			size: state.size,
-			imageOptimization: state.imageOptimization,
-		};
+		const base = this.baseDocument(state, baseStyle);
 		if (mode === 'count') {
 			return {
 				...base,
