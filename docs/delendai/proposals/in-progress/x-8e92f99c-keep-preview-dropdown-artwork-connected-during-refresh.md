@@ -2,7 +2,7 @@
 id: x-8e92f99c
 title: "Keep Preview dropdown artwork connected during refresh"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-30
