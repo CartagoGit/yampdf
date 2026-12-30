@@ -2,7 +2,7 @@
 id: x-160b1577
 title: "Verify SDK selection after the localized controls are ready"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
