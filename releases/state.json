@@ -21,7 +21,7 @@
     "ts": "0.19.2",
     "php": "0.17.1",
     "core": "0.19.3",
-    "python": "0.18.2",
+    "python": "0.18.3",
     "go": "0.2.13",
     "dotnet": "0.2.13",
     "java": "0.3.8",
@@ -70,7 +70,7 @@
     "python": {
       "releasedVersion": "0.18.3",
       "releasedCommit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
-      "publishedVersion": "0.18.2",
+      "publishedVersion": "0.18.3",
       "adoptedCoreVersion": "0.19.3",
       "lastPublishedVersion": "0.18.2"
     },
@@ -1029,55 +1029,55 @@
       "kind": "verified-pypi-publication",
       "registry": "pypi",
       "package": "yampdf",
-      "version": "0.18.2",
-      "pep440Version": "0.18.2",
-      "commit": "0aac8f0defc189c66735bdefcd457592c083cad3",
-      "componentTag": "python/v0.18.2",
-      "packagePromotion": 115,
-      "workflowCommit": "0aac8f0defc189c66735bdefcd457592c083cad3",
-      "run": 52649286259,
+      "version": "0.18.3",
+      "pep440Version": "0.18.3",
+      "commit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
+      "componentTag": "python/v0.18.3",
+      "packagePromotion": 116,
+      "workflowCommit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
+      "run": 52661372322,
       "attempt": 1,
       "files": [
         {
-          "file": "yampdf-0.18.2-py3-none-any.whl",
-          "bytes": 20039,
-          "sha256": "44c207e3ac4191214ae8c08bdfee1b1120f6c72a87eb84217a507ac1ea0bd0a3",
-          "url": "https://files.pythonhosted.org/packages/2e/b0/7fca791686e04a5789266abe965601f23a6c6458add46c714307a805ec71/yampdf-0.18.2-py3-none-any.whl",
+          "file": "yampdf-0.18.3-py3-none-any.whl",
+          "bytes": 20047,
+          "sha256": "2fef1ec9187d750d1283794ed7344bacbde48b72453774556586c6bd18328c6c",
+          "url": "https://files.pythonhosted.org/packages/33/19/5f7c84a102ce554f57bfc120aed5e1f8cb112b21bebe89c52c74e75a1ba2/yampdf-0.18.3-py3-none-any.whl",
           "format": "wheel"
         },
         {
-          "file": "yampdf-0.18.2.tar.gz",
-          "bytes": 17684,
-          "sha256": "4de85fa174468659b97c12c2234d29b820fdf912c8ca175e8dcf2a7076f5fbea",
-          "url": "https://files.pythonhosted.org/packages/81/25/b83458c1d32d71eee72f9e2e847aecdca6d3856e0c710069c31d674936c9/yampdf-0.18.2.tar.gz",
+          "file": "yampdf-0.18.3.tar.gz",
+          "bytes": 17679,
+          "sha256": "2bfe7da81c6d9f243b063c929ddb0fcb5ebec8c4361dacbdaea71edba776a677",
+          "url": "https://files.pythonhosted.org/packages/25/e7/5e18025402a05ebec511f947f1ceaa3b863b565c4dc10c1c30ffff0098f1/yampdf-0.18.3.tar.gz",
           "format": "sdist"
         }
       ],
       "publicConsumer": {
-        "sha256": "286b3189f326aa5fbef02beb5b318e8c1c0edaa034d1b78600e0c35ce8f76d5a",
-        "version": "0.18.2",
-        "commit": "0aac8f0defc189c66735bdefcd457592c083cad3",
+        "sha256": "b99ecc150bedbbcb122afb3c1e5e7b3a3be57ee7e45bd7e779345251e70c6552",
+        "version": "0.18.3",
+        "commit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
         "protocol": "python-public-installed-default-render-v1"
       },
-      "observedAt": "2026-12-30T01:13:54.791Z",
+      "observedAt": "2026-12-30T02:41:22.173Z",
       "provenance": [
         {
-          "file": "yampdf-0.18.2-py3-none-any.whl",
-          "archiveSha256": "44c207e3ac4191214ae8c08bdfee1b1120f6c72a87eb84217a507ac1ea0bd0a3",
-          "url": "https://pypi.org/integrity/yampdf/0.18.2/yampdf-0.18.2-py3-none-any.whl/provenance",
-          "provenanceSha256": "1bb448eb4e826be12ce2cf5a0c0d1af1d7efd22d45eb871621d344d8abeab0c2",
+          "file": "yampdf-0.18.3-py3-none-any.whl",
+          "archiveSha256": "2fef1ec9187d750d1283794ed7344bacbde48b72453774556586c6bd18328c6c",
+          "url": "https://pypi.org/integrity/yampdf/0.18.3/yampdf-0.18.3-py3-none-any.whl/provenance",
+          "provenanceSha256": "19646af73ef1627919d3e7c5052ca878e921c09cb9b9a17cdb22c953cf768231",
           "predicate": "https://docs.pypi.org/attestations/publish/v1",
           "signer": "https://github.com/CartagoGit/yampdf/.github/workflows/publish-pypi.yml@refs/heads/main",
-          "workflowCommit": "0aac8f0defc189c66735bdefcd457592c083cad3"
+          "workflowCommit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f"
         },
         {
-          "file": "yampdf-0.18.2.tar.gz",
-          "archiveSha256": "4de85fa174468659b97c12c2234d29b820fdf912c8ca175e8dcf2a7076f5fbea",
-          "url": "https://pypi.org/integrity/yampdf/0.18.2/yampdf-0.18.2.tar.gz/provenance",
-          "provenanceSha256": "24c51349e968d93a2a408a7df683b3ee251776ae1c8bf9fc26cb96203a57123a",
+          "file": "yampdf-0.18.3.tar.gz",
+          "archiveSha256": "2bfe7da81c6d9f243b063c929ddb0fcb5ebec8c4361dacbdaea71edba776a677",
+          "url": "https://pypi.org/integrity/yampdf/0.18.3/yampdf-0.18.3.tar.gz/provenance",
+          "provenanceSha256": "442a7448843362d3e3c01d6c1b1cbfe708b86e3f5fd99b46832ff9e1f98b6988",
           "predicate": "https://docs.pypi.org/attestations/publish/v1",
           "signer": "https://github.com/CartagoGit/yampdf/.github/workflows/publish-pypi.yml@refs/heads/main",
-          "workflowCommit": "0aac8f0defc189c66735bdefcd457592c083cad3"
+          "workflowCommit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f"
         }
       ]
     },
@@ -3166,6 +3166,63 @@
             "predicate": "https://docs.pypi.org/attestations/publish/v1",
             "signer": "https://github.com/CartagoGit/yampdf/.github/workflows/publish-pypi.yml@refs/heads/main",
             "workflowCommit": "0aac8f0defc189c66735bdefcd457592c083cad3"
+          }
+        ]
+      },
+      "0.18.3": {
+        "schemaVersion": 1,
+        "kind": "verified-pypi-publication",
+        "registry": "pypi",
+        "package": "yampdf",
+        "version": "0.18.3",
+        "pep440Version": "0.18.3",
+        "commit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
+        "componentTag": "python/v0.18.3",
+        "packagePromotion": 116,
+        "workflowCommit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
+        "run": 52661372322,
+        "attempt": 1,
+        "files": [
+          {
+            "file": "yampdf-0.18.3-py3-none-any.whl",
+            "bytes": 20047,
+            "sha256": "2fef1ec9187d750d1283794ed7344bacbde48b72453774556586c6bd18328c6c",
+            "url": "https://files.pythonhosted.org/packages/33/19/5f7c84a102ce554f57bfc120aed5e1f8cb112b21bebe89c52c74e75a1ba2/yampdf-0.18.3-py3-none-any.whl",
+            "format": "wheel"
+          },
+          {
+            "file": "yampdf-0.18.3.tar.gz",
+            "bytes": 17679,
+            "sha256": "2bfe7da81c6d9f243b063c929ddb0fcb5ebec8c4361dacbdaea71edba776a677",
+            "url": "https://files.pythonhosted.org/packages/25/e7/5e18025402a05ebec511f947f1ceaa3b863b565c4dc10c1c30ffff0098f1/yampdf-0.18.3.tar.gz",
+            "format": "sdist"
+          }
+        ],
+        "publicConsumer": {
+          "sha256": "b99ecc150bedbbcb122afb3c1e5e7b3a3be57ee7e45bd7e779345251e70c6552",
+          "version": "0.18.3",
+          "commit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f",
+          "protocol": "python-public-installed-default-render-v1"
+        },
+        "observedAt": "2026-12-30T02:41:22.173Z",
+        "provenance": [
+          {
+            "file": "yampdf-0.18.3-py3-none-any.whl",
+            "archiveSha256": "2fef1ec9187d750d1283794ed7344bacbde48b72453774556586c6bd18328c6c",
+            "url": "https://pypi.org/integrity/yampdf/0.18.3/yampdf-0.18.3-py3-none-any.whl/provenance",
+            "provenanceSha256": "19646af73ef1627919d3e7c5052ca878e921c09cb9b9a17cdb22c953cf768231",
+            "predicate": "https://docs.pypi.org/attestations/publish/v1",
+            "signer": "https://github.com/CartagoGit/yampdf/.github/workflows/publish-pypi.yml@refs/heads/main",
+            "workflowCommit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f"
+          },
+          {
+            "file": "yampdf-0.18.3.tar.gz",
+            "archiveSha256": "2bfe7da81c6d9f243b063c929ddb0fcb5ebec8c4361dacbdaea71edba776a677",
+            "url": "https://pypi.org/integrity/yampdf/0.18.3/yampdf-0.18.3.tar.gz/provenance",
+            "provenanceSha256": "442a7448843362d3e3c01d6c1b1cbfe708b86e3f5fd99b46832ff9e1f98b6988",
+            "predicate": "https://docs.pypi.org/attestations/publish/v1",
+            "signer": "https://github.com/CartagoGit/yampdf/.github/workflows/publish-pypi.yml@refs/heads/main",
+            "workflowCommit": "13f7a4d99534f5ecc3250cb194dd4608cbb0848f"
           }
         ]
       }
