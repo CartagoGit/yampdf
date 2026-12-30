@@ -264,6 +264,8 @@ ${studioStyles}`);
   await buildReader(repositoryRoot, join(output, "assets"));
   const controls = await Bun.build({
     entrypoints: [join(appRoot, "src/client/site-controls.ui.ts")],
+    splitting: true,
+    format: "esm",
     outdir: join(output, "assets"),
     minify: true,
   });

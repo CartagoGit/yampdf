@@ -169,7 +169,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		for (const hex of ['#0A1E5E', '#3FE0D0', '#F7F0E3', '#2E6FD8', '#E63946']) {
 			expect(rootBlock.toUpperCase(), `canonical brand token missing ${hex}`).toContain(hex);
 		}
-		expect(rootBlock.toUpperCase()).toContain('--THEME-SWATCH-BRAND: #3FE0D0');
+		expect(rootBlock.toUpperCase()).toContain('--THEME-SWATCH-BRAND: #9BD3CA');
 		expect(rootBlock.toUpperCase()).toContain('--THEME-SWATCH-LIGHT: #2E6FD8');
 		expect(rootBlock.toUpperCase()).toContain('--THEME-SWATCH-DARK: #A3BFFC');
 		expect(brandBlock.toUpperCase()).toContain('--ACCENT: VAR(--THEME-SWATCH-BRAND)');

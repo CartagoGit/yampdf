@@ -167,54 +167,50 @@ article:not(.app-panel, .install__guide) {
   font-weight: 900;
 }
 .site-footer {
-  padding-inline: var(--page-gutter);
+  padding: .65rem var(--page-gutter);
   border: 0;
-  grid-template-columns: minmax(0, 1fr) auto minmax(240px, 1fr);
-  font-size: .82rem;
+  gap: .35rem;
+  grid-template-columns: auto auto 1fr;
+  font-size: .79rem;
+  color: var(--muted);
+  container-type: inline-size;
 
-  &__identity, &__links {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-1) var(--space-3);
-
-    a {
-      color: var(--accent-text);
-      text-underline-offset: .24em;
-      transition: color var(--speed) var(--motion-standard);
-      &:hover, &:focus-visible { color: var(--ink); }
-    }
-  }
-
-  &__identity { flex-direction: column; align-items: flex-start; }
-  &__version {
+  &__identity, &__version, &__links, &__owner, .f-links {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    width: 100%;
-    max-width: 19rem;
-    font-weight: 700;
-    font-family: var(--font-code);
-  }
-  .f-link { border: 0; background: transparent; flex-shrink: 0; width: 44px; height: 44px; }
-  &__links {
     justify-content: center;
-    small { flex-basis: 100%; text-align: center; font-size: inherit; }
+    gap: 0;
   }
-
+  &__identity, &__owner { flex-wrap: wrap; column-gap: .5rem; }
+  &__owner {
+    justify-self: end;
+    small { font-size: inherit; text-align: center; }
+  }
+  &__version { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .f-link {
+    color: inherit;
+    border: 0;
+    background: transparent;
+    width: 2.45rem;
+    height: 2.75rem;
+    &:hover, &:focus-visible { color: var(--ink); background: var(--panel-soft); box-shadow: none; }
+    &:focus-visible { outline: 2px solid var(--focus); }
+  }
   .profile-icon--cartago {
     display: block;
     background: currentColor;
     mask: url("./branding/cartago-current.svg") center / contain no-repeat;
   }
-
-  .f-links { flex-wrap: wrap; }
-
-  @media (max-width: 54rem) {
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: center;
-    &__identity { align-items: center; }
-    .f-links { justify-self: center; justify-content: center; }
+  @container (width < 57rem) {
+    &__owner { grid-column: 1 / -1; justify-self: center; }
+    &__links { grid-column: 2 / -1; }
+  }
+  @container (width < 36rem) {
+    &__identity, &__links { grid-column: 1 / -1; }
+    &__owner { flex-direction: column; row-gap: .25rem; }
+    &__version { font-size: .74rem; }
+    .f-link { width: min(44px, 16cqi); }
+    &__version .f-link { width: 1.8rem; }
   }
 }
 .stat-strip {
@@ -298,7 +294,7 @@ small {
     margin-bottom: 1.5rem;
   }
 
-  :is(.playground__controls, .playground__handoff) {
+  :is(.playground__controls, .playground__handoff, .browser-preview__template) {
     .dd-btn {
       border: 0;
       min-height: 44px;
@@ -354,8 +350,8 @@ small {
     pre {
       overflow: auto;
       max-height: 34rem;
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
+      white-space: pre;
+      overflow-wrap: normal;
       line-height: 1.6;
       margin-bottom: 0;
       padding: 1rem;
@@ -634,8 +630,8 @@ small {
     pre {
       margin: 0;
       padding: var(--space-1);
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
+      white-space: pre;
+      overflow-wrap: normal;
       overflow: auto;
       color: var(--code-ink);
       background: var(--code-bg);
@@ -682,11 +678,25 @@ main {
   }
   :where(main, footer) :is(button:enabled, summary, a[href], [role='tab']):active { translate: 0 1px; }
   :where(main, footer) a[href]:hover { text-decoration-thickness: .14em; }
-  details[open] > :not(summary) { animation: section-reveal var(--speed) var(--motion-emphasized); }
+  @supports (interpolate-size: allow-keywords) {
+    details::details-content {
+      interpolate-size: allow-keywords;
+      block-size: 0;
+      opacity: 0;
+      overflow: clip;
+      transition: block-size var(--speed-slow) var(--motion-emphasized), opacity var(--speed),
+        content-visibility var(--speed-slow) allow-discrete;
+    }
+    details[open]::details-content { block-size: auto; opacity: 1; }
+    details { transition: padding-block-end var(--speed-slow) var(--motion-emphasized); }
+  }
+  @supports not (interpolate-size: allow-keywords) {
+    details[open] > :not(summary) { animation: section-reveal var(--speed) var(--motion-emphasized); }
+  }
 }
 
 @keyframes section-reveal {
-  from { opacity: 0; translate: 0 -.3rem; }
+  from { opacity: .8; translate: 0 .45rem; }
   to { opacity: 1; translate: 0 0; }
 }
 
@@ -721,8 +731,17 @@ main {
   .table-wrap, .stat-strip { padding-inline: 0; }
 }
 
-main pre code {
-  @each $token in at, st, cm, kw, pr, nm, pn {
+main :is(pre, [data-sdk-setup], .bench-studio__reproduction) code {
+  white-space: pre;
+  overflow-wrap: normal;
+  tab-size: 2;
+  &:not(pre code) {
+    display: block;
+    overflow-x: auto;
+    max-width: 100%;
+    padding-block: .4rem;
+  }
+  @each $token in tg, at, st, cm, kw, sl, pr, vl, nm, pn {
     .tk-#{$token} { color: var(--tk-#{$token}); }
   }
   .tk-cm { font-style: italic; }
