@@ -31,7 +31,7 @@ The server sends the generic shell and JavaScript mounts the local workspace bef
 ### S1 — Start directly in browser gallery mode and exercise delayed startup
 - **Status**: pending
 - **DependsOn**: [x-85ab747b, x-1abf932e, x-f2cbd7c6, f-7122d0dc, x-f6ca3111]
-- **Files**: `apps/docs/src/components/site-layout.component.tsx`, `apps/preview/src/client/styles/components/_static-studio.scss`, `apps/preview/src/application/studio-controller.service.ts`, `new:apps/docs/tests/studio-startup.spec.ts`
+- **Files**: `apps/docs/src/components/site-layout.component.tsx`, `apps/preview/src/client/styles/components/_static-studio.scss`, `apps/preview/src/application/studio-controller.service.ts`, `new:apps/docs/tests/studio-startup.spec.ts`, `apps/preview/src/application/preview-command.service.ts`
 - **Gate**: type
 - **Decisions**: Render the existing shared shell with gallery controls in their initial state. Exercise the delayed capabilities and draft fallback paths with Chromium.
 - acceptance:
