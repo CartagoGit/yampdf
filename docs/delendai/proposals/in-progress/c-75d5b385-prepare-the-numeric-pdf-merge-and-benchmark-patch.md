@@ -2,7 +2,7 @@
 id: c-75d5b385
 title: "Prepare the numeric PDF merge and benchmark patch"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
