@@ -172,9 +172,16 @@ if (playground) {
         renderSource(code, languageSelect.value, record.content.querySelector("[data-playground-record-source]")?.textContent ?? "");
         const recipe = record.content.querySelector("[data-playground-record-setup]");
         if (recipe) setup.replaceChildren(...[...recipe.childNodes].map((node) => node.cloneNode(true)));
+        for (const command of setup.querySelectorAll<HTMLElement>("[data-sdk-setup] code")) renderSource(command, "shell");
         const result = record.content.querySelector("[data-playground-record-output]");
         if (result && output) output.replaceChildren(...[...result.childNodes].map((node) => node.cloneNode(true)));
         clearCopy();
+        if (selectedRecord && matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+          for (const panel of [code.parentElement, setup, output]) {
+            panel?.animate([{ opacity: .8, translate: "0 .4rem" }, { opacity: 1, translate: "0 0" }],
+              { duration: 220, easing: "ease-out" });
+          }
+        }
         selectedRecord = record;
       }
       entrypoint.textContent = record.dataset.entrypoint ?? "";

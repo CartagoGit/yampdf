@@ -56,7 +56,7 @@
     --rule: color-mix(in srgb, var(--print) 24%, transparent);
     :root[data-theme='brand'] & {
       --sheet: var(--brand-cream);
-      --print: var(--brand-navy);
+      --print: #293A53;
       --caption: #374768;
       --stamp: #006961;
     }
