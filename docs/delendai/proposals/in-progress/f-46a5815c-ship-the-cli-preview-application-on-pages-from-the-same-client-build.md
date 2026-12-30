@@ -2,7 +2,7 @@
 id: f-46a5815c
 title: "Ship the CLI Preview application on Pages from the same client build"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
