@@ -3,7 +3,7 @@ import { sdkSetupLabels, t, type Lang } from '../i18n.ui.ts';
 import { PDF_MERGE_LIMITS, PdfMergeInputError, PdfMergeModel, LocalPdfMergeModel, planOutputPageRanges, type PdfMergeEntry, type MergeSelection } from '../pdf-merge.model.ts';
 import { FILE_MERGE_MAX_FILES, FILE_MERGE_MAX_FILE_BYTES, FILE_MERGE_MAX_INPUT_BYTES, FILE_MERGE_REQUEST_BYTES, type FileMergeProgress, type FileMergeUploadProgress } from '../../domain/file-merge-upload.model.ts';
 import { enhanceDropdown, type Dropdown } from '../dropdown.ui.ts';
-import { sdkLanguageIcon } from '../icons.ui.ts';
+import { previewLanguageIcon } from '../icons.ui.ts';
 import { bindCopyCodeControl } from '../copy-code.ui.ts';
 import { buildMergeBytesExample, SDK_EXAMPLE_ONLY_LANGUAGES, SDK_SOURCE_REGISTRY, type SdkMergeBytesLanguage } from '../sdk-source.registry.ts';
 import { sdkExampleSetup, sdkSetupRows } from '../../../../../libs/capabilities/sdk-source.registry.ts';
@@ -308,7 +308,7 @@ function MergeSdkExamplesComponent({ lang, catalog, entries, disabled }: {
 	useLayoutEffect(() => {
 		const select = selector.current!;
 		for (const option of select.options) {
-			const icon = sdkLanguageIcon(option.value);
+			const icon = previewLanguageIcon(option.value);
 			if (icon) option.dataset.iconSrc = icon;
 		}
 		const control = enhanceDropdown(select);

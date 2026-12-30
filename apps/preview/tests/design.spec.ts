@@ -432,16 +432,9 @@ describe('custom animated dropdowns', () => {
 			expect(chromeMarkup).toContain(`data-swatch="${theme}"`);
 		}
 		expect(chromeMarkup).not.toMatch(/data-swatch="#[0-9a-f]{6}"/i);
-		expect(html).toContain('data-icon-src="/assets/preview/icons/css3.svg"');
-		expect(html).toMatch(/data-technology-icon="html"[\s\S]{0,300}id="formatHtml"/);
-		expect(dd).toContain('technology-icon');
-		expect(dd).toContain("option.iconSrc.includes('/assets/preview/icons/')");
-		expect(css).toContain('.technology-icon {');
-		expect(css).toContain('-webkit-mask-image: var(--technology-icon-mask)');
-		expect(css).toContain('mask-image: var(--technology-icon-mask)');
-		expect(css).toContain('background-color: currentColor');
-		expect(css).not.toContain('filter: var(--tech-icon-filter)');
-		expect(css).not.toContain('.dd-option-icon[src*="/assets/preview/icons/"]');
+		expect(html).toMatch(/<img className="tech-logo"[^>]+previewLanguageIcon\('html'\)/);
+		expect(html).toContain("data-icon-src={previewLanguageIcon('css')}");
+		expect(dd).toContain("option.iconSrc.includes('/assets/languages/')");
 		expect(css).toContain('.dd-option-swatch {');
 		expect(app).toContain('populateCapabilityLanguages');
 		expect(app).toContain('option.value = language.id');
@@ -1010,9 +1003,6 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const viewerBackground = getComputedStyle(byId('viewer')).backgroundColor;
 		const proofingSurfaceDistinct = viewerBackground !== getComputedStyle(editorPanel).backgroundColor
 			&& (!isTransparent(viewerBackground) || !isTransparent(viewerWorkspaceStyle.backgroundColor) || !isBorderless(viewerWorkspaceStyle));
-		const technologyColor = getComputedStyle(byId('styleType').closest('.dd').querySelector('.technology-icon')).color;
-		const footerIconColor = getComputedStyle(document.querySelector('.f-link')).color;
-		const technologyColorShared = technologyColor === footerIconColor;
 		click('editorTabData');
 		await wait(40);
 		const runtimeRect = byId('sdkLang').closest('.dd').getBoundingClientRect();
@@ -1043,18 +1033,6 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 				draftRequest.durationMs = Math.round(performance.now() - draftRequest.started);
 			}
 		};
-		const technologyPreloaded = Number(document.documentElement.dataset.technologyPreloads) === 9;
-		const inspectTechnologyMenu = (id) => {
-			const dropdown = byId(id).closest('.dd');
-			dropdown.querySelector('.dd-btn').click();
-			const icons = [...dropdown.querySelectorAll('.dd-option .technology-icon')];
-			const ready = icons.length >= 2 && icons.every((icon) => {
-				const style = getComputedStyle(icon);
-				return style.maskImage !== 'none' && style.filter === 'none' && Number.parseFloat(style.opacity) > 0.4;
-			});
-			dropdown.querySelector('.dd-btn').click();
-			return ready;
-		};
 		const inspectLanguageMenu = async (id) => {
 			const select = byId(id);
 			const dropdown = select.closest('.dd');
@@ -1070,7 +1048,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 				&& icons.every((icon, index) => icon.naturalWidth > 0 && icon.alt === ''
 					&& icon.getAttribute('src').startsWith('/assets/languages/')
 					&& icon.getAttribute('src') === expected[index].dataset.iconSrc
-					&& getComputedStyle(icon).filter === 'none');
+					&& getComputedStyle(icon).filter === 'none' && getComputedStyle(icon).maskImage === 'none');
 		};
 		const sdkLanguageMenusReady = await inspectLanguageMenu('sdkLang')
 			&& await inspectLanguageMenu('summaryLanguage') && await inspectLanguageMenu('sdkExecution');
@@ -1083,25 +1061,24 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		languageDropdown.querySelector('.dd-btn').click();
 		click('editorTabStyles');
 		await wait(30);
-		const styleTechnologyMenuReady = inspectTechnologyMenu('styleType');
-		const technologyMarks = [
-			document.querySelector('[data-technology-icon="html"]'),
-			byId('styleType').closest('.dd')?.querySelector('.dd-btn .technology-icon'),
+		const styleLanguageMenuReady = await inspectLanguageMenu('styleType');
+		const styleDropdown = byId('styleType').closest('.dd');
+		const editorLanguageIcons = [
+			document.querySelector('img.tech-logo'),
+			styleDropdown.querySelector('.dd-btn img[data-icon-kind="language"]'),
+			...styleDropdown.querySelectorAll('.dd-option img[data-icon-kind="language"]'),
 		];
-		const technologyIconsReady = technologyMarks.every((icon) => {
-			if (!icon) return false;
-			const style = getComputedStyle(icon);
-			return style.maskImage !== 'none' && style.filter === 'none' && style.width !== '0px' && style.height !== '0px';
-		});
+		await Promise.all(editorLanguageIcons.map((icon) => icon.decode()));
+		const editorLanguagePaths = editorLanguageIcons.map((icon) => new URL(icon.currentSrc).pathname);
 		const originalIconTheme = document.documentElement.dataset.theme;
-		const technologyThemeColors = {};
-		for (const theme of ['brand', 'light', 'dark']) {
+		const editorLanguageImagesUnfiltered = ['brand', 'light', 'dark'].every((theme) => {
 			document.documentElement.dataset.theme = theme;
-			technologyThemeColors[theme] = technologyMarks.map((icon) => {
+			return editorLanguageIcons.every((icon) => {
 				const style = getComputedStyle(icon);
-				return { color: style.color, backgroundColor: style.backgroundColor, maskImage: style.maskImage, opacity: style.opacity };
+				return icon.alt === '' && icon.naturalWidth > 0 && style.maskImage === 'none'
+					&& style.filter === 'none' && style.opacity === '1';
 			});
-		}
+		});
 		document.documentElement.dataset.theme = originalIconTheme;
 		click('editorTabData');
 		await wait(30);
@@ -1980,7 +1957,6 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			preferenceControlsUseSharedSurface,
 			panelsDoNotOverlap,
 			proofingSurfaceDistinct,
-			technologyColorShared,
 			footerStatusStable,
 			viewerStatusStable,
 			interactionTransitions,
@@ -1990,12 +1966,11 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			invalidProjectionBlocksDraft,
 			browserProjectionAutoRuns,
 			serverProjectionExplicit,
-			technologyPreloaded,
-			technologyIconsReady,
 			sdkLanguageMenusReady,
-			styleTechnologyMenuReady,
+			styleLanguageMenuReady,
+			editorLanguagePaths,
+			editorLanguageImagesUnfiltered,
 			flagIconsNative,
-			technologyThemeColors,
 			statusStates: [...statusStates].sort(),
 			progressStates: [...progressStates].sort(),
 			noPageOverflow: document.body.scrollWidth <= innerWidth,
@@ -2652,7 +2627,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 		[1280, 640, ['60mm', '40mm']],
 		[390, 844, ['50mm', '30mm']],
 	] as const) {
-		test(`${width}px template/data studio is operable and preserves real measurements`, async () => {
+		test(`${width}px template/data studio is operable and preserves real measurements and language images`, async () => {
 			const result = await exerciseBrowserViewport(width, height, [...size]);
 			const requiredState = {
 				viewport: [width, height],
@@ -2686,7 +2661,6 @@ describe('browser acceptance at 1440px and 390px', () => {
 				preferenceControlsUseSharedSurface: true,
 				panelsDoNotOverlap: true,
 				proofingSurfaceDistinct: true,
-				technologyColorShared: true,
 				footerStatusStable: true,
 				viewerStatusStable: true,
 				interactionTransitions: true,
@@ -2695,10 +2669,10 @@ describe('browser acceptance at 1440px and 390px', () => {
 				invalidProjectionBlocksDraft: true,
 				browserProjectionAutoRuns: true,
 				serverProjectionExplicit: true,
-				technologyPreloaded: true,
-				technologyIconsReady: true,
 				sdkLanguageMenusReady: true,
-				styleTechnologyMenuReady: true,
+				styleLanguageMenuReady: true,
+				editorLanguagePaths: ['html5', 'css3', 'css3', 'sass', 'less', 'sass'].map((name) => `/assets/languages/${name}.svg`),
+				editorLanguageImagesUnfiltered: true,
 				flagIconsNative: true,
 				noPageOverflow: true,
 				templateActualFirst: 'Actual',
@@ -2861,17 +2835,10 @@ describe('browser acceptance at 1440px and 390px', () => {
 			})()`);
 			expect(measurementThemeFocus).toEqual({ brand: true, light: true, dark: true });
 			const themeStateStyles = (result as { themeStateStyles: Record<string, Record<string, { badgeColor: string; progressOpacity: string; progressAnimation: string }>> }).themeStateStyles;
-			const technologyThemeColors = (result as { technologyThemeColors: Record<string, { color: string; backgroundColor: string; maskImage: string; opacity: string }[]> }).technologyThemeColors;
 			for (const theme of ['brand', 'light', 'dark']) {
 				expect(themeStateStyles[theme]).toHaveProperty('idle');
 				for (const kind of ['idle', 'busy', 'ok', 'error']) {
 					expect(themeStateStyles[theme]![kind]!.badgeColor).not.toBe('');
-				}
-				expect(technologyThemeColors[theme]).toHaveLength(2);
-				for (const style of technologyThemeColors[theme]!) {
-					expect(style.maskImage).not.toBe('none');
-					expect(style.backgroundColor).toBe(style.color);
-					expect(Number.parseFloat(style.opacity)).toBeGreaterThan(.4);
 				}
 			expect(Number(themeStateStyles[theme]!.idle!.progressOpacity)).toBe(0);
 			expect(Number(themeStateStyles[theme]!.busy!.progressOpacity)).toBe(1);

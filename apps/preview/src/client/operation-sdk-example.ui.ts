@@ -2,7 +2,7 @@ import type { CompiledCapabilityCatalog } from '../../../../libs/capabilities/ca
 import { buildSdkOperationExample, type SdkOperationExample } from '../../../../libs/capabilities/sdk-operation-examples.service.ts';
 import { bindCopyCodeControl } from './copy-code.ui.ts';
 import { enhanceDropdown } from './dropdown.ui.ts';
-import { sdkLanguageIcon } from './icons.ui.ts';
+import { previewLanguageIcon } from './icons.ui.ts';
 import { highlightSdk } from './highlight.ui.ts';
 import type { Lang } from './i18n.ui.ts';
 
@@ -43,7 +43,7 @@ export function bindOperationSdkExample(language: () => Lang) {
 				if (!example) continue;
 				examples.push(example);
 				const option = new Option(title, id);
-				const icon = sdkLanguageIcon(id);
+				const icon = previewLanguageIcon(id);
 				if (icon) option.dataset.iconSrc = icon;
 				selector.add(option);
 			}
