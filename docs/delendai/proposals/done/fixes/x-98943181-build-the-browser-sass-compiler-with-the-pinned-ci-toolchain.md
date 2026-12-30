@@ -2,12 +2,14 @@
 id: x-98943181
 title: "Build the browser Sass compiler with the pinned CI toolchain"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-30
 delendai-version: 0.5.0
 createdAt: 2026-12-30T18:51:42.270Z
+shipped-in:
+  - "536258048a7f"
 ---
 
 # x-98943181 — Build the browser Sass compiler with the pinned CI toolchain
@@ -29,7 +31,7 @@ GitHub Docs job 163487854815 failed in SCSS. Pinned toolbox Bun 1.4.3 reproduces
 - global_gate: none
 
 ### S1 — Build and execute the isolated compiler across supported Bun builds
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [f-19127985, x-12b2eadb]
 - **Files**: `apps/docs/src/server/build.script.ts`, `apps/preview/src/browser/studio-style.service.ts`, `apps/docs/tests/studio-style.spec.ts`
 - **Gate**: type
@@ -38,8 +40,10 @@ GitHub Docs job 163487854815 failed in SCSS. Pinned toolbox Bun 1.4.3 reproduces
   - "Run `bun test apps/docs/tests/studio-style.spec.ts apps/docs/tests/playground.spec.ts` with pinned Bun and workstation Bun and verify compilation and export in Chromium."
   - "Run `bun run typecheck` and `bun run validate`."
 - shipped-in: `536258048a7f`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.3-astra
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 536258048a7f, validate exit 0 and tests 31/31 claimed, no recorded run cited; acceptance 2/2: (1) PASS: compiler-pin.log and compiler-host.log show 15/15 each, 509 assertions per run, Bun 1.4.3 and 1.5.0; the real Docs Chromium Sass edit/export case passes … (2) PASS: bun run typecheck exited 0 in review unit; compiler-gate.log records bun run validate PASS. — Reviewed the IIFE-to-ESM worker output and module Worker construction in delivery bf7102b2a47297b59988dbd9a6750cfd50fb013b; both match the pinned Chromium execution evidence.
 
 ## acceptance
 
