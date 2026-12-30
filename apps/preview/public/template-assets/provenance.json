@@ -167,1830 +167,1628 @@
     {
       "file": "badge-view-01.webp",
       "storage": "template-archive",
-      "category": "people",
+      "category": "portrait",
       "templateId": "badge",
       "section": 1,
       "alias": "badge-view-01",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/9643247@N08/1812606875",
-      "imageUrl": "https://live.staticflickr.com/2045/1812606875_98dbb6ab43_b.jpg",
-      "creator": "utpal.",
-      "rightsHolder": "utpal.",
+      "title": "Ada • analytical engine / portrait 1",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"people - portrait\" by utpal., licensed under CC BY 2.0, https://www.flickr.com/photos/9643247@N08/1812606875",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "people.webp",
-      "derivedFromSha256": "4115479eb7154baecc29c79e2b193697c3d03526ac4d956e7d23ba9f87ae4538",
-      "transformation": "Cropped 78% from people.webp at NorthWest, color-modulated 96/92/98, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/badge.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 18030,
-      "sha256": "25f7cd3f071da73a1ab2e7b673255f6c58aeae4e9a6cce287c098aa21bf9076e"
+      "bytes": 19952,
+      "sha256": "0615757352aac2bf77888339b7437fe7417e04261225831e07b0ef7da2686523"
     },
     {
       "file": "badge-view-02.webp",
       "storage": "template-archive",
-      "category": "people",
+      "category": "gear",
       "templateId": "badge",
       "section": 2,
       "alias": "badge-view-02",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/9643247@N08/1812606875",
-      "imageUrl": "https://live.staticflickr.com/2045/1812606875_98dbb6ab43_b.jpg",
-      "creator": "utpal.",
-      "rightsHolder": "utpal.",
+      "title": "Ada • analytical engine / gear 2",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"people - portrait\" by utpal., licensed under CC BY 2.0, https://www.flickr.com/photos/9643247@N08/1812606875",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "people.webp",
-      "derivedFromSha256": "4115479eb7154baecc29c79e2b193697c3d03526ac4d956e7d23ba9f87ae4538",
-      "transformation": "Cropped 85% from people.webp at North, color-modulated 98/96/100, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/badge.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 21758,
-      "sha256": "30b65ef15a5e5b00b0935661449c289d15bd6824268d955eda3047447a9a9d92"
+      "bytes": 16154,
+      "sha256": "5efc920cde11a08187abdc0a4486aad593676b826b878483a6b37656dfbb896e"
     },
     {
       "file": "badge-view-03.webp",
       "storage": "template-archive",
-      "category": "people",
+      "category": "stars",
       "templateId": "badge",
       "section": 3,
       "alias": "badge-view-03",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/9643247@N08/1812606875",
-      "imageUrl": "https://live.staticflickr.com/2045/1812606875_98dbb6ab43_b.jpg",
-      "creator": "utpal.",
-      "rightsHolder": "utpal.",
+      "title": "Ada • analytical engine / stars 3",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"people - portrait\" by utpal., licensed under CC BY 2.0, https://www.flickr.com/photos/9643247@N08/1812606875",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "people.webp",
-      "derivedFromSha256": "4115479eb7154baecc29c79e2b193697c3d03526ac4d956e7d23ba9f87ae4538",
-      "transformation": "Cropped 92% from people.webp at NorthEast, color-modulated 100/100/102, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/badge.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 24016,
-      "sha256": "a7badab04dcf49f1b75f1c4b721dc83b69f449b13b8cd9739d9cb28180a243ba"
+      "bytes": 22812,
+      "sha256": "ea91fa9182e783f993f875f67619ddb81c2aa99acb795d47367ef3effdcb0ca6"
     },
     {
       "file": "case-study-view-01.webp",
       "storage": "template-archive",
-      "category": "architecture",
+      "category": "arches",
       "templateId": "case-study",
       "section": 1,
       "alias": "case-study-view-01",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/59768604@N03/8306808291",
-      "imageUrl": "https://live.staticflickr.com/8077/8306808291_950713460e_b.jpg",
-      "creator": "Navaneeth K N",
-      "rightsHolder": "Navaneeth K N",
+      "title": "Casa de la Luz / arches 1",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Architecture should speak of its time and place, but yearn for timelessness (explored)\" by Navaneeth K N, licensed under CC BY 2.0, https://www.flickr.com/photos/59768604@N03/8306808291",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "architecture.webp",
-      "derivedFromSha256": "59fed7c3716f7a6040361666dd6205d76ee03e3b6a3855f57931285af737e8a3",
-      "transformation": "Cropped 78% from architecture.webp at West, color-modulated 102/104/98, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/case-study.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 10384,
-      "sha256": "93f744ec532f87f4dbfc891b06334f8f1902cd491dc8599699c8f1266a1e52c7"
+      "bytes": 10082,
+      "sha256": "11fdc41d6a97e9e239c75ef4f730f15e76127b702a4b1902241a8f9f4b52aa57"
     },
     {
       "file": "case-study-view-02.webp",
       "storage": "template-archive",
-      "category": "workspace",
+      "category": "room",
       "templateId": "case-study",
       "section": 2,
       "alias": "case-study-view-02",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/43007543@N00/1011455612",
-      "imageUrl": "https://live.staticflickr.com/1093/1011455612_f3e723deda_b.jpg",
-      "creator": "blupics",
-      "rightsHolder": "blupics",
+      "title": "Casa de la Luz / room 2",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Desk | San Francisco\" by blupics, licensed under CC BY 2.0, https://www.flickr.com/photos/43007543@N00/1011455612",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "workspace.webp",
-      "derivedFromSha256": "2766996cc8e17f0590f701c5aa8665ef198ca4c644fdf9f8fe5d4be6044242ae",
-      "transformation": "Cropped 85% from workspace.webp at Center, color-modulated 104/92/100, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/case-study.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 23354,
-      "sha256": "23646587d553af01e0cfab5b0f68a255d702e5027c53106cff4f800aba850445"
+      "bytes": 6170,
+      "sha256": "36c4af256598a21eafec0ebc1320ca5d3ccad69766f6f432b4852b8864782699"
     },
     {
       "file": "case-study-view-03.webp",
       "storage": "template-archive",
-      "category": "architecture",
+      "category": "window",
       "templateId": "case-study",
       "section": 3,
       "alias": "case-study-view-03",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/59768604@N03/8306808291",
-      "imageUrl": "https://live.staticflickr.com/8077/8306808291_950713460e_b.jpg",
-      "creator": "Navaneeth K N",
-      "rightsHolder": "Navaneeth K N",
+      "title": "Casa de la Luz / window 3",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Architecture should speak of its time and place, but yearn for timelessness (explored)\" by Navaneeth K N, licensed under CC BY 2.0, https://www.flickr.com/photos/59768604@N03/8306808291",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "architecture.webp",
-      "derivedFromSha256": "59fed7c3716f7a6040361666dd6205d76ee03e3b6a3855f57931285af737e8a3",
-      "transformation": "Cropped 92% from architecture.webp at East, color-modulated 96/96/102, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/case-study.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 16252,
-      "sha256": "bde5aafc6402a4680f6475c000009a0611f412c1e6f92ed13e661163d2cf5518"
+      "bytes": 7058,
+      "sha256": "2116cbcafec3805be2c576470c1608f27c5746063e79a5163a65f3031e54e3b7"
     },
     {
       "file": "catalog-view-01.webp",
       "storage": "template-archive",
-      "category": "product",
+      "category": "lamp",
       "templateId": "catalog",
       "section": 1,
       "alias": "catalog-view-01",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/76983781@N07/35422899194",
-      "imageUrl": "https://live.staticflickr.com/4322/35422899194_6b2d97596d_b.jpg",
-      "creator": "minhquanfoto",
-      "rightsHolder": "minhquanfoto",
+      "title": "Atelier North / lamp 1",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Chair product shoot\" by minhquanfoto, licensed under CC BY 2.0, https://www.flickr.com/photos/76983781@N07/35422899194",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "product.webp",
-      "derivedFromSha256": "ef092532133fdc59884bbfe84c0f6736674de52a66b52a4db0b4c296f36512b0",
-      "transformation": "Cropped 78% from product.webp at SouthWest, color-modulated 98/100/98, resized to 480x320, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/catalog.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 480,
-        "height": 320
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 11148,
-      "sha256": "a01ff38fe5252ca7748c955dbd575550a40120c924d846a6156cdb6923cf6a6c"
+      "bytes": 9414,
+      "sha256": "2c6dce94c53ec6cada9d5e1e3f0e1b7eae8db0436d01c813e5095e5e0d5dfc81"
     },
     {
       "file": "catalog-view-02.webp",
       "storage": "template-archive",
-      "category": "objects",
+      "category": "orbit",
       "templateId": "catalog",
       "section": 2,
       "alias": "catalog-view-02",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/42183150@N00/6994905691",
-      "imageUrl": "https://live.staticflickr.com/7123/6994905691_7daef7d4ee_b.jpg",
-      "creator": "Trostle",
-      "rightsHolder": "Trostle",
+      "title": "Atelier North / orbit 2",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Golf Ball and Tees on White Background\" by Trostle, licensed under CC BY 2.0, https://www.flickr.com/photos/42183150@N00/6994905691",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "objects.webp",
-      "derivedFromSha256": "bc6756d58361f457dad5e0fd807279052aabb77f858b277927953697a8634d2d",
-      "transformation": "Cropped 85% from objects.webp at South, color-modulated 100/104/100, resized to 480x320, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/catalog.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 480,
-        "height": 320
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 2046,
-      "sha256": "c86953821df0f1ca93f58945fe6e09954cb1455afb6e384bdc99b521b955590e"
+      "bytes": 19050,
+      "sha256": "e896462aa13ad08b91ccfaa9a0a037c9702c2a1804357993f7bacd835e898efe"
     },
     {
       "file": "catalog-view-03.webp",
       "storage": "template-archive",
-      "category": "workspace",
+      "category": "room",
       "templateId": "catalog",
       "section": 3,
       "alias": "catalog-view-03",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/43007543@N00/1011455612",
-      "imageUrl": "https://live.staticflickr.com/1093/1011455612_f3e723deda_b.jpg",
-      "creator": "blupics",
-      "rightsHolder": "blupics",
+      "title": "Atelier North / room 3",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Desk | San Francisco\" by blupics, licensed under CC BY 2.0, https://www.flickr.com/photos/43007543@N00/1011455612",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "workspace.webp",
-      "derivedFromSha256": "2766996cc8e17f0590f701c5aa8665ef198ca4c644fdf9f8fe5d4be6044242ae",
-      "transformation": "Cropped 92% from workspace.webp at SouthEast, color-modulated 102/92/102, resized to 480x320, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/catalog.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 480,
-        "height": 320
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 15294,
-      "sha256": "4519d0648477187744b0fa229f5b68beb21573aff5e8f31d622aedc291a896af"
+      "bytes": 7142,
+      "sha256": "97b16b67f57e944c4a563e89d912f24fe1e229d620b0e2e5349e1fead1545576"
     },
     {
       "file": "catalog-view-04.webp",
       "storage": "template-archive",
-      "category": "product",
+      "category": "ribs",
       "templateId": "catalog",
       "section": 4,
       "alias": "catalog-view-04",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/76983781@N07/35422899194",
-      "imageUrl": "https://live.staticflickr.com/4322/35422899194_6b2d97596d_b.jpg",
-      "creator": "minhquanfoto",
-      "rightsHolder": "minhquanfoto",
+      "title": "Atelier North / ribs 4",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Chair product shoot\" by minhquanfoto, licensed under CC BY 2.0, https://www.flickr.com/photos/76983781@N07/35422899194",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "product.webp",
-      "derivedFromSha256": "ef092532133fdc59884bbfe84c0f6736674de52a66b52a4db0b4c296f36512b0",
-      "transformation": "Cropped 78% from product.webp at NorthWest, color-modulated 104/96/98, resized to 480x320, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/catalog.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 480,
-        "height": 320
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 9952,
-      "sha256": "26eedfcd52069be18fef43d248f2930faf50529ec1e8d6bf6cf40db923fd4f54"
+      "bytes": 3786,
+      "sha256": "29e9a66ead6f0991530cf98b3bf5d3c612823f6e1391829fa56498d11dbf8422"
     },
     {
       "file": "certificate-view-01.webp",
       "storage": "template-archive",
-      "category": "botanical",
+      "category": "flower",
       "templateId": "certificate",
       "section": 1,
       "alias": "certificate-view-01",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/49460206@N03/5364061519",
-      "imageUrl": "https://live.staticflickr.com/5208/5364061519_c4a0105577_b.jpg",
-      "creator": "Francesca Cappa",
-      "rightsHolder": "Francesca Cappa",
+      "title": "Pressed flowers / flower 1",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Red\" by Francesca Cappa, licensed under CC BY 2.0, https://www.flickr.com/photos/49460206@N03/5364061519",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "botanical.webp",
-      "derivedFromSha256": "6e25f325d06a449b24f26f6400050397c5f05a501fba9aaa79412b1aef1a1c5d",
-      "transformation": "Cropped 85% from botanical.webp at North, color-modulated 96/100/100, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/certificate.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 10192,
-      "sha256": "caa5525a6830573f6a4c4edee5687182b44f1e37034c1926bb7d511f7a893057"
+      "bytes": 23454,
+      "sha256": "20d0aadd9fea4d49292fc41fa7f06e214768e89120d2a28db687307cd327acb9"
     },
     {
       "file": "certificate-view-02.webp",
       "storage": "template-archive",
-      "category": "botanical",
+      "category": "leaves",
       "templateId": "certificate",
       "section": 2,
       "alias": "certificate-view-02",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/49460206@N03/5364061519",
-      "imageUrl": "https://live.staticflickr.com/5208/5364061519_c4a0105577_b.jpg",
-      "creator": "Francesca Cappa",
-      "rightsHolder": "Francesca Cappa",
+      "title": "Pressed flowers / leaves 2",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Red\" by Francesca Cappa, licensed under CC BY 2.0, https://www.flickr.com/photos/49460206@N03/5364061519",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "botanical.webp",
-      "derivedFromSha256": "6e25f325d06a449b24f26f6400050397c5f05a501fba9aaa79412b1aef1a1c5d",
-      "transformation": "Cropped 92% from botanical.webp at NorthEast, color-modulated 98/104/102, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/certificate.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 11176,
-      "sha256": "cbf9616fa14fc49ead6b2307100d3e5ad384ba10cb21454e751558c63c84b91a"
+      "bytes": 16082,
+      "sha256": "2d1ac2b66a051b2cda96e05ab418bc8ccdc7d2e045c3baac0f52d45576008a42"
     },
     {
       "file": "certificate-view-03.webp",
       "storage": "template-archive",
-      "category": "botanical",
+      "category": "petals",
       "templateId": "certificate",
       "section": 3,
       "alias": "certificate-view-03",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/49460206@N03/5364061519",
-      "imageUrl": "https://live.staticflickr.com/5208/5364061519_c4a0105577_b.jpg",
-      "creator": "Francesca Cappa",
-      "rightsHolder": "Francesca Cappa",
+      "title": "Pressed flowers / petals 3",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Red\" by Francesca Cappa, licensed under CC BY 2.0, https://www.flickr.com/photos/49460206@N03/5364061519",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "botanical.webp",
-      "derivedFromSha256": "6e25f325d06a449b24f26f6400050397c5f05a501fba9aaa79412b1aef1a1c5d",
-      "transformation": "Cropped 78% from botanical.webp at West, color-modulated 100/92/98, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/certificate.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 9612,
-      "sha256": "8b45a392ab33161e6499740de7a525ca9bece2bab77f27742e2a283aeba04b40"
+      "bytes": 21066,
+      "sha256": "0e2d2f01193f76d22b3542cf8939e55b8f5ff76cf23498ca83d2dd268e99e900"
     },
     {
       "file": "event-ticket-view-01.webp",
       "storage": "template-archive",
-      "category": "people",
+      "category": "night",
       "templateId": "event-ticket",
       "section": 1,
       "alias": "event-ticket-view-01",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/9643247@N08/1812606875",
-      "imageUrl": "https://live.staticflickr.com/2045/1812606875_98dbb6ab43_b.jpg",
-      "creator": "utpal.",
-      "rightsHolder": "utpal.",
+      "title": "Night Shift / night 1",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"people - portrait\" by utpal., licensed under CC BY 2.0, https://www.flickr.com/photos/9643247@N08/1812606875",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "people.webp",
-      "derivedFromSha256": "4115479eb7154baecc29c79e2b193697c3d03526ac4d956e7d23ba9f87ae4538",
-      "transformation": "Cropped 85% from people.webp at Center, color-modulated 102/96/100, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/event-ticket.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 22964,
-      "sha256": "27a2d2895d3dc145702122dcc7c07ae43f8b429724d71f5cb8103f5453402986"
+      "bytes": 6914,
+      "sha256": "225df58f00b5bc16fb0c48305db7588a181e5f289a668c3f425d8bfa737ce7c4"
     },
     {
       "file": "event-ticket-view-02.webp",
       "storage": "template-archive",
-      "category": "people",
+      "category": "moon",
       "templateId": "event-ticket",
       "section": 2,
       "alias": "event-ticket-view-02",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/9643247@N08/1812606875",
-      "imageUrl": "https://live.staticflickr.com/2045/1812606875_98dbb6ab43_b.jpg",
-      "creator": "utpal.",
-      "rightsHolder": "utpal.",
+      "title": "Night Shift / moon 2",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"people - portrait\" by utpal., licensed under CC BY 2.0, https://www.flickr.com/photos/9643247@N08/1812606875",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "people.webp",
-      "derivedFromSha256": "4115479eb7154baecc29c79e2b193697c3d03526ac4d956e7d23ba9f87ae4538",
-      "transformation": "Cropped 92% from people.webp at East, color-modulated 104/100/102, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/event-ticket.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 25534,
-      "sha256": "eccfb8e04c983b19089be3b36111cef2237f2498c8a5998a725013e952226c3b"
+      "bytes": 9370,
+      "sha256": "fbe2dade62f09d1cc814a9b400ea7ec33873da47d83ec0c9d9cc2da568529fd7"
     },
     {
       "file": "event-ticket-view-03.webp",
       "storage": "template-archive",
-      "category": "people",
+      "category": "lens",
       "templateId": "event-ticket",
       "section": 3,
       "alias": "event-ticket-view-03",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/9643247@N08/1812606875",
-      "imageUrl": "https://live.staticflickr.com/2045/1812606875_98dbb6ab43_b.jpg",
-      "creator": "utpal.",
-      "rightsHolder": "utpal.",
+      "title": "Night Shift / lens 3",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"people - portrait\" by utpal., licensed under CC BY 2.0, https://www.flickr.com/photos/9643247@N08/1812606875",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "people.webp",
-      "derivedFromSha256": "4115479eb7154baecc29c79e2b193697c3d03526ac4d956e7d23ba9f87ae4538",
-      "transformation": "Cropped 78% from people.webp at SouthWest, color-modulated 96/104/98, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/event-ticket.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 18952,
-      "sha256": "5cfb275ba90f42a0f282adc0e16fb19fd4f547366a182daff1f20c2ffd78f149"
+      "bytes": 18622,
+      "sha256": "37b9b548dcc8c868d00e0c5fda8efe383fdcbb05208390741e81777f9413f19c"
     },
     {
       "file": "invoice-view-01.webp",
       "storage": "template-archive",
-      "category": "architecture",
+      "category": "stairs",
       "templateId": "invoice",
       "section": 1,
       "alias": "invoice-view-01",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/59768604@N03/8306808291",
-      "imageUrl": "https://live.staticflickr.com/8077/8306808291_950713460e_b.jpg",
-      "creator": "Navaneeth K N",
-      "rightsHolder": "Navaneeth K N",
+      "title": "Atelier North studio / stairs 1",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Architecture should speak of its time and place, but yearn for timelessness (explored)\" by Navaneeth K N, licensed under CC BY 2.0, https://www.flickr.com/photos/59768604@N03/8306808291",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "architecture.webp",
-      "derivedFromSha256": "59fed7c3716f7a6040361666dd6205d76ee03e3b6a3855f57931285af737e8a3",
-      "transformation": "Cropped 85% from architecture.webp at South, color-modulated 98/92/100, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/invoice.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 14530,
-      "sha256": "1d162bca55ccbcec94da5d2ac08fd6c34c034d46771fb5e3288cb7ae776d4cbd"
+      "bytes": 7878,
+      "sha256": "d87b0a31c91edb76e7b15c271eb10f07f651696b344b6ac66a6a8efaa8babfca"
     },
     {
       "file": "invoice-view-02.webp",
       "storage": "template-archive",
-      "category": "architecture",
+      "category": "window",
       "templateId": "invoice",
       "section": 2,
       "alias": "invoice-view-02",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/59768604@N03/8306808291",
-      "imageUrl": "https://live.staticflickr.com/8077/8306808291_950713460e_b.jpg",
-      "creator": "Navaneeth K N",
-      "rightsHolder": "Navaneeth K N",
+      "title": "Atelier North studio / window 2",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Architecture should speak of its time and place, but yearn for timelessness (explored)\" by Navaneeth K N, licensed under CC BY 2.0, https://www.flickr.com/photos/59768604@N03/8306808291",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "architecture.webp",
-      "derivedFromSha256": "59fed7c3716f7a6040361666dd6205d76ee03e3b6a3855f57931285af737e8a3",
-      "transformation": "Cropped 92% from architecture.webp at SouthEast, color-modulated 100/96/102, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/invoice.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 16604,
-      "sha256": "d80fa2f78e3e84e0724d03de34ddadc7e0bbb5403e97611ad2963f5d03f9636e"
+      "bytes": 6908,
+      "sha256": "a964d419afa7ceeadfad944b3ff9c923d9cfd3321697ad3297e20d21d79562b0"
     },
     {
       "file": "invoice-view-03.webp",
       "storage": "template-archive",
-      "category": "architecture",
+      "category": "arches",
       "templateId": "invoice",
       "section": 3,
       "alias": "invoice-view-03",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/59768604@N03/8306808291",
-      "imageUrl": "https://live.staticflickr.com/8077/8306808291_950713460e_b.jpg",
-      "creator": "Navaneeth K N",
-      "rightsHolder": "Navaneeth K N",
+      "title": "Atelier North studio / arches 3",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Architecture should speak of its time and place, but yearn for timelessness (explored)\" by Navaneeth K N, licensed under CC BY 2.0, https://www.flickr.com/photos/59768604@N03/8306808291",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "architecture.webp",
-      "derivedFromSha256": "59fed7c3716f7a6040361666dd6205d76ee03e3b6a3855f57931285af737e8a3",
-      "transformation": "Cropped 78% from architecture.webp at NorthWest, color-modulated 102/100/98, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/invoice.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 11260,
-      "sha256": "97fa3c4933dc01bb5bcc386f9800d2d0b4f62a956125af39aaffa0b647ddd005"
+      "bytes": 9884,
+      "sha256": "71fbea3809fbdbabb94f207518ebec9208c101020c9a2000aeda65a62ed1b560"
     },
     {
       "file": "label-view-01.webp",
       "storage": "template-archive",
-      "category": "product",
+      "category": "lamp",
       "templateId": "label",
       "section": 1,
       "alias": "label-view-01",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/76983781@N07/35422899194",
-      "imageUrl": "https://live.staticflickr.com/4322/35422899194_6b2d97596d_b.jpg",
-      "creator": "minhquanfoto",
-      "rightsHolder": "minhquanfoto",
+      "title": "Pulse luminaire / lamp 1",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Chair product shoot\" by minhquanfoto, licensed under CC BY 2.0, https://www.flickr.com/photos/76983781@N07/35422899194",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "product.webp",
-      "derivedFromSha256": "ef092532133fdc59884bbfe84c0f6736674de52a66b52a4db0b4c296f36512b0",
-      "transformation": "Cropped 85% from product.webp at North, color-modulated 104/104/100, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/label.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 15932,
-      "sha256": "3a6ce5c8e212db92a0bbf79f3e8b9809687e98406809a72a03dff814f3d7001b"
+      "bytes": 9776,
+      "sha256": "d01ff261ee54e23efca58b79f28e197dd9a852ba488b786f41b59c09cb9a054e"
     },
     {
       "file": "label-view-02.webp",
       "storage": "template-archive",
-      "category": "product",
+      "category": "ribs",
       "templateId": "label",
       "section": 2,
       "alias": "label-view-02",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/76983781@N07/35422899194",
-      "imageUrl": "https://live.staticflickr.com/4322/35422899194_6b2d97596d_b.jpg",
-      "creator": "minhquanfoto",
-      "rightsHolder": "minhquanfoto",
+      "title": "Pulse luminaire / ribs 2",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Chair product shoot\" by minhquanfoto, licensed under CC BY 2.0, https://www.flickr.com/photos/76983781@N07/35422899194",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "product.webp",
-      "derivedFromSha256": "ef092532133fdc59884bbfe84c0f6736674de52a66b52a4db0b4c296f36512b0",
-      "transformation": "Cropped 92% from product.webp at NorthEast, color-modulated 96/92/102, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/label.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 15500,
-      "sha256": "3209e4599bc8ac3955bf3115b3adccdda3e42f1e073ba822c9314bcd81c69b84"
+      "bytes": 3342,
+      "sha256": "f49351ba929d46bcfcb9e21acdd7ee92b1f63a4a655fea4b7982283abd4ac6a4"
     },
     {
       "file": "label-view-03.webp",
       "storage": "template-archive",
-      "category": "product",
+      "category": "orbit",
       "templateId": "label",
       "section": 3,
       "alias": "label-view-03",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/76983781@N07/35422899194",
-      "imageUrl": "https://live.staticflickr.com/4322/35422899194_6b2d97596d_b.jpg",
-      "creator": "minhquanfoto",
-      "rightsHolder": "minhquanfoto",
+      "title": "Pulse luminaire / orbit 3",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Chair product shoot\" by minhquanfoto, licensed under CC BY 2.0, https://www.flickr.com/photos/76983781@N07/35422899194",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "product.webp",
-      "derivedFromSha256": "ef092532133fdc59884bbfe84c0f6736674de52a66b52a4db0b4c296f36512b0",
-      "transformation": "Cropped 78% from product.webp at West, color-modulated 98/96/98, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/label.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 16536,
-      "sha256": "fbf5901d73be10bf3a44d3dbc5b0faee3cb3ff0471113b15db779dd55a47b3cd"
+      "bytes": 19268,
+      "sha256": "ee63b5556736ebf53e0088001ef0b32323be999f19b186234a467349ad75ddd5"
     },
     {
       "file": "labels-view-01.webp",
       "storage": "template-archive",
-      "category": "product",
+      "category": "vessel",
       "templateId": "labels",
       "section": 1,
       "alias": "labels-view-01",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/76983781@N07/35422899194",
-      "imageUrl": "https://live.staticflickr.com/4322/35422899194_6b2d97596d_b.jpg",
-      "creator": "minhquanfoto",
-      "rightsHolder": "minhquanfoto",
+      "title": "Ceramic studies / vessel 1",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Chair product shoot\" by minhquanfoto, licensed under CC BY 2.0, https://www.flickr.com/photos/76983781@N07/35422899194",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "product.webp",
-      "derivedFromSha256": "ef092532133fdc59884bbfe84c0f6736674de52a66b52a4db0b4c296f36512b0",
-      "transformation": "Cropped 85% from product.webp at Center, color-modulated 100/100/100, resized to 240x160, metadata stripped, WebP quality 58.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/labels.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 240,
-        "height": 160
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 3348,
-      "sha256": "309c8ac54e3eb585d844a33f4f40e3bdf2b50436573e6f711ed2a89f03410f31"
+      "bytes": 7504,
+      "sha256": "c1078065b841aaedf34d76fe03775e489b75e1701d16ccdb4a7bb38fe15ec8b6"
     },
     {
       "file": "labels-view-02.webp",
       "storage": "template-archive",
-      "category": "objects",
+      "category": "vessel",
       "templateId": "labels",
       "section": 2,
       "alias": "labels-view-02",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/42183150@N00/6994905691",
-      "imageUrl": "https://live.staticflickr.com/7123/6994905691_7daef7d4ee_b.jpg",
-      "creator": "Trostle",
-      "rightsHolder": "Trostle",
+      "title": "Ceramic studies / vessel 2",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Golf Ball and Tees on White Background\" by Trostle, licensed under CC BY 2.0, https://www.flickr.com/photos/42183150@N00/6994905691",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "objects.webp",
-      "derivedFromSha256": "bc6756d58361f457dad5e0fd807279052aabb77f858b277927953697a8634d2d",
-      "transformation": "Cropped 92% from objects.webp at East, color-modulated 102/104/102, resized to 240x160, metadata stripped, WebP quality 58.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/labels.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 240,
-        "height": 160
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 768,
-      "sha256": "4bbecc8451fb813c20d30893f29570af659f6f304e6863a6dc8e9815b0ca12a4"
+      "bytes": 7306,
+      "sha256": "4f075bbc98eed5d66c2bae2fc342b6c307bb9d968a04a8fccbd40e419d19b863"
     },
     {
       "file": "labels-view-03.webp",
       "storage": "template-archive",
-      "category": "product",
+      "category": "vessel",
       "templateId": "labels",
       "section": 3,
       "alias": "labels-view-03",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/76983781@N07/35422899194",
-      "imageUrl": "https://live.staticflickr.com/4322/35422899194_6b2d97596d_b.jpg",
-      "creator": "minhquanfoto",
-      "rightsHolder": "minhquanfoto",
+      "title": "Ceramic studies / vessel 3",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Chair product shoot\" by minhquanfoto, licensed under CC BY 2.0, https://www.flickr.com/photos/76983781@N07/35422899194",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "product.webp",
-      "derivedFromSha256": "ef092532133fdc59884bbfe84c0f6736674de52a66b52a4db0b4c296f36512b0",
-      "transformation": "Cropped 78% from product.webp at SouthWest, color-modulated 104/92/98, resized to 240x160, metadata stripped, WebP quality 58.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/labels.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 240,
-        "height": 160
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 3768,
-      "sha256": "4f9a33c3b3e2bb1270c9aa61d75e714f7a7612d51db394d65734ba4782a05a7c"
+      "bytes": 7696,
+      "sha256": "0d8422e2dea6849f24be0a417461149d183ad8354043975f0a30a0ea80288fdf"
     },
     {
       "file": "labels-view-04.webp",
       "storage": "template-archive",
-      "category": "objects",
+      "category": "vessel",
       "templateId": "labels",
       "section": 4,
       "alias": "labels-view-04",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/42183150@N00/6994905691",
-      "imageUrl": "https://live.staticflickr.com/7123/6994905691_7daef7d4ee_b.jpg",
-      "creator": "Trostle",
-      "rightsHolder": "Trostle",
+      "title": "Ceramic studies / vessel 4",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Golf Ball and Tees on White Background\" by Trostle, licensed under CC BY 2.0, https://www.flickr.com/photos/42183150@N00/6994905691",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "objects.webp",
-      "derivedFromSha256": "bc6756d58361f457dad5e0fd807279052aabb77f858b277927953697a8634d2d",
-      "transformation": "Cropped 85% from objects.webp at South, color-modulated 96/96/100, resized to 240x160, metadata stripped, WebP quality 58.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/labels.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 240,
-        "height": 160
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 862,
-      "sha256": "7872dd666ce446e5d540a0d5405c08d08b281f99973e5aed178a4ede66769835"
+      "bytes": 11136,
+      "sha256": "6826a74e9f726808736cc214a9421369fc7522bf1c7d47b29619003eadca96ba"
     },
     {
       "file": "labels-view-05.webp",
       "storage": "template-archive",
-      "category": "product",
+      "category": "vessel",
       "templateId": "labels",
       "section": 5,
       "alias": "labels-view-05",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/76983781@N07/35422899194",
-      "imageUrl": "https://live.staticflickr.com/4322/35422899194_6b2d97596d_b.jpg",
-      "creator": "minhquanfoto",
-      "rightsHolder": "minhquanfoto",
+      "title": "Ceramic studies / vessel 5",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Chair product shoot\" by minhquanfoto, licensed under CC BY 2.0, https://www.flickr.com/photos/76983781@N07/35422899194",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "product.webp",
-      "derivedFromSha256": "ef092532133fdc59884bbfe84c0f6736674de52a66b52a4db0b4c296f36512b0",
-      "transformation": "Cropped 92% from product.webp at SouthEast, color-modulated 98/100/102, resized to 240x160, metadata stripped, WebP quality 58.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/labels.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 240,
-        "height": 160
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 3298,
-      "sha256": "1d191f057718a8e80c01bbbfb9cf9b52c954b88d0187fed5e9bb1b775e012304"
+      "bytes": 8866,
+      "sha256": "e34b3ed8ddba5c35f306991e73b909d21e7a8d1bcb8c1c307c8211226e1b0639"
     },
     {
       "file": "labels-view-06.webp",
       "storage": "template-archive",
-      "category": "objects",
+      "category": "vessel",
       "templateId": "labels",
       "section": 6,
       "alias": "labels-view-06",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/42183150@N00/6994905691",
-      "imageUrl": "https://live.staticflickr.com/7123/6994905691_7daef7d4ee_b.jpg",
-      "creator": "Trostle",
-      "rightsHolder": "Trostle",
+      "title": "Ceramic studies / vessel 6",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Golf Ball and Tees on White Background\" by Trostle, licensed under CC BY 2.0, https://www.flickr.com/photos/42183150@N00/6994905691",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "objects.webp",
-      "derivedFromSha256": "bc6756d58361f457dad5e0fd807279052aabb77f858b277927953697a8634d2d",
-      "transformation": "Cropped 78% from objects.webp at NorthWest, color-modulated 100/104/98, resized to 240x160, metadata stripped, WebP quality 58.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/labels.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 240,
-        "height": 160
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 890,
-      "sha256": "a2d1a956c43034db6605e74cfc773e902f8330419e9711a3f9265ae01c487fbf"
+      "bytes": 6188,
+      "sha256": "c252424b3da499245fa1a2d851467e82727903a128b198453121eefbcdf921b9"
     },
     {
       "file": "labels-view-07.webp",
       "storage": "template-archive",
-      "category": "product",
+      "category": "vessel",
       "templateId": "labels",
       "section": 7,
       "alias": "labels-view-07",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/76983781@N07/35422899194",
-      "imageUrl": "https://live.staticflickr.com/4322/35422899194_6b2d97596d_b.jpg",
-      "creator": "minhquanfoto",
-      "rightsHolder": "minhquanfoto",
+      "title": "Ceramic studies / vessel 7",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Chair product shoot\" by minhquanfoto, licensed under CC BY 2.0, https://www.flickr.com/photos/76983781@N07/35422899194",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "product.webp",
-      "derivedFromSha256": "ef092532133fdc59884bbfe84c0f6736674de52a66b52a4db0b4c296f36512b0",
-      "transformation": "Cropped 85% from product.webp at North, color-modulated 102/92/100, resized to 240x160, metadata stripped, WebP quality 58.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/labels.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 240,
-        "height": 160
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 3196,
-      "sha256": "4fece6494e9e48c78ac500080d16a34c05acae6d937bb80f545641067cf19955"
+      "bytes": 8194,
+      "sha256": "9d6f92baf91f6650b411584d912157d0032302a11a2f87b0617b110aad5aed71"
     },
     {
       "file": "labels-view-08.webp",
       "storage": "template-archive",
-      "category": "objects",
+      "category": "vessel",
       "templateId": "labels",
       "section": 8,
       "alias": "labels-view-08",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/42183150@N00/6994905691",
-      "imageUrl": "https://live.staticflickr.com/7123/6994905691_7daef7d4ee_b.jpg",
-      "creator": "Trostle",
-      "rightsHolder": "Trostle",
+      "title": "Ceramic studies / vessel 8",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Golf Ball and Tees on White Background\" by Trostle, licensed under CC BY 2.0, https://www.flickr.com/photos/42183150@N00/6994905691",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "objects.webp",
-      "derivedFromSha256": "bc6756d58361f457dad5e0fd807279052aabb77f858b277927953697a8634d2d",
-      "transformation": "Cropped 92% from objects.webp at NorthEast, color-modulated 104/96/102, resized to 240x160, metadata stripped, WebP quality 58.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/labels.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 240,
-        "height": 160
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 738,
-      "sha256": "33286f0dcb13d0dcc889fe07a502d45d682ca5774f702465ed1290f05c685799"
+      "bytes": 8092,
+      "sha256": "7ea8ba1bd313c83952a8e330c83a634ab8d99e7c9ba20a71c3687b935939cd94"
     },
     {
       "file": "labels-view-09.webp",
       "storage": "template-archive",
-      "category": "product",
+      "category": "vessel",
       "templateId": "labels",
       "section": 9,
       "alias": "labels-view-09",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/76983781@N07/35422899194",
-      "imageUrl": "https://live.staticflickr.com/4322/35422899194_6b2d97596d_b.jpg",
-      "creator": "minhquanfoto",
-      "rightsHolder": "minhquanfoto",
+      "title": "Ceramic studies / vessel 9",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Chair product shoot\" by minhquanfoto, licensed under CC BY 2.0, https://www.flickr.com/photos/76983781@N07/35422899194",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "product.webp",
-      "derivedFromSha256": "ef092532133fdc59884bbfe84c0f6736674de52a66b52a4db0b4c296f36512b0",
-      "transformation": "Cropped 78% from product.webp at West, color-modulated 96/100/98, resized to 240x160, metadata stripped, WebP quality 58.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/labels.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 240,
-        "height": 160
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 3522,
-      "sha256": "d9195db168e6f4eb4044462a261b0d7fbdac82cd109c43f583caa36e2bafe0aa"
+      "bytes": 8376,
+      "sha256": "3248573c06318452e739abb24cd1fb4d096512923572ec621a7bb82a0bdffa6a"
     },
     {
       "file": "labels-view-10.webp",
       "storage": "template-archive",
-      "category": "objects",
+      "category": "vessel",
       "templateId": "labels",
       "section": 10,
       "alias": "labels-view-10",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/42183150@N00/6994905691",
-      "imageUrl": "https://live.staticflickr.com/7123/6994905691_7daef7d4ee_b.jpg",
-      "creator": "Trostle",
-      "rightsHolder": "Trostle",
+      "title": "Ceramic studies / vessel 10",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Golf Ball and Tees on White Background\" by Trostle, licensed under CC BY 2.0, https://www.flickr.com/photos/42183150@N00/6994905691",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "objects.webp",
-      "derivedFromSha256": "bc6756d58361f457dad5e0fd807279052aabb77f858b277927953697a8634d2d",
-      "transformation": "Cropped 85% from objects.webp at Center, color-modulated 98/104/100, resized to 240x160, metadata stripped, WebP quality 58.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/labels.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 240,
-        "height": 160
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 870,
-      "sha256": "9ee1d9d83ddc026531db42b06d66f9684b5fc12241dd8317f19c003e56eb9a94"
+      "bytes": 11762,
+      "sha256": "e373d686116abf9a156ae08d3c72a7abb9b3d31410b012e134964e884663f4b3"
     },
     {
       "file": "labels-view-11.webp",
       "storage": "template-archive",
-      "category": "product",
+      "category": "vessel",
       "templateId": "labels",
       "section": 11,
       "alias": "labels-view-11",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/76983781@N07/35422899194",
-      "imageUrl": "https://live.staticflickr.com/4322/35422899194_6b2d97596d_b.jpg",
-      "creator": "minhquanfoto",
-      "rightsHolder": "minhquanfoto",
+      "title": "Ceramic studies / vessel 11",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Chair product shoot\" by minhquanfoto, licensed under CC BY 2.0, https://www.flickr.com/photos/76983781@N07/35422899194",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "product.webp",
-      "derivedFromSha256": "ef092532133fdc59884bbfe84c0f6736674de52a66b52a4db0b4c296f36512b0",
-      "transformation": "Cropped 92% from product.webp at East, color-modulated 100/92/102, resized to 240x160, metadata stripped, WebP quality 58.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/labels.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 240,
-        "height": 160
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 3188,
-      "sha256": "a8b1b22d831fed21cff1200d0071fb5fc8b993da25701be0e5ff94c0dfa25904"
+      "bytes": 7072,
+      "sha256": "2dccf20dbce96f1d673273174fc1db4ae02d40d14759e06023ab2ff05b2993c9"
     },
     {
       "file": "labels-view-12.webp",
       "storage": "template-archive",
-      "category": "objects",
+      "category": "vessel",
       "templateId": "labels",
       "section": 12,
       "alias": "labels-view-12",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/42183150@N00/6994905691",
-      "imageUrl": "https://live.staticflickr.com/7123/6994905691_7daef7d4ee_b.jpg",
-      "creator": "Trostle",
-      "rightsHolder": "Trostle",
+      "title": "Ceramic studies / vessel 12",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Golf Ball and Tees on White Background\" by Trostle, licensed under CC BY 2.0, https://www.flickr.com/photos/42183150@N00/6994905691",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "objects.webp",
-      "derivedFromSha256": "bc6756d58361f457dad5e0fd807279052aabb77f858b277927953697a8634d2d",
-      "transformation": "Cropped 78% from objects.webp at SouthWest, color-modulated 102/96/98, resized to 240x160, metadata stripped, WebP quality 58.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/labels.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 240,
-        "height": 160
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 876,
-      "sha256": "9938927c304af3b502b2e1bf174168553da71b175728f99421d767bdf8c3c348"
+      "bytes": 7206,
+      "sha256": "4238548a664770f7c0620e9a925d62f3405e4b31c6d2ec99e176d5e329f60c18"
     },
     {
       "file": "lookbook-view-01.webp",
       "storage": "template-archive",
-      "category": "product",
+      "category": "vessel",
       "templateId": "lookbook",
       "section": 1,
       "alias": "lookbook-view-01",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/76983781@N07/35422899194",
-      "imageUrl": "https://live.staticflickr.com/4322/35422899194_6b2d97596d_b.jpg",
-      "creator": "minhquanfoto",
-      "rightsHolder": "minhquanfoto",
+      "title": "Still life / vessel 1",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Chair product shoot\" by minhquanfoto, licensed under CC BY 2.0, https://www.flickr.com/photos/76983781@N07/35422899194",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "product.webp",
-      "derivedFromSha256": "ef092532133fdc59884bbfe84c0f6736674de52a66b52a4db0b4c296f36512b0",
-      "transformation": "Cropped 85% from product.webp at South, color-modulated 104/100/100, resized to 600x400, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/lookbook.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 600,
-        "height": 400
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 15442,
-      "sha256": "cfe87178812d0fec4a343c8de7eada83e77dc0e693064657eff6df8905b82462"
+      "bytes": 7938,
+      "sha256": "1f143ec8a4760e523e0c9b1d04f275a1eaa3188c7f503812430444085e8bedec"
     },
     {
       "file": "lookbook-view-02.webp",
       "storage": "template-archive",
-      "category": "objects",
+      "category": "orbit",
       "templateId": "lookbook",
       "section": 2,
       "alias": "lookbook-view-02",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/42183150@N00/6994905691",
-      "imageUrl": "https://live.staticflickr.com/7123/6994905691_7daef7d4ee_b.jpg",
-      "creator": "Trostle",
-      "rightsHolder": "Trostle",
+      "title": "Still life / orbit 2",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Golf Ball and Tees on White Background\" by Trostle, licensed under CC BY 2.0, https://www.flickr.com/photos/42183150@N00/6994905691",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "objects.webp",
-      "derivedFromSha256": "bc6756d58361f457dad5e0fd807279052aabb77f858b277927953697a8634d2d",
-      "transformation": "Cropped 92% from objects.webp at SouthEast, color-modulated 96/104/102, resized to 600x400, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/lookbook.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 600,
-        "height": 400
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 2750,
-      "sha256": "0916a8d5ef00978a61b50d4e6b697eafcbf6a2846c7e5c55c1531ce465cd8776"
+      "bytes": 18522,
+      "sha256": "d72a7ceb284d7f593a0f31a5cefda0553c76fc6baa67b665d6e2cbddaa721401"
     },
     {
       "file": "lookbook-view-03.webp",
       "storage": "template-archive",
-      "category": "workspace",
+      "category": "room",
       "templateId": "lookbook",
       "section": 3,
       "alias": "lookbook-view-03",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/43007543@N00/1011455612",
-      "imageUrl": "https://live.staticflickr.com/1093/1011455612_f3e723deda_b.jpg",
-      "creator": "blupics",
-      "rightsHolder": "blupics",
+      "title": "Still life / room 3",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Desk | San Francisco\" by blupics, licensed under CC BY 2.0, https://www.flickr.com/photos/43007543@N00/1011455612",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "workspace.webp",
-      "derivedFromSha256": "2766996cc8e17f0590f701c5aa8665ef198ca4c644fdf9f8fe5d4be6044242ae",
-      "transformation": "Cropped 78% from workspace.webp at NorthWest, color-modulated 98/92/98, resized to 600x400, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/lookbook.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 600,
-        "height": 400
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 18062,
-      "sha256": "b8ed6615cfc65e1297eadd1de1e2827dcb0ee704b71d4b5898a05292fa88730e"
+      "bytes": 7194,
+      "sha256": "1de21dc5e9404c46db6da6dabd57466a86107e7a74a608e252c5ea50a52e2aa5"
     },
     {
       "file": "magazine-view-01.webp",
       "storage": "template-archive",
-      "category": "people",
+      "category": "portrait",
       "templateId": "magazine",
       "section": 1,
       "alias": "magazine-view-01",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/9643247@N08/1812606875",
-      "imageUrl": "https://live.staticflickr.com/2045/1812606875_98dbb6ab43_b.jpg",
-      "creator": "utpal.",
-      "rightsHolder": "utpal.",
+      "title": "Future craft / portrait 1",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"people - portrait\" by utpal., licensed under CC BY 2.0, https://www.flickr.com/photos/9643247@N08/1812606875",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "people.webp",
-      "derivedFromSha256": "4115479eb7154baecc29c79e2b193697c3d03526ac4d956e7d23ba9f87ae4538",
-      "transformation": "Cropped 85% from people.webp at North, color-modulated 100/96/100, resized to 600x400, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/magazine.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 600,
-        "height": 400
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 20818,
-      "sha256": "209ba20c5aed077a90790f0d3fdab2931cd4838a87e48d4a9cccd39f76b590bc"
+      "bytes": 19118,
+      "sha256": "c590c6887f4e1102b9f624c1f92726313728a6ea6ebdaa40d4bdda26ed5fa918"
     },
     {
       "file": "magazine-view-02.webp",
       "storage": "template-archive",
-      "category": "workspace",
+      "category": "room",
       "templateId": "magazine",
       "section": 2,
       "alias": "magazine-view-02",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/43007543@N00/1011455612",
-      "imageUrl": "https://live.staticflickr.com/1093/1011455612_f3e723deda_b.jpg",
-      "creator": "blupics",
-      "rightsHolder": "blupics",
+      "title": "Future craft / room 2",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Desk | San Francisco\" by blupics, licensed under CC BY 2.0, https://www.flickr.com/photos/43007543@N00/1011455612",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "workspace.webp",
-      "derivedFromSha256": "2766996cc8e17f0590f701c5aa8665ef198ca4c644fdf9f8fe5d4be6044242ae",
-      "transformation": "Cropped 92% from workspace.webp at NorthEast, color-modulated 102/100/102, resized to 600x400, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/magazine.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 600,
-        "height": 400
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 21022,
-      "sha256": "003bd5e2cfdaa67b7b3d233d4dfa437f32a21e42a40d800466b09f13df6866c6"
+      "bytes": 6056,
+      "sha256": "aa520534ee94107f661f8caee21192e96b77622888bcd10ec7c5fde2261b9280"
     },
     {
       "file": "magazine-view-03.webp",
       "storage": "template-archive",
-      "category": "architecture",
+      "category": "arches",
       "templateId": "magazine",
       "section": 3,
       "alias": "magazine-view-03",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/59768604@N03/8306808291",
-      "imageUrl": "https://live.staticflickr.com/8077/8306808291_950713460e_b.jpg",
-      "creator": "Navaneeth K N",
-      "rightsHolder": "Navaneeth K N",
+      "title": "Future craft / arches 3",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Architecture should speak of its time and place, but yearn for timelessness (explored)\" by Navaneeth K N, licensed under CC BY 2.0, https://www.flickr.com/photos/59768604@N03/8306808291",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "architecture.webp",
-      "derivedFromSha256": "59fed7c3716f7a6040361666dd6205d76ee03e3b6a3855f57931285af737e8a3",
-      "transformation": "Cropped 78% from architecture.webp at West, color-modulated 104/104/98, resized to 600x400, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/magazine.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 600,
-        "height": 400
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 8644,
-      "sha256": "f1346691da306969a9df50f0429c47f27ab7c3f269028720a32d80ab853acb0b"
+      "bytes": 10348,
+      "sha256": "867b444acfef2ef468a2bf229a3a1119c0ab8b84b1b36377fbbf307ba8daac8f"
     },
     {
       "file": "menu-view-01.webp",
       "storage": "template-archive",
-      "category": "food",
+      "category": "tomato",
       "templateId": "menu",
       "section": 1,
       "alias": "menu-view-01",
-      "sourceCatalogue": "Wikimedia Commons",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Tomato_Bruschetta.jpg",
-      "imageUrl": "https://upload.wikimedia.org/wikipedia/commons/d/d1/Tomato_Bruschetta.jpg",
-      "title": "Tomato Bruschetta",
-      "creator": "Michael Spencer",
-      "rightsHolder": "Michael Spencer",
+      "title": "Materia / tomato 1",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "“Tomato Bruschetta” by Michael Spencer, cropped and re-encoded under CC BY 2.0.",
-      "retrievedAt": "2026-12-11",
-      "sourceDimensions": {
-        "width": 3072,
-        "height": 2304
-      },
-      "sourceSha256": "27c77a86b1434aa388a7019827d375f7e51eb521681f3e0953dac377541fd6eb",
-      "transformation": "Center crop and resize to 720×480, convert to sRGB, strip metadata, encode WebP at quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/menu.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 47664,
-      "sha256": "aa8aaed8951f908215e102c0f0f16ac0c99b58c95b9ccb7dc3e1176e0ae817bf"
+      "bytes": 32282,
+      "sha256": "3667d7bf0a3a9dcd0bb4f3cabc052b3ed50d2e50ca7f4933e6fdb9d24269385a"
     },
     {
       "file": "menu-view-02.webp",
       "storage": "template-archive",
-      "category": "objects",
+      "category": "leaves",
       "templateId": "menu",
       "section": 2,
       "alias": "menu-view-02",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/42183150@N00/6994905691",
-      "imageUrl": "https://live.staticflickr.com/7123/6994905691_7daef7d4ee_b.jpg",
-      "creator": "Trostle",
-      "rightsHolder": "Trostle",
+      "title": "Materia / leaves 2",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Golf Ball and Tees on White Background\" by Trostle, licensed under CC BY 2.0, https://www.flickr.com/photos/42183150@N00/6994905691",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "objects.webp",
-      "derivedFromSha256": "bc6756d58361f457dad5e0fd807279052aabb77f858b277927953697a8634d2d",
-      "transformation": "Cropped 92% from objects.webp at East, color-modulated 98/96/102, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/menu.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 3384,
-      "sha256": "e23438338e5d70cc16fef2488ff407a666a5e4acd39af1a975b19cc21106e04e"
+      "bytes": 15996,
+      "sha256": "c6b49045a5f4b7452c4689af200f75eb6d138591c6aa8bfa5e9cd2ff28dfeb5f"
     },
     {
       "file": "menu-view-03.webp",
       "storage": "template-archive",
-      "category": "objects",
+      "category": "petals",
       "templateId": "menu",
       "section": 3,
       "alias": "menu-view-03",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/42183150@N00/6994905691",
-      "imageUrl": "https://live.staticflickr.com/7123/6994905691_7daef7d4ee_b.jpg",
-      "creator": "Trostle",
-      "rightsHolder": "Trostle",
+      "title": "Materia / petals 3",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Golf Ball and Tees on White Background\" by Trostle, licensed under CC BY 2.0, https://www.flickr.com/photos/42183150@N00/6994905691",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "objects.webp",
-      "derivedFromSha256": "bc6756d58361f457dad5e0fd807279052aabb77f858b277927953697a8634d2d",
-      "transformation": "Cropped 78% from objects.webp at SouthWest, color-modulated 100/100/98, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/menu.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 3568,
-      "sha256": "d4b8dee282cb92e24c21dcfefdd9118297dc2219fc195b2f8a560ec4636b0435"
+      "bytes": 21304,
+      "sha256": "50a1e5d396570d00b0940c8c4377fac161f488b515707067670b13c990598584"
     },
     {
       "file": "mixed-view-01.webp",
       "storage": "template-archive",
-      "category": "architecture",
+      "category": "orbit",
       "templateId": "mixed",
       "section": 1,
       "alias": "mixed-view-01",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/59768604@N03/8306808291",
-      "imageUrl": "https://live.staticflickr.com/8077/8306808291_950713460e_b.jpg",
-      "creator": "Navaneeth K N",
-      "rightsHolder": "Navaneeth K N",
+      "title": "Scale / orbit 1",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Architecture should speak of its time and place, but yearn for timelessness (explored)\" by Navaneeth K N, licensed under CC BY 2.0, https://www.flickr.com/photos/59768604@N03/8306808291",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "architecture.webp",
-      "derivedFromSha256": "59fed7c3716f7a6040361666dd6205d76ee03e3b6a3855f57931285af737e8a3",
-      "transformation": "Cropped 85% from architecture.webp at South, color-modulated 102/104/100, resized to 600x400, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/mixed.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 600,
-        "height": 400
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 13346,
-      "sha256": "c3487e0a8fffc0edf300a310ec33ccb30221eb68215c45120619616f35ab46e6"
+      "bytes": 18174,
+      "sha256": "6527890ab17b1c498919ee1be63e710bdde28549c468b1678c67305a709e07b0"
     },
     {
       "file": "mixed-view-02.webp",
       "storage": "template-archive",
-      "category": "workspace",
+      "category": "window",
       "templateId": "mixed",
       "section": 2,
       "alias": "mixed-view-02",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/43007543@N00/1011455612",
-      "imageUrl": "https://live.staticflickr.com/1093/1011455612_f3e723deda_b.jpg",
-      "creator": "blupics",
-      "rightsHolder": "blupics",
+      "title": "Scale / window 2",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Desk | San Francisco\" by blupics, licensed under CC BY 2.0, https://www.flickr.com/photos/43007543@N00/1011455612",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "workspace.webp",
-      "derivedFromSha256": "2766996cc8e17f0590f701c5aa8665ef198ca4c644fdf9f8fe5d4be6044242ae",
-      "transformation": "Cropped 92% from workspace.webp at SouthEast, color-modulated 104/92/102, resized to 600x400, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/mixed.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 600,
-        "height": 400
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 20734,
-      "sha256": "74f631974ee8c2836c1ca8b847e8584291b4a87e089b5a8fc5b7c6d6b379a972"
+      "bytes": 6728,
+      "sha256": "476f24e6600521ca29c4a3d0fed57d6217bcb01f3a115550a3e93e8db9222e37"
     },
     {
       "file": "mixed-view-03.webp",
       "storage": "template-archive",
-      "category": "product",
+      "category": "ribs",
       "templateId": "mixed",
       "section": 3,
       "alias": "mixed-view-03",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/76983781@N07/35422899194",
-      "imageUrl": "https://live.staticflickr.com/4322/35422899194_6b2d97596d_b.jpg",
-      "creator": "minhquanfoto",
-      "rightsHolder": "minhquanfoto",
+      "title": "Scale / ribs 3",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Chair product shoot\" by minhquanfoto, licensed under CC BY 2.0, https://www.flickr.com/photos/76983781@N07/35422899194",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "product.webp",
-      "derivedFromSha256": "ef092532133fdc59884bbfe84c0f6736674de52a66b52a4db0b4c296f36512b0",
-      "transformation": "Cropped 78% from product.webp at NorthWest, color-modulated 96/96/98, resized to 600x400, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/mixed.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 600,
-        "height": 400
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 11910,
-      "sha256": "0943dde35aeee53f7e984d34fc62736a2d2b039b7564d29fff730898f6e3d2c7"
+      "bytes": 3904,
+      "sha256": "5e7340f1252ec349257fb6807037af591987b6fba306704735162f58d21da9ad"
     },
     {
       "file": "portfolio-view-01.webp",
       "storage": "template-archive",
-      "category": "workspace",
+      "category": "room",
       "templateId": "portfolio",
       "section": 1,
       "alias": "portfolio-view-01",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/43007543@N00/1011455612",
-      "imageUrl": "https://live.staticflickr.com/1093/1011455612_f3e723deda_b.jpg",
-      "creator": "blupics",
-      "rightsHolder": "blupics",
+      "title": "Identity / room 1",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Desk | San Francisco\" by blupics, licensed under CC BY 2.0, https://www.flickr.com/photos/43007543@N00/1011455612",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "workspace.webp",
-      "derivedFromSha256": "2766996cc8e17f0590f701c5aa8665ef198ca4c644fdf9f8fe5d4be6044242ae",
-      "transformation": "Cropped 85% from workspace.webp at North, color-modulated 98/100/100, resized to 480x320, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/portfolio.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 480,
-        "height": 320
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 16120,
-      "sha256": "0bc1117d6c6bee5e3681a2176236caa371a1fdfc26917e328a09c5061ad228c7"
+      "bytes": 7072,
+      "sha256": "4b5c6e7345086492b9362ae9afb14d6772a8f6b99a322d3b6d05877e5ef2b17f"
     },
     {
       "file": "portfolio-view-02.webp",
       "storage": "template-archive",
-      "category": "people",
+      "category": "portrait",
       "templateId": "portfolio",
       "section": 2,
       "alias": "portfolio-view-02",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/9643247@N08/1812606875",
-      "imageUrl": "https://live.staticflickr.com/2045/1812606875_98dbb6ab43_b.jpg",
-      "creator": "utpal.",
-      "rightsHolder": "utpal.",
+      "title": "Identity / portrait 2",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"people - portrait\" by utpal., licensed under CC BY 2.0, https://www.flickr.com/photos/9643247@N08/1812606875",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "people.webp",
-      "derivedFromSha256": "4115479eb7154baecc29c79e2b193697c3d03526ac4d956e7d23ba9f87ae4538",
-      "transformation": "Cropped 92% from people.webp at NorthEast, color-modulated 100/104/102, resized to 480x320, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/portfolio.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 480,
-        "height": 320
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 15002,
-      "sha256": "1b669166da3a465ad8fbfeecc8dfbaebaca5cffcd435784b22251341d22c0339"
+      "bytes": 20158,
+      "sha256": "cd3d1463ae992cb20c7b3f145515f2d0dbb69f642d901f92e3f6dc8d327e021d"
     },
     {
       "file": "portfolio-view-03.webp",
       "storage": "template-archive",
-      "category": "objects",
+      "category": "stars",
       "templateId": "portfolio",
       "section": 3,
       "alias": "portfolio-view-03",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/42183150@N00/6994905691",
-      "imageUrl": "https://live.staticflickr.com/7123/6994905691_7daef7d4ee_b.jpg",
-      "creator": "Trostle",
-      "rightsHolder": "Trostle",
+      "title": "Identity / stars 3",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Golf Ball and Tees on White Background\" by Trostle, licensed under CC BY 2.0, https://www.flickr.com/photos/42183150@N00/6994905691",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "objects.webp",
-      "derivedFromSha256": "bc6756d58361f457dad5e0fd807279052aabb77f858b277927953697a8634d2d",
-      "transformation": "Cropped 78% from objects.webp at West, color-modulated 102/92/98, resized to 480x320, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/portfolio.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 480,
-        "height": 320
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 2242,
-      "sha256": "381a41522e2194a9c66f740f2a742091ddbc58f16886eeb711a2333031be09f7"
+      "bytes": 19922,
+      "sha256": "e3ac773afd989a5cd645d277c2630df3feb008090a348f3f23bb75b6cf71b5de"
     },
     {
       "file": "portfolio-view-04.webp",
       "storage": "template-archive",
-      "category": "product",
+      "category": "vessel",
       "templateId": "portfolio",
       "section": 4,
       "alias": "portfolio-view-04",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/76983781@N07/35422899194",
-      "imageUrl": "https://live.staticflickr.com/4322/35422899194_6b2d97596d_b.jpg",
-      "creator": "minhquanfoto",
-      "rightsHolder": "minhquanfoto",
+      "title": "Identity / vessel 4",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Chair product shoot\" by minhquanfoto, licensed under CC BY 2.0, https://www.flickr.com/photos/76983781@N07/35422899194",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "product.webp",
-      "derivedFromSha256": "ef092532133fdc59884bbfe84c0f6736674de52a66b52a4db0b4c296f36512b0",
-      "transformation": "Cropped 85% from product.webp at Center, color-modulated 104/96/100, resized to 480x320, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/portfolio.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 480,
-        "height": 320
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 10870,
-      "sha256": "9d1392a9b823055f26490e9fab843fd37387db00affed79c783ae887447d3dcc"
+      "bytes": 8696,
+      "sha256": "7dde049a0a6fc67852670308efea3e503cd196dba143012bf84481dddc8c85d9"
     },
     {
       "file": "proposal-view-01.webp",
       "storage": "template-archive",
-      "category": "architecture",
+      "category": "window",
       "templateId": "proposal",
       "section": 1,
       "alias": "proposal-view-01",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/59768604@N03/8306808291",
-      "imageUrl": "https://live.staticflickr.com/8077/8306808291_950713460e_b.jpg",
-      "creator": "Navaneeth K N",
-      "rightsHolder": "Navaneeth K N",
+      "title": "Structure / window 1",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Architecture should speak of its time and place, but yearn for timelessness (explored)\" by Navaneeth K N, licensed under CC BY 2.0, https://www.flickr.com/photos/59768604@N03/8306808291",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "architecture.webp",
-      "derivedFromSha256": "59fed7c3716f7a6040361666dd6205d76ee03e3b6a3855f57931285af737e8a3",
-      "transformation": "Cropped 92% from architecture.webp at East, color-modulated 96/100/102, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/proposal.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 16436,
-      "sha256": "578afd45768e11540af1fed3a3468cd675ff386680072d8f000262729d499dd7"
+      "bytes": 6942,
+      "sha256": "54a2a130ce7707a70155dbcdfcbdee0ee28febde1e82caf8de672b3c376cd353"
     },
     {
       "file": "proposal-view-02.webp",
       "storage": "template-archive",
-      "category": "architecture",
+      "category": "stairs",
       "templateId": "proposal",
       "section": 2,
       "alias": "proposal-view-02",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/59768604@N03/8306808291",
-      "imageUrl": "https://live.staticflickr.com/8077/8306808291_950713460e_b.jpg",
-      "creator": "Navaneeth K N",
-      "rightsHolder": "Navaneeth K N",
+      "title": "Structure / stairs 2",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Architecture should speak of its time and place, but yearn for timelessness (explored)\" by Navaneeth K N, licensed under CC BY 2.0, https://www.flickr.com/photos/59768604@N03/8306808291",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "architecture.webp",
-      "derivedFromSha256": "59fed7c3716f7a6040361666dd6205d76ee03e3b6a3855f57931285af737e8a3",
-      "transformation": "Cropped 78% from architecture.webp at SouthWest, color-modulated 98/104/98, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/proposal.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 11574,
-      "sha256": "2c6d3df2bcaa846d5039d6ba488ceba409b5b1634c6268a68a71a6af32c26ea7"
+      "bytes": 6812,
+      "sha256": "8bb455e139c2910c82cb72734b93950322855f6fa01a1c5862c425e55d01ffa8"
     },
     {
       "file": "proposal-view-03.webp",
       "storage": "template-archive",
-      "category": "architecture",
+      "category": "room",
       "templateId": "proposal",
       "section": 3,
       "alias": "proposal-view-03",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/59768604@N03/8306808291",
-      "imageUrl": "https://live.staticflickr.com/8077/8306808291_950713460e_b.jpg",
-      "creator": "Navaneeth K N",
-      "rightsHolder": "Navaneeth K N",
+      "title": "Structure / room 3",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Architecture should speak of its time and place, but yearn for timelessness (explored)\" by Navaneeth K N, licensed under CC BY 2.0, https://www.flickr.com/photos/59768604@N03/8306808291",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "architecture.webp",
-      "derivedFromSha256": "59fed7c3716f7a6040361666dd6205d76ee03e3b6a3855f57931285af737e8a3",
-      "transformation": "Cropped 85% from architecture.webp at South, color-modulated 100/92/100, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/proposal.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 14802,
-      "sha256": "5654c471e59e83bb4ada79adfdc5356d445d05e043e0a3729e255a413ce1a1f7"
+      "bytes": 6118,
+      "sha256": "486fa83a454d797bfa1292127f260de93259af6b29f8f15415cc212822e73fc5"
     },
     {
       "file": "recipe-view-01.webp",
       "storage": "template-archive",
-      "category": "food",
+      "category": "roots",
       "templateId": "recipe",
       "section": 1,
       "alias": "recipe-view-01",
-      "sourceCatalogue": "Wikimedia Commons",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Neon_root_veggies_(roasted_beets,_turnips,_rutabaga,_carrots_and_onions)_(6893015819).jpg",
-      "imageUrl": "https://upload.wikimedia.org/wikipedia/commons/b/b4/Neon_root_veggies_%28roasted_beets%2C_turnips%2C_rutabaga%2C_carrots_and_onions%29_%286893015819%29.jpg",
-      "title": "Neon root veggies",
-      "creator": "Gloria Cabada-Leman",
-      "rightsHolder": "Gloria Cabada-Leman",
+      "title": "Kitchen garden / roots 1",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "“Neon root veggies” by Gloria Cabada-Leman, cropped and re-encoded under CC BY 2.0.",
-      "retrievedAt": "2026-12-11",
-      "sourceDimensions": {
-        "width": 3758,
-        "height": 2726
-      },
-      "sourceSha256": "52fa1836fb3ef3bd91b2d07564e9d026117cd6be26e4e0c3b045c97654fc037f",
-      "transformation": "Center crop and resize to 720×480, convert to sRGB, strip metadata, encode WebP at quality 62.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/recipe.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 47952,
-      "sha256": "f2a364864b004209c1e64de268afa9bbb950413b615d1d48b057450eabdbcac9"
+      "bytes": 22978,
+      "sha256": "fafa63d05348ffe356855795240da59d939f3a753f3ef03a4e0e8c16a2df74d6"
     },
     {
       "file": "recipe-view-02.webp",
       "storage": "template-archive",
-      "category": "botanical",
+      "category": "leaves",
       "templateId": "recipe",
       "section": 2,
       "alias": "recipe-view-02",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/49460206@N03/5364061519",
-      "imageUrl": "https://live.staticflickr.com/5208/5364061519_c4a0105577_b.jpg",
-      "creator": "Francesca Cappa",
-      "rightsHolder": "Francesca Cappa",
+      "title": "Kitchen garden / leaves 2",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Red\" by Francesca Cappa, licensed under CC BY 2.0, https://www.flickr.com/photos/49460206@N03/5364061519",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "botanical.webp",
-      "derivedFromSha256": "6e25f325d06a449b24f26f6400050397c5f05a501fba9aaa79412b1aef1a1c5d",
-      "transformation": "Cropped 78% from botanical.webp at NorthWest, color-modulated 104/100/98, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/recipe.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 9596,
-      "sha256": "c7114642ab2158e93adba27fa567e64dcf2a88c3b58e0c1576e4785a86da4e7e"
+      "bytes": 16106,
+      "sha256": "939af868aa91403615402037a851cf41ea57e2af6056f8024c424711f6b80ba9"
     },
     {
       "file": "recipe-view-03.webp",
       "storage": "template-archive",
-      "category": "objects",
+      "category": "flower",
       "templateId": "recipe",
       "section": 3,
       "alias": "recipe-view-03",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/42183150@N00/6994905691",
-      "imageUrl": "https://live.staticflickr.com/7123/6994905691_7daef7d4ee_b.jpg",
-      "creator": "Trostle",
-      "rightsHolder": "Trostle",
+      "title": "Kitchen garden / flower 3",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Golf Ball and Tees on White Background\" by Trostle, licensed under CC BY 2.0, https://www.flickr.com/photos/42183150@N00/6994905691",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "objects.webp",
-      "derivedFromSha256": "bc6756d58361f457dad5e0fd807279052aabb77f858b277927953697a8634d2d",
-      "transformation": "Cropped 85% from objects.webp at North, color-modulated 96/104/100, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/recipe.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 3666,
-      "sha256": "1325573a715b31b24c2a46c448a9970f6770fe383205965c6c49879ad4c69597"
+      "bytes": 23742,
+      "sha256": "75be04ded8209b2559db33ab21ffb5bf51eb0be6006e77927c82aa1e24cadf69"
     },
     {
       "file": "report-view-01.webp",
       "storage": "template-archive",
-      "category": "architecture",
+      "category": "ribs",
       "templateId": "report",
       "section": 1,
       "alias": "report-view-01",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/59768604@N03/8306808291",
-      "imageUrl": "https://live.staticflickr.com/8077/8306808291_950713460e_b.jpg",
-      "creator": "Navaneeth K N",
-      "rightsHolder": "Navaneeth K N",
+      "title": "Progress / ribs 1",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Architecture should speak of its time and place, but yearn for timelessness (explored)\" by Navaneeth K N, licensed under CC BY 2.0, https://www.flickr.com/photos/59768604@N03/8306808291",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "architecture.webp",
-      "derivedFromSha256": "59fed7c3716f7a6040361666dd6205d76ee03e3b6a3855f57931285af737e8a3",
-      "transformation": "Cropped 92% from architecture.webp at NorthEast, color-modulated 98/92/102, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/report.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 15988,
-      "sha256": "512704542481161237cad3663c415858786468fbcc3ca4f16c53fe7bc6e4c1cc"
+      "bytes": 3384,
+      "sha256": "4da6070a40dedae04f7c56932da6982a3bd826b9f89bbdccaec0ace00f3490f1"
     },
     {
       "file": "report-view-02.webp",
       "storage": "template-archive",
-      "category": "workspace",
+      "category": "room",
       "templateId": "report",
       "section": 2,
       "alias": "report-view-02",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/43007543@N00/1011455612",
-      "imageUrl": "https://live.staticflickr.com/1093/1011455612_f3e723deda_b.jpg",
-      "creator": "blupics",
-      "rightsHolder": "blupics",
+      "title": "Progress / room 2",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Desk | San Francisco\" by blupics, licensed under CC BY 2.0, https://www.flickr.com/photos/43007543@N00/1011455612",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "workspace.webp",
-      "derivedFromSha256": "2766996cc8e17f0590f701c5aa8665ef198ca4c644fdf9f8fe5d4be6044242ae",
-      "transformation": "Cropped 78% from workspace.webp at West, color-modulated 100/96/98, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/report.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 21120,
-      "sha256": "a3cf1b1439267c98b696184dcf681fba8d9142ecaaa68d3f819efbaa7471168f"
+      "bytes": 6608,
+      "sha256": "d3471df1d0bd67acb78029c4dbecc15cb4df93afbd6a7a1725f4c48dd0695cc6"
     },
     {
       "file": "report-view-03.webp",
       "storage": "template-archive",
-      "category": "architecture",
+      "category": "stairs",
       "templateId": "report",
       "section": 3,
       "alias": "report-view-03",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/59768604@N03/8306808291",
-      "imageUrl": "https://live.staticflickr.com/8077/8306808291_950713460e_b.jpg",
-      "creator": "Navaneeth K N",
-      "rightsHolder": "Navaneeth K N",
+      "title": "Progress / stairs 3",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Architecture should speak of its time and place, but yearn for timelessness (explored)\" by Navaneeth K N, licensed under CC BY 2.0, https://www.flickr.com/photos/59768604@N03/8306808291",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "architecture.webp",
-      "derivedFromSha256": "59fed7c3716f7a6040361666dd6205d76ee03e3b6a3855f57931285af737e8a3",
-      "transformation": "Cropped 85% from architecture.webp at Center, color-modulated 102/100/100, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/report.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 14204,
-      "sha256": "155e3b88d6ed9d5a984cae217f9186301c85b6eb52e27b4f0c3509f1a6ff4991"
+      "bytes": 6842,
+      "sha256": "d3686d6b76f12999aa0578ecdff6fed3041ed48fce87ce6571fab9bb7641905d"
     },
     {
       "file": "shipping-label-view-01.webp",
       "storage": "template-archive",
-      "category": "workspace",
+      "category": "route",
       "templateId": "shipping-label",
       "section": 1,
       "alias": "shipping-label-view-01",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/43007543@N00/1011455612",
-      "imageUrl": "https://live.staticflickr.com/1093/1011455612_f3e723deda_b.jpg",
-      "creator": "blupics",
-      "rightsHolder": "blupics",
+      "title": "Dispatch / route 1",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Desk | San Francisco\" by blupics, licensed under CC BY 2.0, https://www.flickr.com/photos/43007543@N00/1011455612",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "workspace.webp",
-      "derivedFromSha256": "2766996cc8e17f0590f701c5aa8665ef198ca4c644fdf9f8fe5d4be6044242ae",
-      "transformation": "Cropped 92% from workspace.webp at East, color-modulated 104/104/102, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/shipping-label.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 23572,
-      "sha256": "f050e98884c844ee80a84d8c4afabca0483cccb437da48432334c1f9724e9fde"
+      "bytes": 31874,
+      "sha256": "8bf43cfbe3f65f5f3f2d8400c90aa5d6d6375640ea24df354fda9637f1218eb7"
     },
     {
       "file": "shipping-label-view-02.webp",
       "storage": "template-archive",
-      "category": "workspace",
+      "category": "window",
       "templateId": "shipping-label",
       "section": 2,
       "alias": "shipping-label-view-02",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/43007543@N00/1011455612",
-      "imageUrl": "https://live.staticflickr.com/1093/1011455612_f3e723deda_b.jpg",
-      "creator": "blupics",
-      "rightsHolder": "blupics",
+      "title": "Dispatch / window 2",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Desk | San Francisco\" by blupics, licensed under CC BY 2.0, https://www.flickr.com/photos/43007543@N00/1011455612",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "workspace.webp",
-      "derivedFromSha256": "2766996cc8e17f0590f701c5aa8665ef198ca4c644fdf9f8fe5d4be6044242ae",
-      "transformation": "Cropped 78% from workspace.webp at SouthWest, color-modulated 96/92/98, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/shipping-label.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 18398,
-      "sha256": "f60ac3a764196dd13062561305cf3ac965cc8cdc9217911308672897f7ae0284"
+      "bytes": 6798,
+      "sha256": "b23278cf29ccc4896d4abe4d83f8875ad2d7a288e583f371dda94c6076e75522"
     },
     {
       "file": "shipping-label-view-03.webp",
       "storage": "template-archive",
-      "category": "workspace",
+      "category": "stars",
       "templateId": "shipping-label",
       "section": 3,
       "alias": "shipping-label-view-03",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/43007543@N00/1011455612",
-      "imageUrl": "https://live.staticflickr.com/1093/1011455612_f3e723deda_b.jpg",
-      "creator": "blupics",
-      "rightsHolder": "blupics",
+      "title": "Dispatch / stars 3",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Desk | San Francisco\" by blupics, licensed under CC BY 2.0, https://www.flickr.com/photos/43007543@N00/1011455612",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "workspace.webp",
-      "derivedFromSha256": "2766996cc8e17f0590f701c5aa8665ef198ca4c644fdf9f8fe5d4be6044242ae",
-      "transformation": "Cropped 85% from workspace.webp at South, color-modulated 98/96/100, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/shipping-label.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 21918,
-      "sha256": "b7aa38d954b7a401f839f172f0d5767b7d230e312a9078faccfc964174e27137"
+      "bytes": 20950,
+      "sha256": "849555fe387b1248a60c4ee49a404a5b1222d1e673f20852a32b2eddc48b12fb"
     },
     {
       "file": "unicode-view-01.webp",
       "storage": "template-archive",
-      "category": "botanical",
+      "category": "leaves",
       "templateId": "unicode",
       "section": 1,
       "alias": "unicode-view-01",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/49460206@N03/5364061519",
-      "imageUrl": "https://live.staticflickr.com/5208/5364061519_c4a0105577_b.jpg",
-      "creator": "Francesca Cappa",
-      "rightsHolder": "Francesca Cappa",
+      "title": "Botanical forms / leaves 1",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Red\" by Francesca Cappa, licensed under CC BY 2.0, https://www.flickr.com/photos/49460206@N03/5364061519",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "botanical.webp",
-      "derivedFromSha256": "6e25f325d06a449b24f26f6400050397c5f05a501fba9aaa79412b1aef1a1c5d",
-      "transformation": "Cropped 92% from botanical.webp at SouthEast, color-modulated 100/100/102, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/unicode.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 11662,
-      "sha256": "fb798974af5360b4a544c0d1204b59d693faab9f6d824b00e5a9d7c7a8fa0693"
+      "bytes": 15750,
+      "sha256": "246221aaf5796b67a0bc97a11cf68dd7d2135f3d64dbb49137266af1ef92a323"
     },
     {
       "file": "unicode-view-02.webp",
       "storage": "template-archive",
-      "category": "botanical",
+      "category": "flower",
       "templateId": "unicode",
       "section": 2,
       "alias": "unicode-view-02",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/49460206@N03/5364061519",
-      "imageUrl": "https://live.staticflickr.com/5208/5364061519_c4a0105577_b.jpg",
-      "creator": "Francesca Cappa",
-      "rightsHolder": "Francesca Cappa",
+      "title": "Botanical forms / flower 2",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Red\" by Francesca Cappa, licensed under CC BY 2.0, https://www.flickr.com/photos/49460206@N03/5364061519",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "botanical.webp",
-      "derivedFromSha256": "6e25f325d06a449b24f26f6400050397c5f05a501fba9aaa79412b1aef1a1c5d",
-      "transformation": "Cropped 78% from botanical.webp at NorthWest, color-modulated 102/104/98, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/unicode.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 9506,
-      "sha256": "bd0f42924ff474dc334e038bdb55f3acf9a2ac2603d594010105a63e470e8abd"
+      "bytes": 23248,
+      "sha256": "cdc58f7ac36b896d69faf896b03a3bcc899b0161b8d49e9a4bfc1cacef15a155"
     },
     {
       "file": "unicode-view-03.webp",
       "storage": "template-archive",
-      "category": "botanical",
+      "category": "petals",
       "templateId": "unicode",
       "section": 3,
       "alias": "unicode-view-03",
-      "sourceCatalogue": "Openverse",
-      "sourceUrl": "https://www.flickr.com/photos/49460206@N03/5364061519",
-      "imageUrl": "https://live.staticflickr.com/5208/5364061519_c4a0105577_b.jpg",
-      "creator": "Francesca Cappa",
-      "rightsHolder": "Francesca Cappa",
+      "title": "Botanical forms / petals 3",
+      "creator": "YamPdf contributors",
       "license": {
-        "identifier": "CC BY 2.0",
-        "url": "https://creativecommons.org/licenses/by/2.0/"
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
       },
-      "attribution": "\"Red\" by Francesca Cappa, licensed under CC BY 2.0, https://www.flickr.com/photos/49460206@N03/5364061519",
-      "retrievedAt": "2026-12-08",
-      "derivedFrom": "botanical.webp",
-      "derivedFromSha256": "6e25f325d06a449b24f26f6400050397c5f05a501fba9aaa79412b1aef1a1c5d",
-      "transformation": "Cropped 85% from botanical.webp at North, color-modulated 104/92/100, resized to 720x480, metadata stripped, WebP quality 66.",
+      "attribution": "Original illustration for YamPdf",
+      "sourceCatalogue": "YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/unicode.template.json",
+      "transformation": "Original vector composition rendered at 1440 × 960 in sRGB, lossless WebP.",
       "dimensions": {
-        "width": 720,
-        "height": 480
+        "width": 1440,
+        "height": 960
       },
-      "bytes": 10562,
-      "sha256": "54ae2a03e20d02283828c53f1f5fabfa38312c830ef7adc573d03bf445354ec9"
+      "bytes": 21122,
+      "sha256": "1354c1c0e2379fc9ae5174f1d3b7ac5d6d9f69e1cfe9408dcfbb5a30188ea166"
+    },
+    {
+      "file": "badge-symbol.webp",
+      "storage": "template-archive",
+      "category": "symbol",
+      "templateId": "badge",
+      "alias": "badge-symbol",
+      "creator": "YamPdf contributors",
+      "license": {
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
+      },
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/badge.template.json",
+      "transformation": "ZXing WASM 3.1.3, lossless WebP",
+      "symbology": "QR",
+      "payload": "FIELD-26-A014",
+      "dimensions": {
+        "width": 696,
+        "height": 696
+      },
+      "bytes": 232,
+      "sha256": "f900a6045d88e87f1a7f294a45a33646a06c43567291239f0e0bc00832fdbde3"
+    },
+    {
+      "file": "label-symbol.webp",
+      "storage": "template-archive",
+      "category": "symbol",
+      "templateId": "label",
+      "alias": "label-symbol",
+      "creator": "YamPdf contributors",
+      "license": {
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
+      },
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/label.template.json",
+      "transformation": "ZXing WASM 3.1.3, lossless WebP",
+      "symbology": "Code 128",
+      "payload": "PL-0001",
+      "dimensions": {
+        "width": 1210,
+        "height": 500
+      },
+      "bytes": 134,
+      "sha256": "fcb8e7239e451639fb0699e41383fe3e54b7567a93c005a6734e2bd0308992dc"
+    },
+    {
+      "file": "shipping-label-symbol.webp",
+      "storage": "template-archive",
+      "category": "symbol",
+      "templateId": "shipping-label",
+      "alias": "shipping-label-symbol",
+      "creator": "YamPdf contributors",
+      "license": {
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
+      },
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/shipping-label.template.json",
+      "transformation": "ZXing WASM 3.1.3, lossless WebP",
+      "symbology": "Code 128",
+      "payload": "YM-204-26",
+      "dimensions": {
+        "width": 1540,
+        "height": 500
+      },
+      "bytes": 154,
+      "sha256": "10bf890666991fba3f821879c82d940f7b7bb37860853cc41b41dec400da582b"
     }
   ]
 }
