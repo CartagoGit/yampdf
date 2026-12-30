@@ -30,17 +30,17 @@ Unequal link widths and abrupt chrome edges interrupt navigation across localize
 
 ### S1 — Use equal navigation tracks and fade the background layers
 - **Status**: pending
-- **Files**: `libs/app-shell/_workspace-navigation.scss`, `apps/docs/tests/site-shell.spec.ts`
+- **Files**: `libs/app-shell/_workspace-navigation.scss`, `libs/app-shell/_chrome.scss`, `apps/docs/tests/site-shell.spec.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "Run `bun run typecheck` and `bun run validate`."
-  - "Run `bun test apps/docs/tests/site-shell.spec.ts` to verify equal link widths and non-intercepting background fades on 961, 1024, 1280, 1440, and mobile layouts in all four locales."
+  - "Run `bun test apps/docs/tests/site-shell.spec.ts` to verify equal link widths and background fades at 961, 1024, 1280, 1440, and mobile widths in all four locales, plus stable header height at 320px and 390px across destinations."
 
 ## acceptance
 
 - Run `bun run typecheck` and `bun run validate`.
-- Run `bun test apps/docs/tests/site-shell.spec.ts` to verify equal link widths and non-intercepting background fades on 961, 1024, 1280, 1440, and mobile layouts in all four locales.
+- Run `bun test apps/docs/tests/site-shell.spec.ts` to verify equal link widths and background fades at 961, 1024, 1280, 1440, and mobile widths in all four locales, plus stable header height at 320px and 390px across destinations.
 
 ## Ledger
 
