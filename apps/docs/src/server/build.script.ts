@@ -268,8 +268,6 @@ export async function buildDocs(
   await Promise.all(Object.values(BRAND_ASSETS).map(({ filename }) =>
     copyFile(join(repositoryRoot, BRAND_ASSET_DIRECTORY, filename), join(brandingOutput, filename))));
   await Promise.all(logoVariants.map(({ filename, bytes }) => writeFile(join(brandingOutput, filename), bytes)));
-  const icons = "assets/preview/icons";
-  await cp(join(repositoryRoot, icons), join(output, icons), { recursive: true });
   await cp(join(repositoryRoot, "assets/languages"), join(output, "assets/languages"), { recursive: true });
   const flagOutput = join(output, "assets/preview/flags");
   await mkdir(flagOutput, { recursive: true });

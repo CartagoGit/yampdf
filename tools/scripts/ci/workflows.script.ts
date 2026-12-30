@@ -552,7 +552,7 @@ if (pr) {
 		['apps/preview/src/client/app.ui.tsx', ['docs', 'preview']],
 		['apps/external-mcp/src/server.script.ts', ['mcp']],
 		['assets/languages/python.svg', ['docs', 'preview']],
-		['assets/preview/icons/typescript.svg', ['docs', 'preview']],
+		['assets/languages/css3.svg', ['docs', 'preview']],
 		['assets/branding/logo.png', ['docs', 'preview']],
 		['libs/native/platform-package.service.ts', ['bindings', 'preview']],
 		['libs/capabilities/sdk-source.registry.ts', ['docs', 'mcp', 'preview']],

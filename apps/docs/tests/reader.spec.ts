@@ -54,6 +54,31 @@ async function exerciseReader(route: string, failAdapter: boolean) {
     });
     expect(requests.some((url) => /pdfview|pdf\.worker|inspect\.worker|yampdf\.wasm/.test(url))).toBe(false);
     if (route.includes("preview/")) {
+      const icons = await browser.client.evaluate(`(async () => {
+        document.querySelector('#editorTabStyles').click();
+        const style = document.querySelector('#styleType').closest('.dd');
+        style.querySelector('.dd-btn').click();
+        const images = [
+          document.querySelector('img.tech-logo'),
+          ...style.querySelectorAll('img[data-icon-kind="language"]'),
+        ];
+        return Promise.all(images.map(async (image) => {
+          await image.decode();
+          const computed = getComputedStyle(image);
+          return {
+            path: new URL(image.currentSrc).pathname,
+            original: image.naturalWidth > 0 && computed.filter === 'none' && computed.maskImage === 'none',
+          };
+        }));
+      })()`);
+      const editorIcons = ["html5", "css3", "css3", "sass", "less", "sass"];
+      expect(icons).toEqual(editorIcons.map((name) => ({ path: `${base}assets/languages/${name}.svg`, original: true })));
+      for (const name of new Set(editorIcons)) {
+        const path = `assets/languages/${name}.svg`;
+        expect(requests).toContain(`GET ${base}${path}`);
+        expect(await Bun.file(join(output, path)).bytes()).toEqual(await Bun.file(join(root, path)).bytes());
+      }
+      expect(requests.some((url) => url.includes("/assets/preview/icons/"))).toBe(false);
       const studioPdf = syntheticPdf([
         "<< /Type /Catalog /Pages 2 0 R >>",
         "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>",
