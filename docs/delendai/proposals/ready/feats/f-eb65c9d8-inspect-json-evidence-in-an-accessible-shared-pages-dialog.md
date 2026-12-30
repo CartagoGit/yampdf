@@ -14,11 +14,11 @@ createdAt: 2026-12-30T17:04:29.369Z
 
 ## goal
 
-Let readers inspect, copy and download formatted local evidence and reports without leaving the public page.
+Let readers inspect, copy and download the formatted benchmark summary and evidence manifest without leaving the public page.
 
 ## why
 
-Version files and benchmark receipts currently open or download raw JSON instead of offering a readable in-page view.
+Benchmark summaries and evidence manifests currently download raw JSON instead of offering a readable in-page view.
 
 ## non-goals
 
@@ -33,7 +33,7 @@ Version files and benchmark receipts currently open or download raw JSON instead
 - **DependsOn**: [x-ca3c2ed0]
 - **Files**: `new:libs/app-shell/json-panel.ui.ts`, `new:libs/app-shell/_json-panel.scss`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/src/styles/base.scss`, `new:apps/docs/tests/json-panel.spec.ts`
 - **Gate**: type
-- **Decisions**: Keep normal same-origin links for SSR. Delegate activation for hydrated content, allow direct in-memory reports, reuse the existing highlighter and theme palette.
+- **Decisions**: Keep normal same-origin links for SSR. Delegate activation only for benchmark metadata links. Keep other JSON downloads unchanged. Reuse the existing highlighter and theme palette.
 - acceptance:
   - "Run `bun test apps/docs/tests/json-panel.spec.ts` to verify local data, same-origin links, keyboard controls, themes and recovery on failed requests."
   - "Run `bun run typecheck` and `bun run validate`."
