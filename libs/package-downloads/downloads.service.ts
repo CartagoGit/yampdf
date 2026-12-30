@@ -551,7 +551,10 @@ export function mergeDownloadSnapshots(
 			} : item);
 			continue;
 		}
-		if (item.interval === 'daily' && item.start !== null && item.start >= current.requestedWindow.start && item.start <= current.requestedWindow.end) merged.set(key, item);
+		if (item.interval === 'daily' && item.start !== null && item.start >= current.requestedWindow.start && item.start <= current.requestedWindow.end) {
+			const provisional = isActivity(item) && item.downloads !== null && !item.confirmedCompleteDays.includes(item.start);
+			merged.set(key, provisional ? { ...item, status: 'stale', note: 'The latest daily series omitted this provisional count.' } : item);
+		}
 		else if (item.interval !== 'daily' && Date.parse(item.observedAt) >= cutoff) merged.set(key, item);
 	}
 	for (const item of currentObservations) {

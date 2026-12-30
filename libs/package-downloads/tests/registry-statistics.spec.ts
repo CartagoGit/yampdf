@@ -114,3 +114,16 @@ test('missing version metrics cannot keep earlier counts marked as fresh', async
 		expect(merged.registryActivity?.find(row => row.level === 'version')).toMatchObject({ downloads: 2, status: 'stale' });
 	}
 });
+
+test('a provider dropping a provisional day only retains its count as stale', async () => {
+	const series = (dates: string[]) => collectDownloadSnapshot([python], window, {
+		now, fetch: async () => Response.json({
+			package: 'yampdf', type: 'overall_downloads',
+			data: dates.map(date => ({ date, category: 'without_mirrors', downloads: 5 })),
+		}),
+	});
+	const previous = await series([day, '2026-12-22']);
+	const merged = mergeDownloadSnapshots(previous, await series(['2026-12-21']), now());
+	expect(merged.registryActivity?.find(row => row.start === day)?.status).toBe('measured');
+	expect(merged.registryActivity?.find(row => row.start === '2026-12-22')?.status).toBe('stale');
+});
