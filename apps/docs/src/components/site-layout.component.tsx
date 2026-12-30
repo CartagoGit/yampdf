@@ -148,6 +148,7 @@ export function SiteLayout({
   );
   const studioData = studio ? {
     "data-static-studio": "",
+    "data-guide-base": base,
     "data-gallery-loading": "",
     "data-show-pdf": "",
     "data-studio-locales": JSON.stringify(Object.fromEntries(PREVIEW_LINK_LOCALES.map(language => {

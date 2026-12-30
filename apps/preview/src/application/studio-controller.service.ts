@@ -1,3 +1,4 @@
+import { DOCS_PAGES, docsHref } from '../../../../libs/app-shell/navigation.service.ts';
 import { mountNavigation } from '../../../../libs/app-shell/workspace-navigation.ui.ts';
 import { operationTitle, operationGroupTitle } from '../../../../libs/app-shell/operation-titles.constant.ts';
 import { resolveAppLocale } from '../../../../libs/capabilities/preview-link-preferences.constant.ts';
@@ -396,6 +397,11 @@ async function installPreviewCapabilities(): Promise<boolean> {
 /* ---------- i18n / theme ---------- */
 function applyI18n(): void {
 	document.documentElement.lang = lang;
+	const guideBase = document.documentElement.dataset.guideBase;
+	const guide = docsHref(guideBase ?? '/yampdf/', lang, DOCS_PAGES.previewGuide);
+	for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-preview-guide]')) {
+		link.href = (guideBase === undefined ? 'https://cartagogit.github.io' : '') + guide + '#' + link.dataset.previewGuide;
+	}
 	document.querySelectorAll('[data-i18n]').forEach((el) => {
 		const key = el.getAttribute('data-i18n') as StringKey;
 		if (key in STRINGS) el.textContent = t(key, lang);

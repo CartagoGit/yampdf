@@ -8,7 +8,7 @@ import { CopyCodeControlComponent } from './copy-code-control.component.tsx';
 import { WorkspaceJump } from './workspace-jump.component.tsx';
 import { previewLanguageIcon } from '../icons.ui.ts';
 import { MAX_PREVIEW_REPEAT_COUNT } from '../document-state.model.ts';
-import { AppActionButton } from '../../../../../libs/app-shell/app-action.component.tsx';
+import { AppActionButton, AppActionLink } from '../../../../../libs/app-shell/app-action.component.tsx';
 
 type EditorTab = 'html' | 'styles' | 'data' | 'templates' | 'options' | 'summary';
 const EDITOR_TABS: EditorTab[] = ['html', 'styles', 'data', 'templates', 'options', 'summary'];
@@ -20,6 +20,11 @@ const TAB_IDS: Record<EditorTab, string> = {
 	options: 'editorTabOptions',
 	summary: 'editorTabSummary',
 };
+
+function GuideLink({ section }: { section: 'data' | 'code' }) {
+	return <AppActionLink data-preview-guide={section} data-i18n={section === 'data' ? 'guideData' : 'guideCode'}
+		target="_blank" rel="noopener">{section === 'data' ? 'Data guide' : 'Code guide'}</AppActionLink>;
+}
 
 function initialEditorTab(): EditorTab {
 	const stored = localStorage.getItem('yampdf-editor-tab');
@@ -87,7 +92,7 @@ export function EditorComponent() {
 				<section id="editorHtmlPanel" className="editor-tab-panel editor-code-panel" role="tabpanel" aria-labelledby="editorTabHtml" hidden={activeTab !== 'html'}>
 					<div className="editor-view-toolbar">
 						<div className="editor-view-title"><img className="tech-logo" src={previewLanguageIcon('html')} alt="" aria-hidden="true" /><span data-i18n="htmlLabel">HTML</span></div>
-						<div className="editor-view-actions"><CopyCodeControlComponent id="copyHtml" statusId="copyHtmlStatus" /><button id="formatHtml" className="mini icon-text-btn" data-i18n-title="formatHtmlTitle" title="Indent & format HTML (Prettier)"><span className="button-icon" data-ui-icon="sparkles" /><span data-i18n="formatBtn">Format</span></button></div>
+						<div className="editor-view-actions"><GuideLink section="code" /><CopyCodeControlComponent id="copyHtml" statusId="copyHtmlStatus" /><button id="formatHtml" className="mini icon-text-btn" data-i18n-title="formatHtmlTitle" title="Indent & format HTML (Prettier)"><span className="button-icon" data-ui-icon="sparkles" /><span data-i18n="formatBtn">Format</span></button></div>
 					</div>
 					<div className="editor"><pre id="htmlHl" aria-hidden="true" /><textarea id="html" spellcheck={false} data-i18n-aria-label="htmlLabel" aria-label="HTML" /><span id="htmlErrorMarker" className="editor-error-marker" hidden /></div>
 					<p id="htmlDiagnostic" className="editor-diagnostic" role="status" aria-live="polite" hidden />
@@ -114,6 +119,7 @@ export function EditorComponent() {
 						</label>
 						<p id="projectionConsentHelp" hidden className="repeat-hint data-workspace__consent-help" data-i18n="projectionConsentHelp" role="status" aria-live="polite">Select one-run consent before server validation or execution. Consent clears when source or runtime changes and after one run.</p>
 					</aside>
+					<GuideLink section="data" />
 					<DataWorkspaceComponent />
 				</section>
 				<section id="editorTemplatesPanel" className="editor-tab-panel templates-tab-panel" role="tabpanel" aria-labelledby="editorTabTemplates" hidden={activeTab !== 'templates'}>
@@ -139,6 +145,7 @@ export function EditorComponent() {
 					</div>
 				</section>
 				<section id="editorSummaryPanel" className="editor-tab-panel summary-tab-panel" role="tabpanel" aria-labelledby="editorTabSummary" hidden={activeTab !== 'summary'}>
+					<GuideLink section="code" />
 					<SummaryWorkspaceComponent />
 				</section>
 				<div className="status-row">
