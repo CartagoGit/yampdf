@@ -1,4 +1,5 @@
-import { BUILTIN_TEMPLATE_IDS, BUILTIN_TEMPLATE_REGISTRY } from '../src/client/template-gallery.registry.ts';
+import { formatHtml } from '../src/client/format.ui.ts';
+import { type BuiltinTemplateId, BUILTIN_TEMPLATE_IDS, BUILTIN_TEMPLATE_REGISTRY } from '../src/client/template-gallery.registry.ts';
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
@@ -4407,6 +4408,11 @@ test('live preview batches a typing burst into one request with the latest sourc
 	}
 }, 45_000);
 
+async function editorHtmlLiteral(id: BuiltinTemplateId): Promise<string> {
+	const { html } = BUILTIN_TEMPLATE_REGISTRY.get(id)!.record;
+	return JSON.stringify((await formatHtml(html)).trim());
+}
+
 test('shipping-label preserves page geometry when opening Styles and switching CSS to SCSS', async () => {
 	const server = await createPreviewServer({ port: 0 });
 	let browser: BrowserHarness | null = null;
@@ -4443,7 +4449,7 @@ test('shipping-label preserves page geometry when opening Styles and switching C
 			byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
 			byId('examples').value = 'shipping-label';
 			byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
-			await wait(() => byId('html').value.trim() === ${JSON.stringify(BUILTIN_TEMPLATE_REGISTRY.get('shipping-label')!.record.html.trim())} && byId('size').value === 'custom');
+			await wait(() => byId('html').value.trim() === ${await editorHtmlLiteral('shipping-label')} && byId('size').value === 'custom');
 			const css = await render('css');
 			byId('editorTabOptions').click();
 			await wait(() => !byId('editorOptionsPanel').hidden);
@@ -4518,7 +4524,7 @@ test('template gallery search localizes, ignores accents, and keeps selection an
 		expect(matches).toEqual({ label: 'Buscar plantillas', focused: true, ids: ['case-study'] });
 		await browser.client.evaluate(`document.querySelector('#templateQuickList [data-example-id="case-study"]').click()`);
 		await evaluateEventually(browser.client, `document.getElementById('examples').value === 'case-study'
-			&& document.getElementById('html').value.trim() === ${JSON.stringify(BUILTIN_TEMPLATE_REGISTRY.get('case-study')!.record.html.trim())}`);
+			&& document.getElementById('html').value.trim() === ${await editorHtmlLiteral('case-study')}`);
 		await browser.client.evaluate(`(() => {
 			const search = document.getElementById('templateQuickSearch');
 			search.value = 'invoice';
@@ -4559,7 +4565,7 @@ test('template gallery search localizes, ignores accents, and keeps selection an
 		expect(JSON.parse(String(idMatch))).toEqual(['shipping-label']);
 		await browser.client.evaluate(`document.querySelector('#templateQuickList [data-example-id="shipping-label"]').click()`);
 		await evaluateEventually(browser.client, `document.getElementById('examples').value === 'shipping-label'
-			&& document.getElementById('html').value.trim() === ${JSON.stringify(BUILTIN_TEMPLATE_REGISTRY.get('shipping-label')!.record.html.trim())}`);
+			&& document.getElementById('html').value.trim() === ${await editorHtmlLiteral('shipping-label')}`);
 		for (const [locale, query, name] of [
 			['en', 'resume', 'One-column resume'],
 			['es', 'curriculum', 'Currículum de una columna'],
