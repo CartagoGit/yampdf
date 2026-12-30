@@ -2,7 +2,7 @@
 id: x-8cd6ab31
 title: "Measure PDF fidelity at the reference zoom after initial page fitting"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
