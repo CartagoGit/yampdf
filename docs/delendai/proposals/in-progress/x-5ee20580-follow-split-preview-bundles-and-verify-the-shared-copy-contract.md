@@ -2,7 +2,7 @@
 id: x-5ee20580
 title: "Follow split Preview bundles and verify the shared copy contract"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
