@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'bun:test';
-import { planPagesRelease, type ReleaseState } from './pages-release.script';
+import { planPagesRelease, releasedLedgerRevision, type ReleaseState } from './pages-release.script';
 
 const base: ReleaseState = { lastRelease: { tag: 'v0.60.0', revision: 'a'.repeat(40), versions: { docs: '0.1.0', preview: '0.11.1' } }, publicationReceipts: { ts: { version: '0.19.0' } } };
 const next: ReleaseState = { lastRelease: { tag: 'v0.61.0', revision: 'b'.repeat(40), versions: { docs: '0.1.0', preview: '0.12.0' } }, publicationReceipts: { ts: { version: '0.19.0' } } };
@@ -79,5 +79,31 @@ describe('late benchmark handoff', () => {
 		expect(replay('2026-12-30T02:44:00Z')).not.toBe('dispatch');
 		expect(docs).toContain('select(.id > $floor and .head_sha == $sha and .display_title == $title)');
 		for (const script of [plan, docs]) execFileSync('bash', ['-n'], { input: script });
+	});
+});
+
+describe('released Pages ledger', () => {
+	const released = { ...base, versions: base.lastRelease!.versions! };
+	const pending = { ...base, versions: next.lastRelease!.versions! };
+	const resolve = (live: ReleaseState, prior: ReleaseState = released) =>
+		releasedLedgerRevision('tip', 'previous', sha => sha === 'tip' ? live : prior);
+
+	test('keeps the exact ledger for a running Docs build only across version preparation', () => {
+		expect(resolve(released)).toBe('tip');
+		expect(resolve(pending)).toBe('previous');
+		expect(resolve({ ...released, publicationReceipts: {} })).toBe('tip');
+		expect(() => releasedLedgerRevision('tip', undefined, () => pending)).toThrow();
+		expect(() => resolve(pending, pending)).toThrow();
+		expect(() => resolve(pending, { ...released, lastRelease: next.lastRelease })).toThrow();
+		expect(() => resolve({ ...pending, publicationReceipts: {} })).toThrow();
+		expect(() => resolve({ ...pending, nativeSdkPublications: { added: true } })).toThrow();
+		expect(() => resolve({})).toThrow();
+	});
+
+	test('all three dispatch and deployment gates use the same release snapshot', () => {
+		for (const [file, count] of [['pages-release', 2], ['pages', 1]] as const) {
+			const source = readFileSync(new URL(`../../../.github/workflows/${file}.yml`, import.meta.url), 'utf8');
+			expect(source.match(/bun tools\/scripts\/ci\/pages-release\.script\.ts --released-ledger/g)).toHaveLength(count);
+		}
 	});
 });
