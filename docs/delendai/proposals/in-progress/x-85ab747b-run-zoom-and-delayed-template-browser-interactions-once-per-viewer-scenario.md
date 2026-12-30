@@ -2,7 +2,7 @@
 id: x-85ab747b
 title: "Run zoom and delayed template browser interactions once per viewer scenario"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
