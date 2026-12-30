@@ -269,10 +269,10 @@ function ObservationTable({
 	const rows = [...observations].sort(recentCountsFirst);
 	return (
 		<div class="downloads__table" role="region" aria-label={tableName === 'assets' ? text.releaseAssets : text.registryActivity} tabIndex={0}>
-			<table data-downloads-table={tableName}>
-				<thead><tr>{[text.packageName, text.provider, text.period, text.total, text.state, text.observed]
-					.map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
-				<tbody>{rows.map((item) => {
+			<table role="table" data-downloads-table={tableName}>
+				<thead role="rowgroup"><tr role="row">{[text.packageName, text.provider, text.period, text.total, text.state, text.observed]
+					.map((label) => <th role="columnheader" scope="col" key={label}>{label}</th>)}</tr></thead>
+				<tbody role="rowgroup">{rows.map((item) => {
 					const observed = new Date(item.observedAt);
 					const provider = providerLabel(item.registry, text);
 					const sourceUrl = safeHttpsUrl(item.provenance?.url);
@@ -280,12 +280,12 @@ function ObservationTable({
 					const retrievedAt = item.provenance?.retrievedAt;
 					const identity = item.assetName ?? item.packageName ?? item.componentId;
 					return (
-						<tr key={JSON.stringify([item.componentId, item.registry, item.level, item.version, item.sourceReleaseTag, item.assetName, item.start, item.end])}
+						<tr role="row" key={JSON.stringify([item.componentId, item.registry, item.level, item.version, item.sourceReleaseTag, item.assetName, item.start, item.end])}
 							data-downloads-observation={item.level}>
-							<th scope="row">{identity}<small>{item.level === 'native-asset' ? text.projectReleaseAsset : text.levels[item.level]}
+							<th role="rowheader" scope="row">{identity}<small>{item.level === 'native-asset' ? text.projectReleaseAsset : text.levels[item.level]}
 								{item.version && (item.level === 'version' ? ` ${item.version}` : ` · ${text.version} ${item.version}`)}
 								{item.sourceReleaseTag ? ` · ${text.projectReleaseTag} ${item.sourceReleaseTag}` : ''}</small></th>
-							<td data-label={text.provider}>
+							<td role="cell" data-label={text.provider}>
 								{sourceUrl
 									? <a class="downloads__source-link" href={sourceUrl} target="_blank" rel="noopener noreferrer"
 										aria-label={`${provider} · ${text.sourceRecord}`}>{provider} ↗</a>
@@ -297,15 +297,15 @@ function ObservationTable({
 									<p>{text.responseDigest}: <code>{digest}</code></p>
 								</details>}
 							</td>
-							<td data-label={text.period}>
+							<td role="cell" data-label={text.period}>
 								<span>{dayLabel(item, text, day)}</span>
 								{(item.start || item.interval === 'cumulative') && <small>{intervalLabel(item, text)}</small>}
 							</td>
-							<td data-label={text.total}><strong class={item.downloads === null ? undefined : 'downloads__count'}>
+							<td role="cell" data-label={text.total}><strong class={item.downloads === null ? undefined : 'downloads__count'}>
 								{item.downloads === null ? '—' : number.format(item.downloads)}
 							</strong></td>
-							<td data-label={text.state}>{text.statuses[item.status]}</td>
-							<td data-label={text.observed}><time dateTime={item.observedAt}>
+							<td role="cell" data-label={text.state}>{text.statuses[item.status]}</td>
+							<td role="cell" data-label={text.observed}><time dateTime={item.observedAt}>
 								{day.format(observed)}<small>{clock.format(observed)} UTC</small>
 							</time></td>
 						</tr>
