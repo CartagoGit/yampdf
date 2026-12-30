@@ -6,6 +6,39 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.63.0] - 2026-12-30
+
+Lifecycle stage: alpha.
+
+- YamPdf Rust core 0.19.2. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.19.2. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.18.2. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf Preview 0.11.4. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.32. See [component changelog](apps/runner/CHANGELOG.md).
+- YamPdf Benchmarks Studio 0.1.14. See [component changelog](apps/benchmarks/CHANGELOG.md).
+- YamPdf package downloads 0.1.28. See [component changelog](apps/downloads/CHANGELOG.md).
+- YamPdf Documentation dashboard 0.1.3. See [component changelog](apps/docs/CHANGELOG.md).
+- YamPdf external MCP server 0.1.1. See [component changelog](apps/external-mcp/CHANGELOG.md).
+
+### Added
+
+- Separate planned channels from verified installations and download counts
+
+### Changed
+
+- Reuse compiler layers during isolated signing qualification
+
+### Fixed
+
+- Align paired measurements and fit comparison tables on screen
+- Switch crowded tablet columns to paired summaries
+- Keep superseded input revisions in comparison history
+- Resolve missing native artifacts through the bounded Cargo route
+- Resolve binaries and locked notices through one Cargo route
+- Pair OpenSSL 3 signing headers with the Debian runtime
+- Exercise installed signing workers with the selected offline compiler
+- Preserve native supervisor status on three-stream Deno hosts
+
 ## [0.62.0] - 2026-12-29
 
 Lifecycle stage: alpha.

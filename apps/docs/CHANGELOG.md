@@ -4,6 +4,18 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.3 - 2026-12-30
+
+### Added
+
+- Separate planned channels from verified installations and download counts
+
+### Fixed
+
+- Align paired measurements and fit comparison tables on screen
+- Switch crowded tablet columns to paired summaries
+- Keep superseded input revisions in comparison history
+
 ## 0.1.2 - 2026-12-29
 
 ### Added
