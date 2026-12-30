@@ -187,11 +187,11 @@
 		}
 
 		small {
-			overflow: hidden;
+			overflow-wrap: anywhere;
 			color: var(--muted);
 			font: .62rem var(--font-code);
-			text-overflow: ellipsis;
-			white-space: nowrap;
+			line-height: 1.4;
+			white-space: normal;
 		}
 	}
 }

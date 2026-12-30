@@ -61,7 +61,21 @@ export interface TemplateFeatureDependencies {
 type TemplateSnapshot = Omit<Example, 'id' | 'builtin' | 'name'>;
 
 function templateSearchKey(value: string): string {
-	return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+	return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+		.replace(/(\d)\s+(mm|cm|in|pt)(?=\s|[×x]|$)/gu, '$1$2')
+		.replace(/(\d(?:mm|cm|in|pt)?)\s*[×x]\s*(?=\d)/g, '$1x');
+}
+
+function templateSizeLabel(size: PageSize): string {
+	if (size === 'css') return '@page';
+	return typeof size === 'string' ? size : size.join(' × ');
+}
+
+function templateSearchIndex(example: Example): string {
+	const size = templateSizeLabel(example.size);
+	// Also accept a shared trailing unit, e.g. 100x150mm. Keep mixed units explicit.
+	const compact = size.replace(/(\d)(mm|cm|in|pt) × (\d+(?:\.\d+)?)\2$/, '$1x$3$2');
+	return templateSearchKey(`${example.id} ${Object.values(example.name).join(' ')} ${size} ${compact}`);
 }
 
 export class TemplateFeatureService {
@@ -314,7 +328,7 @@ export class TemplateFeatureService {
 		const presets = allDataPresets(this.dependencies.storage);
 		this.quickSearchItems = records.map((example) => ({
 			button: this.quickItem(example, compatibleDataPresets(presets, example.id).length),
-			searchKey: templateSearchKey(`${example.id} ${Object.values(example.name).join(' ')}`),
+			searchKey: templateSearchIndex(example),
 		}));
 		this.quickList.replaceChildren(...this.quickSearchItems.map(({ button }) => button));
 		this.filterQuickItems();
@@ -505,7 +519,7 @@ export class TemplateFeatureService {
 		const title = document.createElement('strong');
 		title.textContent = example.name[this.dependencies.language()] || example.name.en;
 		const detail = document.createElement('small');
-		detail.textContent = `${typeof example.size === 'string' ? example.size : example.size.join(' × ')} · ${(example.styleType ?? 'css').toUpperCase()} · ${variantCount} ${t('dataVariantsAvailable', this.dependencies.language())}`;
+		detail.textContent = `${templateSizeLabel(example.size)} · ${(example.styleType ?? 'css').toUpperCase()} · ${variantCount} ${t('dataVariantsAvailable', this.dependencies.language())}`;
 		copy.append(title, detail);
 		button.append(preview, copy);
 		const active = example.id === this.examples.value;
