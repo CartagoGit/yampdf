@@ -1,3 +1,4 @@
+import { languageIconHref } from '../../../../libs/app-shell/language-icons.constant.ts';
 import { applyTechnologyIcon } from '../../../../libs/app-shell/dropdown.ui.ts';
 import { PREFERENCE_ICONS } from '../../../../libs/app-shell/preferences.component.tsx';
 
@@ -65,6 +66,11 @@ export type TechnologyIconName = keyof typeof TECHNOLOGY_ICON_PATHS;
 function technologyUrl(source: string): string {
 	const assets = document.documentElement.dataset.readerAssets;
 	return assets ? source.replace(/^\/assets\//, assets) : source;
+}
+
+export function sdkLanguageIcon(id: string, assets = typeof document === 'undefined' ? undefined : document.documentElement.dataset.readerAssets): string | undefined {
+	const base = assets?.replace(/assets\/$/u, '') ?? '/';
+	return languageIconHref(base, id.replace(/^web-/u, ''));
 }
 
 export function mountTechnologyIcons(root: ParentNode = document): void {

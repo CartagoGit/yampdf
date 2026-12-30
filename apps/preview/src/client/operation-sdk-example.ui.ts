@@ -1,12 +1,15 @@
 import type { CompiledCapabilityCatalog } from '../../../../libs/capabilities/capability.model.ts';
 import { buildSdkOperationExample, type SdkOperationExample } from '../../../../libs/capabilities/sdk-operation-examples.service.ts';
 import { bindCopyCodeControl } from './copy-code.ui.ts';
+import { enhanceDropdown } from './dropdown.ui.ts';
+import { sdkLanguageIcon } from './icons.ui.ts';
 import { highlightSdk } from './highlight.ui.ts';
 import type { Lang } from './i18n.ui.ts';
 
 export function bindOperationSdkExample(language: () => Lang) {
 	const panel = document.getElementById('operationSdkExample')!;
 	const selector = document.getElementById('operationSdkExampleLanguage') as HTMLSelectElement;
+	const dropdown = enhanceDropdown(selector);
 	const code = document.getElementById('operationSdkExampleSource')!;
 	const button = document.getElementById('copyOperationSdkExample') as HTMLButtonElement;
 	const status = document.getElementById('copyOperationSdkExampleStatus')!;
@@ -26,6 +29,7 @@ export function bindOperationSdkExample(language: () => Lang) {
 	}
 	selector.addEventListener('change', () => {
 		preferredLanguage = selector.value;
+		dropdown.refresh();
 		show();
 	});
 	bindCopyCodeControl({ button, status, language, source: () => code.dataset.copySource ?? '' });
@@ -38,13 +42,17 @@ export function bindOperationSdkExample(language: () => Lang) {
 				const example = buildSdkOperationExample(catalog, id, operation);
 				if (!example) continue;
 				examples.push(example);
-				selector.add(new Option(title, id));
+				const option = new Option(title, id);
+				const icon = sdkLanguageIcon(id);
+				if (icon) option.dataset.iconSrc = icon;
+				selector.add(option);
 			}
 		}
 		if (preferredLanguage && examples.some(({ language }) => language === preferredLanguage)) {
 			selector.value = preferredLanguage;
 		}
 		panel.hidden = examples.length === 0;
+		dropdown.refresh();
 		show();
 	};
 }
