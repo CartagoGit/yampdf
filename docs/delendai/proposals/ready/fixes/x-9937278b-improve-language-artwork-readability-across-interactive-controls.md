@@ -30,17 +30,17 @@ The small icon content box and inconsistent backing make original logos difficul
 
 ### S1 — Size and back language artwork consistently
 - **Status**: pending
-- **Files**: `libs/app-shell/_select.scss`, `libs/app-shell/dropdown.ui.ts`, `apps/docs/src/styles/base.scss`, `apps/preview/src/client/styles/components/_editor-legacy.scss`, `apps/preview/tests/design.spec.ts`, `apps/docs/tests/reader.spec.ts`
+- **Files**: `new:libs/app-shell/_language-artwork.scss`, `libs/app-shell/_select.scss`, `libs/app-shell/dropdown.ui.ts`, `apps/docs/src/styles/base.scss`, `apps/downloads/src/styles/downloads.scss`, `apps/preview/src/client/styles/components/_editor-legacy.scss`, `apps/preview/tests/design.spec.ts`, `apps/docs/tests/reader.spec.ts`, `apps/docs/tests/downloads.spec.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "Run `bun run typecheck` and `bun run validate`."
-  - "Run Chromium checks in `bun test apps/docs/tests/reader.spec.ts` and `bun test apps/preview/tests/design.spec.ts` for full-color artwork in desktop and mobile layouts."
+  - "Run Chromium checks in `bun test apps/docs/tests/reader.spec.ts`, `bun test apps/docs/tests/downloads.spec.ts`, and `bun test apps/preview/tests/design.spec.ts` for full-color artwork in desktop and mobile layouts."
 
 ## acceptance
 
 - Run `bun run typecheck` and `bun run validate`.
-- Run Chromium checks in `bun test apps/docs/tests/reader.spec.ts` and `bun test apps/preview/tests/design.spec.ts` for full-color artwork in desktop and mobile layouts.
+- Run Chromium checks in `bun test apps/docs/tests/reader.spec.ts`, `bun test apps/docs/tests/downloads.spec.ts`, and `bun test apps/preview/tests/design.spec.ts` for full-color artwork in desktop and mobile layouts.
 
 ## Ledger
 
