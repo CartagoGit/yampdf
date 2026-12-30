@@ -30,7 +30,7 @@ A static release snapshot can lag public statistics. Partial coverage is not zer
 
 ### S1 — Share browser-safe collection and retain verified rows from non-CORS providers
 - **Status**: pending
-- **Files**: `apps/downloads/src/client/downloads.ui.tsx`, `libs/package-downloads/downloads.model.ts`, `libs/package-downloads/downloads.registry.ts`, `libs/package-downloads/downloads.service.ts`, `new:libs/package-downloads/live-downloads.service.ts`, `new:libs/package-downloads/tests/live-downloads.spec.ts`
+- **Files**: `apps/downloads/src/client/downloads.ui.tsx`, `libs/package-downloads/downloads.model.ts`, `libs/package-downloads/downloads.registry.ts`, `libs/package-downloads/downloads.service.ts`, `new:libs/package-downloads/live-downloads.service.ts`, `new:libs/package-downloads/tests/live-downloads.spec.ts`, `tools/scripts/package/downloads-collect.script.ts`
 - **Gate**: type
 - **Decisions**: Share the collector with CLI, keep valid fallback counts with original dates, bound all network calls and exclude credentials, referrers and arbitrary hosts.
 - acceptance:
