@@ -1041,14 +1041,16 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			const icons = [...dropdown.querySelectorAll('.dd-option img[data-icon-kind="language"]')];
 			const selected = trigger.querySelector('img[data-icon-kind="language"]');
 			const expected = [...select.options].filter((option) => option.value);
-			await Promise.all(icons.map((icon) => icon.decode()));
-			trigger.click();
-			return icons.length === expected.length && icons.length > 0
-				&& (select.value ? selected?.getAttribute('src') === select.selectedOptions[0].dataset.iconSrc : !selected)
-				&& icons.every((icon, index) => icon.naturalWidth > 0 && icon.alt === ''
+			await Promise.all([...icons, ...(selected ? [selected] : [])].map((icon) => icon.decode()));
+			const isOriginalImage = (icon) => icon?.isConnected && icon.naturalWidth > 0 && icon.alt === ''
+				&& getComputedStyle(icon).filter === 'none' && getComputedStyle(icon).maskImage === 'none';
+			const ready = icons.length === expected.length && icons.length > 0
+				&& (select.value ? isOriginalImage(selected) && selected.getAttribute('src') === select.selectedOptions[0].dataset.iconSrc : !selected)
+				&& icons.every((icon, index) => isOriginalImage(icon)
 					&& icon.getAttribute('src').startsWith('/assets/languages/')
-					&& icon.getAttribute('src') === expected[index].dataset.iconSrc
-					&& getComputedStyle(icon).filter === 'none' && getComputedStyle(icon).maskImage === 'none');
+					&& icon.getAttribute('src') === expected[index].dataset.iconSrc);
+			trigger.click();
+			return ready;
 		};
 		const sdkLanguageMenusReady = await inspectLanguageMenu('sdkLang')
 			&& await inspectLanguageMenu('summaryLanguage') && await inspectLanguageMenu('sdkExecution');
@@ -1075,7 +1077,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			document.documentElement.dataset.theme = theme;
 			return editorLanguageIcons.every((icon) => {
 				const style = getComputedStyle(icon);
-				return icon.alt === '' && icon.naturalWidth > 0 && style.maskImage === 'none'
+				return icon.isConnected && icon.alt === '' && icon.naturalWidth > 0 && style.maskImage === 'none'
 					&& style.filter === 'none' && style.opacity === '1';
 			});
 		});
