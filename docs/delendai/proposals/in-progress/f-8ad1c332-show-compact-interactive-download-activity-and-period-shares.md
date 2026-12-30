@@ -2,7 +2,7 @@
 id: f-8ad1c332
 title: "Show compact interactive download activity and period shares"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-30
