@@ -6,6 +6,26 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.65.0] - 2026-12-30
+
+Lifecycle stage: alpha.
+
+- YamPdf Preview 0.11.9. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf Benchmarks Studio 0.1.19. See [component changelog](apps/benchmarks/CHANGELOG.md).
+- YamPdf package downloads 0.1.31. See [component changelog](apps/downloads/CHANGELOG.md).
+- YamPdf Documentation dashboard 0.1.10. See [component changelog](apps/docs/CHANGELOG.md).
+
+### Added
+
+- Compare matched resource and PDF size medians on the same scale
+
+### Fixed
+
+- Align each library with its measurements and sort workloads numerically
+- Share destination icons and guide visitors through SDK tasks
+- Illustrate the book cover and make room for mobile content
+- Frame the original banner and align the shared workspace
+
 ## [0.64.2] - 2026-12-30
 
 Lifecycle stage: alpha.

@@ -4,6 +4,14 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.31 - 2026-12-30
+
+### Fixed
+
+- Share destination icons and guide visitors through SDK tasks
+- Illustrate the book cover and make room for mobile content
+- Frame the original banner and align the shared workspace
+
 ## 0.1.30 - 2026-12-30
 
 ### Fixed
