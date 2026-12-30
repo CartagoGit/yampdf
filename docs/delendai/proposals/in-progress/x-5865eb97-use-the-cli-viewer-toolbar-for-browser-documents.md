@@ -2,7 +2,7 @@
 id: x-5865eb97
 title: "Use the CLI viewer toolbar for browser documents"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
