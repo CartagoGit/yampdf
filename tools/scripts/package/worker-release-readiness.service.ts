@@ -33,7 +33,19 @@ interface Observation {
 const waitingStatuses = ['requested', 'waiting', 'pending', 'queued', 'in_progress'];
 const commitPattern = /^[a-f0-9]{40}$/u;
 
-export async function awaitPythonWorkerRelease({ tag, commit }: WorkerSource, observation: Observation, timeoutMs = 20 * 60_000): Promise<void> {
+const workerWaitMs = 20 * 60_000;
+
+/** Charge the independent toolbox build against the same deadline as worker polling. */
+export function remainingWorkerWait(startedMs: string | undefined, now: number): number {
+	if (startedMs === undefined) return workerWaitMs;
+	const start = Number(startedMs);
+	if (!/^[1-9]\d*$/.test(startedMs) || !Number.isSafeInteger(start) || start > now) {
+		throw new Error('Invalid worker wait start');
+	}
+	return Math.max(0, workerWaitMs - (now - start));
+}
+
+export async function awaitPythonWorkerRelease({ tag, commit }: WorkerSource, observation: Observation, timeoutMs = workerWaitMs): Promise<void> {
 	if (!commitPattern.test(commit) || !/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u.test(tag)) throw new Error('Invalid certified worker source');
 	const deadline = observation.now() + timeoutMs;
 	for (;;) {
@@ -113,7 +125,7 @@ if (import.meta.main) {
 			},
 			now: Date.now,
 			sleep: Bun.sleep,
-		});
+		}, remainingWorkerWait(process.env.WORKER_WAIT_STARTED_MS, Date.now()));
 		console.log(source.tag);
 	} catch (error) {
 		console.error(error instanceof Error ? error.message : String(error));

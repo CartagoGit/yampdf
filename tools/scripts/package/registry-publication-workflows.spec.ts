@@ -165,11 +165,19 @@ bun() {
 
 test('Python verifies the exact attached worker bundle before building the registry candidate', () => {
 	const workflow = Bun.YAML.parse(workflows['registry-candidate.yml']!) as {
-		jobs: { 'stage-candidate': { steps: { id?: string; if?: string; env?: Record<string, string>; run?: string }[] } };
+		jobs: { 'stage-candidate': { steps: { id?: string; uses?: string; if?: string; env?: Record<string, string>; run?: string }[] } };
 	};
 	const steps = workflow.jobs['stage-candidate'].steps;
 	const readiness = steps.find(step => step.id === 'python-worker-release');
 	const build = steps.find(step => step.env?.PYTHON_WORKER_TAG);
+	const preflight = steps.findIndex(step => step.id === 'tooling');
+	expect(steps[preflight]?.run).toContain('worker_wait_started_ms=$(date +%s%3N)');
+	expect(readiness?.env?.WORKER_WAIT_STARTED_MS).toBe('${{ steps.tooling.outputs.worker_wait_started_ms }}');
+	for (const setup of [steps.findIndex(step => step.uses === './.github/actions/build-toolbox'),
+		steps.findIndex(step => step.run === 'bun run toolbox build')]) {
+		expect(setup).toBeGreaterThan(preflight);
+		expect(setup).toBeLessThan(steps.indexOf(readiness!));
+	}
 	expect(readiness?.if).toBe("steps.tooling.outputs.python_worker_release == 'true'");
 	expect(readiness?.env?.CERTIFIED_COMMIT).toBe('${{ steps.provenance.outputs.commit }}');
 	expect(readiness?.run).toContain('worker-release-readiness.service.ts "$CERTIFIED_COMMIT"');
