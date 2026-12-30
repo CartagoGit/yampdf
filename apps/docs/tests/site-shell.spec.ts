@@ -555,7 +555,9 @@ test("localized shared navigation uses equal targets and fades only the page chr
             expect({ stacked: layout.stacked, fits: layout.fits }, `${locale} ${width} ${route}`).toEqual({ stacked: true, fits: true });
             measurements.push([layout.height, layout.menuTop]);
           }
-          expect(measurements, `${locale} ${width}`).toEqual(measurements.map(() => measurements[0]));
+          const [baseline, ...subsequent] = measurements;
+          if (!baseline) throw new Error('Missing mobile header baseline');
+          expect(subsequent, `${locale} ${width}`).toEqual(subsequent.map(() => baseline));
         }
       } finally { await browser.close(); }
     }
