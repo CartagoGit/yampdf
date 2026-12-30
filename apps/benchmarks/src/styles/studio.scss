@@ -18,7 +18,7 @@
     align-items: flex-start;
     min-width: 0;
     padding: .9rem;
-    border-block-start: 2px solid var(--accent);
+
   }
   &__record h3 { margin: 0; font-size: 1rem; }
   &__record p { font-size: .82rem; overflow-wrap: anywhere; }
@@ -51,24 +51,13 @@
     gap: clamp(1rem, 3vw, 2rem);
     padding: clamp(1.1rem, 2.5vw, 1.8rem);
     position: relative;
-    border-block: 1px solid var(--bench-line);
-    padding-inline: var(--space-3);
-
-    &::before {
-      content: "";
-      position: absolute;
-      inset: -1px var(--space-4) auto auto;
-      width: 14px;
-      height: 23px;
-      background: var(--brand-red);
-      clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%);
-    }
+    padding-inline: 0;
   }
 
   &__hero-copy > p:last-child { max-width: 46rem; margin: .4rem 0 0; color: var(--bench-muted); font-size: clamp(.9rem, 1.3vw, 1rem); line-height: 1.45; }
   &__hero h1 { margin: .2rem 0 .35rem; @include primitives.page-title; }
   &__eyebrow { margin: 0; color: var(--bench-accent); font-size: .76rem; font-weight: 850; letter-spacing: .13em; text-transform: uppercase; }
-  &__hero-state { display: grid; gap: .45rem; padding: 1rem 1.15rem; border-inline-start: 3px solid var(--bench-accent); background: color-mix(in srgb, var(--bench-accent) 6%, var(--bench-panel)); }
+  &__hero-state { display: grid; gap: .45rem; padding: 1rem 1.15rem; border-radius: var(--radius-lg); background: color-mix(in srgb, var(--bench-accent) 6%, var(--bench-panel)); }
   &__state-label { color: var(--bench-muted); font-size: .78rem; font-weight: 700; }
   &__hero-state strong { overflow-wrap: anywhere; }
 
@@ -119,8 +108,7 @@
     margin-top: .75rem;
     padding: clamp(.8rem, 2vw, 1.2rem);
   }
-  &__record { border-top: 4px solid var(--bench-accent); }
-  &__record--incompatible { border-top-color: var(--danger); }
+
   &__badge { display: inline-flex; align-items: center; padding: .4rem .65rem; border-radius: 999px; color: var(--bench-accent-ink); background: var(--bench-accent); font-size: .77rem; font-weight: 800; }
   &__badge--incompatible { color: var(--bench-ink); background: color-mix(in srgb, var(--danger) 26%, var(--bench-panel)); }
   &__metadata-grid dt, &__participant dt { color: var(--bench-muted); font-size: .875rem; font-weight: 750; }
@@ -181,6 +169,11 @@
 
   &__table-scroll {
     max-width: 100%;
+    max-height: min(70vh, 45rem);
+    scroll-padding-top: 5rem;
+    @media (min-width: 851px) {
+      thead th { position: sticky; top: 0; z-index: 1; background: var(--bench-panel); }
+    }
     overflow: auto;
     table { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
     caption {
@@ -281,7 +274,7 @@
       flex: 0 0 .55rem;
       height: .55rem;
       border-radius: 50%;
-      background: var(--brand-red);
+      background: var(--bench-muted);
     }
   }
 
@@ -397,7 +390,7 @@
   &__group { margin-top: 1.2rem; }
   &__group h2 { margin: 0 0 .65rem; font-size: 1.05rem; }
   &__group > p { margin: -.25rem 0 .7rem; font-size: .84rem; }
-  &__scroll { max-width: 100%; overflow: auto; border: 0; border-radius: .75rem; scrollbar-color: var(--accent) transparent; }
+  &__scroll { max-width: 100%; max-height: min(70vh, 45rem); overflow: auto; border: 0; border-radius: .75rem; scrollbar-color: var(--accent) transparent; }
   &__scroll:focus-visible { outline: 3px solid var(--focus, var(--accent)); outline-offset: 3px; }
   &__table { width: 100%; table-layout: fixed; overflow-wrap: anywhere; border-collapse: separate; border-spacing: 0; font-size: .83rem; font-variant-numeric: tabular-nums; }
   &__table th, &__table td { padding: .85rem clamp(.35rem, .7vw, .75rem); text-align: start; vertical-align: middle; }

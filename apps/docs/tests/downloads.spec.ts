@@ -180,6 +180,11 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
     expect(spanish).toContain(`href="${npmPackageUrl}"`);
     expect(spanish).toContain("yampdf-worker-linux-x64-glibc");
     expect(spanish).toContain('data-downloads-table="assets"');
+    expect(spanish).toContain('<span>20</span><span>10</span><span>0</span>');
+    expect(spanish).toContain('data-day="2026-12-08" data-count="17"');
+    expect(spanish).toContain('data-day="2026-12-09" data-count="missing"');
+    expect(spanish).toContain('data-day="2026-12-10" data-count="0"');
+    expect(spanish).toContain('aria-valuetext="10 dic 2026 · 0"');
     expect(spanish).not.toContain('data-downloads-combined-total');
     expect(await Bun.file(join(output, "assets", "downloads.ui.js")).exists()).toBe(true);
     const embedded = await Bun.file(join(output, "assets", "downloads-data.json")).json() as { snapshot: DownloadSnapshot };

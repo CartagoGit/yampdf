@@ -185,7 +185,7 @@
   }
 
   &__chart {
-    @include primitives.panel-surface;
+    @include primitives.panel-surface($border: 0, $shadow: none, $background: var(--site-paper, var(--panel)));
     padding: var(--space-4);
     display: grid;
     gap: var(--space-3);
@@ -212,26 +212,54 @@
     }
   }
 
+  &__plot {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: .45rem .8rem;
+    color: var(--muted);
+    font-size: .8rem;
+    font-variant-numeric: tabular-nums;
+
+    input, output, .downloads__ticks { grid-column: 2; }
+    input { width: 100%; margin: 0; min-height: 2rem; accent-color: var(--accent-text); cursor: pointer; }
+    output { color: var(--ink); text-align: center; font-weight: 700; }
+  }
+
+  &__scale, &__ticks { display: flex; justify-content: space-between; }
+  &__scale { flex-direction: column; align-items: end; }
+
   &__bars {
     display: flex;
     align-items: end;
-    gap: min(.5rem, .5%);
-    height: 7rem;
-    border-bottom: 1px solid var(--line);
+    gap: min(.4rem, .45%);
+    height: clamp(7rem, 15vw, 11rem);
+    background: linear-gradient(var(--line-soft) 1px, transparent 1px) 0 0 / 100% 50%;
 
     span {
       flex: 1;
-      height: var(--download-bar-size);
       min-inline-size: 0;
-      border-radius: var(--radius-sm) var(--radius-sm) 0 0;
-      background: var(--accent);
-      transition: height var(--speed) var(--motion-standard);
+      height: 100%;
+      display: flex;
+      align-items: end;
+      &::after {
+        content: "";
+        width: 100%;
+        height: var(--download-bar-size);
+        border-radius: .35rem .35rem 0 0;
+        background: linear-gradient(var(--tk-at), var(--tk-pr));
+        transition: height var(--speed) var(--motion-standard), background-color var(--speed);
+      }
+      &[data-current]::after { background: var(--accent-text); }
+      &[data-count="0"]::after { height: 3px; }
+      &[data-count="missing"]::after { height: 2px; background: repeating-linear-gradient(90deg, var(--muted) 0 2px, transparent 2px 5px); }
     }
   }
 
   &__table {
     min-inline-size: 0;
-    overflow-x: auto;
+    max-height: min(60vh, 36rem);
+    overflow: auto;
+    thead th { position: sticky; top: 0; z-index: 1; background: var(--panel); }
     table {
       width: 100%;
       table-layout: fixed;
@@ -374,7 +402,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .downloads__bars span {
+  .downloads__bars span::after {
     transition-duration: 0s;
   }
 }
