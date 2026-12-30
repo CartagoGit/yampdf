@@ -2,7 +2,7 @@
 id: c-1fd8011f
 title: "Prepare the font reuse and responsive Pages patch"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
