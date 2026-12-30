@@ -28,10 +28,11 @@ for (const { label, large, repaint, lang, expected } of scenarios) {
 		let preparations = 0;
 		let publications = 0;
 		const setRangeSource = () => { clock += 5; };
-		const render = async () => { clock += 21; return true; };
+		const placements: unknown[] = [];
+		const render = async (_anchor: unknown, placement: unknown) => { placements.push(placement); clock += 21; return true; };
 		const viewer = {
 			hasPdf: false, cancelPending: noop, setEnabled: noop, setFinalPdf: noop, setRangeSource, render,
-			prepare: async () => { clock += preparations++ === 0 ? 20 : 40; return {}; },
+			prepare: async (_candidate: unknown, placement: unknown) => { placements.push(placement); clock += preparations++ === 0 ? 20 : 40; return {}; },
 			publish: () => { clock += 3; return ++publications > 1 || !repaint; },
 		};
 		const statuses: unknown[][] = [];
@@ -81,7 +82,8 @@ for (const { label, large, repaint, lang, expected } of scenarios) {
 				renderSummary: noop, markMeasurementsPrevious: noop, publishMeasurements: noop,
 				friendlyError: String, health: async () => {},
 			});
-			await command.renderFinalDocument();
+			await command.renderFinalDocument('fit-first-page');
+			expect(placements).toEqual(repaint ? ['fit-first-page', 'fit-first-page'] : ['fit-first-page']);
 			expect(finalRenderActivity).toEqual([true, false]);
 			expect(statuses).toEqual([['rendering', 'busy'], ['rendered', 'ok', expected]]);
 			expect(preparations).toBe(large ? 0 : repaint ? 2 : 1);

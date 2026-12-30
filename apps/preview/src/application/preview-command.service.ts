@@ -182,7 +182,7 @@ export class PreviewCommandService {
 		return true;
 	}
 
-	async renderFinalDocument(): Promise<void> {
+	async renderFinalDocument(placement?: 'fit-first-page'): Promise<void> {
 		this.dependencies.syncDocumentState();
 		if (this.executionSelectionBlock !== null) return;
 		this.dependencies.cancelAutoPreview();
@@ -269,7 +269,7 @@ export class PreviewCommandService {
 					const source = createPdfRangeSource(`/api/pdf?publicationId=${encodeURIComponent(generation.publicationId)}`, generation.byteLength, `"${generation.pdfSha256}"`);
 					const viewerStarted = performance.now();
 					this.dependencies.pdfViewer.setRangeSource(source, info, generation.publicationId);
-					if (!await this.dependencies.pdfViewer.render()) throw new Error(t('previewBlocked', this.dependencies.language()));
+					if (!await this.dependencies.pdfViewer.render(null, placement)) throw new Error(t('previewBlocked', this.dependencies.language()));
 					if (this.finalController !== controller || !this.dependencies.documentState.isCurrent(token)) return;
 					const viewerLoadDurationMs = performance.now() - viewerStarted;
 					const publication = this.dependencies.documentState.publishFinal(token, {
@@ -328,7 +328,7 @@ export class PreviewCommandService {
 				pdf: renderedPdf,
 				info: finalInfo,
 				publicationId: `stage:${stagedToken}`,
-			}, isCurrent);
+			}, isCurrent, placement);
 			if (!stagedViewer || !isCurrent()) return;
 			const viewerPreparationMs = performance.now() - viewerStarted;
 
@@ -354,7 +354,7 @@ export class PreviewCommandService {
 					info: committed.info,
 					publicationId,
 					verifiedPdfSha256,
-				}, isCurrent);
+				}, isCurrent, placement);
 				if (!refreshed || !isCurrent()) return;
 				if (!this.dependencies.pdfViewer.publish(refreshed)) {
 					throw new Error(t('previewBlocked', this.dependencies.language()));
@@ -888,11 +888,11 @@ export class PreviewCommandService {
 		return { ...base, contractVersion: 0, operation: 'render' };
 	}
 
-	private async prepareFinalViewer(candidate: ViewerCandidate, isCurrent: () => boolean) {
+	private async prepareFinalViewer(candidate: ViewerCandidate, isCurrent: () => boolean, placement?: 'fit-first-page') {
 		let preparationError: unknown;
 		for (let attempt = 0; attempt < 3 && isCurrent(); attempt++) {
 			try {
-				const prepared = await this.dependencies.pdfViewer.prepare(candidate);
+				const prepared = await this.dependencies.pdfViewer.prepare(candidate, placement);
 				if (prepared) return prepared;
 			} catch (error) {
 				if (!isCurrent()) return null;

@@ -6,6 +6,7 @@ import {
 	PDF_ZOOM_MAX,
 	PDF_ZOOM_MIN,
 	adaptivePdfRasterBudget,
+	cachedFirstPageBounds,
 	calculateFitZoom,
 	calculatePdfScaleAtZoom,
 	destroyPdfRenderCache,
@@ -194,6 +195,7 @@ export class PdfViewerController {
 	private finalPdfBlob: Blob | null = null;
 	private finalPdfUrl: string | null = null;
 	private publicationId = '';
+	private initialFitPending = true;
 	private contentSha256 = '';
 	private documentRevision = 0;
 	private renderRevision = 0;
@@ -437,21 +439,27 @@ export class PdfViewerController {
 		const controller = new AbortController();
 		this.rasterController = controller;
 		const candidateGeometry = candidate ? boundsFromInfo(candidate.info) : undefined;
-		const firstPageZoom = placement === 'fit-first-page' && candidateGeometry
-			? this.fitFirstPage(candidateGeometry.fallback)
-			: undefined;
-		const zoom = firstPageZoom ?? this.zoom;
+		const fitRequested = placement === 'fit-first-page' || (this.initialFitPending && !this.localMode);
+		let firstPageZoom: number | undefined;
 		let contentSha256 = '';
 		let rendered: PdfPageCanvasRender[];
 		try {
 			controller.signal.throwIfAborted();
 			contentSha256 = verifiedPdfSha256 || ('fetchRange' in pdf ? pdf.etag.slice(1, -1) : await pdfBytesSha256(pdf, controller.signal));
 			controller.signal.throwIfAborted();
-			const rasterBudget = this.currentRasterBudget();
 			const geometry = candidateGeometry ?? this.geometry;
-			const layout = candidate || !this.layout ? this.createLayout(geometry, pageCount, zoom) : this.layout;
+			const source = { revision: documentRevision, publicationId, knownPdfSha256: contentSha256, signal: controller.signal };
+			if (fitRequested) {
+				const first = geometry.fallback === DEFAULT_PAGE_BOUNDS
+					? await cachedFirstPageBounds(pdf, source)
+					: geometry.fallback;
+				firstPageZoom = this.fitFirstPage(first);
+			}
+			const zoom = firstPageZoom ?? this.zoom;
+			const rasterBudget = this.currentRasterBudget();
+			const layout = candidate || fitRequested || !this.layout ? this.createLayout(geometry, pageCount, zoom) : this.layout;
 			const active = firstPageZoom === undefined ? Math.min(this.activePage, pageCount) : 1;
-			const offset = candidate ? layout.pageStart(active) : this.logicalScrollTop();
+			const offset = candidate || fitRequested ? layout.pageStart(active) : this.logicalScrollTop();
 			const { height } = this.viewerSizing();
 			const range = layout.visibleRange(offset, height);
 			const fittedDocument = this.documentFitsVertically(layout, height);
@@ -459,12 +467,9 @@ export class PdfViewerController {
 				: visiblePageNumbers(pageCount, active).filter((page) => range && page >= range.first && page <= range.last);
 			rendered = await renderPdfPageWindow(pdf, pages.length ? pages : [active], {
 				zoomRatio: zoom,
-				revision: documentRevision,
-				publicationId,
-				knownPdfSha256: contentSha256,
+				...source,
 				rasterBudget,
 				fittedDocument,
-				signal: controller.signal,
 			});
 		} catch (error) {
 			if (error instanceof DOMException && error.name === 'AbortError') return null;
@@ -517,12 +522,13 @@ export class PdfViewerController {
 		}
 		// Commit placement with the matching raster, never while an open can still fail.
 		if (prepared.firstPageZoom !== undefined) {
+			if (prepared.source !== 'local') this.initialFitPending = false;
 			this.zoom = prepared.firstPageZoom;
 			this.activePage = 1;
 			this.viewer.scrollTop = 0;
 			this.viewer.scrollLeft = 0;
 		}
-		const anchor = prepared.replacePdf ? null : this.captureAnchor();
+		const anchor = prepared.replacePdf || prepared.firstPageZoom !== undefined ? null : this.captureAnchor();
 		if (prepared.replacePdf) {
 			this.pdf = prepared.pdf;
 			this.publicationId = prepared.publicationId;
@@ -534,7 +540,7 @@ export class PdfViewerController {
 		}
 		this.contentSha256 = prepared.contentSha256;
 		const measured = this.geometry.measured;
-		let geometryChanged = prepared.replacePdf || !this.layout;
+		let geometryChanged = prepared.replacePdf || prepared.firstPageZoom !== undefined || !this.layout;
 		for (const page of prepared.pages) {
 			const previous = measured.get(page.pageNumber) ?? this.geometry.fallback;
 			if (Math.abs(previous.width - page.bounds.width) < 0.02 && Math.abs(previous.height - page.bounds.height) < 0.02) continue;
@@ -563,8 +569,8 @@ export class PdfViewerController {
 		return true;
 	}
 
-	async render(anchor: ViewerScrollAnchor | null = null): Promise<boolean> {
-		const prepared = await this.prepare();
+	async render(anchor: ViewerScrollAnchor | null = null, placement?: 'fit-first-page'): Promise<boolean> {
+		const prepared = await this.prepare(undefined, this.localMode ? undefined : placement);
 		if (!prepared || (anchor && !this.anchorIsCurrent(anchor))) return false;
 		return this.publish(prepared);
 	}
