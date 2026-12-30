@@ -2,7 +2,7 @@
 id: x-c904e1ab
 title: "Slide the shared navigation indicator and compact the footer"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-30
