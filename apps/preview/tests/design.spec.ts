@@ -1,3 +1,4 @@
+import { inspectExportControls } from './export-controls.helper.ts';
 import { FORMATTER_CHUNK, LESS_CHUNK } from './preview-chunks.helper.ts';
 import { BUILTIN_TEMPLATE_IDS, BUILTIN_TEMPLATE_REGISTRY } from '../src/client/template-gallery.registry.ts';
 // S3 — design system audit: token-based themes (brand PRIMARY keeps the five
@@ -501,6 +502,13 @@ async function navigateBrowser(width: number, height: number): Promise<void> {
 		return ready === true ? true : null;
 	}, 30000);
 }
+
+test('export controls keep matching heights across SDK choices', async () => {
+	for (const width of [1440, 960, 390, 320]) {
+		await navigateBrowser(width, 900);
+		expect(await browser!.evaluate(inspectExportControls), String(width)).toEqual([]);
+	}
+}, 60_000);
 
 test('stacked panel shortcuts move keyboard focus without changing the URL', async () => {
 	for (const [width, height, reducedMotion] of [[320, 568, true], [390, 844, false], [960, 844, true], [961, 844, true], [1440, 900, false]] as const) {
