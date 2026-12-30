@@ -28,7 +28,10 @@ function write(root: string, path: string, content: string): void {
 	writeFileSync(absolute, content);
 }
 
-test('one shared app-shell style change plans Git version updates for all consuming visual apps', () => {
+for (const { path, contents, consumers } of [
+	{ path: 'libs/app-shell/_theme.scss', contents: '$surface: #0a1e5e;\n', consumers: appIds },
+	{ path: 'assets/languages/python.svg', contents: '<svg viewBox="0 0 16 16"/>', consumers: ['docs', 'downloads', 'benchmarks'] as const },
+]) test(`a change to ${path} versions exactly the apps that ship it`, () => {
 	const fixture = createFixture();
 	try {
 		git(fixture.root, ['checkout', '--detach', fixture.baseline]);
@@ -41,6 +44,7 @@ test('one shared app-shell style change plans Git version updates for all consum
 		write(fixture.root, 'releases/components.json', `${JSON.stringify(registry, null, 2)}\n`);
 		write(fixture.root, 'releases/state.json', `${JSON.stringify({ versions, adopted: {}, revision: fixture.baseline }, null, 2)}\n`);
 		write(fixture.root, 'libs/app-shell/_theme.scss', '$surface: #f7f0e3;\n');
+		write(fixture.root, 'assets/languages/python.svg', '<svg/>');
 		for (const id of appIds) write(fixture.root, `${registry.components[id]!.path}/src/styles/app.scss`, '@use "../../../../libs/app-shell/theme";\n');
 		git(fixture.root, ['add', '-A']);
 		git(fixture.root, ['commit', '-q', '-m', 'fixture: declare shared application styles']);
@@ -48,15 +52,15 @@ test('one shared app-shell style change plans Git version updates for all consum
 		git(fixture.root, ['tag', '--annotate', 'v0.1.0', baseline, '--message=fixture app baseline']);
 		for (const id of appIds) git(fixture.root, ['tag', '--annotate', `${id}/v0.1.0`, baseline, `--message=fixture ${id} baseline`]);
 
-		write(fixture.root, 'libs/app-shell/_theme.scss', '$surface: #0a1e5e;\n');
-		git(fixture.root, ['add', 'libs/app-shell/_theme.scss']);
-		git(fixture.root, ['commit', '-q', '-m', 'style: change shared app-shell token']);
+		write(fixture.root, path, contents);
+		git(fixture.root, ['add', path]);
+		git(fixture.root, ['commit', '-q', '-m', 'style: change shared visual input']);
 		const target = git(fixture.root, ['rev-parse', 'HEAD']);
 		const plan = planRelease(registry, { versions, adopted: {}, revision: baseline, stage: 'pre-alpha' }, baseline, target, policy, fixture.root);
 
 		expect(plan.blockers).toEqual([]);
-		expect([...plan.publishOrder].sort()).toEqual([...appIds].sort());
-		for (const id of appIds) {
+		expect([...plan.publishOrder].sort()).toEqual([...consumers].sort());
+		for (const id of consumers) {
 			expect(plan.components.find(({ component }) => component === id)).toMatchObject({
 				publish: true,
 				currentVersion: versions[id],
