@@ -2,7 +2,7 @@
 id: x-fdd434c4
 title: "Avoid duplicate embedded TrueType programs across merged PDFs"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-30
