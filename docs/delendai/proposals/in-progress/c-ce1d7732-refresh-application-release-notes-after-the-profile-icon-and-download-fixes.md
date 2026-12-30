@@ -2,7 +2,7 @@
 id: c-ce1d7732
 title: "Refresh application release notes after the profile icon and download fixes"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
