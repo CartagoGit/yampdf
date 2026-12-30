@@ -2,7 +2,7 @@
 id: x-66b7ac15
 title: "Share identical font resource dictionaries across merged pages"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: pdf
 date: 2026-12-30
