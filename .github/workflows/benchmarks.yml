@@ -292,9 +292,19 @@ jobs:
           bun tools/scripts/benchmark-artifacts/refresh.script.ts --profile=smoke --language=php --output="$BENCHMARK_OUTPUT" || result=$?
           bun -e 'import { recordLaneRefresh } from "./tools/scripts/benchmark-artifacts/refresh.script.ts"; await recordLaneRefresh(process.env.BENCHMARK_OUTPUT, "php", process.env.BENCHMARK_OUTPUT)'
           if [ "$result" != 0 ]; then echo "::warning::PHP refresh did not advance. See the retained lane attempt."; fi
+      - name: Refresh the public Java/PDFBox comparison and preserve the prior snapshot on failure
+        id: java
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BENCHMARK_OUTPUT: ${{ steps.assemble.outputs.path }}
+        run: |
+          result=0
+          bun tools/scripts/benchmark-artifacts/refresh.script.ts --profile=smoke --language=java --output="$BENCHMARK_OUTPUT" || result=$?
+          bun -e 'import { recordLaneRefresh } from "./tools/scripts/benchmark-artifacts/refresh.script.ts"; await recordLaneRefresh(process.env.BENCHMARK_OUTPUT, "java", process.env.BENCHMARK_OUTPUT)'
+          if [ "$result" != 0 ]; then echo "::warning::Java refresh did not advance. See the retained lane attempt."; fi
       - name: Verify the selected evidence offline
         id: verify
-        if: always() && steps.assemble.outcome == 'success' && steps.php.outcome == 'success'
+        if: always() && steps.assemble.outcome == 'success' && steps.php.outcome == 'success' && steps.java.outcome == 'success'
         env:
           BENCHMARK_OUTPUT: ${{ steps.assemble.outputs.path }}
         run: bun tools/scripts/benchmark-artifacts/verify.script.ts --profile=smoke --artifact="$BENCHMARK_OUTPUT"

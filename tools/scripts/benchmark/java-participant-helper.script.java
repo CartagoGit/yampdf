@@ -1,5 +1,6 @@
 // Necessity: measure the published Java SDK and Apache PDFBox through their actual Java APIs inside the pinned toolbox.
 import io.yampdf.YamPdfClient;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,13 +26,12 @@ public final class JavaParticipantHelper {
                 + ",\"runtime\":" + quote(System.getProperty("java.runtime.version")) + "}");
             return;
         }
-        if (args.length != 5) throw new IllegalArgumentException("usage: JavaParticipantHelper <yampdf|pdfbox> <manifest.json> <output.pdf> <startEpochMillis> <source-count>");
+        if (args.length != 4) throw new IllegalArgumentException("usage: JavaParticipantHelper <yampdf|pdfbox> <manifest.json> <output.pdf> <source-count>");
         String participant = args[0];
         String version = version(participant);
         Path manifestPath = Path.of(args[1]);
         Path outputPath = Path.of(args[2]);
-        long startEpochMillis = Long.parseLong(args[3]);
-        int sourceCount = Integer.parseInt(args[4]);
+        int sourceCount = Integer.parseInt(args[3]);
         List<byte[]> sources = readSources(manifestPath, sourceCount);
         long cpuBefore = cgroupCpuUsec();
         long operationStarted = System.nanoTime();
@@ -49,8 +49,10 @@ public final class JavaParticipantHelper {
                     readers.add(reader);
                     merger.addSource(reader);
                 }
-                merger.setDestinationFileName(outputPath.toString());
+                ByteArrayOutputStream output = new ByteArrayOutputStream();
+                merger.setDestinationStream(output);
                 merger.mergeDocuments(IOUtils.createMemoryOnlyStreamCache());
+                Files.write(outputPath, output.toByteArray(), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
             } finally {
                 for (RandomAccessReadBuffer reader : readers) reader.close();
             }
@@ -60,13 +62,11 @@ public final class JavaParticipantHelper {
         }
         long operationWallMs = (System.nanoTime() - operationStarted) / 1_000_000L;
         long cpuAfter = cgroupCpuUsec();
-        long wallMs = Math.max(0, System.currentTimeMillis() - startEpochMillis);
         long outputSize = Files.size(outputPath);
         String cpuMs = cpuBefore >= 0 && cpuAfter >= cpuBefore ? Double.toString((cpuAfter - cpuBefore) / 1000.0) : "null";
         System.out.println("{\"schemaVersion\":1,\"participant\":" + quote(participant)
             + ",\"version\":" + quote(version)
             + ",\"runtime\":" + quote(System.getProperty("java.runtime.version"))
-            + ",\"wallMs\":" + wallMs
             + ",\"operationWallMs\":" + operationWallMs
             + ",\"processTreeCpuMs\":" + cpuMs
             + ",\"peakProcessTreeBytes\":" + memoryPeakBytes()

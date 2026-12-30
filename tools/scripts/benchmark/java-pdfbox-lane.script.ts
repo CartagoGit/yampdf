@@ -1,12 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { chmod, copyFile, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { arch, cpus, platform, release, totalmem } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { BenchmarkEvidence, BenchmarkSample } from '../../../libs/benchmark-contract/benchmark.model.ts';
 import type { BenchmarkPlan, Sha256 } from '../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts';
 import { evidenceDigest, workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
+import type { stagePublicJavaInputs } from '../benchmark-artifacts/provenance.service.ts';
 import { cleanupWasVerified, parseToolboxImageInspection, pdfEvidenceCommand, selectWorkload, sha256, textSeparator, verifyOutputEvidence, writeInputs } from './benchmark.service.ts';
 
 const ROOT = resolve(import.meta.dir, '../../..');
@@ -117,15 +118,17 @@ async function oracleReceipt(
 		oracle: 'qpdf', version: qpdfVersion, independentOf: 'all measured participant packages', status,
 		check: { exitCode: check.status, signal: check.signal, stdout: check.stdout, stderr: check.stderr, cleanup: check.cleanup },
 		json: { exitCode: json.status, signal: json.signal, stdout: graph, extractedText, stderr: json.stderr, cleanup: json.cleanup },
-		evidence, receiptWriteError: null,
+		evidence,
 	};
 	const path = join(runDir, 'oracles', `${outputName}.qpdf.json`);
 	await writeFile(path, `${JSON.stringify(receipt, null, 2)}\n`);
-	return { ...receipt, receiptPath: path, receiptDigest: evidenceDigest(receipt), passed: status === 'validated' };
+	const receiptWriteError = null;
+	const receiptWithWrite = { ...receipt, receiptWriteError };
+	return { ...receiptWithWrite, receiptPath: path, receiptDigest: evidenceDigest(receiptWithWrite), passed: status === 'validated' };
 }
 
 async function invokeParticipant(input: {
-	participant: Participant; pair: number; order: number; staged: Awaited<ReturnType<typeof import('../benchmark-artifacts/provenance.service.ts').stagePublicJavaInputs>>;
+	participant: Participant; pair: number; order: number; staged: Awaited<ReturnType<typeof stagePublicJavaInputs>>;
 	inputManifestPath: string; outputDir: string; runDir: string; imageId: string; runId: string; qpdfVersion: string;
 }): Promise<Attempt> {
 	const { participant, pair, order, staged, inputManifestPath, outputDir, runDir, imageId, runId, qpdfVersion } = input;
@@ -135,7 +138,7 @@ async function invokeParticipant(input: {
 	await mkdir(join(scratchDir, 'tmp'), { recursive: true });
 	const name = `yampdf-bench-java-${runId}-${participant}-${String(pair).padStart(2, '0')}`;
 	const helper = join(ROOT, 'tools/scripts/benchmark/java-participant-helper.script.java');
-	const shell = 'started=$(date +%s%3N); exec java -Djava.io.tmpdir=/tmp -cp "/install/lib/*:/classes" JavaParticipantHelper "$1" "$2" "$3" "$started" "$4"';
+	const shell = 'exec java -Djava.io.tmpdir=/tmp -cp "/install/lib/*:/classes" JavaParticipantHelper "$1" "$2" "$3" "$4"';
 	const args = [
 		...dockerRunBase(name, process.getuid?.() ?? 1000, process.getgid?.() ?? 1000),
 		'-v', `${staged.libraryDir}:/install/lib:ro`, '-v', `${runDir}/classes:/classes:ro`, '-v', `${dirname(inputManifestPath)}:/input:ro`,
@@ -150,7 +153,7 @@ async function invokeParticipant(input: {
 		const expectedVersion = participant === 'yampdf' ? staged.version : staged.lock.version;
 		if (parsed.schemaVersion !== 1 || parsed.participant !== participant || parsed.version !== expectedVersion
 			|| typeof parsed.runtime !== 'string' || !parsed.runtime.startsWith('21.')) throw new Error('Java participant/runtime identity differs from the admitted package and toolbox.');
-		sampler = parsed;
+		sampler = { ...parsed, wallMs: child.wallMs };
 	} catch { /* Missing sampler identity remains visible in the attempt streams. */ }
 	let outputBytes: number | null = null;
 	let outputDigest: string | null = null;
@@ -186,9 +189,9 @@ function median(values: readonly number[]) {
 function participantEvidence(
 	participant: Participant,
 	attempts: Attempt[],
-	staged: Awaited<ReturnType<typeof import('../benchmark-artifacts/provenance.service.ts').stagePublicJavaInputs>>,
+	staged: Awaited<ReturnType<typeof stagePublicJavaInputs>>,
 	plan: BenchmarkPlan,
-	environment: Record<string, unknown>,
+	environment: BenchmarkEvidence['identity']['environment'],
 ) {
 	const good = attempts.filter((attempt) => attempt.valid && typeof attempt.sampler?.wallMs === 'number' && attempt.outputDigest && attempt.outputBytes !== null);
 	const invalid = attempts.find(({ oracleStatus }) => oracleStatus === 'invalid-output');
@@ -196,7 +199,7 @@ function participantEvidence(
 	const failedAttempts = attempts.length - good.length;
 	const identity = plan.participants.find(({ id }) => id === participant)!;
 	const wall = good.map(({ sampler }) => sampler!.wallMs as number);
-	const result = invalid ? { status: 'invalid-output', reason: `qpdf rejected or mismatched output in pair ${invalid.pair}.`, oracleReceiptDigest: invalid.oracle?.receiptDigest }
+	const result: BenchmarkEvidence['result'] = invalid ? { status: 'invalid-output', reason: `qpdf rejected or mismatched output in pair ${invalid.pair}.`, oracleReceiptDigest: String(invalid.oracle?.receiptDigest ?? '') }
 		: timedOut ? { status: 'timed-out', reason: 'A Java process or qpdf child exceeded its bounded timeout.' }
 			: failedAttempts > 0 ? { status: 'failed', reason: `${failedAttempts} of ${attempts.length} Java invocations or oracle checks failed.` }
 				: { status: 'measured', failedAttempts: 0, observations: good.map((attempt) => ({
@@ -204,11 +207,11 @@ function participantEvidence(
 						cpuMs: typeof attempt.sampler!.processTreeCpuMs === 'number' ? attempt.sampler!.processTreeCpuMs : null,
 						peakProcessTreeBytes: typeof attempt.sampler!.peakProcessTreeBytes === 'number' ? attempt.sampler!.peakProcessTreeBytes : null,
 						scratchBytes: null, outputBytes: attempt.outputBytes!, outputDigest: `sha256:${attempt.outputDigest}`, pair: attempt.pair } satisfies BenchmarkSample,
-					oracleReceiptDigest: attempt.oracle?.receiptDigest,
+					oracleReceiptDigest: String(attempt.oracle?.receiptDigest ?? ''),
 				})) };
 	const evidence: BenchmarkEvidence = {
 		schemaVersion: 1,
-		identity: { workloadDigest: plan.workload.digest, semanticsDigest: plan.workload.semanticsDigest, inputDigest: plan.inputDigest!, profile: plan.profile, environment },
+		identity: { workloadDigest: plan.workload.digest, semanticsDigest: plan.workload.semanticsDigest, inputDigest: plan.inputDigest!, profile: selectWorkload(plan.workload.id).profile, environment },
 		participant: { language: 'java', library: participant, version: identity.version,
 			packageDigest: identity.sha256, runtime: String(good[0]?.sampler?.runtime ?? 'Java runtime unavailable'), engine: null, source: 'public-release' },
 		result,
@@ -222,7 +225,7 @@ function participantEvidence(
 }
 
 export async function measureJavaWorkload(
-	staged: Awaited<ReturnType<typeof import('../benchmark-artifacts/provenance.service.ts').stagePublicJavaInputs>>,
+	staged: Awaited<ReturnType<typeof stagePublicJavaInputs>>,
 	plan: BenchmarkPlan,
 	outputInput: string,
 ) {
@@ -245,7 +248,11 @@ export async function measureJavaWorkload(
 	const javaProbeName = `yampdf-bench-java-probe-${runId}`;
 	const probe = runContainer(javaProbeName, [...dockerRunBase(javaProbeName, uid, gid), image.id, 'java', '-version'], 15_000);
 	const javaVersion = (probe.stderr || probe.stdout).trim();
-	if (probe.status !== 0 || !probe.cleanup.ok || !javaVersion.includes('21.0.13')) throw new Error('Installed toolbox Java runtime differs from its pinned JDK 21.0.13.1 build.');
+	const dockerfile = await readFile(join(ROOT, 'docker/toolbox/Dockerfile'), 'utf8');
+	const javaRelease = /^ARG JAVA_RELEASE=([^\s]+)$/mu.exec(dockerfile)?.[1];
+	const javaBuild = /^ARG JAVA_BUILD=([^\s]+)$/mu.exec(dockerfile)?.[1];
+	if (!javaRelease || !javaBuild) throw new Error('Toolbox Dockerfile does not declare its exact JDK release and build.');
+	if (probe.status !== 0 || !probe.cleanup.ok || !javaVersion.includes(`${javaRelease}+${javaBuild}`)) throw new Error('Installed toolbox Java runtime differs from its pinned JDK build.');
 	const qpdfProbeName = `yampdf-bench-java-qpdf-${runId}`;
 	const qpdfProbe = runContainer(qpdfProbeName, [...dockerRunBase(qpdfProbeName, uid, gid), image.id, 'qpdf', '--version'], 15_000);
 	const qpdfVersion = qpdfProbe.stdout.trim().split('\n')[0] ?? '';
@@ -254,8 +261,8 @@ export async function measureJavaWorkload(
 	const helperPath = join(ROOT, 'tools/scripts/benchmark/java-participant-helper.script.java');
 	const compile = runContainer(compileName, [
 		...dockerRunBase(compileName, uid, gid),
-		'-v', `${staged.libraryDir}:/install/lib:ro`, '-v', `${output}/classes:/classes:rw`, '-v', `${helperPath}:/helper.java:ro`,
-		image.id, 'javac', '--release', '17', '-encoding', 'UTF-8', '-cp', '/install/lib/*', '-d', '/classes', '/helper.java',
+		'-v', `${staged.libraryDir}:/install/lib:ro`, '-v', `${output}/classes:/classes:rw`, '-v', `${helperPath}:/JavaParticipantHelper.java:ro`,
+		image.id, 'javac', '--release', '17', '-encoding', 'UTF-8', '-cp', '/install/lib/*', '-d', '/classes', '/JavaParticipantHelper.java',
 	], 30_000);
 	if (compile.status !== 0 || !compile.cleanup.ok) throw new Error(`Offline Java benchmark adapter compilation failed: ${(compile.stderr || compile.stdout).slice(0, 3_000)}`);
 	const probes: Record<Participant, Record<string, unknown>> = {} as Record<Participant, Record<string, unknown>>;
@@ -283,7 +290,7 @@ export async function measureJavaWorkload(
 				outputDir: join(output, 'outputs'), runDir: output, imageId: image.id, runId, qpdfVersion }));
 		}
 	}
-	const environment = {
+	const environment: BenchmarkEvidence['identity']['environment'] = {
 		platform: `${platform()} ${release()}`, architecture: arch(),
 		cpu: readFileSyncCpuModel(), logicalCpus: cpus().length, memoryBytes: totalmem(), toolboxDigest: image.id,
 		resourcePolicyDigest: `sha256:${createHash('sha256').update(JSON.stringify(RESOURCE_POLICY)).digest('hex')}`,
@@ -305,10 +312,13 @@ export async function measureJavaWorkload(
 			pdfbox: { evidence: pdfbox.evidence, stats: pdfbox.stats,
 				comparator: { version: staged.lock.version, sha256: plan.participants[1]!.sha256,
 					packages: staged.lock.packages.map((pin) => ({ name: `${pin.groupId}:${pin.artifactId}`, version: pin.version,
-						filename: pin.filename, sha256: `sha256:${pin.sha256}`, integrity: `sha1:${pin.sha1}`, license: pin.license })) } },
+						filename: pin.filename, sha256: `sha256:${pin.sha256}`, integrity: `sha1:${pin.sha1}`, license: pin.license,
+						licenseFile: pin.licenseFile, licenseBytes: pin.licenseBytes, licenseSha256: pin.licenseSha256,
+						noticeFile: pin.noticeFile, noticeBytes: pin.noticeBytes, noticeSha256: pin.noticeSha256 })) } },
 		},
 		admission: { registry: 'maven-central', package: staged.receipt.package, version: staged.version, commit: staged.commit, receipt: staged.receipt,
 			componentTag: staged.receipt.componentTag, projectTag: staged.receipt.projectTag, publicConsumer: staged.consumer,
+			workerReleaseTag: staged.workerTag, workerCommit: staged.workerCommit,
 			sdkSha256: staged.sdkSha256, pomSha256: staged.pomSha256,
 			sdkPomText: staged.sdkPomText, workerManifestText: staged.workerManifestText,
 			jackson: { version: staged.jacksonVersion, sha256: staged.jacksonSha256 },
@@ -321,11 +331,12 @@ export async function measureJavaWorkload(
 			sampleClock: 'wall clock starts before Java process launch and includes JVM startup, input decoding, merge, and output write; adapter compilation and qpdf validation are outside timed intervals',
 			inputBoundary: 'same ten deterministic memory-backed synthetic PDFs in the same declared page order for both participants' },
 		attempts, toolbox: { imageId: image.id, imageIdentity: image, javaVersion, qpdfVersion,
-			buildEvidence: { javaRelease: javaVersion, adapterCompile: { exitCode: compile.status, stdout: compile.stdout, stderr: compile.stderr, cleanup: compile.cleanup } } },
+		buildEvidence: { dockerfileSha256: sha256(Buffer.from(dockerfile, 'utf8')), javaRelease: javaVersion,
+				adapterCompile: { exitCode: compile.status, stdout: compile.stdout, stderr: compile.stderr, cleanup: compile.cleanup } } },
 		resourcePolicy: RESOURCE_POLICY,
 		oracles: { qpdfVersion, independent: true, expectedPageCount: 10, checked: attempts.length },
 		limitations: [
-			'YamPdf Java 0.3.8 and PDFBox 3.0.6 consume the same ten deterministic single-page PDFs as in-memory byte arrays; each result is a fresh Java process in a network-disabled constrained toolbox container.',
+			'YamPdf Java 0.3.8 and PDFBox 3.0.8 consume the same ten deterministic single-page PDFs as in-memory byte arrays; each result is a fresh Java process in a network-disabled constrained toolbox container.',
 			'Each timed sample includes Java process startup, decoding the staged memory-input manifest, the merge operation, and writing the result. The Java helper compile and independent qpdf verification are outside the measured interval.',
 			'qpdf independently checks every output page geometry, source order, and text marker. The text-only corpus does not measure images, forms, annotations, signatures, encryption, or rendering.',
 			'PDFBox optional Bouncy Castle dependencies are excluded because this deterministic corpus has no encrypted PDFs. Results are limited to this memory-merge workload and make no general performance claim.',
@@ -335,10 +346,24 @@ export async function measureJavaWorkload(
 	const statuses = [yampdf.evidence.result.status, pdfbox.evidence.result.status];
 	console.log(JSON.stringify({ runId, runDir: output, status: statuses.every((status) => status === 'measured') ? 'measured' : 'failed-or-invalid',
 		sampleCountPerParticipant: 3, qpdfVersion, javaVersion }, null, 2));
-	if (!statuses.every((status) => status === 'measured')) throw new Error('Java/PDFBox benchmark did not pass all six independent output checks.');
+	if (!statuses.every((status) => status === 'measured')) {
+		const failedAttempts = attempts.filter((attempt) => !attempt.valid).map(({ participant, pair, exitCode, signal, timedOut, stderr, oracleStatus, oracle }) => ({
+			participant, pair, exitCode, signal, timedOut, stderr: stderr.slice(0, 1_000), oracleStatus,
+			oracleReason: objectValue(oracle?.evidence)?.reason ?? null,
+			oracleChecks: oracle ? {
+				check: objectValue(oracle.check) && { exitCode: objectValue(oracle.check)!.exitCode, stderr: String(objectValue(oracle.check)!.stderr ?? '').slice(0, 1_000), cleanup: objectValue(objectValue(oracle.check)!.cleanup) },
+				json: objectValue(oracle.json) && { exitCode: objectValue(oracle.json)!.exitCode, stderr: String(objectValue(oracle.json)!.stderr ?? '').slice(0, 1_000), cleanup: objectValue(objectValue(oracle.json)!.cleanup) },
+			} : null,
+		}));
+		throw new Error(`Java/PDFBox benchmark did not pass all six independent output checks: ${JSON.stringify({ results: statuses, failedAttempts })}`);
+	}
 }
 
 function readFileSyncCpuModel() {
 	try { return readFileSync('/proc/cpuinfo', 'utf8').match(/^model name\s+: (.+)$/mu)?.[1]?.trim() ?? 'unreported'; }
 	catch { return 'unreported'; }
+}
+
+function objectValue(value: unknown): Record<string, unknown> | null {
+	return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
 }

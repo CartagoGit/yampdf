@@ -5,7 +5,7 @@ import { cp, lstat, mkdir, readFile, readdir, rename, rm, stat, writeFile } from
 import { basename, dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { orderedMergeWorkloads } from '../../../libs/benchmark-contract/workload.registry.ts';
-import { workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
+import { evidenceDigest, workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
 import { pairedRenderWorkloads, parseToolboxPins, selectWorkload, writeInputs } from '../benchmark/benchmark.service.ts';
 import { benchmarkComparisonSlotKey, benchmarkPlanKey, currentPlanKey, manifestDigest, parseBenchmarkManifest, refreshPlan, sha256, verifyAttemptEnvelope } from '../../../libs/benchmark-contract/artifacts/refresh.service.ts';
 import { AwaitingPublicationVerification, resolveCertifiedPythonInputs, resolveCurrentPublicNpmInputs, stagePublicJavaInputs, stageResolvedPublicNpmInputs, type NpmPackageLock, type ResolvedNpmInputs, type ResolvedPythonInputs } from './provenance.service.ts';
@@ -350,7 +350,7 @@ async function makeJavaPlan(
 				sha256: `sha256:${resolved.sdkSha256}` as Sha256, source: 'public-registry' },
 			{ id: 'pdfbox', language: 'java', version: resolved.lock.version,
 				artifact: `${resolved.lock.comparator}@${resolved.lock.version}`,
-				sha256: `sha256:${pdfboxDigest}` as Sha256, source: 'public-registry' },
+				sha256: pdfboxDigest as Sha256, source: 'public-registry' },
 		],
 		packageClosure: [
 			{ name: 'tools.jackson.core:jackson-core', version: resolved.jacksonVersion, filename: basename(resolved.jacksonPath),
@@ -358,7 +358,7 @@ async function makeJavaPlan(
 			...resolved.lock.packages.map((pin) => ({ name: `${pin.groupId}:${pin.artifactId}`, version: pin.version,
 				filename: pin.filename, sha256: `sha256:${pin.sha256}` as Sha256, integrity: `sha1:${pin.sha1}` })),
 			{ name: 'yampdf-worker', version: resolved.coreVersion, filename: basename(resolved.workerPath),
-				sha256: `sha256:${resolved.workerSha256}` as Sha256, integrity: resolved.workerManifestSha256 },
+				sha256: `sha256:${resolved.workerSha256}` as Sha256, integrity: `sha256:${resolved.workerManifestSha256}` },
 		],
 		toolbox: { imageId: await dockerImageId(), dockerfileSha256: sha256(dockerfile), platform: `${process.platform}-${process.arch}` },
 		runnerDigest: await benchmarkRunnerInputDigest(root),

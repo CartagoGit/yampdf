@@ -45,6 +45,15 @@ describe('public Composer refresh', () => {
 	});
 });
 
+describe('public Java refresh', () => {
+	test('selects only the ten-source memory merge and accepts no local package overrides', () => {
+		const args = ['--profile=smoke', '--output=/tmp/java-refresh', '--language=java'];
+		expect(parseArgs(args).language).toBe('java');
+		expect(mergeRefreshWorkloads('java').map(({ id }) => id)).toEqual(['merge-10-ordered-memory']);
+		expect(() => parseArgs([...args, '--worker=/tmp/override'])).toThrow('require --language=python');
+	});
+});
+
 describe('hosted Python refresh arguments', () => {
 	test('requires the exact selected project release tag with local candidate inputs', () => {
 		const base = ['--profile=smoke', '--output=/tmp/python-refresh', '--language=python', '--wheel=/tmp/yampdf.whl',
