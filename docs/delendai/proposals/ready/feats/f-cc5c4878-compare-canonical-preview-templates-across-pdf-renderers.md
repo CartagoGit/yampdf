@@ -31,7 +31,7 @@ Synthetic fixtures alone do not measure production-shaped HTML, typography, imag
 
 ### S1 — Register canonical templates and verify identical inputs and output equivalence
 - **Status**: pending
-- **Files**: `libs/benchmark-contract/workload.registry.ts`, `libs/benchmark-contract/corpus.service.ts`, `new:libs/benchmark-contract/preview-corpus.service.ts`, `libs/benchmark-contract/tests/workloads.spec.ts`, `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/benchmarks/src/components/studio-view.component.spec.ts`, `tools/scripts/benchmark/README.md`, `.github/workflows/benchmarks.yml`, `tools/scripts/benchmark-artifacts/refresh.script.ts`, `tools/scripts/benchmark/tests/runner.spec.ts`
+- **Files**: `libs/benchmark-contract/workload.registry.ts`, `libs/benchmark-contract/corpus.service.ts`, `new:libs/benchmark-contract/preview-corpus.service.ts`, `libs/benchmark-contract/tests/workloads.spec.ts`, `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/benchmarks/src/components/studio-view.component.spec.ts`, `tools/scripts/benchmark/README.md`, `.github/workflows/benchmarks.yml`, `tools/scripts/benchmark-artifacts/refresh.script.ts`, `tools/scripts/benchmark/tests/runner.spec.ts`, `tools/scripts/benchmark/benchmark.service.ts`, `tools/scripts/benchmark/run.script.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
