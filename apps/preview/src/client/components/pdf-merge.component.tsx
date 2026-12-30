@@ -1,3 +1,4 @@
+import { MAX_PREVIEW_REPEAT_COUNT } from '../document-state.model.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { sdkSetupLabels, t, type Lang } from '../i18n.ui.ts';
 import { PDF_MERGE_LIMITS, PdfMergeInputError, PdfMergeModel, LocalPdfMergeModel, planOutputPageRanges, type PdfMergeEntry, type MergeSelection } from '../pdf-merge.model.ts';
@@ -10,14 +11,20 @@ import { sdkExampleSetup, sdkSetupRows } from '../../../../../libs/capabilities/
 import type { CompiledCapabilityCatalog } from '../../../../../libs/capabilities/capability.model.ts';
 import { CopyCodeControlComponent } from './copy-code-control.component.tsx';
 
+interface BrowserPdfTools {
+	current: () => (() => File) | null;
+	repeat: (entry: PdfMergeEntry, count: number, signal: AbortSignal) => Promise<void>;
+}
+
 interface PdfMergeProps {
+	browserTools?: BrowserPdfTools;
 	lang: Lang;
 	catalog: CompiledCapabilityCatalog | null;
 	countPages: (bytes: Uint8Array, signal: AbortSignal) => Promise<number>;
 	merge: (selection: MergeSelection, signal: AbortSignal, reportProgress: (progress: FileMergeProgress) => void) => Promise<void>;
 }
 
-export function PdfMergeComponent({ lang, catalog, countPages, merge }: PdfMergeProps) {
+export function PdfMergeComponent({ lang, catalog, countPages, merge, browserTools }: PdfMergeProps) {
 	const model = useRef<PdfMergeModel | LocalPdfMergeModel>(new PdfMergeModel());
 	const dialog = useRef<HTMLDialogElement>(null);
 	const trigger = useRef<HTMLButtonElement>(null);
@@ -28,6 +35,11 @@ export function PdfMergeComponent({ lang, catalog, countPages, merge }: PdfMerge
 	const previousRows = useRef<Map<string, number> | null>(null);
 	const [snapshot, setSnapshot] = useState<MergeSelection>(() => model.current.read());
 	const [page, setPage] = useState(0);
+	const [copies, setCopies] = useState('2');
+	const [current, setCurrent] = useState<(() => File) | null>(null);
+	const single = browserTools && snapshot.mode === 'inline' && snapshot.entries.length === 1 ? snapshot.entries[0] : undefined;
+	const maxCopies = single ? Math.min(MAX_PREVIEW_REPEAT_COUNT, Math.floor(PDF_MERGE_LIMITS.maxPages / single.pageCount)) : 0;
+	const invalidCopies = !Number.isInteger(Number(copies)) || Number(copies) < 2 || Number(copies) > maxCopies;
 	const pageSize = 50;
 	const pageCount = Math.max(1, Math.ceil(snapshot.entries.length / pageSize));
 	const currentPage = Math.min(page, pageCount - 1);
@@ -97,6 +109,8 @@ export function PdfMergeComponent({ lang, catalog, countPages, merge }: PdfMerge
 	function close(): void {
 		operation.current?.abort();
 		operation.current = null;
+		setCurrent(null);
+		setCopies('2');
 		model.current = new PdfMergeModel();
 		setPage(0);
 		setSnapshot(model.current.read());
@@ -178,11 +192,17 @@ export function PdfMergeComponent({ lang, catalog, countPages, merge }: PdfMerge
 
 	return <>
 		<button ref={trigger} type="button" className="btn pdf-merge__trigger" aria-haspopup="dialog"
-			onClick={() => dialog.current?.showModal()}>{getText('mergePdfAction')}</button>
+			onClick={() => {
+				setCurrent(() => browserTools?.current() ?? null);
+				dialog.current?.showModal();
+			}}>{getText(browserTools ? 'pdfTools' : 'mergePdfAction')}</button>
 		<dialog ref={dialog} className={busy ? 'pdf-merge pdf-merge--busy' : 'pdf-merge'} aria-labelledby="pdfMergeTitle" onClose={close}>
-			<h2 id="pdfMergeTitle">{getText('mergePdfAction')}</h2>
+			<h2 id="pdfMergeTitle">{getText(browserTools ? 'pdfTools' : 'mergePdfAction')}</h2>
 			<div className="pdf-merge__body">
-			<fieldset className="pdf-merge__modes" disabled={busy || snapshot.entries.length > 0}>
+			{browserTools ? <div className="pdf-merge__browser">
+				<p>{getText('browserPdfHelp')}</p>
+				{current && <button type="button" className="btn" disabled={busy} onClick={() => append([current()])}>{getText('useCurrentPdf')}</button>}
+			</div> : <fieldset className="pdf-merge__modes" disabled={busy || snapshot.entries.length > 0}>
 				<legend>{getText('mergePdfMode')}</legend>
 				<label><input type="radio" name="pdfMergeMode" value="inline" checked={!local} onChange={() => {
 					model.current = new PdfMergeModel(); setSnapshot(model.current.read()); setPage(0); setError(undefined);
@@ -190,7 +210,7 @@ export function PdfMergeComponent({ lang, catalog, countPages, merge }: PdfMerge
 				<label><input type="radio" name="pdfMergeMode" value="local" checked={local} onChange={() => {
 					model.current = new LocalPdfMergeModel(); setSnapshot(model.current.read()); setPage(0); setError(undefined);
 				}} />{getText('mergePdfLocalMode')}</label>
-			</fieldset>
+			</fieldset>}
 			{snapshot.mode === 'local' && <>
 				<p className="pdf-merge__mode-description">{getText('mergePdfLocalHelp')}</p>
 				<div className="pdf-merge__advanced">
@@ -264,16 +284,23 @@ export function PdfMergeComponent({ lang, catalog, countPages, merge }: PdfMerge
 					}} /> / {formatNumber(pageCount)}</label>
 				<button type="button" disabled={busy || currentPage === pageCount - 1} onClick={() => setPage(currentPage + 1)}>{getText('mergePdfNext')}</button>
 			</div>}
+			{single && maxCopies < 2 && <p role="alert">{limitText}</p>}
+			{single && maxCopies >= 2 && <label className="field pdf-merge__copies">
+				<span className="field-label">{getText('repeatCountLabel')} · 2–{formatNumber(maxCopies)}</span>
+				<input type="number" min={2} max={maxCopies} required disabled={busy} value={copies}
+					aria-invalid={invalidCopies} onInput={event => setCopies(event.currentTarget.value)} />
+			</label>}
 			<div className={`pdf-merge__status${busy ? ' pdf-merge__status--waiting' : ''}`} role="status" aria-live="polite" aria-atomic="true">
 				{status === 'reading' ? getText('mergePdfReading') : status === 'merging' ? ''
-					: snapshot.entries.length < 2 ? getText(snapshot.entries.length === 0 ? 'mergePdfNeedTwo' : 'mergePdfNeedOne')
+					: browserTools && !snapshot.entries.length ? ''
+					: !single && snapshot.entries.length < 2 ? getText(snapshot.entries.length === 0 ? 'mergePdfNeedTwo' : 'mergePdfNeedOne')
 						: local ? getText('mergePdfLocalSelection').replace('{files}', formatNumber(snapshot.entries.length)).replace('{bytes}', formatNumber(snapshot.inputByteLength))
 						: getText('mergePdfSelection')
 							.replace('{files}', formatNumber(snapshot.entries.length))
 							.replace('{pages}', formatNumber(snapshot.totalPages ?? 0))}
 			</div>
 			{error && <p className="pdf-merge__error" role="alert">{error === 'limit' ? limitText
-				: getText(error === 'invalid' ? 'mergePdfInvalid' : 'mergePdfFailed')}</p>}
+				: getText(error === 'invalid' ? 'mergePdfInvalid' : browserTools ? 'browserPdfError' : 'mergePdfFailed')}</p>}
 			{snapshot.mode === 'inline' && snapshot.entries.length >= 2 && <MergeSdkExamplesComponent lang={lang} catalog={catalog} entries={snapshot.entries} disabled={busy} />}
 			</div>
 			{status === 'merging' && upload && <div className="pdf-merge__progress">
@@ -281,15 +308,17 @@ export function PdfMergeComponent({ lang, catalog, countPages, merge }: PdfMerge
 						.replace('{totalFiles}', formatNumber(upload.inputCount)).replace('{bytes}', formatNumber(upload.receivedBytes)).replace('{totalBytes}', formatNumber(upload.inputBytes))}</label>
 					<progress id="pdfMergeUploadProgress" value={upload.receivedBytes} max={upload.inputBytes} />
 				</div>}
-			{status === 'merging' && <span className="pdf-merge__operation" role="status">{phase === 'uploading' ? getText('mergePdfUploading') : phase === 'viewer' ? getText('mergePdfLoadingViewer') : getText('mergePdfMerging')}</span>}
+			{status === 'merging' && <span className="pdf-merge__operation" role="status">{phase === 'uploading' ? getText('mergePdfUploading') : phase === 'viewer' ? getText('mergePdfLoadingViewer') : getText(single ? 'repeatPdfAction' : 'mergePdfMerging')}</span>}
 			<div className="pdf-merge__footer">
 				<button type="button" onClick={() => dialog.current?.close()}>{getText('cancel')}</button>
-				<button type="button" className="btn primary" disabled={busy || snapshot.entries.length < 2 || requiresConsent}
-					onClick={() => void perform('merging', (signal) => merge(snapshot, signal, (progress) => {
+				<button type="button" className="btn primary" disabled={busy || (single ? invalidCopies : snapshot.entries.length < 2) || requiresConsent}
+					onClick={() => void perform('merging', (signal) => single && browserTools
+						? browserTools.repeat(single, Number(copies), signal)
+						: merge(snapshot, signal, (progress) => {
 						if (signal.aborted) return;
 						setPhase(progress.phase);
 						if (progress.phase === 'uploading') setUpload(progress.upload);
-					}))}>{getText('mergePdfAction')}</button>
+					}))}>{getText(single ? 'repeatPdfAction' : 'mergePdfAction')}</button>
 			</div>
 		</dialog>
 	</>;
