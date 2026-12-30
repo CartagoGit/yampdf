@@ -2,7 +2,7 @@
 id: x-5c67b4e5
 title: "Verify both code actions on benchmark evidence panels"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
