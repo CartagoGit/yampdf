@@ -2,7 +2,7 @@
 id: x-f062e347
 title: "Avoid polling Preview sessions while the browser is still rendering"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: quality
 date: 2026-12-30
@@ -29,13 +29,16 @@ The integrated matrix calls the session endpoint every 25 ms even while the prev
 - global_gate: none
 
 ### S1 — Gate session reads on visible publication identity and measure the matrix
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/tests/performance.spec.ts`
 - **Gate**: type
 - **Decisions**: Keep polling the local browser state and retain independent server evidence and exact publication checks. Measure session reads for every built-in.
 - acceptance:
   - "Run `bun test apps/preview/tests/performance.spec.ts -t "integrated built-in viewport matrix"` with the pinned browser."
   - "Run `bun run typecheck` and `bun run validate`."
+- shipped-in: `03fa2fc34f83`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -45,4 +48,4 @@ The integrated matrix calls the session endpoint every 25 ms even while the prev
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-30T04:04:40.389Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-f062e347-all/preview-session-reads"}
+- ledger: {"activeMs":212793,"agent":"gpt-6.3-astra","at":"2026-12-30T04:04:40.389Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-f062e347-all/preview-session-reads","wallMs":1005793}
