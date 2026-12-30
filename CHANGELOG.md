@@ -22,6 +22,10 @@ Lifecycle stage: alpha.
 
 - Compress bounded page dictionaries in multi-page memory merges
 
+### Fixed
+
+- Share bounded dictionary compression across repeat and merge
+
 ## [0.64.1] - 2026-12-30
 
 Lifecycle stage: alpha.
