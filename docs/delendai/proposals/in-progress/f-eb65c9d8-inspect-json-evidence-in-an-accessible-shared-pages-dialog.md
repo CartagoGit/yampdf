@@ -2,7 +2,7 @@
 id: f-eb65c9d8
 title: "Inspect JSON evidence in an accessible shared Pages dialog"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
