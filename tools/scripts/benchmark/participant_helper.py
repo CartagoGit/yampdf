@@ -50,6 +50,7 @@ def main():
     elif participant == 'weasyprint':
         import importlib.metadata
         from weasyprint import CSS, HTML
+        from weasyprint.text.fonts import FontConfiguration
         version = importlib.metadata.version('weasyprint')
     else:
         raise SystemExit(f'unsupported participant: {participant}')
@@ -147,8 +148,11 @@ def main():
                 job, engine_path=os.environ['YAMPDF_CHROME'], timeout=90.0))
             operation = 'yampdf.render_job'
         elif participant == 'weasyprint':
+            # The stylesheet registers @font-face in this document's font map.
+            fonts = FontConfiguration()
+            sheet = CSS(string=render_input['css'], font_config=fonts)
             HTML(string=render_input['html']).write_pdf(
-                output_path, stylesheets=[CSS(string=render_input['css'])])
+                output_path, stylesheets=[sheet], font_config=fonts)
             operation = 'weasyprint.HTML.write_pdf+CSS'
         else:
             raise SystemExit(f'{participant} does not implement the render workload')
