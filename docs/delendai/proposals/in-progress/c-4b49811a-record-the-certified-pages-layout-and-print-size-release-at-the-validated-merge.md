@@ -2,7 +2,7 @@
 id: c-4b49811a
 title: "Record the certified Pages layout and print size release at the validated merge"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
