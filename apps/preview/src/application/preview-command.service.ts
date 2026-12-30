@@ -114,7 +114,9 @@ export class PreviewCommandService {
 		this.renderButton = renderButton as HTMLButtonElement;
 		this.renderLabel = renderLabel as HTMLSpanElement;
 		this.runButton.addEventListener('click', () => void this.executeProjectionDraft());
-		this.renderButton.addEventListener('click', () => void this.renderFinalDocument());
+		if (document.documentElement.dataset.staticStudio === undefined) {
+			this.renderButton.addEventListener('click', () => void this.renderFinalDocument());
+		}
 	}
 
 	get isFinalReady(): boolean {
@@ -150,6 +152,7 @@ export class PreviewCommandService {
 	}
 
 	private syncRenderControl(): void {
+		if (document.documentElement.dataset.staticStudio !== undefined) return;
 		const rendering = this.isFinalRendering;
 		const labelKey = rendering ? 'rendering' : this.executionSelectionBlock ?? 'renderBtn';
 		const label = t(labelKey, this.dependencies.language());

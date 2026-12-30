@@ -259,57 +259,18 @@ if (playground) {
   }
 }
 
-function mountPreviewModes(editor: HTMLElement) {
-  const reset = bindCopy(
-    () => editor.querySelector<HTMLTextAreaElement>(".browser-preview__choice:has(input:checked) textarea")?.value ?? "",
-    editor.querySelector("[data-editor-copy]"), editor.querySelector("[data-editor-feedback]"));
-  editor.addEventListener("input", reset);
-  editor.addEventListener("change", reset);
-  const choices = document.querySelectorAll<HTMLInputElement>("[data-playground-mode-choice]");
-  const panels = document.querySelectorAll<HTMLElement>("[data-playground-panel]");
-  const templates = editor.querySelector<HTMLSelectElement>("[data-browser-preview-template]");
-  const show = (mode: string) => {
-    for (const choice of choices) choice.checked = choice.value === mode;
-    for (const panel of panels) panel.hidden = panel.dataset.playgroundPanel !== mode;
-  };
-  const select = (mode: string) => {
-    show(mode);
-    const url = new URL(location.href);
-    if (mode === "live") url.searchParams.set("mode", mode);
-    else url.searchParams.delete("mode");
-    if (templates) url.searchParams.set("template", templates.value);
-    history.replaceState(history.state, "", url);
-  };
-  const params = new URLSearchParams(location.search);
-  show(params.get("mode") === "live" ? "live" : "sdk");
-  for (const choice of choices) choice.addEventListener("change", () => select(choice.value));
-  if (templates) {
-    const requested = params.get("template");
-    if (requested && [...templates.options].some(option => option.value === requested)) {
-      templates.value = requested;
-      templates.dispatchEvent(new Event("change"));
-    }
-    enhanceDropdown(templates);
-    templates.addEventListener("change", () => select("live"));
-  }
+const studioLink = document.querySelector<HTMLAnchorElement>("[data-studio-link]");
+if (studioLink && new URLSearchParams(location.search).get("mode") === "live") {
+  const target = new URL(studioLink.href);
+  target.search = location.search;
+  target.searchParams.delete("mode");
+  location.replace(target);
 }
 
-const browserPreview = document.querySelector<HTMLElement>("[data-browser-preview]");
-if (browserPreview) {
-  const labels = {
-    ready: browserPreview.dataset.ready ?? "",
-    updated: browserPreview.dataset.updated ?? "",
-    printUnavailable: browserPreview.dataset.printUnavailable ?? "",
-    printStarted: browserPreview.dataset.printStarted ?? "",
-    tooLong: browserPreview.dataset.tooLong ?? "",
-  };
-  void import("../../../preview/src/browser/browser-preview.ui.ts")
-    .then(({ mountBrowserPreview }) => {
-      mountBrowserPreview(browserPreview, labels);
-      mountPreviewModes(browserPreview);
-    })
-    .catch(() => {
-      const status = browserPreview.querySelector<HTMLElement>("[data-browser-preview-status]");
-      if (status) status.textContent = labels.printUnavailable;
-    });
+const studio = document.querySelector<HTMLIFrameElement>('[data-studio]');
+const template = new URLSearchParams(location.search).get("template");
+if (studio) {
+  const url = new URL(studio.dataset.src!, location.href);
+  if (template) url.searchParams.set("template", template);
+  studio.src = url.href;
 }

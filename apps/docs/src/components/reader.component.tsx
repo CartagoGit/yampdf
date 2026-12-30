@@ -21,6 +21,9 @@ export function Reader({ locale, base }: { locale: Locale; base: string }) {
           <AppActionButton data-reader-next aria-label={t.next}>→</AppActionButton>
         </div>
         <p role="status" data-loading={t.loading} data-error={t.error} />
+        {process.env.YAMPDF_BROWSER_WASM && (
+          <output class="reader__inspection" data-reader-inspection data-label={t.pages} data-unavailable={t.unavailable} />
+        )}
         <div class="reader__sheet" />
       </dialog>
       <script defer src={`${base}assets/reader.ui.js`} />

@@ -658,6 +658,14 @@ export class TemplateFeatureService {
 	}
 
 	private exportTemplates(): void {
+		if (document.documentElement.hasAttribute('data-static-studio')) {
+			const link = document.createElement('a');
+			link.download = 'yampdf-templates.json';
+			link.href = URL.createObjectURL(new Blob([exportUserExamples(this.dependencies.storage)], { type: 'application/json' }));
+			link.click();
+			setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+			return;
+		}
 		const frame = document.createElement('iframe');
 		frame.name = `template-export-${Date.now()}`;
 		frame.hidden = true;

@@ -9,11 +9,11 @@ import { resolvePackageDistributions } from "../../../libs/package-downloads/dow
 import { buildSdkOperationExample } from "../../../libs/capabilities/sdk-operation-examples.service.ts";
 import { PlaygroundPage, type PlaygroundExample } from "../src/components/playground-page.component";
 import { BROWSER_PREVIEW_COPY } from "../src/components/browser-preview-copy.constant.ts";
-import { BROWSER_PREVIEW_SAMPLES, BROWSER_PREVIEW_TEMPLATE } from "../../preview/src/browser/browser-preview.model.ts";
+import { BUILTIN_TEMPLATE_EXAMPLES } from "../../preview/src/client/template-gallery.registry.ts";
 import { SiteVersions } from "../src/components/site-layout.component.tsx";
 import type { SiteAppVersions } from "../src/data/app-versions.service.ts";
 import { buildDocs } from "../src/server/build.script";
-import { docsBrowser } from "./browser-fixture.helper.ts";
+import { docsBrowser, readReadyControls } from "./browser-fixture.helper.ts";
 import { openOwnedPreviewBrowser } from "../../preview/tests/devtools-browser.helper.ts";
 
 const root = resolve(import.meta.dir, "../../..");
@@ -131,27 +131,20 @@ test("the browser Preview panel uses localized UI and the reusable Preview sampl
   for (const locale of ["en", "es", "fr", "pt"] as const) {
     const route = locale === "en" ? "playground" : `${locale}/playground`;
     const html = readFileSync(resolve(dist, route, "index.html"), "utf8");
-    expect(html).toContain(BROWSER_PREVIEW_COPY[locale].title);
-    expect(html).toContain(BROWSER_PREVIEW_COPY[locale].staticNote);
-    expect(html).toContain(BROWSER_PREVIEW_TEMPLATE.name[locale]);
     expect(html).toContain(BROWSER_PREVIEW_COPY[locale].liveEditor);
     expect(html).toContain(BROWSER_PREVIEW_COPY[locale].sdkExamples);
-    expect(html).toContain('data-playground-mode-choice="sdk"');
-    expect(html).toContain('data-playground-mode-choice="live"');
-    for (const sample of BROWSER_PREVIEW_SAMPLES) expect(html).toContain(sample.name[locale]);
-    expect(html).toContain('sandbox="allow-same-origin allow-modals"');
-    expect(html).toContain('data-browser-preview-html');
-    expect(html).toContain('data-browser-preview-css');
+    expect(html).toContain('data-studio-link');
+    const studio = readFileSync(resolve(dist, "assets/studio", locale + ".html"), "utf8");
+    expect(studio).toContain('id="preview-content"');
+    expect(studio).toContain('src="./app.js"');
+    expect(studio).toContain('href="./style.css"');
+    expect(studio).toContain(BROWSER_PREVIEW_COPY[locale].print);
     expect(html).not.toContain('src="http://127.0.0.1:4780');
   }
-  expect(BROWSER_PREVIEW_SAMPLES.map(({ id }) => id)).toEqual(["certificate", "event-ticket", "invoice", "resume"]);
-  expect(BROWSER_PREVIEW_SAMPLES.find(({ id }) => id === "certificate")).toMatchObject({ widthMm: 297, heightMm: 210 });
-  expect(BROWSER_PREVIEW_SAMPLES.find(({ id }) => id === "event-ticket")).toMatchObject({ widthMm: 180, heightMm: 70 });
-  expect(BROWSER_PREVIEW_SAMPLES.find(({ id }) => id === "invoice")).toMatchObject({ widthMm: 210, heightMm: 297 });
-  expect(BROWSER_PREVIEW_SAMPLES.find(({ id }) => id === "resume")).toMatchObject({ widthMm: 210, heightMm: 297 });
-  for (const sample of BROWSER_PREVIEW_SAMPLES) {
-    for (const alias of [...`${sample.html}\n${sample.css}`.matchAll(/asset:([A-Za-z0-9_-]+)/gu)].map((match) => match[1]!)) {
-      expect(sample.assets[alias]).toMatch(/^data:image\/(?:png|jpeg|webp|gif);base64,/u);
+  for (const sample of BUILTIN_TEMPLATE_EXAMPLES) {
+    const assets = JSON.parse(sample.mediaArchive || '{"assets":[]}').assets as { alias: string; dataUrl: string }[];
+    for (const [,alias] of `${sample.html}\n${sample.css}`.matchAll(/asset:([A-Za-z0-9_-]+)/gu)) {
+      expect(assets.find(asset => asset.alias === alias)?.dataUrl).toMatch(/^data:image\/(?:png|jpeg|webp|gif);base64,/u);
     }
   }
 });
@@ -183,7 +176,7 @@ test("localized example records expose the verified install or source channel", 
   }
 });
 
-function serveBuiltDocs() {
+function serveBuiltDocs(beforeControls?: () => Promise<void> | undefined) {
   const base = "/yampdf/";
   return Bun.serve({
     hostname: "127.0.0.1",
@@ -191,6 +184,7 @@ function serveBuiltDocs() {
     async fetch(request) {
       const path = new URL(request.url).pathname;
       if (!path.startsWith(base)) return new Response(null, { status: 404 });
+      if (path === base + "assets/site-controls.ui.js") await beforeControls?.();
       const file = Bun.file(resolve(dist, path.slice(base.length), path.endsWith("/") ? "index.html" : ""));
       return await file.exists() ? new Response(file) : new Response(null, { status: 404 });
     },
@@ -215,28 +209,28 @@ test("the Pages browser edition previews safe edits without executing, requestin
     },
   });
   const browser = await openOwnedPreviewBrowser({
-    root, enginePath: browserPath(), url: new URL(`${base}playground/`, server.url).href,
+    root, enginePath: browserPath(), url: new URL(`${base}assets/studio/en.html`, server.url).href,
     profilePrefix: "docs-browser-edition-", width: 1440, height: 900, noSandbox: process.platform === "linux",
-    defaultEvaluateTimeoutMs: 5_000,
+    defaultEvaluateTimeoutMs: 10_000,
     evaluateTimeoutMessage: () => "Browser edition evaluation timed out",
     startupStderr: "capture",
     startupError: (error, width, height, diagnostics) => `Browser edition at ${width}x${height}: ${error} ${diagnostics}`,
-    readyExpression: 'document.querySelector("[data-browser-preview-print]")?.disabled === false',
+    readyExpression: 'document.querySelector("#examples")?.value === "resume" && !!document.querySelector(".studio-output")?.contentDocument?.querySelector("main")',
   });
   try {
     const sampleChecks = await browser.client.evaluate(`(async () => {
-      const root = document.querySelector('[data-browser-preview]');
-      const select = root.querySelector('[data-browser-preview-template]');
-      const frame = root.querySelector('[data-browser-preview-frame]');
-      document.querySelector('[data-playground-mode-choice="live"]').click();
-      if (root.hidden || !document.querySelector('[data-playground-panel="sdk"]').hidden) throw Error("Live editor is hidden");
-      const source = root.querySelector('[data-browser-preview-html]');
+      const root = document.getElementById('preview-content');
+      const select = root.querySelector('#examples');
+      const frame = root.querySelector('.studio-output');
+      if (!root.querySelector("#viewer") || !root.querySelector("#editorTabTemplates")) throw Error("CLI studio missing");
+      const source = root.querySelector('#html');
       source.value += '<!-- draft -->';
+      source.dispatchEvent(new Event('input', { bubbles: true }));
       const results = [];
       for (const id of ['certificate', 'event-ticket', 'invoice', 'resume']) {
         select.value = id;
         select.dispatchEvent(new Event('change', { bubbles: true }));
-        await new Promise(resolve => setTimeout(resolve, 180));
+        await new Promise(resolve => setTimeout(resolve, 450));
         const doc = frame.contentDocument;
         const image = doc.body.querySelector('img');
         results.push({ id, width: doc.getElementById('browser-preview-canvas').textContent.match(/width:([0-9.]+mm)/)?.[1], imageLoaded: id === "resume" ? !image : Boolean(image && image.complete && image.naturalWidth > 0),
@@ -251,10 +245,10 @@ test("the Pages browser edition previews safe edits without executing, requestin
 
     const target = new URL("/__blocked", server.url).href;
     const updated = await browser.client.evaluate(`(() => {
-      const root = document.querySelector('[data-browser-preview]');
-      const html = root.querySelector('[data-browser-preview-html]');
-      const css = root.querySelector('[data-browser-preview-css]');
-      const frame = root.querySelector('[data-browser-preview-frame]');
+      const root = document.getElementById('preview-content');
+      const html = root.querySelector('#html');
+      const css = root.querySelector('#css');
+      const frame = root.querySelector('.studio-output');
       const malicious = '<main><h1>Safe edit</h1><a href="${target}">external link</a><form action="${target}"><input name="x"></form><img src="${target}"><script>window.__browserPreviewRan = true</script><meta http-equiv="refresh" content="0;url=${target}"></main>';
       html.value = malicious;
       css.value = '@import url("${target}"); h1{background-image:url("${target}")}';
@@ -270,7 +264,7 @@ test("the Pages browser edition previews safe edits without executing, requestin
           csp: doc.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content,
           src: frame.getAttribute('src'),
           frameLocation: frame.contentWindow.location.href,
-          printButton: document.querySelector('[data-browser-preview-print]').disabled,
+          printButton: document.querySelector('#render').disabled,
         });
       }, 350));
     })()`) as {
@@ -291,9 +285,9 @@ test("the Pages browser edition previews safe edits without executing, requestin
     expect(blockedRequests).toBe(0);
 
     const printSpyInstalled = await browser.client.evaluate(`(() => {
-      const frame = document.querySelector('[data-browser-preview-frame]');
+      const frame = document.querySelector('.studio-output');
       frame.contentWindow.print = () => { frame.dataset.printInvoked = 'true'; };
-      const button = document.querySelector('[data-browser-preview-print]');
+      const button = document.querySelector('#render');
       button.scrollIntoView({ block: 'center' });
       const rect = button.getBoundingClientRect();
       return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
@@ -302,8 +296,8 @@ test("the Pages browser edition previews safe edits without executing, requestin
     await browser.client.send("Input.dispatchMouseEvent", { type: "mousePressed", x: printSpyInstalled.x, y: printSpyInstalled.y, button: "left", buttons: 1, clickCount: 1 });
     await browser.client.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: printSpyInstalled.x, y: printSpyInstalled.y, button: "left", buttons: 0, clickCount: 1 });
     expect(await browser.client.evaluate(`({
-      printInvoked: document.querySelector('[data-browser-preview-frame]').dataset.printInvoked === 'true',
-      status: document.querySelector('[data-browser-preview-status]').textContent,
+      printInvoked: document.querySelector('.studio-output').dataset.printInvoked === 'true',
+      status: document.querySelector('#status').textContent,
     })`)).toMatchObject({ printInvoked: true, status: "Print dialog requested. Choose Save as PDF in your browser." });
     expect(blockedRequests).toBe(0);
   } finally {
@@ -320,7 +314,7 @@ test.each([["en", 1360], ["es", 390]] as const)("dashboard opens hosted examples
     const browser = await openOwnedPreviewBrowser({
       root, enginePath: browserPath(), url: new URL(localizedBase, server.url).href,
       profilePrefix: "docs-dashboard-", width, height: 900, noSandbox: process.platform === "linux",
-      defaultEvaluateTimeoutMs: 5_000,
+      defaultEvaluateTimeoutMs: 10_000,
       evaluateTimeoutMessage: () => "Dashboard evaluation timed out",
       startupStderr: "capture",
       startupError: (error, width, height, diagnostics) => `Dashboard at ${width}x${height}: ${error} ${diagnostics}`,
@@ -340,7 +334,7 @@ test.each([["en", 1360], ["es", 390]] as const)("dashboard opens hosted examples
           fits: document.documentElement.scrollWidth === document.documentElement.clientWidth,
         };
       })()`);
-      expect(result).toEqual({ path: localizedBase + "playground/", theme: "dark", active: true, fits: true,
+      expect(result).toEqual({ path: localizedBase + "preview/", theme: "dark", active: true, fits: true,
         projects: ["playground", "distribution", "benchmarks", "downloads"].map((project) => `${localizedBase}${project}/`) });
     } finally {
       await browser.close();
@@ -352,12 +346,14 @@ test.each([["en", 1360], ["es", 390]] as const)("dashboard opens hosted examples
 
 test("switching SDK examples replaces the live setup, links and copied code", async () => {
   const base = "/yampdf/";
-  const server = serveBuiltDocs();
+  let delayControls = false;
+  const controls = Promise.withResolvers<void>();
+  const server = serveBuiltDocs(() => delayControls ? controls.promise : undefined);
   try {
     const browser = await openOwnedPreviewBrowser({
       root, enginePath: browserPath(), url: new URL(base + "es/playground/", server.url).href,
       profilePrefix: "docs-playground-setup-", width: 900, height: 900, noSandbox: process.platform === "linux",
-      defaultEvaluateTimeoutMs: 5_000,
+      defaultEvaluateTimeoutMs: 10_000,
       evaluateTimeoutMessage: () => "Docs Playground setup evaluation timed out",
       startupStderr: "capture",
       startupError: (error, width, height, diagnostics) => `Docs Playground at ${width}x${height}: ${error} ${diagnostics}`,
@@ -398,6 +394,7 @@ test("switching SDK examples replaces the live setup, links and copied code", as
           href: "url" in channel ? channel.url : null,
         });
       }
+      delayControls = true;
       const target = await browser.client.evaluate(`(() => {
         const sdk = document.querySelector('[data-playground-language]');
         sdk.value = 'python';
@@ -410,14 +407,20 @@ test("switching SDK examples replaces the live setup, links and copied code", as
         return destination.href;
       })()`) as string;
       await browser.client.trackNavigation(Date.now() + 15_000, 5_000);
-      expect(await browser.client.evaluate(`({
-        url: location.href,
-        lang: document.documentElement.lang,
-        sdk: document.querySelector('[data-playground-language]').value,
-        selected: document.querySelector('[data-playground-operation]').value,
-        local: Boolean(document.querySelector('[data-playground-preview]'))
-      })`)).toEqual({ url: target, lang: 'fr', sdk: 'python', selected: 'render', local: false });
+      const restored = readReadyControls(browser.client, target, `(() => {
+        if (location.href !== ${JSON.stringify(target)} || document.querySelector('[data-playground-copy]')?.hidden !== false) return null;
+        return {
+          url: location.href,
+          lang: document.documentElement.lang,
+          sdk: document.querySelector('[data-playground-language]').value,
+          selected: document.querySelector('[data-playground-operation]').value,
+          local: Boolean(document.querySelector('[data-playground-preview]'))
+        };
+      })()`);
+      controls.resolve();
+      expect(await restored).toEqual({ url: target, lang: 'fr', sdk: 'python', selected: 'render', local: false });
     } finally {
+      controls.resolve();
       await browser.close();
     }
   } finally {

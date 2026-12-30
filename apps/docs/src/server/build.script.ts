@@ -3,8 +3,11 @@ import { dirname, join, resolve } from "node:path";
 import { render } from "preact-render-to-string";
 import { h, type ComponentChildren } from "preact";
 import { compile } from "sass";
+import { BROWSER_PREVIEW_COPY } from "../components/browser-preview-copy.constant.ts";
+import { PreviewChrome } from "../../../../libs/app-shell/preview-chrome.component.tsx";
+import { buildPreviewClient } from "../../../preview/src/server/client-build.service.ts";
 import { DocsThemeBootstrap, SiteLayout, SiteVersions } from "../components/site-layout.component";
-import { BRAND_ASSET_DIRECTORY, BRAND_ASSETS } from "../../../../libs/app-shell/brand-assets.constant.ts";
+import { brandAssetHref, BRAND_ASSET_DIRECTORY, BRAND_ASSETS } from "../../../../libs/app-shell/brand-assets.constant.ts";
 import { buildBrandLogoVariants } from "../../../../libs/app-shell/brand-variants.service.ts";
 import { StudioView } from "../../../benchmarks/src/components/studio-view.component";
 import { readStudioNativeCapacity, readStudioSnapshot, studioArtifactPath } from "../../../benchmarks/src/data/studio-evidence.service";
@@ -15,7 +18,6 @@ import { readDownloadSnapshot } from "../../../../libs/package-downloads/downloa
 import { resolveDownloadCatalog } from "../../../../libs/package-downloads/downloads.registry.ts";
 import { HomePage } from "../components/home-page.component";
 import { DistributionPage } from "../components/distribution-page.component";
-import { sdkIcons } from "../components/install-guides.component";
 import { resolveDocsDistributionContext, type DocsDistributionContext } from "../data/distribution-ledger.service";
 import { type SiteAppVersions, readSiteAppVersions, verifyBuiltAppRoutes } from "../data/app-versions.service";
 import { playgroundOutputKey, playgroundWorkerSha256, verifyPlaygroundOutputs } from "../data/playground-output.service";
@@ -27,7 +29,7 @@ import { buildSdkOperationExample } from "../../../../libs/capabilities/sdk-oper
 import corpus from "../../../../fixtures/image-corpus/manifest.json";
 import { createPreviewLinkQuery } from "../../../../libs/capabilities/preview-link.model.ts";
 import { selectSdkExecution } from "../../../../libs/capabilities/sdk-execution.model.ts";
-import { PlaygroundPage, type PlaygroundExample, type PlaygroundResult } from "../components/playground-page.component";
+import { PlaygroundPage, PreviewPage, type PlaygroundExample, type PlaygroundResult } from "../components/playground-page.component";
 import { DOCS_PAGES, docsBasePath, docsHref, docsRoutePath } from "../../../../libs/app-shell/navigation.service.ts";
 
 const appRoot = resolve(import.meta.dir, "../..");
@@ -179,11 +181,38 @@ export async function buildBenchmarksPages(
   return PREVIEW_LINK_LOCALES.length;
 }
 
+async function buildStudio(root: string, output: string, base: string): Promise<void> {
+  const preview = join(root, "apps/preview");
+  const directory = join(output, "assets/studio");
+  const { bundle, style } = await buildPreviewClient(join(preview, "src/client"));
+  const shell = await readFile(join(preview, "public/index.html"), "utf8");
+  await mkdir(join(directory, "preview-chunks"), { recursive: true });
+  await Promise.all(bundle.outputs.map(async asset => {
+    await writeFile(join(directory, asset.path), new Uint8Array(await asset.arrayBuffer()));
+  }));
+  await writeFile(join(directory, "style.css"), style.css);
+  for (const locale of PREVIEW_LINK_LOCALES) {
+    const chrome = render(h(PreviewChrome, { locale, assetBase: base, translateInPlace: true }));
+    const html = shell.replace('<html lang="en"', `<html lang="${locale}" data-static-studio data-too-long="${BROWSER_PREVIEW_COPY[locale].tooLong}" data-print-started="${BROWSER_PREVIEW_COPY[locale].printStarted}" data-print="${BROWSER_PREVIEW_COPY[locale].print}" data-reader-assets="${base}assets/"`)
+      .replace('href="/style.css"', 'href="./style.css"').replace('src="/app.js"', 'src="./app.js"')
+      .replace('href="/favicon.svg"', `href="${brandAssetHref(base, "favicon")}"`)
+      .replace('<div id="preview-chrome"></div>', `<div id="preview-chrome">${chrome}</div>`);
+    await writeFile(join(directory, locale + ".html"), html);
+  }
+}
+
 async function buildReader(repositoryRoot: string, assets: string): Promise<void> {
   const preview = join(repositoryRoot, "apps/preview");
   const pdfjs = join(preview, "node_modules/pdfjs-dist");
+  const adapter = process.env.YAMPDF_BROWSER_WASM;
+  if (adapter) {
+    const bytes = await readFile(adapter);
+    if (!WebAssembly.validate(bytes)) throw new Error("Invalid YamPdf browser adapter");
+    await writeFile(join(assets, "yampdf.wasm"), bytes);
+  }
   const bundle = await Bun.build({
-    entrypoints: [join(appRoot, "src/client/reader.ui.ts"), join(preview, "src/client/pdfview.ui.ts")],
+    entrypoints: [join(appRoot, "src/client/reader.ui.ts"), join(preview, "src/client/pdfview.ui.ts"),
+      ...(adapter ? [join(preview, "src/browser/inspect.worker.ts")] : [])],
     naming: "[name].[ext]",
     outdir: assets,
     target: "browser",
@@ -235,8 +264,7 @@ export async function buildDocs(
     copyFile(join(repositoryRoot, BRAND_ASSET_DIRECTORY, filename), join(brandingOutput, filename))));
   await Promise.all(logoVariants.map(({ filename, bytes }) => writeFile(join(brandingOutput, filename), bytes)));
   const icons = "assets/preview/icons";
-  await mkdir(join(output, icons), { recursive: true });
-  await Promise.all(Object.values(sdkIcons).map(icon => copyFile(join(repositoryRoot, icons, icon + ".svg"), join(output, icons, icon + ".svg"))));
+  await cp(join(repositoryRoot, icons), join(output, icons), { recursive: true });
   const flagOutput = join(output, "assets/preview/flags");
   await mkdir(flagOutput, { recursive: true });
   for (const locale of PREVIEW_LINK_LOCALES) {
@@ -262,6 +290,7 @@ ${studioStyles}`);
     }
   }
   await buildReader(repositoryRoot, join(output, "assets"));
+  await buildStudio(repositoryRoot, output, base);
   const controls = await Bun.build({
     entrypoints: [join(appRoot, "src/client/site-controls.ui.ts")],
     splitting: true,
@@ -322,7 +351,7 @@ ${studioStyles}`);
   playgroundExamples.sort((a, b) => Number(b.result?.kind === "pdf") - Number(a.result?.kind === "pdf"));
   const routes: Array<{ locale: Locale; path: string; page: string }> = [
     ...PREVIEW_LINK_LOCALES.flatMap((locale) =>
-      (["home", "distribution", "playground"] as const).map((page) => ({
+      (["home", "distribution", "playground", "preview"] as const).map((page) => ({
         locale, path: docsRoutePath(locale, DOCS_PAGES[page]), page,
       })),
     ),
@@ -338,7 +367,9 @@ ${studioStyles}`);
               routePath: route.path,
               distribution: distributionContext.distribution,
             })
-          : h(PlaygroundPage, {
+          : route.page === "preview"
+            ? h(PreviewPage, { locale: route.locale, base, routePath: route.path })
+            : h(PlaygroundPage, {
             locale: route.locale,
             base,
             routePath: route.path,

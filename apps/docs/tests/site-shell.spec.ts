@@ -2,9 +2,10 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { destinationPages } from "../../../libs/app-shell/app-header.component.tsx";
 import { BRAND_LOGO_MAX_BYTES, BRAND_LOGO_VARIANTS, BRAND_LOGO_WIDTH } from "../../../libs/app-shell/brand-assets.constant.ts";
 import { PREVIEW_LINK_THEMES } from "../../../libs/capabilities/preview-link.model.ts";
-import { docsBrowser } from "./browser-fixture.helper.ts";
+import { docsBrowser, readReadyControls } from "./browser-fixture.helper.ts";
 import { openOwnedPreviewBrowser, type PreviewCdpClient } from "../../preview/tests/devtools-browser.helper.ts";
 import { buildDocs } from "../src/server/build.script.ts";
 
@@ -45,14 +46,7 @@ async function readHydratedShell(client: PreviewCdpClient, url: string): Promise
       overflow: document.documentElement.scrollWidth > window.innerWidth,
     };
   })()`;
-  const deadline = Date.now() + 15_000;
-  for (let remaining = deadline - Date.now(); remaining > 0; remaining = deadline - Date.now()) {
-    if (!client.navigation.isAttached) throw new Error(`Docs shell target detached at ${url}`);
-    const shell = await client.evaluateAtCurrentReadyDocument(expression, Math.min(remaining, 5_000));
-    if (shell !== null) return shell;
-    await Bun.sleep(25);
-  }
-  throw new Error(`Docs shell controls did not initialize at ${url}`);
+  return readReadyControls(client, url, expression);
 }
 
 test("the built Docs shell supports keyboard navigation and readable themes", async () => {
@@ -125,6 +119,19 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
             expect(selected.encodedBytes ?? Infinity).toBeLessThan(BRAND_LOGO_MAX_BYTES);
           }
 
+          if (width > 700) {
+            for (const viewport of [768, 1241, 1280, width]) {
+              await browser.client.send("Emulation.setDeviceMetricsOverride", {
+                width: viewport, height: 900, deviceScaleFactor: 1, mobile: false,
+              });
+              expect(await browser.client.evaluate(`(() => {
+                const links = [...document.querySelectorAll('header nav a')];
+                return new Set(links.map(link => link.offsetTop)).size === 1 &&
+                  links.every(link => link.scrollWidth <= link.clientWidth) &&
+                  document.documentElement.scrollWidth <= innerWidth;
+              })()`)).toBe(true);
+            }
+          }
           await press(browser.client, "Tab", "Tab", 9);
           expect(await browser.client.evaluate('document.activeElement?.className')).toBe("site-skip");
           await press(browser.client, "Enter", "Enter", 13);
@@ -183,7 +190,7 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
               [...document.querySelectorAll("header .app-shell__navigation a")].every(link =>
                 destinations.some(target => target.href === link.href))
             ];
-          })()`)).toEqual([6, 5, 1, true]);
+          })()`)).toEqual([destinationPages.length + 2, 5, 1, true]);
           expect(await browser.client.evaluate('Array.from(document.querySelectorAll("footer a")).every(link => !link.textContent.trim() && link.hasAttribute("aria-label"))')).toBe(true);
           for (const [index, theme] of PREVIEW_LINK_THEMES.entries()) {
             await browser.client.evaluate(`document.getElementById('theme').closest('.dd').querySelector('[role="combobox"]').focus()`);

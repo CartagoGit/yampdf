@@ -294,7 +294,7 @@ small {
     margin-bottom: 1.5rem;
   }
 
-  :is(.playground__controls, .playground__handoff, .browser-preview__template) {
+  :is(.playground__controls, .playground__handoff) {
     .dd-btn {
       border: 0;
       min-height: 44px;
@@ -321,13 +321,6 @@ small {
     gap: 0.4rem;
     max-width: 100%;
     font-weight: 700;
-  }
-
-  .browser-preview {
-    margin-inline: 0;
-    &__editors, &__result { border: 0; background: var(--site-paper) var(--panel); box-shadow: none; }
-    &__frame, &__field textarea { border: 0; }
-    &__field textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   }
 
   &__panels {
@@ -746,3 +739,7 @@ main :is(pre, [data-sdk-setup], .bench-studio__reproduction) code {
   }
   .tk-cm { font-style: italic; }
 }
+
+main:has(.studio-frame) { width: min(100%, 1740px); }
+.studio-note { margin: 0 0 var(--space-2); color: var(--muted); line-height: 1.45; }
+.studio-frame { display: block; width: 100%; height: max(38rem, 80dvh); border: 0; }

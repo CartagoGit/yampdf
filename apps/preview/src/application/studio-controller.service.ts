@@ -48,6 +48,8 @@ import { ViewerProgressComponent } from '../client/components/viewer-progress.co
 import { PdfMergeComponent } from '../client/components/pdf-merge.component.tsx';
 import { inspectUploadPageCount } from '../client/pdfview.ui.ts';
 
+const staticStudio = document.documentElement.hasAttribute('data-static-studio');
+let browserOutput: ReturnType<typeof import('../browser/static-studio.service.ts').mountStaticStudio> | undefined;
 const appShellMount = document.getElementById('preview-content');
 const exampleDialogMount = document.getElementById('exampleDialog');
 const dataDialogMount = document.getElementById('dataDialog');
@@ -121,7 +123,7 @@ function setExpectedPublicationIdentity(identity: PublicationIdentity): void {
 setExpectedPublicationIdentity(expectedPublicationIdentity);
 
 const linkParams = new URLSearchParams(location.search);
-let lang: Lang = requestedAppLocale(linkParams) ?? readAppLocale(resolveAppLocale(navigator.language));
+let lang: Lang = staticStudio ? resolveAppLocale(document.documentElement.lang) : requestedAppLocale(linkParams) ?? readAppLocale(resolveAppLocale(navigator.language));
 let theme = requestedAppTheme(linkParams) ?? readAppTheme();
 let lastMeasures: PdfSessionInfo | null = null;
 let lastImageEvidence: PublishedImageEvidence | null = null;
@@ -435,6 +437,7 @@ function applyI18n(): void {
 }
 
 function renderMergeControl(): void {
+	if (staticStudio) return;
 	const mount = document.getElementById('pdfMergeMount');
 	if (mount) render(h(PdfMergeComponent, {
 		lang,
@@ -648,6 +651,7 @@ styleType.addEventListener('change', () => {
 
 /* ---------- health ---------- */
 async function health(): Promise<void> {
+	if (staticStudio) return;
 	const healthEl = document.getElementById('health');
 	const healthText = document.getElementById('healthText');
 	if (!healthEl || !healthText) return;
@@ -974,7 +978,7 @@ const templateFeature = new TemplateFeatureService({
 	renderTemplateIdentity,
 	setExpectedPublicationIdentity,
 	renderFinalDocument: async () => {
-		if (sdkExecutionLanguage) markPreviewDirty();
+		if (staticStudio || sdkExecutionLanguage) markPreviewDirty();
 		else await previewCommand.renderFinalDocument();
 	},
 	setStatus,
@@ -1050,6 +1054,7 @@ function scheduleProjectionValidation(
 	options: { readonly cancelPending?: boolean; readonly preserveFinalRenderState?: boolean } = {},
 ): void {
 	syncDocumentState();
+	if (staticStudio) { markPreviewDirty(); return; }
 	renderProjectionConsent();
 	dataFeature.renderDataSummary();
 	if (options.cancelPending !== false) previewCommand.cancelPending();
@@ -1270,6 +1275,10 @@ function cancelAutoPreview(): void {
 	autoPreviewRevision++;
 }
 function scheduleLivePreview(): void {
+	if (staticStudio) {
+		if (livePreview.checked) browserOutput?.schedule();
+		return;
+	}
 	cancelAutoPreview();
 	if (!livePreview.checked) {
 		setCodeState('previewPaused', 'idle');
@@ -1292,7 +1301,7 @@ function refreshPreviewRevision(): void {
 	setFormatState(null);
 	syncDocumentState();
 	previewCommand.cancelPending();
-	pdfViewer.invalidate();
+	if (!staticStudio) pdfViewer.invalidate();
 	measurementsCurrent = false;
 	renderMeasures();
 	summaryFeature.render();
@@ -1377,6 +1386,12 @@ wireEditor(dataCallbackTa, dataCallbackHl, highlightCallback, false);
 dataFeature.fillDataPresets();
 dataFeature.applyRepeatPreset('product-label', false);
 void dataFeature.restoreStoredMedia();
+if (staticStudio) {
+	for (const option of document.querySelectorAll<HTMLOptionElement>('option[data-icon-src]')) {
+		option.dataset.iconSrc = option.dataset.iconSrc!.replace(/^\/assets\//, document.documentElement.dataset.readerAssets!);
+	}
+	for (const option of styleType.options) option.disabled = option.value !== 'css';
+}
 preloadTechnologyIcons();
 operationType.addEventListener('change', () => selectCapabilityOperation(operationType.value));
 sdkExecutionSelect.addEventListener('change', () => {
@@ -1388,12 +1403,12 @@ sdkExecutionSelect.addEventListener('change', () => {
 	refreshPreviewRevision();
 	setCodeState(livePreview.checked ? 'previewIdle' : 'previewPaused', 'idle');
 });
-const executionInLink = linkParams.has('execution');
+const executionInLink = !staticStudio && linkParams.has('execution');
 if (executionInLink) {
 	sdkExecutionLinkBlock = 'sdkExecutionChecking';
 	renderSdkExecutionChoices();
 }
-const resolvedExecutionLink = await installPreviewCapabilities();
+const resolvedExecutionLink = !staticStudio && await installPreviewCapabilities();
 sdkExecutionLinkBlock = executionInLink && !resolvedExecutionLink ? 'sdkExecutionLinkUnresolved' : null;
 for (const [id, editor] of [['repeatSuggestion', repeatTemplateTa], ['managedSuggestion', dataCallbackTa]] as const) {
 	const runtimeOptions = $<HTMLElement>(id);
@@ -1430,11 +1445,25 @@ pdfViewer.setEnabled(false);
 syncRepeatVisibility();
 syncSizeVisibility();
 formatStyleBtn.disabled = styleType.value === 'sass';
-const hotReloadRestored = restoreHotReloadSnapshot();
-syncDocumentState();
-wirePreviewHotReload();
-scheduleProjectionValidation(false, { cancelPending: false, preserveFinalRenderState: true });
-if (!localStorage.getItem('yampdf-visited')) localStorage.setItem('yampdf-visited', '1');
-if (hotReloadRestored || !await templateFeature.initializeEmptyTemplateIfIdle()) scheduleSourceDiagnostics();
-await previewCommand.bootstrapFinalSession();
-void health();
+if (staticStudio) {
+	const { mountStaticStudio } = await import('../browser/static-studio.service.ts');
+	browserOutput = mountStaticStudio({
+		html, css, styleType, examples: examplesSel, viewer: viewerEl, size: sizeValue,
+		assets: () => dataFeature.mediaAssets, applyTheme: (value) => {
+			if (isAppTheme(value)) { theme = value; applyTheme(true); }
+		},
+	});
+	const requested = linkParams.get('template');
+	const initial = requested && [...examplesSel.options].some(option => option.value === requested) ? requested : 'resume';
+	await templateFeature.loadExample(initial, false);
+	browserOutput.paint();
+} else {
+	const hotReloadRestored = restoreHotReloadSnapshot();
+	syncDocumentState();
+	wirePreviewHotReload();
+	scheduleProjectionValidation(false, { cancelPending: false, preserveFinalRenderState: true });
+	if (!localStorage.getItem('yampdf-visited')) localStorage.setItem('yampdf-visited', '1');
+	if (hotReloadRestored || !await templateFeature.initializeEmptyTemplateIfIdle()) scheduleSourceDiagnostics();
+	await previewCommand.bootstrapFinalSession();
+	void health();
+}

@@ -1,5 +1,6 @@
 import { beforeAll, expect, test } from "bun:test";
 import { PREVIEW_LINK_LOCALES } from "../../../libs/capabilities/preview-link-preferences.constant.ts";
+import { destinationPages } from "../../../libs/app-shell/app-header.component.tsx";
 import { docsRoutePath, docsHref } from "../../../libs/app-shell/navigation.service.ts";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -32,10 +33,15 @@ test("static docs output contains all configured locales and every route", () =>
     expect(home).toContain("data-reader-open");
     expect(home).not.toContain("127.0.0.1:4780");
     expect(existsSync(join(dist, "assets/preview/flags", locale + ".svg"))).toBe(true);
-    for (const page of ["", "distribution", "playground", "benchmarks", "downloads", "downloads/ruby"]) {
+    for (const page of ["", ...destinationPages, "downloads/ruby"]) {
       const html = readFileSync(join(dist, docsRoutePath(locale, page), "index.html"), "utf8");
       const navigation = html.split('class="app-shell__navigation"')[1]!.split("</nav>")[0]!;
-      expect(navigation.match(/app-shell__destination-icon/g)).toHaveLength(4);
+      expect(navigation.match(/app-shell__destination-icon/g)).toHaveLength(destinationPages.length);
+      if (page === "preview") {
+        expect(html).toContain(`assets/studio/${locale}.html`);
+        expect(html).not.toContain("data-playground-record");
+        expect(html).not.toContain("127.0.0.1:4780");
+      }
       expect(navigation.match(/aria-current=/g) ?? []).toHaveLength(page ? 1 : 0);
       for (const other of PREVIEW_LINK_LOCALES.filter((target) => target !== locale)) {
         const href = docsHref("/yampdf", other, page);
@@ -60,7 +66,7 @@ test("base-path build keeps links and matrix facts inside the configured path", 
   expect(home).toContain('value="dark"');
   expect(home).toContain('data-theme="brand"');
   expect(home).toContain('class="app-panel dashboard__destination"');
-  expect(home).toContain('/playground/?mode=live');
+  expect(home).toContain('/preview/');
   const controls = readFileSync(join(dist, "assets/site-controls.ui.js"), "utf8");
   expect(controls).not.toContain("data:image/webp;base64,");
   expect(readFileSync(join(dist, "assets/site.css"), "utf8")).not.toContain("counter(chapter");
@@ -98,7 +104,7 @@ test("public Docs CLI builds the shared Preact header with its configured base p
   }
   for (const locale of PREVIEW_LINK_LOCALES) {
     const localePath = docsRoutePath(locale, "");
-    for (const route of ["", "distribution", "playground", "benchmarks", "downloads", "downloads/ts"]) {
+    for (const route of ["", ...destinationPages, "downloads/ts"]) {
       const page = readFileSync(join(dist, localePath, route, "index.html"), "utf8");
       const bootstrap = /<script>([\s\S]+?)<\/script>/u.exec(page);
       expect(bootstrap?.[1]).toContain("yampdf-theme");

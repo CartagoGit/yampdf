@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, renameSync, statSync, watch, type FSWatcher } from 'node:fs';
 import { copyFile } from 'node:fs/promises';
-import { compileAsync } from 'sass';
+import { buildPreviewClient } from './client-build.service.ts';
 import { createClientReload, type ClientDirectoryWatcher, type ClientInputWatches, type ClientReloadActivity } from './client-reload.service.ts';
 import {
 	nativeEngineStatusAsync, nativeImageEvidenceMetadataLimit, NativeError, prepareNativeWorker,
@@ -436,23 +436,7 @@ export async function createPreviewServer(opts: {
 	const clientSource = opts.clientSourceRoot ?? join(HERE, '../client');
 
 	async function buildClientAssets(): Promise<PreviewClientAssets> {
-		const bundle = await Bun.build({
-			entrypoints: [join(clientSource, 'app.ui.tsx')],
-			metafile: true,
-			target: 'browser',
-			format: 'esm',
-			splitting: true,
-			naming: { entry: 'app.js', chunk: 'preview-chunks/[name]-[hash].[ext]' },
-			jsx: {
-				factory: 'h',
-				fragment: 'Fragment',
-				runtime: 'automatic',
-				importSource: 'preact',
-			},
-			minify: true,
-		});
-		if (!bundle.success) throw new Error(`UI build failed: ${bundle.logs.join('; ')}`);
-		const style = await compileAsync(join(clientSource, 'styles/style.scss'), { style: 'compressed' });
+		const { bundle, style } = await buildPreviewClient(clientSource);
 		const entry = bundle.outputs.find((output) => output.kind === 'entry-point' && output.path === './app.js');
 		if (!entry) throw new Error('UI build did not produce app.js');
 		const chunks = new Map<string, PreviewAsset>();
