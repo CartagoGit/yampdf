@@ -33,7 +33,7 @@ export function bindCopyCodeControl(binding: CopyCodeControlBinding): () => void
 	};
 	binding.button.addEventListener('click', onClick);
 	// The two managed data editors already expand in place and remain editable.
-	const unbind = binding.button.id.startsWith('copyManaged') ? undefined
+	const unbind = !binding.button.parentElement || binding.button.id.startsWith('copyManaged') ? undefined
 		: bindCodeFocus(binding.button, binding.panes ?? (() => [focusSource(binding.button.id, binding.source())]), binding.language);
 	return () => {
 		unbind?.();

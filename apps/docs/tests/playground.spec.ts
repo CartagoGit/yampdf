@@ -470,6 +470,13 @@ test("the Pages browser edition previews safe edits without executing, requestin
       const editor = field('summarySource').parentElement;
       if (!editor.contains(expand) || !editor.contains(field('copySummary'))) throw Error('Detached code actions');
       if (field('summarySource').getBoundingClientRect().bottom > editor.getBoundingClientRect().bottom + 1) throw Error('Source clipped');
+      const summaryPanel = field('editorSummaryPanel');
+      if (editor.getBoundingClientRect().bottom > summaryPanel.getBoundingClientRect().bottom + 1) throw Error('Code panel exceeds the editor');
+      const guide = summaryPanel.querySelector('details');
+      if (guide.open || !guide.contains(field('summarySetup'))) throw Error('Setup obscures code');
+      guide.open = true;
+      if (!field('summarySetup').offsetHeight) throw Error('Setup not accessible');
+      guide.open = false;
       expand.focus();
       expand.click();
       const dialog = document.querySelector('dialog.code-focus[open]');
