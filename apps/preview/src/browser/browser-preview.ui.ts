@@ -1,5 +1,4 @@
-import { highlightHtml, highlightCss } from '../client/highlight.ui.ts';
-import { BROWSER_PREVIEW_SAMPLES, BROWSER_PREVIEW_SOURCE_LIMIT, browserPreviewCanvasStyle, browserPreviewShellDocument, type BrowserPreviewSample } from './browser-preview.model.ts';
+import { browserPreviewCanvasStyle } from './browser-preview.model.ts';
 import { MEDIA_IMAGE_TYPES } from '../client/media.ui.ts';
 
 const ALLOWED_ELEMENTS = new Set([
@@ -66,122 +65,14 @@ export function safeBrowserPreviewMarkup(source: string, assets: Readonly<Record
 	return safeMarkup(document, source, assets);
 }
 
-export interface BrowserPreviewLabels {
-	readonly ready: string;
-	readonly updated: string;
-	readonly printUnavailable: string;
-	readonly printStarted: string;
-	readonly tooLong: string;
-}
-
-function highlightField(editor: HTMLTextAreaElement, highlight: (source: string) => string) {
-	const layer = editor.parentElement?.querySelector("pre");
-	const code = layer?.querySelector("code");
-	if (!layer || !code) return () => {};
-	const sync = () => layer.scrollTo(editor.scrollLeft, editor.scrollTop);
-	const paint = () => {
-		code.innerHTML = highlight(editor.value) + "\n";
-		sync();
-	};
-	editor.addEventListener("scroll", sync, { passive: true });
-	editor.addEventListener("input", paint);
-	editor.classList.add("is-highlighted");
-	paint();
-	return paint;
-}
-
-export function mountBrowserPreview(root: HTMLElement, labels: BrowserPreviewLabels): void {
-	if (root.dataset.browserPreviewMounted === 'true') return;
-	const htmlEditor = root.querySelector<HTMLTextAreaElement>('[data-browser-preview-html]');
-	const cssEditor = root.querySelector<HTMLTextAreaElement>('[data-browser-preview-css]');
-	const frame = root.querySelector<HTMLIFrameElement>('[data-browser-preview-frame]');
-	const printButton = root.querySelector<HTMLButtonElement>('[data-browser-preview-print]');
-	const status = root.querySelector<HTMLElement>('[data-browser-preview-status]');
-	if (!htmlEditor || !cssEditor || !frame || !printButton || !status) return;
-	const paintHtml = highlightField(htmlEditor, highlightHtml);
-	const paintCss = highlightField(cssEditor, highlightCss);
-	const sampleSelect = root.querySelector<HTMLSelectElement>('[data-browser-preview-template]');
-	let currentAssets: Readonly<Record<string, string>> = {};
-	let canvasSize: readonly [number, number] = [210, 297];
-	const drafts = new Map<string, { html: string; css: string }>();
-	let active = sampleSelect?.value;
-	const fitCanvas = (): void => {
-		const document = frame.contentDocument;
-		if (!document?.body) return;
-		const pageWidthPx = canvasSize[0] * 96 / 25.4;
-		document.body.style.zoom = `${Math.min(1, Math.max(.1, (frame.clientWidth - 32) / pageWidthPx))}`;
-	};
-	const chooseSample = (id: string): void => {
-		const sample = BROWSER_PREVIEW_SAMPLES.find((entry) => entry.id === id);
-		if (!sample) return;
-		if (active) drafts.set(active, { html: htmlEditor.value, css: cssEditor.value });
-		active = id;
-		const draft = drafts.get(id) ?? sample;
-		currentAssets = sample.assets;
-		canvasSize = [sample.widthMm, sample.heightMm];
-		htmlEditor.value = draft.html;
-		cssEditor.value = draft.css;
-		paintHtml();
-		paintCss();
-		if (sampleSelect && sampleSelect.value !== id) sampleSelect.value = id;
-		update();
-	};
-	root.dataset.browserPreviewMounted = 'true';
-	frame.setAttribute('sandbox', 'allow-same-origin allow-modals');
-	frame.referrerPolicy = 'no-referrer';
-	frame.addEventListener('load', () => {
-		printButton.disabled = false;
-		update();
-	}, { once: true });
-	const initial = sampleSelect?.value;
-	const initialSample: BrowserPreviewSample | undefined = BROWSER_PREVIEW_SAMPLES.find((entry) => entry.id === initial);
-	if (initialSample) {
-		currentAssets = initialSample.assets;
-		canvasSize = [initialSample.widthMm, initialSample.heightMm];
-	}
-	frame.srcdoc = browserPreviewShellDocument(...canvasSize);
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	const update = (): void => {
-		if (htmlEditor.value.length > BROWSER_PREVIEW_SOURCE_LIMIT || cssEditor.value.length > BROWSER_PREVIEW_SOURCE_LIMIT) {
-			status.textContent = labels.tooLong;
-			return;
-		}
-		const document = frame.contentDocument;
-		const style = document?.getElementById('browser-preview-user-style');
-		if (!document || !style) {
-			status.textContent = labels.printUnavailable;
-			return;
-		}
-		const safe = safeMarkup(document, htmlEditor.value, currentAssets);
-		document.body.replaceChildren(safe);
-		style.textContent = cssEditor.value.replace(/url\(\s*(['"]?)asset:([A-Za-z0-9_-]+)\1\s*\)/gu, (_match, _quote: string, alias: string) => {
-			const source = currentAssets[alias];
-			return source && SAFE_IMAGE_DATA_URL.test(source) ? `url("${source}")` : 'none';
-		});
-		const canvas = document.getElementById('browser-preview-canvas');
-		if (canvas) canvas.textContent = browserPreviewCanvasStyle(...canvasSize);
-		fitCanvas();
-		status.textContent = labels.updated;
-	};
-	const scheduleUpdate = (): void => {
-		if (timer !== undefined) clearTimeout(timer);
-		timer = setTimeout(update, 120);
-	};
-	htmlEditor.addEventListener('input', scheduleUpdate);
-	cssEditor.addEventListener('input', scheduleUpdate);
-	sampleSelect?.addEventListener('change', () => chooseSample(sampleSelect.value));
-	printButton.addEventListener('click', () => {
-		const previewWindow = frame.contentWindow;
-		if (!previewWindow) {
-			status.textContent = labels.printUnavailable;
-			return;
-		}
-		previewWindow.focus();
-		previewWindow.print();
-		status.textContent = labels.printStarted;
+export function paintBrowserDocument(document: Document, style: HTMLElement, html: string, css: string,
+	currentAssets: Readonly<Record<string, string>>, canvasSize: readonly [number, number]): void {
+	const safe = safeMarkup(document, html, currentAssets);
+	document.body.replaceChildren(safe);
+	style.textContent = css.replace(/url\(\s*(['"]?)asset:([A-Za-z0-9_-]+)\1\s*\)/gu, (_match, _quote: string, alias: string) => {
+		const source = currentAssets[alias];
+		return source && SAFE_IMAGE_DATA_URL.test(source) ? `url("${source}")` : 'none';
 	});
-	frame.addEventListener('load', () => { status.textContent = labels.ready; }, { once: true });
-	if (typeof ResizeObserver !== 'undefined') {
-		new ResizeObserver(fitCanvas).observe(frame);
-	}
+	const canvas = document.getElementById('browser-preview-canvas');
+	if (canvas) canvas.textContent = browserPreviewCanvasStyle(...canvasSize);
 }

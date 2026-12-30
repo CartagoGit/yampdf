@@ -62,11 +62,16 @@ export const TECHNOLOGY_ICON_PATHS = {
 
 export type TechnologyIconName = keyof typeof TECHNOLOGY_ICON_PATHS;
 
+function technologyUrl(source: string): string {
+	const assets = document.documentElement.dataset.readerAssets;
+	return assets ? source.replace(/^\/assets\//, assets) : source;
+}
+
 export function mountTechnologyIcons(root: ParentNode = document): void {
 	root.querySelectorAll<HTMLElement>('[data-technology-icon]').forEach((element) => {
 		const name = element.dataset.technologyIcon as TechnologyIconName | undefined;
 		const source = name ? TECHNOLOGY_ICON_PATHS[name] : undefined;
-		if (source) applyTechnologyIcon(element, source);
+		if (source) applyTechnologyIcon(element, technologyUrl(source));
 	});
 }
 
@@ -77,7 +82,7 @@ export function preloadTechnologyIcons(root: Document = document): void {
 		if (preloadedTechnologyImages.has(source)) continue;
 		const image = root.createElement('img');
 		image.decoding = 'async';
-		image.src = source;
+		image.src = technologyUrl(source);
 		preloadedTechnologyImages.set(source, image);
 	}
 	root.documentElement.dataset.technologyPreloads = String(preloadedTechnologyImages.size);

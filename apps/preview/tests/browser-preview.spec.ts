@@ -2,18 +2,28 @@ import { describe, expect, test } from 'bun:test';
 import {
 	BROWSER_PREVIEW_CSP,
 	BROWSER_PREVIEW_SOURCE_LIMIT,
-	BROWSER_PREVIEW_TEMPLATE,
+	browserPageSize,
 	browserPreviewShellDocument,
 } from '../src/browser/browser-preview.model.ts';
 
+import { BUILTIN_TEMPLATE_EXAMPLES } from '../src/client/template-gallery.registry.ts';
+
 describe('Preview browser edition boundary', () => {
 	test('reuses the built-in localized Preview resume template', () => {
-		expect(BROWSER_PREVIEW_TEMPLATE.id).toBe('resume');
-		expect(BROWSER_PREVIEW_TEMPLATE.name).toMatchObject({
+		const resume = BUILTIN_TEMPLATE_EXAMPLES.find(template => template.id === 'resume')!;
+		expect(resume.id).toBe('resume');
+		expect(resume.name).toMatchObject({
 			en: 'One-column resume', es: 'Currículum de una columna', fr: 'CV sur une colonne', pt: 'Currículo de uma coluna',
 		});
-		expect(BROWSER_PREVIEW_TEMPLATE.html).toContain('<main data-yampdf-resume="true">');
-		expect(BROWSER_PREVIEW_TEMPLATE.css).toContain('@page { size: A4; margin: 18mm; }');
+		expect(resume.html).toContain('<main data-yampdf-resume="true">');
+		expect(resume.css).toContain('@page { size: A4; margin: 18mm; }');
+	});
+
+	test('reads the CLI paper size and custom units from the selected template', () => {
+		expect(browserPageSize('A5', '')).toEqual([148, 210]);
+		expect(browserPageSize('css', '@page { size: 100mm 150mm; }')).toEqual([100, 150]);
+		expect(browserPageSize(['2in', '7cm'], '')).toEqual([50.8, 70]);
+		expect(browserPageSize(['72pt', '10mm'], '')).toEqual([25.4, 10]);
 	});
 
 	test('creates an empty isolated frame shell with a deny-by-default CSP', () => {
