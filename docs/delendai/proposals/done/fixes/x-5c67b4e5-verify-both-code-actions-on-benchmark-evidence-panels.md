@@ -2,12 +2,14 @@
 id: x-5c67b4e5
 title: "Verify both code actions on benchmark evidence panels"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-30
 delendai-version: 0.5.0
 createdAt: 2026-12-30T20:48:13.662Z
+shipped-in:
+  - "3795385a62391e0fb7e5a2ad544a4526f082b4ae"
 ---
 
 # x-5c67b4e5 — Verify both code actions on benchmark evidence panels
@@ -29,7 +31,7 @@ The browser gate checks a single control after shared panels gained a second act
 - global_gate: none
 
 ### S1 — Exercise copy and expanded command with focus restoration
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [x-6e8cba11, x-36045c50, x-2d27d722]
 - **Files**: `apps/docs/tests/json-panel.spec.ts`
 - **Gate**: type
@@ -38,8 +40,10 @@ The browser gate checks a single control after shared panels gained a second act
   - "Run `bun test --timeout 60000 apps/docs/tests/json-panel.spec.ts` with Chromium and verify keyboard dismissal and unchanged JSON links."
   - "Run `bun run validate` and `bun run typecheck`."
 - shipped-in: `3795385a6239`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.3-astra
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 3795385a6239, validate exit 0 and tests 1/1 claimed, no recorded run cited; acceptance 2/2: (1) Inspected the changed Chromium case: it exercises copy and expand by their distinct selectors, verifies the exact command and highlighted modal text, dismisses… (2) Successful GitHub `pr.yml` run 52845227737 covers exact integrated SHA 5d36e83b8; 3795385 is an ancestor. No additional build or browser run was started. — The browser test assertions cover both code actions, Escape focus restoration, and retained JSON downloads; exact integrated CI is green.
 
 ## acceptance
 
