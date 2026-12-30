@@ -2,7 +2,7 @@
 id: x-dcc43a39
 title: "Include shared language artwork in the release and certification inputs of its consumers"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
