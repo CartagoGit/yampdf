@@ -2,7 +2,7 @@
 id: x-9937278b
 title: "Improve language artwork readability across interactive controls"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-30
