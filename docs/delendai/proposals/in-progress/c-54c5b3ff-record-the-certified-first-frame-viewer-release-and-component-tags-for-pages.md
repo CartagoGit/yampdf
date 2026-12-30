@@ -2,7 +2,7 @@
 id: c-54c5b3ff
 title: "Record the certified first-frame viewer release and component tags for Pages"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
