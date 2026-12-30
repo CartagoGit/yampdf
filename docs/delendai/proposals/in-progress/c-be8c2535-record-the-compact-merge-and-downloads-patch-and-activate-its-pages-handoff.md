@@ -2,7 +2,7 @@
 id: c-be8c2535
 title: "Record the compact merge and Downloads patch and activate its Pages handoff"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
