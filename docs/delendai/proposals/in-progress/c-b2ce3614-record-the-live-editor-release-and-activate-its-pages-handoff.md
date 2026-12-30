@@ -2,7 +2,7 @@
 id: c-b2ce3614
 title: "Record the live editor release and activate its Pages handoff"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
