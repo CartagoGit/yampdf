@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.11.9 - 2026-12-30
+
+### Fixed
+
+- Share destination icons and guide visitors through SDK tasks
+
 ## 0.11.8 - 2026-12-30
 
 ### Changed

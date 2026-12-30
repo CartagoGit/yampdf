@@ -6,7 +6,7 @@ import { AppActionButton, AppActionLink } from '../../../../libs/app-shell/app-a
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { StudioComparison, StudioData, StudioVisual } from '../data/studio.model.ts';
 import { NativeCapacityPanel } from './native-capacity-panel.component.tsx';
-import { CoverageOverview } from './coverage.component.tsx';
+import { compareWorkloads, CoverageOverview } from './coverage.component.tsx';
 import type { PreviewLinkLocale } from '../../../../libs/capabilities/preview-link-preferences.constant.ts';
 
 type Locale = PreviewLinkLocale;
@@ -26,7 +26,7 @@ type Copy = {
   downloads: string; summary: string; manifest: string; visuals: string; page: string;
   showOverlay: string; showSideBySide: string; noVisuals: string; selectedData: string;
   sourcePublic: string; sourceCandidate: string; sourceUnknown: string; failureNote: string; candidateVersion: string; currentVersion: string;
-  chartTitle: string; chartDescription: string; speedTitle: string; speedDescription: string; optimizationCandidate: string;
+  chartTitle: string; chartDescription: string; speedTitle: string; chartMetric: string; speedDescription: string; optimizationCandidate: string;
   speedFaster: string; speedSlower: string; speedSimilar: string; noPackages: string; matchedPairs: string;
   reproducibility: string; verifyCommand: string; commandNote: string;
 };
@@ -50,7 +50,7 @@ const copy: Record<Locale, Copy> = {
     showOverlay: 'Show reversible overlay', showSideBySide: 'Show pages side by side', noVisuals: 'No verified page images are attached to this comparison.',
     selectedData: 'Test details', sourcePublic: 'Public release', sourceCandidate: 'Candidate build', sourceUnknown: 'Source not classified',
     failureNote: 'Refresh status is separate from measured comparison evidence.', candidateVersion: 'Candidate version', currentVersion: 'Verified version',
-    chartTitle: 'Time per run', chartDescription: 'All runs use the same time scale.', speedTitle: 'Relative wall time', speedDescription: 'Each package is compared with YamPdf using its own matched samples. Lower median time is faster; only current records with the same verified workload, inputs and environment are grouped.', optimizationCandidate: 'Higher YamPdf medians to investigate: {metrics}.', speedFaster: 'YamPdf is {ratio}× faster than {package}.', speedSlower: 'YamPdf is {ratio}× slower than {package}.', speedSimilar: 'The median wall times are equal.', noPackages: 'Select at least one measured package to show its comparison.', matchedPairs: 'matched pairs', reproducibility: 'Reproducibility', verifyCommand: 'Verify the saved evidence', commandNote: 'Re-measurement requires the exact receipt-bound packages, worker and engine named by this record.',
+    chartTitle: 'Time per run', chartDescription: 'All runs use the same time scale.', speedTitle: 'Compare packages', chartMetric: 'Metric', speedDescription: 'Bars show medians on the same scale. Each package uses its own matched runs against YamPdf.', optimizationCandidate: 'Higher YamPdf medians to investigate: {metrics}.', speedFaster: 'YamPdf is {ratio}× faster than {package}.', speedSlower: 'YamPdf is {ratio}× slower than {package}.', speedSimilar: 'The median wall times are equal.', noPackages: 'Select at least one measured package to show its comparison.', matchedPairs: 'matched pairs', reproducibility: 'Reproducibility', verifyCommand: 'Verify the saved evidence', commandNote: 'Re-measurement requires the exact receipt-bound packages, worker and engine named by this record.',
   },
   es: {
     eyebrow: 'Todas las comparativas', title: 'Rendimiento de PDF',
@@ -70,7 +70,7 @@ const copy: Record<Locale, Copy> = {
     showOverlay: 'Superponer las páginas', showSideBySide: 'Mostrar páginas en paralelo', noVisuals: 'Esta comparación no incluye imágenes de página verificadas.',
     selectedData: 'Detalles de la prueba', sourcePublic: 'Versión pública', sourceCandidate: 'Paquete candidato', sourceUnknown: 'Origen sin clasificar',
     failureNote: 'El estado de actualización es independiente de la evidencia medida.', candidateVersion: 'Versión candidata', currentVersion: 'Versión verificada',
-    chartTitle: 'Tiempo por ejecución', chartDescription: 'Todas las ejecuciones usan la misma escala de tiempo.', speedTitle: 'Tiempo relativo', speedDescription: 'Cada paquete se compara con YamPdf usando sus propias muestras emparejadas. Una mediana menor es más rápida; solo se agrupan registros actuales con la misma carga, entradas y entorno verificados.', optimizationCandidate: 'Medianas más altas de YamPdf que conviene revisar: {metrics}.', speedFaster: 'YamPdf es {ratio}× más rápido que {package}.', speedSlower: 'YamPdf es {ratio}× más lento que {package}.', speedSimilar: 'Los tiempos medianos son iguales.', noPackages: 'Selecciona al menos un paquete medido para mostrar la comparación.', matchedPairs: 'parejas medidas', reproducibility: 'Reproducibilidad', verifyCommand: 'Verificar la evidencia guardada', commandNote: 'Para volver a medir se necesitan los paquetes, worker y motor exactos vinculados a los recibos de este registro.',
+    chartTitle: 'Tiempo por ejecución', chartDescription: 'Todas las ejecuciones usan la misma escala de tiempo.', speedTitle: 'Comparar paquetes', chartMetric: 'Métrica', speedDescription: 'Las barras muestran medianas en una misma escala. Cada paquete se compara con YamPdf usando sus propias ejecuciones emparejadas.', optimizationCandidate: 'Medianas más altas de YamPdf que conviene revisar: {metrics}.', speedFaster: 'YamPdf es {ratio}× más rápido que {package}.', speedSlower: 'YamPdf es {ratio}× más lento que {package}.', speedSimilar: 'Los tiempos medianos son iguales.', noPackages: 'Selecciona al menos un paquete medido para mostrar la comparación.', matchedPairs: 'parejas medidas', reproducibility: 'Reproducibilidad', verifyCommand: 'Verificar la evidencia guardada', commandNote: 'Para volver a medir se necesitan los paquetes, worker y motor exactos vinculados a los recibos de este registro.',
   },
   fr: {
     eyebrow: 'Toutes les comparaisons', title: 'Performances PDF',
@@ -90,7 +90,7 @@ const copy: Record<Locale, Copy> = {
     showOverlay: 'Afficher la superposition réversible', showSideBySide: 'Afficher les pages côte à côte', noVisuals: 'Aucune image de page vérifiée n’est jointe à cette comparaison.',
     selectedData: 'Détails du test', sourcePublic: 'Version publique', sourceCandidate: 'Paquet candidat', sourceUnknown: 'Source non classée',
     failureNote: 'L’état de l’actualisation est distinct des mesures comparatives.', candidateVersion: 'Version candidate', currentVersion: 'Version vérifiée',
-    chartTitle: 'Durée par essai', chartDescription: 'Tous les essais utilisent la même échelle de temps.', speedTitle: 'Durée relative', speedDescription: 'Chaque paquet est comparé à YamPdf avec ses propres échantillons appariés. Une médiane plus faible est plus rapide ; seuls les enregistrements actuels partageant la même charge, les mêmes entrées et le même environnement vérifiés sont regroupés.', optimizationCandidate: 'Médianes plus élevées de YamPdf à examiner : {metrics}.', speedFaster: 'YamPdf est {ratio}× plus rapide que {package}.', speedSlower: 'YamPdf est {ratio}× plus lent que {package}.', speedSimilar: 'Les durées médianes sont identiques.', noPackages: 'Sélectionnez au moins un paquet mesuré pour afficher sa comparaison.', matchedPairs: 'paires mesurées', reproducibility: 'Reproductibilité', verifyCommand: 'Vérifier les preuves enregistrées', commandNote: 'Une nouvelle mesure exige les paquets, le worker et le moteur exacts liés aux reçus de cet enregistrement.',
+    chartTitle: 'Durée par essai', chartDescription: 'Tous les essais utilisent la même échelle de temps.', speedTitle: 'Comparer les paquets', chartMetric: 'Mesure', speedDescription: 'Les barres montrent les médianes à la même échelle. Chaque paquet est comparé à YamPdf sur ses propres essais appariés.', optimizationCandidate: 'Médianes plus élevées de YamPdf à examiner : {metrics}.', speedFaster: 'YamPdf est {ratio}× plus rapide que {package}.', speedSlower: 'YamPdf est {ratio}× plus lent que {package}.', speedSimilar: 'Les durées médianes sont identiques.', noPackages: 'Sélectionnez au moins un paquet mesuré pour afficher sa comparaison.', matchedPairs: 'paires mesurées', reproducibility: 'Reproductibilité', verifyCommand: 'Vérifier les preuves enregistrées', commandNote: 'Une nouvelle mesure exige les paquets, le worker et le moteur exacts liés aux reçus de cet enregistrement.',
   },
   pt: {
     eyebrow: 'Todas as comparações', title: 'Desempenho de PDF',
@@ -110,7 +110,7 @@ const copy: Record<Locale, Copy> = {
     showOverlay: 'Mostrar sobreposição reversível', showSideBySide: 'Mostrar páginas lado a lado', noVisuals: 'Esta comparação não inclui imagens de páginas verificadas.',
     selectedData: 'Detalhes do teste', sourcePublic: 'Versão pública', sourceCandidate: 'Pacote candidato', sourceUnknown: 'Origem não classificada',
     failureNote: 'O estado da atualização é independente das medições comparativas.', candidateVersion: 'Versão candidata', currentVersion: 'Versão verificada',
-    chartTitle: 'Tempo por execução', chartDescription: 'Todas as execuções usam a mesma escala de tempo.', speedTitle: 'Tempo relativo', speedDescription: 'Cada pacote é comparado com YamPdf usando as suas próprias amostras emparelhadas. Uma mediana mais baixa é mais rápida; só são agrupados registos atuais com a mesma carga, entradas e ambiente verificados.', optimizationCandidate: 'Medianas superiores do YamPdf a investigar: {metrics}.', speedFaster: 'YamPdf é {ratio}× mais rápido que {package}.', speedSlower: 'YamPdf é {ratio}× mais lento que {package}.', speedSimilar: 'Os tempos medianos são iguais.', noPackages: 'Selecione pelo menos um pacote medido para mostrar a comparação.', matchedPairs: 'pares medidos', reproducibility: 'Reprodutibilidade', verifyCommand: 'Verificar as evidências guardadas', commandNote: 'Uma nova medição exige os pacotes, o worker e o motor exatos associados aos comprovativos deste registo.',
+    chartTitle: 'Tempo por execução', chartDescription: 'Todas as execuções usam a mesma escala de tempo.', speedTitle: 'Comparar pacotes', chartMetric: 'Métrica', speedDescription: 'As barras mostram medianas na mesma escala. Cada pacote é comparado com YamPdf nas suas próprias execuções emparelhadas.', optimizationCandidate: 'Medianas superiores do YamPdf a investigar: {metrics}.', speedFaster: 'YamPdf é {ratio}× mais rápido que {package}.', speedSlower: 'YamPdf é {ratio}× mais lento que {package}.', speedSimilar: 'Os tempos medianos são iguais.', noPackages: 'Selecione pelo menos um pacote medido para mostrar a comparação.', matchedPairs: 'pares medidos', reproducibility: 'Reprodutibilidade', verifyCommand: 'Verificar as evidências guardadas', commandNote: 'Uma nova medição exige os pacotes, o worker e o motor exatos associados aos comprovativos deste registo.',
   },
 };
 
@@ -277,45 +277,53 @@ function MetricCards({ item, locale, t }: { item: StudioComparison; locale: Loca
 }
 
 function MultiComparatorChart({ items, locale, t }: { items: readonly StudioComparison[]; locale: Locale; t: Copy }) {
-  const rows = items.filter((item) => item.status === 'comparable').flatMap((item) => {
-    const labels = metricLabels(t);
-    const medians = pairedMedians(item).map(metric => ({ ...metric, label: labels[metric.key] }));
-    const wall = medians.find(({ key }) => key === 'wallMs');
-    if (!wall || wall.left === null || wall.right === null || wall.left <= 0 || wall.right <= 0) return [];
-    const { left, right, count: pairedCount } = wall;
-    const slower = left > right;
-    const ratio = slower ? left / right : right / left;
-    const higherMetrics = medians.flatMap(({ gap, label, unit }) =>
-      gap === null ? [] : [`${label} +${formatNumber(gap, locale, unit)}`]);
-    return [{ item, left, right, pairedCount, slower, ratio, medians, higherMetrics }];
-  });
-  if (!rows.length) return null;
-  const maximum = Math.max(...rows.flatMap(({ left, right }) => [left, right]));
+  const [requested, setRequested] = useState<typeof comparisonMetrics[number]['key']>('wallMs');
+  const labels = metricLabels(t);
+  const rows = items.filter(item => item.status === 'comparable').map(item => ({ item, medians: pairedMedians(item) }));
+  const options = comparisonMetrics.filter(({ key }) =>
+    rows.some(({ medians }) => medians.some(metric => metric.key === key && metric.count > 0)));
+  const selected = options.find(metric => metric.key === requested) ?? options[0];
+  if (!selected) return null;
+  const comparisons = rows.map(row => ({ ...row, value: row.medians.find(metric => metric.key === selected.key)! }));
+  const maximum = Math.max(...comparisons.flatMap(({ value }) => [value.left ?? 0, value.right ?? 0]));
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
   return (
     <figure class="bench-studio__speed-chart" data-testid="bench-studio-multi-comparator-chart" aria-labelledby="bench-speed-title">
-      <figcaption><h2 id="bench-speed-title">{t.speedTitle}</h2><p>{t.speedDescription}</p></figcaption>
-      <ol class="bench-studio__speed-list">
-        {rows.map(({ item, left, right, pairedCount, slower, ratio, medians, higherMetrics }) => {
-          const ratioText = number.format(ratio);
-          const speedText = ratio === 1 ? t.speedSimilar
-            : (slower ? t.speedSlower : t.speedFaster).replace('{ratio}', ratioText).replace('{package}', `${item.right.library} ${item.right.version}`);
+      <figcaption>
+        <div class="bench-studio__section-heading">
+          <h2 id="bench-speed-title">{t.speedTitle}</h2>
+          <label>{t.chartMetric}
+            <AppSelect data-testid="bench-chart-metric" value={selected.key} onChange={event => {
+              const next = options.find(metric => metric.key === event.currentTarget.value);
+              if (next) setRequested(next.key);
+            }}>
+              {options.map(({ key }) => <option key={key} value={key}>{labels[key]}</option>)}
+            </AppSelect>
+          </label>
+        </div>
+        <p>{t.speedDescription}</p>
+      </figcaption>
+      <ol class="bench-studio__speed-list" aria-live="polite">
+        {comparisons.map(({ item, value, medians }) => {
+          const { left, right, count, unit } = value;
+          const higherMetrics = medians.flatMap(({ gap, key, unit }) =>
+            gap === null ? [] : [`${labels[key]} +${formatNumber(gap, locale, unit)}`]);
+          const speedText = selected.key === 'wallMs' && left !== null && right !== null && left > 0 && right > 0
+            ? (left === right ? t.speedSimilar : (left > right ? t.speedSlower : t.speedFaster)
+              .replace('{ratio}', number.format(Math.max(left, right) / Math.min(left, right)))
+              .replace('{package}', `${item.right.library} ${item.right.version}`))
+            : null;
           return <li class="bench-studio__speed-item" key={item.key} data-comparator-id={item.right.library}>
-            <header><h3>{item.right.library} <span>{item.right.version}</span></h3><span>{new Intl.NumberFormat(locale).format(pairedCount)} {t.matchedPairs}</span></header>
-            <div class="bench-studio__speed-bars">
+            <header><h3>{item.right.library} <span>{item.right.version}</span></h3><span>{count ? `${number.format(count)} ${t.matchedPairs}` : t.notReported}</span></header>
+            {left !== null && right !== null && <div class="bench-studio__speed-bars" aria-label={labels[selected.key]} role="group">
               {([{ label: item.left.library, value: left, tone: 'baseline' }, { label: item.right.library, value: right, tone: 'alternative' }] as const).map(({ label, value, tone }) => (
                 <div class="bench-studio__speed-bar-row" key={tone}>
-                  <span>{label}</span><div class="bench-studio__speed-track" aria-hidden="true"><i class={`bench-studio__speed-fill bench-studio__speed-fill--${tone}`} style={{ width: `${100 * value / maximum}%` }} /></div>
-                  <strong>{formatNumber(value, locale, 'ms')}</strong>
+                  <span>{label}</span><div class="bench-studio__speed-track" aria-hidden="true"><i class={`bench-studio__speed-fill bench-studio__speed-fill--${tone}`} style={{ width: `${maximum ? 100 * value / maximum : 0}%` }} /></div>
+                  <strong>{formatNumber(value, locale, unit)}</strong>
                 </div>
               ))}
-            </div>
-            <dl class="bench-studio__speed-metrics">
-              {medians.map((metric) => metric.left === null && metric.right === null ? null : <div key={metric.key}>
-                <dt>{metric.label}{metric.count !== pairedCount && ` (${number.format(metric.count)} ${t.matchedPairs})`}</dt><dd>{item.left.library}: {formatNumber(metric.left, locale, metric.unit)} · {item.right.library}: {formatNumber(metric.right, locale, metric.unit)}</dd>
-              </div>)}
-            </dl>
-            <p class="bench-studio__speed-ratio">{speedText}</p>
+            </div>}
+            {speedText && <p class="bench-studio__speed-ratio">{speedText}</p>}
             {higherMetrics.length > 0 && <p class="bench-studio__speed-candidate" data-testid="bench-studio-optimization-candidate">{t.optimizationCandidate.replace('{metrics}', higherMetrics.join(', '))}</p>}
           </li>;
         })}
@@ -519,7 +527,7 @@ export function StudioView({ locale, assetBase, data, loadError = false }: Props
   const selectedComparisons = cohort.filter((item) => selectedAlternativeIds.includes(alternativeId(item)));
   const selected = selectedAlternativeIds.length === 0 ? undefined
     : selectedComparisons.find((item) => item.key === selection.comparison) ?? selectedComparisons[0] ?? selectedRecord;
-  const workloads = [...new Set((eligibleForLanguage.length ? eligibleForLanguage : comparisonsForLanguage).map((item) => item.workloadId))].sort();
+  const workloads = [...new Set((eligibleForLanguage.length ? eligibleForLanguage : comparisonsForLanguage).map((item) => item.workloadId))].sort(compareWorkloads);
   const laneAttempt = data.laneAttempts?.find(({ language }) => language === selection.language);
 
   useEffect(() => {

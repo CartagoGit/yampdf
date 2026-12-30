@@ -4,6 +4,17 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.19 - 2026-12-30
+
+### Added
+
+- Compare matched resource and PDF size medians on the same scale
+
+### Fixed
+
+- Align each library with its measurements and sort workloads numerically
+- Share destination icons and guide visitors through SDK tasks
+
 ## 0.1.18 - 2026-12-30
 
 ### Added
