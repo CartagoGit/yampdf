@@ -100,6 +100,7 @@ fn the_repeated_document_holds_one_body() {
 fn every_page_shares_the_same_content_stream() {
     let source = page_with_a_body_of(4 * 1024);
     let pdf = repeat(&source, 200, "repeat").expect("repeat must succeed");
+    assert!(pdf.windows(7).any(|w| w == b"/ObjStm"), "pack repeated page dictionaries");
     let contents = page_contents(&pdf);
     assert_eq!(contents.len(), 200, "the repeated document must have 200 pages");
     let first = contents[0];
