@@ -40,70 +40,73 @@ export function DistributionPage({
         <p class="lede">{t.matrixIntro}</p>
       </section>
       <InstallGuides locale={locale} base={base} distribution={distribution} />
-      <div class="stat-strip">
-        <div>
-          <strong>{distribution.supportStatus}</strong>
-          <span>{t.supportPosture}</span>
+      <details class="reference">
+        <summary>{t.tableCaption}</summary>
+        <div class="stat-strip">
+          <div>
+            <strong>{distribution.supportStatus}</strong>
+            <span>{t.supportPosture}</span>
+          </div>
+          <div>
+            <strong>{distribution.bindingCount}</strong>
+            <span>{t.bindingFamilies}</span>
+          </div>
+          <div>
+            <strong>{distribution.targets.length}</strong>
+            <span>{t.plannedTargets}</span>
+          </div>
         </div>
-        <div>
-          <strong>{distribution.bindingCount}</strong>
-          <span>{t.bindingFamilies}</span>
-        </div>
-        <div>
-          <strong>{distribution.targets.length}</strong>
-          <span>{t.plannedTargets}</span>
-        </div>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <caption class="sr-only">{t.tableCaption}</caption>
-          <thead>
-            <tr>
-              <th>{t.component}</th>
-              <th>{t.carried}</th>
-              <th>{t.gitRelease}</th>
-              <th>{t.registry}</th>
-              <th>{t.status}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {distribution.rows.map((row) => (
-              <tr key={row.id}>
-                <th scope="row">{row.title}</th>
-                <td>
-                  <code>{row.version}</code>
-                </td>
-                <td>
-                  {row.releasedVersion ? (
-                    <code>{row.releasedVersion}</code>
-                  ) : (
-                    "—"
-                  )}
-                </td>
-                <td>
-                  {row.installation.kind === "published" ? (
-                    <div>
-                      <a href={row.installation.url}>{row.registry}</a>
-                      <small><code>{row.installation.command}</code></small>
-                    </div>
-                  ) : row.registry ?? row.plannedRegistry ?? t.localOnly}
-                  {!row.registry && row.plannedRegistry && <small>{t.plannedRegistry}</small>}
-                </td>
-                <td>
-                  <span class={`badge ${row.state}`}>{label(row.state)}</span>
-                  {row.publishedVersion && (
-                    <small>{row.publishedVersion}</small>
-                  )}
-                  {row.state === "verified" && <small>{t.releaseNote}</small>}
-                </td>
+        <div class="table-wrap">
+          <table>
+            <caption class="sr-only">{t.tableCaption}</caption>
+            <thead>
+              <tr>
+                <th>{t.component}</th>
+                <th>{t.carried}</th>
+                <th>{t.gitRelease}</th>
+                <th>{t.registry}</th>
+                <th>{t.status}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {distribution.rows.map((row) => (
+                <tr key={row.id}>
+                  <th scope="row">{row.title}</th>
+                  <td>
+                    <code>{row.version}</code>
+                  </td>
+                  <td>
+                    {row.releasedVersion ? (
+                      <code>{row.releasedVersion}</code>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                  <td>
+                    {row.installation.kind === "published" ? (
+                      <div>
+                        <a href={row.installation.url}>{row.registry}</a>
+                        <small><code>{row.installation.command}</code></small>
+                      </div>
+                    ) : row.registry ?? row.plannedRegistry ?? t.localOnly}
+                    {!row.registry && row.plannedRegistry && <small>{t.plannedRegistry}</small>}
+                  </td>
+                  <td>
+                    <span class={`badge ${row.state}`}>{label(row.state)}</span>
+                    {row.publishedVersion && (
+                      <small>{row.publishedVersion}</small>
+                    )}
+                    {row.state === "verified" && <small>{t.releaseNote}</small>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
       {distribution.rows.some((row) => row.secondaryChannels?.length) && (
-        <section class="runtime-matrix" aria-labelledby="secondary-distribution-title">
-          <h2 id="secondary-distribution-title">{downloadsCopy[locale].secondaryChannels}</h2>
+        <details class="reference runtime-matrix">
+          <summary id="secondary-distribution-title">{downloadsCopy[locale].secondaryChannels}</summary>
           <div class="runtime-matrix__grid">
             {distribution.rows.map((row) => row.secondaryChannels?.length ? (
               <AppPanel as="article" key={row.id} className="runtime-matrix__component">
@@ -112,10 +115,10 @@ export function DistributionPage({
               </AppPanel>
             ) : null)}
           </div>
-        </section>
+        </details>
       )}
-      <section class="runtime-matrix" aria-labelledby="runtime-compatibility">
-        <h2 id="runtime-compatibility">{t.compatibility}</h2>
+      <details class="reference runtime-matrix" id="runtime-compatibility">
+        <summary>{t.compatibility}</summary>
         <p>{t.compatibilityNote}</p>
         <div class="runtime-matrix__grid">
           {distribution.rows.filter(({ runtimes }) => runtimes.length > 0).map((row) => (
@@ -135,11 +138,11 @@ export function DistributionPage({
             </AppPanel>
           ))}
         </div>
-      </section>
-      <AppPanel as="section" className="note">
-        <h2>{t.targetsTitle}</h2>
+      </details>
+      <details class="reference">
+        <summary>{t.targetsTitle}</summary>
         <p>{distribution.targets.join(" · ")}</p>
-      </AppPanel>
+      </details>
     </SiteLayout>
   );
 }

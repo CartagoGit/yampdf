@@ -237,21 +237,8 @@
 				background: var(--panel-soft);
 			}
 
-			&::after {
-				content: '';
-				position: absolute;
-				inset: 100% auto auto 50%;
-				width: .68rem;
-				height: .85rem;
-				background: var(--brand-red);
-				clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 70%, 0 100%);
-				transform: translate(-50%, -.4rem) scaleY(0);
-				transform-origin: top;
-			}
-
-			&[aria-current]::after { transform: translate(-50%, -.4rem) scaleY(1); }
 			@media (prefers-reduced-motion: no-preference) {
-				&::after, .app-shell__destination-icon { transition: transform var(--speed) var(--motion-emphasized); }
+				.app-shell__destination-icon { transition: transform var(--speed) var(--motion-emphasized); }
 				&:is(:hover, :focus-visible) .app-shell__destination-icon { transform: translateY(-2px) rotate(-6deg); }
 				&:active .app-shell__destination-icon { transform: scale(.9); }
 			}

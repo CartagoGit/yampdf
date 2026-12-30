@@ -128,7 +128,8 @@ article:not(.app-panel, .install__guide) {
 
   &__component {
     padding: 1rem;
-    border: 1px solid var(--line);
+    border: 0;
+    box-shadow: none;
     background: var(--panel);
     overflow-wrap: anywhere;
 
@@ -215,7 +216,7 @@ article:not(.app-panel, .install__guide) {
 }
 .stat-strip div {
   padding: var(--panel-padding);
-  border-left: 3px solid var(--accent);
+  background: var(--panel-soft);
 }
 .stat-strip strong,
 .stat-strip span {
@@ -286,6 +287,20 @@ small {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 1rem;
     margin-bottom: 1.5rem;
+  }
+
+  :is(.playground__controls, .playground__handoff) {
+    .dd-btn {
+      border: 0;
+      min-height: 44px;
+      text-align: start;
+      gap: var(--space-2);
+      background: var(--panel-soft);
+    }
+    .dd-menu { border: 0; background: var(--panel); }
+    .dd-caret { width: .8rem; flex-shrink: 0; }
+    .dd-value { white-space: normal; overflow-wrap: anywhere; }
+    .dd-option { white-space: normal; min-height: 44px; }
   }
 
   &__handoff {
@@ -676,4 +691,42 @@ main {
 @keyframes section-reveal {
   from { opacity: 0; translate: 0 -.3rem; }
   to { opacity: 1; translate: 0 0; }
+}
+
+.reference {
+  margin: var(--space-2) var(--page-gutter);
+  padding: 0 var(--space-4);
+  background: color-mix(in srgb, var(--panel-soft) 46%, transparent);
+  border-radius: var(--radius-md);
+
+  > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding-block: 1rem;
+    cursor: pointer;
+    font-weight: 650;
+    list-style: none;
+    &::-webkit-details-marker { display: none; }
+    &::after {
+      content: "+";
+      color: var(--accent-text);
+      font: 1.5rem/1 var(--font-code);
+      transition: transform var(--speed) var(--motion-standard);
+    }
+    &:hover { color: var(--accent-text); }
+  }
+  &[open] {
+    padding-bottom: var(--space-4);
+    > summary::after { transform: rotate(45deg); }
+  }
+  .table-wrap, .stat-strip { padding-inline: 0; }
+}
+
+main pre code {
+  @each $token in at, st, cm, kw, pr, nm, pn {
+    .tk-#{$token} { color: var(--tk-#{$token}); }
+  }
+  .tk-cm { font-style: italic; }
 }
