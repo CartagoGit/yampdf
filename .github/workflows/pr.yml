@@ -191,18 +191,17 @@ jobs:
         with:
           workspaces: product/yampdf/core
       - run: bun install --frozen-lockfile
-      - name: Build native projection worker
-        run: bun run build
+      - name: Build projection toolbox and native worker
+        uses: ./.github/actions/build-toolbox
+        with:
+          cache-mode: read
+          build-native-worker: "true"
       - name: Cache pinned engine
         uses: actions/cache@v6
         with:
           path: .cache/yampdf/engine
           key: engine-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('product/yampdf/core/toolchain/chrome-headless-shell.json') }}
       - run: bun run fetch-engine
-      - name: Build projection toolbox
-        uses: ./.github/actions/build-toolbox
-        with:
-          cache-mode: read
       - uses: ./.github/actions/prepare-image-corpus
       - name: Test Preview
         shell: bash

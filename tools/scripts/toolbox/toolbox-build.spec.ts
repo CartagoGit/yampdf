@@ -156,3 +156,45 @@ test('Maven mirrors are bounded and only pinned bytes reach extraction', () => {
 		rmSync(temp, { recursive: true, force: true });
 	}
 });
+
+test.each([
+	{ hit: false, worker: 0, toolbox: 0 },
+	{ hit: true, worker: 0, toolbox: 0 },
+	{ hit: true, worker: 17, toolbox: 0 },
+	{ hit: false, worker: 0, toolbox: 23 },
+	{ hit: false, worker: 17, toolbox: 23 },
+])('Preview joins both builds on hit=$hit worker=$worker toolbox=$toolbox', ({ hit, worker, toolbox }) => {
+	const scratch = mkdtempSync(join(tmpdir(), 'yampdf-preview-prerequisites-'));
+	try {
+		if (hit) writeFileSync(join(scratch, 'index.json'), '{}');
+		const result = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', `
+			bun() {
+				local own=worker peer=toolbox status=${worker}
+				if [[ "$*" == "run toolbox build${hit ? ' --local-cache-from=.' : ''}" ]]; then
+					own=toolbox peer=worker status=${toolbox}
+				elif [[ "$*" != "run build" ]]; then
+					return 99
+				fi
+				touch "$own.started"
+				for i in {1..100}; do
+					if [[ -f "$peer.started" ]]; then
+						echo "$own" > "$own.finished"
+						return "$status"
+					fi
+					sleep .01
+				done
+				return 98
+			}
+			${build}
+		`], {
+			cwd: scratch, timeout: 5000,
+			env: { ...process.env, BUILD_NATIVE_WORKER: 'true', TOOLBOX_CACHE_PATH: '.', TOOLBOX_CACHE_HIT: String(hit), TOOLBOX_CACHE_WRITER: 'false' },
+		});
+		expect(result.status).toBe(worker || toolbox);
+		for (const name of ['worker', 'toolbox']) {
+			expect(readFileSync(join(scratch, name + '.finished'), 'utf8').trim()).toBe(name);
+		}
+	} finally {
+		rmSync(scratch, { recursive: true, force: true });
+	}
+});
