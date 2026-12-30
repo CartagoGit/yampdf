@@ -2,7 +2,7 @@
 id: x-93dd01d6
 title: "Make download dates and counts readable and simplify benchmark surfaces"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
