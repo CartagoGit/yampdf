@@ -2,7 +2,7 @@
 id: f-8068f2f0
 title: "Use licensed language logos across Docs and Downloads"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: apps
 date: 2026-12-30
@@ -35,13 +35,17 @@ Downloads and the docs surface need clear language identification. The owner sup
 - global_gate: none
 
 ### S1 — S1
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:assets/languages/c.svg`, `new:assets/languages/cplusplus.svg`, `new:assets/languages/csharp.svg`, `new:assets/languages/dotnetcore.svg`, `new:assets/languages/go.svg`, `new:assets/languages/java.svg`, `new:assets/languages/javascript.svg`, `new:assets/languages/kotlin.svg`, `new:assets/languages/php.svg`, `new:assets/languages/python.svg`, `new:assets/languages/ruby.svg`, `new:assets/languages/rust.svg`, `new:assets/languages/typescript.svg`, `new:assets/languages/LICENSE`, `new:assets/languages/SOURCE.md`, `new:libs/app-shell/language-icons.constant.ts`, `new:libs/app-shell/tests/language-icons.spec.ts`, `apps/docs/src/server/build.script.ts`, `apps/downloads/src/components/downloads-chart.component.tsx`, `apps/downloads/src/styles/downloads.scss`, `new:apps/downloads/tests/downloads-chart.spec.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun test libs/app-shell/tests/language-icons.spec.ts apps/downloads/tests/downloads-chart.spec.ts` validates source hashes and SVG safety, all aliases, inherited-key rejection, /yampdf/ URLs, and neutral logo contrast across all six themes"
   - "`bun run typecheck` passes"
+- shipped-in: `efe0cb94fb49`
+- ledger: {"activeMs":199711,"agent":"gpt-6-luna","at":"2026-12-30T17:23:56.711Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-8068f2f0-S1/use-licensed-language-logos-across-docs-and","wallMs":199711}
+- review-state: in_review
+- review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass libs/app-shell/tests/language-icons.spec.ts,apps/downloads/tests/downloads-chart.spec.ts @d4c8017
 
 ## acceptance
