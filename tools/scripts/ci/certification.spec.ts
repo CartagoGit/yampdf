@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { decodeCertificationAudit, decodeCertificationAuditJson, encodeCertificationAudit, evaluateCumulativeCertification } from './certification.service.ts';
-import { boundedCommandOutput, compareCertificationTrees, extractAuditArchive, proveReleaseMetadataPaths, readCertificationHistory, reusableSurfaceBases, selectCertificationArtifact, SURFACES } from './certification.script.ts';
+import { inspectCertificationAttempt, boundedCommandOutput, compareCertificationTrees, extractAuditArchive, proveReleaseMetadataPaths, readCertificationHistory, reusableSurfaceBases, selectCertificationArtifact, SURFACES } from './certification.script.ts';
 import type {
 	CertificationJobResult,
 	ICertificationCommit,
@@ -1457,4 +1457,26 @@ test('rejects malformed commit ancestry instead of classifying a partial graph',
 	expect(result.surfaces[0]?.covered).toBeFalse();
 	expect(result.advancedRecords).toEqual([]);
 	expect(result.diagnostics).toContain('commit-graph:cycle');
+});
+
+test('retained evidence reports the failed stage without leaking a remote error', async () => {
+	const messages: string[] = [];
+	const report = (message: string) => messages.push(message);
+	const reader = {
+		artifacts: async () => [{ id: 21, name: 'yampdf-certification-v3-1', expired: false }],
+		jobs: async () => FAILED_RUN_JOBS,
+		audit: async () => FAILED_RUN_AUDIT,
+	};
+	const verify = () => [{ name: 'core', sha: FAILED_RUN.head_sha, sourceRun: `${FAILED_RUN.id}.1` }];
+	const fail = () => { throw new Error('redacted-signed-url'); };
+	expect(await inspectCertificationAttempt(FAILED_RUN, verify, reader, report)).toEqual(verify());
+	expect(await inspectCertificationAttempt(FAILED_RUN, verify, { ...reader, artifacts: async () => [] }, report)).toEqual([]);
+	for (const key of ['artifacts', 'jobs', 'audit'] as const) {
+		expect(await inspectCertificationAttempt(FAILED_RUN, verify, { ...reader, [key]: fail }, report)).toEqual([]);
+	}
+	expect(await inspectCertificationAttempt(FAILED_RUN, fail, reader, report)).toEqual([]);
+	expect(messages).toEqual([
+		'verified surface count = 1', 'has no live supported artifact', 'failed during artifact listing',
+		'failed during job listing', 'failed during audit download or decoding', 'failed during record validation',
+	].map((suffix) => `Certification ${FAILED_RUN.id}.1 ${suffix}`));
 });
