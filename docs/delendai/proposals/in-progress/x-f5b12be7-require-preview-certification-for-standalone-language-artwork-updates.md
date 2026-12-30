@@ -2,7 +2,7 @@
 id: x-f5b12be7
 title: "Require Preview certification for standalone language artwork updates"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
