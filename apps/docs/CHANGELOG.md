@@ -4,6 +4,26 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.17 - 2026-12-30
+
+### Changed
+
+- Slide the shared destination highlight and tighten workspace footers
+- Share the WeasyPrint font map and version common render typography independently of historical workloads
+
+### Fixed
+
+- Load localized Pages resumes as clean templates
+- Use compact shared SDK language labels
+- Enlarge original language artwork in selectors
+- Use readable language artwork in filter pills
+- Initialize SDK jobs directly from project files
+- Bind each localized Pages destination to its release owner
+- Compile Less offline and export the rendered stylesheet with its source
+- Expand the full source set and copy individual files in place
+- Keep source choices readable and zoom individual project files
+- Preserve source comparison scroll and identify file controls
+
 ## 0.1.16 - 2026-12-30
 
 ### Added
