@@ -2,7 +2,7 @@
 id: c-637d23b9
 title: "Record the browser inspection release and activate its Pages handoff"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
