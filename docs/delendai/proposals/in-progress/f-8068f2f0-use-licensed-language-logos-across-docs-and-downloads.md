@@ -42,6 +42,7 @@ Downloads and the docs surface need clear language identification. The owner sup
 - acceptance:
   - "`bun test libs/app-shell/tests/language-icons.spec.ts apps/downloads/tests/downloads-chart.spec.ts` validates source hashes and SVG safety, all aliases, inherited-key rejection, /yampdf/ URLs, and neutral logo contrast across all six themes"
   - "`bun run typecheck` passes"
+- criterion-evidence: 1 pass libs/app-shell/tests/language-icons.spec.ts,apps/downloads/tests/downloads-chart.spec.ts @d4c8017
 
 ## acceptance
 
