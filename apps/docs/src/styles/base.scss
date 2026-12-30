@@ -168,7 +168,7 @@ article:not(.app-panel, .install__guide) {
 }
 .site-footer {
   padding-inline: var(--page-gutter);
-  border-top: 1px solid var(--line-soft);
+  border: 0;
   grid-template-columns: minmax(0, 1fr) auto minmax(240px, 1fr);
   font-size: .82rem;
 
@@ -187,7 +187,16 @@ article:not(.app-panel, .install__guide) {
   }
 
   &__identity { flex-direction: column; align-items: flex-start; }
-  &__version { font-weight: 800; font-family: var(--font-code); }
+  &__version {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    max-width: 19rem;
+    font-weight: 700;
+    font-family: var(--font-code);
+  }
+  .f-link { border: 0; background: transparent; flex-shrink: 0; width: 44px; height: 44px; }
   &__links {
     justify-content: center;
     small { flex-basis: 100%; text-align: center; font-size: inherit; }
@@ -644,24 +653,12 @@ small {
     background: var(--panel);
     &:hover, &:focus-visible { background: var(--panel-soft); border-color: var(--focus); }
   }
-  @media (width <= 700px) {
-    .app-shell__tools { flex: 1 1 0; }
-    .app-shell__controls {
-      width: auto;
-      grid-template-columns: repeat(2, minmax(0, 3.8rem));
-      .field-label { justify-content: center; font-size: .65rem; }
-      .field-icon { display: none; }
-      .dd-value {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
-      }
-      .dd-menu { left: auto; min-width: min(13rem, 60vw); }
-      .dd-btn { min-height: 44px; }
-    }
-    .app-shell__navigation a { font-size: .81rem; }
+  > .app-shell__tools .field-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 

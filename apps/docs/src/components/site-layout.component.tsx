@@ -1,5 +1,5 @@
 /** @jsx h */
-import { createContext, h } from "preact";
+import { createContext, Fragment, h } from "preact";
 import type { ComponentChildren } from "preact";
 import { useContext } from "preact/hooks";
 import { copy, type Locale } from "../i18n/site.constant";
@@ -85,7 +85,25 @@ export function SiteLayout({
           identity={<AppIdentity assetBase={base} locale={locale} href={docsHref(base, locale)}
             name={items.find(({ current }) => current)?.label ?? t.navHome} label={`YamPdf · ${t.navHome}`} />}
           navigation={{ items, label: t.navLabel, className: "app-shell__navigation" }}
-          controls={<PreferenceControls locale={locale} assetBase={base} localeLinks={localeLinks} />}
+          controls={<Fragment>
+            <PreferenceControls locale={locale} assetBase={base} localeLinks={localeLinks} />
+            <button type="button" class="site-menu" aria-label={t.navLabel} aria-expanded="false"
+              aria-haspopup="dialog" aria-controls="site-drawer" hidden>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <path d="M3 5h18M3 12h18M3 19h18" />
+              </svg>
+            </button>
+            <dialog id="site-drawer" class="site-drawer" aria-label={t.navLabel}>
+              <div class="site-drawer__heading">
+                <strong>{t.navLabel}</strong>
+                <button type="button" class="site-menu" aria-label={t.reader.close}>
+                  <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                    <path d="m5 5 14 14M19 5 5 19" />
+                  </svg>
+                </button>
+              </div>
+            </dialog>
+          </Fragment>}
         />
         <noscript>{alternatives.map(({ target, href }) => (
           <a key={target} class="site-locale-fallback" href={href} lang={target}>{LOCALE_LABELS[target]}</a>
@@ -93,14 +111,29 @@ export function SiteLayout({
         <main id="site-content" tabIndex={-1}>{children}</main>
         <AppFooter className="site-footer">
           <div class="site-footer__identity">
-            <a class="site-footer__version" href={`${repository}/releases/tag/${component}/v${version}`}>
-              {labels[section]} v{version}
-            </a>
-            <a href={`${repository}/releases/tag/v${projectVersion}`}>YamPdf v{projectVersion}</a>
+            {[
+              [`${labels[section]} v${version}`, `${component}/v${version}`],
+              [`YamPdf v${projectVersion}`, `v${projectVersion}`],
+            ].map(([label, tag]) => (
+              <span class="site-footer__version" key={tag}>
+                {label}
+                <a class="f-link" href={`${repository}/releases/tag/${tag}`} aria-label={label} title={label}>
+                  <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none" aria-hidden="true">
+                    <path d="M3 3h9l9 9-9 9-9-9z"/><circle cx="8" cy="8" r="1.5"/>
+                  </svg>
+                </a>
+              </span>
+            ))}
           </div>
           <nav class="site-footer__links" aria-label={t.navLabel}>
-            <a href={docsHref(base, locale, DOCS_PAGES.distribution)}>{t.navDistribution}</a>
-            <a href={repository}>{t.navRepository}</a>
+            <a class="f-link" href={docsHref(base, locale, DOCS_PAGES.distribution)} aria-label={t.navDistribution} title={t.navDistribution}>
+              <DestinationIcon page="distribution" />
+            </a>
+            <a class="f-link" href={repository} aria-label={t.navRepository} title={t.navRepository}>
+              <svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none" aria-hidden="true">
+                <path d="M9 6 3 12l6 6m6-12 6 6-6 6M14 3l-4 18"/>
+              </svg>
+            </a>
             <small>© {OWNER_YEAR} {OWNER_NAME}</small>
           </nav>
           <nav class="f-links" aria-label={OWNER_NAME} dangerouslySetInnerHTML={{ __html: ownerLinksHtml() }} />
