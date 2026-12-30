@@ -4,7 +4,7 @@ import { collectDownloadSnapshot, detectCumulativeCounterResets } from './downlo
 
 // These public APIs allow a cross-origin GET from Pages. The collector constructs
 // every URL from a registry identity, never from a link supplied by a snapshot.
-const browserRegistries = new Set(['npm', 'packagist', 'crates.io', 'nuget.org']);
+const browserRegistries = new Set(['npm', 'packagist', 'crates.io', 'nuget.org', 'rubygems']);
 type Fetcher = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
 function sourceKey(item: DownloadObservation): string {
@@ -47,7 +47,7 @@ export async function refreshPublicDownloads(
 		return result;
 	};
 	const samples = await Promise.all(eligible.map(item =>
-		collectDownloadSnapshot([item], window, { now: () => now, fetch: request })));
+		collectDownloadSnapshot([item], window, { now: () => now, fetch: request, gemOverview: true })));
 	const rows = samples.flatMap(sample => sample.observations.filter(item => item.registry === 'npm'));
 	const activity = samples.flatMap(sample => sample.registryActivity ?? []);
 	const counters = samples.flatMap(sample => sample.registryCounters ?? []);

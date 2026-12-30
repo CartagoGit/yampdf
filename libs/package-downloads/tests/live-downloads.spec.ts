@@ -66,3 +66,21 @@ test('package routes avoid unrelated registry requests and keep the original sna
 	expect(calls).toHaveLength(1);
 	expect(calls[0]).toStartWith('https://azuresearch-usnc.nuget.org/');
 });
+
+test('RubyGems overview refreshes a matching gem without assigning newer downloads to an older version', async () => {
+	const before = await collectDownloadSnapshot([identity('rubygems', 'ruby')], requestedWindow(90, yesterday), {
+		now: () => yesterday, fetch: async () => Response.json({ total_downloads: 23, version_downloads: 6 }),
+	});
+	const url = 'https://rubygems.org/api/v1/gems/yampdf.json';
+	const refresh = async (version: string, name = 'yampdf') => refreshPublicDownloads(before, 'ruby', async input => {
+		expect(String(input)).toBe(url);
+		return Response.json({ name, version, downloads: 28, version_downloads: 9 });
+	}, today);
+	expect((await refresh('1.0.0')).registryCounters?.map(item => [item.downloads, item.provenance?.url])).toEqual([[28, url], [9, url]]);
+	const newer = await refresh('1.0.1');
+	expect(newer.registryCounters?.find(item => item.level === 'package')?.downloads).toBe(28);
+	expect(newer.registryCounters?.find(item => item.level === 'version')).toMatchObject({
+		downloads: 6, version: '1.0.0', observedAt: yesterday.toISOString(),
+	});
+	expect(await refresh('1.0.0', 'different')).toBe(before);
+});

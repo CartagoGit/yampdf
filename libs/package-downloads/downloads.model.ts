@@ -12,13 +12,14 @@ export function isRegistryCounterSource(value: unknown): value is RegistryCounte
 	return REGISTRY_COUNTER_SOURCES.some(source => source === value);
 }
 
-export function registryCounterUrl(source: RegistryCounterSource, packageName: string, version: string): string | null {
+export function registryCounterUrl(source: RegistryCounterSource, packageName: string, version: string, gemOverview = false): string | null {
 	if (source === 'packagist') {
 		return /^[a-z0-9][a-z0-9_.-]{0,62}\/[a-z0-9][a-z0-9_.-]{0,62}$/u.test(packageName)
 			? `https://packagist.org/packages/${packageName}/stats.json` : null;
 	}
-	return /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/u.test(packageName) && /^\d[A-Za-z0-9._-]{0,62}$/u.test(version)
-		? `https://rubygems.org/api/v1/downloads/${packageName}-${version}.json` : null;
+	if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/u.test(packageName) || !/^\d[A-Za-z0-9._-]{0,62}$/u.test(version)) return null;
+	return gemOverview ? `https://rubygems.org/api/v1/gems/${packageName}.json`
+		: `https://rubygems.org/api/v1/downloads/${packageName}-${version}.json`;
 }
 
 export const PACKAGE_REGISTRY_ORIGINS = {
