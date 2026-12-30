@@ -1,31 +1,15 @@
-// Keep the shared chrome visible during a document swap, even without JS.
-@media (width > 62rem) { :root { scrollbar-gutter: stable; } }
-.site-header.app-shell__bar, .site-footer { animation: none; }
+// Keep the outer viewport stationary and let long articles scroll inside it.
+main {
+  position: relative;
+  flex: 1 0 auto;
+  min-width: 0;
 
-@media (prefers-reduced-motion: no-preference) {
-  @view-transition { navigation: auto; }
-
-  .site-header { view-transition-name: masthead; }
-  .site-footer { view-transition-name: colophon; }
-
-  ::view-transition-group(*) {
-    animation-duration: var(--speed-slow);
-    animation-timing-function: var(--motion-emphasized);
+  @media screen and (min-width: 961px) and (min-height: 560px) {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--thumb) transparent;
+    scroll-padding-block: var(--space-3);
   }
-
-  // The root captures only the viewport, including on long comparison pages.
-  ::view-transition-old(root) { animation: sheet-out var(--speed) ease-in both; }
-  ::view-transition-new(root) { animation: sheet-in var(--speed-slow) var(--motion-emphasized) both; }
-  // A browser can skip the snapshot even when it supports document transitions.
-  @supports not (view-transition-name: page) { main { animation: sheet-settle var(--speed) var(--motion-standard); } }
-}
-
-@keyframes sheet-out {
-  to { transform: translateY(-.45rem); }
-}
-@keyframes sheet-in {
-  from { opacity: 0; transform: translateY(.45rem); }
-}
-@keyframes sheet-settle {
-  from { opacity: .9; translate: 0 .45rem; }
 }

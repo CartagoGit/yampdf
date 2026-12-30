@@ -258,7 +258,8 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
           expect(navigated).toEqual({ path: base + alternate, query: "?source=dashboard", fragment: "#site-content", locale: targetLocale, theme: lastTheme });
 
           const localePath = targetLocale === "es" ? "es/" : "";
-          for (const section of ["", "distribution/", "benchmarks/", "downloads/"]) {
+          let frame: unknown;
+          for (const section of ["", "distribution/", "benchmarks/", "downloads/", "playground/", "preview/"]) {
             const url = new URL(base + localePath + section, server.url).href;
             // Hold the bundle on Downloads so this also covers an interactive document before its controls initialize.
             const controls = section === "downloads/" ? Promise.withResolvers<void>() : undefined;
@@ -281,6 +282,21 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
                 getComputedStyle(document.querySelector(selector)).animationName)`)).toEqual(["none", "none"]);
               expect(await browser.client.evaluate(`getComputedStyle(document.querySelector("main")).animationName ===
                 (matchMedia("(prefers-reduced-motion: reduce)").matches || CSS.supports("view-transition-name: page") ? "none" : "sheet-settle")`)).toBe(true);
+              const geometry = await browser.client.evaluate(`(() => {
+                const selectors = [".site-header", ".app-shell__logo", ".app-shell__navigation", ".app-shell__controls",
+                  ".site-footer", ".site-footer__links", ".site-footer__owner"];
+                if (innerWidth > 960) selectors.push("main");
+                return selectors.map(selector => {
+                  const { x, y, width, height } = document.querySelector(selector).getBoundingClientRect();
+                  return [x, y, width, height].map(Math.round);
+                });
+              })()`);
+              frame ??= geometry;
+              expect(geometry, section).toEqual(frame);
+              if (width > 960) {
+                expect(await browser.client.evaluate(`document.documentElement.scrollHeight === innerHeight &&
+                  document.querySelector("main").scrollWidth <= document.querySelector("main").clientWidth`), section).toBe(true);
+              }
               if (section === "distribution/") {
                 const copied = await browser.client.evaluate(`(async () => {
                   const written = [];
