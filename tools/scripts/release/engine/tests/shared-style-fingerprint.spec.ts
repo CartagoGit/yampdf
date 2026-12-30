@@ -28,9 +28,9 @@ function write(root: string, path: string, content: string): void {
 	writeFileSync(absolute, content);
 }
 
-for (const { path, contents, consumers } of [
-	{ path: 'libs/app-shell/_theme.scss', contents: '$surface: #0a1e5e;\n', consumers: appIds },
-	{ path: 'assets/languages/python.svg', contents: '<svg viewBox="0 0 16 16"/>', consumers: ['docs', 'downloads', 'benchmarks'] as const },
+for (const { path, contents } of [
+	{ path: 'libs/app-shell/_theme.scss', contents: '$surface: #0a1e5e;\n' },
+	{ path: 'assets/languages/python.svg', contents: '<svg viewBox="0 0 16 16"/>' },
 ]) test(`a change to ${path} versions exactly the apps that ship it`, () => {
 	const fixture = createFixture();
 	try {
@@ -59,8 +59,8 @@ for (const { path, contents, consumers } of [
 		const plan = planRelease(registry, { versions, adopted: {}, revision: baseline, stage: 'pre-alpha' }, baseline, target, policy, fixture.root);
 
 		expect(plan.blockers).toEqual([]);
-		expect([...plan.publishOrder].sort()).toEqual([...consumers].sort());
-		for (const id of consumers) {
+		expect([...plan.publishOrder].sort()).toEqual([...appIds].sort());
+		for (const id of appIds) {
 			expect(plan.components.find(({ component }) => component === id)).toMatchObject({
 				publish: true,
 				currentVersion: versions[id],
