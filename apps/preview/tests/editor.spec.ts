@@ -295,6 +295,12 @@ describe('stylesheet compiler', () => {
 		expect(unsafe.message).toContain('Less failed');
 		expect(unsafe.message).not.toMatch(/\/tmp\/|secret|data:image|QUJD|example\.test/u);
 	});
+	test('Less has no file, plugin or inline JavaScript access', async () => {
+		for (const source of ['@import "missing.less";', '@plugin "missing";', 'h1 {width: `1 + 1`;}']) {
+			await expect(compilePreviewStyle('less', source)).rejects.toThrow();
+		}
+	});
+
 	test('remote Less imports are rejected before the compiler can request them', async () => {
 		await expect(compilePreviewStyle('less', '@import "https://example.com/x.less";')).rejects.toThrow('Remote Less imports');
 	});

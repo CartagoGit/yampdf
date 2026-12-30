@@ -99,7 +99,10 @@ export class SummaryFeatureService {
 			this.clearSource('summaryLanguageUnavailable');
 			return;
 		}
-		const selectedStyleSource = publication?.selectedStyleSource;
+		const draft = browserDraft && documentState.read();
+		const selectedStyleSource = draft?.styleType === 'less'
+			? { language: draft.styleType, content: draft.css }
+			: publication?.selectedStyleSource;
 		const authorStyles = selectedStyleSource ? [associateAuthorStyleSource(job, { type: selectedStyleSource.language, content: selectedStyleSource.content })] : [];
 		const sourceSet = sdkSourceSet(language, this.mode.value as SdkSourceMode, { job, authorStyles });
 		this.currentSet = sourceSet;
