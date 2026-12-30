@@ -2,7 +2,7 @@
 id: x-014ffdb1
 title: "Compact narrow package activity rows without hiding evidence"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-30
@@ -29,12 +29,15 @@ At 390 pixels each daily count consumes 363 vertical pixels in the public Downlo
 - global_gate: none
 
 ### S1 — Pair activity fields in the narrow table
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/downloads/src/styles/downloads.scss`, `apps/docs/tests/downloads.spec.ts`, `apps/downloads/src/components/downloads-view.component.tsx`
 - **Gate**: type
 - **Decisions**: Keep native headers, row order and accessible disclosure controls.
 - acceptance:
   - "Run `bun test apps/docs/tests/downloads.spec.ts` at desktop and mobile sizes with source evidence expanded."
+- shipped-in: `853ec9bcbe1f`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -43,4 +46,4 @@ At 390 pixels each daily count consumes 363 vertical pixels in the public Downlo
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-30T05:07:32.158Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-014ffdb1-all/compact-downloads"}
+- ledger: {"activeMs":615764,"agent":"gpt-6.3-astra","at":"2026-12-30T05:07:32.158Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-014ffdb1-all/compact-downloads","wallMs":615764}
