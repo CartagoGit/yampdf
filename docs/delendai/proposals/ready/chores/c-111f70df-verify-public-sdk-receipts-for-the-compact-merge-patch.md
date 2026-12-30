@@ -1,0 +1,46 @@
+---
+id: c-111f70df
+title: "Verify public SDK receipts for the compact merge patch"
+kind: chore
+status: ready
+type: proposal
+track: release
+date: 2026-12-30
+delendai-version: 0.4.55
+createdAt: 2026-12-30T06:10:56.549Z
+---
+
+# c-111f70df — Verify public SDK receipts for the compact merge patch
+
+## goal
+
+Record independently verified public SDK receipts and checksums from promotion 120.
+
+## why
+
+Installation guidance, package discovery and qualified comparisons need verified public identities after dispatch.
+
+## non-goals
+
+- No manual publication, tag changes, or modification of unrelated receipts.
+
+## slices
+
+- global_gate: none
+
+### S1 — Verify public artifacts for changed packages
+- **Status**: pending
+- **Files**: `releases/state.json`, `new:docs/delendai/evidence/public-sdk-0.64.1.md`
+- **Gate**: type
+- **Decisions**: Use the existing release recorders against certified workflow evidence and public artifacts. Keep prior receipts for any unverified distribution.
+- acceptance:
+  - "Run `bun run validate` and `bun run typecheck`. Verify each changed receipt against its actual public source using the release engine."
+
+## acceptance
+
+- Run `bun run validate` and `bun run typecheck`. Verify each changed receipt against its actual public source using the release engine.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-30T06:11:06.059Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/c-111f70df-all/verify-compact-sdk"}
