@@ -2,7 +2,7 @@
 id: x-8846bf48
 title: "Bind an observation-only PyPI retry to its original certified publication"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
