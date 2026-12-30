@@ -303,10 +303,10 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
                   const content = innerWidth > 960 ? document.querySelector("main") : document.scrollingElement;
                   const top = bar.getBoundingClientRect().top;
                   content.scrollTop = 320;
-                  const style = getComputedStyle(bar);
+                  const style = getComputedStyle(bar, '::after');
                   const fixed = content.scrollTop > 0 && top === bar.getBoundingClientRect().top;
                   content.scrollTop = 0;
-                  return fixed && style.backgroundColor !== "rgba(0, 0, 0, 0)" &&
+                  return fixed && style.backgroundColor !== "rgba(0, 0, 0, 0)" && style.maskImage.includes("linear-gradient") &&
                     (!CSS.supports("backdrop-filter: blur(1px)") || style.backdropFilter.includes("blur("));
                 })()`)).toBe(true);
                 const copied = await browser.client.evaluate(`(async () => {
@@ -366,3 +366,86 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
     await rm(output, { recursive: true, force: true });
   }
 }, 120_000);
+
+test("localized shared navigation uses equal targets and fades only the page chrome", async () => {
+  const output = await mkdtemp(join(tmpdir(), "yampdf-navigation-spacing-"));
+  const server = Bun.serve({
+    hostname: "127.0.0.1", port: 0,
+    async fetch(request) {
+      const { pathname } = new URL(request.url);
+      if (!pathname.startsWith(base)) return new Response(null, { status: 404 });
+      const file = Bun.file(join(output, pathname.slice(base.length), pathname.endsWith("/") ? "index.html" : ""));
+      return await file.exists() ? new Response(file) : new Response(null, { status: 404 });
+    },
+  });
+  try {
+    await buildDocs(base, output, { nativeGallery: false });
+    for (const locale of ["en", "es", "fr", "pt"]) {
+      const localePath = locale === "en" ? "" : `${locale}/`;
+      const browser = await openOwnedPreviewBrowser({
+        root, enginePath: browserPath(), url: new URL(`${base}${localePath}playground/`, server.url).href,
+        profilePrefix: "docs-navigation-spacing-", width: 1440, height: 887, noSandbox: process.platform === "linux",
+        defaultEvaluateTimeoutMs: 5_000, evaluateTimeoutMessage: () => "Navigation dimensions did not settle",
+        startupStderr: "capture", startupError: (error, w, h, diagnostics) => `Navigation failed at ${w}x${h}: ${error}\n${diagnostics}`,
+        readyExpression: 'Boolean(document.querySelector("#theme + .dd-btn"))',
+      });
+      try {
+        for (const width of [1440, 1280, 1024, 961, 366]) {
+          await browser.client.send("Emulation.setDeviceMetricsOverride", {
+            width, height: 887, deviceScaleFactor: 1, mobile: width === 366,
+          });
+          const result = await browser.client.evaluate(`(async () => {
+            await new Promise(requestAnimationFrame);
+            await new Promise(requestAnimationFrame);
+            const header = document.querySelector('.site-header');
+            const navigation = header.querySelector('.app-shell__navigation');
+            const surface = getComputedStyle(header, '::after');
+            const footer = document.querySelector('.site-footer');
+            const drawer = document.querySelector('#site-drawer');
+            if (innerWidth <= 700) {
+              header.querySelector('[aria-controls="site-drawer"]').click();
+              await Promise.all(drawer.getAnimations().map(animation => animation.finished));
+            }
+            const links = [...navigation.querySelectorAll('a')];
+            const measurements = links.map(link => {
+              const { left, right, top, bottom, width } = link.getBoundingClientRect();
+              const box = getComputedStyle(link);
+              const label = document.createRange();
+              label.selectNodeContents(link.lastChild);
+              const text = label.getBoundingClientRect();
+              return {
+                name: link.textContent,
+                width,
+                horizontalPadding: parseFloat(box.paddingInlineStart) + parseFloat(box.paddingInlineEnd),
+                fits: left >= 0 && right <= innerWidth && text.left >= left - .5 && text.right <= right + .5,
+                clickable: link.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2)),
+              };
+            });
+            const widths = measurements.map(item => item.width);
+            return {
+              locale: document.documentElement.lang,
+              innerWidth,
+              links: measurements.length,
+              equalWidths: Math.max(...widths) - Math.min(...widths) <= 1,
+              padded: measurements.every(item => item.horizontalPadding >= 18),
+              spaced: parseFloat(getComputedStyle(navigation).gap) >= 8,
+              fits: measurements.every(item => item.fits) && document.documentElement.scrollWidth <= innerWidth,
+              interactive: measurements.every(item => item.clickable),
+              headerFade: surface.maskImage.includes('linear-gradient') && surface.pointerEvents === 'none',
+              footerFade: getComputedStyle(footer).backgroundImage.includes('linear-gradient'),
+              measurements,
+            };
+          })()`) as { measurements: unknown; [key: string]: unknown };
+          const { measurements, ...layout } = result;
+          expect(layout, JSON.stringify(measurements)).toEqual({
+            locale, innerWidth: width, links: destinationPages.length, equalWidths: true,
+            padded: true, spaced: true, fits: true, interactive: true, headerFade: true, footerFade: width > 700,
+          });
+        }
+      } finally { await browser.close(); }
+    }
+  } finally {
+    await server.stop(true);
+    await rm(output, { recursive: true, force: true });
+  }
+}, 35_000);
