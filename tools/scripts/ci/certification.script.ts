@@ -97,7 +97,7 @@ export const SURFACES = [
 			'package.json', 'bun.lock', 'tsconfig.json', 'rust-toolchain*', 'LICENSE',
 			'.github/workflows/pr.yml', '.github/workflows/docs.yml', '.github/actions/build-docs/**', TOOLBOX_ACTION,
 		],
-		productionInputs: ['libs/app-shell', 'libs/benchmark-contract', 'libs/capabilities', 'libs/package-downloads'],
+		productionInputs: components.docs?.productionInputs ?? [],
 		requiredJobNames: ['docs-suite'],
 	},
 	{

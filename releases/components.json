@@ -233,6 +233,7 @@
       "publishable": false,
       "publicApi": [],
       "productionInputs": [
+        "assets/languages",
         "libs/app-shell",
         "libs/capabilities",
         "libs/native/image-evidence.model.ts",
@@ -290,6 +291,7 @@
       "publishable": false,
       "publicApi": [],
       "productionInputs": [
+        "assets/languages",
         "libs/app-shell",
         "libs/benchmark-contract",
         "apps/docs/src/server/build.script.ts"
@@ -310,6 +312,7 @@
       "publishable": false,
       "publicApi": [],
       "productionInputs": [
+        "assets/languages",
         "libs/app-shell",
         "libs/package-downloads",
         "apps/docs/src"
@@ -334,6 +337,7 @@
       "publishable": false,
       "publicApi": [],
       "productionInputs": [
+        "assets/languages",
         "libs/app-shell",
         "libs/benchmark-contract",
         "libs/capabilities",

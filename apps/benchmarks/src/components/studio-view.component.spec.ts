@@ -37,6 +37,9 @@ test('server view shows language-first paired evidence and translated headings',
   const portuguese = render(h(StudioView, { locale: 'pt', assetBase: '/assets/benchmarks/evidence/', data: data(comparison()) }));
   expect(english).toContain('SDK language');
   expect(english).toContain('javascript');
+  expect(english).toContain('src="/assets/languages/javascript.svg"');
+  const nested = render(h(StudioView, { locale: 'es', assetBase: '/yampdf/assets/benchmarks/evidence/', data: data(comparison()) }));
+  expect(nested).toContain('src="/yampdf/assets/languages/javascript.svg"');
   expect(english).toContain('Paired sample measurements');
   expect(english).toContain('Invoice rendering');
   expect(english).toContain('120 ms');
@@ -105,6 +108,26 @@ test('keeps every available SDK language in its own package comparison set', () 
     expect(html).toContain(`${first.right.library} ${first.right.version}`);
     expect(html).toContain(`${second.right.library} ${second.right.version}`);
   }
+});
+
+test('multi-comparison chart keeps small measured values visible on its documented shared log scale', () => {
+  const ordinary = comparison();
+  const outlier = comparison('comparable', [], {
+    key: `${ordinary.key.slice(0, -1)}9`,
+    right: { ...ordinary.right, library: 'weasyprint', version: '67.0', observations: [
+      { ...ordinary.right.observations[0]!, wallMs: 1_000_000 },
+    ] },
+  });
+  const html = render(h(StudioView, { locale: 'en', assetBase: '/', data: data([ordinary, outlier]) }));
+  const chart = html.match(/<figure class="bench-studio__speed-chart"[\s\S]*?<\/figure>/)?.[0] ?? '';
+  const widths = [...chart.matchAll(/width:\s*([\d.]+)%/g)].map(([, width]) => Number(width));
+  expect(chart).toContain('data-scale="logarithmic"');
+  expect(chart).toContain('shared logarithmic scale');
+  expect(chart).toContain('120 ms');
+  expect(chart).toContain('1,000,000 ms');
+  expect(chart).toContain('1 matched pairs');
+  expect(widths.length).toBe(4);
+  expect(widths[0]).toBeGreaterThan(30);
 });
 
 test('shows JavaScript lane status first when its prior comparison is not retained', () => {

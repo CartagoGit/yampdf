@@ -9,6 +9,7 @@ import { CANONICAL_RELEASE_REPOSITORY, STATISTICS_SOURCES, isStatisticsSource, s
 import type { NativeDistributionLane } from '../../../../libs/package-downloads/native-distribution.service.ts';
 import { selectPackageDownloads } from '../../../../libs/package-downloads/downloads-query.service.ts';
 import { downloadsCopy, type DownloadsLocale } from './downloads-copy.constant.ts';
+import { DownloadLanguageIcon, DownloadsChart, packageLanguage } from './downloads-chart.component.tsx';
 
 export interface DownloadsViewProps extends DownloadsData {
 	readonly locale: DownloadsLocale;
@@ -84,66 +85,6 @@ function providerLabel(provider: DownloadRegistry | null, text: typeof downloads
 	return provider ? text.providers[provider] : text.noProvider;
 }
 
-function DownloadChart({ observations, locale, end, days, interactive }: {
-	observations: readonly DownloadObservation[]; locale: DownloadsLocale; end: string; days: number; interactive: boolean;
-}) {
-	const [cursor, setCursor] = useState<number | null>(null);
-	const series = observations.filter((item) => item.registry === 'npm' && item.level === 'package' && item.interval === 'daily'
-		&& item.start && item.downloads !== null && (item.status === 'measured' || item.status === 'reportable-zero'))
-		.sort((left, right) => (left.start ?? '').localeCompare(right.start ?? ''));
-	if (!series.length) return null;
-	const text = downloadsCopy[locale];
-	const total = series.reduce((sum, item) => sum + (item.downloads ?? 0), 0);
-	const peak = Math.max(1, ...series.map(({ downloads }) => downloads ?? 0));
-	// Keep the midpoint integral and the tick positions proportional.
-	const step = Math.max(2, 10 ** Math.floor(Math.log10(peak)));
-	const max = peak === 1 ? 1 : Math.ceil(peak / step) * step;
-	const number = new Intl.NumberFormat(locale);
-	const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' });
-	const byDate = new Map(series.map(item => [item.start, item.downloads]));
-	const lastDay = new Date(`${end}T00:00:00Z`);
-	const timeline = Array.from({ length: days }, (_, index) => {
-		const day = new Date(lastDay.getTime() - (days - index - 1) * 86_400_000);
-		const iso = day.toISOString().slice(0, 10);
-		const count = byDate.get(iso);
-		return { day, iso, count, label: `${date.format(day)} · ${count == null ? text.noFreshMeasurement : number.format(count)}` };
-	});
-	const firstDay = timeline[0]!.day;
-	const active = cursor ?? timeline.findIndex(item => item.iso === series.at(-1)!.start);
-	const tick = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' });
-	return (
-      <AppPanel as="figure" className="downloads__chart">
-			<figcaption>{text.chart} · {series[0]!.packageName ?? series[0]!.componentId}</figcaption>
-			<p class="downloads__result">
-				<strong data-downloads-daily-total={total}>{number.format(total)}</strong> {text.measuredDownloads}
-				<span>{date.formatRange(firstDay, lastDay)} · {text.daysWithData}: {series.length}</span>
-			</p>
-			<div class="downloads__plot">
-				<div class="downloads__scale" aria-hidden="true">
-					<span>{number.format(max)}</span>
-					{max > 1 && <span>{number.format(max / 2)}</span>}
-					<span>0</span>
-				</div>
-				<div class="downloads__bars" aria-hidden="true">
-					{timeline.map(({ iso, label, count }, index) => <span key={iso} title={label}
-						data-day={iso} data-count={count ?? 'missing'} data-current={active === index || undefined}
-						onPointerEnter={() => setCursor(index)}
-						style={{ '--download-bar-size': count == null ? '0%' : `${count / max * 100}%` }} />)}
-				</div>
-				<div class="downloads__ticks" aria-hidden="true">
-					<span>{tick.format(firstDay)}</span>
-					{days > 3 && <span>{tick.format(timeline[Math.floor(days / 2)]!.day)}</span>}
-					{days > 1 && <span>{tick.format(lastDay)}</span>}
-				</div>
-				<input type="range" min="0" max={days - 1} value={active} disabled={!interactive || days === 1}
-					aria-label={text.chart} aria-valuetext={timeline[active]!.label}
-					onInput={event => setCursor(event.currentTarget.valueAsNumber)} />
-				<output>{timeline[active]!.label}</output>
-			</div>
-      </AppPanel>
-	);
-}
-
 function PackageVersions({ item, locale }: { readonly item: PackageIdentity; readonly locale: DownloadsLocale }) {
 	const text = downloadsCopy[locale];
 	const publicVersion = item.published ? item.currentVersion : null;
@@ -203,49 +144,49 @@ function PackageCards({ packages, nativeChannels, locale, prefix }: {
 }) {
 	const text = downloadsCopy[locale];
 	return (
-		<section class="downloads__package-overview" aria-labelledby="downloads-packages-title">
-			<div class="downloads__section-heading">
-				<h2 id="downloads-packages-title">{text.packages}</h2>
+		<details class="downloads__disclosure downloads__package-overview" open>
+			<summary><h2>{text.packages}</h2></summary>
+			<div class="downloads__disclosure-body">
 				<p>{text.packageOverview}</p>
-			</div>
-			<div class="downloads__package-grid">
-				{packages.map((item) => {
-					const registryUrl = registryPackageUrl(item);
-					const detailUrl = `${prefix}downloads/${item.componentId}/`;
-					return (
-            <AppPanel as="article" className="downloads__package-card" key={item.componentId}>
+				<div class="downloads__package-grid">
+					{packages.map((item) => {
+						const registryUrl = registryPackageUrl(item);
+						const detailUrl = `${prefix}downloads/${item.componentId}/`;
+						return (
+							<AppPanel as="article" className="downloads__package-card" key={item.componentId}>
+								<div>
+									<p class="downloads__package-registry">{item.registry ?? text.noProvider}</p>
+									<h3><DownloadLanguageIcon id={item.componentId} locale={locale} prefix={prefix} />{item.packageName ?? item.title}</h3>
+									{item.packageName && item.title !== item.packageName && <p>{item.title}</p>}
+									<PackageVersions item={item} locale={locale} />
+									<p>{currentPublicEvidence(item)?.consumer ? text.publicConsumerVerified : text.publicConsumerPending}</p>
+								</div>
+								<div class="downloads__package-actions">
+									<AppActionLink className="downloads__detail-link" href={detailUrl}>{text.viewPackage}</AppActionLink>
+									{registryUrl && <AppActionLink href={registryUrl} target="_blank" rel="noopener noreferrer">{text.registryDetails}</AppActionLink>}
+								</div>
+							</AppPanel>
+						);
+					})}
+					{nativeChannels.map((channel) => (
+						<AppPanel as="article" className="downloads__package-card" key={channel.id}>
 							<div>
-								<p class="downloads__package-registry">{item.registry ?? text.noProvider}</p>
-								<h3>{item.packageName ?? item.title}</h3>
-                {item.packageName && item.title !== item.packageName && <p>{item.title}</p>}
-								<PackageVersions item={item} locale={locale} />
-								<p>{currentPublicEvidence(item)?.consumer ? text.publicConsumerVerified : text.publicConsumerPending}</p>
+								<p class="downloads__package-registry">{text.nativeArchive}</p>
+								<h3><DownloadLanguageIcon id={channel.id} locale={locale} prefix={prefix} />{text.nativeLanguageNames[channel.id] ?? channel.id}</h3>
+								<p class="downloads__package-version">{text.nativeCoreVersion} <strong>{channel.version}</strong></p>
+								<p>{channel.availability === 'verified-publication' ? text.publicConsumerVerified : text.nativePending}</p>
+								{channel.availability === 'pending-native-distribution' && channel.previousPublication && (
+									<p>{text.previousNativeVersion} <strong>{channel.previousPublication.version}</strong></p>
+								)}
 							</div>
 							<div class="downloads__package-actions">
-                <AppActionLink className="downloads__detail-link" href={detailUrl}>{text.viewPackage}</AppActionLink>
-                {registryUrl && <AppActionLink href={registryUrl} target="_blank" rel="noopener noreferrer">{text.registryDetails}</AppActionLink>}
+								<AppActionLink className="downloads__detail-link" href={`${prefix}downloads/${channel.id}/`}>{text.viewNativeSdk}</AppActionLink>
 							</div>
-            </AppPanel>
-					);
-				})}
-				{nativeChannels.map((channel) => (
-					<AppPanel as="article" className="downloads__package-card" key={channel.id}>
-						<div>
-							<p class="downloads__package-registry">{text.nativeArchive}</p>
-							<h3>{text.nativeLanguageNames[channel.id] ?? channel.id}</h3>
-							<p class="downloads__package-version">{text.nativeCoreVersion} <strong>{channel.version}</strong></p>
-							<p>{channel.availability === 'verified-publication' ? text.publicConsumerVerified : text.nativePending}</p>
-							{channel.availability === 'pending-native-distribution' && channel.previousPublication && (
-								<p>{text.previousNativeVersion} <strong>{channel.previousPublication.version}</strong></p>
-							)}
-						</div>
-						<div class="downloads__package-actions">
-							<AppActionLink className="downloads__detail-link" href={`${prefix}downloads/${channel.id}/`}>{text.viewNativeSdk}</AppActionLink>
-						</div>
-					</AppPanel>
-				))}
+						</AppPanel>
+					))}
+				</div>
 			</div>
-		</section>
+		</details>
 	);
 }
 
@@ -274,12 +215,14 @@ function NativeSdkDetails({ channel, locale, prefix }: {
 				</div>
 			</header>
 			{verified && (
-				<AppPanel as="section" className="downloads__provenance" aria-labelledby="native-install-title">
-					<h2 id="native-install-title">{text.nativeInstallCommand}</h2>
-					<p>{verified.target}</p>
-					<p><code>{verified.installation.command}</code></p>
-					<p>{text.nativeChecksum} <code>{verified.sha256}</code></p>
-				</AppPanel>
+				<details class="downloads__disclosure downloads__provenance">
+					<summary><h2>{text.nativeInstallCommand}</h2></summary>
+					<div class="downloads__disclosure-body">
+						<p>{verified.target}</p>
+						<p><code>{verified.installation.command}</code></p>
+						<p>{text.nativeChecksum} <code>{verified.sha256}</code></p>
+					</div>
+				</details>
 			)}
 		</section>
 	);
@@ -382,7 +325,7 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 	const visiblePackages = languages.length ? packages.filter(item => languages.includes(item.componentId)) : packages;
 	const totals = registryObservations.filter(item => item.interval === 'cumulative'
 		&& item.level === (version ? 'version' : 'package') && item.downloads !== null
-		&& (item.status === 'measured' || item.status === 'reportable-zero'));
+		&& (item.status === 'measured' || item.status === 'reportable-zero' || item.status === 'counter-reset'));
 	const snapshotTime = utcDateTime(locale);
 	const freshnessTime = (value: string | null) => value === null ? null : snapshotTime.format(new Date(value));
 	const registryLinks = selected ? packageLinks(selected) : [];
@@ -412,13 +355,14 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 					{workflowLink && <a href={workflowLink} target="_blank" rel="noopener noreferrer">{text.publicationWorkflow}</a>}
 				</details> : <p>{text.publicConsumerPending}</p>)}
 			</header>
-			{report && snapshot && report.packages.filter((item) => item.registry === 'npm' && (!packageId || item.componentId === packageId))
-				.map((item) => <DownloadChart key={`${item.componentId}-${days}`} locale={locale}
-					end={snapshot.requestedWindow.end} days={report.coverage.requestedDays} interactive={interactive}
-					observations={report.observations.filter(({ componentId, level }) => componentId === item.componentId && level === 'package')} />)}
-			{!!selected?.secondaryChannels?.length && <details class="downloads__provenance" data-secondary-channels={selected.componentId}>
-				<summary>{text.secondaryChannels}</summary>
-				<SecondaryChannelsSection channels={selected.secondaryChannels} locale={locale} />
+			{report && snapshot && <DownloadsChart locale={locale} prefix={prefix}
+				end={snapshot.requestedWindow.end} days={report.coverage.requestedDays} interactive={interactive}
+				packages={report.packages} observations={registryObservations} />}
+			{!!selected?.secondaryChannels?.length && <details class="downloads__disclosure downloads__provenance" data-secondary-channels={selected.componentId}>
+				<summary><h2>{text.secondaryChannels}</h2></summary>
+				<div class="downloads__disclosure-body">
+					<SecondaryChannelsSection channels={selected.secondaryChannels} locale={locale} />
+				</div>
 			</details>}
 			{report && !packageId && <fieldset class="downloads__languages" disabled={!interactive}>
 				<legend>{text.languages}</legend>
@@ -431,7 +375,7 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 						onClick={() => {
 							setLanguages(ids => ids.includes(componentId) ? ids.filter(id => id !== componentId) : [...ids, componentId]);
 							setVersion('');
-						}}>{title.replace(/^YamPdf | (binding|SDK|core)$/gu, '')}</AppActionButton>
+						}}><DownloadLanguageIcon id={componentId} locale={locale} prefix={prefix} />{packageLanguage(title)}</AppActionButton>
 				))}
 			</fieldset>}
 			{report && <div class="downloads__filters">
@@ -458,42 +402,48 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 				</label>}
       <AppActionButton type="button" className="button" disabled={!interactive || exportValue === null} onClick={() => exportValue && exportReport(exportValue)}>{text.exportReport}</AppActionButton>
 			</div>}
-			{totals.length > 0 && <section class="downloads__totals" aria-live="polite">
-				<h2>{text.registryTotals}</h2>
-				{totals.map(item => <p class="downloads__result" key={item.componentId}>
-					<strong data-registry-total={item.registry}>{item.downloads?.toLocaleString(locale)}</strong>
-					{' '}{providerLabel(item.registry, text)} {item.version}
-					<span>{text.registryCumulativeInterval}</span>
-				</p>)}
-			</section>}
 			{!packageId && <PackageCards packages={visiblePackages} nativeChannels={languages.length ? [] : nativeChannels} locale={locale} prefix={prefix} />}
+			{totals.length > 0 && <details class="downloads__disclosure">
+				<summary><h2>{text.registryTotals}</h2></summary>
+				<div class="downloads__disclosure-body downloads__totals" aria-live="polite">
+					{totals.map(item => <p class="downloads__result" key={item.componentId}>
+						<strong data-registry-total={item.registry}>{item.downloads?.toLocaleString(locale)}</strong>
+						{' '}{providerLabel(item.registry, text)} {item.version}
+						<span>{text.registryCumulativeInterval}
+							{item.status === 'counter-reset' && <> · {text.statuses['counter-reset']}</>}
+						</span>
+					</p>)}
+				</div>
+			</details>}
 			{report && <>
-				<AppPanel as="details" className="downloads__coverage">
-					<summary>{text.sourceFreshness}</summary>
-					<p class="downloads__notice">
-						{text.updated} <time dateTime={report.generatedAt}>{snapshotTime.format(new Date(report.generatedAt))} UTC</time> · {text.coverage} · {text.coverageLabel}: {report.coverage.measuredDailyDays}/{report.coverage.requestedDays} {text.measuredDailyDays} ({report.coverage.observedDailyDays} {text.observedCount}). {text.selectedWindow}: {report.coverage.selectedDays} {text.days} ({report.coverage.requestedDays} {text.availableWindow}).
-					</p>
-					<ul class="downloads__freshness" aria-label={text.sourceFreshness}>
-						{Object.entries(report.coverage.sources).map(([source, evidence]) => <li key={source}>
-							<strong>{source === 'none' ? text.noSource : providerLabel(source as DownloadRegistry, text)}</strong>: {evidence.measured} {text.measured}, {evidence.stale} {text.stale}, {evidence.partial} {text.partial}. {text.latestMeasured}: {evidence.latestMeasuredAt ? <time dateTime={evidence.latestMeasuredAt}>{freshnessTime(evidence.latestMeasuredAt)}</time> : text.noFreshMeasurement}; {text.latestObservation}: {evidence.latestObservedAt ? <time dateTime={evidence.latestObservedAt}>{freshnessTime(evidence.latestObservedAt)}</time> : text.noObservation}.
-						</li>)}
-					</ul>
-				</AppPanel>
-				<section class="downloads__activity" data-downloads-section="registry" aria-labelledby="downloads-registry-title">
-					<div class="downloads__section-heading">
-						<h2 id="downloads-registry-title">{text.registryActivity}</h2>
-						<p>{text.registryActivityDescription}</p>
+				<details class="downloads__disclosure downloads__coverage">
+					<summary><h2>{text.sourceFreshness}</h2></summary>
+					<div class="downloads__disclosure-body">
+						<p class="downloads__notice">
+							{text.updated} <time dateTime={report.generatedAt}>{snapshotTime.format(new Date(report.generatedAt))} UTC</time> · {text.coverage} · {text.coverageLabel}: {report.coverage.measuredDailyDays}/{report.coverage.requestedDays} {text.measuredDailyDays} ({report.coverage.observedDailyDays} {text.observedCount}). {text.selectedWindow}: {report.coverage.selectedDays} {text.days} ({report.coverage.requestedDays} {text.availableWindow}).
+						</p>
+						<ul class="downloads__freshness" aria-label={text.sourceFreshness}>
+							{Object.entries(report.coverage.sources).map(([source, evidence]) => <li key={source}>
+								<strong>{source === 'none' ? text.noSource : providerLabel(source as DownloadRegistry, text)}</strong>: {evidence.measured} {text.measured}, {evidence.stale} {text.stale}, {evidence.partial} {text.partial}. {text.latestMeasured}: {evidence.latestMeasuredAt ? <time dateTime={evidence.latestMeasuredAt}>{freshnessTime(evidence.latestMeasuredAt)}</time> : text.noFreshMeasurement}; {text.latestObservation}: {evidence.latestObservedAt ? <time dateTime={evidence.latestObservedAt}>{freshnessTime(evidence.latestObservedAt)}</time> : text.noObservation}.
+							</li>)}
+						</ul>
 					</div>
-					<ObservationTable observations={registryObservations} locale={locale} tableName="registry" emptyMessage={text.noRegistryActivity} />
-				</section>
-				<section class="downloads__activity" data-downloads-section="assets" aria-labelledby="downloads-assets-title">
-					<div class="downloads__section-heading">
-						<h2 id="downloads-assets-title">{text.releaseAssets}</h2>
+				</details>
+				<details class="downloads__disclosure downloads__activity" data-downloads-section="registry">
+					<summary><h2>{text.registryActivity}</h2></summary>
+					<div class="downloads__disclosure-body">
+						<p>{text.registryActivityDescription}</p>
+						<ObservationTable observations={registryObservations} locale={locale} tableName="registry" emptyMessage={text.noRegistryActivity} />
+					</div>
+				</details>
+				<details class="downloads__disclosure downloads__activity" data-downloads-section="assets">
+					<summary><h2>{text.releaseAssets}</h2></summary>
+					<div class="downloads__disclosure-body">
 						<p>{selected ? <>{text.relatedReleaseAssets} {selected.projectReleaseTag ?? text.noProjectRelease}.</> : text.releaseAssetsDescription}</p>
 						<p class="downloads__notice">{text.assetCountsAreSeparate}</p>
+						<ObservationTable observations={releaseAssetObservations} locale={locale} tableName="assets" emptyMessage={text.noReleaseAssets} />
 					</div>
-					<ObservationTable observations={releaseAssetObservations} locale={locale} tableName="assets" emptyMessage={text.noReleaseAssets} />
-				</section>
+				</details>
 				{report.observations.length === 0 && releaseAssetObservations.length === 0 && <p class="downloads__notice" role="status">{text.empty}</p>}
 			</>}
 			{!report && <p class="downloads__notice" role="status">{text.unavailable}</p>}

@@ -1,5 +1,7 @@
 @use "../../../../libs/app-shell/primitives";
 @use "../../../../libs/app-shell/chrome";
+@use "../../../../libs/app-shell/json-panel";
+@use "../../../../libs/app-shell/code-panel";
 @use "./dashboard";
 @use "./reader";
 @use "./navigation";
@@ -16,30 +18,29 @@
   box-sizing: border-box;
 }
 body {
-  display: flex;
-  flex-direction: column;
   margin: 0;
-  min-height: 100vh;
+  background-color: var(--surface);
   transition: color var(--speed-theme) var(--motion-standard);
   isolation: isolate;
   --site-paper: linear-gradient(118deg, color-mix(in srgb, var(--panel-soft) 68%, var(--panel)), var(--panel) 90%);
 
   &::before {
     content: "";
-    position: absolute;
+    position: fixed;
     inset: 0 0 auto;
     height: clamp(31rem, 48vw, 43rem);
     z-index: -2;
     pointer-events: none;
+    mask-image: linear-gradient(transparent 4rem, #000 14rem);
     background:
       radial-gradient(ellipse 52% 85% at 92% 9%, color-mix(in srgb, var(--accent) 23%, transparent), transparent 90%),
       radial-gradient(ellipse 70% 75% at 4% 30%, color-mix(in srgb, var(--accent-2) 17%, transparent), transparent);
   }
 }
 .site-current {
-  position: absolute;
+  position: fixed;
   z-index: -1;
-  inset: 0 0 auto;
+  inset: 5rem 0 auto;
   width: 100%;
   height: clamp(25rem, 40vw, 38rem);
   pointer-events: none;
@@ -59,30 +60,13 @@ a {
 .site-skip {
   position: absolute;
   inset: 0.75rem auto auto 0.75rem;
-  z-index: 1;
+  z-index: 80;
   padding: 0.75rem 1rem;
   color: var(--accent-ink);
   background: var(--accent);
 
   &:not(:focus) {
     clip-path: inset(50%);
-  }
-}
-main {
-  flex: 1 0 auto;
-  width: min(100%, 1160px);
-  margin-inline: auto;
-}
-.site-header,
-.site-footer {
-  width: min(100%, 1740px);
-  margin-inline: auto;
-}
-.site-header {
-  padding-inline: var(--page-gutter);
-
-  .app-shell__brand {
-    min-width: 0;
   }
 }
 .site-locale-fallback {
@@ -236,6 +220,19 @@ small {
 .note {
   margin: 0 var(--page-gutter) var(--space-8);
 }
+// Full-colour artwork needs the same light backing in every theme.
+:is(.install, .playground, .bench-studio) :is(img[data-language-icon], img[data-icon-kind="language"]) {
+  object-fit: contain;
+  flex: none;
+  padding: 2px;
+  background-color: #f8fafc;
+  border-radius: .3rem;
+}
+.bench-studio__select-field label:has(img) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
 .playground {
   max-width: 100%;
   margin: 0 auto 4rem;
@@ -293,20 +290,6 @@ small {
       margin: 0;
       font-size: 1.3rem;
     }
-
-    pre {
-      overflow: auto;
-      max-height: 34rem;
-      white-space: pre;
-      overflow-wrap: normal;
-      line-height: 1.6;
-      margin-bottom: 0;
-      padding: 1rem;
-      border-radius: 0.5rem;
-      color: var(--code-ink);
-      background: var(--code-bg);
-      tab-size: 2;
-    }
   }
 
   &__panel-heading,
@@ -330,7 +313,7 @@ small {
   [data-playground-setup] {
     ol { padding-inline-start: 1.4rem; }
     li { margin-block: .6rem; line-height: 1.5; }
-    code { display: block; color: var(--muted); }
+
   }
 
   &__verified {
@@ -399,21 +382,6 @@ small {
   }
 }
 @media (max-width: 700px) {
-  .site-header,
-  .site-footer {
-    padding-inline: var(--page-gutter);
-  }
-  .site-header.app-shell__bar {
-    min-height: 0;
-    gap: var(--space-2);
-    padding-block: var(--space-1);
-    margin-bottom: var(--space-2);
-  }
-  .site-footer {
-    grid-template-columns: 1fr;
-    gap: var(--space-2);
-
-  }
   .hero,
   .page-heading {
     padding-block: var(--space-3);
@@ -469,7 +437,7 @@ small {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       label[for="sdk-ts"] { grid-column: auto; }
       .install__choice label[for="sdk-ts"] { font-size: .75rem; overflow-wrap: anywhere; }
-      label img { display: none; }
+      .install__choice label { gap: .35rem; }
     }
   }
 
@@ -496,49 +464,11 @@ small {
       background: var(--accent);
     }
 
-    label img {
-      background: var(--brand-cream);
-      padding: 2px;
-      border-radius: 4px;
-    }
-
     input:checked ~ .install__guide {
       display: grid;
       @media (prefers-reduced-motion: no-preference) {
         animation: section-reveal var(--speed) var(--motion-emphasized);
       }
-    }
-  }
-
-  &__snippet {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-3);
-    margin-block: var(--space-3);
-    background: var(--code-bg);
-    border-radius: var(--radius-md);
-    container-type: inline-size;
-    min-width: 0;
-
-    [role="status"]:not(.sr-only) {
-      grid-column: 1 / -1;
-      color: var(--code-ink);
-      font-size: .85rem;
-      line-height: 1.4;
-      animation: section-reveal var(--speed) var(--motion-standard);
-    }
-  }
-
-  &__copy.app-action {
-    min-height: 44px;
-    font-size: .8rem;
-    border: 0;
-    @container (width < 27rem) {
-      width: 44px;
-      padding: 0;
-      span { display: none; }
     }
   }
 
@@ -571,20 +501,8 @@ small {
     p { margin: 0; max-width: 48ch; color: var(--muted); }
     a { text-underline-offset: .25em; }
     a:hover, summary:hover { color: var(--accent-text); }
-    > div:last-child:not(:first-child) .install__snippet { grid-template-columns: minmax(0, 1fr); }
-    > div:last-child:not(:first-child) .install__copy { justify-self: end; }
     summary { cursor: pointer; margin-block-end: var(--space-3); }
-    pre {
-      margin: 0;
-      padding: var(--space-1);
-      white-space: pre;
-      overflow-wrap: normal;
-      overflow: auto;
-      color: var(--code-ink);
-      background: var(--code-bg);
-      font: .9rem/1.6 var(--font-code);
-      tab-size: 2;
-    }
+
   }
 }
 
@@ -659,20 +577,4 @@ main {
     > summary::after { transform: rotate(45deg); }
   }
   .table-wrap, .stat-strip { padding-inline: 0; }
-}
-
-main :is(pre, [data-sdk-setup], .bench-studio__reproduction) code {
-  white-space: pre;
-  overflow-wrap: normal;
-  tab-size: 2;
-  &:not(pre code) {
-    display: block;
-    overflow-x: auto;
-    max-width: 100%;
-    padding-block: .4rem;
-  }
-  @each $token in tg, at, st, cm, kw, sl, pr, vl, nm, pn {
-    .tk-#{$token} { color: var(--tk-#{$token}); }
-  }
-  .tk-cm { font-style: italic; }
 }

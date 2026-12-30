@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { compileAsync } from 'sass';
 import { ensureTestChrome } from '../../../libs/native/chrome-toolchain.helper.ts';
 import { normalizeDropdownIconSrc, normalizeDropdownSwatch, normalizeDropdownText } from '../src/client/dropdown.ui.ts';
-import { LANGUAGE_FLAG_PATHS, TECHNOLOGY_ICON_PATHS } from '../src/client/icons.ui.ts';
+import { LANGUAGE_FLAG_PATHS, sdkLanguageIcon, TECHNOLOGY_ICON_PATHS } from '../src/client/icons.ui.ts';
 import { openOwnedPreviewBrowser, type PreviewCdpClient } from './devtools-browser.helper.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -13,6 +13,20 @@ const ROOT = resolve(HERE, '../../..');
 const dropdownSource = readFileSync(join(HERE, '../../../libs/app-shell/dropdown.ui.ts'), 'utf8');
 
 describe('local dropdown assets', () => {
+	test('resolves licensed language logos in CLI and nested Pages previews', () => {
+		for (const [id, file] of Object.entries({
+			ts: 'typescript', js: 'javascript', 'web-ts': 'typescript', 'web-js': 'javascript',
+			python: 'python', php: 'php', go: 'go', dotnet: 'dotnetcore', java: 'java', c: 'c',
+		})) {
+			const path = `/assets/languages/${file}.svg`;
+			expect(sdkLanguageIcon(id)).toBe(path);
+			expect(sdkLanguageIcon(id, '/public/site/assets/')).toBe('/public/site' + path);
+			expect(existsSync(join(ROOT, path))).toBe(true);
+		}
+		expect(sdkLanguageIcon('')).toBeUndefined();
+		expect(sdkLanguageIcon('unknown')).toBeUndefined();
+	});
+
 	test('ships every portfolio language flag and requested technology logo', () => {
 		expect(Object.keys(LANGUAGE_FLAG_PATHS)).toHaveLength(19);
 		expect(Object.keys(TECHNOLOGY_ICON_PATHS)).toHaveLength(9);
@@ -35,6 +49,9 @@ describe('dropdown decoration contract', () => {
 		expect(normalizeDropdownIconSrc('/yampdf/assets/preview/flags/es.svg')).toBe('/yampdf/assets/preview/flags/es.svg');
 		expect(normalizeDropdownIconSrc('//example.org/assets/preview/flags/es.svg')).toBeUndefined();
 		expect(normalizeDropdownIconSrc('/assets/preview/icons/typescript.svg')).toBe('/assets/preview/icons/typescript.svg');
+		expect(normalizeDropdownIconSrc('/yampdf/assets/languages/cplusplus.svg')).toBe('/yampdf/assets/languages/cplusplus.svg');
+		expect(normalizeDropdownIconSrc('//host/assets/languages/php.svg')).toBeUndefined();
+		expect(normalizeDropdownIconSrc('/assets/languages/../other.svg')).toBeUndefined();
 		expect(normalizeDropdownIconSrc('https://example.com/en.svg')).toBeUndefined();
 		expect(normalizeDropdownIconSrc('/assets/preview/flags/../secret.svg')).toBeUndefined();
 		expect(normalizeDropdownIconSrc('/assets/preview/flags/en.png')).toBeUndefined();
@@ -195,6 +212,18 @@ test('the animated dropdown mirrors the native label, availability and keyboard 
 			expect(await client.evaluate(`[${native}.value, document.activeElement === ${trigger}]`)).toEqual(['inline', true]);
 
 			await pressKey(client, 'ArrowDown', 40);
+			await client.evaluate(`(() => {
+				const select = ${native};
+				select.options[0].disabled = true;
+				select.setAttribute("aria-describedby", "mode-label");
+				refreshDropdown('native');
+				select.closest(".dd").querySelector(".dd-option").click();
+			})()`);
+			expect(await client.evaluate(`[${native}.value, ${trigger}.getAttribute('aria-describedby'),
+				${native}.closest('.dd').querySelector('.dd-option').getAttribute('aria-disabled')]`)).toEqual(['inline', 'mode-label', 'true']);
+			await pressKey(client, 'ArrowUp', 38);
+			await pressKey(client, 'Enter', 13);
+			expect(await client.evaluate(`[${native}.value, ${trigger}.getAttribute('aria-expanded')]`)).toEqual(['inline', 'true']);
 			await client.evaluate(`${native}.disabled = true;`);
 			expect(await dropdownAx(client, nativeTrigger)).toEqual({ name: 'Salida', role: 'combobox', value: 'Inline', disabled: true });
 			expect(await client.evaluate(`[${trigger}.disabled, ${trigger}.getAttribute('aria-expanded'), ${trigger}.hasAttribute('aria-activedescendant')]`)).toEqual([true, 'false', false]);

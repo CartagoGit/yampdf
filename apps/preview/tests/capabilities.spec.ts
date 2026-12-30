@@ -152,8 +152,10 @@ async function evaluateCapabilityUi(
 				const templateControlsDoNotOverlap = rectsDoNotOverlap(templateControls);
 				const templateControlsFitViewport = fitsHorizontally(templateControls);
 				const representativeTemplate = byId('templateQuickList').querySelector('button:not([hidden])');
-				const representativeTemplateReachable = representativeTemplate
-					? (await scrollToAndMeasureClipping(representativeTemplate)) === null : false;
+				const templateClipping = representativeTemplate
+					? await scrollToAndMeasureClipping(representativeTemplate) : 'missing';
+				if (templateClipping) throw Error('Template clipping: ' + JSON.stringify(templateClipping));
+				const representativeTemplateReachable = document.activeElement === representativeTemplate;
 				const mergeGroup = byId('templateOperationGroups').querySelector('[data-operation-id="merge"]');
 				const operationGroupReachable = (await scrollToAndMeasureClipping(mergeGroup)) === null;
 				const focusOnOperationGroup = document.activeElement === mergeGroup;

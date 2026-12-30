@@ -25,6 +25,7 @@ on:
       - 'apps/preview/tests/preview-stylesheet.fixture.ts'
       - 'apps/preview/templates/**'
       - 'assets/branding/**'
+      - 'assets/languages/**'
       - 'assets/preview/**'
       - 'fixtures/**'
       - 'libs/**'

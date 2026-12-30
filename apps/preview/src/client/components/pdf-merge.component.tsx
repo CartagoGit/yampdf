@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { sdkSetupLabels, t, type Lang } from '../i18n.ui.ts';
 import { PDF_MERGE_LIMITS, PdfMergeInputError, PdfMergeModel, LocalPdfMergeModel, planOutputPageRanges, type PdfMergeEntry, type MergeSelection } from '../pdf-merge.model.ts';
 import { FILE_MERGE_MAX_FILES, FILE_MERGE_MAX_FILE_BYTES, FILE_MERGE_MAX_INPUT_BYTES, FILE_MERGE_REQUEST_BYTES, type FileMergeProgress, type FileMergeUploadProgress } from '../../domain/file-merge-upload.model.ts';
+import { enhanceDropdown, type Dropdown } from '../dropdown.ui.ts';
+import { sdkLanguageIcon } from '../icons.ui.ts';
 import { bindCopyCodeControl } from '../copy-code.ui.ts';
 import { buildMergeBytesExample, SDK_EXAMPLE_ONLY_LANGUAGES, SDK_SOURCE_REGISTRY, type SdkMergeBytesLanguage } from '../sdk-source.registry.ts';
 import { sdkExampleSetup, sdkSetupRows } from '../../../../../libs/capabilities/sdk-source.registry.ts';
@@ -301,6 +303,19 @@ function MergeSdkExamplesComponent({ lang, catalog, entries, disabled }: {
 }) {
 	const [language, setLanguage] = useState<SdkMergeBytesLanguage>(SDK_EXAMPLE_ONLY_LANGUAGES[0]);
 	const exampleRoot = useRef<HTMLElement>(null);
+	const selector = useRef<HTMLSelectElement>(null);
+	const dropdown = useRef<Dropdown | null>(null);
+	useLayoutEffect(() => {
+		const select = selector.current!;
+		for (const option of select.options) {
+			const icon = sdkLanguageIcon(option.value);
+			if (icon) option.dataset.iconSrc = icon;
+		}
+		const control = enhanceDropdown(select);
+		dropdown.current = control;
+		return () => { control.destroy(); dropdown.current = null; };
+	}, []);
+	useLayoutEffect(() => dropdown.current?.refresh(), [language, lang, disabled]);
 	const source = useRef('');
 	const currentLanguage = useRef(lang);
 	currentLanguage.current = lang;
@@ -330,7 +345,7 @@ function MergeSdkExamplesComponent({ lang, catalog, entries, disabled }: {
 			</div>
 			<label className="pdf-merge__example-language">
 				<span>{t('mergePdfExampleLanguage', lang)}</span>
-				<select id="mergeSdkLanguage" value={language} disabled={disabled} onChange={(event) => setLanguage(event.currentTarget.value as SdkMergeBytesLanguage)}>
+				<select ref={selector} id="mergeSdkLanguage" value={language} disabled={disabled} onChange={(event) => setLanguage(event.currentTarget.value as SdkMergeBytesLanguage)}>
 					{SDK_EXAMPLE_ONLY_LANGUAGES.map((id) => <option key={id} value={id}>{SDK_SOURCE_REGISTRY[id].title}</option>)}
 				</select>
 			</label>

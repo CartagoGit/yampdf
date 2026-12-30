@@ -47,6 +47,60 @@ runs:
     - name: Provision the pinned browser for the Docs shell
       shell: bash
       run: bun run fetch-engine
+    - name: Select a sandbox mode for native Docs rendering
+      id: docs-render-sandbox
+      shell: bash
+      env:
+        HOSTED_LINUX: ${{ runner.environment == 'github-hosted' && runner.os == 'Linux' }}
+      run: |
+        chrome=$(bun run fetch-engine verify | jq -er '.path')
+        test -x "$chrome"
+        scratch=$(mktemp -d)
+        trap 'rm -rf -- "$scratch"' EXIT
+        helper=/opt/google/chrome/chrome-sandbox
+        probe() {
+          local mode=$1
+          shift
+          mkdir "$scratch/$mode" &&
+            env -i "PATH=$PATH" "HOME=$scratch/$mode" "$@" timeout 15s "$chrome" \
+              --headless --no-first-run --disable-background-networking \
+              --user-data-dir="$scratch/$mode/profile" --dump-dom 'data:text/html,yampdf-docs-sandbox-probe' \
+              >"$scratch/$mode.html" 2>"$scratch/$mode.stderr" &&
+            grep -q '<body>yampdf-docs-sandbox-probe</body>' "$scratch/$mode.html"
+        }
+        sandbox_rejected() {
+          grep -Eiq 'No usable sandbox|Failed to move to new namespace.*Operation not permitted|SUID sandbox helper.*not configured correctly|setuid sandbox is not running as root' "$scratch/$1.stderr"
+        }
+        trusted_helper() {
+          local uid parent metadata
+          uid=$(id -u) || return 1
+          [[ $HOSTED_LINUX == true && $uid != 0 ]] || return 1
+          if stat -L -- /.dockerenv >/dev/null 2>&1; then return 1; fi
+          for parent in / /opt /opt/google /opt/google/chrome; do
+            metadata=$(LC_ALL=C stat -c '%F:%u:%a' -- "$parent") || return 1
+            [[ $metadata =~ ^directory:0:([0-7]{3,4})$ ]] || return 1
+            (( (8#${BASH_REMATCH[1]} & 8#022) == 0 )) || return 1
+          done
+          [[ "$(LC_ALL=C stat -c '%F:%u:%g:%a' -- "$helper" 2>/dev/null)" == 'regular file:0:0:4755' ]]
+        }
+        mode=default
+        if ! probe default; then
+          cat "$scratch/default.stderr" >&2
+          sandbox_rejected default || exit 1
+          if trusted_helper && probe system "CHROME_DEVEL_SANDBOX=$helper"; then
+            mode=system
+          else
+            if [[ -f "$scratch/system.stderr" ]]; then
+              cat "$scratch/system.stderr" >&2
+              sandbox_rejected system || exit 1
+            fi
+            test "$HOSTED_LINUX" = true
+            # Match Preview's browser setting only on the ephemeral hosted runner.
+            mode=preview
+          fi
+        fi
+        echo "Native Docs Chromium mode: $mode"
+        printf 'mode=%s\n' "$mode" >> "$GITHUB_OUTPUT"
     - name: Restore the latest verified benchmark evidence
       env:
         GH_TOKEN: ${{ github.token }}
@@ -132,6 +186,14 @@ runs:
     - name: Test the Docs shell, Playground and verified outputs
       shell: bash
       run: bun test apps/docs/tests/ libs/app-shell/tests/ tools/scripts/docs/playground-output.spec.ts tools/scripts/toolbox/toolbox-build.spec.ts --bail
+      env:
+        YAMPDF_NO_SANDBOX: ${{ steps.docs-render-sandbox.outputs.mode == 'preview' && '1' || '0' }}
+        YAMPDF_CHROMIUM_SYSTEM_SANDBOX: ${{ steps.docs-render-sandbox.outputs.mode == 'system' && '1' || '0' }}
+        GH_TOKEN: ""
+        GITHUB_TOKEN: ""
+        NODE_AUTH_TOKEN: ""
+        ACTIONS_RUNTIME_TOKEN: ""
+        ACTIONS_ID_TOKEN_REQUEST_TOKEN: ""
     - uses: ./.github/actions/prepare-image-corpus
     - name: Build the project toolbox
       id: toolbox
@@ -167,6 +229,13 @@ runs:
       shell: bash
       run: bun run docs:build
       env:
+        YAMPDF_NO_SANDBOX: ${{ steps.docs-render-sandbox.outputs.mode == 'preview' && '1' || '0' }}
+        YAMPDF_CHROMIUM_SYSTEM_SANDBOX: ${{ steps.docs-render-sandbox.outputs.mode == 'system' && '1' || '0' }}
+        GH_TOKEN: ""
+        GITHUB_TOKEN: ""
+        NODE_AUTH_TOKEN: ""
+        ACTIONS_RUNTIME_TOKEN: ""
+        ACTIONS_ID_TOKEN_REQUEST_TOKEN: ""
         DOCS_BASE: /yampdf/
         DOCS_SOURCE_REVISION: ${{ inputs.revision }}
         DOCS_DISTRIBUTION_LEDGER_SHA: ${{ inputs.distribution-ledger-sha }}

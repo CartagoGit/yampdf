@@ -357,14 +357,15 @@ test("the Pages browser edition previews safe edits without executing, requestin
   }
 }, 30_000);
 
-test.each([["en", 1360], ["es", 390]] as const)("dashboard opens hosted examples without starting the local studio in %s", async (locale, width) => {
+test.each([["en", 1280, 720], ["es", 390, 844], ["fr", 320, 640], ["pt", 1440, 900]] as const)(
+  "dashboard opens hosted examples without starting the local studio in %s", async (locale, width, height) => {
   const base = "/yampdf/";
-  const localizedBase = locale === "es" ? `${base}es/` : base;
+  const localizedBase = locale === "en" ? base : `${base}${locale}/`;
   const server = serveBuiltDocs();
   try {
     const browser = await openOwnedPreviewBrowser({
       root, enginePath: browserPath(), url: new URL(localizedBase, server.url).href,
-      profilePrefix: "docs-dashboard-", width, height: 900, noSandbox: process.platform === "linux",
+      profilePrefix: "docs-dashboard-", width, height, noSandbox: process.platform === "linux",
       defaultEvaluateTimeoutMs: 10_000,
       evaluateTimeoutMessage: () => "Dashboard evaluation timed out",
       startupStderr: "capture",
@@ -381,12 +382,27 @@ test.each([["en", 1360], ["es", 390]] as const)("dashboard opens hosted examples
         const url = new URL(studio.href);
         return {
           path: url.pathname, theme: document.documentElement.dataset.theme,
+          visible: [...document.querySelectorAll('.dashboard__destination')].every(card =>
+            card.getBoundingClientRect().bottom <= (innerWidth > 960 ? document.querySelector("main").getBoundingClientRect().bottom : innerHeight)),
           active: studio === document.activeElement, projects: Array.from(document.querySelectorAll('.dashboard__destination'), link => new URL(link.href).pathname),
           fits: document.documentElement.scrollWidth === document.documentElement.clientWidth,
         };
       })()`);
-      expect(result).toEqual({ path: localizedBase + "preview/", theme: "dark", active: true, fits: true,
-        projects: ["playground", "distribution", "benchmarks", "downloads"].map((project) => `${localizedBase}${project}/`) });
+      expect(result).toEqual({ path: localizedBase + "preview/", theme: "dark", active: true, visible: true, fits: true,
+        projects: ["distribution", "playground", "preview", "downloads", "benchmarks"].map((project) => `${localizedBase}${project}/`) });
+
+      const urls = await browser.client.evaluate(`Array.from(document.querySelectorAll(".dashboard .lede a"), link => link.href)`) as string[];
+      expect(urls.map(url => new URL(url).searchParams.get("operation"))).toEqual(["render", "merge", "split", "inspect"]);
+      for (const url of urls) {
+        const { pathname, searchParams } = new URL(url);
+        expect(pathname).toBe(localizedBase + "playground/");
+        await browser.client.send("Page.navigate", { url });
+        await browser.client.trackNavigation(Date.now() + 15_000, 5_000);
+        expect(await readReadyControls(browser.client, url, `(() => {
+          if (location.href !== ${JSON.stringify(url)} || document.querySelector('[data-playground-copy]')?.hidden !== false) return null;
+          return ["operation", "language", "example"].map(key => document.querySelector("[data-playground-" + key + "]").value);
+        })()`)).toEqual(["operation", "language", "example"].map(key => searchParams.get(key)));
+      }
     } finally {
       await browser.close();
     }
@@ -428,11 +444,25 @@ test("switching SDK examples replaces the live setup, links and copied code", as
           const source = document.querySelector('[data-playground-code]').textContent;
           const row = document.querySelector('[data-playground-setup] [data-sdk-setup]');
           const link = row?.querySelector('a');
+          const dropdown = document.querySelector("[data-playground-language]").closest(".dd");
+          const logo = dropdown.querySelector('.dd-btn img[data-icon-kind="language"]');
+          const selectedLogo = logo?.getAttribute("src");
+          dropdown.querySelector(".dd-btn").click();
+          const menuLogos = [...dropdown.querySelectorAll('.dd-option img[data-icon-kind="language"]')];
+          dropdown.querySelector(".dd-btn").click();
+          const sourceMatches = copied === source && source.length > 0;
+          const setupCode = row?.querySelector('code');
+          if (setupCode) {
+            row.querySelector('button').click();
+            await Promise.resolve();
+          }
           result.push({
             language: new URL(location.href).searchParams.get('language'),
             setup: row?.dataset.sdkSetup,
             href: link?.getAttribute('href') ?? null,
-            copied: copied === source && source.length > 0,
+            selectedLogo,
+            listed: menuLogos.some(item => item.getAttribute("src") === selectedLogo),
+            copied: sourceMatches && (!setupCode || copied === setupCode.textContent),
           });
         }
         return result;
@@ -441,7 +471,8 @@ test("switching SDK examples replaces the live setup, links and copied code", as
       for (const [index, language] of (["ts", "python", "ts"] as const).entries()) {
         const channel = channels.get(language)!;
         expect(observations[index]).toMatchObject({
-          language, setup: channel.kind, copied: true,
+          language, setup: channel.kind, copied: true, listed: true,
+          selectedLogo: language === "ts" ? "/yampdf/assets/languages/typescript.svg" : "/yampdf/assets/languages/python.svg",
           href: "url" in channel ? channel.url : null,
         });
       }

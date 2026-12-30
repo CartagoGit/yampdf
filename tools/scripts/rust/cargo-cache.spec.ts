@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
-import { existsSync, lstatSync, symlinkSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, symlinkSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { cacheRoot, CACHE_OWNER_FILE, inventoryRepositoryCaches, markRepositoryCache } from '../cache/repository-cache.service.ts';
@@ -25,6 +25,41 @@ test('cache identity includes cc-rs target and tool overrides', () => {
 		expect(targetKey({ [name]: 'override' })).not.toBe(base);
 	}
 	expect(targetKey({ YAMPDF_CARGO_FIXTURE_LOG: '/tmp/run.log' })).toBe(base);
+});
+
+test('repeat publication preserves matching outputs and replaces only changed bytes or permissions', () => {
+	const root = mkdtempSync(join(tmpdir(), 'yampdf-repeat-'));
+	try {
+		const source = join(root, 'source'), destination = join(root, 'release');
+		mkdirSync(source);
+		const worker = join(source, 'worker'), archive = join(source, 'archive');
+		const bytes = Buffer.alloc(256 * 1024 + 1, 42);
+		writeFileSync(worker, 'executable', { mode: 0o755 });
+		writeFileSync(archive, bytes);
+		const replaced: string[] = [];
+		const publish = () => publishCargoArtifacts(source, destination, ['worker'], ['archive'], (from, to) => {
+			replaced.push(to);
+			renameSync(from, to);
+		});
+		publish();
+		replaced.length = 0;
+		const canonical = join(destination, 'archive');
+		const original = lstatSync(canonical);
+		publish();
+		expect(replaced).toEqual([]);
+		expect(lstatSync(canonical).ino).toBe(original.ino);
+		bytes[bytes.length - 1] = 77;
+		writeFileSync(archive, bytes);
+		publish();
+		expect(replaced).toEqual([canonical]);
+		expect(readFileSync(canonical).equals(bytes)).toBe(true);
+		if (process.platform !== 'win32') {
+			chmodSync(join(destination, 'worker'), 0o644);
+			publish();
+			expect(replaced).toEqual([canonical, join(destination, 'worker')]);
+			expect(lstatSync(join(destination, 'worker')).mode).toBe(lstatSync(worker).mode);
+		}
+	} finally { rmSync(root, { recursive: true, force: true }); }
 });
 
 test('missing build outputs do not replace any canonical artifacts', () => {

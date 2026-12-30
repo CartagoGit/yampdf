@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync } from 'node:fs';
+import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readSync, realpathSync, renameSync, rmSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { cacheLockPath, cacheRoot, isOwnedRepositoryCache, openRepositoryFixture, pruneRepositoryCaches } from '../cache/repository-cache.service.ts';
@@ -61,36 +61,63 @@ export function cargoLibraryName(): string {
 	return process.platform === 'win32' ? 'yampdf.dll' : process.platform === 'darwin' ? 'libyampdf.dylib' : 'libyampdf.so';
 }
 
+// Static archives can be large. Compare bytes with bounded memory, even on a warm build.
+function sameArtifactBytes(source: string, canonical: string, size: number): boolean {
+	const left = Buffer.allocUnsafe(128 * 1024);
+	const right = Buffer.allocUnsafe(left.length);
+	const input = openSync(source, 'r');
+	let output: number | undefined;
+	try {
+		output = openSync(canonical, 'r');
+		for (let offset = 0; offset < size; offset += left.length) {
+			const length = Math.min(left.length, size - offset);
+			if (readSync(input, left, 0, length, offset) !== length
+				|| readSync(output, right, 0, length, offset) !== length
+				|| !left.subarray(0, length).equals(right.subarray(0, length))) return false;
+		}
+		return true;
+	} finally {
+		closeSync(input);
+		if (output !== undefined) closeSync(output);
+	}
+}
+
 /** Check every declared output before replacing any canonical binary. */
 export function publishCargoArtifacts(
 	target: string, destination: string, required: readonly string[], optional: readonly string[],
 	replace: (from: string, to: string) => void = renameSync,
 ): void {
 	const names = [...required, ...optional.filter((name) => existsSync(join(target, name)))];
-	for (const name of names) {
-		if (basename(name) !== name || !lstatSync(join(target, name)).isFile()) throw new Error(`Invalid Cargo artifact ${name}`);
-	}
+	const previous = new Set<string>();
+	const changed = names.filter((name) => {
+		const source = join(target, name);
+		if (basename(name) !== name) throw new Error(`Invalid Cargo artifact ${name}`);
+		const artifact = lstatSync(source);
+		if (!artifact.isFile()) throw new Error(`Invalid Cargo artifact ${name}`);
+		const canonical = join(destination, name);
+		const original = lstatSync(canonical, { throwIfNoEntry: false });
+		if (!original) return true;
+		if (!original.isFile()) throw new Error(`Invalid canonical Cargo artifact ${name}`);
+		if (original.size === artifact.size && original.mode === artifact.mode
+			&& sameArtifactBytes(source, canonical, artifact.size)) return false;
+		previous.add(name);
+		return true;
+	});
+	if (!changed.length) return;
 	mkdirSync(destination, { recursive: true });
 	const staging = mkdtempSync(join(destination, '.yampdf-artifacts-'));
 	const backups = join(staging, 'previous');
 	const replacements = join(staging, 'next');
-	const previous = new Set<string>();
 	const replaced: string[] = [];
 	let keepBackups = false;
 	try {
 		mkdirSync(backups);
 		mkdirSync(replacements);
-		for (const name of names) {
-			const canonical = join(destination, name);
-			const original = lstatSync(canonical, { throwIfNoEntry: false });
-			if (original && !original.isFile()) throw new Error(`Invalid canonical Cargo artifact ${name}`);
-			if (original) {
-				copyFileSync(canonical, join(backups, name));
-				previous.add(name);
-			}
+		for (const name of changed) {
+			if (previous.has(name)) copyFileSync(join(destination, name), join(backups, name));
 			copyFileSync(join(target, name), join(replacements, name));
 		}
-		for (const name of names) {
+		for (const name of changed) {
 			replace(join(replacements, name), join(destination, name));
 			replaced.push(name);
 		}

@@ -976,14 +976,21 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const workspace = document.querySelector('.workspace');
 		const editorPanel = document.querySelector('.editor-panel');
 		const resultPanel = document.querySelector('.result-panel');
-		const mainChrome = [appBar, globalControls, workspace, editorPanel, resultPanel];
-		const mainChromeUnframed = mainChrome.every((element) => {
+		const panelsUnframed = [globalControls, workspace, editorPanel, resultPanel].every((element) => {
 			const style = getComputedStyle(element);
 			return isTransparent(style.backgroundColor)
 				&& isBorderless(style)
 				&& style.boxShadow === 'none'
 				&& style.backdropFilter === 'none';
 		});
+		const appBarStyle = getComputedStyle(appBar);
+		const scrimSample = document.createElement('canvas').getContext('2d');
+		scrimSample.fillStyle = appBarStyle.backgroundColor;
+		scrimSample.fillRect(0, 0, 1, 1);
+		const scrimOpacity = scrimSample.getImageData(0, 0, 1, 1).data[3] / 255;
+		const canBlurBackdrop = CSS.supports('backdrop-filter: blur(1px)') || CSS.supports('-webkit-backdrop-filter: blur(1px)');
+		const headerScrimLegible = isBorderless(appBarStyle) && appBarStyle.boxShadow === 'none'
+			&& (canBlurBackdrop ? scrimOpacity >= 0.85 && appBarStyle.backdropFilter.includes('blur(') : scrimOpacity === 1);
 		const preferenceButtons = [...globalControls.querySelectorAll('.dd-btn')];
 		const nativePreferenceStyle = getComputedStyle(byId('theme'));
 		const preferenceControlsUseSharedSurface = preferenceButtons.length === 2 && preferenceButtons.every((button) => {
@@ -1048,7 +1055,25 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			dropdown.querySelector('.dd-btn').click();
 			return ready;
 		};
-		const sdkTechnologyMenuReady = inspectTechnologyMenu('sdkLang');
+		const inspectLanguageMenu = async (id) => {
+			const select = byId(id);
+			const dropdown = select.closest('.dd');
+			const trigger = dropdown.querySelector('.dd-btn');
+			trigger.click();
+			const icons = [...dropdown.querySelectorAll('.dd-option img[data-icon-kind="language"]')];
+			const selected = trigger.querySelector('img[data-icon-kind="language"]');
+			const expected = [...select.options].filter((option) => option.value);
+			await Promise.all(icons.map((icon) => icon.decode()));
+			trigger.click();
+			return icons.length === expected.length && icons.length > 0
+				&& (select.value ? selected?.getAttribute('src') === select.selectedOptions[0].dataset.iconSrc : !selected)
+				&& icons.every((icon, index) => icon.naturalWidth > 0 && icon.alt === ''
+					&& icon.getAttribute('src').startsWith('/assets/languages/')
+					&& icon.getAttribute('src') === expected[index].dataset.iconSrc
+					&& getComputedStyle(icon).filter === 'none');
+		};
+		const sdkLanguageMenusReady = await inspectLanguageMenu('sdkLang')
+			&& await inspectLanguageMenu('summaryLanguage') && await inspectLanguageMenu('sdkExecution');
 		const languageDropdown = byId('lang').closest('.dd');
 		languageDropdown.querySelector('.dd-btn').click();
 		const nativeFlags = [...languageDropdown.querySelectorAll('.dd-option img')];
@@ -1062,7 +1087,6 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const technologyMarks = [
 			document.querySelector('[data-technology-icon="html"]'),
 			byId('styleType').closest('.dd')?.querySelector('.dd-btn .technology-icon'),
-			byId('sdkLang').closest('.dd')?.querySelector('.dd-btn .technology-icon'),
 		];
 		const technologyIconsReady = technologyMarks.every((icon) => {
 			if (!icon) return false;
@@ -1157,11 +1181,26 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			items: [...templateGallery.querySelectorAll('button')],
 			images: [...templateGallery.querySelectorAll('img')],
 		});
-		await waitFor(() => {
-			const { items, images } = readTemplateGallery();
-			return items.length === ${BUILTIN_TEMPLATE_IDS.length} && images.length >= 12
-				&& images.every((image) => image.complete && image.naturalWidth > 0);
-		}, 5000, 'template-gallery-ready');
+		const illustratedIds = new Set(${JSON.stringify(BUILTIN_TEMPLATE_IDS.filter((id) =>
+			BUILTIN_TEMPLATE_REGISTRY.get(id)!.record.html.includes('<img')))});
+		await waitFor(() => readTemplateGallery().items.length === ${BUILTIN_TEMPLATE_IDS.length}, 5000, 'template-gallery-ready');
+		// Exercise the real intersection observer instead of expecting hidden rows to fetch photos.
+		const galleryPanel = byId('editorTemplatesPanel');
+		const initialScroll = galleryPanel.scrollTop;
+		for (const item of readTemplateGallery().items) {
+			if (!illustratedIds.has(item.dataset.exampleId)) continue;
+			item.focus({ preventScroll: true });
+			item.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+			const rowHeight = item.offsetHeight;
+			await waitFor(() => {
+				const image = item.querySelector('img');
+				return !!image?.complete && image.naturalWidth > 0;
+			}, 5000, 'template-thumbnail-' + item.dataset.exampleId);
+			if (document.activeElement !== item || item.offsetHeight !== rowHeight) {
+				throw Error('Thumbnail changed the focused row: ' + item.dataset.exampleId);
+			}
+		}
+		galleryPanel.scrollTop = initialScroll;
 		await waitFor(() => !templateControl.hidden && templateToolbar && document.fonts.status === 'loaded'
 			&& templateToolbar.getAnimations({ subtree: true }).every((animation) =>
 				animation.effect?.getTiming().iterations === Infinity || (!animation.pending && animation.playState !== 'running')),
@@ -1170,8 +1209,6 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const templateControlRect = templateControl.closest('.dd').getBoundingClientRect();
 		const renderRect = byId('render').getBoundingClientRect();
 		const templateGalleryImageFloor = templateGalleryImages.length >= 12;
-		const illustratedIds = new Set(${JSON.stringify(BUILTIN_TEMPLATE_IDS.filter((id) =>
-			BUILTIN_TEMPLATE_REGISTRY.get(id)!.record.html.includes('<img')))});
 		const templateGalleryUniqueVisuals = templateGalleryItems.every((button) => {
 			const imageCount = button.querySelectorAll('img').length;
 			return imageCount === (illustratedIds.has(button.dataset.exampleId) ? 1 : 0);
@@ -1938,7 +1975,8 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			viewerGuideLinesRemoved,
 			headerControlGap,
 			headerControlsUnified,
-			mainChromeUnframed,
+			panelsUnframed,
+			headerScrimLegible,
 			preferenceControlsUseSharedSurface,
 			panelsDoNotOverlap,
 			proofingSurfaceDistinct,
@@ -1954,7 +1992,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			serverProjectionExplicit,
 			technologyPreloaded,
 			technologyIconsReady,
-			sdkTechnologyMenuReady,
+			sdkLanguageMenusReady,
 			styleTechnologyMenuReady,
 			flagIconsNative,
 			technologyThemeColors,
@@ -2100,12 +2138,24 @@ async function observeStartupCanvas(client: OwnedPreviewBrowser['client'], width
 	const sample = await waitFor(async () => await client.evaluate(`(() => {
 		const canvas = document.querySelector('#pages canvas');
 		if (!canvas?.width || !canvas.height || !canvas.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null;
+		const viewer = document.getElementById('viewer');
+		// A phone stacks the result after the editor. Reach the viewer only once its canvas exists.
+		if (innerWidth <= 640 && viewer.getBoundingClientRect().top >= innerHeight) {
+			viewer.scrollIntoView({ block: 'center', behavior: 'instant' });
+		}
 		const bounds = canvas.getBoundingClientRect();
-		const left = Math.max(bounds.left, 0), top = Math.max(bounds.top, 0);
-		const right = Math.min(bounds.right, innerWidth), bottom = Math.min(bounds.bottom, innerHeight);
+		const frame = viewer.getBoundingClientRect();
+		const frameLeft = frame.left + viewer.clientLeft;
+		const frameTop = frame.top + viewer.clientTop;
+		const left = Math.max(bounds.left, frameLeft, 0);
+		const top = Math.max(bounds.top, frameTop, 0);
+		const right = Math.min(bounds.right, frameLeft + viewer.clientWidth, innerWidth);
+		const bottom = Math.min(bounds.bottom, frameTop + viewer.clientHeight, innerHeight);
 		if (right <= left || bottom <= top) return null;
-		const x = Math.floor(((left + right) / 2 - bounds.left) * canvas.width / bounds.width);
-		const y = Math.floor(((top + bottom) / 2 - bounds.top) * canvas.height / bounds.height);
+		const visibleX = (left + right) / 2, visibleY = (top + bottom) / 2;
+		if (document.elementFromPoint(visibleX, visibleY) !== canvas) return null;
+		const x = Math.floor((visibleX - bounds.left) * canvas.width / bounds.width);
+		const y = Math.floor((visibleY - bounds.top) * canvas.height / bounds.height);
 		// PDF.js paints an opaque white background even for the empty startup template.
 		if (canvas.getContext('2d')?.getImageData(x, y, 1, 1).data[3] !== 255) return null;
 		const navigation = performance.getEntriesByType('navigation')[0];
@@ -2631,7 +2681,8 @@ describe('browser acceptance at 1440px and 390px', () => {
 				loadingPerimeterStable: true,
 				viewerGuideLinesRemoved: true,
 				headerControlsUnified: true,
-				mainChromeUnframed: true,
+				panelsUnframed: true,
+				headerScrimLegible: true,
 				preferenceControlsUseSharedSurface: true,
 				panelsDoNotOverlap: true,
 				proofingSurfaceDistinct: true,
@@ -2646,7 +2697,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 				serverProjectionExplicit: true,
 				technologyPreloaded: true,
 				technologyIconsReady: true,
-				sdkTechnologyMenuReady: true,
+				sdkLanguageMenusReady: true,
 				styleTechnologyMenuReady: true,
 				flagIconsNative: true,
 				noPageOverflow: true,
@@ -2816,7 +2867,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 				for (const kind of ['idle', 'busy', 'ok', 'error']) {
 					expect(themeStateStyles[theme]![kind]!.badgeColor).not.toBe('');
 				}
-				expect(technologyThemeColors[theme]).toHaveLength(3);
+				expect(technologyThemeColors[theme]).toHaveLength(2);
 				for (const style of technologyThemeColors[theme]!) {
 					expect(style.maskImage).not.toBe('none');
 					expect(style.backgroundColor).toBe(style.color);

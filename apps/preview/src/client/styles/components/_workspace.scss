@@ -18,18 +18,11 @@
 	box-shadow: none;
 }
 @media (min-width: 961px) {
-	html, body { height: 100%; overflow: hidden; }
-	.app-shell { height: 100dvh; min-height: 0; overflow: hidden; }
-	.app-bar, .app-footer { flex: 0 0 auto; }
 	.workspace { flex: 1 1 0; height: auto; min-height: 0; }
 	.panel { height: 100%; min-height: 0; }
-	.app-footer { margin-top: var(--space-3); padding-bottom: var(--space-2); }
 	.frame-wrap { min-height: 0; }
 }
 @media (min-width: 961px) and (max-height: 559px) {
-	html, body { height: auto; overflow-x: hidden; overflow-y: auto; }
-	.app-shell { height: auto; min-height: 100dvh; overflow: visible; }
-	.app-bar { position: relative; top: 0; }
 	.workspace { flex: 0 0 auto; height: auto; min-height: 480px; }
 	.panel { height: 480px; }
 }

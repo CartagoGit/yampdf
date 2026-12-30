@@ -17,6 +17,7 @@ export interface DropdownOption {
 	value: string;
 	label: string;
 	group?: string;
+	disabled?: boolean;
 	iconSrc?: string;
 	iconAlt?: string;
 	swatch?: string;
@@ -33,7 +34,7 @@ export interface Dropdown {
 }
 
 export function normalizeDropdownIconSrc(value: string | undefined): string | undefined {
-	return value && /^\/(?:[a-z0-9_-]+\/)*assets\/preview\/(?:flags|icons)\/[a-z0-9-]+\.svg$/i.test(value) ? value : undefined;
+	return value && /^\/(?:[a-z0-9_-]+\/)*assets\/(?:preview\/(?:flags|icons)|languages)\/[a-z0-9-]+\.svg$/i.test(value) ? value : undefined;
 }
 export function normalizeDropdownSwatch(value: string | undefined): string | undefined {
 	return isAppTheme(value)
@@ -48,6 +49,7 @@ function optionFromElement(option: HTMLOptionElement, group?: string): DropdownO
 	return {
 		value: option.value,
 		label: option.textContent ?? option.value,
+		disabled: option.matches(':disabled'),
 		group,
 		iconSrc: normalizeDropdownIconSrc(option.dataset.iconSrc),
 		iconAlt: normalizeDropdownText(option.dataset.iconAlt),
@@ -83,7 +85,7 @@ function optionVisual(option: DropdownOption): HTMLElement | null {
 		}
 		const image = document.createElement('img');
 		image.className = 'dd-option-icon';
-		image.dataset.iconKind = 'flag';
+		image.dataset.iconKind = option.iconSrc.includes('/assets/languages/') ? 'language' : 'flag';
 		image.src = option.iconSrc;
 		image.alt = option.iconAlt ?? '';
 		image.style.width = '18px';
@@ -187,6 +189,9 @@ export function enhanceDropdown(select: HTMLSelectElement, opts: { placeholder?:
 		btn.tabIndex = select.tabIndex;
 		if (btn.disabled) close();
 
+		const description = select.getAttribute('aria-describedby');
+		if (description) btn.setAttribute('aria-describedby', description);
+		else btn.removeAttribute('aria-describedby');
 		const labelledBy = select.getAttribute('aria-labelledby')?.trim();
 		if (labelledBy) btn.setAttribute('aria-labelledby', labelledBy);
 		else btn.removeAttribute('aria-labelledby');
@@ -216,7 +221,7 @@ export function enhanceDropdown(select: HTMLSelectElement, opts: { placeholder?:
 		nativeObserver.disconnect();
 		boundLabels.abort();
 		boundLabels = new AbortController();
-		nativeObserver.observe(select, { attributeFilter: ['disabled', 'aria-label', 'aria-labelledby', 'title', 'tabindex'] });
+		nativeObserver.observe(select, { attributeFilter: ['disabled', 'aria-label', 'aria-labelledby', 'aria-describedby', 'title', 'tabindex'] });
 		// Keep watching labels whose "for" temporarily points at another control.
 		for (const label of knownLabels) if (!label.isConnected) knownLabels.delete(label);
 		for (const label of select.labels ?? []) knownLabels.add(label);
@@ -235,11 +240,11 @@ export function enhanceDropdown(select: HTMLSelectElement, opts: { placeholder?:
 	}
 
 	function currentLabel(): string {
-		const cur = options.find((o) => o.value === select.value);
+		const cur = options[select.selectedIndex];
 		return cur && cur.value !== '' ? cur.label : (opts.placeholder ?? cur?.label ?? '');
 	}
 	function syncButton(): void {
-		const option = options.find((candidate) => candidate.value === select.value);
+		const option = options[select.selectedIndex];
 		btnVisual.replaceChildren(...(option ? [optionVisual(option)].filter((value): value is HTMLElement => value !== null) : []));
 		btnVisual.hidden = btnVisual.childElementCount === 0;
 		btnLabel.replaceChildren(optionText(option ?? { value: select.value, label: currentLabel() }, 'dd-option-copy'));
@@ -267,10 +272,11 @@ export function enhanceDropdown(select: HTMLSelectElement, opts: { placeholder?:
 			const visual = optionVisual(o);
 			if (visual) item.append(visual);
 			item.append(optionText(o, 'dd-option-copy'));
-			item.setAttribute('aria-selected', String(o.value === select.value));
-			item.classList.toggle('selected', o.value === select.value);
+			if (o.disabled) item.setAttribute('aria-disabled', 'true');
+			item.setAttribute('aria-selected', String(i === select.selectedIndex));
+			item.classList.toggle('selected', i === select.selectedIndex);
 			item.addEventListener('pointerenter', () => setActive(i, false));
-			item.addEventListener('click', () => { if (open) { pick(i); close(); btn.focus(); } });
+			item.addEventListener('click', () => { if (open && !o.disabled) { pick(i); close(); btn.focus(); } });
 			menu.appendChild(item);
 		});
 	}
@@ -284,7 +290,7 @@ export function enhanceDropdown(select: HTMLSelectElement, opts: { placeholder?:
 	}
 	function pick(i: number): void {
 		const o = options[i];
-		if (!o || select.matches(':disabled')) return;
+		if (!o || o.disabled || select.matches(':disabled')) return;
 		select.value = o.value;
 		select.dispatchEvent(new Event('change', { bubbles: true }));
 		syncButton();
@@ -297,7 +303,7 @@ export function enhanceDropdown(select: HTMLSelectElement, opts: { placeholder?:
 		renderMenu();
 		wrap.classList.add('open');
 		btn.setAttribute('aria-expanded', 'true');
-		setActive(Math.max(0, options.findIndex((o) => o.value === select.value)));
+		setActive(Math.max(0, select.selectedIndex));
 	}
 	function close(): void {
 		if (!open) return;
@@ -313,12 +319,15 @@ export function enhanceDropdown(select: HTMLSelectElement, opts: { placeholder?:
 	btn.addEventListener('click', () => (open ? close() : openMenu()));
 	btn.addEventListener('keydown', (ev) => {
 		if (select.matches(':disabled')) return;
-		const selectable = options.map((o, i) => ({ o, i })).filter(({ o }) => o.value !== '');
+		const selectable = options.map((o, i) => ({ o, i })).filter(({ o }) => !o.disabled && o.value !== '');
 		switch (ev.key) {
 			case 'ArrowDown': case 'ArrowUp': case 'Enter': case ' ':
 				ev.preventDefault();
 				if (!open) { openMenu(); return; }
-				if (ev.key === 'Enter' || ev.key === ' ') { pick(active); close(); return; }
+				if (ev.key === 'Enter' || ev.key === ' ') {
+					if (!options[active]?.disabled) { pick(active); close(); }
+					return;
+				}
 				setActive(Math.min(options.length - 1, Math.max(0, active + (ev.key === 'ArrowDown' ? 1 : -1))));
 				return;
 			case 'Escape': ev.preventDefault(); close(); return;
@@ -328,7 +337,7 @@ export function enhanceDropdown(select: HTMLSelectElement, opts: { placeholder?:
 			default:
 				if (ev.key.length === 1 && /\S/.test(ev.key)) {
 					const k = ev.key.toLowerCase();
-					const hit = options.find((o) => o.value !== '' && o.label.toLowerCase().startsWith(k));
+					const hit = options.find((o) => !o.disabled && o.value !== '' && o.label.toLowerCase().startsWith(k));
 					if (hit) { if (!open) openMenu(); setActive(options.indexOf(hit)); }
 				}
 		}

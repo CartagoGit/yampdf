@@ -4,6 +4,34 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.11.14 - 2026-12-30
+
+### Added
+
+- Serve verified Rust template PDFs with the shared viewer on Pages
+- Publish licensed language icons
+- Keep a localized copy button inside each code panel and copy the active sample
+
+### Changed
+
+- Stream gallery media only for selected or visible templates
+- Share Preview viewport geometry, scrolling and page transitions across public routes
+- Present five localized destinations with manifest versions in a responsive dashboard
+- Keep sticky navigation legible above scrolling pages with a solid theme fallback
+- Inspect local benchmark summaries and evidence manifests in an accessible JSON dialog
+- Keep mobile commands scrollable without scripts and bind copy after benchmark hydration
+- Share clipboard handling with JSON evidence and keep fallback selection inside modal dialogs
+- Respect disabled options and preserve descriptions in enhanced selectors
+- Use licensed local logos across Preview SDK, projection and merge selectors
+- Keep full-colour language artwork legible across Preview themes
+
+### Fixed
+
+- Align the active sheet on page and width fit without moving manual zoom
+- Preserve keyboard focus and row height during lazy thumbnail loading
+- Keep commands readable in start-aligned grids
+- Preserve original language colors across install tabs and changing SDK controls
+
 ## 0.11.13 - 2026-12-30
 
 ### Added

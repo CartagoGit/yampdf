@@ -7,6 +7,7 @@ import { BROWSER_PREVIEW_COPY } from "./browser-preview-copy.constant.ts";
 import { copy, type Locale } from "../i18n/site.constant";
 import { brandAssetHref } from "../../../../libs/app-shell/brand-assets.constant.ts";
 import { PreviewChrome, WorkspaceHeader } from "../../../../libs/app-shell/preview-chrome.component.tsx";
+import { AppActionButton } from "../../../../libs/app-shell/app-action.component.tsx";
 import { AppFooter, DestinationIcon, destinationPages } from "../../../../libs/app-shell/app-header.component.tsx";
 import { DOCS_PAGES, docsHref, docsRoutePath, docsLocaleSwitch, docsNavigation } from "../../../../libs/app-shell/navigation.service.ts";
 import { PREVIEW_LINK_LOCALES, LOCALE_LABELS } from "../../../../libs/capabilities/preview-link-preferences.constant.ts";
@@ -17,6 +18,26 @@ import type { SiteAppVersions } from "../data/app-versions.service";
 
 export const SiteVersions = createContext<SiteAppVersions | null>(null);
 export const DocsThemeBootstrap = createContext("");
+
+export function destinationLabels(language: Locale) {
+  const t = copy[language];
+  return {
+    distribution: t.navDistribution,
+    preview: t.navPlayground,
+    playground: "SDK",
+    downloads: t.navDownloads,
+    benchmarks: t.navBenchmarks,
+  };
+}
+
+// The SDK gallery and interactive editor ship together in the Preview release.
+export function applicationForRoute(applications: SiteAppVersions["applications"], locale: Locale, routePath: string) {
+  if (routePath === docsRoutePath(locale, DOCS_PAGES.preview)) return "playground";
+  return (["benchmarks", "downloads", "playground"] as const).find((key) => {
+    const prefix = applications[key].routes[locale];
+    return routePath === prefix || routePath.startsWith(prefix + "/");
+  }) ?? "docs";
+}
 
 export type SiteProps = {
   locale: Locale;
@@ -50,10 +71,7 @@ export function SiteLayout({
   const manifest = useContext(SiteVersions);
   if (!manifest) throw new Error("Missing site version manifest");
   const { applications, projectVersion } = manifest;
-  const section = routePath === docsRoutePath(locale, DOCS_PAGES.preview) ? "playground" : (["benchmarks", "downloads", "playground"] as const).find((key) => {
-    const prefix = applications[key].routes[locale];
-    return routePath === prefix || routePath.startsWith(prefix + "/");
-  }) ?? "docs";
+  const section = applicationForRoute(applications, locale, routePath);
   const labels = { docs: t.footerDescription, playground: t.navPlayground, downloads: t.navDownloads, benchmarks: t.navBenchmarks };
   const { component, version } = applications[section];
   const repository = "https://github.com/CartagoGit/yampdf";
@@ -71,13 +89,7 @@ export function SiteLayout({
   const alternatives = PREVIEW_LINK_LOCALES.filter((target) => target !== locale)
     .map((target) => ({ target, href: docsLocaleSwitch(base, locale, routePath, target) }));
   const localeLinks = Object.fromEntries(alternatives.map(({ target, href }) => [target, href]));
-  const navigation = (language: Locale) => docsNavigation(base, language, routePath, {
-    distribution: copy[language].navDistribution,
-    preview: { en: "Preview", es: "Vista previa", fr: "Aperçu", pt: "Prévia" }[language],
-    playground: "SDK",
-    downloads: copy[language].navDownloads,
-    benchmarks: copy[language].navBenchmarks,
-  });
+  const navigation = (language: Locale) => docsNavigation(base, language, routePath, destinationLabels(language));
   const items = navigation(locale).map(item => {
     const page = destinationPages.find(page => docsHref(base, locale, page) === item.href);
     return { ...item, icon: page && <DestinationIcon page={page} /> };
@@ -161,6 +173,8 @@ export function SiteLayout({
         {alternatives.map(({ target, href }) => <link key={target} rel="alternate" hreflang={target} href={href} />)}
         <link rel="icon" href={brandAssetHref(base, "favicon")} />
         <script dangerouslySetInnerHTML={{ __html: themeBootstrap }} />
+        {/* Preview can paint its empty shell before the editor stylesheet has loaded. */}
+        {studio && <style media="(prefers-reduced-motion: no-preference)">{"@view-transition { navigation: auto; }"}</style>}
         <link rel="stylesheet" href={`${base}assets/${studio ? "studio/style.css" : "site.css"}`} />
       </head>
       <body>
@@ -174,12 +188,24 @@ export function SiteLayout({
         </> : <>
         <a class="site-skip"  href="#site-content">{t.skipToContent}</a>
         <PageBackdrop />
-        {header}
-        <noscript>{alternatives.map(({ target, href }) => (
-          <a key={target} class="site-locale-fallback" href={href} lang={target}>{LOCALE_LABELS[target]}</a>
-        ))}</noscript>
-        <main id="site-content" tabIndex={-1}>{children}</main>
-        {footer}
+        <div class="app-shell">
+          {header}
+          <noscript>{alternatives.map(({ target, href }) => (
+            <a key={target} class="site-locale-fallback" href={href} lang={target}>{LOCALE_LABELS[target]}</a>
+          ))}</noscript>
+          <main id="site-content" tabIndex={-1}>{children}</main>
+          {footer}
+        </div>
+        <template id="code-actions">
+          <AppActionButton type="button" className="code-panel__copy"
+            title={t.playgroundCopy} aria-label={t.playgroundCopy} data-copied={t.playgroundCopied} data-copy-failed={t.playgroundCopyFailed}>
+            <svg width="16" height="16" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="8" y="8" width="13" height="13" rx="2" /><path d="M5 16H3V3h13v2" />
+            </svg>
+            <span>{t.playgroundCopy}</span>
+          </AppActionButton>
+          <span role="status" class="code-panel__status" />
+        </template>
         <script type="module" src={`${base}assets/site-controls.ui.js`} />
         </>}
       </body>
