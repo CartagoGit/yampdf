@@ -2,7 +2,7 @@
 id: x-d8e33d06
 title: "Align the native SDK and Linux worker glibc baseline"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: quality
 date: 2026-12-30
@@ -29,13 +29,16 @@ The certified 0.19.3 SDK from Ubuntu 24.04 references weak pidfd_spawnp and pidf
 - global_gate: none
 
 ### S1 — Apply the worker symbol check to both binaries before staging a native SDK
-- **Status**: pending
+- **Status**: review
 - **Files**: `.github/workflows/publish-native-sdk.yml`, `tools/scripts/package/worker-artifacts.script.ts`, `tools/scripts/package/worker-artifacts.spec.ts`
 - **Gate**: type
 - **Decisions**: Build with the same runner as the glibc x64 worker. Inspect every version requirement including weak symbols. Keep the existing consumer and signing gates.
 - acceptance:
   - "Run `bun test tools/scripts/package/worker-artifacts.spec.ts` and validate workflow consistency."
   - "Run `bun run validate` and confirm the new check rejects the 0.19.3 public archive and accepts baseline-compatible ELF objects."
+- shipped-in: `e6b9f117d9ac`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -45,4 +48,4 @@ The certified 0.19.3 SDK from Ubuntu 24.04 references weak pidfd_spawnp and pidf
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-30T02:32:23.305Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-d8e33d06-all-G2/native-sdk-glibc-baseline"}
+- ledger: {"activeMs":211516,"agent":"gpt-6.3-astra","at":"2026-12-30T02:32:23.305Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-d8e33d06-all-G2/native-sdk-glibc-baseline","wallMs":211516}
