@@ -223,6 +223,25 @@ test("the Pages browser edition previews safe edits without executing, requestin
       const select = root.querySelector('#examples');
       const frame = root.querySelector('.studio-output');
       if (!root.querySelector("#viewer") || !root.querySelector("#editorTabTemplates")) throw Error("CLI studio missing");
+      const zoom = root.querySelector('#zoomLevel');
+      const scale = () => Number(frame.contentDocument.body.style.zoom);
+      for (const id of ['zoomIn', 'zoomOut', 'zoomLevel', 'fitWidth', 'fitPageHeight', 'fitAllPages', 'resetView', 'fullscreen']) {
+        const control = root.querySelector('#' + id);
+        if (!control.getClientRects().length || control.disabled) throw Error('Unavailable viewer control: ' + id);
+      }
+      root.querySelector('#resetView').click();
+      root.querySelector('#zoomIn').click();
+      if (scale() !== 1.25 || zoom.value !== '125%') throw Error('Zoom did not update the document');
+      root.querySelector('#zoomOut').click();
+      if (scale() !== 1) throw Error('Zoom out failed');
+      zoom.value = '85%';
+      zoom.dispatchEvent(new Event('change'));
+      if (scale() !== .85) throw Error('Manual zoom failed');
+      root.querySelector('#fitWidth').click();
+      const widthScale = scale();
+      root.querySelector('#fitAllPages').click();
+      if (scale() > widthScale || scale() <= 0) throw Error('Fit exceeded viewer');
+      root.querySelector('#resetView').click();
       const source = root.querySelector('#html');
       source.value += '<!-- draft -->';
       source.dispatchEvent(new Event('input', { bubbles: true }));

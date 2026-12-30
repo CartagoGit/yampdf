@@ -2,8 +2,11 @@ import { BROWSER_PREVIEW_SOURCE_LIMIT, browserPageSize, browserPreviewShellDocum
 import { paintBrowserDocument } from './browser-preview.ui.ts';
 import type { PageSize } from '../client/page-size.ui.ts';
 import type { MediaAsset } from '../client/media.ui.ts';
+import type { PdfViewerController } from '../client/components/pdf-viewer.controller.ts';
+import { calculateFitZoom, type PdfFitMode } from '../client/pdfview.ui.ts';
 
 interface StudioBindings {
+	pdfViewer: PdfViewerController;
 	html: HTMLTextAreaElement;
 	css: HTMLTextAreaElement;
 	styleType: HTMLSelectElement;
@@ -14,7 +17,7 @@ interface StudioBindings {
 }
 
 /** Replace the HTTP renderer only. The studio owns editing, templates and local PDF viewing. */
-export function mountStaticStudio({ html, css, styleType, viewer, assets, size, applyTheme }: StudioBindings) {
+export function mountStaticStudio({ pdfViewer, html, css, styleType, viewer, assets, size, applyTheme }: StudioBindings) {
 	const root = document.documentElement;
 	const drafts = new Map<string, { html: string; css: string }>();
 	let active = '';
@@ -32,22 +35,43 @@ export function mountStaticStudio({ html, css, styleType, viewer, assets, size, 
 	print.setAttribute('aria-label', print.title);
 	document.querySelector('.result-panel-head')!.append(print);
 	const back = document.getElementById('returnToPreview')!;
+	let dimensions: readonly [number, number] = [210, 297];
+	let manualZoom: number | null = null;
+	const viewport = {
+		zoom: 1,
+		fit(mode: PdfFitMode) {
+			const [width, height] = dimensions;
+			const pointsPerMm = 72 / 25.4;
+			return calculateFitZoom([{ width: width * pointsPerMm, height: height * pointsPerMm }], mode,
+				{ width: output.clientWidth - 32, height: output.clientHeight - 32 });
+		},
+		apply(zoom: number) {
+			manualZoom = zoom;
+			updateScale();
+		},
+	};
+	const updateScale = () => {
+		const body = output.contentDocument?.body;
+		if (!body || !output.clientWidth || !viewer.hidden) return;
+		viewport.zoom = manualZoom ?? Math.min(1, viewport.fit('width'));
+		body.style.zoom = String(viewport.zoom);
+	};
+	const fit = () => {
+		updateScale();
+		if (viewer.hidden) pdfViewer.setBrowserViewport(viewport);
+	};
 	const local = (open: boolean) => {
 		root.toggleAttribute('data-show-pdf', open);
 		viewer.hidden = !open;
 		back.hidden = !open;
+		if (open) pdfViewer.setBrowserViewport(null);
+		else fit();
 	};
-	local(false);
 	viewer.after(output);
-	document.addEventListener('yampdf:open-local-pdf', () => local(true), true);
+	local(false);
 	const syncLocal = () => local(!document.getElementById('viewerSource')!.hidden);
 	new MutationObserver(syncLocal).observe(document.getElementById('viewerSource')!, { attributes: true, attributeFilter: ['hidden'] });
 	back.addEventListener('click', () => local(false));
-	let width = 210;
-	const fit = () => {
-		const body = output.contentDocument?.body;
-		if (body) body.style.zoom = String(Math.min(1, Math.max(.1, (output.clientWidth - 32) / (width * 96 / 25.4))));
-	};
 	new ResizeObserver(fit).observe(output);
 	const paint = () => {
 		const doc = output.contentDocument;
@@ -60,8 +84,7 @@ export function mountStaticStudio({ html, css, styleType, viewer, assets, size, 
 			style.textContent = '';
 			return;
 		}
-		const dimensions = browserPageSize(size(), css.value);
-		width = dimensions[0];
+		dimensions = browserPageSize(size(), css.value);
 		const images = Object.fromEntries(assets().map(asset => [asset.alias, asset.dataUrl]));
 		paintBrowserDocument(doc, style, html.value, styleType.value === 'css' ? css.value : '', images, dimensions);
 		fit();

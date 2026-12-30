@@ -121,7 +121,33 @@ const VIEWER_CRISP_DELAY_MS = 140;
 const SHA256_HEX = /^[0-9a-f]{64}$/u;
 function pdfIsBytes(value: ArrayBuffer | PdfRangeSource): value is ArrayBuffer { return value instanceof ArrayBuffer; }
 
+interface BrowserViewport {
+	zoom: number;
+	fit(mode: PdfFitMode): number;
+	apply(zoom: number): void;
+}
+
 export class PdfViewerController {
+	private browserViewport: BrowserViewport | null = null;
+
+	setBrowserViewport(viewport: BrowserViewport | null): void {
+		if (viewport && this.localMode) {
+			this.localMode = false;
+			this.viewerSource.hidden = true;
+			this.localPdfStatus.hidden = true;
+			this.localReturnSource = null;
+			this.localReturnExportable = false;
+			this.setPdf(new ArrayBuffer(0), { pages: 0 });
+		}
+		this.browserViewport = viewport;
+		this.setEnabled(viewport !== null || this.hasPdf);
+		this.renderFitMode();
+	}
+
+	private get visibleZoom(): number {
+		return this.browserViewport?.zoom ?? this.zoom;
+	}
+
 	private readonly root: HTMLElement;
 	private readonly viewer: HTMLDivElement;
 	private readonly pages: HTMLDivElement;
@@ -331,7 +357,7 @@ export class PdfViewerController {
 	}
 
 	setEnabled(on: boolean, exportable = false): void {
-		const viewerReady = this.localMode ? this.pdf !== null && this.pageCount > 0 : on;
+		const viewerReady = this.browserViewport !== null || (this.localMode ? this.pdf !== null && this.pageCount > 0 : on);
 		this.exportable = !this.localMode && on && exportable;
 		this.root.classList.toggle('result-viewer--ready', viewerReady);
 		this.root.classList.toggle('result-viewer--exportable', this.exportable);
@@ -346,8 +372,8 @@ export class PdfViewerController {
 			this.fullscreen,
 			this.pageJump,
 		]) control.disabled = !viewerReady;
-		this.zoomIn.disabled = !viewerReady || this.zoom >= PDF_ZOOM_MAX;
-		this.zoomOut.disabled = !viewerReady || this.zoom <= PDF_ZOOM_MIN;
+		this.zoomIn.disabled = !viewerReady || this.visibleZoom >= PDF_ZOOM_MAX;
+		this.zoomOut.disabled = !viewerReady || this.visibleZoom <= PDF_ZOOM_MIN;
 		this.syncExportLinks();
 	}
 
@@ -547,7 +573,7 @@ export class PdfViewerController {
 	}
 
 	private displayedZoom(): string {
-		const percent = this.zoom * 100;
+		const percent = this.visibleZoom * 100;
 		if (percent > 0 && percent < 1) return '<1%';
 		const rounded = Math.round(percent * 10) / 10;
 		return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)}%`;
@@ -561,8 +587,8 @@ export class PdfViewerController {
 		this.pages.dataset.zoomRatio = String(this.zoom);
 		if (document.activeElement !== this.zoomLevel) this.zoomLevel.value = this.displayedZoom();
 		this.zoomLevel.setAttribute('aria-label', `${this.displayedZoom()} ${t('zoomLevelLabel', this.dependencies.language())}`);
-		this.zoomIn.disabled = !this.pdf || this.zoom >= PDF_ZOOM_MAX;
-		this.zoomOut.disabled = !this.pdf || this.zoom <= PDF_ZOOM_MIN;
+		this.zoomIn.disabled = (!this.pdf && !this.browserViewport) || this.visibleZoom >= PDF_ZOOM_MAX;
+		this.zoomOut.disabled = (!this.pdf && !this.browserViewport) || this.visibleZoom <= PDF_ZOOM_MIN;
 	}
 
 	private updatePageCount(count: number): void {
@@ -832,7 +858,13 @@ export class PdfViewerController {
 	}
 
 	private applyZoom(value: number): void {
-		this.zoom = Math.min(PDF_ZOOM_MAX, Math.max(PDF_ZOOM_MIN, Number.isFinite(value) ? value : 1));
+		const zoom = Math.min(PDF_ZOOM_MAX, Math.max(PDF_ZOOM_MIN, Number.isFinite(value) ? value : 1));
+		if (this.browserViewport) {
+			this.browserViewport.apply(zoom);
+			this.renderFitMode();
+			return;
+		}
+		this.zoom = zoom;
 		this.markInteraction();
 		this.scheduleCrispRender();
 		this.scheduleWindowRender();
@@ -848,6 +880,7 @@ export class PdfViewerController {
 	}
 
 	private applyFitMode(mode: PdfFitMode): void {
+		if (this.browserViewport) return this.applyZoom(this.browserViewport.fit(mode));
 		if (!this.pageCount) return;
 		if (mode === 'document-height') {
 			if (!this.layout) return;
@@ -886,8 +919,8 @@ export class PdfViewerController {
 			if (!detail) return;
 			void this.openLocalPdf(detail.pdf, detail.info).then(detail.resolve, detail.reject);
 		});
-		this.zoomOut.addEventListener('click', () => this.applyZoom(this.zoom / 1.25));
-		this.zoomIn.addEventListener('click', () => this.applyZoom(this.zoom * 1.25));
+		this.zoomOut.addEventListener('click', () => this.applyZoom(this.visibleZoom / 1.25));
+		this.zoomIn.addEventListener('click', () => this.applyZoom(this.visibleZoom * 1.25));
 		this.zoomLevel.addEventListener('focus', () => this.zoomLevel.select());
 		this.zoomLevel.addEventListener('change', () => this.applyZoomInput());
 		this.zoomLevel.addEventListener('keydown', (event) => this.handleZoomKey(event));
