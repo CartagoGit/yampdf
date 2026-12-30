@@ -2,7 +2,7 @@
 id: c-d0821998
 title: "Refresh studio release notes after the Preview SDK selector integration"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
