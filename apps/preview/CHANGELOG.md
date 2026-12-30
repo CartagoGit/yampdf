@@ -20,6 +20,8 @@ nothing here is typed by hand.
 - Mount gallery controls directly and load capabilities in the background
 - Preserve authored native renders while optional modules load
 - Keep mobile brand height consistent across pages
+- Keep PDF merge shortcuts and clipboard feedback in the selected language
+- Align mobile headers and give benchmark tasks and preview controls room
 
 ## 0.11.16 - 2026-12-30
 

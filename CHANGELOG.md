@@ -22,18 +22,22 @@ Lifecycle stage: alpha.
 ### Changed
 
 - Benchmark four canonical Preview templates through paired offline renderers
+- Wait for exact wheel visibility in the public pip consumer
 
 ### Fixed
 
 - Preserve the first render after startup and verify single interactions
 - Let a manual render supersede a slow session restore
-- Share heading and workspace geometry across applications
 - Equalize shared navigation and fade the chrome edges
 - Anchor the mobile drawer footer and isolate scrolling
 - Mount gallery controls directly and load capabilities in the background
 - Preserve authored native renders while optional modules load
 - Keep mobile brand height consistent across pages
+- Measure public npm and Composer consumption with a monotonic clock
+- Share heading and workspace geometry across applications
 - Stabilize scrolling gutters and give narrow task selectors room
+- Keep PDF merge shortcuts and clipboard feedback in the selected language
+- Align mobile headers and give benchmark tasks and preview controls room
 
 ## [0.70.1] - 2026-12-30
 

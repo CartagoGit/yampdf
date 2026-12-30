@@ -18,6 +18,7 @@ nothing here is typed by hand.
 - Mount gallery controls directly and load capabilities in the background
 - Keep mobile brand height consistent across pages
 - Stabilize scrolling gutters and give narrow task selectors room
+- Align mobile headers and give benchmark tasks and preview controls room
 
 ## 0.1.17 - 2026-12-30
 
