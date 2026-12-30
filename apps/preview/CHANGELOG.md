@@ -4,6 +4,13 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.11.12 - 2026-12-30
+
+### Added
+
+- Inspect local PDF page counts with the Rust browser adapter
+- Give the browser editor a dedicated localized route
+
 ## 0.11.11 - 2026-12-30
 
 ### Added
