@@ -2,7 +2,7 @@
 id: c-b623fb53
 title: "Prepare the original language artwork and browser SDK export release"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
