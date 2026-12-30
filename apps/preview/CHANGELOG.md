@@ -10,6 +10,10 @@ nothing here is typed by hand.
 
 - Add editor and result shortcuts in stacked layouts
 
+### Changed
+
+- Print browser drafts at their selected paper size from the viewer toolbar
+
 ### Fixed
 
 - Preserve the first render after startup and verify single interactions
@@ -22,6 +26,7 @@ nothing here is typed by hand.
 - Keep mobile brand height consistent across pages
 - Keep PDF merge shortcuts and clipboard feedback in the selected language
 - Align mobile headers and give benchmark tasks and preview controls room
+- Align export selectors without shrinking language artwork
 
 ## 0.11.16 - 2026-12-30
 
