@@ -2,7 +2,7 @@
 id: c-877a90c4
 title: "Record the certified SDK artwork and native gallery release for Pages"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
