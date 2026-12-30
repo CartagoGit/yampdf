@@ -544,8 +544,6 @@
 
 @media (width <= 760px) {
   .downloads {
-    padding-inline: var(--space-3);
-
     &__package-grid {
       grid-template-columns: minmax(0, 1fr);
     }

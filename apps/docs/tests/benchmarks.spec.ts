@@ -104,6 +104,22 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
             firstSummaryVisible: (() => { const r = document.querySelector('.bench-studio__metric-card').getBoundingClientRect(); return Math.min(r.bottom, innerHeight) - Math.max(r.top, 0) >= 48; })(),
           }))()`)).toEqual({ locale, language: comparison.language, workload: comparison.workloadId, fitsViewport: true,
             canonicalWorkload: comparison.workloadId, firstSummaryVisible: true });
+          if (width <= 560) {
+            expect(await browser.client.evaluate(`(() => {
+              const selection = document.querySelector(".bench-studio__selection");
+              const record = document.querySelector(".bench-studio__record");
+              const task = document.querySelector("#bench-workload");
+              const value = task.nextElementSibling;
+              const bounds = value.getBoundingClientRect();
+              return {
+                fullTask: value.textContent === task.selectedOptions[0].textContent &&
+                  value.scrollWidth <= value.clientWidth && value.scrollHeight <= value.clientHeight,
+                picker: document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2) === task,
+                separated: record.getBoundingClientRect().top - selection.getBoundingClientRect().bottom >= 12,
+                inset: [selection, record].every(panel => parseFloat(getComputedStyle(panel).paddingLeft) >= 12),
+              };
+            })()`)).toEqual({ fullTask: true, picker: true, separated: true, inset: true });
+          }
           const metricKeys = ["wallMs", "cpuMs", "peakProcessTreeBytes", "scratchBytes", "outputBytes"] as const;
           const measured = metricKeys.filter((key) => [comparison.left, comparison.right].some((side) =>
             side.observations.some((sample) => Number.isFinite(sample[key]))));
@@ -270,6 +286,21 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
               visiblePage: expectedVisual ? `${base}assets/benchmarks/evidence/${expectedVisual.left}` : null,
             });
             activeKey = item.key;
+          }
+          if (width <= 560) {
+            expect(await browser.client.evaluate(`(async () => {
+              const share = document.querySelector('[data-testid="bench-studio-copy-selection"]');
+              const position = () => {
+                const { x, y, width, height } = share.getBoundingClientRect();
+                return [x, y + scrollY, width, height];
+              };
+              const before = position();
+              Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => {} } });
+              share.click();
+              await new Promise(requestAnimationFrame);
+              return document.querySelector(".bench-studio__share [role=status]")?.textContent.length > 0
+                && position().every((value, i) => value === before[i]);
+            })()`)).toBe(true);
           }
         } finally {
           await browser.close();
