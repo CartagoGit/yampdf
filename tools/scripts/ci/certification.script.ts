@@ -7,6 +7,7 @@ import { composerAliasQualificationAt, qualifiedComposerTagAt } from '../release
 import { adoptedCoreVersionAtRelease } from '../release/engine/php-worker-adoption.service.ts';
 import { git, readFile, tagRevision } from '../release/engine/git.helper.ts';
 import { componentVersionAt, loadPublishedState, loadReleasePolicy, planRelease, resolveBaseline } from '../release/engine/planner.service.ts';
+import { changelogPath } from '../release/engine/changelog_files.service.ts';
 import { preparedProjectChangelog, preparedProjectManifest } from '../release/engine/project-changelog.service.ts';
 import { compareVersions, tryParseVersion } from '../release/engine/version.helper.ts';
 import { decodeCertificationAuditJson, encodeCertificationAudit, evaluateCumulativeCertification } from './certification.service';
@@ -40,12 +41,15 @@ const PHP_RUNTIME_MATRIX_PATHS = [
 ];
 // The always-on gate runs these Release Engine specs through release-engine-checks.
 const RELEASE_ENGINE_SPEC_PATHS = ['tools/scripts/release/engine/tests/**/*.spec.ts'];
-const CORE_PREVIEW_EXCLUDED_PATHS = [...BENCHMARK_ONLY_PATHS, ...PHP_RUNTIME_MATRIX_PATHS, ...RELEASE_ENGINE_SPEC_PATHS];
+const { components } = loadRegistry();
+// Generated release notes are checked by Docs and the always-on release gate.
+// Keep an exact path so Rust sources, nested fixtures and manifests still select suites.
+const CORE_NOTES = changelogPath(components.core!.path);
+const CORE_PREVIEW_EXCLUDED_PATHS = [CORE_NOTES, ...BENCHMARK_ONLY_PATHS, ...PHP_RUNTIME_MATRIX_PATHS, ...RELEASE_ENGINE_SPEC_PATHS];
 const IMAGE_CORPUS_ACTION = '.github/actions/prepare-image-corpus/**';
 const TOOLBOX_ACTION = '.github/actions/build-toolbox/**';
 const CORE_PATHS = ['core/**', 'product/yampdf/core/**', 'fixtures/**', 'rust-toolchain*', 'docker/**', TOOLBOX_ACTION, ...TOOL_PATHS];
 const BINDING_PATHS = [...CORE_PATHS, 'composer.json', 'bindings/**', 'product/yampdf/bindings/**'];
-const { components } = loadRegistry();
 const runner = components.runner;
 const SDK_PRODUCTION_INPUTS = [...new Set(Object.values(components)
 	.filter(({ path }) => /^(?:product\/yampdf\/)?bindings\//.test(path))
@@ -56,6 +60,7 @@ export const SURFACES = [
 	{ name: 'core', pathPatterns: CORE_PATHS, excludedPathPatterns: CORE_PREVIEW_EXCLUDED_PATHS, requiredJobNames: ['core-suite'] },
 	{
 		name: 'offlinePlatform',
+		excludedPathPatterns: [CORE_NOTES],
 		pathPatterns: ['product/yampdf/core/**', 'rust-toolchain*', '.github/workflows/pr.yml', '.github/actions/verify-native-windows-cache/action.yml', 'tools/scripts/ci/**'],
 		requiredJobNames: ['offline-platform-suite'],
 		inheritFromSurface: 'core',
@@ -68,7 +73,7 @@ export const SURFACES = [
 	{
 		name: 'bindings',
 		pathPatterns: [...BINDING_PATHS, ...(runner ? [`${runner.path}/tests/**`] : [])],
-		excludedPathPatterns: [...BENCHMARK_ONLY_PATHS, ...RELEASE_ENGINE_SPEC_PATHS],
+		excludedPathPatterns: [CORE_NOTES, ...BENCHMARK_ONLY_PATHS, ...RELEASE_ENGINE_SPEC_PATHS],
 		productionInputs: [...SDK_PRODUCTION_INPUTS, ...(runner ? productionInputPaths(runner) : [])],
 		requiredJobNames: ['bindings-tier1'],
 	},
