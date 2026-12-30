@@ -2,7 +2,7 @@
 id: x-f384c8ad
 title: "Share actual fixture fonts and explicit line spacing across both render benchmarks"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: quality
 date: 2026-12-30
@@ -29,13 +29,16 @@ After isolating the label geometry defect reported by run 52815909500, an offlin
 - global_gate: none
 
 ### S1 — Version the render fixture and use one font configuration during each WeasyPrint call
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/benchmark/participant_helper.py`, `tools/scripts/benchmark/README.md`, `libs/benchmark-contract/workload.registry.ts`, `libs/benchmark-contract/corpus.service.ts`, `libs/benchmark-contract/tests/workloads.spec.ts`
 - **Gate**: type
 - **Decisions**: Use a common CSS line box and spacing grid for both renderers, register a distinct render fixture version and retain former identities for other operations. Exercise the original geometry, text and raster checks in the existing offline toolbox.
 - acceptance:
   - "Run `bun test libs/benchmark-contract/tests/workloads.spec.ts` to verify versioned input identity and unchanged non-render workloads."
   - "Run `bun test tools/scripts/benchmark/tests/runner.spec.ts` and compare the seven paired single-page fixtures with the locked toolbox renderer and unchanged thresholds."
+- shipped-in: `f91af9050c11`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -45,4 +48,4 @@ After isolating the label geometry defect reported by run 52815909500, an offlin
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-30T19:03:22.215Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-f384c8ad-all/bench-fonts"}
+- ledger: {"activeMs":517118,"agent":"gpt-6.3-astra","at":"2026-12-30T19:03:22.215Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"},{"model":"gpt-6.2-sol","role":"subagent"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-f384c8ad-all/bench-fonts","wallMs":5334118}
