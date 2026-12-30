@@ -1,7 +1,13 @@
 [data-static-studio] {
 	.operation-workspace, #pdfMergeMount,
 	.summary-workspace__execution, .summary-workspace__provenance, .repeat-options,
-	#openPdf, #downloadPdf, #measurementRailToggle, .data-workspace__run { display: none; }
+	.data-workspace__run { display: none; }
+	&:not([data-gallery-pdf]) { #measurementRailToggle, #openPdf, #downloadPdf { display: none; } }
+	&[data-gallery-pdf] {
+		.viewer-title { display: none; }
+		.viewer-source-label { font-size: .75rem; white-space: nowrap; color: var(--muted); }
+		.viewer-open-local__label { display: none; }
+	}
 	.site-footer { padding-inline: 0; }
 	.studio-output {
 		display: block;

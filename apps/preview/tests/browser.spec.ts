@@ -3329,6 +3329,24 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 				window.__s11Step = 'fit-width';
 			byId('fitWidth').click();
 			await wait(() => Number(byId('pages').dataset.zoomRatio) < 8);
+			const viewer = byId('viewer');
+			const pageTwo = () => document.querySelector('#pages .pdf-sheet[data-page="2"]');
+			const topOffset = () => pageTwo()?.getBoundingClientRect().top
+				- (viewer.getBoundingClientRect().top + viewer.clientTop + parseFloat(getComputedStyle(viewer).paddingTop));
+			for (const fit of ['fitPageHeight', 'fitWidth']) {
+				window.__s11Step = 'anchor-' + fit;
+				byId('zoomLevel').value = '200%';
+				byId('zoomLevel').dispatchEvent(new Event('change', { bubbles: true }));
+				byId('pageJump').value = '2';
+				byId('pageJump').dispatchEvent(new Event('change', { bubbles: true }));
+				await wait(() => pageTwo()?.querySelector('canvas') && topOffset() < -20 && byId('pageJump').value === '2');
+				byId(fit).click();
+				await wait(() => Number(byId('pages').dataset.zoomRatio) < 2 && Math.abs(topOffset()) <= 1);
+				await new Promise((resolve) => setTimeout(resolve, 200));
+				if (byId('pageJump').value !== '2' || Math.abs(topOffset()) > 1 || !pageTwo()?.querySelector('canvas')) {
+					throw new Error('Fit lost the page-two anchor after rendering: ' + JSON.stringify(diagnostics()));
+				}
+			}
 				window.__s11Step = 'jump-page-three';
 			byId('pageJump').value = '3';
 			byId('pageJump').dispatchEvent(new Event('input', { bubbles: true }));
