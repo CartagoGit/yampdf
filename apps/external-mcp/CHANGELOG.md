@@ -13,6 +13,7 @@ nothing here is typed by hand.
 
 - Use compact shared SDK language labels
 - Initialize SDK jobs directly from project files
+- Keep verified SDK installation tabs while certifying newer versions
 
 ## 0.1.6 - 2026-12-30
 
