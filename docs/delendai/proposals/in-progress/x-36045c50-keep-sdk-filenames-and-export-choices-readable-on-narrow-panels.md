@@ -2,7 +2,7 @@
 id: x-36045c50
 title: "Keep SDK filenames and export choices readable on narrow panels"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
