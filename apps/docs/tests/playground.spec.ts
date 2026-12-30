@@ -13,7 +13,7 @@ import { BROWSER_PREVIEW_SAMPLES, BROWSER_PREVIEW_TEMPLATE } from "../../preview
 import { SiteVersions } from "../src/components/site-layout.component.tsx";
 import type { SiteAppVersions } from "../src/data/app-versions.service.ts";
 import { buildDocs } from "../src/server/build.script";
-import { docsBrowser } from "./browser-fixture.helper.ts";
+import { docsBrowser, readReadyControls } from "./browser-fixture.helper.ts";
 import { openOwnedPreviewBrowser } from "../../preview/tests/devtools-browser.helper.ts";
 
 const root = resolve(import.meta.dir, "../../..");
@@ -183,7 +183,7 @@ test("localized example records expose the verified install or source channel", 
   }
 });
 
-function serveBuiltDocs() {
+function serveBuiltDocs(beforeControls?: () => Promise<void> | undefined) {
   const base = "/yampdf/";
   return Bun.serve({
     hostname: "127.0.0.1",
@@ -191,6 +191,7 @@ function serveBuiltDocs() {
     async fetch(request) {
       const path = new URL(request.url).pathname;
       if (!path.startsWith(base)) return new Response(null, { status: 404 });
+      if (path === base + "assets/site-controls.ui.js") await beforeControls?.();
       const file = Bun.file(resolve(dist, path.slice(base.length), path.endsWith("/") ? "index.html" : ""));
       return await file.exists() ? new Response(file) : new Response(null, { status: 404 });
     },
@@ -352,7 +353,9 @@ test.each([["en", 1360], ["es", 390]] as const)("dashboard opens hosted examples
 
 test("switching SDK examples replaces the live setup, links and copied code", async () => {
   const base = "/yampdf/";
-  const server = serveBuiltDocs();
+  let delayControls = false;
+  const controls = Promise.withResolvers<void>();
+  const server = serveBuiltDocs(() => delayControls ? controls.promise : undefined);
   try {
     const browser = await openOwnedPreviewBrowser({
       root, enginePath: browserPath(), url: new URL(base + "es/playground/", server.url).href,
@@ -398,6 +401,7 @@ test("switching SDK examples replaces the live setup, links and copied code", as
           href: "url" in channel ? channel.url : null,
         });
       }
+      delayControls = true;
       const target = await browser.client.evaluate(`(() => {
         const sdk = document.querySelector('[data-playground-language]');
         sdk.value = 'python';
@@ -410,14 +414,20 @@ test("switching SDK examples replaces the live setup, links and copied code", as
         return destination.href;
       })()`) as string;
       await browser.client.trackNavigation(Date.now() + 15_000, 5_000);
-      expect(await browser.client.evaluate(`({
-        url: location.href,
-        lang: document.documentElement.lang,
-        sdk: document.querySelector('[data-playground-language]').value,
-        selected: document.querySelector('[data-playground-operation]').value,
-        local: Boolean(document.querySelector('[data-playground-preview]'))
-      })`)).toEqual({ url: target, lang: 'fr', sdk: 'python', selected: 'render', local: false });
+      const restored = readReadyControls(browser.client, target, `(() => {
+        if (location.href !== ${JSON.stringify(target)} || document.querySelector('[data-playground-copy]')?.hidden !== false) return null;
+        return {
+          url: location.href,
+          lang: document.documentElement.lang,
+          sdk: document.querySelector('[data-playground-language]').value,
+          selected: document.querySelector('[data-playground-operation]').value,
+          local: Boolean(document.querySelector('[data-playground-preview]'))
+        };
+      })()`);
+      controls.resolve();
+      expect(await restored).toEqual({ url: target, lang: 'fr', sdk: 'python', selected: 'render', local: false });
     } finally {
+      controls.resolve();
       await browser.close();
     }
   } finally {
