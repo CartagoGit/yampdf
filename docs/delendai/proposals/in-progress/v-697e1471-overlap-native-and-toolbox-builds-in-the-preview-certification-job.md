@@ -2,7 +2,7 @@
 id: v-697e1471
 title: "Overlap native and toolbox builds in the Preview certification job"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-30
