@@ -2,7 +2,7 @@
 id: x-dcc43a39
 title: "Include shared language artwork in the release and certification inputs of its consumers"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-30
@@ -29,13 +29,16 @@ Language artwork is copied into Pages from assets and changes under that directo
 - global_gate: none
 
 ### S1 — Include shared language artwork in the release and certification inputs of its consumers
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/components.json`, `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.spec.ts`, `tools/scripts/release/engine/tests/shared-style-fingerprint.spec.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`
 - **Gate**: type
 - **Decisions**: Declare shared resources in the existing component matrix and verify isolated file changes against the real release planner.
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/shared-style-fingerprint.spec.ts tools/scripts/ci/certification.spec.ts`."
   - "Run `bun run typecheck` and `bun run validate`."
+- shipped-in: `eeb3788f2c72`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -45,4 +48,4 @@ Language artwork is copied into Pages from assets and changes under that directo
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-30T17:24:17.936Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-dcc43a39-all/language-asset-releases"}
+- ledger: {"activeMs":302778,"agent":"gpt-6.3-astra","at":"2026-12-30T17:24:17.936Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"},{"model":"gpt-6.2-sol","role":"subagent"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-dcc43a39-all/language-asset-releases","wallMs":302778}
