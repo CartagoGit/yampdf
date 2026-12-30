@@ -40,14 +40,12 @@ Downloads and the docs surface need clear language identification. The owner sup
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
-  - "`bun test libs/app-shell/tests/language-icons.spec.ts apps/downloads/tests/downloads-chart.spec.ts` validates source hashes, SVG safety, all requested language aliases, locale-prefixed URLs, and light/dark logo contrast"
-  - "`bun test apps/downloads/tests/downloads.spec.ts` verifies the chart renders the shared logo URLs under the /yampdf/ site base"
+  - "`bun test libs/app-shell/tests/language-icons.spec.ts apps/downloads/tests/downloads-chart.spec.ts` validates source hashes and SVG safety, all aliases, inherited-key rejection, /yampdf/ URLs, and neutral logo contrast across all six themes"
   - "`bun run typecheck` passes"
 
 ## acceptance
 
-- `bun test libs/app-shell/tests/language-icons.spec.ts apps/downloads/tests/downloads-chart.spec.ts` validates source hashes, SVG safety, all requested language aliases, locale-prefixed URLs, and light/dark logo contrast
-- `bun test apps/downloads/tests/downloads.spec.ts` verifies the chart renders the shared logo URLs under the /yampdf/ site base
+- `bun test libs/app-shell/tests/language-icons.spec.ts apps/downloads/tests/downloads-chart.spec.ts` validates source hashes and SVG safety, all aliases, inherited-key rejection, /yampdf/ URLs, and neutral logo contrast across all six themes
 - `bun run typecheck` passes
 
 ## Ledger
