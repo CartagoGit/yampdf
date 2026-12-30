@@ -2,7 +2,7 @@
 id: x-d8e33d06
 title: "Align the native SDK and Linux worker glibc baseline"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-30
