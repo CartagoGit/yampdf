@@ -89,10 +89,19 @@ test("the two benchmark evidence links open highlighted JSON and retain original
         } })`);
         expect(await client.evaluate(`(() => {
           const command = document.querySelector(".bench-studio__reproduction");
-          const buttons = command.querySelectorAll("button");
-          buttons[0]?.click();
-          return [buttons.length, !!command.querySelector(".tk-pn"), window.copied];
-        })()`)).toEqual([1, true, "bun run benchmarks -- --check"]);
+          const copy = command.querySelectorAll("button.code-panel__copy");
+          const expand = command.querySelectorAll("button[data-code-action=expand]");
+          copy[0]?.click();
+          expand[0]?.click();
+          const modal = document.querySelector("dialog.code-focus:modal");
+          return [copy.length, expand.length, !!command.querySelector(".tk-pn"), window.copied,
+            modal?.querySelector("code")?.textContent, !!modal?.querySelector(".tk-pn")];
+        })()`)).toEqual([1, 1, true, "bun run benchmarks -- --check", "bun run benchmarks -- --check", true]);
+        await press("Escape", 27);
+        expect(await client.evaluate(`(async () => {
+          while (document.querySelector("dialog.code-focus")) await new Promise(requestAnimationFrame);
+          return document.activeElement.matches(".bench-studio__reproduction [data-code-action=expand]");
+        })()`)).toBe(true);
         for (const [index, theme] of PREVIEW_LINK_THEMES.entries()) {
           const locale = PREVIEW_LINK_LOCALES[index % PREVIEW_LINK_LOCALES.length]!;
           const labels = jsonPanelLabels[locale];

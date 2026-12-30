@@ -199,6 +199,88 @@ function serveBuiltDocs(beforeControls?: () => Promise<void> | undefined) {
   });
 }
 
+test("source comparison restores both scroll axes and identifies each file action", async () => {
+  const server = serveBuiltDocs();
+  try {
+    for (const [width, route, showFile, showAll] of [
+      [390, "es/preview/", "Ver solo este archivo", "Ver todos los archivos"],
+      [1440, "preview/", "Show only this file", "Show all files"],
+    ] as const) {
+      const browser = await openOwnedPreviewBrowser({
+        root, enginePath: browserPath(), url: new URL(`/yampdf/${route}`, server.url).href,
+        profilePrefix: "docs-source-comparison-", width, height: 450, noSandbox: process.platform === "linux",
+        defaultEvaluateTimeoutMs: 10_000, evaluateTimeoutMessage: () => "Source comparison evaluation timed out",
+        startupStderr: "capture",
+        startupError: (error, width, height, diagnostics) => `Source comparison at ${width}x${height}: ${error} ${diagnostics}`,
+        readyExpression: visibleResumeDraft,
+      });
+      try {
+        const result = await browser.client.evaluate(`(async () => {
+          const html = document.getElementById('html');
+          html.value = '<main>Comparison test</main>';
+          html.dispatchEvent(new Event('input', { bubbles: true }));
+          document.getElementById('editorTabSummary').click();
+          const language = document.getElementById('summaryLanguage');
+          language.value = 'python';
+          language.dispatchEvent(new Event('change', { bubbles: true }));
+          const expand = document.querySelector('#copySummary + [data-code-action="expand"]');
+          const projectReady = () => !expand.disabled && document.querySelectorAll('[data-summary-file]').length >= 3;
+          for (let attempt = 0; !projectReady() && attempt < 150; attempt++) {
+            await new Promise(resolve => setTimeout(resolve, 25));
+          }
+          if (!projectReady()) throw Error('Project source did not become available: ' + document.getElementById('summaryState').textContent);
+          expand.click();
+          const grid = document.querySelector('.code-focus[open] .code-focus__files');
+          if (!grid) throw Error('Project source did not open');
+          const panes = [...grid.querySelectorAll('.code-focus__pane')];
+          const readers = panes.map(pane => pane.querySelector('pre'));
+          for (const reader of readers) {
+            reader.querySelector('code').append(('x'.repeat(240) + '\\n').repeat(120));
+            reader.scrollTo(reader.scrollWidth, reader.scrollHeight);
+          }
+          const positions = () => [...readers, grid].map(node => [node.scrollLeft, node.scrollTop]);
+          const fileName = pane => pane.querySelector('strong').textContent;
+          const fileAction = pane => pane.querySelector('[data-code-action="single"]');
+          const members = panes.map(pane => [fileName(pane), fileAction(pane).getAttribute('aria-label')]);
+          const toggle = fileAction(panes.at(-1));
+          toggle.focus({ preventScroll: true });
+          grid.scrollTop = grid.scrollHeight;
+          const compared = positions();
+          toggle.click();
+          const zoomed = { label: toggle.getAttribute('aria-label'), focused: document.activeElement === toggle,
+            visible: panes.filter(pane => !pane.hidden).length, offset: positions().at(-2) };
+          toggle.click();
+          return { members, compared, zoomed, restored: positions(), label: toggle.getAttribute('aria-label'),
+            focused: document.activeElement === toggle, visible: panes.filter(pane => !pane.hidden).length };
+        })()`) as {
+          members: [string, string][];
+          compared: [number, number][];
+          zoomed: { label: string; focused: boolean; visible: number; offset: [number, number] };
+          restored: [number, number][];
+          label: string;
+          focused: boolean;
+          visible: number;
+        };
+        expect(result.members.length).toBeGreaterThanOrEqual(3);
+        for (const [file, label] of result.members) expect(label).toBe(`${showFile} · ${file}`);
+        const readerOffset = result.compared.at(-2)!;
+        expect(readerOffset.every(offset => offset > 0)).toBe(true);
+        if (width === 390) expect(result.compared.at(-1)![1]).toBeGreaterThan(0);
+        expect(result.zoomed).toMatchObject({ label: showAll, focused: true, visible: 1 });
+        expect(result.zoomed.offset.some((offset, axis) => offset < readerOffset[axis]!)).toBe(true);
+        expect(result.restored).toEqual(result.compared);
+        expect(result.label).toBe(result.members.at(-1)![1]);
+        expect(result.focused).toBe(true);
+        expect(result.visible).toBe(result.members.length);
+      } finally {
+        await browser.close();
+      }
+    }
+  } finally {
+    await server.stop(true);
+  }
+}, 30_000);
+
 test("SDK sample selectors use compact labels and original artwork", async () => {
   const expected = {
     ts: ["TypeScript", "/yampdf/assets/languages/typescript.svg"],

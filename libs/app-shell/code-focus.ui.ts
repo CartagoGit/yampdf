@@ -52,19 +52,33 @@ function sourcePanel(file: SourcePane, text: typeof labels[keyof typeof labels],
 	});
 	header.append(name, status);
 	if (multiple) {
-		const toggle = iconButton('single', text[5]);
+		const showFile = file.name ? text[5] + ' · ' + file.name : text[5];
+		const toggle = iconButton('single', showFile);
+		let comparisonPosition: { element: HTMLElement; left: number; top: number }[] = [];
 		toggle.addEventListener('click', () => {
 			const grid = section.parentElement!;
 			const only = toggle.dataset.codeAction === 'single';
+			if (only) {
+				comparisonPosition = [...grid.querySelectorAll('pre'), grid].map(element => ({
+					element, left: element.scrollLeft, top: element.scrollTop,
+				}));
+			}
 			for (const sibling of grid.children) {
 				if (sibling instanceof HTMLElement) sibling.hidden = only && sibling !== section;
 			}
 			const action = only ? 'all' : 'single';
 			toggle.dataset.codeAction = action;
-			toggle.title = only ? text[6] : text[5];
+			toggle.title = only ? text[6] : showFile;
 			toggle.setAttribute('aria-label', toggle.title);
 			toggle.querySelector('path')!.setAttribute('d', paths[action]);
-			section.scrollIntoView({ block: 'nearest' });
+			if (only) {
+				section.scrollIntoView({ block: 'nearest' });
+			} else {
+				for (const { element, left, top } of comparisonPosition) {
+					element.scrollTo({ left, top, behavior: 'instant' });
+				}
+				comparisonPosition = [];
+			}
 		});
 		header.append(toggle);
 	}

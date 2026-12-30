@@ -437,7 +437,7 @@ export async function cachedPageCount(bytes: ArrayBuffer, digest: string, signal
 }
 
 /** Inspect disposable upload bytes without disturbing the live viewer cache. */
-export async function inspectUploadPageCount(bytes: Uint8Array, signal: AbortSignal): Promise<number> {
+async function inspectUpload<T>(bytes: Uint8Array, signal: AbortSignal, read: (pdf: PDFDocumentProxy) => T | Promise<T>): Promise<T> {
 	signal.throwIfAborted();
 	const pdfjs = await loadPdfJs();
 	signal.throwIfAborted();
@@ -449,11 +449,24 @@ export async function inspectUploadPageCount(bytes: Uint8Array, signal: AbortSig
 	try {
 		const document = await task.promise;
 		signal.throwIfAborted();
-		return document.numPages;
+		return await read(document);
 	} finally {
 		signal.removeEventListener('abort', onAbort);
 		await destroy();
 	}
+}
+
+export function inspectUploadPageCount(bytes: Uint8Array, signal: AbortSignal): Promise<number> {
+	return inspectUpload(bytes, signal, pdf => pdf.numPages);
+}
+
+export function inspectLocalPdf(bytes: Uint8Array, signal: AbortSignal) {
+	return inspectUpload(bytes, signal, async pdf => {
+		const page = await pdf.getPage(1);
+		signal.throwIfAborted();
+		const { width, height } = page.getViewport({ scale: 1 });
+		return { pages: pdf.numPages, firstPage: { width, height } };
+	});
 }
 
 function loadCachedPage(cached: CachedPdfDocument, pageNumber: number): Promise<PDFPageProxy> {
