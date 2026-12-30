@@ -2,7 +2,7 @@
 id: f-ee96d4eb
 title: "Report paired optimization opportunities from verified benchmark evidence"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-30
