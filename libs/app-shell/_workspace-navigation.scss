@@ -1,5 +1,11 @@
 @media screen and (max-width: 960px) {
-  :root:has(.site-header) { scrollbar-width: thin; overflow-y: scroll; }
+  :root:has(.site-header) { scrollbar-width: thin; scrollbar-gutter: stable; overflow-y: scroll; }
+}
+
+.app-shell .app-footer {
+  margin-top: 0;
+  padding-block: .2rem;
+  row-gap: .15rem;
 }
 
 .site-menu {
@@ -30,6 +36,7 @@ html:has(.site-drawer[open]) { overflow: hidden; }
   border: 0;
   background: linear-gradient(215deg, color-mix(in srgb, var(--accent) 15%, transparent), transparent 60%), var(--surface);
   color: var(--ink);
+  overflow-y: auto;
   overscroll-behavior: contain;
   translate: 100% 0;
   transition: translate var(--speed-slow) var(--motion-emphasized),
@@ -48,6 +55,7 @@ html:has(.site-drawer[open]) { overflow: hidden; }
   }
   &__heading {
     display: flex;
+    flex: none;
     justify-content: space-between;
     align-items: center;
     font: 1.25rem/1.2 Georgia, serif;
@@ -180,11 +188,6 @@ html:has(.site-drawer[open]) { overflow: hidden; }
   .site-footer__owner small { font-size: min(.79rem, 1.12vw); }
 }
 
-.app-shell .app-footer {
-  margin-top: 0;
-  padding-block: .2rem;
-  row-gap: .15rem;
-}
 .site-header.app-shell__bar, .site-footer { animation: none; }
 
 @media (prefers-reduced-motion: no-preference) {
