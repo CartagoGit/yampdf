@@ -298,6 +298,17 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
                   document.querySelector("main").scrollWidth <= document.querySelector("main").clientWidth`), section).toBe(true);
               }
               if (section === "distribution/") {
+                expect(await browser.client.evaluate(`(() => {
+                  const bar = document.querySelector(".site-header");
+                  const content = innerWidth > 960 ? document.querySelector("main") : document.scrollingElement;
+                  const top = bar.getBoundingClientRect().top;
+                  content.scrollTop = 320;
+                  const style = getComputedStyle(bar);
+                  const fixed = content.scrollTop > 0 && top === bar.getBoundingClientRect().top;
+                  content.scrollTop = 0;
+                  return fixed && style.backgroundColor !== "rgba(0, 0, 0, 0)" &&
+                    (!CSS.supports("backdrop-filter: blur(1px)") || style.backdropFilter.includes("blur("));
+                })()`)).toBe(true);
                 const copied = await browser.client.evaluate(`(async () => {
                   const written = [];
                   Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
