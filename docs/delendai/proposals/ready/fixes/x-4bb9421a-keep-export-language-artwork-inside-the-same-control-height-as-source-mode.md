@@ -1,0 +1,49 @@
+---
+id: x-4bb9421a
+title: "Keep export language artwork inside the same control height as source mode"
+kind: fix
+status: ready
+type: proposal
+track: preview
+date: 2026-12-30
+delendai-version: 0.5.0
+createdAt: 2026-12-30T23:13:07.457Z
+---
+
+# x-4bb9421a — Keep export language artwork inside the same control height as source mode
+
+## goal
+
+Align paired export controls across Preview and Pages while preserving recognizable original SDK icons and accessible targets.
+
+## why
+
+A full size language tile added its height to the button padding. The taller trigger displaced the language field label above the label for the neighbouring mode.
+
+## non-goals
+
+- Do not reduce the icons in menus, package cards or content outside the triggers.
+
+## slices
+
+- global_gate: none
+
+### S1 — Constrain language tiles to the available trigger height and compare the real export toolbar
+- **Status**: pending
+- **DependsOn**: [x-9937278b, x-e8eb69f8]
+- **Files**: `libs/app-shell/_select.scss`, `apps/preview/src/client/styles/components/_summary.scss`, `apps/preview/tests/design.spec.ts`, `apps/docs/tests/playground.spec.ts`
+- **Gate**: type
+- **Decisions**: Use existing size tokens and check all enabled languages in CLI and static Preview. Keep options at original dimensions.
+- acceptance:
+  - "Run `bun test apps/preview/tests/design.spec.ts apps/docs/tests/playground.spec.ts -t 'export controls|stylesheet menu fits'` and verify paired controls."
+  - "Run `bun run validate` successfully."
+
+## acceptance
+
+- Run `bun test apps/preview/tests/design.spec.ts apps/docs/tests/playground.spec.ts -t 'export controls|stylesheet menu fits'` and verify paired controls.
+- Run `bun run validate` successfully.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-30T23:13:19.043Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-4bb9421a-all/export-icons"}
