@@ -2,7 +2,7 @@
 id: x-080baefa
 title: "Keep generated application changelogs out of functional suite selection"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-30
