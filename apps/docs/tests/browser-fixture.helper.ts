@@ -1,3 +1,4 @@
+import type { PreviewCdpClient } from "../../preview/tests/devtools-browser.helper.ts";
 import { beforeAll } from "bun:test";
 import { ensureTestChrome } from "../../../libs/native/chrome-toolchain.helper.ts";
 
@@ -12,4 +13,16 @@ export function docsBrowser(root: string, required = true): () => string {
     if (!executable) throw new Error("Docs browser was requested without a prepared fixture.");
     return executable;
   };
+}
+
+// Navigation can attach to a new document before the deferred module restores its selections.
+export async function readReadyControls(client: PreviewCdpClient, url: string, expression: string): Promise<unknown> {
+  const deadline = Date.now() + 15_000;
+  for (let remaining = deadline - Date.now(); remaining > 0; remaining = deadline - Date.now()) {
+    if (!client.navigation.isAttached) throw new Error(`Docs shell target detached at ${url}`);
+    const shell = await client.evaluateAtCurrentReadyDocument(expression, Math.min(remaining, 5_000));
+    if (shell !== null) return shell;
+    await Bun.sleep(25);
+  }
+  throw new Error(`Docs shell controls did not initialize at ${url}`);
 }

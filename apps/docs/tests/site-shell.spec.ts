@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { BRAND_LOGO_MAX_BYTES, BRAND_LOGO_VARIANTS, BRAND_LOGO_WIDTH } from "../../../libs/app-shell/brand-assets.constant.ts";
 import { PREVIEW_LINK_THEMES } from "../../../libs/capabilities/preview-link.model.ts";
-import { docsBrowser } from "./browser-fixture.helper.ts";
+import { docsBrowser, readReadyControls } from "./browser-fixture.helper.ts";
 import { openOwnedPreviewBrowser, type PreviewCdpClient } from "../../preview/tests/devtools-browser.helper.ts";
 import { buildDocs } from "../src/server/build.script.ts";
 
@@ -45,14 +45,7 @@ async function readHydratedShell(client: PreviewCdpClient, url: string): Promise
       overflow: document.documentElement.scrollWidth > window.innerWidth,
     };
   })()`;
-  const deadline = Date.now() + 15_000;
-  for (let remaining = deadline - Date.now(); remaining > 0; remaining = deadline - Date.now()) {
-    if (!client.navigation.isAttached) throw new Error(`Docs shell target detached at ${url}`);
-    const shell = await client.evaluateAtCurrentReadyDocument(expression, Math.min(remaining, 5_000));
-    if (shell !== null) return shell;
-    await Bun.sleep(25);
-  }
-  throw new Error(`Docs shell controls did not initialize at ${url}`);
+  return readReadyControls(client, url, expression);
 }
 
 test("the built Docs shell supports keyboard navigation and readable themes", async () => {
