@@ -1,5 +1,6 @@
 @use "../../../../libs/app-shell/primitives";
 @use "../../../../libs/app-shell/chrome";
+@use "../../../../libs/app-shell/language-artwork";
 @use "../../../../libs/app-shell/json-panel";
 @use "../../../../libs/app-shell/code-panel";
 @use "./dashboard";
@@ -220,13 +221,8 @@ small {
 .note {
   margin: 0 var(--page-gutter) var(--space-8);
 }
-// Full-colour artwork needs the same light backing in every theme.
-:is(.install, .playground, .bench-studio) :is(img[data-language-icon], img[data-icon-kind="language"]) {
-  object-fit: contain;
-  flex: none;
-  padding: 2px;
-  background-color: #f8fafc;
-  border-radius: .3rem;
+:is(.install, .bench-studio) img[data-language-icon] {
+  @include language-artwork.tile;
 }
 .bench-studio__select-field label:has(img) {
   display: inline-flex;
