@@ -4,12 +4,9 @@ import { useState } from 'preact/hooks';
 import { AppPanel } from '../../../../libs/app-shell/app-panel.component.tsx';
 import type { DownloadObservation, PackageIdentity } from '../../../../libs/package-downloads/downloads.model.ts';
 import { downloadsCopy, type DownloadsLocale } from './downloads-copy.constant.ts';
+import { languageIconHref } from '../../../../libs/app-shell/language-icons.constant.ts';
 
 const dayMs = 86_400_000;
-const languageIcons: Readonly<Record<string, string>> = { ts: 'typescript', python: 'python', php: 'php', c: 'c' };
-const languageMarks: Readonly<Record<string, string>> = {
-	core: 'Rs', go: 'Go', java: 'Jv', kotlin: 'Kt', dotnet: '.NET', ruby: 'Rb', cpp: 'C++',
-};
 const seriesColors = ['ts', 'python', 'php', 'core', 'ruby', 'go', 'java', 'kotlin', 'dotnet'];
 
 export function packageLanguage(title: string): string {
@@ -18,10 +15,11 @@ export function packageLanguage(title: string): string {
 
 export function DownloadLanguageIcon({ id, locale, prefix }: { id: string; locale: DownloadsLocale; prefix: string }) {
 	const suffix = `/${locale}/`;
-	const base = locale !== 'en' && prefix.endsWith(suffix) ? prefix.slice(0, 1 - suffix.length) : prefix;
-	const icon = languageIcons[id];
-	if (icon) return <img class="downloads__language-icon" src={`${base}assets/preview/icons/${icon}.svg`} alt="" width="20" height="20" />;
-	return <span class="downloads__language-icon downloads__language-mark" aria-hidden="true">{languageMarks[id] ?? id.slice(0, 2)}</span>;
+	const base = locale !== 'en' && prefix.endsWith(suffix)
+		? prefix.slice(0, prefix.length - suffix.length + 1)
+		: prefix;
+	const src = languageIconHref(base, id);
+	return src ? <img class="downloads__language-icon" data-language-icon={id} src={src} alt="" width="20" height="20" /> : null;
 }
 
 interface DailyMeasurement {
