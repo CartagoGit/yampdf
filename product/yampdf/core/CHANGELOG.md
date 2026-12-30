@@ -10,6 +10,10 @@ nothing here is typed by hand.
 
 - Compress bounded page dictionaries in multi-page memory merges
 
+### Fixed
+
+- Share bounded dictionary compression across repeat and merge
+
 ## 0.19.5 - 2026-12-30
 
 ### Changed
