@@ -1275,6 +1275,7 @@ function cancelAutoPreview(): void {
 function scheduleLivePreview(): void {
 	if (staticStudio) {
 		if (livePreview.checked) browserOutput?.schedule();
+		else browserOutput?.pause();
 		return;
 	}
 	cancelAutoPreview();
@@ -1389,7 +1390,7 @@ if (staticStudio) {
 	for (const option of document.querySelectorAll<HTMLOptionElement>('option[data-icon-src]')) {
 		option.dataset.iconSrc = option.dataset.iconSrc!.replace(/^\/assets\//, document.documentElement.dataset.readerAssets!);
 	}
-	for (const option of styleType.options) option.disabled = option.value !== 'css';
+	for (const option of styleType.options) option.disabled = option.value === 'less';
 }
 preloadTechnologyIcons();
 operationType.addEventListener('change', () => selectCapabilityOperation(operationType.value));
@@ -1452,6 +1453,7 @@ if (staticStudio) {
 		const { mountStaticStudio } = await import('../browser/static-studio.service.ts');
 		browserOutput = mountStaticStudio({
 			html, css, styleType, pdfViewer, viewer: viewerEl, size: sizeValue,
+			setCodeState, setStyleSourceDiagnostic, syncDropdowns,
 			measure: (info) => {
 				lastMeasures = info ? { ...info, encrypted: false } : null;
 				measurementsCurrent = !!info;
