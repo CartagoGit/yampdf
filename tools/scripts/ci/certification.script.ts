@@ -700,6 +700,43 @@ export function reusableSurfaceBases(
 	return bases;
 }
 
+/** Keep credential-bearing URLs, exception messages and remote bodies out of Actions logs. */
+export async function inspectCertificationAttempt(
+	run: IWorkflowRun,
+	verify: (jobs: readonly IWorkflowJob[], audit: ICertificationAudit) => IRetainedBase[],
+	reader = {
+		artifacts: async () => (await github<{ artifacts: ICertificationArtifactDescriptor[] }>(
+			`runs/${run.id}/artifacts?per_page=100`,
+		)).artifacts,
+		jobs: async () => (await github<{ jobs: IWorkflowJob[] }>(
+			`runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`,
+		)).jobs,
+		audit: downloadAuditArtifact,
+	},
+	report: (message: string) => void = console.info,
+): Promise<IRetainedBase[]> {
+	const source = `Certification ${run.id}.${run.run_attempt}`;
+	let stage = 'artifact listing';
+	try {
+		const artifact = selectCertificationArtifact(await reader.artifacts(), run.run_attempt);
+		if (!artifact) {
+			report(`${source} has no live supported artifact`);
+			return [];
+		}
+		stage = 'job listing';
+		const jobs = await reader.jobs();
+		stage = 'audit download or decoding';
+		const audit = await reader.audit(artifact.id);
+		stage = 'record validation';
+		const bases = verify(jobs, audit);
+		report(`${source} verified surface count = ${bases.length}`);
+		return bases;
+	} catch {
+		report(`${source} failed during ${stage}`);
+		return [];
+	}
+}
+
 async function loadBases(commits: readonly ICertificationCommit[], candidate: string): Promise<IRetainedBase[]> {
 	const ancestors = new Set(commits.map((commit) => commit.sha));
 	const integrationBranch = env('YAMPDF_INTEGRATION_BRANCH');
@@ -709,24 +746,13 @@ async function loadBases(commits: readonly ICertificationCommit[], candidate: st
 		&& (run.conclusion === 'success' || run.conclusion === 'failure') && run.status === 'completed'
 		&& run.head_branch === integrationBranch && run.event === 'push'
 		&& ancestors.has(run.head_sha) && Number.isSafeInteger(run.id) && Number.isSafeInteger(run.run_attempt));
+	console.info(`Found ${candidates.length} eligible prior certification attempts`);
 	const bases = new Map<string, IRetainedBase>();
 	for (let index = 0; index < candidates.length && bases.size < SURFACES.length; index += 4) {
-		const batch = await Promise.all(candidates.slice(index, index + 4).map(async (run) => {
-			try {
-				const { artifacts } = await github<{ artifacts: { id: number; name: string; expired: boolean }[] }>(
-					`runs/${run.id}/artifacts?per_page=100`,
-				);
-				const artifact = selectCertificationArtifact(artifacts, run.run_attempt);
-				if (!artifact) return [];
-				const { jobs } = await github<{ jobs: IWorkflowJob[] }>(
-					`runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`,
-				);
-				const audit = await downloadAuditArtifact(artifact.id);
-				return reusableSurfaceBases(run, jobs, audit, candidate, commits, SURFACES, integrationBranch);
-			} catch {
-				return [];
-			}
-		}));
+		const batch = await Promise.all(candidates.slice(index, index + 4).map((run) =>
+			inspectCertificationAttempt(run, (jobs, audit) =>
+				reusableSurfaceBases(run, jobs, audit, candidate, commits, SURFACES, integrationBranch)),
+		));
 		for (const base of batch.flat()) if (!bases.has(base.name)) bases.set(base.name, base);
 	}
 	return [...bases.values()];
