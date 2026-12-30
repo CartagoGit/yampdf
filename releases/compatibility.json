@@ -7,7 +7,7 @@
     "benchmarks": {
       "component": "benchmarks",
       "title": "YamPdf Benchmarks Studio",
-      "version": "0.1.17",
+      "version": "0.1.18",
       "registry": null,
       "path": "apps/benchmarks",
       "coreVersion": "0.19.4",
@@ -43,7 +43,7 @@
     "docs": {
       "component": "docs",
       "title": "YamPdf Documentation dashboard",
-      "version": "0.1.6",
+      "version": "0.1.7",
       "registry": null,
       "path": "apps/docs",
       "coreVersion": "0.19.4",

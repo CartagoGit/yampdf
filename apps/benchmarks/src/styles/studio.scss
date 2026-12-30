@@ -203,9 +203,27 @@
     tbody span:nth-child(2) { color: var(--bench-accent); font-weight: 800; }
     tbody th, tbody td { vertical-align: bottom; }
     @media (min-width: 851px) {
-      tbody th:first-child span:first-child { float: inline-start; width: 40%; padding-top: .4rem; }
-      tbody th span:not(:first-child) { margin-inline-start: 40%; }
-      thead th:first-child { width: 24%; }
+      @supports (grid-template-rows: subgrid) {
+        table, caption, thead, tbody { display: block; }
+        tr {
+          display: grid;
+          grid-template-columns: 24%;
+          grid-auto-flow: column;
+          grid-auto-columns: minmax(0, 1fr);
+        }
+        thead tr { align-items: end; }
+        tbody tr { grid-template-rows: auto auto; }
+        tbody th, tbody td {
+          display: grid;
+          grid-row: 1 / 3;
+          grid-template-rows: subgrid;
+          min-width: 0;
+        }
+        tbody th {
+          grid-template-columns: 40% minmax(0, 1fr);
+          span:first-child { grid-row: 1 / 3; align-self: center; }
+        }
+      }
     }
     td .bench-studio__metric-label { display: none; }
 

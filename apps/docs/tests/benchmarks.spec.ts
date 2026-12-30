@@ -110,7 +110,12 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
           expect(await browser.client.evaluate(`(() => {
             const regions = [...document.querySelectorAll('.bench-studio__table-scroll, .bench-coverage__scroll')];
             const cells = [...document.querySelectorAll('.bench-studio__table-scroll tbody tr:first-child td')];
+            const table = document.querySelector('.bench-studio__table-scroll [role=table]');
+            const headers = table?.querySelectorAll('[role=rowgroup] [role=row] [role=columnheader][scope=col]');
             return {
+              semantics: headers?.length === cells.length + 1 && cells.every(cell =>
+                cell.matches('[role=cell]') && cell.parentElement.matches('[role=rowgroup] [role=row]') &&
+                cell.parentElement.querySelector('[role=rowheader][scope=row]')),
               aligned: [...document.querySelectorAll('.bench-studio__table-scroll tbody tr')].every(row => {
                 const right = (el) => el.getBoundingClientRect().right;
                 const top = (el) => el.getBoundingClientRect().top;
@@ -124,7 +129,26 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
               overflow: regions.filter(region => region.scrollWidth > region.clientWidth).length,
               pairedMetrics: cells.filter(cell => cell.children.length === 3 && cell.lastElementChild.textContent).length,
             };
-          })()`)).toEqual({ overflow: 0, aligned: true, pairedMetrics: comparison.status === "comparable" ? measured.length : 0 });
+          })()`)).toEqual({ overflow: 0, semantics: comparison.status === "comparable", aligned: true, pairedMetrics: comparison.status === "comparable" ? measured.length : 0 });
+          if (width > 850 && comparison.status === "comparable") {
+            expect(await browser.client.evaluate(`(() => {
+              const row = document.querySelector('.bench-studio__table-scroll tbody tr');
+              const [label, ...cells] = row.children;
+              const name = label.children[1];
+              const value = cells[0].children[2];
+              const original = [name.textContent, value.textContent];
+              try {
+                name.textContent = 'YamPdf with an exceptionally long library name';
+                value.textContent = '1 234 567 890 123 456 789 bytes';
+                const top = el => el.getBoundingClientRect().top;
+                return cells.every(cell => [1, 2].every(i =>
+                  Math.abs(top(label.children[i]) - top(cell.children[i])) < 1
+                )) && row.scrollWidth <= row.clientWidth;
+              } finally {
+                [name.textContent, value.textContent] = original;
+              }
+            })()`)).toBe(true);
+          }
           const fallbackMetricTop = await browser.client.evaluate(`(async () => {
             document.documentElement.style.setProperty('--font-ui', '"DejaVu Sans", sans-serif');
             document.documentElement.style.setProperty('--font-display', 'serif');

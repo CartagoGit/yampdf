@@ -28,7 +28,7 @@ const plan: BenchmarkPlan = {
 	renderEngine: { version: '158.0.8127.107', archiveSha256, executableSha256 },
 };
 
-function renderEvidence() {
+function renderEvidence(reportedBox = [0, 0, 595.276, 841.89], rawBox: unknown = reportedBox) {
 	const input = { html: '<html><body>Invoice</body></html>', css: '', widthMm: 210, heightMm: 297, expectedText: ['Invoice'] };
 	const sourceDigests = [digest(JSON.stringify(input)).slice(7)];
 	const manifest = { workloadId: plan.workload.id, workloadVersion: plan.workload.version, seed: 1, inputMode: 'memory', sourceDigests, renderInput: input };
@@ -38,9 +38,9 @@ function renderEvidence() {
 	const output = (participant: string, pair: number) => ({ path: `/runs/render-invoice-${participant}-${pair}.pdf`, bytes: 100 + pair, sha256: digest(`${participant}-${pair}`) });
 	const makeSemantic = (participant: string, pair: number) => {
 		const pdf = output(participant, pair);
-		const qpdfJson = JSON.stringify({ pages: [{ object: '1 0 R' }], qpdf: [{}, { 'obj:1 0 R': { value: { '/MediaBox': [0, 0, 595.276, 841.89] } } }] });
+		const qpdfJson = JSON.stringify({ pages: [{ object: '1 0 R' }], qpdf: [{}, { 'obj:1 0 R': { value: { '/MediaBox': rawBox } } }] });
 		const bare = { schemaVersion: 1, oracle: ['qpdf', 'pdftotext'], version: 'qpdf version 11.3.0', participant, pair, status: 'validated', output: pdf,
-			exitCode: 0, cleanupOk: true, evidence: { pageCount: 1, boxes: [[0, 0, 595.276, 841.89]], textFound: ['Invoice'], missingText: [], passed: true },
+			exitCode: 0, cleanupOk: true, evidence: { pageCount: 1, boxes: [reportedBox], textFound: ['Invoice'], missingText: [], passed: true },
 			rawEvidence: { qpdfJson, extractedText: 'Invoice', stdout: '', stderr: '' } };
 		return { ...bare, receiptPath: `oracles/${participant}-${pair}.semantic.json`, receiptDigest: evidenceDigest(bare), receiptWriteError: null };
 	};
@@ -95,6 +95,24 @@ describe('render evidence verification', () => {
 	test('accepts paired output and independent semantic/raster receipts pinned to the plan', () => {
 		const { summary, raw, renderPlan } = renderEvidence();
 		expect(() => verifyRunSummary(summary, renderPlan, raw)).not.toThrow();
+	});
+
+	test('replays raw qpdf boxes even when all summary and receipt digests agree', () => {
+		for (const box of [[0, 0, 595.3, 841.89], [0, 0, 282.96, 169.92], [0, 0, 595.276], null]) {
+			const { summary, raw, renderPlan } = renderEvidence(undefined, box);
+			expect(() => verifyRunSummary(summary, renderPlan, raw)).toThrow('geometry');
+		}
+	});
+
+	test('applies the half-point limit even when raw and reported dimensions match', () => {
+		const replay = (delta: number) => {
+			const { summary, raw, renderPlan } = renderEvidence([0, 0, 210 * 72 / 25.4 + delta, 841.89]);
+			return () => verifyRunSummary(summary, renderPlan, raw);
+		};
+		expect(replay(0.5)).not.toThrow();
+		expect(replay(-0.5)).not.toThrow();
+		expect(replay(0.5001)).toThrow('geometry');
+		expect(replay(-0.5001)).toThrow('geometry');
 	});
 
 	test('rejects engine, wheel-closure, output, or independent receipt substitutions', () => {

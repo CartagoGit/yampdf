@@ -4,6 +4,17 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.18 - 2026-12-30
+
+### Added
+
+- Report paired optimization opportunities from verified measurements
+
+### Fixed
+
+- Align wrapped measurements with their library across desktop columns
+- Verify reported page boxes against raw qpdf measurements
+
 ## 0.1.17 - 2026-12-30
 
 ### Fixed

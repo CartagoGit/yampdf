@@ -1,4 +1,4 @@
-import { byPair, pairedMeasurements, formatNumber, median, range, timestamp } from '../data/measurement.service.ts';
+import { byPair, comparisonMetrics, pairedMedians, pairedMeasurements, formatNumber, median, range, timestamp } from '../data/measurement.service.ts';
 import { Fragment, h } from 'preact';
 import { AppSelect } from "../../../../libs/app-shell/app-select.component.tsx";
 import { AppPanel } from '../../../../libs/app-shell/app-panel.component.tsx';
@@ -225,18 +225,13 @@ function metricSummary(values: number[], locale: Locale, unit: 'ms' | 'bytes', t
   };
 }
 
-function studioMetrics(t: Copy) {
-  return [
-    { label: t.wall, key: 'wallMs' as const, unit: 'ms' as const },
-    { label: t.cpuTime, key: 'cpuMs' as const, unit: 'ms' as const },
-    { label: t.memory, key: 'peakProcessTreeBytes' as const, unit: 'bytes' as const },
-    { label: t.scratch, key: 'scratchBytes' as const, unit: 'bytes' as const },
-    { label: t.output, key: 'outputBytes' as const, unit: 'bytes' as const },
-  ];
+function metricLabels(t: Copy) {
+  return { wallMs: t.wall, cpuMs: t.cpuTime, peakProcessTreeBytes: t.memory, scratchBytes: t.scratch, outputBytes: t.output };
 }
 
 function sampleMetrics(item: StudioComparison, t: Copy) {
-  const metrics = studioMetrics(t);
+  const labels = metricLabels(t);
+  const metrics = comparisonMetrics.map(metric => ({ ...metric, label: labels[metric.key] }));
   const measured = metrics.filter(({ key }) =>
     [item.left, item.right].some(({ observations }) => observations.some((sample) => Number.isFinite(sample[key]))));
   return { measured, missing: metrics.filter((metric) => !measured.includes(metric)) };
@@ -283,19 +278,15 @@ function MetricCards({ item, locale, t }: { item: StudioComparison; locale: Loca
 
 function MultiComparatorChart({ items, locale, t }: { items: readonly StudioComparison[]; locale: Locale; t: Copy }) {
   const rows = items.filter((item) => item.status === 'comparable').flatMap((item) => {
-    const medians = sampleMetrics(item, t).measured.map((metric) => {
-      const { count, left, right } = pairedMeasurements(item, metric.key);
-      return { ...metric, count, left: median(left), right: median(right) };
-    });
+    const labels = metricLabels(t);
+    const medians = pairedMedians(item).map(metric => ({ ...metric, label: labels[metric.key] }));
     const wall = medians.find(({ key }) => key === 'wallMs');
     if (!wall || wall.left === null || wall.right === null || wall.left <= 0 || wall.right <= 0) return [];
     const { left, right, count: pairedCount } = wall;
     const slower = left > right;
     const ratio = slower ? left / right : right / left;
-    const higherMetrics = item.current ? medians.flatMap((metric) => {
-      if (metric.left === null || metric.right === null || metric.left <= metric.right) return [];
-      return [`${metric.label} +${formatNumber(metric.left - metric.right, locale, metric.unit)}`];
-    }) : [];
+    const higherMetrics = medians.flatMap(({ gap, label, unit }) =>
+      gap === null ? [] : [`${label} +${formatNumber(gap, locale, unit)}`]);
     return [{ item, left, right, pairedCount, slower, ratio, medians, higherMetrics }];
   });
   if (!rows.length) return null;
@@ -371,24 +362,24 @@ function SampleTable({ item, locale, t }: { item: StudioComparison; locale: Loca
     <section class="bench-studio__samples" aria-labelledby="bench-samples-title">
       <h2 id="bench-samples-title">{t.pairTable}</h2>
       <div class="bench-studio__table-scroll" role="region" tabIndex={0} aria-label={t.pairTable}>
-        <table>
+        <table role="table">
           <caption>
             {t.pairCaption}
             {missing.length > 0 && <span>{t.notReported} · {missing.map(({ label }) => label).join(', ')}</span>}
           </caption>
-          <thead><tr>
-            <th scope="col">{t.sample}</th>
-            {cols.map(({ key, label }) => <th key={key} scope="col">{label}</th>)}
+          <thead role="rowgroup"><tr role="row">
+            <th role="columnheader" scope="col">{t.sample}</th>
+            {cols.map(({ key, label }) => <th key={key} role="columnheader" scope="col">{label}</th>)}
           </tr></thead>
-          <tbody>{pairs.map((pair) => (
-            <tr key={pair}>
-              <th scope="row">
+          <tbody role="rowgroup">{pairs.map((pair) => (
+            <tr role="row" key={pair}>
+              <th role="rowheader" scope="row">
                 <span>{t.sample} {whole.format(pair)}</span>
                 <span>{item.left.library}</span>
                 <span>{item.right.library}</span>
               </th>
               {cols.map(({ key, label, unit }) => (
-                <td key={key}>
+                <td role="cell" key={key}>
                   <span class="bench-studio__metric-label" aria-hidden="true">{label}</span>
                   <span>{formatNumber(left.get(pair)?.[key] ?? null, locale, unit)}</span>
                   <span>{formatNumber(right.get(pair)?.[key] ?? null, locale, unit)}</span>

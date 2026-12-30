@@ -1,3 +1,4 @@
+import { matchesRenderBox, readRenderBoxes, renderBox } from '../../../libs/benchmark-contract/render-geometry.service.ts';
 import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { BENCHMARK_WORKLOADS, orderedMergeWorkloads, type BenchmarkWorkload } from '../../../libs/benchmark-contract/workload.registry.ts';
@@ -149,7 +150,7 @@ export interface BenchmarkRenderInput {
 	expectedText: string[];
 }
 
-export const MEDIA_BOX_TOLERANCE_PT = 0.5;
+export { MEDIA_BOX_TOLERANCE_PT } from '../../../libs/benchmark-contract/render-geometry.service.ts';
 
 export interface RenderOutputEvidence {
 	expectedBox: number[];
@@ -161,28 +162,10 @@ export interface RenderOutputEvidence {
 }
 
 export function verifyRenderOutputEvidence(qpdfJson: string, extractedText: string, input: BenchmarkRenderInput, workload: BenchmarkWorkload = renderSmokeWorkload): RenderOutputEvidence {
-	const parsed: unknown = JSON.parse(qpdfJson);
-	if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('qpdf render JSON root is invalid');
-	const root = parsed as { pages?: unknown; qpdf?: unknown };
-	if (!Array.isArray(root.pages) || !Array.isArray(root.qpdf) || !root.qpdf[1] || typeof root.qpdf[1] !== 'object') {
-		throw new Error('qpdf render JSON does not contain page and object evidence');
-	}
-	const objectTable = root.qpdf[1] as Record<string, unknown>;
-	const boxes = root.pages.map((rawPage, index) => {
-		if (!rawPage || typeof rawPage !== 'object' || Array.isArray(rawPage) || typeof (rawPage as { object?: unknown }).object !== 'string') {
-			throw new Error(`qpdf render page ${index + 1} lacks an object reference`);
-		}
-		const entry = objectTable[`obj:${(rawPage as { object: string }).object}`];
-		const box = entry && typeof entry === 'object' && 'value' in entry
-			? (entry as { value?: Record<string, unknown> }).value?.['/MediaBox'] : undefined;
-		if (!Array.isArray(box) || box.length !== 4 || box.some((part) => typeof part !== 'number' || !Number.isFinite(part))) {
-			throw new Error(`qpdf render page ${index + 1} has no concrete media box`);
-		}
-		return box as number[];
-	});
-	const expectedBox = [0, 0, input.widthMm * 72 / 25.4, input.heightMm * 72 / 25.4];
+	const boxes = readRenderBoxes(qpdfJson);
+	const expectedBox = renderBox(input.widthMm, input.heightMm);
 	const boxesMatch = boxes.length === workload.semantics.outputPageCount
-		&& boxes.every((box) => box.every((dimension, index) => Math.abs(dimension - expectedBox[index]!) <= MEDIA_BOX_TOLERANCE_PT));
+		&& boxes.every(box => matchesRenderBox(box, expectedBox));
 	const normalizedText = extractedText.normalize('NFKC').replace(/\s+/gu, ' ').toLocaleLowerCase('en');
 	const missingText = input.expectedText.filter((text) => !normalizedText.includes(text.normalize('NFKC').toLocaleLowerCase('en')));
 	const textFound = input.expectedText.filter((text) => !missingText.includes(text));
