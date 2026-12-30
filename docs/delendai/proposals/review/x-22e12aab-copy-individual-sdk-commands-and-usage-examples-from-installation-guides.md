@@ -2,7 +2,7 @@
 id: x-22e12aab
 title: "Copy individual SDK commands and usage examples from installation guides"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-30
@@ -29,13 +29,16 @@ The installation guide requires manual selection and groups four alternative ins
 - global_gate: none
 
 ### S1 — Reuse clipboard feedback and separate package managers
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-1c02b638]
 - **Files**: `apps/docs/src/components/install-guides.component.tsx`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/src/styles/base.scss`, `apps/docs/tests/distribution.spec.ts`, `apps/docs/tests/site-shell.spec.ts`
 - **Gate**: type
 - **Decisions**: Keep rendered code as the source, retain no-script access and prevent stale clipboard responses.
 - acceptance:
   - "Run `bun test apps/docs/tests/distribution.spec.ts` and verify desktop and phone navigation in all apps."
+- shipped-in: `82bc3fc30ac2`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -44,4 +47,4 @@ The installation guide requires manual selection and groups four alternative ins
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-30T09:14:25.019Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-22e12aab-all/copy-sdk-examples"}
+- ledger: {"activeMs":283981,"agent":"gpt-6.3-astra","at":"2026-12-30T09:14:25.019Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-22e12aab-all/copy-sdk-examples","wallMs":283981}
