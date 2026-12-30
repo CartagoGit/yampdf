@@ -269,13 +269,14 @@ function mountPreviewModes(editor: HTMLElement) {
   const panels = document.querySelectorAll<HTMLElement>("[data-playground-panel]");
   const templates = editor.querySelector<HTMLSelectElement>("[data-browser-preview-template]");
   const show = (mode: string) => {
+    if (!choices.length) return;
     for (const choice of choices) choice.checked = choice.value === mode;
     for (const panel of panels) panel.hidden = panel.dataset.playgroundPanel !== mode;
   };
   const select = (mode: string) => {
     show(mode);
     const url = new URL(location.href);
-    if (mode === "live") url.searchParams.set("mode", mode);
+    if (choices.length && mode === "live") url.searchParams.set("mode", mode);
     else url.searchParams.delete("mode");
     if (templates) url.searchParams.set("template", templates.value);
     history.replaceState(history.state, "", url);

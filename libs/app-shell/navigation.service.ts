@@ -3,12 +3,13 @@ import type { PreviewLinkLocale } from '../capabilities/preview-link.model.ts';
 export const DOCS_PAGES = {
   home: '',
   distribution: 'distribution',
+  preview: 'preview',
   playground: 'playground',
   downloads: 'downloads',
   benchmarks: 'benchmarks',
 } as const;
 
-const DOCS_NAVIGATION = [DOCS_PAGES.distribution, DOCS_PAGES.playground, DOCS_PAGES.downloads, DOCS_PAGES.benchmarks] as const;
+const DOCS_NAVIGATION = [DOCS_PAGES.distribution, DOCS_PAGES.playground, DOCS_PAGES.preview, DOCS_PAGES.downloads, DOCS_PAGES.benchmarks] as const;
 const LOCAL_PREVIEW_HOME = 'http://127.0.0.1:4780/';
 type DocsNavigationPage = (typeof DOCS_NAVIGATION)[number];
 

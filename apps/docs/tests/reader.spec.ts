@@ -15,7 +15,7 @@ test("the public reader opens a device PDF privately, paints one page and releas
   exerciseReader("pt/", false), 40_000);
 
 test("the live editor keeps reading when the inspection adapter cannot be fetched", () =>
-  exerciseReader("pt/playground/?mode=live", true), 40_000);
+  exerciseReader("pt/preview/?template=invoice", true), 40_000);
 
 async function exerciseReader(route: string, failAdapter: boolean) {
   const output = await mkdtemp(join(tmpdir(), "yampdf-reader-"));
@@ -54,6 +54,20 @@ async function exerciseReader(route: string, failAdapter: boolean) {
       const dialog = document.querySelector('.reader__dialog');
       const open = document.querySelector('[data-reader-open]');
       if (!open.getClientRects().length) throw new Error("Reader hidden");
+      if (location.pathname.endsWith('/preview/')) {
+        const frame = document.querySelector('[data-browser-preview-frame]');
+        const select = document.querySelector('[data-browser-preview-template]');
+        for (let i = 0; i < 100 && select.value !== "invoice"; i++) {
+          await new Promise(resolve => setTimeout(resolve, 25));
+        }
+        if (select.value !== "invoice" || !frame?.getClientRects().length || !frame.srcdoc) throw new Error("Missing invoice editor");
+        select.value = "resume";
+        select.dispatchEvent(new Event("change"));
+        const params = new URLSearchParams(location.search);
+        if (!frame.getClientRects().length || params.get("template") !== "resume" || params.has("mode")) {
+          throw new Error("Standalone template switch failed");
+        }
+      }
       open.click();
       const input = dialog.querySelector('input[type=file]');
       const wait = async () => {

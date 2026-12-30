@@ -37,7 +37,7 @@ export function HomePage({
             <h1 id="dashboard-title">{t.coverLead} <em>{t.coverFocus}</em></h1>
             <p class="lede">{t.intro}</p>
             <div class="dashboard__actions">
-              <AppActionLink href={`${docsHref(base, locale, DOCS_PAGES.playground)}?mode=live`}>
+              <AppActionLink href={`${docsHref(base, locale, DOCS_PAGES.preview)}`}>
                 {BROWSER_PREVIEW_COPY[locale].liveEditor}<span aria-hidden="true">→</span>
               </AppActionLink>
               <Reader locale={locale} base={base} />

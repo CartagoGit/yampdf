@@ -341,7 +341,7 @@ test.each([["en", 1360], ["es", 390]] as const)("dashboard opens hosted examples
           fits: document.documentElement.scrollWidth === document.documentElement.clientWidth,
         };
       })()`);
-      expect(result).toEqual({ path: localizedBase + "playground/", theme: "dark", active: true, fits: true,
+      expect(result).toEqual({ path: localizedBase + "preview/", theme: "dark", active: true, fits: true,
         projects: ["playground", "distribution", "benchmarks", "downloads"].map((project) => `${localizedBase}${project}/`) });
     } finally {
       await browser.close();

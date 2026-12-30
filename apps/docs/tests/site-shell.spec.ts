@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { destinationPages } from "../../../libs/app-shell/app-header.component.tsx";
 import { BRAND_LOGO_MAX_BYTES, BRAND_LOGO_VARIANTS, BRAND_LOGO_WIDTH } from "../../../libs/app-shell/brand-assets.constant.ts";
 import { PREVIEW_LINK_THEMES } from "../../../libs/capabilities/preview-link.model.ts";
 import { docsBrowser, readReadyControls } from "./browser-fixture.helper.ts";
@@ -176,7 +177,7 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
               [...document.querySelectorAll("header .app-shell__navigation a")].every(link =>
                 destinations.some(target => target.href === link.href))
             ];
-          })()`)).toEqual([6, 5, 1, true]);
+          })()`)).toEqual([destinationPages.length + 2, 5, 1, true]);
           expect(await browser.client.evaluate('Array.from(document.querySelectorAll("footer a")).every(link => !link.textContent.trim() && link.hasAttribute("aria-label"))')).toBe(true);
           for (const [index, theme] of PREVIEW_LINK_THEMES.entries()) {
             await browser.client.evaluate(`document.getElementById('theme').closest('.dd').querySelector('[role="combobox"]').focus()`);

@@ -7,6 +7,7 @@ import type { AppNavigationItem } from './navigation.service.ts';
 import { PREFERENCE_TRANSLATIONS } from './preferences.service.ts';
 
 const destinationIcons = {
+  preview: "M3 3h18v18H3zM3 8h18M10 8v13M6 5.5h1M13 12h5m-5 4h3",
   playground: "m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16",
   distribution: "m12 2 9 5-9 5-9-5 9-5ZM3 7v10l9 5 9-5V7m-9 5v10M7.5 4.5l9 5",
   benchmarks: "M3 3v18h18M8 16v-5m5 5V5m5 11V8",
