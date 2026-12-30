@@ -39,15 +39,26 @@ const labels: Record<PreviewLinkLocale, Labels> = {
 type MetricKey = 'wallMs' | 'cpuMs' | 'peakProcessTreeBytes';
 type ResultLabels = Pick<Labels, 'wall' | 'cpu' | 'memory'>;
 
-function MetricPair({ item, metric, locale }: { item: StudioComparison; metric: MetricKey; locale: PreviewLinkLocale }) {
+export const compareWorkloads = new Intl.Collator('en', { numeric: true }).compare;
+
+function metricValues(item: StudioComparison, metric: MetricKey, locale: PreviewLinkLocale) {
   const pairs = pairedMeasurements(item, metric);
   const unit = metric === 'peakProcessTreeBytes' ? 'bytes' : 'ms';
+  return {
+    left: formatNumber(median(pairs.left), locale, unit),
+    right: formatNumber(median(pairs.right), locale, unit),
+    partial: pairs.count !== item.left.observations.length || pairs.count !== item.right.observations.length,
+    count: pairs.count,
+  };
+}
+
+function MetricPair({ item, metric, locale }: { item: StudioComparison; metric: MetricKey; locale: PreviewLinkLocale }) {
+  const values = metricValues(item, metric, locale);
   return <>
     {(['left', 'right'] as const).map(side => <span key={side}>
-      <small>{item[side].library}</small><strong>{formatNumber(median(pairs[side]), locale, unit)}</strong>
+      <small>{item[side].library}</small><strong>{values[side]}</strong>
     </span>)}
-    {(pairs.count !== item.left.observations.length || pairs.count !== item.right.observations.length) &&
-      <small>n = {pairs.count}</small>}
+    {values.partial && <small>n = {values.count}</small>}
   </>;
 }
 
@@ -92,18 +103,25 @@ function ResultRow({ item, locale, t, selectedKey, onSelect, workloadName, langu
   onSelect: (item: StudioComparison) => void; workloadName: (id: string) => string; languageName: (id: string) => string;
 }) {
   const active = item.key === selectedKey;
-  return <tr class={`bench-coverage__row${active ? ' bench-coverage__row--selected' : ''}${item.current ? '' : ' bench-coverage__row--historical'}`}>
-    <th scope="row"><span class="bench-coverage__workload">{workloadName(item.workloadId)}</span>
-      <span class="bench-coverage__subline">{languageName(item.language)} · {item.profileTitle} · {item.environment} · {item.platform}</span>
-      <span class={`bench-coverage__status bench-coverage__status--${item.status}`}>{item.status === 'comparable' ? t.comparable : t.incompatible}</span></th>
-    <td><span class="bench-coverage__participants">{item.left.library} <b>{item.left.version}</b></span><span class="bench-coverage__versus" aria-hidden="true">vs</span><span class="bench-coverage__participants">{item.right.library} <b>{item.right.version}</b></span></td>
-    {[['wallMs', t.wall], ['cpuMs', t.cpu], ['peakProcessTreeBytes', t.memory]].map(([rawKey, label]) => {
-      const key = rawKey as MetricKey;
-      return <td class="bench-coverage__median-pair" key={key}><MetricPair item={item} metric={key} locale={locale} /><span class="bench-coverage__sr-only">{label}</span></td>;
-    })}
-    <td><span>{samplesLabel(item)}</span><span class="bench-coverage__date">{timestamp(item.createdAt, locale)}</span></td>
-    <td><SelectButton item={item} active={active} t={t} onSelect={onSelect} /></td>
-  </tr>;
+  const metrics = (['wallMs', 'cpuMs', 'peakProcessTreeBytes'] as const)
+    .map(key => ({ key, ...metricValues(item, key, locale) }));
+  return <tbody class={`bench-coverage__row${active ? ' bench-coverage__row--selected' : ''}${item.current ? '' : ' bench-coverage__row--historical'}`}>
+    {(['left', 'right'] as const).map(side => <tr key={side}>
+      {side === 'left' && <th scope="rowgroup" rowSpan={2}>
+        <span class="bench-coverage__workload">{workloadName(item.workloadId)}</span>
+        <span class="bench-coverage__subline">{languageName(item.language)} · {item.profileTitle} · {item.environment} · {item.platform}</span>
+        <span class={`bench-coverage__status bench-coverage__status--${item.status}`}>{item.status === 'comparable' ? t.comparable : t.incompatible}</span>
+      </th>}
+      <th scope="row" class="bench-coverage__participants">{item[side].library} <b>{item[side].version}</b></th>
+      {metrics.map(value => <td class="bench-coverage__value" key={value.key}>
+        {value[side]}{value.partial && <small>n = {value.count}</small>}
+      </td>)}
+      {side === 'left' && <>
+        <td rowSpan={2}>{samplesLabel(item)}<span class="bench-coverage__date">{timestamp(item.createdAt, locale)}</span></td>
+        <td rowSpan={2}><SelectButton item={item} active={active} t={t} onSelect={onSelect} /></td>
+      </>}
+    </tr>)}
+  </tbody>;
 }
 
 export function CoverageOverview({ comparisons, locale, selectedKey, onSelect, workloadName, languageName }: {
@@ -112,12 +130,12 @@ export function CoverageOverview({ comparisons, locale, selectedKey, onSelect, w
 }) {
   if (!comparisons.length) return null;
   const t = labels[locale];
-  const current = comparisons.filter((item) => item.current).slice().sort((a, b) => a.workloadId.localeCompare(b.workloadId) || a.language.localeCompare(b.language));
+  const current = comparisons.filter((item) => item.current).slice().sort((a, b) => compareWorkloads(a.workloadId, b.workloadId) || a.language.localeCompare(b.language));
   const history = comparisons.filter((item) => !item.current).slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const group = (records: StudioComparison[], historical: boolean) => <>
     <div class="bench-coverage__desktop"><div class="bench-coverage__scroll" tabIndex={0}><table class="bench-coverage__table">
       <thead><tr><th scope="col">{t.workload} / {t.language}</th><th scope="col">{t.participants}</th><th scope="col">{t.wall}</th><th scope="col">{t.cpu}</th><th scope="col">{t.memory}</th><th scope="col">{t.samples}<span class="bench-coverage__key">{t.recorded}</span></th><th scope="col"><span class="bench-coverage__sr-only">{t.open}</span></th></tr></thead>
-      <tbody>{records.map((item) => <ResultRow key={item.key} item={item} locale={locale} t={t} selectedKey={selectedKey} onSelect={onSelect} workloadName={workloadName} languageName={languageName} />)}</tbody>
+      {records.map((item) => <ResultRow key={item.key} item={item} locale={locale} t={t} selectedKey={selectedKey} onSelect={onSelect} workloadName={workloadName} languageName={languageName} />)}
     </table></div></div>
     <div class="bench-coverage__mobile">{records.map((item) => <Card key={item.key} item={item} locale={locale} t={t} selectedKey={selectedKey} onSelect={onSelect} workloadName={workloadName} languageName={languageName} />)}</div>
   </>;
