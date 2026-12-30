@@ -2,7 +2,7 @@
 id: x-adc9e3c5
 title: "Keep benchmark detail panels aligned with matched comparisons"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-30
