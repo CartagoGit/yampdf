@@ -2,7 +2,7 @@
 id: x-2d27d722
 title: "Restore scroll position when returning to source comparison"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-30
