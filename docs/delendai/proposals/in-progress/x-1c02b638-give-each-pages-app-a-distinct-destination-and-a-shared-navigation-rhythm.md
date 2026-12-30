@@ -2,7 +2,7 @@
 id: x-1c02b638
 title: "Give each Pages app a distinct destination and a shared navigation rhythm"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
