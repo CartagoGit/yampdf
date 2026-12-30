@@ -3,6 +3,7 @@
 @use "./dashboard";
 @use "./reader";
 @use "./navigation";
+@use "../../../../libs/app-shell/workspace-navigation";
 
 [hidden] { display: none !important; }
 
@@ -74,7 +75,7 @@ main {
 }
 .site-header,
 .site-footer {
-  width: min(100%, 1160px);
+  width: min(100%, 1740px);
   margin-inline: auto;
 }
 .site-header {
@@ -165,53 +166,6 @@ article:not(.app-panel, .install__guide) {
 .mark {
   color: var(--danger);
   font-weight: 900;
-}
-.site-footer {
-  padding: .65rem var(--page-gutter);
-  border: 0;
-  gap: .35rem;
-  grid-template-columns: auto auto 1fr;
-  font-size: .79rem;
-  color: var(--muted);
-  container-type: inline-size;
-
-  &__identity, &__version, &__links, &__owner, .f-links {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0;
-  }
-  &__identity, &__owner { flex-wrap: wrap; column-gap: .5rem; }
-  &__owner {
-    justify-self: end;
-    small { font-size: inherit; text-align: center; }
-  }
-  &__version { font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .f-link {
-    color: inherit;
-    border: 0;
-    background: transparent;
-    width: 2.45rem;
-    height: 2.75rem;
-    &:hover, &:focus-visible { color: var(--ink); background: var(--panel-soft); box-shadow: none; }
-    &:focus-visible { outline: 2px solid var(--focus); }
-  }
-  .profile-icon--cartago {
-    display: block;
-    background: currentColor;
-    mask: url("./branding/cartago-current.svg") center / contain no-repeat;
-  }
-  @container (width < 57rem) {
-    &__owner { grid-column: 1 / -1; justify-self: center; }
-    &__links { grid-column: 2 / -1; }
-  }
-  @container (width < 36rem) {
-    &__identity, &__links { grid-column: 1 / -1; }
-    &__owner { flex-direction: column; row-gap: .25rem; }
-    &__version { font-size: .74rem; }
-    .f-link { width: min(44px, 16cqi); }
-    &__version .f-link { width: 1.8rem; }
-  }
 }
 .stat-strip {
   display: grid;
@@ -634,23 +588,6 @@ small {
   }
 }
 
-.site-header {
-  .brand-mode { display: none; }
-  .app-shell__navigation { border: 0; }
-  .app-shell__controls .dd-btn {
-    border: 0;
-    background: var(--panel);
-    &:hover, &:focus-visible { background: var(--panel-soft); border-color: var(--focus); }
-  }
-  > .app-shell__tools .field-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-}
-
 main {
   :is(.bench-studio__hero, .downloads__heading, .hero, .page-heading) h1, h1 {
     font-family: Georgia, 'Liberation Serif', serif;
@@ -739,7 +676,3 @@ main :is(pre, [data-sdk-setup], .bench-studio__reproduction) code {
   }
   .tk-cm { font-style: italic; }
 }
-
-main:has(.studio-frame) { width: min(100%, 1740px); }
-.studio-note { margin: 0 0 var(--space-2); color: var(--muted); line-height: 1.45; }
-.studio-frame { display: block; width: 100%; height: max(38rem, 80dvh); border: 0; }

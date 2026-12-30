@@ -700,8 +700,8 @@ export class TemplateFeatureService {
 			if (!actual) throw new Error('No valid YamPdf templates found');
 			const result = importUserExamples(this.dependencies.storage, source, { overwrite: this.overwrite.checked });
 			if (!await this.applyTemplateToActual(actual)) return;
-			this.clearTemplateSelection();
-			this.dependencies.renderTemplateIdentity();
+			// Import edits the current document. Keep the previous selection available for restoration.
+			this.dependencies.onTemplateApplied?.('', false);
 			this.fillExamples();
 			this.dialog.close();
 			this.dependencies.setStatus('templatesImported', 'ok', `: ${result.imported}; ${result.skipped} ${t('templatesSkipped', this.dependencies.language())}`);

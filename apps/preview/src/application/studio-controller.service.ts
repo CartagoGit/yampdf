@@ -1,3 +1,4 @@
+import { mountNavigation } from '../../../../libs/app-shell/workspace-navigation.ui.ts';
 import { operationTitle, operationGroupTitle } from '../../../../libs/app-shell/operation-titles.constant.ts';
 import { resolveAppLocale } from '../../../../libs/capabilities/preview-link-preferences.constant.ts';
 // YamPdf preview UI (TS per tools convention §3.1; Bun.build bundles it).
@@ -185,6 +186,7 @@ function renderViewerProgress(): void {
 	render(h(ViewerProgressComponent, { kind }), viewerProgressMount);
 }
 function renderAppFooter(): void {
+	if (staticStudio) return;
 	appFooter.innerHTML = footerHtml(lang);
 	const sessionStatus = appFooter.querySelector<HTMLElement>('.f-session-status');
 	const footerStatusMount = document.createElement('span');
@@ -483,6 +485,7 @@ langSel.addEventListener('change', () => {
 	lang = selected;
 	saveAppLocale(lang);
 	applyI18n();
+	browserOutput?.localize(lang);
 });
 themeSel.addEventListener('change', () => {
 	if (!isAppTheme(themeSel.value)) return;
@@ -1447,14 +1450,13 @@ syncRepeatVisibility();
 syncSizeVisibility();
 formatStyleBtn.disabled = styleType.value === 'sass';
 if (staticStudio) {
+	mountNavigation();
 	if (appShellMount) appShellMount.inert = true;
 	try {
 		const { mountStaticStudio } = await import('../browser/static-studio.service.ts');
 		browserOutput = mountStaticStudio({
 			html, css, styleType, pdfViewer, viewer: viewerEl, size: sizeValue,
-			assets: () => dataFeature.mediaAssets, applyTheme: (value) => {
-				if (isAppTheme(value)) { theme = value; applyTheme(true); }
-			},
+			assets: () => dataFeature.mediaAssets,
 		});
 		const requested = linkParams.get('template');
 		const initial = requested && [...examplesSel.options].some(option => option.value === requested) ? requested : 'resume';

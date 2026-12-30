@@ -1,7 +1,9 @@
+import { localizeWorkspace, type StudioLocale } from '../../../../libs/app-shell/workspace-navigation.ui.ts';
 import { BROWSER_PREVIEW_SOURCE_LIMIT, browserPageSize, browserPreviewShellDocument } from './browser-preview.model.ts';
 import { paintBrowserDocument } from './browser-preview.ui.ts';
 import type { PageSize } from '../client/page-size.ui.ts';
 import type { MediaAsset } from '../client/media.ui.ts';
+import type { Lang } from '../client/i18n.ui.ts';
 import type { PdfViewerController } from '../client/components/pdf-viewer.controller.ts';
 import { calculateFitZoom, type PdfFitMode } from '../client/pdfview.ui.ts';
 
@@ -13,14 +15,13 @@ interface StudioBindings {
 	viewer: HTMLElement;
 	size(): PageSize | null;
 	assets(): readonly MediaAsset[];
-	applyTheme(value: string): void;
 }
 
 /** Replace the HTTP renderer only. The studio owns editing, templates and local PDF viewing. */
-export function mountStaticStudio({ pdfViewer, html, css, styleType, viewer, assets, size, applyTheme }: StudioBindings) {
+export function mountStaticStudio({ pdfViewer, html, css, styleType, viewer, assets, size }: StudioBindings) {
 	const root = document.documentElement;
 	const drafts = new Map<string, { html: string; css: string }>();
-	let active = '';
+	let active: string | undefined;
 	for (const editor of [html, css]) editor.addEventListener('input', () => {
 		if (active) drafts.set(active, { html: html.value, css: css.value });
 	});
@@ -105,6 +106,7 @@ export function mountStaticStudio({ pdfViewer, html, css, styleType, viewer, ass
 	});
 
 	const applyTemplate = (id: string, restore: boolean) => {
+		const firstSelection = active === undefined && !new URLSearchParams(location.search).has('template');
 		active = id;
 		if (!restore) drafts.delete(id);
 		const draft = drafts.get(id);
@@ -114,17 +116,22 @@ export function mountStaticStudio({ pdfViewer, html, css, styleType, viewer, ass
 			for (const editor of [html, css]) editor.dispatchEvent(new Event('input', { bubbles: true }));
 		}
 		local(false);
-		if (window.parent === window) return;
-		const url = new URL(parent.location.href);
+		if (firstSelection) return;
+		const url = new URL(location.href);
 		if (id) url.searchParams.set('template', id);
 		else url.searchParams.delete('template');
-		if (url.href !== parent.location.href) parent.history.replaceState(parent.history.state, '', url);
+		if (url.href !== location.href) history.replaceState(history.state, '', url);
 	};
-	if (window.parent !== window) {
-		const host = parent.document.documentElement;
-		const sync = () => applyTheme(host.dataset.theme ?? 'brand');
-		sync();
-		new MutationObserver(sync).observe(host, { attributes: true, attributeFilter: ['data-theme'] });
-	}
-	return { paint, schedule, applyTemplate };
+	const locales: Record<Lang, StudioLocale> = JSON.parse(root.dataset.studioLocales!);
+	const localize = (language: Lang) => {
+		const copy = locales[language];
+		root.dataset.tooLong = copy.tooLong;
+		root.dataset.printStarted = copy.printStarted;
+		print.title = label.textContent = copy.print;
+		print.setAttribute('aria-label', copy.print);
+		output.title = copy.print;
+		localizeWorkspace(copy);
+	};
+	localize(root.lang as Lang);
+	return { paint, schedule, applyTemplate, localize };
 }

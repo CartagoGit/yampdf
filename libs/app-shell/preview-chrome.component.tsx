@@ -14,22 +14,38 @@ export interface PreviewChromeProps {
 	readonly responsiveLogo?: boolean;
 	readonly translateInPlace?: boolean;
 	readonly children?: ComponentChildren;
+	readonly header?: ComponentChildren;
+	readonly footer?: ComponentChildren;
 }
 
 /** The shared, content-free chrome used for Preview's first paint and hydrated shell. */
 export function PreviewChrome({
-	locale = 'en', theme, assetBase = '/', responsiveLogo, translateInPlace = false, children,
+	locale = 'en', theme, assetBase = '/', responsiveLogo, translateInPlace = false, children, header, footer,
 }: PreviewChromeProps) {
 	return <>
 		<a className="app-shell__skip" href="#preview-content" data-i18n={translateInPlace ? 'skipToContent' : undefined}>
 			{PREVIEW_CHROME_TRANSLATIONS.skipToContent[locale]}
 		</a>
-		<AppHeader className="topbar app-bar app-shell__bar app-shell__bar--sticky" identity={
-			<AppIdentity assetBase={assetBase} responsiveLogo={responsiveLogo} locale={locale} name={PREVIEW_CHROME_TRANSLATIONS.brandMode[locale]}
-				description={PREVIEW_CHROME_TRANSLATIONS.subtitle[locale]} label={PREVIEW_CHROME_TRANSLATIONS.title[locale]} heading
-				translations={{ label: 'title', name: 'brandMode', description: 'subtitle' }} />
-		} controls={<PreferenceControls locale={locale} theme={theme} assetBase={assetBase} translateInPlace={translateInPlace} />} />
+		{header ?? <WorkspaceHeader locale={locale} theme={theme} assetBase={assetBase} responsiveLogo={responsiveLogo} translateInPlace={translateInPlace} />}
 		<main id="preview-content" className="workspace app-shell__workspace" tabIndex={-1}>{children}</main>
-		<AppFooter id="appFooter" />
+		{footer ?? <AppFooter id="appFooter" />}
 	</>;
+}
+
+export function WorkspaceHeader({
+	locale = 'en', theme, assetBase = '/', responsiveLogo, translateInPlace = false,
+	home, name, label, description, navigation, controls,
+}: PreviewChromeProps & {
+	home?: string;
+	name?: string;
+	label?: string;
+	description?: string;
+	navigation?: Parameters<typeof AppHeader>[0]['navigation'];
+	controls?: ComponentChildren;
+}) {
+	return <AppHeader className={`topbar app-bar app-shell__bar app-shell__bar--sticky${navigation ? ' site-header app-shell__bar--with-navigation' : ''}`} navigation={navigation} identity={
+			<AppIdentity href={home} assetBase={assetBase} responsiveLogo={responsiveLogo} locale={locale} name={name ?? PREVIEW_CHROME_TRANSLATIONS.brandMode[locale]}
+				description={description ?? PREVIEW_CHROME_TRANSLATIONS.subtitle[locale]} label={label ?? PREVIEW_CHROME_TRANSLATIONS.title[locale]} heading={translateInPlace}
+				translations={translateInPlace && !navigation ? { label: 'title', name: 'brandMode', description: 'subtitle' } : undefined} />
+		} controls={controls ?? <PreferenceControls locale={locale} theme={theme} assetBase={assetBase} translateInPlace={translateInPlace} />} />;
 }

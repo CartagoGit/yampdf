@@ -50,7 +50,7 @@ async function exerciseReader(route: string, failAdapter: boolean) {
       evaluateTimeoutMessage: () => "Reader evaluation timed out",
       startupStderr: "capture",
       startupError: (error, width, height, diagnostics) => `Reader at ${width}x${height}: ${error} ${diagnostics}`,
-      readyExpression: route.includes("preview/") ? 'document.querySelector("[data-studio]")?.contentDocument?.querySelector("#examples")?.value === "invoice"' : 'document.querySelector("[data-reader-open]")?.hidden === false',
+      readyExpression: route.includes("preview/") ? 'document.querySelector("#examples")?.value === "invoice"' : 'document.querySelector("[data-reader-open]")?.hidden === false',
     });
     expect(requests.some((url) => /pdfview|pdf\.worker|inspect\.worker|yampdf\.wasm/.test(url))).toBe(false);
     if (route.includes("preview/")) {
@@ -60,20 +60,20 @@ async function exerciseReader(route: string, failAdapter: boolean) {
         "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 160 160] /Resources << >> >>",
       ]);
       const result = await browser.client.evaluate(`(async () => {
-        const frame = document.querySelector('[data-studio]');
-        const doc = frame.contentDocument;
+        if (window !== window.top || document.querySelector('[data-studio]')) throw Error('Nested workspace');
+        const doc = document;
         const select = doc.querySelector('#examples');
         select.value = 'resume';
-        select.dispatchEvent(new frame.contentWindow.Event("change"));
+        select.dispatchEvent(new window.Event("change"));
         for (let i = 0; i < 80 && !doc.querySelector("#html").value.includes("Mara"); i++) await new Promise(resolve => setTimeout(resolve, 25));
         doc.querySelector('#resetView').click();
         doc.querySelector('#zoomIn').click();
         const openFile = async (encoded, name) => {
-          const transfer = new frame.contentWindow.DataTransfer();
-          transfer.items.add(new frame.contentWindow.File([frame.contentWindow.Uint8Array.from(atob(encoded), ch => ch.charCodeAt(0))], name, { type: 'application/pdf' }));
+          const transfer = new window.DataTransfer();
+          transfer.items.add(new window.File([window.Uint8Array.from(atob(encoded), ch => ch.charCodeAt(0))], name, { type: 'application/pdf' }));
           const file = doc.querySelector('#localPdfFile');
           file.files = transfer.files;
-          file.dispatchEvent(new frame.contentWindow.Event("change"));
+          file.dispatchEvent(new window.Event("change"));
           for (let i = 0; i < 250 && !doc.querySelector('#pages canvas'); i++) {
             await new Promise(resolve => setTimeout(resolve, 30));
           }
