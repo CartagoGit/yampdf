@@ -2,7 +2,7 @@
 id: x-51e81e30
 title: "Align benchmark sample tables with the metrics actually measured"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: quality
 date: 2026-12-30
@@ -29,13 +29,16 @@ Live benchmark 52653532264 includes columns with no observations. The same metri
 - global_gate: none
 
 ### S1 — Project available measures from both participants and align values reliably
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/benchmarks/src/components/studio-view.component.spec.ts`, `apps/benchmarks/src/styles/studio.scss`, `apps/docs/tests/benchmarks.spec.ts`
 - **Gate**: type
 - **Decisions**: Distinguish zero and absent measurements. Keep missing metric names in a compact note. Check real browser layout, narrow and desktop, using hosted benchmark artifacts.
 - acceptance:
   - "Run `bun test apps/benchmarks/src/components/studio-view.component.spec.ts` with missing and zero-valued samples."
   - "Run `bun test apps/docs/tests/benchmarks.spec.ts` against hosted evidence at phone, laptop and desktop widths and verify value alignment."
+- shipped-in: `1c91d95089b4`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -45,4 +48,4 @@ Live benchmark 52653532264 includes columns with no observations. The same metri
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-30T01:53:36.719Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-51e81e30-all-G2/benchmark-readable-samples"}
+- ledger: {"activeMs":125240,"agent":"gpt-6.3-astra","at":"2026-12-30T01:53:36.719Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-51e81e30-all-G2/benchmark-readable-samples","wallMs":125240}
