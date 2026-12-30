@@ -2,7 +2,7 @@
 id: x-6f204e20
 title: "Require extractable page markers in merge benchmarks"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-30
