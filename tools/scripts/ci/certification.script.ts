@@ -41,6 +41,7 @@ const PHP_RUNTIME_MATRIX_PATHS = [
 // The always-on gate runs these Release Engine specs through release-engine-checks.
 const RELEASE_ENGINE_SPEC_PATHS = ['tools/scripts/release/engine/tests/**/*.spec.ts'];
 const CORE_PREVIEW_EXCLUDED_PATHS = [...BENCHMARK_ONLY_PATHS, ...PHP_RUNTIME_MATRIX_PATHS, ...RELEASE_ENGINE_SPEC_PATHS];
+const IMAGE_CORPUS_ACTION = '.github/actions/prepare-image-corpus/**';
 const TOOLBOX_ACTION = '.github/actions/build-toolbox/**';
 const CORE_PATHS = ['core/**', 'product/yampdf/core/**', 'fixtures/**', 'rust-toolchain*', 'docker/**', TOOLBOX_ACTION, ...TOOL_PATHS];
 const BINDING_PATHS = [...CORE_PATHS, 'composer.json', 'bindings/**', 'product/yampdf/bindings/**'];
@@ -73,7 +74,7 @@ export const SURFACES = [
 	},
 	{
 		name: 'preview',
-		pathPatterns: [...CORE_PATHS, 'bindings/**', 'product/yampdf/bindings/**', 'apps/preview/**', 'assets/preview/**', 'assets/branding/**'],
+		pathPatterns: [...CORE_PATHS, IMAGE_CORPUS_ACTION, 'bindings/**', 'product/yampdf/bindings/**', 'apps/preview/**', 'assets/preview/**', 'assets/branding/**'],
 		excludedPathPatterns: CORE_PREVIEW_EXCLUDED_PATHS,
 		productionInputs: preview ? productionInputPaths(preview) : [],
 		requiredJobNames: ['preview-suite'],
@@ -86,7 +87,7 @@ export const SURFACES = [
 			'assets/branding/**', 'assets/preview/**', 'fixtures/**',
 			'libs/app-shell/tests/**', 'libs/native/chrome-toolchain.helper.ts',
 			'product/yampdf/core/**', 'product/yampdf/bindings/**',
-			'tools/scripts/docs/**', 'tools/scripts/engine/**',
+			'tools/scripts/docs/**', 'tools/scripts/engine/**', 'tools/scripts/fixtures/**', IMAGE_CORPUS_ACTION,
 			'docker/**', 'docs/planning/support-matrix.json', 'releases/**',
 			'package.json', 'bun.lock', 'tsconfig.json', 'rust-toolchain*', 'LICENSE',
 			'.github/workflows/pr.yml', '.github/workflows/docs.yml', '.github/actions/build-docs/**', TOOLBOX_ACTION,

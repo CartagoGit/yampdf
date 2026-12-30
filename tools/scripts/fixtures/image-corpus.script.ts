@@ -3,6 +3,7 @@
 // and merge tests. The ICC file is an unmodified official source profile;
 // every raster and PDF is generated deterministically below.
 import { createHash } from 'node:crypto';
+import { verifiedJpegSource } from './jpeg-source.service.ts';
 import { runLocalCargo } from '../rust/cargo-cache.service.ts';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -280,9 +281,15 @@ function generate(stage: string) {
 	const softRgb = Buffer.alloc(alpha.length * 3);
 	for (let i = 0; i < alpha.length; i++) softRgb.set([20 + i % 200, 80, 220 - i % 100], i * 3);
 	const jpegPath = join(stage, 'photo-source.jpg');
-	const env = { ...process.env, YAMPDF_CORPUS_JPEG_OUT: jpegPath };
-	const encoded = runLocalCargo(ROOT, 'image-corpus', 'release', 'pipe', env);
-	if (encoded.status !== 0) throw new Error(`locked jpeg source helper failed (exit ${encoded.status}): ${encoded.out.trim().slice(-1200)}`);
+	const cached = verifiedJpegSource(OUT, oldManifest.measurements.jpeg.sha256);
+	if (cached) {
+		writeFileSync(jpegPath, cached);
+		console.log('Reusing the verified JPEG source');
+	} else {
+		const env = { ...process.env, YAMPDF_CORPUS_JPEG_OUT: jpegPath };
+		const encoded = runLocalCargo(ROOT, 'image-corpus', 'release', 'pipe', env);
+		if (encoded.status !== 0) throw new Error(`locked jpeg source helper failed (exit ${encoded.status}): ${encoded.out.trim().slice(-1200)}`);
+	}
 	const jpeg = readFileSync(jpegPath);
 
 	const flate = makePdf('1.4', [
@@ -341,7 +348,7 @@ function generate(stage: string) {
 
 const mode = process.argv[2] ?? '--verify';
 if (mode !== '--verify') throw new Error('usage: bun tools/scripts/fixtures/image-corpus.script.ts --verify');
-const oldManifest = JSON.parse(readFileSync(MANIFEST_PATH, 'utf8')) as Record<string, unknown>;
+const oldManifest = JSON.parse(readFileSync(MANIFEST_PATH, 'utf8')) as ReturnType<typeof generate>;
 const source = readFileSync(PROFILE_PATH);
 if (sha(source) !== (oldManifest.sources as Array<{ sha256: string }>)[0]?.sha256) throw new Error('ICC source hash differs from manifest');
 mkdirSync(CACHE, { recursive: true });
