@@ -2,7 +2,7 @@
 id: x-fedec7d4
 title: "Verify the twelve-label stock sheet against the rendered A4 page"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
