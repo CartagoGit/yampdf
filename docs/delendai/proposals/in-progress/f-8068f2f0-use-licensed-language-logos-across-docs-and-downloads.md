@@ -2,7 +2,7 @@
 id: f-8068f2f0
 title: "Use licensed language logos across Docs and Downloads"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: apps
 date: 2026-12-30
