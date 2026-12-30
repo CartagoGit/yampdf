@@ -2,7 +2,7 @@
 id: x-6193847d
 title: "Explain missing retained certification coverage without disclosing credentials"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-30
@@ -29,13 +29,16 @@ PR 115 reran six suites on an unchanged tree. A later replay selected none. Sile
 - global_gate: none
 
 ### S1 — Record bounded stage-specific certification diagnostics
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.spec.ts`
 - **Gate**: type
 - **Decisions**: Use fixed stage identifiers and numeric run IDs only. Never log exception strings or response bodies. Keep the existing conservative fallback.
 - acceptance:
   - "Run `bun test tools/scripts/ci/certification.spec.ts` covering redaction, success and failures."
   - "Run `bun run typecheck` and `bun run validate`."
+- shipped-in: `ab9b93e08328`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -45,4 +48,4 @@ PR 115 reran six suites on an unchanged tree. A later replay selected none. Sile
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-30T00:43:18.174Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-6193847d-all/certification-reuse-diagnostics"}
+- ledger: {"activeMs":670095,"agent":"gpt-6.3-astra","at":"2026-12-30T00:43:18.174Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-6193847d-all/certification-reuse-diagnostics","wallMs":670095}
