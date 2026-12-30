@@ -9,7 +9,7 @@ import { CANONICAL_RELEASE_REPOSITORY, STATISTICS_SOURCES, isStatisticsSource, s
 import type { NativeDistributionLane } from '../../../../libs/package-downloads/native-distribution.service.ts';
 import { selectPackageDownloads } from '../../../../libs/package-downloads/downloads-query.service.ts';
 import { downloadsCopy, type DownloadsLocale } from './downloads-copy.constant.ts';
-import { DownloadLanguageIcon, DownloadsChart, packageLanguage } from './downloads-chart.component.tsx';
+import { dailySeries, DownloadLanguageIcon, DownloadsChart, packageLanguage } from './downloads-chart.component.tsx';
 
 export interface DownloadsViewProps extends DownloadsData {
 	readonly locale: DownloadsLocale;
@@ -136,7 +136,32 @@ export function SecondaryChannelsSection({ channels, locale }: {
 	);
 }
 
-function PackageCards({ packages, nativeChannels, locale, prefix }: {
+interface PackageMetrics {
+	series: ReturnType<typeof dailySeries>;
+	counters: readonly DownloadObservation[];
+	days: number;
+}
+
+function PackageCount({ item, metrics, locale }: { item: PackageIdentity; metrics: PackageMetrics; locale: DownloadsLocale }) {
+	const text = downloadsCopy[locale];
+	const daily = metrics.series.find(entry => entry.package.componentId === item.componentId);
+	const counter = metrics.counters.find(entry => entry.componentId === item.componentId
+		&& entry.registry === item.registry && entry.packageName === item.packageName);
+	const count = daily?.total ?? counter?.downloads;
+	if (count == null) return <p class="downloads__package-count">{text.noFreshMeasurement}</p>;
+	return (
+		<p class="downloads__package-count">
+			<strong data-package-count={item.componentId}>{count.toLocaleString(locale)}</strong>
+			{daily ? <span>{text.measuredDownloads} · {text.daysWithData}: {daily.byDay.size}/{metrics.days}</span>
+				: <span>{text.registryCumulativeInterval} {counter?.version}
+					{counter?.status === 'counter-reset' && <> · {text.statuses['counter-reset']}</>}
+				</span>}
+		</p>
+	);
+}
+
+function PackageCards({ packages, nativeChannels, metrics, locale, prefix }: {
+	readonly metrics: PackageMetrics | null;
 	readonly packages: readonly PackageIdentity[];
 	readonly nativeChannels: readonly NativeDistributionLane[];
 	readonly locale: DownloadsLocale;
@@ -155,15 +180,19 @@ function PackageCards({ packages, nativeChannels, locale, prefix }: {
 						return (
 							<AppPanel as="article" className="downloads__package-card" key={item.componentId}>
 								<div>
-									<p class="downloads__package-registry">{item.registry ?? text.noProvider}</p>
-									<h3><DownloadLanguageIcon id={item.componentId} locale={locale} prefix={prefix} />{item.packageName ?? item.title}</h3>
-									{item.packageName && item.title !== item.packageName && <p>{item.title}</p>}
+									<h3><DownloadLanguageIcon id={item.componentId} locale={locale} prefix={prefix} />{packageLanguage(item.title)}</h3>
+									<p class="downloads__package-registry">
+										{registryUrl ? <a href={registryUrl} target="_blank" rel="noopener noreferrer"
+											aria-label={`${text.registryDetails} · ${item.registry} · ${item.packageName}`}>{item.registry} ↗</a>
+											: item.registry ?? text.noProvider}
+										{item.packageName && <> · <bdi>{item.packageName}</bdi></>}
+									</p>
 									<PackageVersions item={item} locale={locale} />
+									{metrics && <PackageCount item={item} metrics={metrics} locale={locale} />}
 									<p>{currentPublicEvidence(item)?.consumer ? text.publicConsumerVerified : text.publicConsumerPending}</p>
 								</div>
 								<div class="downloads__package-actions">
-									<AppActionLink className="downloads__detail-link" href={detailUrl}>{text.viewPackage}</AppActionLink>
-									{registryUrl && <AppActionLink href={registryUrl} target="_blank" rel="noopener noreferrer">{text.registryDetails}</AppActionLink>}
+									<AppActionLink className="downloads__detail-link" href={detailUrl} aria-label={item.packageName ? `${text.viewPackage} · ${packageLanguage(item.title)}` : undefined}>{text.viewPackage}</AppActionLink>
 								</div>
 							</AppPanel>
 						);
@@ -326,6 +355,11 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 	const totals = registryObservations.filter(item => item.interval === 'cumulative'
 		&& item.level === (version ? 'version' : 'package') && item.downloads !== null
 		&& (item.status === 'measured' || item.status === 'reportable-zero' || item.status === 'counter-reset'));
+	const metrics = report ? {
+		series: dailySeries(registryObservations, report.packages),
+		counters: totals,
+		days: report.coverage.requestedDays,
+	} : null;
 	const snapshotTime = utcDateTime(locale);
 	const freshnessTime = (value: string | null) => value === null ? null : snapshotTime.format(new Date(value));
 	const registryLinks = selected ? packageLinks(selected) : [];
@@ -355,9 +389,8 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 					{workflowLink && <a href={workflowLink} target="_blank" rel="noopener noreferrer">{text.publicationWorkflow}</a>}
 				</details> : <p>{text.publicConsumerPending}</p>)}
 			</header>
-			{report && snapshot && <DownloadsChart locale={locale} prefix={prefix}
-				end={snapshot.requestedWindow.end} days={report.coverage.requestedDays} interactive={interactive}
-				packages={report.packages} observations={registryObservations} />}
+			{metrics && snapshot && <DownloadsChart locale={locale} prefix={prefix}
+				end={snapshot.requestedWindow.end} days={metrics.days} interactive={interactive} series={metrics.series} />}
 			{!!selected?.secondaryChannels?.length && <details class="downloads__disclosure downloads__provenance" data-secondary-channels={selected.componentId}>
 				<summary><h2>{text.secondaryChannels}</h2></summary>
 				<div class="downloads__disclosure-body">
@@ -402,7 +435,7 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 				</label>}
       <AppActionButton type="button" className="button" disabled={!interactive || exportValue === null} onClick={() => exportValue && exportReport(exportValue)}>{text.exportReport}</AppActionButton>
 			</div>}
-			{!packageId && <PackageCards packages={visiblePackages} nativeChannels={languages.length ? [] : nativeChannels} locale={locale} prefix={prefix} />}
+			{!packageId && <PackageCards metrics={metrics} packages={visiblePackages} nativeChannels={languages.length ? [] : nativeChannels} locale={locale} prefix={prefix} />}
 			{totals.length > 0 && <details class="downloads__disclosure">
 				<summary><h2>{text.registryTotals}</h2></summary>
 				<div class="downloads__disclosure-body downloads__totals" aria-live="polite">

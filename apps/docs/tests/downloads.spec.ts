@@ -81,6 +81,27 @@ test("bilingual C and C++ overview cards distinguish the pending core from the l
   }
 });
 
+test("package cards share daily totals with the chart, order the largest stack first and keep missing days distinct", () => {
+  const python = testCatalog.find(({ componentId }) => componentId === "python")!;
+  const pyDay = observation({ componentId: "python", packageName: python.packageName, registry: "pypi", downloads: 28 });
+  const snapshot: DownloadSnapshot = {
+    schemaVersion: 1, generatedAt, requestedWindow: { start: "2026-12-01", end: day },
+    packages: testCatalog.map(statisticsIdentity),
+    observations: [observation({ downloads: 0, status: "reportable-zero" }),
+      observation({ start: "2026-12-09", end: "2026-12-09", downloads: 100, status: "stale" })],
+    registryActivity: [pyDay, { ...pyDay, downloads: 14, observedAt: "2026-12-10T23:59:00Z" }],
+  };
+  const page = render(h(DownloadsView, { locale: "en", prefix: "/yampdf/", catalog: testCatalog, snapshot }));
+  expect(page).toContain('data-downloads-daily-total="28"');
+  expect(page).toContain('data-package-count="python">28</strong>');
+  expect(page).toContain('data-package-count="ts">0</strong>');
+  expect(page).not.toContain('data-package-count="java"');
+  expect(page).toContain('Days with data: 1/10');
+  expect(page).toContain('data-series-total="python">28</strong>');
+  expect(page.indexOf('data-series-total="python"')).toBeLessThan(page.indexOf('data-series-total="ts"'));
+  expect(page).toContain('data-series="python" data-series-color="1"');
+});
+
 test("localized package routes consume the CLI snapshot and preserve evidence states", async () => {
   const temp = await mkdtemp(join(tmpdir(), "yampdf-docs-downloads-"));
   const file = join(temp, "snapshot.json");
@@ -136,6 +157,11 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
     const english = await readFile(join(output, "downloads", "index.html"), "utf8");
     const spanishOverview = await readFile(join(output, "es", "downloads", "index.html"), "utf8");
     const spanish = await readFile(join(output, "es", "downloads", "ts", "index.html"), "utf8");
+    expect(english).toContain('data-package-count="ruby">33</strong>');
+    expect(english).toContain('data-package-count="php">25</strong>');
+    expect(english).not.toContain('data-package-count="ruby">12</strong>');
+    expect(spanishOverview).toContain('data-package-count="ts">17</strong>');
+    expect(spanishOverview).toContain('Días con datos: 2/10');
     expect(english).toContain("Reported zero");
     expect(english).toContain("Older measurement");
     expect(english).toContain("Cumulative registry counter");
