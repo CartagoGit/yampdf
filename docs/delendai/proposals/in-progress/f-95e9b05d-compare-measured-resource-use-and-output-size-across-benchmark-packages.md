@@ -2,7 +2,7 @@
 id: f-95e9b05d
 title: "Compare measured resource use and output size across benchmark packages"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
