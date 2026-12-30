@@ -2,7 +2,7 @@
 id: x-c32dd560
 title: "Keep the released Pages ledger current across candidate preparation"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
