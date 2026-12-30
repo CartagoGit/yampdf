@@ -12,6 +12,7 @@ export interface BenchmarkWorkload {
 	profile: BenchmarkProfile;
 	corpus: {
 		document: RenderDocumentId;
+		renderLayoutVersion?: number;
 		seed: number;
 		sourceCount: number;
 		uniqueSources: boolean;
@@ -53,7 +54,7 @@ function register(workload: Omit<BenchmarkWorkload, 'version'>): BenchmarkWorklo
 const singlePageDocuments = new Set<RenderDocumentId>(['invoice', 'label', 'media', 'resume', 'ticket', 'receipt', 'statement']);
 const renderWorkloads = (Object.keys(documents.documents) as RenderDocumentId[]).map((document) => register({
 	id: `render-${document}`, operation: 'render', profile: BENCHMARK_PROFILES.coldMemory,
-	corpus: corpus(document),
+	corpus: { ...corpus(document), renderLayoutVersion: 2 },
 	semantics: {
 		oracles: renderingOracles,
 		...(singlePageDocuments.has(document) ? {
