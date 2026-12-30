@@ -2,7 +2,7 @@
 id: x-f6ca3111
 title: "Expose every site destination in the release manifest and verify localized routes"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-30
