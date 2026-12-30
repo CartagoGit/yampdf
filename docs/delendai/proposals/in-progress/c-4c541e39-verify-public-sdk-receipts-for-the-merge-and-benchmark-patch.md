@@ -2,7 +2,7 @@
 id: c-4c541e39
 title: "Verify public SDK receipts for the merge and benchmark patch"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
