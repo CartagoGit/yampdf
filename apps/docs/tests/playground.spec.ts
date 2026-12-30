@@ -28,7 +28,7 @@ function renderPlayground(props: Parameters<typeof PlaygroundPage>[0]): string {
 
 beforeAll(async () => {
   await buildDocs("/yampdf");
-});
+}, 30_000);
 
 test("generated SDK samples and deep links are limited to catalog identifiers", () => {
   const operation = catalog.operations.find((candidate) => candidate.id === "merge")!;
@@ -194,11 +194,13 @@ function serveBuiltDocs(beforeControls?: () => Promise<void> | undefined) {
 test("the Pages browser edition previews safe edits without executing, requesting, or navigating", async () => {
   const base = "/yampdf/";
   let blockedRequests = 0;
+  let compilerRequests = 0;
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     async fetch(request) {
       const path = new URL(request.url).pathname;
+      if (path === base + "assets/studio/studio-sass.worker.js") compilerRequests++;
       if (path === "/__blocked") {
         blockedRequests++;
         return new Response("blocked probe");
@@ -281,6 +283,66 @@ test("the Pages browser edition previews safe edits without executing, requestin
     expect(sampleChecks.every(({ imageLoaded, localImage, zoom }) => imageLoaded && localImage && zoom > 0 && zoom <= 1)).toBe(true);
 
     const target = new URL("/__blocked", server.url).href;
+    expect(compilerRequests).toBe(0);
+    const compiled = await browser.client.evaluate(`(async () => {
+      const field = id => document.getElementById(id);
+      const frame = document.querySelector('.studio-output');
+      const style = field('styleType');
+      const print = field('render');
+      const diagnostic = field('cssDiagnostic');
+      const change = (id, value, event = 'change') => {
+        field(id).value = value;
+        field(id).dispatchEvent(new Event(event, { bubbles: true }));
+      };
+      const wait = async (check) => {
+        for (let i = 0; i < 250; i++) {
+          if (check()) return;
+          await new Promise(resolve => setTimeout(resolve, 15));
+        }
+        throw Error('Draft did not settle in ' + style.value + ': ' + diagnostic.textContent);
+      };
+      const color = () => {
+        const heading = frame.contentDocument.querySelector('#sample');
+        return heading && frame.contentWindow.getComputedStyle(heading).color;
+      };
+      const enabled = Array.from(style.options).filter(item => !item.disabled).map(item => item.value);
+      change('size', 'css');
+      change('html', '<main><h1 id="sample">Proof</h1></main>', 'input');
+      change('styleType', 'scss');
+      const scss = '$width: 100mm; @page {size: $width 150mm} main {h1 {color: #123456}}';
+      change('css', scss, 'input');
+      await wait(() => !print.disabled && color() === 'rgb(18, 52, 86)');
+      const paper = frame.contentDocument.getElementById('browser-preview-canvas').textContent;
+      change('examples', 'invoice');
+      await wait(() => field('css').value !== scss && style.value === 'css');
+      change('examples', 'resume');
+      await wait(() => field('css').value === scss && style.value === 'scss' && !print.disabled);
+      change('css', 'h1 {\\n color: $missing;\\n}', 'input');
+      await wait(() => !diagnostic.hidden && diagnostic.textContent.includes('Undefined variable'));
+      const rejected = print.disabled && field('css').getAttribute('aria-invalid') === 'true';
+      change('css', '@use "${target}";', 'input');
+      await wait(() => !diagnostic.hidden && !diagnostic.textContent.includes('Undefined variable'));
+      const importDenied = print.disabled;
+      change('styleType', 'sass');
+      change('css', '$ink: #005544\\nmain\\n  h1\\n    color: $ink', 'input');
+      await wait(() => !print.disabled && diagnostic.hidden && color() === 'rgb(0, 85, 68)');
+      frame.contentWindow.print = () => { frame.dataset.sassPrint = color(); };
+      field('livePreview').click();
+      change('css', 'h1\\n  color: #993311', 'input');
+      print.click();
+      await wait(() => frame.dataset.sassPrint === 'rgb(153, 51, 17)');
+      field('livePreview').click();
+      change('styleType', 'css');
+      return { enabled, paper, rejected, importDenied, printed: frame.dataset.sassPrint };
+    })()`) as { enabled: string[]; paper: string; rejected: boolean; importDenied: boolean; printed: string };
+    expect(compiled.enabled).toEqual(["css", "scss", "sass"]);
+    expect(compiled.paper).toContain("width:100mm;min-height:150mm");
+    expect(compiled.rejected).toBe(true);
+    expect(compiled.importDenied).toBe(true);
+    expect(compiled.printed).toBe("rgb(153, 51, 17)");
+    expect(compilerRequests).toBe(1);
+    expect(blockedRequests).toBe(0);
+
     const updated = await browser.client.evaluate(`(() => {
       const root = document.getElementById('preview-content');
       const html = root.querySelector('#html');

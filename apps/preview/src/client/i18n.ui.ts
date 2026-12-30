@@ -28,6 +28,8 @@ export const STRINGS = {
 	formatError: { en: 'Cannot format: fix the syntax first', es: 'No se puede formatear: corrige la sintaxis primero', fr: 'Formatage impossible : corrigez d\'abord la syntaxe', pt: 'Não é possível formatar: corrija a sintaxe primeiro' },
 	expandEditor: { en: 'Enlarge editor', es: 'Ampliar editor', fr: 'Agrandir l\'éditeur', pt: 'Ampliar editor' },
 	collapseEditor: { en: 'Restore editor size', es: 'Restaurar tamaño del editor', fr: 'Restaurer la taille de l\'éditeur', pt: 'Restaurar tamanho do editor' },
+	styleCompileLimit: { en: 'Stylesheet exceeded the browser compilation limit', es: 'La hoja de estilos supera el límite de compilación del navegador', fr: 'La feuille de style dépasse la limite de compilation du navigateur', pt: 'A folha de estilo excede o limite de compilação do navegador' },
+	styleCompilerUnavailable: { en: 'Could not load the Sass compiler. Retry or switch to CSS.', es: 'No se pudo cargar el compilador Sass. Vuelve a intentarlo o cambia a CSS.', fr: 'Impossible de charger le compilateur Sass. Réessayez ou passez à CSS.', pt: 'Não foi possível carregar o compilador Sass. Tente novamente ou mude para CSS.' },
 	styleCompileError: { en: 'Stylesheet could not be compiled', es: 'No se pudo compilar la hoja de estilos', fr: 'La feuille de style n\'a pas pu être compilée', pt: 'A folha de estilo não pôde ser compilada' },
 	htmlDiagnosticLabel: { en: 'HTML syntax', es: 'Sintaxis HTML', fr: 'Syntaxe HTML', pt: 'Sintaxe HTML' },
 	styleDiagnosticLabel: { en: 'Stylesheet syntax', es: 'Sintaxis de estilos', fr: 'Syntaxe de la feuille de style', pt: 'Sintaxe da folha de estilo' },
