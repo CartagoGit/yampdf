@@ -86,7 +86,7 @@ test('shows selected packages from the same verified cohort and flags slower Yam
   expect(html).toContain('data-comparator-id="weasyprint"');
   expect(html).not.toContain('data-comparator-id="fpdi"');
   expect(html).toContain('1.33× slower than pdf-lib 1.17.1');
-  expect(html).toContain('Potential optimization candidate: YamPdf had higher median Wall time, Peak process memory, PDF size than this package.');
+  expect(html).toContain('Higher YamPdf medians to investigate: Wall time +30 ms, CPU time +15 ms, Peak process memory +1 MiB, PDF size +4 KiB.');
   expect(html).toContain('type="checkbox"');
   expect(html).toContain('aria-describedby="bench-package-hint"');
 });
@@ -208,4 +208,22 @@ test('coverage overview localizes section labels and omits itself for empty evid
   expect(html).toContain('Comparações atuais');
   expect(html).toContain('Mediana do tempo de CPU');
   expect(render(h(CoverageOverview, { comparisons: [], locale: 'fr', selectedKey: '', onSelect: () => {}, workloadName: (id) => id, languageName: (id) => id }))).toBe('');
+});
+
+test('uses only shared pairs for each measured gap, including optional CPU data', () => {
+  const item = comparison();
+  const a = item.left.observations[0]!;
+  const b = item.right.observations[0]!;
+  item.left.observations = [a, { ...a, pair: 2, cpuMs: 900 }, { ...a, pair: 3, wallMs: 900 }];
+  item.right.observations = [b, { ...b, pair: 2, cpuMs: null }, { ...b, pair: 4, wallMs: 1 }];
+  for (const locale of ['en', 'es', 'fr', 'pt'] as const) {
+    const html = render(h(StudioView, { locale, assetBase: '/evidence/', data: data(item) }));
+    const gap = html.match(/data-testid="bench-studio-optimization-candidate">([^<]+)/)?.[1];
+    expect(gap).toContain('+30 ms');
+    expect(gap).toContain('+15 ms');
+    expect(gap).toContain('+1 MiB');
+    expect(gap).toContain('+4 KiB');
+  }
+  item.right.observations = [{ ...b, pair: 5 }];
+  expect(render(h(StudioView, { locale: 'en', assetBase: '/evidence/', data: data(item) }))).not.toContain('bench-studio-optimization-candidate');
 });
