@@ -988,6 +988,7 @@ test.each([
 	['libs/native/native.helper.ts', ['bindings', 'core', 'preview']],
 	['libs/native/qpdf.helper.ts', ['bindings', 'core', 'preview']],
 	['libs/native/worker.helper.ts', ['bindings', 'core', 'preview']],
+	['assets/languages/python.svg', ['docs']],
 	['libs/app-shell/_brand.scss', ['docs', 'preview']],
 	['libs/app-shell/app-header.component.tsx', ['docs', 'preview']],
 	['libs/app-shell/tests/navigation.spec.ts', ['docs']],
