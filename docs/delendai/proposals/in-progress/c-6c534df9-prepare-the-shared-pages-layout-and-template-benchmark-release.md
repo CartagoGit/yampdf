@@ -2,7 +2,7 @@
 id: c-6c534df9
 title: "Prepare the shared Pages layout and template benchmark release"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
