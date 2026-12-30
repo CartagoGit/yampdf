@@ -2,7 +2,7 @@
 id: x-ca3c2ed0
 title: "Keep the shared header legible while scrolling and link Home to real SDK tasks"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
