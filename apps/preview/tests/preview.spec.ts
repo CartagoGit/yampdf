@@ -1229,6 +1229,11 @@ describe('preview server (localhost only, real core)', () => {
 			expect(inspected.pages).toBeGreaterThan(0);
 			if (template.id === 'mixed' || template.id === 'presentation') expect(inspected.pages).toBe(3);
 			expect(inspected.boxesMm).toHaveLength(inspected.pages);
+			if (template.id === 'labels') {
+				expect(inspected.pages).toBe(1);
+				expect(inspected.boxesMm[0]!.w).toBeCloseTo(210, 0);
+				expect(inspected.boxesMm[0]!.h).toBeCloseTo(297, 0);
+			}
 			for (const box of inspected.boxesMm) {
 				expect(box.w).toBeGreaterThan(0);
 				expect(box.h).toBeGreaterThan(0);
