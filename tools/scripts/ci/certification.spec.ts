@@ -976,6 +976,8 @@ test.each([
 	['tools/scripts/package/php-runtime-matrix.script.ts', ['bindings']],
 	['tools/scripts/package/php-runtime-matrix.spec.ts', ['bindings']],
 	['apps/runner/CHANGELOG.md', []],
+	['product/yampdf/core/CHANGELOG.md', ['docs']],
+	['product/yampdf/core/tests/CHANGELOG.md', ['bindings', 'core', 'docs', 'offlinePlatform', 'preview']],
 	['apps/external-mcp/src/server.script.ts', ['mcp']],
 	['apps/external-mcp/tests/mcp.spec.ts', ['mcp']],
 	['apps/external-mcp/README.md', []],
@@ -1008,6 +1010,28 @@ test.each([
 	});
 	expect(result.surfaces.filter(({ selected }) => selected).map(({ name }) => name)).toEqual(expected);
 	expect(result.covered).toBe(expected.length === 0);
+});
+
+test('a core notes refresh cannot hide an uncertified native change or replace missing evidence', () => {
+	const notes = { sha: 'candidate', parents: ['parent'], changedPaths: [
+		'CHANGELOG.md', 'product/yampdf/core/CHANGELOG.md', 'docs/delendai/proposals/review/example.md',
+	] };
+	for (const retained of [true, false]) {
+		const result = evaluateCumulativeCertification({
+			candidateSha: notes.sha,
+			sourceRun: 'candidate-run',
+			commits: [
+				{ sha: 'base', parents: [], changedPaths: [] },
+				{ sha: 'parent', parents: ['base'], changedPaths: retained ? ['product/yampdf/core/src/lib.rs'] : [] },
+				notes,
+			],
+			surfaces: SURFACES,
+			jobResults: [],
+			retainedRecords: retained ? ALL_BASELINES : [],
+		});
+		expect(result.surfaces.every(({ selected }) => selected)).toBeTrue();
+		expect(result.covered).toBeFalse();
+	}
 });
 
 test('the gate-only action cannot replace missing runtime certification', () => {
