@@ -321,6 +321,7 @@ test("the Pages browser edition previews safe edits without executing, requestin
   const base = "/yampdf/";
   let blockedRequests = 0;
   let compilerRequests = 0;
+  let lessRequests = 0;
   let catalogs = 0;
   const backendRequests: string[] = [];
   const server = Bun.serve({
@@ -329,6 +330,7 @@ test("the Pages browser edition previews safe edits without executing, requestin
     async fetch(request) {
       const path = new URL(request.url).pathname;
       if (path === base + "assets/studio/studio-sass.worker.js") compilerRequests++;
+      if (path === base + "assets/studio/studio-less.worker.js") lessRequests++;
       if (path === base + "assets/studio/capabilities.json") catalogs++;
       if (path.startsWith("/api/") || path.startsWith(base + "api/")) backendRequests.push(path);
       if (path === "/__blocked") {
@@ -414,6 +416,7 @@ test("the Pages browser edition previews safe edits without executing, requestin
 
     const target = new URL("/__blocked", server.url).href;
     expect(compilerRequests).toBe(0);
+    expect(lessRequests).toBe(0);
     const compiled = await browser.client.evaluate(`(async () => {
       const field = id => document.getElementById(id);
       const frame = document.querySelector('.studio-output');
@@ -456,6 +459,7 @@ test("the Pages browser edition previews safe edits without executing, requestin
         return Array.from(select.options, o => o.value).sort();
       });
       const language = field('summaryLanguage');
+      if (language.value !== 'ts' || [...language.options].some(o => o.textContent.includes('C ABI · C ABI'))) throw Error('Ambiguous export language');
       language.closest('.dd').querySelector('.dd-btn').click();
       const logos = [...language.closest('.dd').querySelectorAll('img[data-icon-kind="language"]')];
       await Promise.all(logos.map(image => image.decode()));
@@ -493,6 +497,21 @@ test("the Pages browser edition previews safe edits without executing, requestin
       print.click();
       await wait(() => frame.dataset.sassPrint === 'rgb(153, 51, 17)');
       field('livePreview').click();
+      field('editorTabSummary').click();
+      change('styleType', 'less');
+      change('css', '@ink: #315773; main { h1 { color: @ink; } }', 'input');
+      await wait(() => !print.disabled && diagnostic.hidden && color() === 'rgb(49, 87, 115)');
+      change('summaryMode', 'files');
+      const lessFiles = [...document.querySelectorAll('[data-summary-file]')];
+      const compiledStyle = lessFiles.find(b => b.dataset.summaryFile.endsWith('.css'));
+      const lessSource = lessFiles.find(b => b.dataset.summaryFile.endsWith('.less'));
+      if (!lessSource || !compiledStyle) throw Error('Missing Less source or CSS');
+      compiledStyle.click();
+      if (!field('summarySource').textContent.includes('#315773') || field('summarySource').textContent.includes('@ink')) throw Error('Uncompiled Less export');
+      lessSource.click();
+      if (field('summarySource').textContent !== field('css').value) throw Error('Less author source changed');
+      change('css', '@import "${target}";', 'input');
+      await wait(() => !diagnostic.hidden && field('copySummary').disabled && print.disabled);
       change('styleType', 'css');
       return { menus, files, status, enabled, paper, rejected, importDenied, printed: frame.dataset.sassPrint };
     })()`) as { menus: string[][]; files: string[]; status: string; enabled: string[]; paper: string; rejected: boolean; importDenied: boolean; printed: string };
@@ -502,12 +521,13 @@ test("the Pages browser edition previews safe edits without executing, requestin
     expect(compiled.status).toBe("Browser draft");
     expect(catalogs).toBe(1);
     expect(backendRequests).toEqual([]);
-    expect(compiled.enabled).toEqual(["css", "scss", "sass"]);
+    expect(compiled.enabled).toEqual(["css", "scss", "less", "sass"]);
     expect(compiled.paper).toContain("width:100mm;min-height:150mm");
     expect(compiled.rejected).toBe(true);
     expect(compiled.importDenied).toBe(true);
     expect(compiled.printed).toBe("rgb(153, 51, 17)");
     expect(compilerRequests).toBe(1);
+    expect(lessRequests).toBe(1);
     expect(blockedRequests).toBe(0);
 
     const updated = await browser.client.evaluate(`(() => {

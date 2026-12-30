@@ -776,13 +776,15 @@ export class PreviewCommandService {
 
 	/** A browser draft describes a single render. Never evaluate projections or
 	 * manufacture a final publication or an SDK execution receipt for it. */
-	browserDraftJob() {
+	browserDraftJob(compiledLess?: { source: string; css: string }) {
 		const state = this.dependencies.documentState.read();
-		if (!state.pageSizeValid || !state.html.trim() || state.styleType === 'less') return null;
+		if (!state.pageSizeValid || !state.html.trim()) return null;
+		const isLess = state.styleType === 'less';
+		if (isLess && compiledLess?.source !== state.css) return null;
 		try {
 			const style = {
-				type: state.styleType,
-				content: resolveMediaSourceReferences(state.css, this.dependencies.dataFeature.mediaAssets),
+				type: isLess ? 'css' : state.styleType,
+				content: resolveMediaSourceReferences(isLess ? compiledLess!.css : state.css, this.dependencies.dataFeature.mediaAssets),
 			};
 			return { ...this.baseDocument(state, style), contractVersion: 0, operation: 'render' } as const;
 		} catch {

@@ -240,13 +240,6 @@ function selectCapabilityOperation(operationId: string, persist = true): void {
 	templateFeature?.syncOperationWorkspace();
 }
 
-function languageGroupLabel(transport: CompiledCapabilityCatalog['languages'][number]['transport']): string {
-	if (transport === 'local-http') return t('sdkBrowserGroup', lang);
-	if (transport === 'c-abi') return t('sdkAbiGroup', lang);
-	if (transport === 'local-worker') return t('sdkBackendGroup', lang);
-	return t('sdkBackendGroup', lang);
-}
-
 function executionLanguageTitle(id: string): string {
 	return installedCapabilityCatalog?.languages.find((candidate) => candidate.id === id)?.title ?? id;
 }
@@ -297,7 +290,7 @@ function populateCapabilityLanguages(
 	backendGroupId: string,
 	browserGroupId: string,
 ): void {
-	const selected = select.value || DEFAULT_DOCUMENT_STATE.projectionRuntime;
+	const selected = select.value || (staticStudio ? 'ts' : DEFAULT_DOCUMENT_STATE.projectionRuntime);
 	const backend = document.createElement('optgroup');
 	backend.id = backendGroupId;
 	backend.label = t('sdkBackendGroup', lang);
@@ -311,7 +304,7 @@ function populateCapabilityLanguages(
 	for (const language of projectionLanguages) {
 		const option = document.createElement('option');
 		option.value = language.id;
-		option.textContent = `${language.title} · ${languageGroupLabel(language.transport)}`;
+		option.textContent = language.id === 'c' ? 'C' : language.title;
 		const iconSrc = previewLanguageIcon(language.id);
 		if (iconSrc) option.dataset.iconSrc = iconSrc;
 		if (language.transport === 'local-http') browser.append(option);
@@ -929,7 +922,7 @@ dataFeature = new DataFeatureService({
 const summaryFeature = new SummaryFeatureService({
 	browserDraft: staticStudio ? () => {
 		if (!browserOutput?.canExport()) return null;
-		return previewCommand.browserDraftJob();
+		return previewCommand.browserDraftJob(browserOutput.compiledLess());
 	} : undefined,
 	documentState,
 	catalog: () => installedCapabilityCatalog,
@@ -1407,7 +1400,6 @@ if (staticStudio) {
 	for (const option of document.querySelectorAll<HTMLOptionElement>('option[data-icon-src]')) {
 		option.dataset.iconSrc = option.dataset.iconSrc!.replace(/^\/assets\//, document.documentElement.dataset.readerAssets!);
 	}
-	for (const option of styleType.options) option.disabled = option.value === 'less';
 }
 operationType.addEventListener('change', () => selectCapabilityOperation(operationType.value));
 sdkExecutionSelect.addEventListener('change', () => {

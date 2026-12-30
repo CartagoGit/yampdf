@@ -108,6 +108,7 @@ export function mountStaticStudio({
 	};
 	document.addEventListener('yampdf:cancel-local-pdf-open', cancelLoad);
 	let ready = false;
+	let compiledLess: { source: string; css: string } | undefined;
 	let timer: ReturnType<typeof setTimeout>;
 	const pause = () => {
 		clearTimeout(timer);
@@ -166,6 +167,7 @@ export function mountStaticStudio({
 			return;
 		}
 		const apply = (compiled: string) => {
+			compiledLess = language === 'less' ? { source, css: compiled } : undefined;
 			dimensions = browserPageSize(size(), compiled);
 			const images = Object.fromEntries(assets().map(asset => [asset.alias, asset.dataUrl]));
 			paintBrowserDocument(doc, style, html.value, compiled, images, dimensions);
@@ -177,7 +179,7 @@ export function mountStaticStudio({
 			afterPaint?.();
 		};
 		if (language === 'css') return apply(source);
-		if (language !== 'sass' && language !== 'scss') {
+		if (language !== 'sass' && language !== 'scss' && language !== 'less') {
 			setCodeState('previewBlocked', 'error');
 			return;
 		}
@@ -249,5 +251,5 @@ export function mountStaticStudio({
 		localizeWorkspace(copy);
 	};
 	localize(root.lang as Lang);
-	return { canExport: () => ready, paint, schedule, pause, applyTemplate, localize, invalidate };
+	return { canExport: () => ready, compiledLess: () => ready ? compiledLess : undefined, paint, schedule, pause, applyTemplate, localize, invalidate };
 }
