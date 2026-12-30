@@ -2,12 +2,14 @@
 id: f-6318f7f0
 title: "Refresh verified public Composer benchmarks against pinned FPDI and FPDF"
 kind: feat
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-30
 delendai-version: 0.5.0
 createdAt: 2026-12-30T18:33:45.712Z
+shipped-in:
+  - "e512c6625c23"
 ---
 
 # f-6318f7f0 — Refresh verified public Composer benchmarks against pinned FPDI and FPDF
@@ -29,7 +31,7 @@ Only the standalone PHP candidate runner supports these participants. Refresh, o
 - global_gate: none
 
 ### S1 — Refresh verified public Composer benchmarks against pinned FPDI and FPDF
-- **Status**: review
+- **Status**: done
 - **Files**: `tools/scripts/benchmark/run.script.ts`, `tools/scripts/benchmark-artifacts/refresh.script.ts`, `tools/scripts/benchmark-artifacts/provenance.service.ts`, `tools/scripts/benchmark-artifacts/README.md`, `tools/scripts/benchmark-artifacts/tests/refresh.spec.ts`, `libs/benchmark-contract/artifacts/verify.service.ts`, `.github/workflows/benchmarks.yml`
 - **Gate**: type
 - **Decisions**: Use the recorded public Composer source commit and compatible release worker, locked Setasign packages, independent qpdf checks, verified plan and retained lane attempts.
@@ -37,8 +39,10 @@ Only the standalone PHP candidate runner supports these participants. Refresh, o
   - "Run `bun test tools/scripts/benchmark-artifacts/tests/refresh.spec.ts` and verify a local PHP smoke artifact with the existing toolbox."
   - "Run `bun run typecheck` and `bun run validate`."
 - shipped-in: `e512c6625c23`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.3-astra
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at e512c6625c23, validate exit 0 and tests 24/24 claimed, no recorded run cited; acceptance 2/2: (1) The exact test command passed 24/24 tests (92 assertions). The documented refresh command measured one PHP record in the existing yampdf-toolbox image at curre… (2) Both commands executed sequentially in the reviewed worktree and exited 0; bun run validate ended with validate: PASS. — Independent review found no defects. The runner binds the public Composer source and compatible worker to the release ledger, compares the locked FPDI/FPDF pair, and verifies all output PDFs with qpdf. The local smoke artifact was measured and admitted by the offline verifier. The typecheck and full validate gate pass.
 
 ## acceptance
 
