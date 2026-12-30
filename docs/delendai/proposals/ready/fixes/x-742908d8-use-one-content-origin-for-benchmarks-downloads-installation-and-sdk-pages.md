@@ -31,7 +31,7 @@ At 1440 pixels the benchmarks heading begins at 112 by 188 while downloads start
 ### S1 — Align responsive headings and remove the private benchmark width limit
 - **Status**: pending
 - **DependsOn**: [f-cc5c4878, x-c904e1ab, x-f6ca3111]
-- **Files**: `libs/app-shell/_primitives.scss`, `apps/benchmarks/src/styles/studio.scss`, `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/docs/src/styles/base.scss`, `apps/docs/src/components/distribution-page.component.tsx`, `apps/docs/src/components/playground-page.component.tsx`, `apps/downloads/src/styles/downloads.scss`, `apps/preview/src/browser/_browser-preview.scss`, `new:apps/docs/tests/content-layout.spec.ts`
+- **Files**: `libs/app-shell/_primitives.scss`, `apps/benchmarks/src/styles/studio.scss`, `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/docs/src/styles/base.scss`, `apps/docs/src/components/distribution-page.component.tsx`, `apps/docs/src/components/playground-page.component.tsx`, `apps/downloads/src/styles/downloads.scss`, `apps/preview/src/browser/_browser-preview.scss`, `new:apps/docs/tests/content-layout.spec.ts`, `apps/docs/src/styles/_navigation.scss`
 - **Gate**: type
 - **Decisions**: Keep the artwork and sticky shell. Compare geometric bounds and document overflow in Chromium from real localized static builds.
 - acceptance:
