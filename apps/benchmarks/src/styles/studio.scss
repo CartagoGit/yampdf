@@ -69,6 +69,44 @@
   &__select-field { display: grid; gap: .42rem; min-width: 0; }
   &__select-field label { display: flex; align-items: center; gap: var(--space-2); min-height: 1.75rem; }
   &__select-field label, &__section-heading label { color: var(--bench-muted); font-size: .8rem; font-weight: 750; }
+  &__choice {
+    position: relative;
+    min-width: 0;
+    font-size: .9rem;
+
+    select {
+      position: absolute;
+      inset: 0;
+      height: 100%;
+      opacity: 0;
+      cursor: pointer;
+    }
+    span {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: var(--space-2);
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+      pointer-events: none;
+
+      &::after {
+        content: "";
+        width: .45rem;
+        height: .45rem;
+        border: solid currentColor;
+        border-width: 0 2px 2px 0;
+        transform: translateY(-2px) rotate(45deg);
+      }
+    }
+    select:hover:not(:disabled) + span { border-color: var(--accent); }
+    select:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 3px; }
+    select:disabled + span { opacity: .68; }
+    @media (forced-colors: active) {
+      select { position: static; opacity: 1; }
+      span { display: none; }
+    }
+  }
   &__select-field select, &__section-heading select {
     width: 100%;
     text-overflow: ellipsis;
@@ -315,22 +353,37 @@
 
 @media (max-width: 560px) {
   .bench-studio {
-    &__selection { grid-template-columns: minmax(0, 1fr); min-width: 0; gap: var(--space-2); padding: var(--space-2); }
-    &__select-field { gap: var(--space-1); }
-    &__select-field:first-child { grid-template-columns: 1fr minmax(0, 1fr); align-items: center; }
+    &__selection {
+      grid-template-columns: minmax(0, 1fr) minmax(0, .8fr);
+      gap: var(--space-3);
+      padding: var(--panel-padding);
+    }
+    &__package-field { grid-column: 1; }
+    &__package-option { overflow-wrap: anywhere; }
+    &__share {
+      display: contents;
+      > button { grid-column: 2; align-self: center; }
+      > [role="status"] { grid-column: 1 / -1; }
+    }
+    &__select-field { grid-column: 1 / -1; gap: var(--space-1); }
+    // The full task is already visible in the picker. Keep its heading for assistive technology.
+    &__record h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+    &__select-field:first-child { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: var(--space-2); }
     &__select-field label { min-height: 0; font-size: .8rem; }
-    &__record > .app-action { margin-top: var(--space-2); }
-    &__package-field { grid-column: 1 / -1; padding: .2rem .15rem; }
+    &__record > .app-action { width: 100%; justify-content: center; }
+    &__package-field legend { padding: 0; }
+    &__package-option { min-height: 2rem; }
+    &__package-option input { margin-inline-start: 0; }
     &__package-field > p { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    &__select-field select { min-height: var(--control-height); padding: .35rem 1.2rem .35rem .4rem; font-size: .875rem; }
-    &__share { grid-column: 1 / -1; align-items: center; }
+    &__choice { font-size: .875rem; }
     &__share > span:not([role="status"]) { display: none; }
     &__button { width: 100%; min-height: var(--control-height); padding: .4rem .55rem; font-size: .875rem; }
-    &__record, &__metadata, &__metrics, &__samples, &__visuals, &__chart, &__speed-chart, &__empty { margin-top: .4rem; padding: .5rem; }
-    &__eyebrow { letter-spacing: .025em; text-transform: none; }
-    &__section-heading { align-items: start; flex-direction: column; gap: .45rem; }
+    &__record, &__metadata, &__metrics, &__samples, &__visuals, &__chart, &__speed-chart, &__empty { margin-top: var(--space-3); padding: var(--panel-padding); }
+    &__eyebrow { line-height: 1.4; letter-spacing: .025em; text-transform: none; }
+    &__section-heading { align-items: start; flex-direction: column; gap: var(--space-3); }
     &__metrics &__section-heading h2 { font-size: 1.05rem; }
-    &__section-heading h2, &__record h2 { font-size: 1.25rem; }
+    &__section-heading h2 { font-size: 1.25rem; }
     &__participants, &__visual-pair { grid-template-columns: 1fr; }
     &__visual-pair--overlay { grid-template-columns: 1fr; }
     &__visual-pair--overlay figure { grid-area: 1 / 1; }

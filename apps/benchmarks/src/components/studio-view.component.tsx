@@ -510,6 +510,27 @@ function defaultSelection(data: StudioData): Selection {
   };
 }
 
+function StudioChoice({ id, label, value, values, placeholder, describe, onSelect, icon }: {
+  id: string; label: string; value: string; values: string[]; placeholder: string;
+  describe: (value: string) => string; onSelect: (value: string) => void; icon?: string | null;
+}) {
+  const selected = values.includes(value) ? describe(value) : placeholder;
+  return (
+    <div class="bench-studio__select-field">
+      <label for={id}>{icon && <img data-language-icon={value} src={icon} width="20" height="20" alt="" />}{label}</label>
+      <div class="bench-studio__choice">
+        <AppSelect id={id} value={value} title={selected} disabled={!values.length}
+          onChange={event => onSelect(event.currentTarget.value)}>
+          {values.length ? values.map(item => <option value={item} key={item}>{describe(item)}</option>)
+            : <option value="">{placeholder}</option>}
+        </AppSelect>
+        {/* Native selects cannot wrap long task names. Keep the picker and its keyboard behavior. */}
+        <span class="app-select" aria-hidden="true">{selected}</span>
+      </div>
+    </div>
+  );
+}
+
 export function StudioView({ locale, assetBase, data, loadError = false }: Props) {
   const t = copy[locale];
   const currentCount = data.comparisons.filter((item) => item.current).length;
@@ -626,12 +647,10 @@ export function StudioView({ locale, assetBase, data, loadError = false }: Props
       </header>
       {loadError && <p class="bench-studio__alert" role="alert">{t.loadFailed}</p>}
       {data.comparisons.length > 0 && <section class="bench-studio__selection" aria-label={t.selectedData}>
-        <div class="bench-studio__select-field"><label for="bench-language">{icon && <img data-language-icon={selection.language} src={icon} width="20" height="20" alt="" />}{t.language}</label><AppSelect id="bench-language" value={selection.language} disabled={!languages.length} onChange={(event) => chooseLanguage((event.currentTarget as HTMLSelectElement).value)}>
-          {languages.length ? languages.map((language) => <option value={language} key={language}>{languageLabel(language, locale)}</option>) : <option value="">{t.choose}</option>}
-        </AppSelect></div>
-        <div class="bench-studio__select-field"><label for="bench-workload">{t.workload}</label><AppSelect id="bench-workload" value={selection.workload} title={selection.workload ? workloadLabel(selection.workload, locale) : t.choose} disabled={!workloads.length} onChange={(event) => chooseWorkload((event.currentTarget as HTMLSelectElement).value)}>
-          {workloads.length ? workloads.map((workload) => <option value={workload} key={workload}>{workloadLabel(workload, locale)}</option>) : <option value="">{t.choose}</option>}
-        </AppSelect></div>
+        <StudioChoice id="bench-language" label={t.language} value={selection.language} values={languages}
+          icon={icon} placeholder={t.choose} describe={value => languageLabel(value, locale)} onSelect={chooseLanguage} />
+        <StudioChoice id="bench-workload" label={t.workload} value={selection.workload} values={workloads}
+          placeholder={t.choose} describe={value => workloadLabel(value, locale)} onSelect={chooseWorkload} />
         {alternatives.length > 0 && <fieldset class="bench-studio__package-field" aria-describedby="bench-package-hint" data-testid="bench-studio-package-selector">
           <legend>{t.packages}</legend><p id="bench-package-hint">{t.packageHint}</p>
           <div class="bench-studio__package-options">{alternatives.map((item) => {

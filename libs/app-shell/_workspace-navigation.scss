@@ -202,6 +202,18 @@ html:has(.site-drawer[open]) { overflow: hidden; }
   .site-menu[hidden] { display: none; }
   @media (max-width: 700px) {
     .app-shell__identity, .app-shell__brand { flex: 1; }
+    .app-shell__brand-copy {
+      .app-shell__name {
+        flex-flow: column nowrap;
+        align-items: flex-start;
+        gap: 2px;
+      }
+
+      .brand-mode {
+        padding-inline-start: 0;
+        border-inline-start: 0;
+      }
+    }
     .sub { display: none; }
   }
 }

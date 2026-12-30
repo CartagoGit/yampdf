@@ -37,4 +37,20 @@
 	#render { grid-area: 1 / 2; justify-self: end; width: auto; padding-inline: var(--space-3); }
 	#render .button-icon { display: none; }
 	#renderLabel { position: static; clip-path: none; clip: auto; width: auto; height: auto; overflow: visible; }
+
+	@media (max-width: 560px) {
+		.template-selector-field {
+			flex-direction: column;
+			align-items: stretch;
+			.dd-btn { min-height: var(--control-height); }
+			.dd-value { white-space: normal; overflow-wrap: anywhere; text-align: start; }
+		}
+
+		.result-panel-head:has(#render:not([hidden])) {
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-rows: auto;
+			.viewer-bar { grid-row: auto; }
+			#render { grid-area: auto; justify-self: stretch; min-height: var(--control-height); }
+		}
+	}
 }
