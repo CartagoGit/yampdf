@@ -2,7 +2,7 @@
 id: x-4bb9421a
 title: "Keep export language artwork inside the same control height as source mode"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-30
@@ -29,7 +29,7 @@ A full size language tile added its height to the button padding. The taller tri
 - global_gate: none
 
 ### S1 — Constrain language tiles to the available trigger height and compare the real export toolbar
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-9937278b, x-e8eb69f8]
 - **Files**: `libs/app-shell/_select.scss`, `apps/preview/src/client/styles/components/_summary.scss`, `apps/preview/tests/design.spec.ts`, `apps/docs/tests/playground.spec.ts`, `new:apps/preview/tests/export-controls.helper.ts`
 - **Gate**: type
@@ -37,6 +37,9 @@ A full size language tile added its height to the button padding. The taller tri
 - acceptance:
   - "Run `bun test apps/preview/tests/design.spec.ts apps/docs/tests/playground.spec.ts -t 'export controls|stylesheet menu fits'` and verify paired controls."
   - "Run `bun run validate` successfully."
+- shipped-in: `90ce4bc66059`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -46,4 +49,4 @@ A full size language tile added its height to the button padding. The taller tri
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-30T23:13:19.043Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-4bb9421a-all/export-icons"}
+- ledger: {"activeMs":583542,"agent":"gpt-6.3-astra","at":"2026-12-30T23:13:19.043Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-4bb9421a-all/export-icons","wallMs":583542}
