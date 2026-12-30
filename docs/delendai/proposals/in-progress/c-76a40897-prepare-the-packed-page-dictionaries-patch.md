@@ -2,7 +2,7 @@
 id: c-76a40897
 title: "Prepare the packed page dictionaries patch"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
