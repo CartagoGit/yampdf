@@ -81,10 +81,6 @@ function optionVisual(option: DropdownOption): HTMLElement | null {
 		image.dataset.iconKind = option.iconSrc.includes('/assets/languages/') ? 'language' : 'flag';
 		image.src = option.iconSrc;
 		image.alt = option.iconAlt ?? '';
-		image.style.width = '18px';
-		image.style.height = '18px';
-		image.style.objectFit = 'contain';
-		image.style.flex = '0 0 18px';
 		image.setAttribute('aria-hidden', option.iconAlt ? 'false' : 'true');
 		return image;
 	}

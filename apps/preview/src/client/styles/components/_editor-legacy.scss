@@ -1,3 +1,5 @@
+@use '../../../../../../libs/app-shell/select';
+
 /* ---------- editor tabs and direct workspace views ---------- */
 .editor-tabs {
 	display: flex;
@@ -106,7 +108,7 @@
 	padding: 5px var(--space-2);
 }
 .foldout-actions { display: flex; align-items: center; gap: var(--space-2); flex: 0 0 auto; }
-.style-picker { inline-size: 92px; flex: none; }
+.style-picker { inline-size: 104px; flex: none; }
 .style-picker .dd-btn { min-height: 30px; padding: 4px 8px; gap: var(--space-1); font-size: .72rem; }
 .style-picker .dd-menu {
 	inset-inline: auto 0;
@@ -116,7 +118,7 @@
 @media (max-width: 640px) and (max-height: 640px) {
 	.style-picker .dd-menu { max-block-size: min(8rem, 25dvh); }
 }
-.tech-logo { width: 17px; height: 17px; flex: 0 0 17px; }
+.tech-logo { @include select.language-artwork; }
 .dd-option-copy { overflow: hidden; text-overflow: ellipsis; }
 .dd-option-detail { margin-top: 1px; font-size: .68rem; color: var(--muted); white-space: normal; }
 .foldout-toggle {
