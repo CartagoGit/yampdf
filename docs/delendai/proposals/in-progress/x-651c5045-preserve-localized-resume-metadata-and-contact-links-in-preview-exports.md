@@ -2,7 +2,7 @@
 id: x-651c5045
 title: "Preserve localized resume metadata and contact links in Preview exports"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-29
