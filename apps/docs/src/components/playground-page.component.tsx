@@ -184,18 +184,5 @@ export function PlaygroundPage({
 
 export function PreviewPage({ locale, base, routePath }: { locale: Locale; base: string; routePath: string }) {
   const title = copy[locale].navPlayground;
-  return (
-    <SiteLayout locale={locale} base={base} routePath={routePath} title={`YamPdf · ${title}`}>
-      <section class="playground">
-        <div class="playground__mast">
-          <h1>{title}</h1>
-        </div>
-        <details class="studio-note">
-          <summary>{BROWSER_PREVIEW_COPY[locale].title}</summary>
-          <p>{BROWSER_PREVIEW_COPY[locale].staticNote}</p>
-        </details>
-        <iframe class="studio-frame" data-studio data-src={`${base}assets/studio/${locale}.html`} title={title} allow="fullscreen" />
-      </section>
-    </SiteLayout>
-  );
+  return <SiteLayout locale={locale} base={base} routePath={routePath} title={`YamPdf · ${title}`} studio>{null}</SiteLayout>;
 }

@@ -38,7 +38,10 @@ test("static docs output contains all configured locales and every route", () =>
       const navigation = html.split('class="app-shell__navigation"')[1]!.split("</nav>")[0]!;
       expect(navigation.match(/app-shell__destination-icon/g)).toHaveLength(destinationPages.length);
       if (page === "preview") {
-        expect(html).toContain(`assets/studio/${locale}.html`);
+        expect(html).toContain("assets/studio/app.js");
+        expect(html).toContain('id="preview-content"');
+        expect(html).toContain('id="appFooter"');
+        expect(html).not.toContain("<iframe");
         expect(html).not.toContain("data-playground-record");
         expect(html).not.toContain("127.0.0.1:4780");
       }
@@ -89,7 +92,7 @@ test("public Docs CLI builds the shared Preact header with its configured base p
   expect(`${result.stdout}\n${result.stderr}`).not.toContain("ReferenceError");
 
   const home = readFileSync(join(dist, "index.html"), "utf8");
-  expect(home).toContain('<header class="site-header app-shell__bar app-shell__bar--with-navigation">');
+  expect(home).toContain('<header class="topbar app-bar app-shell__bar app-shell__bar--sticky site-header app-shell__bar--with-navigation">');
   expect(home).toContain('class="app-shell__navigation"');
   expect(home).toContain('class="app-footer app-shell__footer site-footer"');
   for (const { filename } of Object.values(BRAND_ASSETS)) {
@@ -109,8 +112,9 @@ test("public Docs CLI builds the shared Preact header with its configured base p
       const bootstrap = /<script>([\s\S]+?)<\/script>/u.exec(page);
       expect(bootstrap?.[1]).toContain("yampdf-theme");
       expect(Buffer.byteLength(bootstrap?.[1] ?? "")).toBeLessThanOrEqual(2_048);
-      expect(page.indexOf('href="/yampdf/assets/site.css"')).toBeGreaterThan(bootstrap?.index ?? page.length);
-      expect(page).toContain('<script type="module" src="/yampdf/assets/site-controls.ui.js"></script>');
+      const [style, client] = route === "preview" ? ["studio/style.css", "studio/app.js"] : ["site.css", "site-controls.ui.js"];
+      expect(page.indexOf(`href="/yampdf/assets/${style}"`)).toBeGreaterThan(bootstrap?.index ?? page.length);
+      expect(page).toContain(`<script type="module" src="/yampdf/assets/${client}"></script>`);
       expect(page).toContain('href="/yampdf/assets/branding/favicon.svg"');
       expect(page).toContain('src="/yampdf/assets/branding/logo.png"');
       expect(page).toContain(`srcset="${brandLogoSrcSet("/yampdf/")}"`);

@@ -134,10 +134,10 @@ test("the browser Preview panel uses localized UI and the reusable Preview sampl
     expect(html).toContain(BROWSER_PREVIEW_COPY[locale].liveEditor);
     expect(html).toContain(BROWSER_PREVIEW_COPY[locale].sdkExamples);
     expect(html).toContain('data-studio-link');
-    const studio = readFileSync(resolve(dist, "assets/studio", locale + ".html"), "utf8");
+    const studio = readFileSync(resolve(dist, route.replace("playground", "preview"), "index.html"), "utf8");
     expect(studio).toContain('id="preview-content"');
-    expect(studio).toContain('src="./app.js"');
-    expect(studio).toContain('href="./style.css"');
+    expect(studio).toContain('src="/yampdf/assets/studio/app.js"');
+    expect(studio).toContain('href="/yampdf/assets/studio/style.css"');
     expect(studio).toContain(BROWSER_PREVIEW_COPY[locale].print);
     expect(html).not.toContain('src="http://127.0.0.1:4780');
   }
@@ -209,7 +209,7 @@ test("the Pages browser edition previews safe edits without executing, requestin
     },
   });
   const browser = await openOwnedPreviewBrowser({
-    root, enginePath: browserPath(), url: new URL(`${base}assets/studio/en.html`, server.url).href,
+    root, enginePath: browserPath(), url: new URL(`${base}preview/`, server.url).href,
     profilePrefix: "docs-browser-edition-", width: 1440, height: 900, noSandbox: process.platform === "linux",
     defaultEvaluateTimeoutMs: 10_000,
     evaluateTimeoutMessage: () => "Browser edition evaluation timed out",
@@ -336,6 +336,20 @@ test("the Pages browser edition previews safe edits without executing, requestin
       printInvoked: document.querySelector('.studio-output').dataset.printInvoked === 'true',
       status: document.querySelector('#status').textContent,
     })`)).toMatchObject({ printInvoked: true, status: "Print dialog requested. Choose Save as PDF in your browser." });
+    expect(await browser.client.evaluate(`(() => {
+      const source = document.querySelector('#html').value;
+      const lang = document.querySelector('#lang');
+      lang.value = 'es';
+      lang.dispatchEvent(new Event('change', { bubbles: true }));
+      return [
+        document.querySelector('#html').value === source,
+        location.pathname,
+        document.querySelector('.app-shell__navigation [aria-current]').pathname,
+        document.querySelector('.site-footer__links a').pathname,
+        document.querySelector('#render').title,
+        document.documentElement.scrollHeight <= innerHeight,
+      ];
+    })()`)).toEqual([true, "/yampdf/es/preview/", "/yampdf/es/preview/", "/yampdf/es/", BROWSER_PREVIEW_COPY.es.print, true]);
     expect(blockedRequests).toBe(0);
   } finally {
     await browser.close();
