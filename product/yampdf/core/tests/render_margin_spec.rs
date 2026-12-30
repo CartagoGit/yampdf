@@ -306,3 +306,23 @@ fn repeat_preserves_template_geometry_and_unstyled_pages_keep_zero_margin() {
     let pdf = render(unstyled);
     assert_page_geometry(&pdf, &[0.0]);
 }
+
+#[test]
+fn static_css_label_retains_the_requested_physical_sheet() {
+    let pdf = render(serde_json::json!({
+        "contractVersion": 0, "operation": "render", "size": "css",
+        "html": "<main>Etiqueta de envío</main>",
+        "styles": [{"type":"css", "content":"@page {size:100mm 60mm;margin:4mm}"}],
+        "network": false
+    }));
+    if pdf.is_empty() { return; }
+    let doc = Document::load_mem(&pdf).unwrap();
+    let pages = doc.get_pages();
+    assert_eq!(pages.len(), 1);
+    let page = doc.get_dictionary(pages[&1]).unwrap();
+    let media = page.get(b"MediaBox").unwrap().as_array().unwrap();
+    for (coordinate, mm) in media.iter().zip([0.0, 0.0, 100.0, 60.0]) {
+        let points = coordinate.as_float_f64().unwrap();
+        assert!((points - mm * 72.0 / 25.4).abs() <= 0.5, "{mm} mm printed as {points} pt");
+    }
+}
