@@ -2,7 +2,7 @@
 id: f-1ed9ad6f
 title: "Make benchmark multi-comparison charts easier to read"
 kind: feat
-status: ready
+status: review
 type: proposal
 track: benchmarks
 date: 2026-12-30
@@ -32,7 +32,7 @@ The Studio already supports multiple measured libraries, but a single shared lin
 - global_gate: none
 
 ### S1 — S1
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/benchmarks/src/styles/studio.scss`, `apps/benchmarks/src/components/studio-view.component.spec.ts`
 - **Gate**: none
 - **Decisions**: none
@@ -41,6 +41,14 @@ The Studio already supports multiple measured libraries, but a single shared lin
   - "apps/benchmarks/src/components/studio-view.component.spec.ts verifies readable chart bars across substantially different values"
   - "apps/benchmarks/src/components/studio-view.component.spec.ts verifies displayed timing and sample context comes only from evidence"
   - "bun test apps/benchmarks/src/components/studio-view.component.spec.ts passes"
+- shipped-in: `42bc2f84cd3c`
+- ledger: {"activeMs":142251,"agent":"gpt-6-luna","at":"2026-12-30T17:09:03.251Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-1ed9ad6f-S1/make-benchmark-multi-comparison-charts-easier-to","wallMs":142251}
+- review-state: in_review
+- review-implementer: gpt-6-luna
+- criterion-evidence: 1 pass apps/benchmarks/src/components/studio-view.component.spec.ts @cfab217
+- criterion-evidence: 2 pass apps/benchmarks/src/components/studio-view.component.spec.ts @cfab217
+- criterion-evidence: 3 pass apps/benchmarks/src/components/studio-view.component.spec.ts @cfab217
+- criterion-evidence: 4 pass apps/benchmarks/src/components/studio-view.component.spec.ts @cfab217
 
 ## acceptance
 
