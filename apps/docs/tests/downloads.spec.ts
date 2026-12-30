@@ -301,11 +301,21 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
             const total = document.querySelector('[data-downloads-daily-total]');
             const box = total?.getBoundingClientRect();
             const images = [...document.querySelectorAll('.downloads__chart img')];
-            await Promise.all(images.map(image => image.decode()));
+            const pills = [...document.querySelectorAll('.downloads__languages button[data-sdk] img')];
+            await Promise.all([...images, ...pills].map(image => image.decode()));
+            const artwork = [...images, ...pills].every(image => {
+              const style = getComputedStyle(image);
+              return new URL(image.src).origin === location.origin && image.naturalWidth > 0
+                && style.filter === 'none' && style.maskImage === 'none' && style.opacity === '1'
+                && style.backgroundColor === 'rgb(248, 250, 252)'
+                && parseFloat(style.height) - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) >= 24
+                && parseFloat(style.width) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) >= 24;
+            });
             return { locale:document.documentElement.lang, total:total?.dataset.downloadsDailyTotal, initiallyOpen,
               withinViewport:!!box && box.top >= 0 && box.bottom <= innerHeight,
               fits:document.documentElement.scrollWidth <= document.documentElement.clientWidth,
-              localIcons:images.length === 1 && images.every(image => new URL(image.src).origin === location.origin && image.naturalWidth > 0),
+              localIcons:images.length === 1 && artwork,
+              hasPills:pills.length > 0,
               detailsOpen:document.querySelector('.downloads__coverage').open,
               registrySection:!!document.querySelector('[data-downloads-section="registry"]'),
               assetSection:!!document.querySelector('[data-downloads-section="assets"]'),
@@ -313,7 +323,7 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
               sourceLinks:document.querySelectorAll('[data-downloads-table="assets"] .downloads__source-link').length,
               packageCard:!!document.querySelector('.downloads__package-card') };
           })()`)).toEqual({ locale, total: overview ? "22" : "17", initiallyOpen: overview ? [true] : [],
-            withinViewport: true, fits: true, localIcons: true, detailsOpen: false,
+            withinViewport: true, fits: true, localIcons: true, hasPills: overview, detailsOpen: false,
             registrySection: true, assetSection: true, assetRows: 2, sourceLinks: 1, packageCard: overview });
           if (overview && (width === 1440 || width === 390)) {
             const point = (day: string) => browser.client.evaluate(`(() => {

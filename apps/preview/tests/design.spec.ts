@@ -520,6 +520,13 @@ for (const [width, height] of [[1440, 900], [390, 844], [320, 568]] as const) {
 				const bounds = clip.getBoundingClientRect();
 				return text.width > 0 && text.left >= bounds.left - .5 && text.right <= bounds.right + .5;
 			};
+			const readableArtwork = (image) => {
+				const style = getComputedStyle(image);
+				return image.naturalWidth > 0 && style.filter === 'none' && style.maskImage === 'none'
+					&& style.opacity === '1' && style.backgroundColor === 'rgb(248, 250, 252)'
+					&& parseFloat(style.height) - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) >= 24
+					&& parseFloat(style.width) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) >= 24;
+			};
 			const values = [];
 			for (const value of ['css', 'scss', 'sass']) {
 				trigger.click();
@@ -548,8 +555,7 @@ for (const [width, height] of [[1440, 900], [390, 844], [320, 568]] as const) {
 						&& selected.contains(document.elementFromPoint(rowBox.right - 4, rowBox.top + rowBox.height / 2)),
 					geometry: { menu: menuBox.toJSON(), panel: panelBox.toJSON(), row: rowBox.toJSON(), viewport: [innerWidth, innerHeight],
 						hit: document.elementFromPoint(rowBox.right - 4, rowBox.top + rowBox.height / 2)?.className },
-					artwork: images.map(image => image.isConnected && image.naturalWidth > 0
-						&& getComputedStyle(image).filter === 'none' && getComputedStyle(image).maskImage === 'none'
+					artwork: images.map(image => readableArtwork(image)
 						&& new URL(image.currentSrc).pathname),
 				});
 				trigger.click();
@@ -1027,8 +1033,14 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			const selected = trigger.querySelector('img[data-icon-kind="language"]');
 			const expected = [...select.options].filter((option) => option.value);
 			await Promise.all([...icons, ...(selected ? [selected] : [])].map((icon) => icon.decode()));
-			const isOriginalImage = (icon) => icon?.isConnected && icon.naturalWidth > 0 && icon.alt === ''
-				&& getComputedStyle(icon).filter === 'none' && getComputedStyle(icon).maskImage === 'none';
+			const isOriginalImage = (icon) => {
+				if (!icon?.isConnected || icon.naturalWidth === 0 || icon.alt !== '') return false;
+				const style = getComputedStyle(icon);
+				return style.filter === 'none' && style.maskImage === 'none' && style.opacity === '1'
+					&& style.backgroundColor === 'rgb(248, 250, 252)'
+					&& parseFloat(style.height) - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) >= 24
+					&& parseFloat(style.width) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) >= 24;
+			};
 			const ready = icons.length === expected.length && icons.length > 0
 				&& (select.value ? isOriginalImage(selected) && selected.getAttribute('src') === select.selectedOptions[0].dataset.iconSrc : !selected)
 				&& icons.every((icon, index) => isOriginalImage(icon)

@@ -20,6 +20,78 @@ test("the reader keeps reading when the inspection adapter cannot be fetched", (
 test("the compiled CLI studio opens a local PDF and returns to the selected template", () =>
   exerciseReader("pt/preview/?template=invoice", false), 40_000);
 
+test("SDK selector and install tabs show readable original language artwork at desktop and mobile widths", async () => {
+  const output = await mkdtemp(join(tmpdir(), "yampdf-language-artwork-"));
+  const server = Bun.serve({
+    hostname: "127.0.0.1", port: 0,
+    async fetch(request) {
+      const { pathname } = new URL(request.url);
+      if (!pathname.startsWith(base)) return new Response(null, { status: 404 });
+      const asset = Bun.file(join(output, pathname.slice(base.length), pathname.endsWith("/") ? "index.html" : ""));
+      return await asset.exists() ? new Response(asset) : new Response(null, { status: 404 });
+    },
+  });
+  try {
+    await buildDocs(base, output);
+    for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+      for (const route of ["playground", "distribution"]) {
+        const playground = route === "playground";
+        const browser = await openOwnedPreviewBrowser({
+          root, enginePath: browserPath(), url: new URL(`${base}es/${route}/`, server.url).href,
+          profilePrefix: "docs-language-artwork", width, height, noSandbox: process.platform === "linux",
+          defaultEvaluateTimeoutMs: 10_000, evaluateTimeoutMessage: () => "Language artwork evaluation timed out",
+          startupStderr: "capture",
+          startupError: (error, width, height, diagnostics) => `Language artwork at ${width}x${height}: ${error} ${diagnostics}`,
+          readyExpression: playground ? 'document.querySelector("[data-playground-language] + .dd-btn") !== null'
+            : 'document.querySelector(".install img[data-language-icon]") !== null',
+        });
+        try {
+          const { paths, readable, fits } = await browser.client.evaluate(`(async () => {
+            const operation = document.querySelector('[data-playground-operation]');
+            if (operation) {
+              operation.value = 'merge';
+              operation.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            const menu = document.querySelector('[data-playground-language]')?.closest('.dd');
+            menu?.querySelector('.dd-btn').click();
+            const images = [...(menu ?? document.querySelector('.install'))
+              .querySelectorAll('img:is([data-icon-kind="language"], [data-language-icon])')];
+            await Promise.all(images.map(image => image.decode()));
+            const readable = ['brand', 'light', 'dark'].every(theme => {
+              document.documentElement.dataset.theme = theme;
+              return images.every(image => {
+                const style = getComputedStyle(image);
+                return image.naturalWidth > 0 && style.filter === 'none' && style.maskImage === 'none'
+                  && style.opacity === '1' && style.backgroundColor === 'rgb(248, 250, 252)'
+                  && parseFloat(style.height) - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) >= 24
+                  && parseFloat(style.width) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) >= 24;
+              });
+            });
+            const fits = images.every(image => {
+              const { left, right, width } = image.getBoundingClientRect();
+              const row = image.closest('.dd-btn, .dd-option, label')?.getBoundingClientRect();
+              return row && width >= 27 && left >= Math.max(0, row.left) - .5 && right <= Math.min(innerWidth, row.right) + .5;
+            });
+            return { readable, fits, paths: images.map(image => new URL(image.currentSrc).pathname) };
+          })()`) as { paths: string[]; readable: boolean; fits: boolean };
+          expect(readable, `${route} at ${width}px`).toBe(true);
+          expect(fits, `${route} at ${width}px`).toBe(true);
+          expect(new Set(paths).size, `${route} at ${width}px`).toBeGreaterThanOrEqual(7);
+          for (const path of new Set(paths)) {
+            const asset = path.slice(base.length);
+            expect(await Bun.file(join(output, asset)).bytes()).toEqual(await Bun.file(join(root, asset)).bytes());
+          }
+        } finally {
+          await browser.close();
+        }
+      }
+    }
+  } finally {
+    await server.stop(true);
+    await rm(output, { recursive: true, force: true });
+  }
+}, 40_000);
+
 async function exerciseReader(route: string, failAdapter: boolean) {
   const output = await mkdtemp(join(tmpdir(), "yampdf-reader-"));
   const requests: string[] = [];
