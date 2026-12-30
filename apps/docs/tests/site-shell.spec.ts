@@ -49,6 +49,87 @@ async function readHydratedShell(client: PreviewCdpClient, url: string): Promise
   return readReadyControls(client, url, expression);
 }
 
+test("the mobile drawer keeps its footer at the bottom and scrolls independently on short screens", async () => {
+  const output = await mkdtemp(join(tmpdir(), "yampdf-mobile-drawer-"));
+  const server = Bun.serve({
+    hostname: "127.0.0.1", port: 0,
+    async fetch(request) {
+      const { pathname } = new URL(request.url);
+      if (!pathname.startsWith(base)) return new Response(null, { status: 404 });
+      const file = Bun.file(join(output, pathname.slice(base.length), pathname.endsWith("/") ? "index.html" : ""));
+      return await file.exists() ? new Response(file) : new Response(null, { status: 404 });
+    },
+  });
+  try {
+    await buildDocs(base, output, { nativeGallery: false });
+    for (const route of ["es/playground/", "es/preview/"]) {
+      const browser = await openOwnedPreviewBrowser({
+        root, enginePath: browserPath(), url: new URL(base + route, server.url).href,
+        profilePrefix: "docs-mobile-drawer-", width: 366, height: 887, noSandbox: process.platform === "linux",
+        defaultEvaluateTimeoutMs: 5_000, evaluateTimeoutMessage: () => "Mobile drawer evaluation timed out",
+        startupStderr: "capture",
+        startupError: (error, w, h, diagnostics) => `Mobile drawer failed at ${w}x${h}: ${error}\n${diagnostics}`,
+        readyExpression: 'Boolean(document.querySelector("#site-drawer #theme + .dd-btn") && !document.querySelector("#preview-content")?.inert)',
+      });
+      try {
+        await browser.client.send("Emulation.setEmulatedMedia", {
+          features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+        });
+        const tall = await browser.client.evaluate(`(() => {
+          window.scrollTo({ top: 120, behavior: 'instant' });
+          const before = scrollY;
+          document.querySelector('[aria-controls="site-drawer"]').click();
+          const drawer = document.querySelector('#site-drawer');
+          const footer = drawer.querySelector('footer').getBoundingClientRect();
+          const theme = drawer.querySelector('#theme + .dd-btn').getBoundingClientRect();
+          const bounds = drawer.getBoundingClientRect();
+          return {
+            anchored: Math.abs(bounds.bottom - footer.bottom - parseFloat(getComputedStyle(drawer).paddingBottom)) <= 1,
+            separated: footer.top - theme.bottom >= 12,
+            fits: drawer.scrollWidth === drawer.clientWidth,
+            locked: getComputedStyle(document.documentElement).overflowY === 'hidden' && scrollY === before,
+          };
+        })()`);
+        expect(tall, route).toEqual({ anchored: true, separated: true, fits: true, locked: true });
+
+        await browser.client.send("Emulation.setDeviceMetricsOverride", {
+          width: 366, height: 440, deviceScaleFactor: 1, mobile: true,
+        });
+        const { background, ...point } = await browser.client.evaluate(`(async () => {
+          await new Promise(requestAnimationFrame);
+          await new Promise(requestAnimationFrame);
+          const { left, width, height } = document.querySelector('#site-drawer').getBoundingClientRect();
+          return { x: left + width / 2, y: Math.min(height, innerHeight) / 2, background: scrollY };
+        })()`) as { x: number; y: number; background: number };
+        for (let i = 0; i < 2; i++) {
+          await browser.client.send("Input.dispatchMouseEvent", { type: "mouseWheel", ...point, deltaY: 900, deltaX: 0 });
+        }
+        const short = await browser.client.evaluate(`(async () => {
+          const drawer = document.querySelector('#site-drawer');
+          const footer = drawer.querySelector('footer');
+          for (let frame = 0; frame < 60 && drawer.scrollTop < drawer.scrollHeight - drawer.clientHeight - 1; frame++) {
+            await new Promise(requestAnimationFrame);
+          }
+          const bounds = drawer.getBoundingClientRect();
+          const end = footer.getBoundingClientRect();
+          return {
+            scrolls: drawer.scrollTop > 0,
+            footerVisible: end.top >= bounds.top && end.bottom <= bounds.bottom,
+            fits: drawer.scrollWidth === drawer.clientWidth,
+            background: scrollY,
+          };
+        })()`);
+        expect(short, route).toEqual({ scrolls: true, footerVisible: true, fits: true, background });
+      } finally {
+        await browser.close();
+      }
+    }
+  } finally {
+    await server.stop(true);
+    await rm(output, { recursive: true, force: true });
+  }
+}, 35_000);
+
 test("the built Docs shell supports keyboard navigation and readable themes", async () => {
   const output = await mkdtemp(join(tmpdir(), "yampdf-docs-shell-"));
   try {
