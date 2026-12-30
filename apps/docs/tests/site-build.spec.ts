@@ -60,6 +60,10 @@ test("base-path build keeps links and matrix facts inside the configured path", 
   expect(home).toContain('value="dark"');
   expect(home).toContain('data-theme="brand"');
   expect(home).toContain('class="app-panel dashboard__destination"');
+  expect(home).toContain('/playground/?mode=live');
+  const controls = readFileSync(join(dist, "assets/site-controls.ui.js"), "utf8");
+  expect(controls).not.toContain("data:image/webp;base64,");
+  expect(readFileSync(join(dist, "assets/site.css"), "utf8")).not.toContain("counter(chapter");
   expect(matrix).toContain("linux-x64-gnu");
   expect(matrix).toContain('class="app-panel runtime-matrix__component"');
   expect(matrix).toContain("/yampdf/es/distribution/");
@@ -100,7 +104,7 @@ test("public Docs CLI builds the shared Preact header with its configured base p
       expect(bootstrap?.[1]).toContain("yampdf-theme");
       expect(Buffer.byteLength(bootstrap?.[1] ?? "")).toBeLessThanOrEqual(2_048);
       expect(page.indexOf('href="/yampdf/assets/site.css"')).toBeGreaterThan(bootstrap?.index ?? page.length);
-      expect(page).toMatch(/<script src="\/yampdf\/assets\/site-controls\.ui\.js" defer(?:="")?><\/script>/u);
+      expect(page).toContain('<script type="module" src="/yampdf/assets/site-controls.ui.js"></script>');
       expect(page).toContain('href="/yampdf/assets/branding/favicon.svg"');
       expect(page).toContain('src="/yampdf/assets/branding/logo.png"');
       expect(page).toContain(`srcset="${brandLogoSrcSet("/yampdf/")}"`);

@@ -173,6 +173,17 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
             expect(await browser.client.evaluate(`document.activeElement === ${toggle}`)).toBe(true);
             await press(browser.client, " ", "Space", 32);
           }
+          expect(await browser.client.evaluate(`(() => {
+            const footer = document.querySelector("footer");
+            const destinations = [...footer.querySelectorAll(".site-footer__links a")];
+            return [
+              destinations.length,
+              footer.querySelectorAll(".site-footer__owner .f-link").length,
+              new Set([...footer.querySelectorAll("a")].map(link => getComputedStyle(link).color)).size,
+              [...document.querySelectorAll("header .app-shell__navigation a")].every(link =>
+                destinations.some(target => target.href === link.href))
+            ];
+          })()`)).toEqual([6, 5, 1, true]);
           expect(await browser.client.evaluate('Array.from(document.querySelectorAll("footer a")).every(link => !link.textContent.trim() && link.hasAttribute("aria-label"))')).toBe(true);
           for (const [index, theme] of PREVIEW_LINK_THEMES.entries()) {
             await browser.client.evaluate(`document.getElementById('theme').closest('.dd').querySelector('[role="combobox"]').focus()`);
@@ -203,7 +214,7 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
               };
             })()`) as { text: Record<string, [string, string]>; nonText: Record<string, [string, string]>; focusRing: string; sharedSurface: string };
             expect(result.focusRing).not.toBe("none");
-            expect(result.sharedSurface).toBe(({ brand: "#0b1b3f", light: "#f6f4ee", dark: "#14161c", forest: "#122722", paper: "#fff5e9", iris: "#211a33" })[theme]);
+            expect(result.sharedSurface).toBe(({ brand: "#14243a", light: "#f6f4ee", dark: "#14161c", forest: "#122722", paper: "#fff5e9", iris: "#211a33" })[theme]);
             for (const [pairs, minimum] of [[result.text, 4.5], [result.nonText, 3]] as const) {
               const failures = Object.entries(pairs).filter(([, pair]) => contrast(...pair) < minimum);
               expect({ locale, theme, minimum, failures }).toEqual({ locale, theme, minimum, failures: [] });
@@ -262,7 +273,7 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
               expect(await browser.client.evaluate(`[".site-header", ".site-footer"].map(selector =>
                 getComputedStyle(document.querySelector(selector)).animationName)`)).toEqual(["none", "none"]);
               expect(await browser.client.evaluate(`getComputedStyle(document.querySelector("main")).animationName ===
-                (matchMedia("(prefers-reduced-motion: reduce)").matches ? "none" : "sheet-settle")`)).toBe(true);
+                (matchMedia("(prefers-reduced-motion: reduce)").matches || CSS.supports("view-transition-name: page") ? "none" : "sheet-settle")`)).toBe(true);
               if (section === "distribution/") {
                 const copied = await browser.client.evaluate(`(async () => {
                   const written = [];
@@ -279,7 +290,7 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
                     if (details) details.open = true;
                     for (const block of guide.querySelectorAll("[data-install-snippet]")) {
                       const button = block.querySelector("button");
-                      if (button.hidden || !button.offsetWidth) return false;
+                      if (button.hidden || !button.offsetWidth || getComputedStyle(block.querySelector("pre")).whiteSpace !== "pre") return false;
                       button.click();
                       await Promise.resolve();
                       await Promise.resolve();

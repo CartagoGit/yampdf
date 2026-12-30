@@ -9,7 +9,7 @@ import { resolvePackageDistributions } from "../../../libs/package-downloads/dow
 import { buildSdkOperationExample } from "../../../libs/capabilities/sdk-operation-examples.service.ts";
 import { PlaygroundPage, type PlaygroundExample } from "../src/components/playground-page.component";
 import { BROWSER_PREVIEW_COPY } from "../src/components/browser-preview-copy.constant.ts";
-import { BROWSER_PREVIEW_TEMPLATE } from "../../preview/src/browser/browser-preview.model.ts";
+import { BROWSER_PREVIEW_SAMPLES, BROWSER_PREVIEW_TEMPLATE } from "../../preview/src/browser/browser-preview.model.ts";
 import { SiteVersions } from "../src/components/site-layout.component.tsx";
 import type { SiteAppVersions } from "../src/data/app-versions.service.ts";
 import { buildDocs } from "../src/server/build.script";
@@ -134,10 +134,25 @@ test("the browser Preview panel uses localized UI and the reusable Preview sampl
     expect(html).toContain(BROWSER_PREVIEW_COPY[locale].title);
     expect(html).toContain(BROWSER_PREVIEW_COPY[locale].staticNote);
     expect(html).toContain(BROWSER_PREVIEW_TEMPLATE.name[locale]);
+    expect(html).toContain(BROWSER_PREVIEW_COPY[locale].liveEditor);
+    expect(html).toContain(BROWSER_PREVIEW_COPY[locale].sdkExamples);
+    expect(html).toContain('data-playground-mode-choice="sdk"');
+    expect(html).toContain('data-playground-mode-choice="live"');
+    for (const sample of BROWSER_PREVIEW_SAMPLES) expect(html).toContain(sample.name[locale]);
     expect(html).toContain('sandbox="allow-same-origin allow-modals"');
     expect(html).toContain('data-browser-preview-html');
     expect(html).toContain('data-browser-preview-css');
     expect(html).not.toContain('src="http://127.0.0.1:4780');
+  }
+  expect(BROWSER_PREVIEW_SAMPLES.map(({ id }) => id)).toEqual(["certificate", "event-ticket", "invoice", "resume"]);
+  expect(BROWSER_PREVIEW_SAMPLES.find(({ id }) => id === "certificate")).toMatchObject({ widthMm: 297, heightMm: 210 });
+  expect(BROWSER_PREVIEW_SAMPLES.find(({ id }) => id === "event-ticket")).toMatchObject({ widthMm: 180, heightMm: 70 });
+  expect(BROWSER_PREVIEW_SAMPLES.find(({ id }) => id === "invoice")).toMatchObject({ widthMm: 210, heightMm: 297 });
+  expect(BROWSER_PREVIEW_SAMPLES.find(({ id }) => id === "resume")).toMatchObject({ widthMm: 210, heightMm: 297 });
+  for (const sample of BROWSER_PREVIEW_SAMPLES) {
+    for (const alias of [...`${sample.html}\n${sample.css}`.matchAll(/asset:([A-Za-z0-9_-]+)/gu)].map((match) => match[1]!)) {
+      expect(sample.assets[alias]).toMatch(/^data:image\/(?:png|jpeg|webp|gif);base64,/u);
+    }
   }
 });
 
@@ -206,9 +221,34 @@ test("the Pages browser edition previews safe edits without executing, requestin
     evaluateTimeoutMessage: () => "Browser edition evaluation timed out",
     startupStderr: "capture",
     startupError: (error, width, height, diagnostics) => `Browser edition at ${width}x${height}: ${error} ${diagnostics}`,
-    readyExpression: 'document.querySelector("[data-browser-preview-frame]")?.contentDocument?.body !== undefined && document.querySelector("[data-browser-preview-frame]")?.contentDocument?.body !== null',
+    readyExpression: 'document.querySelector("[data-browser-preview-print]")?.disabled === false',
   });
   try {
+    const sampleChecks = await browser.client.evaluate(`(async () => {
+      const root = document.querySelector('[data-browser-preview]');
+      const select = root.querySelector('[data-browser-preview-template]');
+      const frame = root.querySelector('[data-browser-preview-frame]');
+      document.querySelector('[data-playground-mode-choice="live"]').click();
+      if (root.hidden || !document.querySelector('[data-playground-panel="sdk"]').hidden) throw Error("Live editor is hidden");
+      const source = root.querySelector('[data-browser-preview-html]');
+      source.value += '<!-- draft -->';
+      const results = [];
+      for (const id of ['certificate', 'event-ticket', 'invoice', 'resume']) {
+        select.value = id;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        await new Promise(resolve => setTimeout(resolve, 180));
+        const doc = frame.contentDocument;
+        const image = doc.body.querySelector('img');
+        results.push({ id, width: doc.getElementById('browser-preview-canvas').textContent.match(/width:([0-9.]+mm)/)?.[1], imageLoaded: id === "resume" ? !image : Boolean(image && image.complete && image.naturalWidth > 0),
+          localImage: !image || image.src.startsWith('data:image/'), zoom: Number(doc.body.style.zoom) });
+      }
+      if (!source.value.endsWith("<!-- draft -->")) throw Error("Sample switch discarded edits");
+      return results;
+    })()`) as Array<{id: string; width: string; imageLoaded: boolean; localImage: boolean; zoom: number}>;
+    expect(sampleChecks.map(({ id }) => id)).toEqual(["certificate", "event-ticket", "invoice", "resume"]);
+    expect(sampleChecks.map(({ width }) => width)).toEqual(["297mm", "180mm", "210mm", "210mm"]);
+    expect(sampleChecks.every(({ imageLoaded, localImage, zoom }) => imageLoaded && localImage && zoom > 0 && zoom <= 1)).toBe(true);
+
     const target = new URL("/__blocked", server.url).href;
     const updated = await browser.client.evaluate(`(() => {
       const root = document.querySelector('[data-browser-preview]');

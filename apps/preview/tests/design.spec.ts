@@ -347,7 +347,7 @@ describe('themes are token-based (tanit aesthetic, logo palette)', () => {
 		for (const hex of ['#0A1E5E', '#3FE0D0', '#F7F0E3', '#2E6FD8', '#E63946']) {
 			expect(roots).toContain(hex);
 		}
-		expect(roots).toContain('--THEME-SWATCH-BRAND: #3FE0D0');
+		expect(roots).toContain('--THEME-SWATCH-BRAND: #9BD3CA');
 		expect(roots).toContain('--THEME-SWATCH-LIGHT: #2E6FD8');
 		expect(roots).toContain('--THEME-SWATCH-DARK: #A3BFFC');
 		expect(brand).toContain('--ACCENT: VAR(--THEME-SWATCH-BRAND)');

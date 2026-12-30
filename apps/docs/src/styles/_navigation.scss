@@ -17,11 +17,11 @@
   ::view-transition-old(root) { animation: sheet-out var(--speed) ease-in both; }
   ::view-transition-new(root) { animation: sheet-in var(--speed-slow) var(--motion-emphasized) both; }
   // A browser can skip the snapshot even when it supports document transitions.
-  main { animation: sheet-settle var(--speed) var(--motion-standard); }
+  @supports not (view-transition-name: page) { main { animation: sheet-settle var(--speed) var(--motion-standard); } }
 }
 
 @keyframes sheet-out {
-  to { opacity: 0; transform: translateY(-.45rem); }
+  to { transform: translateY(-.45rem); }
 }
 @keyframes sheet-in {
   from { opacity: 0; transform: translateY(.45rem); }
@@ -97,8 +97,8 @@ html:has(.site-drawer[open]) { overflow: hidden; }
     margin-top: auto;
     padding: 1rem 0 0;
     view-transition-name: none;
-    .f-links { justify-content: center; gap: .2rem; }
-    .site-footer__identity { width: 100%; gap: 0; align-items: center; }
+    flex: none;
+    gap: 0;
   }
 }
 

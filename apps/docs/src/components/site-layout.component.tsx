@@ -52,6 +52,16 @@ export function SiteLayout({
   const labels = { docs: t.footerDescription, playground: t.navPlayground, downloads: t.navDownloads, benchmarks: t.navBenchmarks };
   const { component, version } = applications[section];
   const repository = "https://github.com/CartagoGit/yampdf";
+  const releaseLink = (label: string, tag: string) => (
+    <span class="site-footer__version" key={tag}>
+      {label}
+      <a class="f-link" href={`${repository}/releases/tag/${tag}`} aria-label={label} title={label}>
+        <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none" aria-hidden="true">
+          <path d="M3 3h9l9 9-9 9-9-9z"/><circle cx="8" cy="8" r="1.5"/>
+        </svg>
+      </a>
+    </span>
+  );
   const themeBootstrap = useContext(DocsThemeBootstrap);
   const alternatives = PREVIEW_LINK_LOCALES.filter((target) => target !== locale)
     .map((target) => ({ target, href: docsLocaleSwitch(base, locale, routePath, target) }));
@@ -111,34 +121,30 @@ export function SiteLayout({
         <main id="site-content" tabIndex={-1}>{children}</main>
         <AppFooter className="site-footer">
           <div class="site-footer__identity">
-            {[
-              [`${labels[section]} v${version}`, `${component}/v${version}`],
-              [`YamPdf v${projectVersion}`, `v${projectVersion}`],
-            ].map(([label, tag]) => (
-              <span class="site-footer__version" key={tag}>
-                {label}
-                <a class="f-link" href={`${repository}/releases/tag/${tag}`} aria-label={label} title={label}>
-                  <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none" aria-hidden="true">
-                    <path d="M3 3h9l9 9-9 9-9-9z"/><circle cx="8" cy="8" r="1.5"/>
-                  </svg>
-                </a>
-              </span>
-            ))}
+            {releaseLink(`${labels[section]} v${version}`, `${component}/v${version}`)}
+            {releaseLink(`YamPdf v${projectVersion}`, `v${projectVersion}`)}
           </div>
           <nav class="site-footer__links" aria-label={t.navLabel}>
-            <a class="f-link" href={docsHref(base, locale, DOCS_PAGES.distribution)} aria-label={t.navDistribution} title={t.navDistribution}>
-              <DestinationIcon page="distribution" />
-            </a>
-            <a class="f-link" href={repository} aria-label={t.navRepository} title={t.navRepository}>
-              <svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none" aria-hidden="true">
-                <path d="M9 6 3 12l6 6m6-12 6 6-6 6M14 3l-4 18"/>
+            <a class="f-link" href={docsHref(base, locale)} aria-label={t.navHome} title={t.navHome}>
+              <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none" aria-hidden="true">
+                <path d="M3 10 12 3l9 7v11h-6v-7H9v7H3z"/>
               </svg>
             </a>
-            <small>© {OWNER_YEAR} {OWNER_NAME}</small>
+            {items.map(({ href, label, icon }) => (
+              <a key={href} class="f-link" href={href} aria-label={label} title={label}>{icon}</a>
+            ))}
+            <a class="f-link" href={repository} aria-label={t.navRepository} title={t.navRepository}>
+              <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none" aria-hidden="true">
+                <path d="M4 20V5a2 2 0 0 1 2-2h14v14H6a2 2 0 0 0 0 4h14M9 3v14"/>
+              </svg>
+            </a>
           </nav>
-          <nav class="f-links" aria-label={OWNER_NAME} dangerouslySetInnerHTML={{ __html: ownerLinksHtml() }} />
+          <div class="site-footer__owner">
+            <small>© {OWNER_YEAR} {OWNER_NAME}</small>
+            <nav class="f-links" aria-label={OWNER_NAME} dangerouslySetInnerHTML={{ __html: ownerLinksHtml() }} />
+          </div>
         </AppFooter>
-        <script src={`${base}assets/site-controls.ui.js`} defer />
+        <script type="module" src={`${base}assets/site-controls.ui.js`} />
       </body>
     </html>
   );
