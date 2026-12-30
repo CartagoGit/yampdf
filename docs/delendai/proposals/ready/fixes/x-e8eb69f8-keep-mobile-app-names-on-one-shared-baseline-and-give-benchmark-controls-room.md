@@ -31,7 +31,7 @@ Heading text changes rows between apps. Tight card padding and clipped tasks obs
 ### S1 — Standardize mobile header structure and benchmark spacing with browser checks
 - **Status**: pending
 - **DependsOn**: [x-2f0ed755, x-742908d8, f-cc5c4878]
-- **Files**: `libs/app-shell/_chrome.scss`, `libs/app-shell/_workspace-navigation.scss`, `apps/benchmarks/src/styles/studio.scss`, `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/docs/tests/content-layout.spec.ts`, `apps/docs/tests/benchmarks.spec.ts`
+- **Files**: `libs/app-shell/_chrome.scss`, `libs/app-shell/_workspace-navigation.scss`, `apps/benchmarks/src/styles/studio.scss`, `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/docs/tests/content-layout.spec.ts`, `apps/docs/tests/benchmarks.spec.ts`, `apps/preview/src/client/styles/_foundation.scss`, `apps/preview/src/client/styles/components/_static-studio.scss`
 - **Gate**: type
 - **Decisions**: Keep native controls and consistent text baselines. Use shared spacing and verify the actual mobile site across routes.
 - acceptance:
