@@ -4,7 +4,7 @@ import type { ComponentChildren } from "preact";
 import { useContext } from "preact/hooks";
 import { copy, type Locale } from "../i18n/site.constant";
 import { brandAssetHref } from "../../../../libs/app-shell/brand-assets.constant.ts";
-import { AppFooter, AppHeader, AppIdentity } from "../../../../libs/app-shell/app-header.component.tsx";
+import { AppFooter, AppHeader, AppIdentity, DestinationIcon, destinationPages } from "../../../../libs/app-shell/app-header.component.tsx";
 import { DOCS_PAGES, docsHref, docsLocaleSwitch, docsNavigation } from "../../../../libs/app-shell/navigation.service.ts";
 import { PREVIEW_LINK_LOCALES, LOCALE_LABELS } from "../../../../libs/capabilities/preview-link-preferences.constant.ts";
 import { PreferenceControls } from "../../../../libs/app-shell/preferences.component.tsx";
@@ -22,6 +22,17 @@ export type SiteProps = {
   title: string;
   children: ComponentChildren;
 };
+
+// Fine engraved curves echo the lower edge of the original banner.
+function PageBackdrop() {
+  return (
+    <svg class="site-current" viewBox="0 0 1600 520" preserveAspectRatio="none" aria-hidden="true" fill="none" stroke="currentColor">
+      {Array.from({ length: 19 }, (_, i) => (
+        <path key={i} d={`M-20 ${290 + i * 6} C410 ${100 + i * 14} 640 ${675 - i * 8} 1110 ${315 + i * 4} S1490 ${115 + i * 10} 1630 ${55 + i * 11}`} />
+      ))}
+    </svg>
+  );
+}
 
 export function SiteLayout({
   locale,
@@ -50,6 +61,9 @@ export function SiteLayout({
     playground: t.navPlayground,
     downloads: t.navDownloads,
     benchmarks: t.navBenchmarks,
+  }).map(item => {
+    const page = destinationPages.find(page => docsHref(base, locale, page) === item.href);
+    return { ...item, icon: page && <DestinationIcon page={page} /> };
   });
   return (
     <html lang={locale} data-theme="brand">
@@ -65,6 +79,7 @@ export function SiteLayout({
       </head>
       <body>
         <a class="site-skip" href="#site-content">{t.skipToContent}</a>
+        <PageBackdrop />
         <AppHeader
           className="site-header app-shell__bar app-shell__bar--with-navigation"
           identity={<AppIdentity assetBase={base} locale={locale} href={docsHref(base, locale)}

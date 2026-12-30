@@ -19,6 +19,33 @@ body {
   margin: 0;
   min-height: 100vh;
   transition: color var(--speed-theme) var(--motion-standard);
+  isolation: isolate;
+  --site-paper: linear-gradient(118deg, color-mix(in srgb, var(--panel-soft) 68%, var(--panel)), var(--panel) 90%);
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: clamp(31rem, 48vw, 43rem);
+    z-index: -2;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse 52% 85% at 92% 9%, color-mix(in srgb, var(--accent) 23%, transparent), transparent 90%),
+      radial-gradient(ellipse 70% 75% at 4% 30%, color-mix(in srgb, var(--accent-2) 17%, transparent), transparent);
+  }
+}
+.site-current {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  width: 100%;
+  height: clamp(25rem, 40vw, 38rem);
+  pointer-events: none;
+  color: var(--accent-text);
+  opacity: .22;
+  mask-image: linear-gradient(95deg, #000, transparent 10% 56%, #000);
+  @media (width <= 760px) { opacity: .12; mask-image: linear-gradient(115deg, transparent 40%, #000); }
+
 }
 a {
   color: inherit;
@@ -85,7 +112,7 @@ h2 {
   font-size: clamp(1rem, 2vw, 1.18rem);
   line-height: 1.6;
 }
-article:not(.app-panel) {
+article:not(.app-panel, .install__guide) {
   margin: 0 var(--page-gutter) var(--space-8);
 }
 
@@ -275,16 +302,24 @@ small {
     font-weight: 700;
   }
 
+  .browser-preview {
+    margin-inline: 0;
+    &__editors, &__result { border: 0; background: var(--site-paper) var(--panel); box-shadow: none; }
+    &__frame, &__field textarea { border: 0; }
+    &__field textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  }
+
   &__panels {
     display: grid;
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
     gap: 1rem;
-    align-items: start;
+    align-items: stretch;
   }
 
   &__source,
   &__result {
     overflow-wrap: anywhere;
+    &.app-panel { border: 0; background: var(--site-paper) var(--panel); box-shadow: none; }
 
     h2 {
       margin: 0;
@@ -294,6 +329,9 @@ small {
     pre {
       overflow: auto;
       max-height: 34rem;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      line-height: 1.6;
       margin-bottom: 0;
       padding: 1rem;
       border-radius: 0.5rem;
@@ -315,20 +353,16 @@ small {
     justify-content: space-between;
   }
 
-  &__copy {
-    padding: 0.45rem 0.8rem;
-    border: 1px solid var(--line);
-    border-radius: 0.4rem;
+  &__panel-heading .app-action {
+    border: 0;
+    background: var(--panel);
     color: var(--accent-text);
-    background: transparent;
-    cursor: pointer;
-    font: inherit;
-    transition: background-color var(--speed) var(--motion-standard), border-color var(--speed) var(--motion-standard);
+  }
 
-    &:hover {
-      border-color: var(--accent);
-      background: color-mix(in srgb, var(--accent) 10%, var(--panel));
-    }
+  [data-playground-setup] {
+    ol { padding-inline-start: 1.4rem; }
+    li { margin-block: .6rem; line-height: 1.5; }
+    code { display: block; color: var(--muted); }
   }
 
   &__verified {
@@ -351,7 +385,7 @@ small {
     min-height: 9rem;
     margin: 1rem 0;
     padding: 0.7rem;
-    border: 1px solid var(--line);
+    border: 0;
     border-radius: 0.5rem;
     background: color-mix(in srgb, var(--accent) 10%, var(--panel));
 
@@ -433,7 +467,7 @@ small {
 }
 
 .install {
-  padding: var(--space-4) var(--page-gutter);
+  padding: 0 var(--page-gutter) var(--space-4);
 
   &__choices {
     display: flex;
@@ -467,7 +501,18 @@ small {
       box-shadow: inset 0 -3px var(--accent);
     }
 
-    input:checked ~ .install__guide { display: grid; }
+    label img {
+      background: var(--brand-cream);
+      padding: 2px;
+      border-radius: 4px;
+    }
+
+    input:checked ~ .install__guide {
+      display: grid;
+      @media (prefers-reduced-motion: no-preference) {
+        animation: section-reveal var(--speed) var(--motion-emphasized);
+      }
+    }
   }
 
   &__guide {
@@ -479,6 +524,7 @@ small {
     gap: var(--space-5);
 
     > div { min-width: 0; }
+    > div:first-child pre { white-space: pre-wrap; overflow-wrap: anywhere; }
     summary { cursor: pointer; margin-block-end: var(--space-3); }
     pre {
       padding: var(--space-4);
@@ -489,4 +535,63 @@ small {
       tab-size: 2;
     }
   }
+}
+
+.site-header {
+  .brand-mode { display: none; }
+  .app-shell__navigation { border: 0; }
+  .app-shell__controls .dd-btn {
+    border: 0;
+    background: var(--panel);
+    &:hover, &:focus-visible { background: var(--panel-soft); border-color: var(--focus); }
+  }
+  @media (width <= 700px) {
+    .app-shell__tools { flex: 1 1 0; }
+    .app-shell__controls {
+      width: auto;
+      grid-template-columns: repeat(2, minmax(0, 3.8rem));
+      .field-label { justify-content: center; font-size: .65rem; }
+      .field-icon { display: none; }
+      .dd-value {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      .dd-menu { left: auto; min-width: min(13rem, 60vw); }
+      .dd-btn { min-height: 44px; }
+    }
+    .app-shell__navigation a { font-size: .81rem; }
+  }
+}
+
+main {
+  :is(.bench-studio__hero, .downloads__heading, .hero, .page-heading) h1, h1 {
+    font-family: Georgia, 'Liberation Serif', serif;
+    letter-spacing: -.035em;
+    text-wrap: balance;
+  }
+  .page-heading, .hero {
+    padding-block: var(--section-gap);
+    .eyebrow { margin-top: 0; }
+    .lede { margin-block-end: 0; }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  ::view-transition-group(root) { animation-duration: var(--speed); }
+  :where(main, footer) :where(a, button, summary, select, input, [role='tab']) {
+    transition: color var(--speed) var(--motion-standard), background-color var(--speed) var(--motion-standard),
+      box-shadow var(--speed) var(--motion-standard), translate var(--speed-fast) var(--motion-standard);
+  }
+  :where(main, footer) :is(button:enabled, summary, a[href], [role='tab']):active { translate: 0 1px; }
+  :where(main, footer) a[href]:hover { text-decoration-thickness: .14em; }
+  details[open] > :not(summary) { animation: section-reveal var(--speed) var(--motion-emphasized); }
+}
+
+@keyframes section-reveal {
+  from { opacity: 0; translate: 0 -.3rem; }
+  to { opacity: 1; translate: 0 0; }
 }
