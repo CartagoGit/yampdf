@@ -31,7 +31,7 @@ Some SDK choices use obsolete monochrome icons, and the execution and operation 
 ### S1 — Show licensed SDK logos in Preview language selectors
 - **Status**: pending
 - **DependsOn**: [f-8068f2f0]
-- **Files**: `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/operation-sdk-example.ui.ts`, `apps/preview/src/client/icons.ui.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/dropdown.spec.ts`, `libs/app-shell/dropdown.ui.ts`, `libs/app-shell/_select.scss`, `releases/components.json`
+- **Files**: `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/operation-sdk-example.ui.ts`, `apps/preview/src/client/icons.ui.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/dropdown.spec.ts`, `libs/app-shell/dropdown.ui.ts`, `libs/app-shell/_select.scss`, `releases/components.json`, `apps/preview/src/client/components/pdf-merge.component.tsx`
 - **Gate**: type
 - **Decisions**: Reuse licensed language SVGs with the local asset base and preserve unavailable SDK choices, native rendering, flags and editor marks.
 - acceptance:
