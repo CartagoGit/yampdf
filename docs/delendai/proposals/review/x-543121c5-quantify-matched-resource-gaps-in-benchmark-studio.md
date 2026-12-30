@@ -2,7 +2,7 @@
 id: x-543121c5
 title: "Quantify matched resource gaps in Benchmark Studio"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-30
@@ -29,13 +29,16 @@ Showing metric names alone hides the size of the gap. Taking medians independent
 - global_gate: none
 
 ### S1 — Use matching observations and translate measured deltas
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/benchmarks/src/components/studio-view.component.spec.ts`
 - **Gate**: type
 - **Decisions**: Share the metric definitions and use one intersection of finite pair values per metric. Show localized absolute differences only for current comparable evidence.
 - acceptance:
   - "Run `bun test apps/benchmarks/src` with asymmetric samples, missing values, multiple peers, and all four locales."
   - "Run `bun run typecheck` and `bun run validate`."
+- shipped-in: `57bfc349d390`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -45,4 +48,4 @@ Showing metric names alone hides the size of the gap. Taking medians independent
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-30T00:23:42.120Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-543121c5-all/paired-resource-deltas"}
+- ledger: {"activeMs":108481,"agent":"gpt-6.3-astra","at":"2026-12-30T00:23:42.120Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-543121c5-all/paired-resource-deltas","wallMs":1948481}
