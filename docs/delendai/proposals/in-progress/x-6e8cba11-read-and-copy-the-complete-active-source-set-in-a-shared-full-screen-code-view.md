@@ -2,7 +2,7 @@
 id: x-6e8cba11
 title: "Read and copy the complete active source set in a shared full screen code view"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
