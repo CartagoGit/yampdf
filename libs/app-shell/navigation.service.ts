@@ -2,6 +2,7 @@ import type { PreviewLinkLocale } from '../capabilities/preview-link.model.ts';
 
 export const DOCS_PAGES = {
   home: '',
+  previewGuide: 'preview/guide',
   distribution: 'distribution',
   preview: 'preview',
   playground: 'playground',
