@@ -31,7 +31,7 @@ Local Chromium took 36 seconds for the zoom case. Stateful browser expressions u
 ### S1 — Time and exercise exactly one final verification and one superseded template interaction
 - **Status**: pending
 - **DependsOn**: [x-e9d175e5, x-1e9f005d, x-b3c92cd4]
-- **Files**: `apps/preview/tests/browser.spec.ts`
+- **Files**: `apps/preview/tests/browser.spec.ts`, `apps/preview/src/application/preview-command.service.ts`, `apps/preview/tests/preview-command-timing.spec.ts`
 - **Gate**: type
 - **Decisions**: Use the existing single-run browser harness, keep readiness probes read-only, assert correct selection, zoom, canvas and publication metadata.
 - acceptance:
