@@ -2,7 +2,7 @@
 id: x-0c1a1034
 title: "Align the public frame with Preview and show five versioned destinations on Home"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
