@@ -28,17 +28,17 @@ The package activity table reports counter resets while the registry totals summ
 
 - global_gate: none
 
-### S1 — Keep reset counts visible in the localized registry summary
+### S1 — Show reset totals and keep download language marks readable
 - **Status**: pending
-- **Files**: `apps/downloads/src/components/downloads-view.component.tsx`, `apps/docs/tests/downloads.spec.ts`
+- **Files**: `apps/downloads/src/components/downloads-view.component.tsx`, `apps/downloads/src/components/downloads-chart.component.tsx`, `apps/downloads/src/styles/downloads.scss`, `apps/docs/tests/downloads.spec.ts`
 - **Gate**: type
 - **Decisions**: none
 - acceptance:
-  - "Run `bun test apps/docs/tests/downloads.spec.ts` with reset summary and stacked chart filtering coverage."
+  - "Run `bun test apps/docs/tests/downloads.spec.ts` with reset summary, stacked chart filtering and language icon checks."
 
 ## acceptance
 
-- Run `bun test apps/docs/tests/downloads.spec.ts` with reset summary and stacked chart filtering coverage.
+- Run `bun test apps/docs/tests/downloads.spec.ts` with reset summary, stacked chart filtering and language icon checks.
 
 ## Ledger
 
