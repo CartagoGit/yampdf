@@ -2,7 +2,7 @@
 id: x-2f0ed755
 title: "Balance shared navigation links and fade the page chrome edges"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-30
