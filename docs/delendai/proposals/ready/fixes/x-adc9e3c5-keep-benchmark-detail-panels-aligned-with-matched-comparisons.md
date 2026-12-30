@@ -30,7 +30,7 @@ A missing measurement on one side currently lets an unmatched outlier distort th
 
 ### S1 — Share paired metrics and present them as aligned comparison rows
 - **Status**: pending
-- **Files**: `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/benchmarks/src/components/studio-view.component.spec.ts`, `apps/benchmarks/src/data/measurement.service.ts`, `apps/benchmarks/src/styles/studio.scss`
+- **Files**: `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/benchmarks/src/components/studio-view.component.spec.ts`, `apps/benchmarks/src/data/measurement.service.ts`, `apps/benchmarks/src/styles/studio.scss`, `apps/benchmarks/src/components/coverage.component.tsx`
 - **Gate**: type
 - **Decisions**: Match by pair identifier per metric, retain zeros, and display the effective pair count. Use nested BEM and existing theme tokens.
 - acceptance:
