@@ -96,10 +96,17 @@ test("the mobile drawer keeps its footer at the bottom and scrolls independently
           width: 366, height: 440, deviceScaleFactor: 1, mobile: true,
         });
         const { background, ...point } = await browser.client.evaluate(`(async () => {
-          await new Promise(requestAnimationFrame);
-          await new Promise(requestAnimationFrame);
-          const { left, width, height } = document.querySelector('#site-drawer').getBoundingClientRect();
-          return { x: left + width / 2, y: Math.min(height, innerHeight) / 2, background: scrollY };
+          const drawer = document.querySelector('#site-drawer');
+          for (let frame = 0; frame < 60; frame++) {
+            await new Promise(requestAnimationFrame);
+            const { left, height } = drawer.getBoundingClientRect();
+            const x = left + 6;
+            const y = Math.min(height, innerHeight) / 2;
+            if (innerHeight === 440 && document.elementFromPoint(x, y) === drawer) {
+              return { x, y, background: scrollY };
+            }
+          }
+          throw Error('Could not find a wheel target in the drawer padding');
         })()`) as { x: number; y: number; background: number };
         for (let i = 0; i < 2; i++) {
           await browser.client.send("Input.dispatchMouseEvent", { type: "mouseWheel", ...point, deltaY: 900, deltaX: 0 });
@@ -471,9 +478,9 @@ test("localized shared navigation uses equal targets and fades only the page chr
         readyExpression: 'Boolean(document.querySelector("#theme + .dd-btn"))',
       });
       try {
-        for (const width of [1440, 1280, 1024, 961, 366]) {
+        for (const width of [1440, 1280, 1024, 961, 366, 320]) {
           await browser.client.send("Emulation.setDeviceMetricsOverride", {
-            width, height: 887, deviceScaleFactor: 1, mobile: width === 366,
+            width, height: 887, deviceScaleFactor: 1, mobile: width <= 700,
           });
           const result = await browser.client.evaluate(`(async () => {
             await new Promise(requestAnimationFrame);
@@ -483,7 +490,7 @@ test("localized shared navigation uses equal targets and fades only the page chr
             const surface = getComputedStyle(header, '::after');
             const footer = document.querySelector('.site-footer');
             const drawer = document.querySelector('#site-drawer');
-            if (innerWidth <= 700) {
+            if (innerWidth <= 700 && !drawer.open) {
               header.querySelector('[aria-controls="site-drawer"]').click();
               await Promise.all(drawer.getAnimations().map(animation => animation.finished));
             }
@@ -523,10 +530,37 @@ test("localized shared navigation uses equal targets and fades only the page chr
             padded: true, spaced: true, fits: true, interactive: true, headerFade: true, footerFade: width > 700,
           });
         }
+        for (const width of [320, 390]) {
+          await browser.client.send("Emulation.setDeviceMetricsOverride", {
+            width, height: 887, deviceScaleFactor: 1, mobile: true,
+          });
+          const measurements = [];
+          for (const route of ["playground/", "benchmarks/", "downloads/", "preview/"]) {
+            const url = new URL(`${base}${localePath}${route}`, server.url).href;
+            await browser.client.send("Page.navigate", { url });
+            await browser.client.trackNavigation(Date.now() + 15_000, 5_000);
+            await readHydratedShell(browser.client, url);
+            const layout = await browser.client.evaluate(`(() => {
+              const header = document.querySelector('.site-header');
+              const wordmark = header.querySelector('.brand-wordmark').getBoundingClientRect();
+              const mode = header.querySelector('.brand-mode').getBoundingClientRect();
+              const menu = header.querySelector('.site-menu').getBoundingClientRect();
+              return {
+                height: header.getBoundingClientRect().height,
+                menuTop: menu.top,
+                stacked: Math.abs(mode.left - wordmark.left) <= .5 && mode.top >= wordmark.bottom,
+                fits: mode.right <= menu.left,
+              };
+            })()`) as { height: number; menuTop: number; stacked: boolean; fits: boolean };
+            expect({ stacked: layout.stacked, fits: layout.fits }, `${locale} ${width} ${route}`).toEqual({ stacked: true, fits: true });
+            measurements.push([layout.height, layout.menuTop]);
+          }
+          expect(measurements, `${locale} ${width}`).toEqual(measurements.map(() => measurements[0]));
+        }
       } finally { await browser.close(); }
     }
   } finally {
     await server.stop(true);
     await rm(output, { recursive: true, force: true });
   }
-}, 35_000);
+}, 60_000);
