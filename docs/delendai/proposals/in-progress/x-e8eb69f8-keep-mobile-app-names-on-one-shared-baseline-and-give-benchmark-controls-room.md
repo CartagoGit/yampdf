@@ -2,7 +2,7 @@
 id: x-e8eb69f8
 title: "Keep mobile app names on one shared baseline and give benchmark controls room"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
