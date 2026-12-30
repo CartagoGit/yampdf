@@ -2,7 +2,7 @@
 id: x-9c45969b
 title: "Paint newly visible PDF pages during continuous preview scroll"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: preview
 date: 2026-12-29
@@ -29,18 +29,31 @@ The scroll handler schedules a 50 ms render by clearing the prior timer on each 
 - global_gate: none
 
 ### S1 — Coalesce sustained scroll without deferring work until idle
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/tests/performance.spec.ts`
 - **Gate**: type
 - **Decisions**: Allow one pending window timer, target the latest viewport when it fires, and preserve the current raster while work is in flight. Keep the separate crisp idle pass and revision cancellation on page/source changes.
 - acceptance:
   - "Run `bun test apps/preview/tests/performance.spec.ts --test-name-pattern=scroll`; demonstrate a newly exposed page paints before uninterrupted scroll ends, retained canvases stay painted on reverse scroll, and the 2000-page raster window stays bounded."
   - "Run `bun run typecheck` and `bun run validate`."
+- ledger: {"activeMs":79711,"agent":"gpt-6.2-sol","at":"2026-12-30T18:35:06.711Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-9c45969b-S1/continuous-preview-scroll","wallMs":79711}
+- shipped-in: `5dce5b6f5b39`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass apps/preview/tests/performance.spec.ts @929e97d
 
 ## acceptance
 
 - Run `bun test apps/preview/tests/performance.spec.ts --test-name-pattern=scroll`; demonstrate a newly exposed page paints before uninterrupted scroll ends, retained canvases stay painted on reverse scroll, and the 2000-page raster window stays bounded.
 - Run `bun run typecheck` and `bun run validate`.
+
+## Verification
+
+Commit `15c7f37be530dca5fbf5056e6bfed81604478b3b` implements the coalesced window timer and retains painted canvases. The implementation and its regression test were verified again at `3cef296bc02db62f339463f4a35e004b39181098` using Bun 1.5.0 and the pinned Chromium 158.0.8127.107 on Linux x64. The browser and native worker were reused from the local cache in offline mode.
+
+- `bun test apps/preview/tests/performance.spec.ts --test-name-pattern=scroll` passed four tests and 99 assertions. A newly exposed page painted before continuous scrolling ended, sampled reverse-scroll frames retained the same opaque canvas with ink, and the 2,000-page document retained at most nine canvases.
+- `bun test apps/preview/tests/viewer-window.spec.ts apps/preview/tests/viewer-layout.spec.ts` passed eleven tests and 684 assertions, including the bounded 400,000-page browser geometry fixture.
+- `bun run typecheck` and `bun run validate` passed.
 
 ## Ledger
 
