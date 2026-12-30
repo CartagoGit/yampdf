@@ -301,6 +301,7 @@ if (pr) {
 		};
 		const latestLedgerCheck = parsedPages.jobs?.build?.steps?.find(({ name }) => name === 'Verify release and docs artifact identity')?.run;
 		const pagesArtifact = parsedPages.jobs?.build?.steps?.find(({ uses }) => uses?.startsWith('actions/upload-pages-artifact@'));
+		const ledgerCommand = 'bun tools/scripts/ci/pages-release.script.ts --released-ledger';
 		const plannerStep = handoffSteps.find(({ run }) => run?.includes('pages-release.script.ts'))?.run;
 		if (docsDefinition['run-name'] !== "docs ${{ inputs.release_tag || 'refresh' }} ${{ inputs.distribution_ledger_sha || github.sha }}"
 			|| parsedPages['run-name'] !== 'pages ${{ inputs.release_tag }} ${{ inputs.docs_run_id }}'
@@ -312,12 +313,16 @@ if (pr) {
 			|| !plannerStep.includes('select(.head_sha == $sha and .id < $current)')
 			|| !plannerStep.includes('RUN_ATTEMPT') || !plannerStep.includes('event_blob')
 			|| !plannerStep.includes('refs/remotes/origin/main')
+			|| !plannerStep.includes(`ledger_sha=$(${ledgerCommand})`)
+			|| !plannerStep.includes('git rev-parse "$ledger_sha:releases/state.json"')
 			|| !plannerStep.includes('http.extraheader=AUTHORIZATION: basic')
 			|| !handoffSteps.some(({ run }) => run?.includes('gh workflow run docs.yml') && run.includes('--ref main'))
 			|| !handoffSteps.some(({ run, if: condition }) => run?.includes('gh workflow run pages.yml')
-				&& run.includes('--ref develop') && condition?.includes("steps.docs.outputs.docs_run_id != ''"))
+				&& run.includes('--ref develop') && condition?.includes("steps.docs.outputs.docs_run_id != ''")
+				&& run.includes(`ledger_sha=$(${ledgerCommand})`) && run.includes('if [[ "$ledger_sha" != "$EXPECTED_LEDGER_SHA" ]]'))
 			|| !latestLedgerCheck?.includes('refs/remotes/origin/develop:releases/state.json')
-			|| !latestLedgerCheck.includes('git log -1 --format=%H refs/remotes/origin/develop -- releases/state.json')
+			|| !latestLedgerCheck.includes(`test "$ledger_sha" = "$(${ledgerCommand})"`)
+			|| !latestLedgerCheck.includes('git merge-base --is-ancestor "$ledger_sha" refs/remotes/origin/develop')
 			|| !latestLedgerCheck.includes('previous_success')
 			|| parsedPages.jobs?.build?.outputs?.eligible !== '${{ steps.identity.outputs.eligible }}'
 			|| pagesArtifact?.if !== "steps.identity.outputs.eligible == 'true'"

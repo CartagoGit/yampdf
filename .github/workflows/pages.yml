@@ -26,6 +26,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0, persist-credentials: false }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.3 }
       - name: Verify release and docs artifact identity
         id: identity
         env:
@@ -67,7 +69,7 @@ jobs:
                   and all(.routes[]; type == "string")))
           ' "$manifest" > /dev/null
           ledger_sha=$(jq -er '.distributionLedgerRevision | select(test("^[a-f0-9]{40}$"))' "$manifest")
-          test "$ledger_sha" = "$(git log -1 --format=%H refs/remotes/origin/develop -- releases/state.json)"
+          test "$ledger_sha" = "$(bun tools/scripts/ci/pages-release.script.ts --released-ledger)"
           git merge-base --is-ancestor "$ledger_sha" refs/remotes/origin/develop
           git merge-base --is-ancestor "$tag_sha" "$ledger_sha"
           git show "${ledger_sha}:releases/state.json" | jq -e --arg tag "$RELEASE_TAG" --arg commit "$tag_sha" '
