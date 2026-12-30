@@ -414,7 +414,7 @@ export class PdfViewerController {
 		this.renderFitMode();
 	}
 
-	async prepare(candidate?: ViewerCandidate): Promise<PreparedViewer | null> {
+	async prepare(candidate?: ViewerCandidate, placement?: 'fit-first-page'): Promise<PreparedViewer | null> {
 		const sourcePdf = candidate?.pdf ?? this.pdf;
 		const pageCount = candidate?.info.pages ?? this.pageCount;
 		if (!sourcePdf || pageCount === 0) return null;
@@ -432,6 +432,15 @@ export class PdfViewerController {
 		const controller = new AbortController();
 		this.rasterController = controller;
 		const candidateGeometry = candidate ? boundsFromInfo(candidate.info) : undefined;
+		if (placement === 'fit-first-page' && candidateGeometry) {
+			const viewport = this.viewerSizing();
+			this.zoom = Math.min(1, calculateFitZoom([candidateGeometry.fallback], 'document-height', {
+				width: viewport.width, height: viewport.height - viewport.labelHeight,
+			}));
+			this.activePage = 1;
+			this.viewer.scrollTop = 0;
+			this.viewer.scrollLeft = 0;
+		}
 		let contentSha256 = '';
 		let rendered: PdfPageCanvasRender[];
 		try {
