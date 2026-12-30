@@ -2,7 +2,7 @@
 id: c-67966f61
 title: "Record physical paper, viewer fit and toolbar corrections in the prepared app notes"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-30
