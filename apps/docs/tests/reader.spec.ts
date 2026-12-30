@@ -54,6 +54,13 @@ async function exerciseReader(route: string, failAdapter: boolean) {
     });
     expect(requests.some((url) => /pdfview|pdf\.worker|inspect\.worker|yampdf\.wasm/.test(url))).toBe(false);
     if (route.includes("preview/")) {
+      const studioPdf = syntheticPdf([
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 500] /Resources << >> >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /Resources << >> >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 700] /Resources << >> >>",
+      ]);
       const secondPdf = syntheticPdf([
         "<< /Type /Catalog /Pages 2 0 R >>",
         "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
@@ -78,10 +85,36 @@ async function exerciseReader(route: string, failAdapter: boolean) {
             await new Promise(resolve => setTimeout(resolve, 30));
           }
         };
-        await openFile('${Buffer.from(pdf).toString('base64')}', 'private-test.pdf');
+        await openFile('${Buffer.from(studioPdf).toString('base64')}', 'private-test.pdf');
         const visible = Boolean(doc.querySelector('#pages canvas')?.getClientRects().length);
         const pages = doc.querySelector('#pageJumpTotal').textContent;
-        if (doc.querySelector('#zoomLevel').value === '125%') throw Error('Document zoom leaked to local PDF');
+        const zoom = doc.querySelector('#zoomLevel');
+        if (zoom.value === '125%') throw Error('Document zoom leaked to local PDF');
+        const viewer = doc.querySelector('#viewer');
+        const jump = doc.querySelector('#pageJump');
+        const pageTwo = () => doc.querySelector('#pages .pdf-sheet[data-page="2"]');
+        const topOffset = () => pageTwo()?.getBoundingClientRect().top
+          - (viewer.getBoundingClientRect().top + viewer.clientTop + parseFloat(getComputedStyle(viewer).paddingTop));
+        const waitFor = async (label, check) => {
+          for (let i = 0; i < 80; i++) {
+            if (check()) return;
+            await new Promise(resolve => setTimeout(resolve, 25));
+          }
+          throw Error(label + ': page ' + jump.value + ', top offset ' + topOffset() + ', zoom ' + zoom.value);
+        };
+        for (const fit of ['fitPageHeight', 'fitWidth']) {
+          zoom.value = '250%';
+          zoom.dispatchEvent(new Event('change', { bubbles: true }));
+          jump.value = '2';
+          jump.dispatchEvent(new Event('change', { bubbles: true }));
+          await waitFor('Middle page focus', () => jump.value === '2' && topOffset() < -20 && pageTwo()?.querySelector('canvas'));
+          doc.getElementById(fit).click();
+          await waitFor(fit, () => zoom.value !== '250%' && Math.abs(topOffset()) <= 1);
+          await new Promise(resolve => setTimeout(resolve, 200));
+          if (jump.value !== '2' || Math.abs(topOffset()) > 1 || !pageTwo()?.querySelector('canvas')) {
+            throw Error(fit + ' lost the local PDF page-two anchor after rendering');
+          }
+        }
         doc.querySelector('#returnToPreview').click();
         if (doc.querySelector('#zoomLevel').value !== '125%') throw Error('Lost browser zoom after local PDF');
         if (doc.querySelector('#pages canvas')) throw Error('Local PDF was retained after return');
@@ -91,7 +124,7 @@ async function exerciseReader(route: string, failAdapter: boolean) {
         if (!visible) throw new Error([doc.getElementById('localPdfStatus').textContent, doc.getElementById('status').textContent, doc.querySelector('#pages').innerHTML.slice(0, 100)].join(' '));
         return [visible, pages, Boolean(doc.querySelector('.studio-output').getClientRects().length), location.search];
       })()`);
-      expect(result).toEqual([true, "2", true, "?template=resume"]);
+      expect(result).toEqual([true, "3", true, "?template=resume"]);
       expect(requests).toContain("GET /yampdf/assets/studio/app.js");
       expect(requests.filter(url => !url.startsWith("GET /yampdf/") || url.includes("/api/") || url.includes("private-test"))).toEqual([]);
       return;

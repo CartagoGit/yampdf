@@ -203,6 +203,7 @@ export class PdfViewerController {
 	private scrollFrame = 0;
 	private pageCount = 0;
 	private resizeAnchor: ViewerScrollAnchor | null = null;
+	private fittedPageAnchor: ViewerScrollAnchor | null = null;
 	private resizeScheduleRevision = 0;
 	private exportable = false;
 	private lastInteractionAt: number | null = null;
@@ -658,7 +659,16 @@ export class PdfViewerController {
 		this.renderFitMode();
 	}
 
+	// Fit commands own the active page while their scroll position is intact.
+	private fittedPageIsAligned(): boolean {
+		const anchor = this.fittedPageAnchor;
+		if (!anchor || !this.layout || !this.track || !this.anchorIsCurrent(anchor)) return false;
+		const physicalOffset = this.track.toPhysical(this.layout.restoreAnchor(anchor));
+		return Math.abs(this.viewer.scrollTop - physicalOffset) <= 1;
+	}
+
 	private captureAnchor(): ViewerScrollAnchor | null {
+		if (this.fittedPageIsAligned()) return this.fittedPageAnchor;
 		const anchor = this.layout?.captureAnchor(this.logicalScrollTop(), this.viewerSizing().height / 2);
 		return anchor ? { ...anchor, documentRevision: this.documentRevision, publicationId: this.publicationId } : null;
 	}
@@ -829,7 +839,7 @@ export class PdfViewerController {
 		onComplete?: () => void,
 		invalidateCurrentRender = true,
 	): void {
-		if (!anchor) this.invalidateResizeAnchor();
+		if (invalidateCurrentRender) this.invalidateResizeAnchor();
 		this.cancelCrispRender();
 		if (invalidateCurrentRender) this.renderRevision++;
 		const geometryAnchor = anchor ?? this.captureAnchor();
@@ -864,7 +874,7 @@ export class PdfViewerController {
 		}, VIEWER_WINDOW_INTERVAL_MS);
 	}
 
-	private applyZoom(value: number): void {
+	private applyZoom(value: number, anchor: ViewerScrollAnchor | null = null): void {
 		const zoom = Math.min(PDF_ZOOM_MAX, Math.max(PDF_ZOOM_MIN, Number.isFinite(value) ? value : 1));
 		if (this.browserViewport) {
 			this.browserViewport.apply(zoom);
@@ -872,8 +882,9 @@ export class PdfViewerController {
 			return;
 		}
 		this.zoom = zoom;
+		this.fittedPageAnchor = anchor;
 		this.markInteraction();
-		this.scheduleCrispRender();
+		this.scheduleCrispRender(anchor);
 		this.scheduleWindowRender();
 	}
 
@@ -898,11 +909,19 @@ export class PdfViewerController {
 			return;
 		}
 		const bounds = this.geometry.measured.get(this.activePage) ?? this.geometry.fallback;
-		this.applyZoom(calculateFitZoom([bounds], mode, this.viewerSizing()));
+		this.applyZoom(calculateFitZoom([bounds], mode, this.viewerSizing()), {
+			page: this.activePage,
+			region: 'label',
+			position: 0,
+			viewportOffset: 0,
+			documentRevision: this.documentRevision,
+			publicationId: this.publicationId,
+		});
 	}
 
 	private focusPage(pageNumber: number): void {
 		if (!this.layout || !Number.isFinite(pageNumber)) return;
+		this.fittedPageAnchor = null;
 		this.markInteraction();
 		this.selectPage(Math.min(Math.max(1, Math.floor(pageNumber)), this.pageCount));
 		this.placeOnTrack(this.pageFocusOffset(this.layout, this.activePage));
@@ -1024,10 +1043,13 @@ export class PdfViewerController {
 		this.scrollFrame = requestAnimationFrame(() => {
 			this.scrollFrame = 0;
 			if (!this.layout) return;
-			const maxPhysicalScroll = Math.max(0, this.viewer.scrollHeight - this.viewer.clientHeight);
-			const atBottom = this.viewer.scrollTop >= maxPhysicalScroll - 1;
-			const page = atBottom ? this.pageCount : this.layout.pageAt(this.logicalScrollTop() + this.viewerSizing().height / 2);
-			if (page !== null) this.selectPage(page);
+			if (!this.fittedPageIsAligned()) {
+				this.fittedPageAnchor = null;
+				const maxPhysicalScroll = Math.max(0, this.viewer.scrollHeight - this.viewer.clientHeight);
+				const atBottom = this.viewer.scrollTop >= maxPhysicalScroll - 1;
+				const page = atBottom ? this.pageCount : this.layout.pageAt(this.logicalScrollTop() + this.viewerSizing().height / 2);
+				if (page !== null) this.selectPage(page);
+			}
 			this.mountSheets();
 			this.renderPageSummary();
 			this.scheduleWindowRender();
