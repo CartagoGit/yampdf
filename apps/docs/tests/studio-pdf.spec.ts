@@ -64,13 +64,25 @@ test("Pages opens only the selected native output and drops stale exports on edi
       rail.click();
       return rail.getAttribute('aria-expanded') === 'true' && document.querySelector('#measures').textContent.includes('mm');
     })()`)).toBe(true);
-    const edit = await client.evaluate(`(() => {
+    const edit = await client.evaluate(`(async () => {
+      const transfer = new DataTransfer();
+      const bytes = await (await fetch(document.querySelector('#downloadPdf').href)).blob();
+      transfer.items.add(new File([bytes], 'private.pdf', { type: 'application/pdf' }));
+      const input = document.querySelector('#localPdfFile');
+      input.files = transfer.files;
+      input.dispatchEvent(new Event('change'));
+      const back = document.querySelector('#returnToPreview');
+      for (let i = 0; i < 120 && back.hidden; i++) await new Promise(r => setTimeout(r, 25));
+      if (back.hidden || document.querySelector('#viewerSource').hidden) throw Error('Local document not shown');
       const html = document.querySelector('#html');
       html.value = '<p>Private edit</p>';
       html.dispatchEvent(new Event('input', { bubbles: true }));
-      return [!!document.querySelector('.studio-output').offsetWidth, !!document.querySelector('#downloadPdf[href], #openPdf[href]')];
+      back.click();
+      await new Promise(requestAnimationFrame);
+      return [!!document.querySelector('.studio-output').offsetWidth, !!document.querySelector('#downloadPdf[href], #openPdf[href]'),
+        document.querySelector('#viewerSource').hidden, back.hidden];
     })()`);
-    expect(edit).toEqual([true, false]);
+    expect(edit).toEqual([true, false, true, true]);
     corrupt = true;
     await client.evaluate(`(() => {
       const select = document.querySelector('#examples');
