@@ -1,24 +1,27 @@
+import { localizeWorkspace, type StudioLocale } from '../../../../libs/app-shell/workspace-navigation.ui.ts';
 import { BROWSER_PREVIEW_SOURCE_LIMIT, browserPageSize, browserPreviewShellDocument } from './browser-preview.model.ts';
 import { paintBrowserDocument } from './browser-preview.ui.ts';
 import type { PageSize } from '../client/page-size.ui.ts';
 import type { MediaAsset } from '../client/media.ui.ts';
+import type { Lang } from '../client/i18n.ui.ts';
+import type { PdfViewerController } from '../client/components/pdf-viewer.controller.ts';
+import type { PdfFitMode } from '../client/pdfview.ui.ts';
 
 interface StudioBindings {
+	pdfViewer: PdfViewerController;
 	html: HTMLTextAreaElement;
 	css: HTMLTextAreaElement;
 	styleType: HTMLSelectElement;
-	examples: HTMLSelectElement;
 	viewer: HTMLElement;
 	size(): PageSize | null;
 	assets(): readonly MediaAsset[];
-	applyTheme(value: string): void;
 }
 
 /** Replace the HTTP renderer only. The studio owns editing, templates and local PDF viewing. */
-export function mountStaticStudio({ html, css, styleType, examples, viewer, assets, size, applyTheme }: StudioBindings) {
+export function mountStaticStudio({ pdfViewer, html, css, styleType, viewer, assets, size }: StudioBindings) {
 	const root = document.documentElement;
 	const drafts = new Map<string, { html: string; css: string }>();
-	let active = '';
+	let active: string | undefined;
 	for (const editor of [html, css]) editor.addEventListener('input', () => {
 		if (active) drafts.set(active, { html: html.value, css: css.value });
 	});
@@ -33,37 +36,45 @@ export function mountStaticStudio({ html, css, styleType, examples, viewer, asse
 	print.setAttribute('aria-label', print.title);
 	document.querySelector('.result-panel-head')!.append(print);
 	const back = document.getElementById('returnToPreview')!;
+	let dimensions: readonly [number, number] = [210, 297];
+	let manualZoom: number | null = null;
+	const viewport = {
+		zoom: 1,
+		fit(mode: PdfFitMode) {
+			return pdfViewer.fitBrowserPage(mode, dimensions, output);
+		},
+		apply(zoom: number) {
+			manualZoom = zoom;
+			updateScale();
+		},
+	};
+	const updateScale = () => {
+		const body = output.contentDocument?.body;
+		if (!body || !output.clientWidth || !viewer.hidden) return;
+		viewport.zoom = manualZoom ?? Math.min(1, viewport.fit('width'));
+		body.style.zoom = String(viewport.zoom);
+	};
+	const fit = () => {
+		updateScale();
+		if (viewer.hidden) pdfViewer.setBrowserViewport(viewport);
+	};
 	const local = (open: boolean) => {
 		root.toggleAttribute('data-show-pdf', open);
 		viewer.hidden = !open;
 		back.hidden = !open;
+		if (open) pdfViewer.setBrowserViewport(null);
+		else fit();
 	};
-	local(false);
 	viewer.after(output);
-	document.addEventListener('yampdf:open-local-pdf', () => local(true), true);
+	local(false);
 	const syncLocal = () => local(!document.getElementById('viewerSource')!.hidden);
 	new MutationObserver(syncLocal).observe(document.getElementById('viewerSource')!, { attributes: true, attributeFilter: ['hidden'] });
 	back.addEventListener('click', () => local(false));
-	let width = 210;
-	const fit = () => {
-		const body = output.contentDocument?.body;
-		if (body) body.style.zoom = String(Math.min(1, Math.max(.1, (output.clientWidth - 32) / (width * 96 / 25.4))));
-	};
 	new ResizeObserver(fit).observe(output);
 	const paint = () => {
 		const doc = output.contentDocument;
 		const style = doc?.getElementById('browser-preview-user-style');
 		if (!doc || !style) return;
-		if (active !== examples.value) {
-			active = examples.value;
-			const draft = drafts.get(active);
-			if (draft) {
-				html.value = draft.html;
-				css.value = draft.css;
-				html.dispatchEvent(new Event('input', { bubbles: true }));
-				css.dispatchEvent(new Event('input', { bubbles: true }));
-			}
-		}
 		const oversize = html.value.length > BROWSER_PREVIEW_SOURCE_LIMIT || css.value.length > BROWSER_PREVIEW_SOURCE_LIMIT;
 		print.disabled = oversize;
 		if (oversize) {
@@ -71,8 +82,7 @@ export function mountStaticStudio({ html, css, styleType, examples, viewer, asse
 			style.textContent = '';
 			return;
 		}
-		const dimensions = browserPageSize(size(), css.value);
-		width = dimensions[0];
+		dimensions = browserPageSize(size(), css.value);
 		const images = Object.fromEntries(assets().map(asset => [asset.alias, asset.dataUrl]));
 		paintBrowserDocument(doc, style, html.value, styleType.value === 'css' ? css.value : '', images, dimensions);
 		fit();
@@ -92,19 +102,33 @@ export function mountStaticStudio({ html, css, styleType, examples, viewer, asse
 		document.getElementById('status')!.textContent = root.dataset.printStarted!;
 	});
 
-	examples.addEventListener('change', () => {
+	const applyTemplate = (id: string, restore: boolean) => {
+		const firstSelection = active === undefined && !new URLSearchParams(location.search).has('template');
+		active = id;
+		if (!restore) drafts.delete(id);
+		const draft = drafts.get(id);
+		if (draft) {
+			html.value = draft.html;
+			css.value = draft.css;
+			for (const editor of [html, css]) editor.dispatchEvent(new Event('input', { bubbles: true }));
+		}
 		local(false);
-		if (window.parent === window) return;
-		const url = new URL(parent.location.href);
-		if (examples.value) url.searchParams.set('template', examples.value);
+		if (firstSelection) return;
+		const url = new URL(location.href);
+		if (id) url.searchParams.set('template', id);
 		else url.searchParams.delete('template');
-		parent.history.replaceState(parent.history.state, '', url);
-	});
-	if (window.parent !== window) {
-		const host = parent.document.documentElement;
-		const sync = () => applyTheme(host.dataset.theme ?? 'brand');
-		sync();
-		new MutationObserver(sync).observe(host, { attributes: true, attributeFilter: ['data-theme'] });
-	}
-	return { paint, schedule };
+		if (url.href !== location.href) history.replaceState(history.state, '', url);
+	};
+	const locales: Record<Lang, StudioLocale> = JSON.parse(root.dataset.studioLocales!);
+	const localize = (language: Lang) => {
+		const copy = locales[language];
+		root.dataset.tooLong = copy.tooLong;
+		root.dataset.printStarted = copy.printStarted;
+		print.title = label.textContent = copy.print;
+		print.setAttribute('aria-label', copy.print);
+		output.title = copy.print;
+		localizeWorkspace(copy);
+	};
+	localize(root.lang as Lang);
+	return { paint, schedule, applyTemplate, localize };
 }

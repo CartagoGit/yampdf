@@ -6,6 +6,28 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.68.0] - 2026-12-30
+
+Lifecycle stage: alpha.
+
+- YamPdf Preview 0.11.13. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf Benchmarks Studio 0.1.23. See [component changelog](apps/benchmarks/CHANGELOG.md).
+- YamPdf package downloads 0.1.35. See [component changelog](apps/downloads/CHANGELOG.md).
+- YamPdf Documentation dashboard 0.1.14. See [component changelog](apps/docs/CHANGELOG.md).
+
+### Added
+
+- Build a shared gallery of professional print templates with original photography
+
+### Fixed
+
+- Preserve HTML and CSS drafts across rapid template switches
+- Share zoom and fit commands and release local PDF state on return
+- Serve the full CLI workspace directly with shared responsive navigation
+- Keep PDF loader and fit calculations in the viewer bundle
+- Illustrate the gallery and replace simulated codes with readable symbols
+- Find templates by paper size and spaced dimensions
+
 ## [0.67.0] - 2026-12-30
 
 Lifecycle stage: alpha.

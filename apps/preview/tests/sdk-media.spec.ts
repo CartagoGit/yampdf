@@ -36,9 +36,9 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const TEMPLATE_ROOT = join(HERE, '../templates');
 const ASSET_ROOT = join(HERE, '../public/template-assets');
 const TEMPLATE_IDS = [
-	'badge', 'case-study', 'catalog', 'certificate', 'event-ticket', 'invoice',
-	'label', 'labels', 'lookbook', 'magazine', 'menu', 'mixed', 'portfolio',
-	'proposal', 'recipe', 'report', 'resume', 'shipping-label', 'unicode',
+	'badge', 'case-study', 'catalog', 'certificate', 'delivery-note', 'event-ticket', 'invoice',
+	'label', 'labels', 'lookbook', 'magazine', 'menu', 'mixed', 'photo-resume', 'portfolio', 'presentation',
+	'proposal', 'recipe', 'report', 'resume', 'service-agreement', 'shipping-label', 'unicode',
 ] as const;
 
 interface TemplateArchiveRecord {
@@ -288,6 +288,35 @@ describe('local media records', () => {
 });
 
 describe('portable built-in data variants', () => {
+	test('projects business references and addresses as text while preserving totals and barcode', () => {
+		const registry = JSON.parse(readFileSync(join(TEMPLATE_ROOT, 'data-variants.registry.json'), 'utf8')) as DataVariantRegistry;
+		const project = new Function('item', 'index', 'asset', 'base', registry.projection);
+		for (const [id, fields, fixed] of [
+			['invoice', ['copy', 'invoiceNumber', 'purchaseOrder'], '€4,422.68'],
+			['shipping-label', ['copy', 'street', 'postalCode'], 'Code 128 YM-204-26'],
+			['delivery-note', ['copy', 'deliveryNumber', 'purchaseOrder'], '738 lb'],
+		] as const) {
+			const template = readTemplate(id);
+			for (const variant of registry.variants.filter((entry) => entry.templateId === id)) {
+				const preset = BUILTIN_DATA_PRESETS.find((entry) => entry.id === variant.id)!;
+				for (const field of fields) {
+					const label = preset.schema!.find((entry) => entry.field === field)!.label!;
+					expect(Object.keys(label).sort()).toEqual(['en', 'es', 'fr', 'pt']);
+					expect(new Set(variant.data.map((row) => row[field])).size).toBe(variant.data.length);
+					const escaped = project({ [field]: "<i>&\"'" }, 0, null, template);
+					expect(escaped.html).toContain('&lt;i&gt;&amp;&quot;&#39;');
+				}
+				for (const row of variant.data) {
+					const { html } = project(row, 0, null, template);
+					for (const field of fields) expect(html).toContain(row[field] as string);
+					expect(html).toContain(fixed);
+					if (id === 'invoice') expect(html.split(row.invoiceNumber).length).toBe(3);
+					if (id === 'shipping-label') expect(html.split('YM-204-26').length).toBe(3);
+				}
+			}
+		}
+	});
+
 	test('indexes at least three material bilingual ordinary presets for every canonical template', async () => {
 		const registry = JSON.parse(readFileSync(join(TEMPLATE_ROOT, 'data-variants.registry.json'), 'utf8')) as DataVariantRegistry;
 		expect(registry).toMatchObject({ format: 'yampdf-data-variants', version: 1 });
@@ -329,6 +358,8 @@ describe('portable built-in data variants', () => {
 						size: template.size,
 					});
 					expect(generated.html).not.toBe(template.html);
+					expect(generated.html).not.toContain('data-yampdf-variant');
+					expect(generated.html.match(/<img[^>]*>/gu)).toEqual(template.html.match(/<img[^>]*>/gu));
 					expect(JSON.stringify(generated)).not.toMatch(/https?:\/\//u);
 					projectedRows.push(generated.html);
 				}
@@ -368,13 +399,14 @@ describe('portable built-in data variants', () => {
 	});
 
 	test('image-based templates use distinct visuals and the resume remains text only', async () => {
+		const textOnly = new Set(['labels', 'presentation', 'proposal', 'resume', 'unicode']);
 		const primaryDigests = new Set<string>();
 		for (const templateId of TEMPLATE_IDS) {
 			const template = readTemplate(templateId);
 			const assets = await parseMediaArchive(template.mediaArchive);
 			const byAlias = new Map(assets.map((asset) => [asset.alias, asset]));
 			const references = [...`${template.html}\n${template.css}`.matchAll(/asset:([a-zA-Z0-9_-]+)/gu)].map((match) => match[1]!);
-			if (templateId === 'resume') {
+			if (textOnly.has(templateId)) {
 				expect(assets).toEqual([]);
 				expect(references).toEqual([]);
 				expect(template.html).not.toMatch(/<img\b/iu);
@@ -389,10 +421,10 @@ describe('portable built-in data variants', () => {
 			expect(new Set(sectionDigests).size, `${templateId} repeats a visual within its document`).toBe(sectionDigests.length);
 			primaryDigests.add(sectionDigests[0]!);
 		}
-		expect(primaryDigests.size).toBe(TEMPLATE_IDS.length - 1);
+		expect(primaryDigests.size).toBe(TEMPLATE_IDS.length - textOnly.size);
 	});
 
-	test('ships compact licensed sources and distinct archive-only derivatives with complete provenance', async () => {
+	test('ships compact licensed sources and distinct portable photographs and machine-readable codes with complete provenance', async () => {
 		const expectedSources = ['architecture.webp', 'botanical.webp', 'objects.webp', 'people.webp', 'product.webp', 'workspace.webp'];
 		const actualFiles = readdirSync(ASSET_ROOT).filter((name) => name.endsWith('.webp')).sort();
 		expect(actualFiles).toEqual(expectedSources);
@@ -431,6 +463,7 @@ describe('portable built-in data variants', () => {
 		for (const variant of registry.variants) {
 			for (const row of variant.data) if (typeof row.image === 'string') variantAliases.add(row.image);
 		}
+		let galleryBytes = 0;
 		const embeddedAliases = new Set<string>();
 		const embeddedChecksums = new Set<string>();
 		for (const templateId of TEMPLATE_IDS) {
@@ -438,10 +471,19 @@ describe('portable built-in data variants', () => {
 			const assets = await parseMediaArchive(template.mediaArchive);
 			for (const asset of assets) {
 				const bytes = dataUrlBytes(asset.dataUrl);
-				expect(bytes.byteLength).toBeLessThanOrEqual(48 * 1024);
+				expect(bytes.byteLength).toBeLessThanOrEqual(128 * 1024);
 				const dimensions = webpDimensions(bytes);
-				expect(dimensions.width).toBeLessThanOrEqual(720);
-				expect(dimensions.height).toBeLessThanOrEqual(480);
+				galleryBytes += bytes.byteLength;
+				if (asset.alias.endsWith('-symbol')) {
+					const symbol = provenance.assets.find((entry) => entry.alias === asset.alias);
+					expect(symbol?.category).toBe('symbol');
+					expect(bytes.subarray(12, 16).toString('ascii')).toBe('VP8L');
+					expect(template.html).toContain(`alt="${symbol?.symbology} ${symbol?.payload}"`);
+					expect(dimensions.height).toBeGreaterThanOrEqual(500);
+				} else {
+					expect(Math.max(dimensions.width, dimensions.height)).toBeGreaterThanOrEqual(880);
+					expect(Math.min(dimensions.width, dimensions.height)).toBeGreaterThanOrEqual(480);
+				}
 				const checksum = createHash('sha256').update(bytes).digest('hex');
 				expect(embeddedChecksums.has(checksum), `${templateId}/${asset.alias} duplicates another visual`).toBe(false);
 				embeddedChecksums.add(checksum);
@@ -449,6 +491,8 @@ describe('portable built-in data variants', () => {
 				expect(entry).toMatchObject({
 					file: `${asset.alias}.webp`,
 					storage: 'template-archive',
+					templateId,
+					category: templateId === 'invoice' ? 'wordmark' : asset.alias.endsWith('-symbol') ? 'symbol' : 'photograph',
 					alias: asset.alias,
 					sha256: checksum,
 					bytes: bytes.byteLength,
@@ -459,7 +503,8 @@ describe('portable built-in data variants', () => {
 				embeddedAliases.add(asset.alias);
 			}
 		}
-		expect(embeddedAliases.size).toBeGreaterThanOrEqual(54);
+		expect(galleryBytes).toBeLessThanOrEqual(1024 * 1024);
+		expect(embeddedAliases.size).toBeGreaterThanOrEqual(18);
 		expect([...variantAliases].every((alias) => embeddedAliases.has(alias))).toBe(true);
 		expect(provenance.assets).toHaveLength(expectedSources.length + embeddedAliases.size);
 		expect([...embeddedChecksums].every((checksum) => !physicalChecksums.has(checksum))).toBe(true);

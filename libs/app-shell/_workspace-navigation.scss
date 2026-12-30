@@ -1,0 +1,145 @@
+.site-menu {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--ink);
+  background: var(--panel-soft);
+  border: 0;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: color var(--speed), background-color var(--speed);
+  &:hover { color: var(--accent-text); background: var(--panel); }
+}
+
+html:has(.site-drawer[open]) { overflow: hidden; }
+
+.site-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(23rem, 92vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
+  border: 0;
+  background: linear-gradient(215deg, color-mix(in srgb, var(--accent) 15%, transparent), transparent 60%), var(--surface);
+  color: var(--ink);
+  overscroll-behavior: contain;
+  translate: 100% 0;
+  transition: translate var(--speed-slow) var(--motion-emphasized),
+    display var(--speed-slow) allow-discrete, overlay var(--speed-slow) allow-discrete;
+  &::backdrop {
+    background: rgb(3 12 33 / 55%);
+    opacity: 0;
+    transition: opacity var(--speed-slow), display var(--speed-slow) allow-discrete, overlay var(--speed-slow) allow-discrete;
+  }
+  &[open] {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    translate: 0 0;
+    &::backdrop { opacity: 1; }
+  }
+  &__heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font: 1.25rem/1.2 Georgia, serif;
+  }
+  .app-shell__navigation {
+    order: 0;
+    grid-template-columns: 1fr;
+    flex: none;
+    a { min-height: 46px; justify-content: start; gap: .85rem; }
+  }
+  .app-shell__tools { flex: none; }
+  .app-shell__controls {
+    gap: var(--space-3);
+    grid-template-columns: minmax(0, 1fr);
+    .dd-btn { min-height: 44px; }
+    .dd-menu { max-height: min(15rem, 32dvh); }
+  }
+  .site-footer {
+    margin-top: auto;
+    padding: 1rem 0 0;
+    view-transition-name: none;
+    flex: none;
+    gap: 0;
+  }
+}
+
+@starting-style {
+  .site-drawer[open] { translate: 100% 0; }
+  .site-drawer[open]::backdrop { opacity: 0; }
+}
+
+.site-footer {
+  padding: .65rem var(--page-gutter);
+  border: 0;
+  gap: .35rem;
+  grid-template-columns: auto auto 1fr;
+  font-size: .79rem;
+  color: var(--muted);
+  container-type: inline-size;
+
+  &__identity, &__version, &__links, &__owner, .f-links {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+  }
+  &__identity, &__owner { flex-wrap: wrap; column-gap: .5rem; }
+  &__owner {
+    justify-self: end;
+    small { font-size: inherit; text-align: center; }
+  }
+  &__version { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .f-link {
+    color: inherit;
+    border: 0;
+    background: transparent;
+    width: 2.45rem;
+    height: 2.75rem;
+    &:hover, &:focus-visible { color: var(--ink); background: var(--panel-soft); box-shadow: none; }
+    &:focus-visible { outline: 2px solid var(--focus); }
+  }
+  .profile-icon--cartago {
+    display: block;
+    background: currentColor;
+    mask: url("./branding/cartago-current.svg") center / contain no-repeat;
+  }
+  @container (width < 57rem) {
+    &__owner { grid-column: 1 / -1; justify-self: center; }
+    &__links { grid-column: 2 / -1; }
+  }
+  @container (width < 36rem) {
+    &__identity, &__links { grid-column: 1 / -1; }
+    &__owner { flex-direction: column; row-gap: .25rem; }
+    &__version { font-size: .74rem; }
+    .f-link { width: min(44px, 16cqi); }
+    &__version .f-link { width: 1.8rem; }
+  }
+}
+
+.site-header.app-shell__bar {
+  align-items: center;
+  .app-shell__navigation { border: 0; }
+  .app-shell__navigation a { white-space: nowrap; }
+  @media (min-width: 961px) and (max-width: 1240px) {
+    .app-shell__navigation {
+      order: 0;
+      flex: 1 1 auto;
+      grid-auto-columns: minmax(0, auto);
+      a { flex-direction: column; font-size: .73rem; gap: .15rem; }
+    }
+    .app-shell__controls { grid-template-columns: repeat(2, minmax(0, 7rem)); }
+    .sub { display: none; }
+  }
+  .site-menu[hidden] { display: none; }
+  @media (max-width: 700px) {
+    .app-shell__brand { flex: 1; }
+    .sub { display: none; }
+  }
+}

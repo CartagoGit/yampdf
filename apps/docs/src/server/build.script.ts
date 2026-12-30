@@ -3,11 +3,9 @@ import { dirname, join, resolve } from "node:path";
 import { render } from "preact-render-to-string";
 import { h, type ComponentChildren } from "preact";
 import { compile } from "sass";
-import { BROWSER_PREVIEW_COPY } from "../components/browser-preview-copy.constant.ts";
-import { PreviewChrome } from "../../../../libs/app-shell/preview-chrome.component.tsx";
 import { buildPreviewClient } from "../../../preview/src/server/client-build.service.ts";
 import { DocsThemeBootstrap, SiteLayout, SiteVersions } from "../components/site-layout.component";
-import { brandAssetHref, BRAND_ASSET_DIRECTORY, BRAND_ASSETS } from "../../../../libs/app-shell/brand-assets.constant.ts";
+import { BRAND_ASSET_DIRECTORY, BRAND_ASSETS } from "../../../../libs/app-shell/brand-assets.constant.ts";
 import { buildBrandLogoVariants } from "../../../../libs/app-shell/brand-variants.service.ts";
 import { StudioView } from "../../../benchmarks/src/components/studio-view.component";
 import { readStudioNativeCapacity, readStudioSnapshot, studioArtifactPath } from "../../../benchmarks/src/data/studio-evidence.service";
@@ -181,24 +179,17 @@ export async function buildBenchmarksPages(
   return PREVIEW_LINK_LOCALES.length;
 }
 
-async function buildStudio(root: string, output: string, base: string): Promise<void> {
+async function buildStudio(root: string, output: string): Promise<void> {
   const preview = join(root, "apps/preview");
   const directory = join(output, "assets/studio");
   const { bundle, style } = await buildPreviewClient(join(preview, "src/client"));
-  const shell = await readFile(join(preview, "public/index.html"), "utf8");
   await mkdir(join(directory, "preview-chunks"), { recursive: true });
   await Promise.all(bundle.outputs.map(async asset => {
     await writeFile(join(directory, asset.path), new Uint8Array(await asset.arrayBuffer()));
   }));
-  await writeFile(join(directory, "style.css"), style.css);
-  for (const locale of PREVIEW_LINK_LOCALES) {
-    const chrome = render(h(PreviewChrome, { locale, assetBase: base, translateInPlace: true }));
-    const html = shell.replace('<html lang="en"', `<html lang="${locale}" data-static-studio data-too-long="${BROWSER_PREVIEW_COPY[locale].tooLong}" data-print-started="${BROWSER_PREVIEW_COPY[locale].printStarted}" data-print="${BROWSER_PREVIEW_COPY[locale].print}" data-reader-assets="${base}assets/"`)
-      .replace('href="/style.css"', 'href="./style.css"').replace('src="/app.js"', 'src="./app.js"')
-      .replace('href="/favicon.svg"', `href="${brandAssetHref(base, "favicon")}"`)
-      .replace('<div id="preview-chrome"></div>', `<div id="preview-chrome">${chrome}</div>`);
-    await writeFile(join(directory, locale + ".html"), html);
-  }
+  const css = style.css.replace(/url\((["']?)(?:\.|)\/branding\/cartago-current\.svg\1\)/g, 'url("../branding/cartago-current.svg")');
+  await writeFile(join(directory, "style.css"), css);
+
 }
 
 async function buildReader(repositoryRoot: string, assets: string): Promise<void> {
@@ -290,7 +281,7 @@ ${studioStyles}`);
     }
   }
   await buildReader(repositoryRoot, join(output, "assets"));
-  await buildStudio(repositoryRoot, output, base);
+  await buildStudio(repositoryRoot, output);
   const controls = await Bun.build({
     entrypoints: [join(appRoot, "src/client/site-controls.ui.ts")],
     splitting: true,

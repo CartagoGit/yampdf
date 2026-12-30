@@ -1,3 +1,5 @@
+import { formatHtml } from '../src/client/format.ui.ts';
+import { type BuiltinTemplateId, BUILTIN_TEMPLATE_IDS, BUILTIN_TEMPLATE_REGISTRY } from '../src/client/template-gallery.registry.ts';
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
@@ -1286,7 +1288,7 @@ const INITIAL_SCENARIO = `
     || (secondaryFirst.top - primaryLast.top >= 20 && secondaryFirst.top >= primaryLast.bottom - 1);
   window.__s11Step = 'studio-templates';
   click('editorTabTemplates');
-  await wait(() => !byId('editorTemplatesPanel').hidden && document.querySelectorAll('#templateQuickList [data-example-id]').length >= 19, 5000);
+  await wait(() => !byId('editorTemplatesPanel').hidden && document.querySelectorAll('#templateQuickList [data-example-id]').length >= ${BUILTIN_TEMPLATE_IDS.length}, 5000);
   const templateLibraryCards = [...document.querySelectorAll('#templateQuickList [data-example-id]')];
   const templateLibraryCount = templateLibraryCards.length;
   const templateVariantsVisible = templateLibraryCards.every((card) => {
@@ -2905,7 +2907,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 			expect(result).toMatchObject({
 				studioTabOrder: true,
 				studioTabsSeparated: true,
-				templateLibraryCount: 19,
+				templateLibraryCount: BUILTIN_TEMPLATE_IDS.length,
 				templateVariantsVisible: true,
 				htmlCopyExact: true,
 				stylesCopyExact: true,
@@ -4406,6 +4408,11 @@ test('live preview batches a typing burst into one request with the latest sourc
 	}
 }, 45_000);
 
+async function editorHtmlLiteral(id: BuiltinTemplateId): Promise<string> {
+	const { html } = BUILTIN_TEMPLATE_REGISTRY.get(id)!.record;
+	return JSON.stringify((await formatHtml(html)).trim());
+}
+
 test('shipping-label preserves page geometry when opening Styles and switching CSS to SCSS', async () => {
 	const server = await createPreviewServer({ port: 0 });
 	let browser: BrowserHarness | null = null;
@@ -4442,7 +4449,7 @@ test('shipping-label preserves page geometry when opening Styles and switching C
 			byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
 			byId('examples').value = 'shipping-label';
 			byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
-			await wait(() => byId('html').value.includes('YAM / EXPRESS') && byId('size').value === 'custom');
+			await wait(() => byId('html').value.trim() === ${await editorHtmlLiteral('shipping-label')} && byId('size').value === 'custom');
 			const css = await render('css');
 			byId('editorTabOptions').click();
 			await wait(() => !byId('editorOptionsPanel').hidden);
@@ -4480,8 +4487,29 @@ test('template gallery search localizes, ignores accents, and keeps selection an
 			document.getElementById('editorTabTemplates').click();
 			return true;
 		})()`);
-		await evaluateEventually(browser.client, `document.querySelectorAll('#templateQuickList [data-example-id]').length === 19
+		await evaluateEventually(browser.client, `document.querySelectorAll('#templateQuickList [data-example-id]').length === ${BUILTIN_TEMPLATE_IDS.length}
 			&& document.querySelector('#templateLibraryHeading')?.textContent === 'Plantillas'`);
+		for (const [query, expected] of [
+			['a5', ['badge', 'recipe', 'unicode']],
+			['100mm × 150mm', ['shipping-label']],
+			['100X150mm', ['shipping-label']],
+			['100 mm × 150 mm', ['shipping-label']],
+			['@page', ['mixed']],
+			['100 x 50', ['label']],
+		] as const) {
+			const results = await browser.client.evaluate(`(() => {
+				const search = document.getElementById('templateQuickSearch');
+				search.value = ${JSON.stringify(query)};
+				search.dispatchEvent(new Event('input', { bubbles: true }));
+				return [...document.querySelectorAll('#templateQuickList [data-example-id]:not([hidden])')]
+					.map((item) => {
+						const detail = item.querySelector('small');
+						if (!detail.clientWidth || detail.scrollWidth > detail.clientWidth) throw new Error('Clipped template details');
+						return item.dataset.exampleId;
+					}).sort();
+			})()`);
+			expect(results).toEqual(expected);
+		}
 		const matches = await browser.client.evaluate(`(() => {
 			const search = document.getElementById('templateQuickSearch');
 			search.focus();
@@ -4496,7 +4524,7 @@ test('template gallery search localizes, ignores accents, and keeps selection an
 		expect(matches).toEqual({ label: 'Buscar plantillas', focused: true, ids: ['case-study'] });
 		await browser.client.evaluate(`document.querySelector('#templateQuickList [data-example-id="case-study"]').click()`);
 		await evaluateEventually(browser.client, `document.getElementById('examples').value === 'case-study'
-			&& document.getElementById('html').value.includes('The calm')`);
+			&& document.getElementById('html').value.trim() === ${await editorHtmlLiteral('case-study')}`);
 		await browser.client.evaluate(`(() => {
 			const search = document.getElementById('templateQuickSearch');
 			search.value = 'invoice';
@@ -4537,7 +4565,7 @@ test('template gallery search localizes, ignores accents, and keeps selection an
 		expect(JSON.parse(String(idMatch))).toEqual(['shipping-label']);
 		await browser.client.evaluate(`document.querySelector('#templateQuickList [data-example-id="shipping-label"]').click()`);
 		await evaluateEventually(browser.client, `document.getElementById('examples').value === 'shipping-label'
-			&& document.getElementById('html').value.toLowerCase().includes('shipping')`);
+			&& document.getElementById('html').value.trim() === ${await editorHtmlLiteral('shipping-label')}`);
 		for (const [locale, query, name] of [
 			['en', 'resume', 'One-column resume'],
 			['es', 'curriculum', 'Currículum de una columna'],
@@ -4552,8 +4580,8 @@ test('template gallery search localizes, ignores accents, and keeps selection an
 			})()`);
 			await evaluateEventually(browser.client, `(() => {
 				const cards = [...document.querySelectorAll('#templateQuickList [data-example-id]:not([hidden])')];
-				return cards.length === 1 && cards[0].dataset.exampleId === 'resume'
-					&& cards[0].textContent.includes(${JSON.stringify(name)});
+				return cards.length === 2 && cards.some(card => card.dataset.exampleId === 'photo-resume')
+					&& cards.some(card => card.dataset.exampleId === 'resume' && card.textContent.includes(${JSON.stringify(name)}));
 			})()`);
 		}
 		await browser.client.evaluate(`document.querySelector('#templateQuickList [data-example-id="resume"]').click()`);
@@ -4565,7 +4593,7 @@ test('template gallery search localizes, ignores accents, and keeps selection an
 			const bytes = await response.arrayBuffer();
 			return {
 				selection: document.getElementById('examples').value,
-				editableName: document.getElementById('html').value.includes('Mara Example'),
+				editableName: document.getElementById('html').value.includes('Mara Soler'),
 				pages: generation.finalPageCount,
 				sha256: response.headers.get('x-yampdf-pdf-sha256'),
 				expectedSha256: generation.pdfSha256,

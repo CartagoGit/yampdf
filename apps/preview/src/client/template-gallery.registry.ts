@@ -2,6 +2,7 @@ import badge from '../../templates/badge.template.json';
 import caseStudy from '../../templates/case-study.template.json';
 import catalog from '../../templates/catalog.template.json';
 import certificate from '../../templates/certificate.template.json';
+import deliveryNote from '../../templates/delivery-note.template.json';
 import eventTicket from '../../templates/event-ticket.template.json';
 import invoice from '../../templates/invoice.template.json';
 import label from '../../templates/label.template.json';
@@ -10,11 +11,14 @@ import lookbook from '../../templates/lookbook.template.json';
 import magazine from '../../templates/magazine.template.json';
 import menu from '../../templates/menu.template.json';
 import mixed from '../../templates/mixed.template.json';
+import photoResume from '../../templates/photo-resume.template.json';
 import portfolio from '../../templates/portfolio.template.json';
+import presentation from '../../templates/presentation.template.json';
 import proposal from '../../templates/proposal.template.json';
 import recipe from '../../templates/recipe.template.json';
 import report from '../../templates/report.template.json';
 import resume from '../../templates/resume.template.json';
+import serviceAgreement from '../../templates/service-agreement.template.json';
 import shippingLabel from '../../templates/shipping-label.template.json';
 import unicode from '../../templates/unicode.template.json';
 import type { TemplateRecord } from './template-manager.ui.ts';
@@ -25,30 +29,6 @@ export const TEMPLATE_ARCHIVE_VERSION = 3;
 export function isTemplateArchiveVersion(value: unknown): value is 1 | 2 | typeof TEMPLATE_ARCHIVE_VERSION {
 	return value === 1 || value === 2 || value === TEMPLATE_ARCHIVE_VERSION;
 }
-
-export const BUILTIN_TEMPLATE_IDS = [
-	'badge',
-	'case-study',
-	'catalog',
-	'certificate',
-	'event-ticket',
-	'invoice',
-	'label',
-	'labels',
-	'lookbook',
-	'magazine',
-	'menu',
-	'mixed',
-	'portfolio',
-	'proposal',
-	'recipe',
-	'report',
-	'resume',
-	'shipping-label',
-	'unicode',
-] as const;
-
-export type BuiltinTemplateId = typeof BUILTIN_TEMPLATE_IDS[number];
 
 interface TemplateArchive {
 	format: string;
@@ -69,11 +49,12 @@ const LEGACY_TEMPLATE_ALIASES = Object.freeze({
 	}),
 }) satisfies Readonly<Record<number, Readonly<Record<string, BuiltinTemplateId>>>>;
 
-const BUILTIN_SOURCES: readonly (readonly [BuiltinTemplateId, unknown])[] = [
+const BUILTIN_SOURCES = [
 	['badge', badge],
 	['case-study', caseStudy],
 	['catalog', catalog],
 	['certificate', certificate],
+	['delivery-note', deliveryNote],
 	['event-ticket', eventTicket],
 	['invoice', invoice],
 	['label', label],
@@ -82,14 +63,22 @@ const BUILTIN_SOURCES: readonly (readonly [BuiltinTemplateId, unknown])[] = [
 	['magazine', magazine],
 	['menu', menu],
 	['mixed', mixed],
+	['photo-resume', photoResume],
 	['portfolio', portfolio],
+	['presentation', presentation],
 	['proposal', proposal],
 	['recipe', recipe],
 	['report', report],
 	['resume', resume],
+	['service-agreement', serviceAgreement],
 	['shipping-label', shippingLabel],
 	['unicode', unicode],
-];
+] as const;
+
+export type BuiltinTemplateId = (typeof BUILTIN_SOURCES)[number][0];
+export const BUILTIN_TEMPLATE_IDS: readonly BuiltinTemplateId[] = Object.freeze(
+	BUILTIN_SOURCES.map(([id]) => id),
+);
 
 function immutableArchive(source: unknown, expectedId: BuiltinTemplateId): Readonly<TemplateArchive> {
 	const parsed = structuredClone(source) as TemplateArchive;
