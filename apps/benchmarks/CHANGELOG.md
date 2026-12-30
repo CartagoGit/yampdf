@@ -4,6 +4,14 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.14 - 2026-12-30
+
+### Fixed
+
+- Align paired measurements and fit comparison tables on screen
+- Switch crowded tablet columns to paired summaries
+- Keep superseded input revisions in comparison history
+
 ## 0.1.13 - 2026-12-29
 
 ### Added
