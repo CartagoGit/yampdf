@@ -30,7 +30,7 @@ A code panel can hide its last lines and the separate toolbar detaches Copy from
 
 ### S1 — Share one responsive code dialog between Preview and site code blocks
 - **Status**: pending
-- **Files**: `new:libs/app-shell/code-focus.ui.ts`, `new:libs/app-shell/_code-focus.scss`, `libs/app-shell/code-panel.ui.ts`, `libs/app-shell/_code-panel.scss`, `apps/preview/src/client/components/copy-code-control.component.tsx`, `apps/preview/src/client/components/summary-workspace.component.tsx`, `apps/preview/src/client/copy-code.ui.ts`, `apps/preview/src/client/styles/components/_buttons.scss`, `apps/preview/src/client/styles/components/_summary.scss`, `apps/preview/src/client/styles/components/_viewer.scss`, `apps/preview/src/features/summary/summary-feature.service.ts`, `apps/docs/tests/playground.spec.ts`
+- **Files**: `new:libs/app-shell/code-focus.ui.ts`, `new:libs/app-shell/_code-focus.scss`, `libs/app-shell/code-panel.ui.ts`, `libs/app-shell/_code-panel.scss`, `apps/preview/src/client/components/copy-code-control.component.tsx`, `apps/preview/src/client/components/summary-workspace.component.tsx`, `apps/preview/src/client/copy-code.ui.ts`, `apps/preview/src/client/styles/components/_buttons.scss`, `apps/preview/src/client/styles/components/_summary.scss`, `apps/preview/src/client/styles/components/_viewer.scss`, `apps/preview/src/features/summary/summary-feature.service.ts`, `apps/docs/tests/playground.spec.ts`, `apps/docs/tests/code-panels.spec.ts`
 - **Gate**: type
 - **Decisions**: Use a native dialog opened on demand with the current source, wrap or scroll on small screens, retain selected file and keyboard focus when dismissed. Reuse shared clipboard, translations and highlighters and preserve ZIP download.
 - acceptance:
