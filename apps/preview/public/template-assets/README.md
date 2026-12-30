@@ -9,10 +9,14 @@ These six reviewed CC BY 2.0 photographs represent the preview's architecture, b
 - `product.webp` - "Chair product shoot" by minhquanfoto.
 - `workspace.webp` - "Desk | San Francisco" by blupics.
 
-`provenance.json` is the complete license ledger. Every entry records the source URL, creator and rights holder, license identifier and URL, attribution, retrieval date, source and output dimensions, transformation, final byte count and SHA-256 digest. The current six files are 720 by 480 pixels, sRGB WebP and at most 48 KiB. The menu and recipe archives also carry separately sourced CC BY 2.0 photographs from Wikimedia Commons for their main images. Their visible document credits travel with the exported templates.
+`provenance.json` is the complete license ledger. Every entry records the source URL, creator and rights holder, license identifier and URL, attribution, retrieval date, source and output dimensions, transformation, final byte count and SHA-256 digest. The current six files are 720 by 480 pixels, sRGB WebP and at most 48 KiB.
 
-The preview never hotlinks these sources. Each built-in template archive embeds validated copies of its selected images in `mediaArchive`. Template HTML and CSS refer to them through `asset:<alias>`, so exported archives remain portable and make no runtime network request. The six SHA-256 digests are distinct.
+## Portable template illustrations
 
-When replacing an asset, require complete creator and license metadata before download, preserve WebP output, dimensions at or below 720 by 480, sRGB color, a filename matching `[a-z0-9-]+`, and a compressed size at or below 48 KiB. Rebuild `provenance.json` and every affected template `mediaArchive`, then run the focused archive tests.
+The gallery uses original artwork embedded in each version 3 template's `mediaArchive`. The six photographs above remain available separately. The CLI and web studio resolve the same `asset:<alias>` references offline. The resume stays text-only.
 
-The local preview server exposes only this allowlisted flat WebP set under the template-assets route. It does not expose arbitrary paths.
+For the speaker badge and both single labels, use a lossless symbol with its quiet zone. Keep its encoded payload, printed reference, alternate text and ledger entry in sync. Decode a raster of the final PDF at 150 and 300 dpi before release.
+
+Render artwork at 1440 × 960 from original compositions and encode it as lossless WebP. Keep each image within 48 KiB and the combined archive images within 832 KiB. Preserve aliases referenced by the data variants. Record each illustration's dimensions, origin, license, byte count and SHA-256 in `provenance.json`. Run `bun test apps/preview/tests/sdk-media.spec.ts` to validate the archives and their provenance.
+
+The local preview server exposes only the allowlisted physical WebP set under the template-assets route.

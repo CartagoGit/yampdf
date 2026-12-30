@@ -392,7 +392,7 @@ describe('portable built-in data variants', () => {
 		expect(primaryDigests.size).toBe(TEMPLATE_IDS.length - 1);
 	});
 
-	test('ships compact licensed sources and distinct archive-only derivatives with complete provenance', async () => {
+	test('ships compact licensed sources and distinct portable illustrations with complete provenance', async () => {
 		const expectedSources = ['architecture.webp', 'botanical.webp', 'objects.webp', 'people.webp', 'product.webp', 'workspace.webp'];
 		const actualFiles = readdirSync(ASSET_ROOT).filter((name) => name.endsWith('.webp')).sort();
 		expect(actualFiles).toEqual(expectedSources);
@@ -431,6 +431,7 @@ describe('portable built-in data variants', () => {
 		for (const variant of registry.variants) {
 			for (const row of variant.data) if (typeof row.image === 'string') variantAliases.add(row.image);
 		}
+		let galleryBytes = 0;
 		const embeddedAliases = new Set<string>();
 		const embeddedChecksums = new Set<string>();
 		for (const templateId of TEMPLATE_IDS) {
@@ -440,8 +441,16 @@ describe('portable built-in data variants', () => {
 				const bytes = dataUrlBytes(asset.dataUrl);
 				expect(bytes.byteLength).toBeLessThanOrEqual(48 * 1024);
 				const dimensions = webpDimensions(bytes);
-				expect(dimensions.width).toBeLessThanOrEqual(720);
-				expect(dimensions.height).toBeLessThanOrEqual(480);
+				galleryBytes += bytes.byteLength;
+				if (asset.alias.endsWith('-symbol')) {
+					const symbol = provenance.assets.find((entry) => entry.alias === asset.alias);
+					expect(symbol?.category).toBe('symbol');
+					expect(template.html).toContain(`alt="${symbol?.symbology} ${symbol?.payload}"`);
+					expect(dimensions.height).toBeGreaterThanOrEqual(500);
+				} else {
+					expect(dimensions).toEqual({ width: 1440, height: 960 });
+				}
+				expect(bytes.subarray(12, 16).toString('ascii')).toBe('VP8L');
 				const checksum = createHash('sha256').update(bytes).digest('hex');
 				expect(embeddedChecksums.has(checksum), `${templateId}/${asset.alias} duplicates another visual`).toBe(false);
 				embeddedChecksums.add(checksum);
@@ -449,6 +458,8 @@ describe('portable built-in data variants', () => {
 				expect(entry).toMatchObject({
 					file: `${asset.alias}.webp`,
 					storage: 'template-archive',
+					templateId,
+					license: { identifier: 'BSD-3-Clause' },
 					alias: asset.alias,
 					sha256: checksum,
 					bytes: bytes.byteLength,
@@ -459,6 +470,7 @@ describe('portable built-in data variants', () => {
 				embeddedAliases.add(asset.alias);
 			}
 		}
+		expect(galleryBytes).toBeLessThanOrEqual(832 * 1024);
 		expect(embeddedAliases.size).toBeGreaterThanOrEqual(54);
 		expect([...variantAliases].every((alias) => embeddedAliases.has(alias))).toBe(true);
 		expect(provenance.assets).toHaveLength(expectedSources.length + embeddedAliases.size);
