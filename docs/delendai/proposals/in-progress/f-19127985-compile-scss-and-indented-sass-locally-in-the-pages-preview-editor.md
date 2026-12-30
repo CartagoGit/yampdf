@@ -2,7 +2,7 @@
 id: f-19127985
 title: "Compile SCSS and indented Sass locally in the Pages Preview editor"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
