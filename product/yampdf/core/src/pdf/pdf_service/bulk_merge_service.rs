@@ -7,7 +7,7 @@ use super::bounded_pdf_writer_service::{
 use super::bulk_merge_form_service::{MergedForms, read_source_form};
 use super::{
     effective_pdf_version, emit_merge_source, load_merge_source, prepare_merge_source_import,
-    preserve_pdf_version, StandardFontPool,
+    preserve_pdf_version, MergeFontPool,
 };
 use crate::contract::errors_constant::{
     YamPdfError, CANCELLED, INVALID_INPUT, IO_ERROR, RESOURCE_MISSING,
@@ -208,7 +208,7 @@ pub fn merge_files_to_path_with_receipt<P: AsRef<Path>>(
     let mut imported_objects = 0_usize;
     let mut total_input_bytes = 0_u64;
     let mut merged_forms = MergedForms::default();
-    let mut fonts = StandardFontPool::default();
+    let mut fonts = MergeFontPool::default();
     let mut canonical_images = HashMap::<[u8; 32], ObjectId>::new();
     let output_object_limit = limits
         .max_objects
@@ -335,6 +335,7 @@ pub fn merge_files_to_path_with_receipt<P: AsRef<Path>>(
             .map_err(|error| writer_error("include PDF version", error))?;
         let mut local_output_ids = HashMap::<ObjectId, ObjectId>::new();
         let mut pending_canonical_images = Vec::<([u8; 32], ObjectId, ObjectId)>::new();
+        let mut source_fonts = fonts.for_source(&src);
         let plan = prepare_merge_source_import(
             &src,
             source_page_ids.clone(),
@@ -361,7 +362,7 @@ pub fn merge_files_to_path_with_receipt<P: AsRef<Path>>(
                     pending_canonical_images.push((identity, source_id, output_id));
                     Ok((output_id, false))
                 }
-                None => fonts.allocate(object, &mut allocate),
+                None => source_fonts.allocate(source_id, object, &mut allocate),
             },
             |_, _| Ok(()),
         )?;
