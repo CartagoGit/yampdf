@@ -83,6 +83,32 @@ test('render workloads provide local regular and bold faces as part of the measu
 	}
 });
 
+function originalLayout(fixture: ReturnType<typeof workload>) {
+	const archived = structuredClone(fixture);
+	delete archived.corpus.renderLayoutVersion;
+	return archived;
+}
+
+test('render typography has its own identity without changing archived inputs or merge fixtures', () => {
+	const current = workload('render-label');
+	const archived = originalLayout(current);
+	expect(current.corpus.renderLayoutVersion).toBe(2);
+	expect(workloadIdentity(archived).workloadDigest).toBe('sha256:0755cc205d1cf109d01eb115156c2e8704e0b350540afe89d289ca9aecddd98a');
+	expect(workloadIdentity(current).workloadDigest).not.toBe(workloadIdentity(archived).workloadDigest);
+	expect(workloadIdentity(current).semanticsDigest).toBe(workloadIdentity(archived).semanticsDigest);
+	expect(workload('merge-10-ordered-memory').corpus.renderLayoutVersion).toBeUndefined();
+	for (const fixture of BENCHMARK_WORKLOADS.filter(({ operation }) => operation === 'render')) {
+		const { css, ...document } = createDocument(fixture, 0);
+		const previous = createDocument(originalLayout(fixture), 0);
+		expect(previous).toMatchObject(document);
+		expect(css).toContain('text-rendering:geometricPrecision');
+		expect(css).toContain('font:10pt/16px "Fixture Sans"');
+		expect(css).toContain('font-size:13pt;line-height:20px');
+		expect(css).toContain('gap:4px');
+		expect(previous.css).not.toContain('geometricPrecision');
+	}
+});
+
 test('invoice render workload declares its single-page semantics and reproducible text oracle', () => {
 	const invoice = workload('render-invoice');
 	const document = createDocument(invoice, 0);
@@ -130,6 +156,7 @@ test('only comparable input, semantics, profiles and environments pair measured 
 		participant: { ...evidence.participant, version: '2.0.0' },
 	});
 	expect(pairing({})).toBe('comparable');
+	expect(pairing(workloadIdentity(originalLayout(target)))).toBe('workload-mismatch');
 	expect(pairing({ workloadDigest: hash('revision') })).toBe('workload-mismatch');
 	expect(pairing({ inputDigest: hash('new fixture') })).toBe('input-mismatch');
 	expect(pairing({ semanticsDigest: hash('different page order') })).toBe('semantics-mismatch');
