@@ -2,7 +2,7 @@
 id: v-e6e2a48e
 title: "Reuse equivalent built-in font dictionaries across merged documents"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: pdf
 date: 2026-12-30
