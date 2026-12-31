@@ -2,12 +2,14 @@
 id: c-877a90c4
 title: "Record the certified SDK artwork and native gallery release for Pages"
 kind: chore
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-30
 delendai-version: 0.5.0
 createdAt: 2026-12-30T18:13:28.226Z
+shipped-in:
+  - "73389b4da007"
 ---
 
 # c-877a90c4 — Record the certified SDK artwork and native gallery release for Pages
@@ -29,15 +31,17 @@ The dashboard needs the exact released source and a verified distribution ledger
 - global_gate: none
 
 ### S1 — Record the tagged main revision and verify application release notes
-- **Status**: review
+- **Status**: done
 - **Files**: `releases/state.json`, `new:docs/delendai/evidence/git-release-0.69.0.md`
 - **Gate**: type
 - **Decisions**: Read the tagged commit twice through the engine and check retained SDK receipts before enabling Pages.
 - acceptance:
   - "Run `bun run validate` and verify idempotent application release recording against public GitHub Releases."
 - shipped-in: `73389b4da007`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.3-astra
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 73389b4da007, validate exit 0 and tests 1/1 claimed, no recorded run cited; acceptance 1/1: (1) bun run validate passed; next checkpoint matched public release URL, ledger SHA pairs, revision and all annotated tags — Independent checkpoint verification passed.
 
 ## acceptance
 
