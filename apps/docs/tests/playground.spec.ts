@@ -918,7 +918,14 @@ test("switching SDK examples replaces the live setup, links and copied code", as
           const dropdown = document.querySelector("[data-playground-language]").closest(".dd");
           const logo = dropdown.querySelector('.dd-btn img[data-icon-kind="language"]');
           const selectedLogo = logo?.getAttribute("src");
-          dropdown.querySelector(".dd-btn").click();
+          const combo = dropdown.querySelector('[role=combobox]');
+          combo.focus();
+          combo.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+          const menu = dropdown.querySelector('[role=listbox]');
+          const name = combo.getAttribute('aria-label');
+          if (!name || menu.getAttribute('aria-label') !== name || combo.getAttribute('aria-expanded') !== 'true') {
+            throw Error('Keyboard-opened SDK list is missing its field name');
+          }
           const menuLogos = [...dropdown.querySelectorAll('.dd-option img[data-icon-kind="language"]')];
           dropdown.querySelector(".dd-btn").click();
           const sourceMatches = copied === source && source.length > 0;
@@ -1052,7 +1059,7 @@ test("maps verified result fragments, source and local handoff to the same selec
   expect(html).not.toContain("127.0.0.1:4780");
   const localPage = renderPlayground({
     locale: "es", base: "/yampdf/", routePath: "es/playground", localStudio: true,
-    examples: [merge, { ...merge, language: "core", languageTitle: "Rust", previewQuery: "", executionTargets: [] }],
+    examples: [merge, inspect, { ...merge, language: "core", languageTitle: "Rust", previewQuery: "", executionTargets: [] }],
   });
   const server = serveBuiltDocs(undefined, localPage);
   try {
@@ -1073,10 +1080,24 @@ test("maps verified result fragments, source and local handoff to the same selec
           language.dispatchEvent(new Event('change'));
         }
         change('core');
+        const status = document.querySelector('[data-playground-status][role=status]');
+        const title = document.querySelector('[data-playground-example]').selectedOptions[0].textContent;
+        if (status.textContent !== 'Rust · ' + title || document.querySelector('[data-playground-output]').closest('[aria-live], [role=status]')) {
+          throw Error('SDK result should announce only the language and localized example');
+        }
         const hidden = handoff.hidden && !link.hasAttribute('href');
         change('ts');
         const url = new URL(link.href);
-        return [hidden, handoff.hidden, url.origin, url.searchParams.get('language'), url.searchParams.get('operation')];
+        const restored = [hidden, handoff.hidden, url.origin, url.searchParams.get('language'), url.searchParams.get('operation')];
+        const operation = document.querySelector('[data-playground-operation]');
+        operation.value = 'inspect';
+        operation.dispatchEvent(new Event('change'));
+        const report = document.querySelector('[data-playground-output] [data-playground-report]');
+        const inspectTitle = document.querySelector('[data-playground-example]').selectedOptions[0].textContent;
+        if (!report || report.closest('[aria-live], [role=status]') || status.textContent !== 'PHP · ' + inspectTitle) {
+          throw Error('Inspection should keep the JSON report out of the announcement');
+        }
+        return restored;
       })()`)).toEqual([true, false, "http://127.0.0.1:4780", "ts", "merge"]);
     } finally {
       await browser.close();

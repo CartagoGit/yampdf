@@ -186,13 +186,15 @@ export function enhanceDropdown(select: HTMLSelectElement, opts: { placeholder?:
 		if (description) btn.setAttribute('aria-describedby', description);
 		else btn.removeAttribute('aria-describedby');
 		const labelledBy = select.getAttribute('aria-labelledby')?.trim();
-		if (labelledBy) btn.setAttribute('aria-labelledby', labelledBy);
-		else btn.removeAttribute('aria-labelledby');
 		const label = select.getAttribute('aria-label')?.trim()
 			|| Array.from(select.labels ?? [], (node) => nativeLabelText(node, wrap)).filter(Boolean).join(' ')
 			|| select.title.trim();
-		if (label) btn.setAttribute('aria-label', label);
-		else btn.removeAttribute('aria-label');
+		for (const control of [btn, menu]) {
+			if (labelledBy) control.setAttribute('aria-labelledby', labelledBy);
+			else control.removeAttribute('aria-labelledby');
+			if (label) control.setAttribute('aria-label', label);
+			else control.removeAttribute('aria-label');
+		}
 	}
 
 	const nativeObserver = new MutationObserver((mutations) => {
