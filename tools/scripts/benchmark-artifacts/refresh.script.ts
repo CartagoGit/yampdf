@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { cp, lstat, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { orderedMergeWorkloads } from '../../../libs/benchmark-contract/workload.registry.ts';
+import { orderedMemoryMergeWorkloads, orderedMergeWorkloads } from '../../../libs/benchmark-contract/workload.registry.ts';
 import { evidenceDigest, workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
 import { pairedRenderWorkloads, parseToolboxPins, selectWorkload, writeInputs } from '../benchmark/benchmark.service.ts';
 import { benchmarkComparisonSlotKey, benchmarkPlanKey, currentPlanKey, manifestDigest, parseBenchmarkManifest, refreshPlan, sha256, verifyAttemptEnvelope } from '../../../libs/benchmark-contract/artifacts/refresh.service.ts';
@@ -94,6 +94,7 @@ export const BENCHMARK_RUNNER_INPUT_FILES = [
 	'releases/state.json',
 	'libs/benchmark-contract/benchmark.model.ts',
 	'libs/benchmark-contract/workload.registry.ts',
+	'libs/benchmark-contract/merge-geometry.service.ts',
 	'libs/benchmark-contract/corpus.service.ts',
 	'libs/benchmark-contract/preview-corpus.service.ts',
 	'apps/preview/src/client/template-gallery.registry.ts',
@@ -511,8 +512,7 @@ async function appendEvidenceAttempt(
 }
 
 export function mergeRefreshWorkloads(language: Args['language']) {
-	return orderedMergeWorkloads.filter(({ id, profile }) => language === 'php' || language === 'java'
-		? id === 'merge-10-ordered-memory' : language === 'python' || profile.input === 'memory');
+	return language === 'python' ? orderedMergeWorkloads : orderedMemoryMergeWorkloads;
 }
 
 export async function refreshBenchmarks(args: Args, root = ROOT): Promise<{ outcome: 'measured' | 'unchanged' | 'failed' | 'awaiting-verification'; output: string; attempt: BenchmarkAttempt }> {
@@ -537,9 +537,10 @@ export async function refreshBenchmarks(args: Args, root = ROOT): Promise<{ outc
 		if (args.language === 'php') {
 			phpInputs = await preparePublicPhpBenchmark(root, stageDir);
 			candidateVersion = phpInputs.version;
-			const workload = selectWorkload('merge-10-ordered-memory');
-			const inputProof = await writeInputs(join(output, '.plan-inputs', workload.id), workload);
-			plans.push(await makePlan(phpInputs, inputProof.digest, workload, root));
+			for (const workload of mergeRefreshWorkloads(args.language)) {
+				const inputProof = await writeInputs(join(output, '.plan-inputs', workload.id), workload);
+				plans.push(await makePlan(phpInputs, inputProof.digest, workload, root));
+			}
 		} else if (args.language === 'python') {
 			pythonInputs = await resolveCertifiedPythonInputs(args.wheel!, args.wheelReceipt!, args.worker!, args.workerManifest!, args.workerTag!);
 			candidateVersion = pythonInputs.packageIdentity.version;
@@ -555,9 +556,10 @@ export async function refreshBenchmarks(args: Args, root = ROOT): Promise<{ outc
 			const lock = parseJson<unknown>(await readFile(join(root, 'tools/scripts/benchmark/java-pdfbox-dependencies.lock.json'), 'utf8'), 'Java/PDFBox dependency lock');
 			javaInputs = await stagePublicJavaInputs(root, stageDir, lock);
 			candidateVersion = javaInputs.version;
-			const workload = selectWorkload('merge-10-ordered-memory');
-			const inputProof = await writeInputs(join(output, '.plan-inputs', workload.id), workload);
-			plans.push(await makeJavaPlan(javaInputs, inputProof.digest, workload, root));
+			for (const workload of mergeRefreshWorkloads(args.language)) {
+				const inputProof = await writeInputs(join(output, '.plan-inputs', workload.id), workload);
+				plans.push(await makeJavaPlan(javaInputs, inputProof.digest, workload, root));
+			}
 		} else {
 			const state = parseJson<unknown>(await readFile(join(root, 'releases/state.json'), 'utf8'), 'Certified release ledger');
 			const lock = parseJson<NpmPackageLock>(await readFile(join(root, 'tools/scripts/benchmark/npm-packages.registry.json'), 'utf8'), 'Comparator package lock');
@@ -575,7 +577,7 @@ export async function refreshBenchmarks(args: Args, root = ROOT): Promise<{ outc
 			const runnerDirectory = join(output, '.runner-work', runPlan.workload.id);
 			if (phpInputs) {
 				try {
-					await phpInputs.measure(runnerDirectory);
+					await phpInputs.measure(runnerDirectory, runPlan.workload.id);
 					return await stageRunRecord(runnerDirectory, output, runPlan);
 				} finally {
 					await rm(runnerDirectory, { recursive: true, force: true });

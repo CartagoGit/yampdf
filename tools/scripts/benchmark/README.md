@@ -34,6 +34,15 @@ bun tools/scripts/benchmark/run.script.ts --profile=smoke --language=javascript 
 
 The YamPdf tarball must match its public npm SHA-256/SHA-512 receipt in `releases/state.json`; the worker must match that package's embedded manifest. The exact `pdf-lib` package closure is pinned in `npm-packages.registry.json`, with each archive checked against registry SHA-512 SRI and SHA-256 before offline installation. Both packages run from the same pinned Node/npm/qpdf toolbox with network disabled. The comparator follows the official [`PDFDocument.load`, `copyPages`, `addPage`, and `save` API](https://pdf-lib.js.org/docs/api/classes/pdfdocument). This measures only cold in-memory PDF merging; HTML/Playwright rendering, browser startup and broader JavaScript coverage remain unmeasured.
 
+## Public Java and PHP comparisons
+
+The verified refresh uses the same registered cold memory workloads as JavaScript. Each workload gets a separate plan, three paired observations and an independent check of page count, geometry, order and text. Java uses PDFBox and PHP uses FPDI with FPDF. The runner stages each language's public artifacts once, then gives each workload a private output directory. Warm sessions and file-based merges use different measurement boundaries and are excluded.
+
+```sh
+bun tools/scripts/benchmark-artifacts/refresh.script.ts --profile=smoke --language=java --output=.cache/yampdf/benchmarks/java
+bun tools/scripts/benchmark-artifacts/refresh.script.ts --profile=smoke --language=php --output=.cache/yampdf/benchmarks/php
+```
+
 ## PHP cold memory-merge pair
 
 Use the same `merge-10-ordered-memory` inputs to measure the certified PHP candidate against FPDI with its official FPDF writer:

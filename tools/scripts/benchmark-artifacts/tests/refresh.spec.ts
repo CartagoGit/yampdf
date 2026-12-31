@@ -24,7 +24,7 @@ describe('public Composer refresh', () => {
 	test('accepts only pinned PHP merge inputs and a matching public source', () => {
 		const args = ['--profile=smoke', '--output=/tmp/php-refresh', '--language=php'];
 		expect(parseArgs(args).language).toBe('php');
-		expect(mergeRefreshWorkloads('php').map(({ id }) => id)).toEqual(['merge-10-ordered-memory']);
+		expect(mergeRefreshWorkloads('php').map(({ id }) => id)).toEqual(['merge-10-ordered-memory', 'merge-2-ordered-memory', 'merge-64-ordered-memory']);
 		expect(() => parseArgs([...args, '--worker=/tmp/override'])).toThrow('require --language=python');
 		const commit = 'a'.repeat(40);
 		const version = '0.17.1';
@@ -46,10 +46,10 @@ describe('public Composer refresh', () => {
 });
 
 describe('public Java refresh', () => {
-	test('selects only the ten-source memory merge and accepts no local package overrides', () => {
+	test('selects all registered cold memory merges and accepts no local package overrides', () => {
 		const args = ['--profile=smoke', '--output=/tmp/java-refresh', '--language=java'];
 		expect(parseArgs(args).language).toBe('java');
-		expect(mergeRefreshWorkloads('java').map(({ id }) => id)).toEqual(['merge-10-ordered-memory']);
+		expect(mergeRefreshWorkloads('java').map(({ id }) => id)).toEqual(['merge-10-ordered-memory', 'merge-2-ordered-memory', 'merge-64-ordered-memory']);
 		expect(() => parseArgs([...args, '--worker=/tmp/override'])).toThrow('require --language=python');
 	});
 });
@@ -320,7 +320,8 @@ function summaryFor(planValue: BenchmarkPlan) {
 	}));
 	return {
 		schemaVersion: 1, runId: '01234567-89ab-cdef-0123-456789abcdef',
-		workload: { id: workloadId, version: planValue.workload.version, profile: structuredClone(registeredWorkload.profile) },
+		workload: { id: workloadId, version: planValue.workload.version, profile: structuredClone(registeredWorkload.profile),
+			corpus: structuredClone(registeredWorkload.corpus) },
 		identity: { workloadDigest: planValue.workload.digest, semanticsDigest: planValue.workload.semanticsDigest, inputDigest: planValue.inputDigest,
 			environment: { platform: 'linux 6.8', architecture: 'x64', cpu: 'synthetic fixture', logicalCpus: 4, memoryBytes: 1024, resourcePolicyDigest: digest('c') } },
 		toolbox: { imageId: planValue.toolbox.imageId, buildEvidence: { dockerfileSha256: planValue.toolbox.dockerfileSha256 } },
@@ -337,7 +338,7 @@ function summaryFor(planValue: BenchmarkPlan) {
 				sampler: { participant: participant.id, version: participant.version, wallMs: sample.wallMs, processTreeCpuMs: sample.cpuMs, peakProcessTreeBytes: sample.peakProcessTreeBytes, outputBytes: sample.outputBytes },
 				containerCleanup: { ok: true }, oracle: { ...oracle }, pairOracle: null };
 		}),
-		oracles: { independent: true, checked: 6 },
+		oracles: { independent: true, checked: 6, expectedPageCount: registeredWorkload.semantics.outputPageCount },
 	};
 }
 
@@ -508,6 +509,23 @@ test('PHP receipts bind the Composer source, worker, and both comparator archive
 	} });
 	Object.assign(summary.participants.fpdi!, { comparator: { packages: pins } });
 	expect(() => verifyRunSummary(summary, php)).not.toThrow();
+	for (const change of [{ workload: { ...summary.workload, corpus: { ...summary.workload.corpus, sourceCount: 2 } } },
+		{ oracles: { ...summary.oracles, expectedPageCount: 64 } }]) {
+		expect(() => verifyRunSummary({ ...summary, ...change }, php)).toThrow('Merge source or page count');
+	}
+	// A receipt and its sample digest can agree with each other while describing a different corpus.
+	const crossed = structuredClone(summary);
+	const first = crossed.attempts[0]!;
+	const rawOracle = {
+		oracle: 'qpdf', status: 'validated', evidence: { passed: true },
+		json: { exitCode: 0, cleanup: { ok: true }, stdout: JSON.stringify({ pages: [], qpdf: [{}, {}] }), extractedText: '' },
+	};
+	const receiptDigest = evidenceDigest({ ...rawOracle, receiptWriteError: null });
+	Object.assign(first.oracle, rawOracle, { receiptDigest });
+	crossed.participants[first.participant]!.evidence.result.observations[0]!.oracleReceiptDigest = receiptDigest;
+	const raw = rawFor(crossed);
+	raw.set(`oracles/${first.workloadId}-${first.participant}-01.qpdf.json`, rawOracle);
+	expect(() => verifyRunSummary(crossed, php, raw)).toThrow('Raw merge pages differ');
 	worker.revision = commit;
 	expect(() => verifyRunSummary(summary, php)).toThrow('PHP admission');
 	worker.revision = 'b'.repeat(40);
