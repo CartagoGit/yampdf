@@ -2,7 +2,7 @@
 id: x-59c0751c
 title: "Give SDK shipping examples usable print layouts and distinct batch documents"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-31
@@ -29,7 +29,7 @@ The published three-page split example repeats two tiny lines on an otherwise em
 - global_gate: none
 
 ### S1 — Share self-contained shipping and packing layouts across SDKs
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [f-e36e2112]
 - **Files**: `libs/capabilities/sdk-operation-examples.service.ts`, `libs/capabilities/sdk-operation-examples.service.spec.ts`
 - **Gate**: type
@@ -37,6 +37,9 @@ The published three-page split example repeats two tiny lines on an otherwise em
 - acceptance:
   - "Run `bun test libs/capabilities/sdk-operation-examples.service.spec.ts` and check that batch and repeat inputs share the right documents."
   - "Run `bun run typecheck` and `bun run validate` and render the samples with the worker."
+- shipped-in: `f2a5b4316f5a`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -46,4 +49,4 @@ The published three-page split example repeats two tiny lines on an otherwise em
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-31T07:21:47.344Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-59c0751c-all/parcel-examples"}
+- ledger: {"activeMs":422000,"agent":"gpt-6.3-astra","at":"2026-12-31T07:21:47.344Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"},{"model":"gpt-6.2-sol","role":"subagent"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-59c0751c-all/parcel-examples","wallMs":422000}
