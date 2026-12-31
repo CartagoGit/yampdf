@@ -32,8 +32,8 @@
     "commit": "aaba3594a1d8ba5f5187caf7ea71dee9e147d13f"
   },
   "lastRelease": {
-    "tag": "v0.72.0",
-    "revision": "361f776d93f6d520f7b122ac1d8d3f812ad4e0ff",
+    "tag": "v0.73.0",
+    "revision": "24ed9a7b53dbec19f0b0f6ec9b18a20b4e30ed82",
     "versions": {
       "core": "0.19.7",
       "ts": "0.19.7",
@@ -43,12 +43,12 @@
       "dotnet": "0.2.13",
       "java": "0.3.8",
       "ruby": "0.1.4",
-      "preview": "0.11.18",
+      "preview": "0.11.19",
       "runner": "0.1.37",
       "benchmarks": "0.1.28",
       "downloads": "0.1.40",
-      "docs": "0.1.19",
-      "external-mcp": "0.1.8"
+      "docs": "0.1.20",
+      "external-mcp": "0.1.9"
     }
   },
   "publishedAt": "",
@@ -105,8 +105,8 @@
       "lastPublishedVersion": "0.2.13"
     },
     "preview": {
-      "releasedVersion": "0.11.18",
-      "releasedCommit": "361f776d93f6d520f7b122ac1d8d3f812ad4e0ff",
+      "releasedVersion": "0.11.19",
+      "releasedCommit": "24ed9a7b53dbec19f0b0f6ec9b18a20b4e30ed82",
       "publishedVersion": null,
       "adoptedCoreVersion": "0.19.7"
     },
@@ -140,13 +140,13 @@
       "lastPublishedVersion": "0.1.4"
     },
     "docs": {
-      "releasedVersion": "0.1.19",
-      "releasedCommit": "361f776d93f6d520f7b122ac1d8d3f812ad4e0ff",
+      "releasedVersion": "0.1.20",
+      "releasedCommit": "24ed9a7b53dbec19f0b0f6ec9b18a20b4e30ed82",
       "publishedVersion": null
     },
     "external-mcp": {
-      "releasedVersion": "0.1.8",
-      "releasedCommit": "361f776d93f6d520f7b122ac1d8d3f812ad4e0ff",
+      "releasedVersion": "0.1.9",
+      "releasedCommit": "24ed9a7b53dbec19f0b0f6ec9b18a20b4e30ed82",
       "publishedVersion": null,
       "adoptedCoreVersion": "0.19.7"
     }
