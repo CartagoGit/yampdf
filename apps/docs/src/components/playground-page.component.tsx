@@ -32,19 +32,31 @@ export interface PlaygroundExample {
   design?: { id: string; name: Partial<Record<Locale, string>> };
   entrypoint: string;
   setup: SdkExampleSetup;
+  inputs?: readonly { name: string; file: string }[];
   source: string;
   previewQuery: string;
   executionTargets: readonly { id: string; title: string }[];
   result?: PlaygroundResult;
 }
 
-function PlaygroundExampleSetup({ setup, locale }: { setup: SdkExampleSetup; locale: Locale }) {
+const inputInstructions = {
+  en: "Save these files next to your program.",
+  es: "Guarda estos archivos junto al programa.",
+  fr: "Enregistrez ces fichiers à côté du programme.",
+  pt: "Guarde estes ficheiros junto ao programa.",
+} satisfies Record<Locale, string>;
+
+function PlaygroundExampleSetup({ example, locale }: { example: PlaygroundExample; locale: Locale }) {
+  const { setup, inputs = [] } = example;
   const rows = sdkSetupRows(setup, copy[locale].playgroundSetupLabels);
-  if (!rows.length) return <span>—</span>;
+  if (!rows.length && !inputs.length) return <span>—</span>;
   return <ol>{rows.map((row) => <li key={`${row.kind}:${row.label}`} data-sdk-setup={row.kind}>
     {row.url ? <a href={row.url}>{row.label}</a> : row.label}
     {row.code && <div data-code-language="shell" data-code-label={row.label}><code>{row.code}</code></div>}
-  </li>)}</ol>;
+  </li>)}{inputs.length > 0 && <li data-sdk-setup="inputs">
+    {inputInstructions[locale]}
+    {inputs.map(({ name, file }) => <Fragment key={name}> <a href={file} download={name}>{name}</a></Fragment>)}
+  </li>}</ol>;
 }
 
 function PlaygroundExampleGuide({ example, locale }: { example: PlaygroundExample; locale: Locale }) {
@@ -142,7 +154,7 @@ export function PlaygroundPage({
         <div class="playground__panels">
           <AppPanel className="playground__setup">
             <h2>{t.playgroundSetup}</h2>
-            <div data-playground-setup><PlaygroundExampleSetup setup={initial.setup} locale={locale} /></div>
+            <div data-playground-setup><PlaygroundExampleSetup example={initial} locale={locale} /></div>
           </AppPanel>
           <AppPanel className="playground__guide">
             <h2>{t.playgroundGuide}</h2>
@@ -194,7 +206,7 @@ export function PlaygroundPage({
             data-execution-targets={localStudio ? example.executionTargets.map(({ id }) => id).join(" ") : undefined}
           >
             <code data-playground-record-source>{example.source}</code>
-            <div data-playground-record-setup><PlaygroundExampleSetup setup={example.setup} locale={locale} /></div>
+            <div data-playground-record-setup><PlaygroundExampleSetup example={example} locale={locale} /></div>
             <div data-playground-record-guide><PlaygroundExampleGuide example={example} locale={locale} /></div>
             <div data-playground-record-output><PlaygroundExampleOutput example={example} locale={locale} /></div>
           </template>

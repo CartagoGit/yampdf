@@ -13,6 +13,7 @@ import { BROWSER_PREVIEW_COPY } from "../src/components/browser-preview-copy.con
 import { BUILTIN_TEMPLATE_EXAMPLES } from "../../preview/src/client/template-gallery.registry.ts";
 import { SiteVersions } from "../src/components/site-layout.component.tsx";
 import type { SiteAppVersions } from "../src/data/app-versions.service.ts";
+import { playgroundInputs } from "../src/data/playground-inputs.service.ts";
 import { buildDocs } from "../src/server/build.script";
 import { docsBrowser, readReadyControls } from "./browser-fixture.helper.ts";
 import { openOwnedPreviewBrowser } from "../../preview/tests/devtools-browser.helper.ts";
@@ -961,9 +962,24 @@ test("switching SDK examples replaces the live setup, links and copied code", as
   }
 }, 20_000);
 
+test("SDK inputs use the exact sample file names and require the selected binding's repeat output", () => {
+  const files = { first: "document-A", second: "document-B" };
+  for (const operation of ["merge", "mergeFiles", "arrangePages"]) {
+    expect(playgroundInputs(operation, files)).toEqual([{ name: "first.pdf", file: "document-A" }, { name: "second.pdf", file: "document-B" }]);
+  }
+  for (const operation of ["save", "inspect", "compose", "split"]) {
+    expect(playgroundInputs(operation, files, "three-pages")).toEqual([{ name: "source.pdf",
+      file: operation === "compose" ? "document-B" : operation === "split" ? "three-pages" : "document-A" }]);
+  }
+  expect(() => playgroundInputs("split", files)).toThrow("three-page");
+  for (const operation of ["render", "renderBatch", "repeat"]) expect(playgroundInputs(operation, files)).toEqual([]);
+});
+
 test("maps verified result fragments, source and local handoff to the same selection", () => {
   const pdf = "/yampdf/assets/playground-output/ts-merge-merge-documents.pdf";
+  const files = { first: "/yampdf/assets/playground-output/first.pdf", second: "/yampdf/assets/playground-output/second.pdf" };
   const merge: PlaygroundExample = {
+    inputs: playgroundInputs("merge", files),
     operation: "merge", operationTitle: "Merge PDFs", language: "ts", languageTitle: "TypeScript",
     example: "merge-documents", exampleTitle: "Combine ordered PDFs", entrypoint: "yampdf",
     setup: { installation: { kind: "archive", version: "1.2.3", url: "https://example.com/yampdf.zip", sha256: "a".repeat(64) },
@@ -974,6 +990,7 @@ test("maps verified result fragments, source and local handoff to the same selec
   };
   const inspect: PlaygroundExample = {
     ...merge,
+    inputs: playgroundInputs("inspect", files),
     operation: "inspect", operationTitle: "Inspect structure", language: "php", languageTitle: "PHP",
     example: "inspect-pages", exampleTitle: "Read page geometry", source: "inspect('source.pdf');",
     setup: { ...merge.setup, installation: { kind: "source", version: "1.2.3", url: "https://example.com/yampdf-source" } },
@@ -991,6 +1008,9 @@ test("maps verified result fragments, source and local handoff to the same selec
   };
   const html = renderPlayground({ locale: "es", base: "/yampdf/", routePath: "es/playground", examples: [merge, inspect, dotnet] });
   for (const command of ["npm install", "pip install", "composer require"]) expect(html).not.toContain(command);
+  expect(html).toContain("Guarda estos archivos junto al programa.");
+  expect(html).toContain(`href="${files.first}" download="source.pdf"`);
+  expect(html).toContain(`href="${files.second}" download="second.pdf"`);
   expect(html).toContain("Resultado del ejemplo");
   expect(html).toContain('<a href="https://example.com/yampdf.zip">Archivo de release verificado 1.2.3</a>');
   expect(html).toContain(`SHA-256 ${"a".repeat(64)}`);

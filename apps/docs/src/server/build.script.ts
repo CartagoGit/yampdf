@@ -20,6 +20,7 @@ import { DistributionPage } from "../components/distribution-page.component";
 import { resolveDocsDistributionContext, type DocsDistributionContext } from "../data/distribution-ledger.service";
 import { type SiteAppVersions, readSiteAppVersions, verifyBuiltAppRoutes } from "../data/app-versions.service";
 import { playgroundDesigns } from "../data/playground-designs.service";
+import { playgroundInputNames, playgroundInputs, readPlaygroundInputs } from "../data/playground-inputs.service.ts";
 import { playgroundOutputKey, playgroundWorkerSha256, verifyPlaygroundOutputs } from "../data/playground-output.service";
 import { PREVIEW_LINK_LOCALES } from "../../../../libs/capabilities/preview-link-preferences.constant.ts";
 import { copy, type Locale } from "../i18n/site.constant";
@@ -282,9 +283,12 @@ export async function buildDocs(
   await writeFile(join(output, "assets/site.css"), `${styles}
 ${downloadsStyles}
 ${studioStyles}`);
+  const assetPath = `${base}assets/playground-output/`;
   if (playgroundOutputs) {
     const directory = join(output, "assets/playground-output");
     await mkdir(directory);
+    const inputs = await readPlaygroundInputs(repositoryRoot);
+    for (const key of ["first", "second"] as const) await writeFile(join(directory, playgroundInputNames[key]), inputs[key]);
     await writeFile(join(directory, "NOTICE.txt"), [
       corpus.license,
       ...corpus.sources.map((source) => `${source.creator}: ${source.license} (${source.source})`),
@@ -339,12 +343,14 @@ ${studioStyles}`);
         if (verified) {
           const { entry } = verified;
           const provenance = { sdkVersion: entry.sdkVersion, runtime: `${runtimeNames[entry.runtime.name]} ${entry.runtime.version}` };
-          const assetPath = `${base}assets/playground-output/`;
           result = entry.thumbnail
             ? { ...provenance, kind: "pdf", pdf: assetPath + entry.output.name, ...(entry.secondPart && { secondPart: assetPath + entry.secondPart.name }), thumbnail: assetPath + entry.thumbnail.name }
             : { ...provenance, kind: "json", report: verified.output.toString("utf8").trim() };
         }
+        const repeated = operation.id === "split" ? playgroundOutputs?.get(playgroundOutputKey(language.id, "repeat", "repeat-count")) : undefined;
         playgroundExamples.push({
+          inputs: verified ? playgroundInputs<string>(operation.id, playgroundInputNames, repeated?.entry.output.name)
+            .map(({ name, file }) => ({ name, file: assetPath + file })) : [],
           operation: operation.id,
           operationTitle: operation.title,
           language: language.id,
