@@ -2,7 +2,7 @@
 id: x-63baa103
 title: "Report integrated proposal work even when its stamp names an implementation commit"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: quality
 date: 2026-12-13
@@ -31,13 +31,14 @@ At current develop, proposal-reconcile --proposal=x-ef801231 still reports zero 
 - global_gate: none
 
 ### S1 — Resolve an implementation stamp to its first integration commit
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/governance/proposal-reconcile.script.ts`, `tools/scripts/governance/proposal-reconcile.spec.ts`
 - **Gate**: type
 - **Decisions**: A direct first-parent stamp can stand when the existing scoped change and acceptance checks pass. For a side commit, find the earliest first-parent merge reached from that stamp. Require preserved changed file evidence from the stamped commit as well as accepted implementation attribution in that first integration delta. Report unverified declared stamps as separate issues and keep the report read-only.
 - acceptance:
   - "`bun test tools/scripts/governance/proposal-reconcile.spec.ts --bail` proves that a source stamp resolves to its exact first integration commit, unrelated or overwritten source changes and ambiguous attribution remain unverified, and the report performs no writes."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- shipped-in: `743426fbb16f`
 
 ## acceptance
 
