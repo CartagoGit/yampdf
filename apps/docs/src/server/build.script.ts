@@ -3,6 +3,7 @@ import { dirname, join, resolve } from "node:path";
 import { render } from "preact-render-to-string";
 import { h, type ComponentChildren } from "preact";
 import { compile } from "sass";
+import { PreviewGuide } from "../components/preview-guide.component";
 import { buildPreviewClient } from "../../../preview/src/server/client-build.service.ts";
 import { DocsThemeBootstrap, SiteLayout, SiteVersions } from "../components/site-layout.component";
 import { BRAND_ASSET_DIRECTORY, BRAND_ASSETS } from "../../../../libs/app-shell/brand-assets.constant.ts";
@@ -357,7 +358,7 @@ ${studioStyles}`);
   playgroundExamples.sort((a, b) => Number(b.result?.kind === "pdf") - Number(a.result?.kind === "pdf"));
   const routes: Array<{ locale: Locale; path: string; page: string }> = [
     ...PREVIEW_LINK_LOCALES.flatMap((locale) =>
-      (["home", "distribution", "playground", "preview"] as const).map((page) => ({
+      (["home", "distribution", "playground", "preview", "previewGuide"] as const).map((page) => ({
         locale, path: docsRoutePath(locale, DOCS_PAGES[page]), page,
       })),
     ),
@@ -366,6 +367,8 @@ ${studioStyles}`);
     const page =
       route.page === "home"
         ? h(HomePage, { locale: route.locale, base, routePath: route.path, appVersions, examples: playgroundExamples })
+        : route.page === "previewGuide"
+          ? h(PreviewGuide, { locale: route.locale, base, routePath: route.path })
         : route.page === "distribution"
           ? h(DistributionPage, {
               locale: route.locale,
