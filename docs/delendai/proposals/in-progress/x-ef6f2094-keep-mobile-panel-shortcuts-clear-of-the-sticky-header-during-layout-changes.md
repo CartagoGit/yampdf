@@ -2,7 +2,7 @@
 id: x-ef6f2094
 title: "Keep mobile panel shortcuts clear of the sticky header during layout changes"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-31
