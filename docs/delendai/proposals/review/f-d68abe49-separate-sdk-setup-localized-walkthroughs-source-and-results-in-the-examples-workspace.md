@@ -2,7 +2,7 @@
 id: f-d68abe49
 title: "Separate SDK setup, localized walkthroughs, source and results in the examples workspace"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-31
@@ -29,13 +29,16 @@ Installation instructions occupy the generated source panel and changing example
 - global_gate: none
 
 ### S1 — Bind a responsive walkthrough to the selected SDK example
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/docs/src/components/playground-page.component.tsx`, `apps/docs/src/styles/base.scss`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/src/i18n/site.constant.ts`, `new:apps/docs/src/i18n/example-guide.constant.ts`, `new:apps/docs/tests/sdk-workspace.spec.ts`
 - **Gate**: type
 - **Decisions**: Share existing control and code surfaces. Keep four locales and keyboard navigation. Provide concrete guidance for each operation and adapt guidance to the selected example and SDK.
 - acceptance:
   - "Run `bun test apps/docs/tests/sdk-workspace.spec.ts` and check desktop and mobile layouts."
   - "Run `bun run typecheck` and `bun run validate`."
+- shipped-in: `98a2576a89d0`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -45,4 +48,4 @@ Installation instructions occupy the generated source panel and changing example
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-31T03:31:08.106Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/f-d68abe49-all/sdk-walkthrough"}
+- ledger: {"activeMs":478579,"agent":"gpt-6.3-astra","at":"2026-12-31T03:31:08.106Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"},{"model":"gpt-6.2-sol","role":"subagent"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/f-d68abe49-all/sdk-walkthrough","wallMs":478579}
