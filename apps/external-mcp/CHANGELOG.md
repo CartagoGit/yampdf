@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.11 - 2026-12-31
+
+### Added
+
+- Render three shared Preview designs across seven SDKs
+
 ## 0.1.10 - 2026-12-31
 
 ### Changed

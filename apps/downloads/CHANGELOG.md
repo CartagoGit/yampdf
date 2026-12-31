@@ -4,6 +4,22 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.42 - 2026-12-31
+
+### Added
+
+- Render three shared Preview designs across seven SDKs
+- Execute Rust, Ruby, C and C++ examples for all three shared designs
+- Provide the exact verified PDF inputs alongside SDK setup
+- Try merge and repeat with verified gallery PDFs on demand
+
+### Fixed
+
+- Execute JavaScript walkthroughs using the npm Node.js bundle
+- Refresh visible design and execution selectors on selection changes
+- Make the verified C and C++ recipes runnable with one source file
+- Keep installation commands readable at compact panel widths
+
 ## 0.1.41 - 2026-12-31
 
 ### Added
