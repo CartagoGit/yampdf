@@ -48,6 +48,34 @@ test('Pages static studio paints, prints and exports the selected trusted data r
         await new Promise(requestAnimationFrame);
       }
     })()`);
+    const picked = await client.evaluate(`(async () => {
+      document.getElementById('editorTabData').click();
+      const preset = document.getElementById('repeatPreset');
+      const deadline = performance.now() + 5000;
+      while (!preset.parentElement.getClientRects().length) {
+        if (performance.now() > deadline) throw Error('Data tab did not open');
+        await new Promise(requestAnimationFrame);
+      }
+      preset.parentElement.querySelector('[role=combobox]').click();
+      const options = [...document.querySelectorAll('[role=listbox]:not([inert]) [role=option]')];
+      const choice = options.find(option => option.textContent.includes(${JSON.stringify(invoiceVariant.name.en)}));
+      if (!choice) throw Error('Invoice preset was missing from the open dropdown');
+      choice.click();
+      const row = document.getElementById('dataVariantRow');
+      row.value = '1';
+      row.dispatchEvent(new Event('change', { bubbles: true }));
+      return { preset: preset.value, visible: row.getClientRects().length > 0, rows: row.options.length - 1 };
+    })()`);
+    expect(picked).toEqual({ preset: invoiceVariant.id, visible: true, rows: invoiceVariant.data.length });
+    const secondInvoice = (invoiceVariant.data[1] as { invoiceNumber: string }).invoiceNumber;
+    await client.evaluate(`(async () => {
+      const frame = document.querySelector('.studio-output');
+      const deadline = performance.now() + 10000;
+      while (!frame.contentDocument.body.textContent.includes(${JSON.stringify(secondInvoice)})) {
+        if (performance.now() > deadline) throw Error('The second preset row was not painted');
+        await new Promise(requestAnimationFrame);
+      }
+    })()`);
     await client.evaluate(`(() => {
       const set = (id, value) => {
         const field = document.getElementById(id);

@@ -1,18 +1,19 @@
-import { expect, test } from 'bun:test';
+import { beforeAll, expect, test } from 'bun:test';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPreviewServer } from '../src/server/preview.script.ts';
 import { BUILTIN_DATA_PRESETS } from '../src/client/data-presets.ui.ts';
 import { projectTrustedDataVariantRow, TRUSTED_DATA_VARIANT_PROJECTION } from '../src/client/data-variant-preview.ui.ts';
 import { BUILTIN_EXAMPLES } from '../src/client/examples.ui.ts';
-import { preparePreviewTestBrowser } from '../../../libs/native/native.helper.ts';
+import { nativeEngineStatus, prepareNativeWorker, preparePreviewTestBrowser } from '../../../libs/native/native.helper.ts';
 import { repositoryRootsFrom } from '../../../libs/native/repository-root.helper.ts';
 import { openOwnedPreviewBrowser, withPreviewBrowserSession, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../..');
 const BROWSER_FIXTURE_ROOT = repositoryRootsFrom(ROOT).sharedRoot;
-const INVOICE_VARIANT = BUILTIN_DATA_PRESETS.find(({ id }) => id === 'invoice-research');
+const INVOICE_PRESET_ID = 'invoice-research';
+const INVOICE_VARIANT = BUILTIN_DATA_PRESETS.find(({ id }) => id === INVOICE_PRESET_ID);
 if (!INVOICE_VARIANT) throw new Error('The invoice data variant is missing from the bundled registry');
 const INVOICE_ROWS = INVOICE_VARIANT.data;
 const INVOICE_TEMPLATE = BUILTIN_EXAMPLES.find(({ id }) => id === 'invoice');
@@ -29,6 +30,12 @@ async function waitFor<T>(read: () => Promise<T | null>, timeoutMs = 45_000): Pr
 	}
 	throw new Error(`Timed out waiting for the data variant browser scenario after ${timeoutMs} ms`);
 }
+
+// Keep a cold native build out of the browser's interactive deadlines.
+beforeAll(() => {
+	prepareNativeWorker();
+	nativeEngineStatus();
+}, 330_000);
 
 test('trusted invoice row reaches draft, final PDF and exported source without running custom callback text', async () => {
 	const enginePath = preparePreviewTestBrowser();
@@ -65,14 +72,14 @@ async function exerciseDataVariant({ client }: OwnedPreviewBrowser): Promise<voi
 	})()`);
 	await client.evaluate(`(() => { const select = document.getElementById('examples'); select.value = 'invoice'; select.dispatchEvent(new Event('change', { bubbles: true })); })()`);
 	await waitFor(async () => await client.evaluate(`document.getElementById('html').value.includes('data-print-field="invoiceNumber"')`) ? true : null);
-	await client.evaluate(`(() => {
-		const data = document.getElementById('repeatData');
-		data.value = ${JSON.stringify(JSON.stringify(INVOICE_ROWS))};
-		data.dispatchEvent(new Event('input', { bubbles: true }));
-		const callback = document.getElementById('repeatTemplate');
-		callback.value = ${JSON.stringify(TRUSTED_DATA_VARIANT_PROJECTION)};
-		callback.dispatchEvent(new Event('input', { bubbles: true }));
+	const presetRows = await client.evaluate(`(() => {
+		const preset = document.getElementById('repeatPreset');
+		preset.value = ${JSON.stringify(INVOICE_PRESET_ID)};
+		preset.dispatchEvent(new Event('change', { bubbles: true }));
+		const row = document.getElementById('dataVariantRow');
+		return { hidden: row.closest('label').hidden, count: row.options.length - 1 };
 	})()`);
+	expect(presetRows).toEqual({ hidden: false, count: INVOICE_ROWS.length });
 	const initialCallback = TRUSTED_DATA_VARIANT_PROJECTION;
 	await client.evaluate(`(() => {
 		const data = JSON.parse(document.getElementById('repeatData').value);

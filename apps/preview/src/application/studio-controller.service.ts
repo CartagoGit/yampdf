@@ -428,6 +428,7 @@ function applyI18n(): void {
 	renderFormatState();
 	renderSourceDiagnostics();
 	renderProjectionDiagnostics();
+	previewCommand.refreshDataVariantRowPreview();
 	templateFeature.fillExamples();
 	dataFeature.fillDataPresets();
 	summaryFeature.render();
@@ -1015,7 +1016,10 @@ const previewCommand = new PreviewCommandService({
 });
 const templateFeature = new TemplateFeatureService({
 	templateHtml: staticStudio ? (template) => studioTemplateHtml(template, lang) : undefined,
-	onTemplateApplied: (id, restore) => browserOutput?.applyTemplate(id, restore),
+	onTemplateApplied: (id, restore) => {
+		browserOutput?.applyTemplate(id, restore);
+		previewCommand.refreshDataVariantRowPreview();
+	},
 	documentState,
 	storage,
 	dataFeature,
@@ -1115,6 +1119,7 @@ function scheduleProjectionValidation(
 	options: { readonly cancelPending?: boolean; readonly preserveFinalRenderState?: boolean } = {},
 ): void {
 	syncDocumentState();
+	previewCommand.refreshDataVariantRowPreview();
 	if (staticStudio) { markPreviewDirty(); return; }
 	renderProjectionConsent();
 	dataFeature.renderDataSummary();
