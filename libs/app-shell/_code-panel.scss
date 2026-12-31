@@ -74,6 +74,18 @@ main .code-panel {
     }
   }
 
+  &[data-code-language="shell"] {
+    > code, > small code {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    @container (width < 30rem) {
+      > :is(code, small) { grid-area: 2 / 1 / auto / -1; padding-block-start: 0; }
+      .code-panel__status { grid-area: 1 / 1; align-self: center; }
+    }
+  }
+
   &:has(> pre) {
     > pre { grid-area: 2 / 1 / auto / -1; padding-block-start: 0; }
     .code-panel__status { grid-area: 1 / 1; align-self: center; }
