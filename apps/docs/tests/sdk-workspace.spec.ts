@@ -4,7 +4,8 @@ import { resolve } from 'node:path';
 import { h } from 'preact';
 import { render } from 'preact-render-to-string';
 import { PlaygroundPage, type PlaygroundExample } from '../src/components/playground-page.component';
-import { SiteVersions, type SiteAppVersions } from '../src/components/site-layout.component.tsx';
+import { readSiteAppVersions } from '../src/data/app-versions.service';
+import { SiteVersions } from '../src/components/site-layout.component.tsx';
 import { getExampleGuide, getOperationGuide } from '../src/i18n/example-guide.constant.ts';
 import type { Locale } from '../src/i18n/site.constant';
 
@@ -13,14 +14,7 @@ const locales: readonly Locale[] = ['en', 'es', 'fr', 'pt'];
 const operations = ['render', 'repeat', 'renderBatch', 'merge', 'mergeFiles', 'split', 'arrangePages', 'inspect', 'compose', 'save'];
 const sdks = ['ts', 'js', 'web-ts', 'web-js', 'python', 'php', 'c', 'go', 'dotnet', 'java'];
 
-const versions = {
-  schemaVersion: 1,
-  revision: 'a'.repeat(40),
-  projectVersion: '0.0.0',
-  applications: Object.fromEntries(['docs', 'distribution', 'playground', 'downloads', 'benchmarks'].map((key) => [key, {
-    component: 'docs', version: '0.0.0', routes: { en: '/en', es: '/es', fr: '/fr', pt: '/pt' },
-  }])),
-} as unknown as SiteAppVersions;
+const versions = await readSiteAppVersions(root);
 
 const example: PlaygroundExample = {
   operation: 'merge', operationTitle: 'Merge', language: 'dotnet', languageTitle: '.NET', example: 'merge-basic',
