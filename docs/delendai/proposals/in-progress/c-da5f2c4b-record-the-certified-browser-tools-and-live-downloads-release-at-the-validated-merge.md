@@ -2,7 +2,7 @@
 id: c-da5f2c4b
 title: "Record the certified browser tools and live downloads release at the validated merge"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-31
