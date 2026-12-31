@@ -2,7 +2,7 @@
 id: f-a008a146
 title: "Preview trusted data variant row projection"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-30
