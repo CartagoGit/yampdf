@@ -30,7 +30,7 @@ Desktop articles scroll inside a separate viewport. A gradient painted solely in
 
 ### S1 — Blend the desktop scroll surface into both shared bars and verify real scrolling
 - **Status**: pending
-- **Files**: `apps/docs/src/styles/_navigation.scss`, `libs/app-shell/_workspace-navigation.scss`, `apps/docs/tests/site-shell.spec.ts`
+- **Files**: `apps/docs/src/styles/_navigation.scss`, `libs/app-shell/_workspace-navigation.scss`, `apps/docs/tests/site-shell.spec.ts`, `libs/app-shell/_chrome.scss`
 - **Gate**: type
 - **Decisions**: Use CSS for the scroll surfaces and keep the interactive controls outside any fade. Measure endpoints and control hit targets in Chromium.
 - acceptance:
