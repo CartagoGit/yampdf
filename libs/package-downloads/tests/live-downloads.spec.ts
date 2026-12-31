@@ -84,3 +84,29 @@ test('RubyGems overview refreshes a matching gem without assigning newer downloa
 	});
 	expect(await refresh('1.0.0', 'different')).toBe(before);
 });
+
+test('live refresh retains omitted provisional days and version counts as stale', async () => {
+	const php = { ...identity('packagist', 'php'), packageName: 'yampdf/yampdf' };
+	const response = (initial: boolean) => async (input: string | URL | Request) => {
+		const url = new URL(String(input));
+		if (url.hostname.includes('nuget')) return Response.json({ data: [{
+			id: 'YamPdf', totalDownloads: initial ? 51 : 53,
+			versions: initial ? [{ version: '1.0.0', downloads: 10 }] : [],
+		}] });
+		if (url.pathname.endsWith('/stats/all.json')) return Response.json({
+			average: 'daily', labels: [initial ? '2026-12-28' : '2026-12-29'], values: { 'yampdf/yampdf': [initial ? 7 : 8] },
+		});
+		return Response.json({ downloads: { total: 42 } });
+	};
+	const before = await collectDownloadSnapshot([php, identity('nuget.org', 'dotnet')], requestedWindow(90, yesterday), {
+		now: () => yesterday, fetch: response(true),
+	});
+	const result = await refreshPublicDownloads(before, undefined, response(false), today);
+	for (const downloads of [7, 10]) {
+		expect(before.registryActivity?.find(item => item.downloads === downloads)?.status).toBe('measured');
+		expect(result.registryActivity?.find(item => item.downloads === downloads)).toMatchObject({
+			status: 'stale', observedAt: yesterday.toISOString(),
+		});
+	}
+	for (const downloads of [8, 53]) expect(result.registryActivity?.find(item => item.downloads === downloads)?.observedAt).toBe(today.toISOString());
+});
