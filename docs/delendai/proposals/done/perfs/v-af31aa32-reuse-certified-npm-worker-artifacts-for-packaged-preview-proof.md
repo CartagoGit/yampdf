@@ -2,12 +2,14 @@
 id: v-af31aa32
 title: "Reuse certified npm worker artifacts for packaged Preview proof"
 kind: perf
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-29
 delendai-version: 0.4.52
 createdAt: 2026-12-29T01:01:34.211Z
+shipped-in:
+  - "9c1b2e3a408167f6b90ea5de0051a06645c398a9"
 ---
 
 # v-af31aa32 — Reuse certified npm worker artifacts for packaged Preview proof
@@ -29,7 +31,7 @@ For published project v0.56.1, Preview run 52421001045 select-workers job 162156
 - global_gate: none
 
 ### S1 — Discover and authenticate one earlier complete certified worker lane
-- **Status**: review
+- **Status**: done
 - **Files**: `tools/scripts/package/preview-sdk-proof.service.ts`, `tools/scripts/package/preview-sdk-proof-receipt.spec.ts`
 - **Gate**: type
 - **Decisions**: Keep bounded discovery for the two exact canonical workflow paths, screening previous source fingerprint before fetching expensive promotion details where possible. Map each trusted path to its own unique source certification, eight supported target jobs, and assembly job namespace. Only consider completed workflow_dispatch attempts from canonical repository and head repository on main at an exact earlier ancestor release; canonical npm may have a failed aggregate only with complete successful worker evidence from that exact attempt and failure confined to downstream non-worker work. Require unique exact attempt-specific artifact name and authenticated artifact source/ZIP digest, unchanged project promotion, annotated tag, manifest, inventory, original build receipt/revision, per-file checksums and current fingerprint. Never adopt from an expired artifact, cancelled or incomplete workflow/lane, or failed/missing/duplicate worker or assembly/upload jobs. Preserve the normal fresh build when nothing passes.
@@ -38,10 +40,12 @@ For published project v0.56.1, Preview run 52421001045 select-workers job 162156
   - "Run `bun test tools/scripts/package/preview-sdk-proof-receipt.spec.ts` with missing, failed, duplicate and cancelled worker lane evidence, mismatched source/path/branch/repository/attempt, expired or tampered artifacts and changed fingerprints. Require rejection and fresh fallback. Run `bun run typecheck` and `bun run validate`."
 - shipped-in: `9c1b2e3a4081`
 - ledger: {"activeMs":296493,"agent":"gpt-6.2-sol","at":"2026-12-29T01:11:38.493Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/v-af31aa32-S1/reuse-certified-npm-worker-lane","wallMs":296493}
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6-luna
 - criterion-evidence: 1 pass tools/scripts/package/preview-sdk-proof-receipt.spec.ts @c49fde2
 - criterion-evidence: 2 pass tools/scripts/package/preview-sdk-proof-receipt.spec.ts @c49fde2
+- review-log: approved by gpt-6-luna — verified at 9c1b2e3a4081, validate exit 0 and tests 15/15 claimed, no recorded run cited; acceptance 2/2: (1) Exact acceptance suite passed in G106 at the delivered commit: bun test tools/scripts/package/preview-sdk-proof-receipt.spec.ts reported 15 pass, 0 fail, 125 e… (2) The same exact suite exercised missing, failed, duplicate, cancelled, mismatched and expired/tampered worker lane evidence, changed fingerprints, and fallback … — Independent G106 review. Delivered commit 9c1b2e3a408167f6b90ea5de0051a06645c398a9 is an ancestor of review HEAD. All acceptance evidence was executed in the owned review worktree; develop was not changed.
 
 ## acceptance
 
