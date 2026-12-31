@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 import { compileCapabilityCatalog } from './capability-compiler.service.ts';
-import { buildSdkOperationExample } from './sdk-operation-examples.service.ts';
+import { buildSdkOperationExample, sdkRenderExampleJob } from './sdk-operation-examples.service.ts';
 import { selectSdkExecution } from './sdk-execution.model.ts';
 import { sdkExampleSetup, sdkSetupRows } from './sdk-source.registry.ts';
 import type { PackageInstallation } from '../package-downloads/downloads.model.ts';
@@ -61,6 +61,17 @@ describe('shared SDK operation examples', () => {
 		expect(buildSdkOperationExample(catalog, 'php', 'save')?.source).toContain("save($pdf, __DIR__ . '/saved.pdf')");
 		expect(buildSdkOperationExample(catalog, 'ts', 'inspect')?.resultKind).toBe('json');
 		expect(buildSdkOperationExample(catalog, 'python', 'split')?.resultKind).toBe('pdf-list');
+	});
+
+	test('reuses the shipping label for copies and pairs it with an itemized slip for the same order', () => {
+		const label = sdkRenderExampleJob('render')!;
+		expect(label.size).toEqual(['105mm', '148mm']);
+		expect(label.html).toContain('Tracking code NP-2048-01');
+		expect(sdkRenderExampleJob('repeat')).toEqual({ ...label, operation: 'repeat', repeat: { count: 3 } });
+		expect(sdkRenderExampleJob('renderBatch')?.documents).toEqual([
+			label,
+			{ ...label, html: expect.stringMatching(/Order NP-2048[\s\S]*Packing slip[\s\S]*Field notebook/) },
+		]);
 	});
 
 	test('builds standalone examples for the same SDK render operations that Preview can execute', () => {
