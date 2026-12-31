@@ -300,7 +300,12 @@ small {
   &__result {
     min-width: 0;
     overflow-wrap: anywhere;
-    &.app-panel { border: 0; background: var(--site-paper, var(--panel)); box-shadow: none; }
+    &.app-panel {
+      border: 0;
+      background-color: var(--panel);
+      background-image: var(--site-paper, none);
+      box-shadow: none;
+    }
 
     h2 {
       margin: 0;

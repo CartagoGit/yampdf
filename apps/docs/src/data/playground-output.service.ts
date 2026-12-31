@@ -16,14 +16,18 @@ export async function playgroundWorkerSha256(root: string): Promise<string> {
 }
 
 const runtimes = { ts: "bun", js: "bun", python: "python", php: "php", go: "go", java: "java", dotnet: "dotnet" } as const;
-const commonOutputs = [
-  { operation: "merge", example: "merge-documents", format: "pdf" },
-  { operation: "inspect", example: "inspect-pages", format: "json" },
-] as const;
-const extendedOutputs = [
-  ...commonOutputs,
-  { operation: "arrangePages", example: "arrange-pages", format: "pdf" },
-  { operation: "compose", example: "compose-sheet", format: "pdf" },
+// Keep repeat before split so each SDK supplies its own three-page input.
+const artifacts = [
+  ["merge", "merge-documents", "pdf", "merged.pdf"],
+  ["inspect", "inspect-pages", "json", null],
+  ["arrangePages", "arrange-pages", "pdf", "arranged.pdf"],
+  ["compose", "compose-sheet", "pdf", "composed.pdf"],
+  ["mergeFiles", "merge-files", "json", "merged.pdf"],
+  ["save", "save-output", "json", "saved.pdf"],
+  ["render", "render-label", "pdf", "output.pdf"],
+  ["repeat", "repeat-count", "pdf", "output.pdf"],
+  ["renderBatch", "batch-documents", "pdf", "output.pdf"],
+  ["split", "split-ranges", "pdf-list", "part-1.pdf"],
 ] as const;
 const fileLimits = { pdf: 4 * 1024 * 1024, json: 128 * 1024, png: 512 * 1024 };
 const sha256Pattern = /^[a-f0-9]{64}$/;
@@ -49,6 +53,7 @@ export interface PlaygroundOutputEntry {
   runtime: { name: Runtime; version: string };
   output: PlaygroundOutputFile;
   thumbnail?: PlaygroundOutputFile;
+  secondPart?: PlaygroundOutputFile;
 }
 
 export interface PlaygroundOutputReceipt {
@@ -62,6 +67,7 @@ export interface VerifiedPlaygroundOutput {
   entry: PlaygroundOutputEntry;
   output: Buffer;
   thumbnail?: Buffer;
+  secondPart?: Buffer;
 }
 
 export function playgroundOutputKey(language: string, operation: string, example: string): string {
@@ -74,15 +80,18 @@ function digest(bytes: string | Buffer): string {
 
 export function listPlaygroundOutputExamples(catalog: CompiledCapabilityCatalog) {
   return (Object.keys(runtimes) as Language[]).flatMap((language) =>
-    (["ts", "js", "python", "php"].includes(language) ? extendedOutputs : commonOutputs).map(({ operation, example, format }) => {
+    artifacts.flatMap(([operation, example, resultKind, producedFile]) => {
       const available = catalog.operations.find((candidate) => candidate.id === operation);
       const generated = buildSdkOperationExample(catalog, language, operation);
-      if (!generated || generated.resultKind !== format || !available?.examples.some(({ id }) => id === example)) {
+      if (!generated) return [];
+      const format = producedFile ? "pdf" as const : "json" as const;
+      if (generated.resultKind !== resultKind || !available?.examples.some(({ id }) => id === example)) {
         throw new Error(`Missing Playground output catalog example: ${playgroundOutputKey(language, operation, example)}`);
       }
       const basename = `${language}-${operation}-${example}`;
       return {
-        language, operation, example, format,
+        language, operation, example, format, producedFile,
+        secondPartName: operation === "split" ? `${basename}-part-2.pdf` : undefined,
         sdkVersion: compatibility.components[language === "js" ? "ts" : language].version,
         runtime: runtimes[language],
         source: generated.source,
@@ -187,13 +196,17 @@ export async function verifyPlaygroundOutputs(directory: string, revision: strin
       throw new Error(`Invalid Playground output provenance: ${key}`);
     }
     const output = await verifyFile(directory, match.outputName, match.format, entry.output);
+    const secondPart = match.secondPartName
+      ? await verifyFile(directory, match.secondPartName, "pdf", entry.secondPart) : undefined;
+    if (!secondPart && entry.secondPart !== undefined) throw new Error(`Unexpected Playground split part: ${key}`);
     const provenance = {
+      ...(secondPart && { secondPart: secondPart.receipt }),
       language: match.language, operation, example, sdkVersion: match.sdkVersion, sourceSha256: match.sourceSha256,
       runtime: { name: match.runtime, version: runtime.version }, output: output.receipt,
     };
     if (match.thumbnailName) {
       const thumbnail = await verifyFile(directory, match.thumbnailName, "png", entry.thumbnail);
-      verified.set(key, { entry: { ...provenance, thumbnail: thumbnail.receipt }, output: output.content, thumbnail: thumbnail.content });
+      verified.set(key, { entry: { ...provenance, thumbnail: thumbnail.receipt }, output: output.content, thumbnail: thumbnail.content, ...(secondPart && { secondPart: secondPart.content }) });
     } else {
       if (entry.thumbnail !== undefined) throw new Error(`Unexpected Playground output thumbnail: ${key}`);
       verified.set(key, { entry: provenance, output: output.content });

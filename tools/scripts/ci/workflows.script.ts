@@ -340,7 +340,7 @@ if (pr) {
 	};
 	const docsSteps = docsBuild.runs?.steps ?? [];
 	const docsHeadCheck = 'test "$(git rev-parse HEAD)" = "$DOCS_PLAYGROUND_REVISION"\necho "Verified Docs source revision: $DOCS_PLAYGROUND_REVISION"';
-	const docsProofCommand = 'bun run toolbox run --offline bun tools/scripts/docs/playground-output.script.ts --verify --revision "$DOCS_PLAYGROUND_REVISION"';
+	const docsProofCommand = 'bun run toolbox run --offline env YAMPDF_DOCS_RUNNER="$RUNNER_ENVIRONMENT" bun tools/scripts/docs/playground-output.script.ts --verify --revision "$DOCS_PLAYGROUND_REVISION"';
 	const docsCommands = [
 		docsHeadCheck,
 		'bun install --frozen-lockfile',

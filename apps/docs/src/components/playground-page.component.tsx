@@ -18,7 +18,7 @@ export type PlaygroundResult = {
   sdkVersion: string;
   runtime: string;
 } & (
-  { kind: "pdf"; pdf: string; thumbnail: string }
+  { kind: "pdf"; pdf: string; thumbnail: string; secondPart?: string }
   | { kind: "json"; report: string }
 );
 
@@ -70,7 +70,8 @@ function PlaygroundExampleOutput({ example, locale }: { example: PlaygroundExamp
           </figure>
           <div class="playground__result-actions">
             <AppActionLink href={result.pdf} data-playground-open-pdf target="_blank" rel="noreferrer">{t.playgroundOpenPdf}</AppActionLink>
-            <a class="playground__download" href={result.pdf} download>{t.playgroundDownloadPdf}</a>
+            <a class="playground__download" href={result.pdf} download>{t.playgroundDownloadPdf}{result.secondPart ? " 1" : ""}</a>
+            {result.secondPart && <a class="playground__download" href={result.secondPart} download>{t.playgroundDownloadPdf} 2</a>}
           </div>
         </>
       ) : <div data-code-language="json" data-code-label={t.playgroundResult}><pre><code data-playground-report>{result.report}</code></pre></div>}

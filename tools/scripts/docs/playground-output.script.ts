@@ -63,7 +63,26 @@ async function describeFile(directory: string, name: string) {
 
 const bindings = join(root, 'product/yampdf/bindings');
 const jackson = '/opt/yampdf/java/jackson-core.jar';
-const outputFiles = { merge: 'merged.pdf', arrangePages: 'arranged.pdf', compose: 'composed.pdf' } as const;
+
+export function toolboxSandboxMode(
+	hosted: boolean, probe: { status: number | null; stdout: string; stderr: string; error?: Error },
+): '0' | '1' {
+	if (!probe.error && probe.status === 0 && probe.stdout.includes('<body>yampdf-docs-sandbox-probe</body>')) return '0';
+	const sandboxRejected = /No usable sandbox|Failed to move to new namespace.*Operation not permitted|SUID sandbox helper.*not configured correctly|setuid sandbox is not running as root/i;
+	if (hosted && !probe.error && probe.status !== 0 && sandboxRejected.test(probe.stderr)) return '1';
+	throw new Error(`Offline Docs browser probe failed: ${probe.error ?? probe.stderr.slice(-400)}`);
+}
+
+function probeToolboxBrowser(workspace: string, env: NodeJS.ProcessEnv): '0' | '1' {
+	const engine = join(root, 'product/yampdf/core/target/release/yampdf-engine');
+	const pin = JSON.parse(run(engine, ['verify', 'offline'], workspace, env));
+	if (!pin.ok || !pin.path) throw new Error('Offline Docs browser verification failed');
+	const hosted = env.YAMPDF_DOCS_RUNNER === 'github-hosted' && process.platform === 'linux' && existsSync('/.dockerenv');
+	return toolboxSandboxMode(hosted, spawnSync(pin.path, [
+		'--headless', '--no-first-run', '--disable-background-networking',
+		`--user-data-dir=${join(workspace, 'probe')}`, '--dump-dom', 'data:text/html,yampdf-docs-sandbox-probe',
+	], { cwd: workspace, env, encoding: 'utf8', timeout: 15_000 }));
+}
 
 async function executeSample(
 	example: ReturnType<typeof listPlaygroundOutputExamples>[number],
@@ -170,26 +189,35 @@ async function produce(revision: string): Promise<void> {
 			compilerOptions: { paths: { yampdf: [join(root, 'product/yampdf/bindings/ts/src/index.ts')] } },
 		}));
 		const offlineEnv = {
-			...env, GOCACHE: join(workspace, 'go-cache'), GOPROXY: 'off', GOTOOLCHAIN: 'local', GOMAXPROCS: '2',
+			...env, HOME: workspace, YAMPDF_HOME: root, YAMPDF_OFFLINE: '1',
+			GOCACHE: join(workspace, 'go-cache'), GOPROXY: 'off', GOTOOLCHAIN: 'local', GOMAXPROCS: '2',
 			DOTNET_CLI_HOME: workspace, DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1',
 		};
+		const browserMode = probeToolboxBrowser(workspace, offlineEnv);
 		const receipt: PlaygroundOutputReceipt = { schemaVersion: 1, revision, workerSha256, entries: [] };
+		const repeatOutputs = new Map<string, string>();
 		for (const example of examples) {
 			const { language, operation, example: exampleId, sdkVersion, runtime, sourceSha256, outputName, thumbnailName } = example;
 			const sample = await mkdtemp(join(workspace, 'sample-'));
-			if (operation === 'merge' || operation === 'arrangePages') {
+			if (operation === 'merge' || operation === 'mergeFiles' || operation === 'arrangePages') {
 				await copyFile(first, join(sample, 'first.pdf'));
 				await copyFile(second, join(sample, 'second.pdf'));
-			} else {
+			} else if (operation === 'split') {
+				const repeated = repeatOutputs.get(language);
+				if (!repeated) throw new Error(`Missing three-page split input for ${language}`);
+				await copyFile(repeated, join(sample, 'source.pdf'));
+			} else if (operation === 'compose' || operation === 'save' || operation === 'inspect') {
 				// The Letter fixture is wider than A4. Composition deliberately preserves source scale.
 				await copyFile(operation === 'compose' ? second : first, join(sample, 'source.pdf'));
 			}
-			const stdout = await executeSample(example, sample, workspace, offlineEnv);
+			const stdout = await executeSample(example, sample, workspace, { ...offlineEnv, YAMPDF_NO_SANDBOX: browserMode });
 			const version = runtime === 'dotnet' ? await readFile(join(sample, 'runtime.txt'), 'utf8') : runtimeVersions[runtime];
 			let thumbnail;
-			if (thumbnailName && operation !== 'inspect') {
+			if (thumbnailName && example.producedFile) {
 				const pdf = join(staged, outputName);
-				await copyFile(join(sample, outputFiles[operation]), pdf);
+				await copyFile(join(sample, example.producedFile), pdf);
+				if (operation === 'repeat') repeatOutputs.set(language, pdf);
+				if (example.secondPartName) await copyFile(join(sample, 'part-2.pdf'), join(staged, example.secondPartName));
 				run('node', ['--input-type=module', '--eval', renderThumbnail, join(root, 'apps/preview/package.json'), pdf, join(staged, thumbnailName)]);
 				thumbnail = await describeFile(staged, thumbnailName);
 			} else {
@@ -200,6 +228,7 @@ async function produce(revision: string): Promise<void> {
 				runtime: { name: runtime, version },
 				output: await describeFile(staged, outputName),
 				...(thumbnail && { thumbnail }),
+				...(example.secondPartName && { secondPart: await describeFile(staged, example.secondPartName) }),
 			});
 		}
 		await writeFile(join(staged, PLAYGROUND_OUTPUT_MANIFEST), `${JSON.stringify(receipt, null, 2)}\n`);
