@@ -2,7 +2,7 @@
 id: f-efe221d3
 title: "Teach Preview data and code with a localized invoice guide"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-30
