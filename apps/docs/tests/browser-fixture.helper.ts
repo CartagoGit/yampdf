@@ -15,6 +15,19 @@ export function docsBrowser(root: string, required = true): () => string {
   };
 }
 
+// Keep native builds outside the interaction deadline and before the test allocates a site.
+export function docsPdfBrowser(root: string, operation: "render" | "inspect", required = true): () => string {
+  const executable = docsBrowser(root, required);
+  if (required) {
+    beforeAll(async () => {
+      const { prepareNativeRenderer, prepareNativeWorker } = await import("../../../libs/native/native.helper.ts");
+      if (operation === "render") prepareNativeRenderer();
+      else prepareNativeWorker();
+    }, 330_000);
+  }
+  return executable;
+}
+
 // Navigation can attach to a new document before the deferred module restores its selections.
 export async function readReadyControls(client: PreviewCdpClient, url: string, expression: string): Promise<unknown> {
   const deadline = Date.now() + 15_000;
