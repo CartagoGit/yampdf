@@ -2,7 +2,7 @@
 id: f-4b4bb126
 title: "Add a lazy browser WASM bridge for PDF merge and repeat in Pages"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-30
