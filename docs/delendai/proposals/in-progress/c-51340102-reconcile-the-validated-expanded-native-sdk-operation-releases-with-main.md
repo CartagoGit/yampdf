@@ -2,7 +2,7 @@
 id: c-51340102
 title: "Reconcile the validated expanded native SDK operation releases with main"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-31
