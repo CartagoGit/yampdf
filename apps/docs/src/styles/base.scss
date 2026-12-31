@@ -281,13 +281,38 @@ small {
 
   &__panels {
     display: grid;
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 1rem;
     align-items: stretch;
   }
 
+  &__guide {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    gap: 1rem;
+    padding: 1rem 1.2rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--panel);
+
+    h2, h3 { margin: 0 0 .45rem; }
+    h2 { font-size: 1.1rem; }
+    h3 { font-size: .9rem; }
+    p { margin: .35rem 0; }
+    ol { margin: .45rem 0; padding-inline-start: 1.3rem; }
+  }
+
+  &__sdk-tip { color: var(--muted); font-size: .9rem; }
+
+  &__setup {
+    padding-inline-start: 1rem;
+    border-inline-start: 1px solid var(--line);
+  }
+
   &__source,
   &__result {
+    min-width: 0;
     overflow-wrap: anywhere;
     &.app-panel { border: 0; background: var(--site-paper) var(--panel); box-shadow: none; }
 
@@ -404,6 +429,8 @@ small {
   .playground__panels {
     grid-template-columns: minmax(0, 1fr);
   }
+  .playground__guide { grid-column: 1; grid-template-columns: minmax(0, 1fr); }
+  .playground__setup { padding-inline-start: 0; border-inline-start: 0; border-block-start: 1px solid var(--line); padding-block-start: .8rem; }
 }
 
 .install {
