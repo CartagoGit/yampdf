@@ -2,12 +2,14 @@
 id: c-33eecd05
 title: "Rehydrate develop and record certified YamPdf 0.42.0 Git release"
 kind: chore
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-21
 delendai-version: 0.4.36
 createdAt: 2026-12-21T01:24:46.865Z
+shipped-in:
+  - "05c6ed55db86"
 ---
 
 # c-33eecd05 — Rehydrate develop and record certified YamPdf 0.42.0 Git release
@@ -30,7 +32,7 @@ PR80 promoted exact certified f930f376 to main c549096d8de65fe894ede3e9ecc670b2c
 - global_gate: none
 
 ### S1 — Reconcile exact certified main and record tagged release
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [c-5be2b21a, x-743ab859, c-826ce8cd, c-ddfebfde, c-11d06467, c-ecf14563]
 - **Files**: `releases/state.json`
 - **Gate**: type
@@ -40,8 +42,10 @@ PR80 promoted exact certified f930f376 to main c549096d8de65fe894ede3e9ecc670b2c
   - "Run `git diff -- releases/state.json` and assert prior registry receipt/history and qualification objects remain byte-equivalent, then `bun run validate` and relevant release engine tests."
 - ledger: {"activeMs":295103,"agent":"gpt-6.2-sol","at":"2026-12-21T01:27:51.103Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-33eecd05-S1/rehydrate-develop-and-record-certified-yampdf-0","wallMs":295103}
 - shipped-in: `05c6ed55db86`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6-sol
+- review-log: approved by gpt-6-sol — verified at 05c6ed55db86, validate exit 0 and tests 418/418 claimed, no recorded run cited; acceptance 2/2: (1) Replayed exact v0.42.0 recorder twice from historical 181c5fe2b; both ledger SHA-256 values dc486898 equal shipped 05c6ed55db86 bytes; annotated tag peels to c… (2) Canonical JSON hashes for publicationReceipts, publicationHistory and alphaQualificationTarget match byte for byte between parent and shipped commit; bun run v… — Exact historical tag, component ledger and preserved registry objects verified; no publication.
 
 ## acceptance
 
