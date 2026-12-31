@@ -384,6 +384,7 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
             ] };
             await browser.client.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...await point("2026-12-08") });
             expect(await details()).toEqual(measured);
+            expect(await browser.client.evaluate(`document.getElementById('downloads-share-name').hidden`)).toBe(true);
             expect(await browser.client.evaluate(`(() => {
               const chart = document.querySelector('.downloads__chart');
               const bars = [...chart.querySelector('[data-day="2026-12-08"]').children].map(node => node.getBoundingClientRect());
@@ -412,6 +413,9 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
               ["TypeScript/JavaScript · yampdf", "0"], ["Test · test-daily-package", missing],
             ] });
             expect(await browser.client.evaluate(`document.documentElement.scrollWidth <= document.documentElement.clientWidth`)).toBe(true);
+            await browser.client.evaluate(`document.querySelector('.downloads__share-list button').click()`);
+            expect(await details()).toMatchObject({ visible: false });
+            expect(await browser.client.evaluate(`document.getElementById('downloads-share-name').hidden`)).toBe(false);
             await browser.client.evaluate(`window.scrollTo(0, 0)`);
           }
           expect(await browser.client.evaluate(`(() => {
