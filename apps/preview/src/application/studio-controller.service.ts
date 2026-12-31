@@ -1,3 +1,4 @@
+import { requiresProjectionConsent } from '../client/data-presets.ui.ts';
 import { DOCS_PAGES, docsHref } from '../../../../libs/app-shell/navigation.service.ts';
 import { mountNavigation } from '../../../../libs/app-shell/workspace-navigation.ui.ts';
 import { operationTitle, operationGroupTitle } from '../../../../libs/app-shell/operation-titles.constant.ts';
@@ -913,8 +914,9 @@ function renderProjectionConsent(): void {
 	if (approvedProjection && (approvedProjection.runtime !== runtime || approvedProjection.code !== repeatTemplateTa.value)) {
 		clearProjectionConsent();
 	}
-	projectionConsentControl.hidden = !server;
-	projectionConsentHelp.hidden = !server;
+	const required = requiresProjectionConsent(runtime, repeatTemplateTa.value);
+	projectionConsentControl.hidden = !required;
+	projectionConsentHelp.hidden = !required;
 	projectionTrustServer.hidden = !server;
 	projectionTrustBrowser.hidden = server;
 }
@@ -1374,7 +1376,7 @@ function scheduleLivePreview(): void {
 		return;
 	}
 	if (!previewCommand.canShowDraft(documentState.capture())) return;
-	if (currentRepeatMode() === 'data' && isServerProjection(projectionRuntimeForSdk(sdkLangSel.value as SdkLanguage))) {
+	if (currentRepeatMode() === 'data' && requiresProjectionConsent(projectionRuntimeForSdk(sdkLangSel.value as SdkLanguage), repeatTemplateTa.value)) {
 		setCodeState('previewIdle', 'idle');
 		return;
 	}
