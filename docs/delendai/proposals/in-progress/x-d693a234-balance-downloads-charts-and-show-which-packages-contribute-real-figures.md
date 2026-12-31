@@ -2,7 +2,7 @@
 id: x-d693a234
 title: "Balance Downloads charts and show which packages contribute real figures"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-31
