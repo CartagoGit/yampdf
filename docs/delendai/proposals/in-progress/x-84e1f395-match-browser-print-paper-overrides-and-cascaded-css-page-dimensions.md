@@ -2,7 +2,7 @@
 id: x-84e1f395
 title: "Match browser print paper overrides and cascaded CSS page dimensions"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-30
