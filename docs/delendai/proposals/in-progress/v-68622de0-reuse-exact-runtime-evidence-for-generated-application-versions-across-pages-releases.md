@@ -2,7 +2,7 @@
 id: v-68622de0
 title: "Reuse exact runtime evidence for generated application versions across Pages releases"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-31
