@@ -1,3 +1,4 @@
+import { BUILTIN_DATA_PRESETS, requiresProjectionConsent } from '../src/client/data-presets.ui.ts';
 import { formatHtml } from '../src/client/format.ui.ts';
 import { type BuiltinTemplateId, BUILTIN_TEMPLATE_IDS, BUILTIN_TEMPLATE_REGISTRY } from '../src/client/template-gallery.registry.ts';
 import { afterAll, beforeAll, expect, test } from 'bun:test';
@@ -2716,7 +2717,7 @@ test('imported server projections require one-run consent before toolbox validat
 				spanishTrust,
 				browserTrustEnglish: byId('projectionTrustBrowser').textContent,
 				browserTrustSpanish,
-				serverConsentHidden: byId('projectionConsentControl').hidden,
+				browserConsentVisible: !byId('projectionConsentControl').hidden && !consent.checked,
 				browserNoServerRequest: apiRequests().filter((path) => path === '/api/projection').length === runNetworkCount,
 				consentStored: Object.keys(localStorage).some((key) => /projection.*consent/i.test(key)),
 			};
@@ -2732,7 +2733,7 @@ test('imported server projections require one-run consent before toolbox validat
 			revokedOnCodeChange: true,
 			revokedOnRuntimeChange: true,
 			spanishTrust: true,
-			serverConsentHidden: true,
+			browserConsentVisible: true,
 			browserNoServerRequest: true,
 			consentStored: false,
 		});
@@ -4804,3 +4805,53 @@ test('empty viewer placeholder clears AA contrast in every theme', async () => {
 		server.stop();
 	}
 }, 60_000);
+
+test('custom browser callbacks never run as drafts and consume consent once on explicit render', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 1440, 900);
+		await evaluateEventually(browser.client, `document.readyState === 'complete' && document.getElementById('sdkLang')?.options.length > 1 ? true : null`);
+		const result = await browser.client.evaluate(`(async () => {
+			const field = id => document.getElementById(id);
+			const change = (id, value, event = 'change') => {
+				const input = field(id);
+				if (typeof value === 'boolean') input.checked = value;
+				else input.value = value;
+				input.dispatchEvent(new Event(event, { bubbles: true }));
+			};
+			const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+			window.callbackRuns = 0;
+			change('livePreview', true);
+			change('repeatEnabled', true);
+			change('sdkLang', 'web-js');
+			change('repeatData', '[{"label":"one"}]', 'input');
+			change('repeatTemplate', "window.callbackRuns++; return {html: '<main>One</main>'};", 'input');
+			await wait(900);
+			const visible = !field('projectionConsentControl').hidden;
+			field('render').click();
+			await wait(250);
+			const denied = window.callbackRuns;
+			field('projectionConsent').click();
+			await wait(900);
+			const approvedDraft = window.callbackRuns;
+			field('render').click();
+			for (let i = 0; i < 100 && !window.callbackRuns; i++) await wait(25);
+			return { visible, denied, approvedDraft, final: window.callbackRuns, consumed: !field('projectionConsent').checked };
+		})()`);
+		expect(result).toEqual({ visible: true, denied: 0, approvedDraft: 0, final: 1, consumed: true });
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 60_000);
+
+test('only exact bundled callback sources are automatic in browser runtimes', () => {
+	const source = BUILTIN_DATA_PRESETS[0]!.callback;
+	for (const runtime of ['browser-ts', 'browser-js'] as const) {
+		expect(requiresProjectionConsent(runtime, source)).toBe(false);
+		expect(requiresProjectionConsent(runtime, source + ' ')).toBe(true);
+	}
+	expect(requiresProjectionConsent('server-ts', source)).toBe(true);
+	expect(requiresProjectionConsent('c-job', '{}')).toBe(false);
+});

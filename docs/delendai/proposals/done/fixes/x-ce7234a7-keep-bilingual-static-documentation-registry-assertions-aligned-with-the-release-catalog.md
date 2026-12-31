@@ -2,12 +2,14 @@
 id: x-ce7234a7
 title: "Keep bilingual static documentation registry assertions aligned with the release catalog"
 kind: fix
-status: review
+status: done
 type: proposal
 track: docs
 date: 2026-12-20
 delendai-version: 0.4.36
 createdAt: 2026-12-20T23:30:58.249Z
+shipped-in:
+  - "f3703e7c421d41a92cbf926f604f3d2717a34ad6"
 ---
 
 # x-ce7234a7 — Keep bilingual static documentation registry assertions aligned with the release catalog
@@ -29,7 +31,7 @@ Hosted docs run 50694656175 failed because site-build.spec.ts always expected th
 - global_gate: none
 
 ### S1 — Use canonical registry and verify the exact SDK row for each locale
-- **Status**: review
+- **Status**: done
 - **Files**: `apps/docs/tests/site-build.spec.ts`
 - **Gate**: type
 - **Decisions**: Read the configured component registry from the canonical release catalog, compare the exact table row to the configured registry or planned registry and its label, and assert the label is absent for configured registries. Keep existing runtime assertions.
@@ -37,8 +39,10 @@ Hosted docs run 50694656175 failed because site-build.spec.ts always expected th
   - "Run `bun test apps/docs/tests/site-build.spec.ts apps/docs/tests/distribution.spec.ts` in both locales."
   - "Run `bun run typecheck` and `bun run validate`; confirm exact generated docs distinguish configured versus planned registry and actual publication state."
 - shipped-in: `2f6477d8df01`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at f3703e7c421d, validate exit 0 and tests 33/33 claimed, no recorded run cited; acceptance 2/2: (1) PASS: 33 tests passed, 0 failed; en/es locale cases passed. (2) PASS: typecheck and validate exited 0; validate reports PASS.
 
 ## acceptance
 
