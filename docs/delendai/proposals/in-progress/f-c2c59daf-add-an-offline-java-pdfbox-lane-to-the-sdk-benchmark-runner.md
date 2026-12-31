@@ -2,7 +2,7 @@
 id: f-c2c59daf
 title: "Add an offline Java PDFBox lane to the SDK benchmark runner"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-30
