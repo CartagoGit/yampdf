@@ -19,6 +19,7 @@ import { HomePage } from "../components/home-page.component";
 import { DistributionPage } from "../components/distribution-page.component";
 import { resolveDocsDistributionContext, type DocsDistributionContext } from "../data/distribution-ledger.service";
 import { type SiteAppVersions, readSiteAppVersions, verifyBuiltAppRoutes } from "../data/app-versions.service";
+import { playgroundDesigns } from "../data/playground-designs.service";
 import { playgroundOutputKey, playgroundWorkerSha256, verifyPlaygroundOutputs } from "../data/playground-output.service";
 import { PREVIEW_LINK_LOCALES } from "../../../../libs/capabilities/preview-link-preferences.constant.ts";
 import { copy, type Locale } from "../i18n/site.constant";
@@ -315,11 +316,14 @@ ${studioStyles}`);
     const executionTargets = catalog.languages
       .filter(({ id }) => selectSdkExecution(catalog, id, operation.id).ok)
       .map(({ id, title }) => ({ id, title }));
+    const variants: Array<typeof operation.examples[number] | typeof playgroundDesigns[number]> = [...operation.examples];
+    if (operation.id === "render") variants.push(...playgroundDesigns);
     for (const language of catalog.languages) {
-      const generated = buildSdkOperationExample(catalog, language.id, operation.id);
-      if (!generated) continue;
-      for (const example of operation.examples) {
-        const previewQuery = createPreviewLinkQuery({
+      for (const example of variants) {
+        const design = "job" in example ? example : undefined;
+        const generated = buildSdkOperationExample(catalog, language.id, operation.id, design?.job);
+        if (!generated) continue;
+        const previewQuery = design ? `?template=${design.template.id}` : createPreviewLinkQuery({
           locale: "en",
           operation: operation.id,
           language: language.id,
@@ -344,6 +348,7 @@ ${studioStyles}`);
           languageTitle: language.title,
           example: example.id,
           exampleTitle: example.title,
+          design: design?.template,
           entrypoint: generated.entrypoint,
           setup: generated.setup,
           source: generated.source,

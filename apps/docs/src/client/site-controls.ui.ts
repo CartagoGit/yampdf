@@ -71,6 +71,7 @@ if (playground) {
   const entrypoint = playground.querySelector<HTMLElement>("[data-playground-entrypoint]");
   const setup = playground.querySelector<HTMLElement>("[data-playground-setup]");
   const guide = playground.querySelector<HTMLElement>("[data-playground-guide]");
+  const studioLink = playground.querySelector<HTMLAnchorElement>("[data-studio-link]");
   const previewLink = playground.querySelector<HTMLAnchorElement>("[data-playground-preview]");
   const executionSelect = playground.querySelector<HTMLSelectElement>("[data-playground-execution]");
   const executionField = playground.querySelector<HTMLElement>("[data-playground-execution-field]");
@@ -121,7 +122,17 @@ if (playground) {
         selectedRecord = record;
       }
       entrypoint.textContent = record.dataset.entrypoint ?? "";
+      const design = record.dataset.design;
+      if (studioLink) studioLink.search = design ? new URLSearchParams({ template: design }).toString() : "";
       if (!previewLink) return;
+      const handoff = previewLink.closest<HTMLElement>(".playground__handoff");
+      const hint = document.querySelector<HTMLElement>("#playgroundPreviewHint");
+      if (handoff) handoff.hidden = Boolean(design);
+      if (hint) hint.hidden = Boolean(design);
+      if (design) {
+        if (executionField) executionField.hidden = true;
+        return;
+      }
       const query = record.dataset.previewQuery;
       if (!query) return;
       const params = new URLSearchParams(query);
@@ -179,10 +190,15 @@ if (playground) {
 
     const onSelectionChange = (event: Event): void => {
       if (event.target === operationSelect || event.target === languageSelect) refreshChoices();
-      else refreshPlaygroundLink();
+      else {
+        if (event.target === exampleSelect || event.target === executionSelect) selectors.get(event.target as HTMLSelectElement)?.refresh();
+        refreshPlaygroundLink();
+      }
       const url = new URL(location.href);
-      const selection = new URLSearchParams(selectedRecord?.dataset.previewQuery);
-      if (executionSelect?.value) selection.set("execution", executionSelect.value);
+      const selection = new URLSearchParams({
+        operation: operationSelect.value, language: languageSelect.value, example: exampleSelect.value,
+      });
+      if (!selectedRecord?.dataset.design && executionSelect?.value) selection.set("execution", executionSelect.value);
       for (const key of ["operation", "language", "example", "execution"]) {
         const value = selection.get(key);
         if (value) url.searchParams.set(key, value);
