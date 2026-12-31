@@ -2,7 +2,7 @@
 id: x-1f8b24b5
 title: "Reject malformed TypeScript repeat callback documents before worker dispatch"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-31
