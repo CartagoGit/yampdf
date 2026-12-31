@@ -148,6 +148,7 @@ export function SiteLayout({
   );
   const studioData = studio ? {
     "data-static-studio": "",
+    "data-guide-base": base,
     "data-pdf-operations": process.env.YAMPDF_BROWSER_WASM ? "" : undefined,
     "data-gallery-loading": "",
     "data-show-pdf": "",

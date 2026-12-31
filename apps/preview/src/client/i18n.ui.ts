@@ -11,6 +11,8 @@ export type Lang = PreviewLinkLocale;
 
 export const STRINGS = {
 	...PREVIEW_CHROME_TRANSLATIONS,
+	guideData: { en: 'Data guide', es: 'Guía de datos', fr: 'Guide des données', pt: 'Guia de dados' },
+	guideCode: { en: 'Code guide', es: 'Guía de código', fr: 'Guide du code', pt: 'Guia de código' },
 	htmlLabel: { en: 'HTML', es: 'HTML', fr: 'HTML', pt: 'HTML' },
 	cssLabel: { en: 'CSS', es: 'CSS', fr: 'CSS', pt: 'CSS' },
 	sizeLabel: { en: 'Page size', es: 'Tamaño', fr: 'Taille de page', pt: 'Tamanho da página' },
