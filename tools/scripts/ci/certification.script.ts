@@ -7,9 +7,10 @@ import { composerAliasQualificationAt, qualifiedComposerTagAt } from '../release
 import { adoptedCoreVersionAtRelease } from '../release/engine/php-worker-adoption.service.ts';
 import { git, readFile, tagRevision } from '../release/engine/git.helper.ts';
 import { componentVersionAt, loadPublishedState, loadReleasePolicy, planRelease, resolveBaseline } from '../release/engine/planner.service.ts';
+import { previewVersionSource, versionFilePathFor } from '../release/engine/version_files.service.ts';
 import { changelogPath } from '../release/engine/changelog_files.service.ts';
 import { preparedProjectChangelog, preparedProjectManifest } from '../release/engine/project-changelog.service.ts';
-import { compareVersions, tryParseVersion } from '../release/engine/version.helper.ts';
+import { compareParsedVersions, compareVersions, tryParseVersion } from '../release/engine/version.helper.ts';
 import { decodeCertificationAuditJson, encodeCertificationAudit, evaluateCumulativeCertification } from './certification.service';
 import { loadRegistry, loadRegistryAt, productionInputPaths } from '../release/engine/registry.helper.ts';
 import type {
@@ -45,7 +46,8 @@ const { components } = loadRegistry();
 // The core changelog remains a Docs input. The always-on gate checks release notes.
 const CORE_NOTES = changelogPath(components.core!.path);
 // Only the generated notes at these four app roots are outside the functional suites.
-const APPLICATION_NOTES = ['preview', 'docs', 'benchmarks', 'downloads'].flatMap((name) => {
+const SITE_APPLICATIONS = ['preview', 'docs', 'benchmarks', 'downloads'] as const;
+const APPLICATION_NOTES = SITE_APPLICATIONS.flatMap((name) => {
 	const component = components[name];
 	return component?.path === `apps/${name}` && component.tagPrefix ? [changelogPath(component.path)] : [];
 });
@@ -216,9 +218,10 @@ export function compareCertificationTrees(candidate: string, cwd = process.cwd()
 }
 
 const RELEASE_LEDGER_PATH = 'releases/state.json';
-const APPLICATION_METADATA_PATHS = ['package.json', RELEASE_LEDGER_PATH, 'releases/compatibility.json'] as const;
+const PREVIEW_CONSTANT = versionFilePathFor('preview', 'apps/preview')!;
+const APPLICATION_METADATA_PATHS = ['package.json', RELEASE_LEDGER_PATH, 'releases/compatibility.json', PREVIEW_CONSTANT] as const;
 const RUNTIME_METADATA_SURFACES = new Set(['core', 'bindings', 'preview']);
-const DOCS_APPLICATIONS = ['downloads', 'benchmarks'] as const;
+const VERSIONED_APPLICATIONS = [...SITE_APPLICATIONS, 'external-mcp'] as const;
 
 function jsonObject(value: unknown): Record<string, unknown> {
 	if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('Expected release metadata object');
@@ -241,16 +244,28 @@ function metadataSnapshot(revision: string, root: string) {
 	const projectVersion = tryParseVersion(typeof project.version === 'string' ? project.version : '');
 	if (!projectVersion) throw new Error('Invalid project version in certification metadata');
 	delete project.version;
-	const applications = DOCS_APPLICATIONS.map(id => {
+	// The constant is executable source. Only an ordinary file identical to the
+	// Release Engine output can inherit coverage, including at intermediate commits.
+	const entries = git(['ls-tree', revision, '--', ...APPLICATION_METADATA_PATHS], root).trimEnd().split('\n');
+	if (entries.length !== APPLICATION_METADATA_PATHS.length || entries.some(entry => !entry.startsWith('100644 blob '))) {
+		throw new Error('Expected regular application metadata files');
+	}
+	const applications = VERSIONED_APPLICATIONS.map(id => {
 		const component = components[id];
 		if (!component || component.path !== `apps/${id}` || component.registry !== null
-			|| component.publishable || component.dependsOn.length !== 0 || !component.tagPrefix) {
-			throw new Error('Expected an independent Docs application');
+			|| component.publishable || !component.tagPrefix) {
+			throw new Error('Expected a Git-only application');
 		}
 		const row = jsonObject(carried[id]);
 		const version = versions[id];
-		const parsed = tryParseVersion(typeof version === 'string' ? version : '');
-		if (!parsed || row.version !== version) throw new Error('Docs application versions disagree');
+		if (typeof version !== 'string') throw new Error('Expected an application version');
+		const parsed = tryParseVersion(version);
+		if (!parsed || row.version !== version || row.component !== id || row.path !== component.path || row.registry !== null) {
+			throw new Error('Application metadata disagrees with the registry or ledger');
+		}
+		if (id === 'preview' && readFile(revision, PREVIEW_CONSTANT, root) !== previewVersionSource({ version })) {
+			throw new Error('Unexpected Preview version source');
+		}
 		delete versions[id];
 		delete row.version;
 		return parsed;
@@ -258,12 +273,15 @@ function metadataSnapshot(revision: string, root: string) {
 	return { versions: [projectVersion, ...applications], remainder: [project, state, compatibility] };
 }
 
-function isForwardMetadataPatch(before: ReturnType<typeof metadataSnapshot>, after: ReturnType<typeof metadataSnapshot>): boolean {
+function isForwardApplicationMetadata(before: ReturnType<typeof metadataSnapshot>, after: ReturnType<typeof metadataSnapshot>): boolean {
 	return isDeepStrictEqual(before.remainder, after.remainder)
 		&& before.versions.every((previous, index) => {
 			const next = after.versions[index]!;
-			return previous.major === next.major && previous.minor === next.minor && previous.patch <= next.patch
-				&& isDeepStrictEqual(previous.prerelease, next.prerelease);
+			if (previous.major !== next.major || !isDeepStrictEqual(previous.prerelease, next.prerelease)) return false;
+			if (previous.minor === next.minor) return previous.patch <= next.patch;
+			// Only the numeric pre-1.0 project can take a feature minor here.
+			return index === 0 && previous.major === 0 && !previous.prerelease
+				&& next.minor === previous.minor + 1 && next.patch === 0;
 		});
 }
 
@@ -508,14 +526,14 @@ export function proveReleaseMetadataPaths(candidate: string, root = process.cwd(
 		try {
 			const before = snapshot(base);
 			const after = snapshot(candidate);
-			if (isForwardMetadataPatch(before, after)
-				&& after.versions[0]!.patch > before.versions[0]!.patch
+			if (isForwardApplicationMetadata(before, after)
+				&& compareParsedVersions(after.versions[0]!, before.versions[0]!) > 0
 				&& after.versions.slice(1).some((version, index) => version.patch > before.versions[index + 1]!.patch)
 				&& commits.every(commit => {
 					const touchesMetadata = commit.changedPaths.some(path => APPLICATION_METADATA_PATHS.some(file => file === path));
 					if (!touchesMetadata && commit.parents.length === 1) return true;
 					return commit.parents.length > 0 && commit.parents.length <= 2
-						&& commit.parents.every(parent => isForwardMetadataPatch(snapshot(parent), snapshot(commit.sha)));
+						&& commit.parents.every(parent => isForwardApplicationMetadata(snapshot(parent), snapshot(commit.sha)));
 				})) paths = APPLICATION_METADATA_PATHS;
 		} catch {
 			// A historical ledger without the same safe metadata shape must retain the normal jobs.
