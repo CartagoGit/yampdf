@@ -2,7 +2,7 @@
 id: f-f544ee84
 title: "Offer the verified input documents beside every SDK recipe that reads PDFs"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-31
@@ -29,7 +29,7 @@ The source reads first.pdf, second.pdf or source.pdf, but the verified gallery c
 - global_gate: none
 
 ### S1 — Share the execution input mapping and offer the same verified bytes in setup
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [f-4c30a14e]
 - **Files**: `new:apps/docs/src/data/playground-inputs.service.ts`, `apps/docs/src/components/playground-page.component.tsx`, `apps/docs/src/server/build.script.ts`, `tools/scripts/docs/playground-output.script.ts`, `apps/docs/tests/playground.spec.ts`
 - **Gate**: type
@@ -37,6 +37,9 @@ The source reads first.pdf, second.pdf or source.pdf, but the verified gallery c
 - acceptance:
   - "Run `bun test apps/docs/tests/playground.spec.ts` and check source names and links per operation."
   - "Run `bun run typecheck` and `bun run validate`."
+- shipped-in: `b2fc118bbad4`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -46,4 +49,4 @@ The source reads first.pdf, second.pdf or source.pdf, but the verified gallery c
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-31T04:40:59.280Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/f-f544ee84-all/sdk-inputs"}
+- ledger: {"activeMs":556487,"agent":"gpt-6.3-astra","at":"2026-12-31T04:40:59.280Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"},{"model":"gpt-6.2-sol","role":"subagent"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/f-f544ee84-all/sdk-inputs","wallMs":556487}
