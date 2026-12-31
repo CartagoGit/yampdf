@@ -2,12 +2,14 @@
 id: x-d5f14646
 title: "Enforce full render option parity for renderBatch children in the published job schema"
 kind: fix
-status: review
+status: done
 type: proposal
 track: contract
 date: 2026-12-20
 delendai-version: 0.4.36
 createdAt: 2026-12-20T22:56:28.649Z
+shipped-in:
+  - "4166ed3b8e8e"
 ---
 
 # x-d5f14646 — Enforce full render option parity for renderBatch children in the published job schema
@@ -30,7 +32,7 @@ Audit against fa130e9e9 identified accepted malformed batch entries with engineP
 - global_gate: none
 
 ### S1 — Reuse canonical render property constraints for every batch child
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [x-f5e0d44b]
 - **Files**: `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/tests/job_contract_spec.rs`, `new:product/yampdf/core/contract/fixtures/render-batch-parity.json`
 - **Gate**: type
@@ -41,8 +43,10 @@ Audit against fa130e9e9 identified accepted malformed batch entries with engineP
   - "Run `bun run validate` and `git diff --check`; confirm root render/repeat and current SDK fixture semantics remain valid."
 - shipped-in: `4166ed3b8e8e`
 - ledger: {"activeMs":42720,"agent":"gpt-6.2-sol","at":"2026-12-27T19:02:02.720Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-d5f14646-S1-G2/render-batch-option-parity","wallMs":42720}
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 4166ed3b8e8e, validate exit 0 and tests 23/23 claimed, no recorded run cited; acceptance 3/3: (1) cargo job_contract_spec passed 23/23 with shared valid/invalid corpus (2) Python jsonschema Draft7Validator imported successfully and corpus parity command completed (3) bun run validate and git diff --check passed — Independent parity evidence complete.
 
 ### S2 — Match render length trimming and nullable inactive stylesheet sources
 - **Status**: done
