@@ -6,6 +6,32 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.75.0] - 2026-12-31
+
+Lifecycle stage: alpha.
+
+- YamPdf Preview 0.11.21. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf Benchmarks Studio 0.1.30. See [component changelog](apps/benchmarks/CHANGELOG.md).
+- YamPdf package downloads 0.1.41. See [component changelog](apps/downloads/CHANGELOG.md).
+- YamPdf Documentation dashboard 0.1.22. See [component changelog](apps/docs/CHANGELOG.md).
+
+### Added
+
+- Add localized SDK walkthrough workspace
+- Execute and verify 22 offline example results across seven SDK languages
+- Verify every generated example and both split PDFs with the offline worker
+
+### Fixed
+
+- Blend scrolling articles beneath both sticky surfaces
+- Center the desktop destinations and keep locale labels readable
+- Separate period and lifetime shares and balance responsive activity charts
+- Reject unequal rasters when replaying render evidence
+- Align setup and walkthrough with the source and result columns
+- Preserve bundled styles in Sass and link export errors to the editor
+- Keep operation fields inside Data and highlight every supported SDK
+- Localize operation guidance and link blocked row exports to recovery
+
 ## [0.74.0] - 2026-12-31
 
 Lifecycle stage: alpha.

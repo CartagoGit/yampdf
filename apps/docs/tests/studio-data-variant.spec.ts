@@ -182,14 +182,22 @@ test('Pages static studio paints, prints and exports the selected trusted data r
         if (performance.now() > deadline) throw Error('Unsafe callback input left static print enabled');
         await new Promise(requestAnimationFrame);
       }
+      const diagnostic = document.getElementById('summaryDiagnostic');
+      const explainsRow = !diagnostic.hidden && diagnostic.textContent.includes(document.getElementById('dataVariantRowStatus').textContent);
+      document.getElementById('editorTabSummary').click();
+      diagnostic.click();
+      await new Promise(requestAnimationFrame);
       return {
+        explainsRow,
+        trustNoteHidden: getComputedStyle(document.querySelector('.data-variant-preview__trust')).display === 'none',
+        focusesRecovery: document.activeElement.id === 'clearDataVariantRow',
         callbackRan: window.__staticDataRowCallbackRan,
         unsafeMarkup: frame.contentDocument.body.textContent.includes('unsafe'),
         printDisabled: document.getElementById('render').disabled,
         status: document.getElementById('dataVariantRowStatus').dataset.state,
       };
     })()`);
-    expect(guard).toEqual({ callbackRan: false, unsafeMarkup: false, printDisabled: true, status: 'warning' });
+    expect(guard).toEqual({ explainsRow: true, trustNoteHidden: true, focusesRecovery: true, callbackRan: false, unsafeMarkup: false, printDisabled: true, status: 'warning' });
 
   } finally {
     await browser?.close();

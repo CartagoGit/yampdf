@@ -11,6 +11,16 @@ main {
     scrollbar-width: thin;
     scrollbar-gutter: stable;
     scrollbar-color: var(--thumb) transparent;
-    scroll-padding-block: var(--space-3);
+    scroll-padding-block-start: calc(var(--space-3) + var(--article-fade-top, 0px));
+    scroll-padding-block-end: calc(var(--space-3) + var(--article-fade-bottom, 0px));
+  }
+}
+
+// Only articles scroll behind the bars. The fixed editor has its own scroll panes.
+@media screen and (min-width: 961px) and (min-height: 560px) {
+  .app-shell:has(> main:not(.workspace)) {
+    --article-fade-top: var(--space-4);
+    --article-header-overlap: calc(var(--bar-gap) + var(--article-fade-top));
+    --article-fade-bottom: var(--space-3);
   }
 }

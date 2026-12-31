@@ -1,7 +1,9 @@
+import { getOperationGuide } from '../../../../../libs/app-shell/operation-guide.constant.ts';
+import { operationTitle, operationGroupTitle } from '../../../../../libs/app-shell/operation-titles.constant.ts';
 import { t, type Lang, type StringKey } from '../../client/i18n.ui.ts';
 import { bindCopyCodeControl } from '../../client/copy-code.ui.ts';
 import { highlightCallback, highlightCss, highlightHtml, highlightJson } from '../../client/highlight.ui.ts';
-import { formatHtml, formatStyle } from '../../client/format.ui.ts';
+import { formatHtml, formatStyle, templateSass } from '../../client/format.ui.ts';
 import {
 	allExamples,
 	deleteUserExample,
@@ -104,6 +106,16 @@ export class TemplateFeatureService {
 		}
 	});
 	private quickSearchItems: Array<{ button: HTMLButtonElement; searchKey: string }> = [];
+	private templateStyles?: { css: string; sass: string };
+
+	styleForLanguage(source: string, language: string): string {
+		const pair = this.templateStyles;
+		if (!pair) return source;
+		if (language === 'sass' && source === pair.css) return pair.sass;
+		if (language !== 'sass' && source === pair.sass) return pair.css;
+		return source;
+	}
+
 	private operationTemplateIds = new Set<string>();
 	private readonly operationExample: ReturnType<typeof bindOperationSdkExample>;
 	private readonly dirtyBadge: HTMLElement;
@@ -285,6 +297,8 @@ export class TemplateFeatureService {
 		);
 		if (!mediaApplied || applyRevision !== this.applyRevision || !this.dependencies.documentState.isCurrent(inputToken)) return false;
 		this.html.value = formattedHtml;
+		this.templateStyles = 'builtin' in example && example.builtin && styleLanguage === 'css'
+			? { css: formattedCss, sass: templateSass(formattedCss) } : undefined;
 		this.css.value = formattedCss;
 		this.styleType.value = styleLanguage;
 		this.dependencies.applyPageSize(example.size);
@@ -368,9 +382,10 @@ export class TemplateFeatureService {
 		this.transportWorkspace.hidden = usesTemplates;
 		this.operationTemplateIds = new Set(state.templateIds);
 		if (operation) {
-			this.operationTitle.textContent = operation.title;
-			this.operationDescription.textContent = operation.description;
-			this.operationGroup.textContent = operation.group;
+			const locale = this.dependencies.language();
+			this.operationTitle.textContent = operationTitle(locale, operation.id, operation.title);
+			this.operationDescription.textContent = locale === 'en' ? operation.description : getOperationGuide(locale, operation.id).goal;
+			this.operationGroup.textContent = operationGroupTitle(locale, operation.group);
 			this.operationSource.textContent = t(
 				operation.source === 'job' ? 'templateSourceJob' : 'templateSourceTransport',
 				this.dependencies.language(),

@@ -205,7 +205,7 @@ runs:
       shell: bash
       env:
         DOCS_PLAYGROUND_REVISION: ${{ inputs.revision }}
-      run: bun run toolbox run --offline bun tools/scripts/docs/playground-output.script.ts --verify --revision "$DOCS_PLAYGROUND_REVISION"
+      run: bun run toolbox run --offline env YAMPDF_DOCS_RUNNER="$RUNNER_ENVIRONMENT" bun tools/scripts/docs/playground-output.script.ts --verify --revision "$DOCS_PLAYGROUND_REVISION"
     - name: Restore a successful package download snapshot
       env:
         GH_TOKEN: ${{ github.token }}

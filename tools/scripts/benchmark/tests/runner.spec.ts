@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { rasterMetric, rasterSize } from '../../../../libs/benchmark-contract/render-geometry.service.ts';
 import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, npmPackageIntegrityMatches, parseQpdfPageEvidence, parseToolboxImageInspection, parseToolboxPins, participantElapsedMs, pdfEvidenceCommand, renderEvidenceCommand, pdfPageFixture, sampleWallRange, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, renderSmokeWorkload, selectWorkload, smokeWorkload, smokeWorkloads, verifyOutputEvidence, verifyRenderOutputEvidence, wheelLockPackageDigest, writeInputs } from '../benchmark.service.ts';
 import { orderedMemoryMerge } from '../../../../libs/benchmark-contract/workload.registry.ts';
 import { evidenceDigest, workloadIdentity } from '../../../../libs/benchmark-contract/corpus.service.ts';
@@ -166,8 +167,17 @@ test('render fidelity oracle checks qpdf geometry, Poppler text, and declared ra
 	expect(invalidReceipt.receipt.status).toBe('invalid-output');
 	expect(invalidReceipt.receiptDigest).toBe(evidenceDigest(invalidReceipt.receipt));
 	expect(invalidReceipt.receiptDigest).toMatch(/^sha256:[a-f0-9]{64}$/u);
-	expect(classifyRasterOutcome({ width: 794, height: 1123, otherWidth: 794, otherHeight: 1123, meanLumaDifference: 4.2, pixelsOver16Ratio: 0.042 }, renderSmokeWorkload.semantics.rasterTolerance!)).toBe('validated');
-	expect(classifyRasterOutcome({ width: 794, height: 1123, otherWidth: 794, otherHeight: 1123, meanLumaDifference: 5.1, pixelsOver16Ratio: 0.042 }, renderSmokeWorkload.semantics.rasterTolerance!)).toBe('invalid-output');
+	expect(classifyRasterOutcome({ yampdfSize: [794, 1123], comparatorSize: [794, 1123], meanLumaDifference: 4.2, pixelsOver16Ratio: 0.042 }, renderSmokeWorkload.semantics.rasterTolerance!)).toBe('validated');
+	expect(classifyRasterOutcome({ yampdfSize: [794, 1123], comparatorSize: [794, 1123], meanLumaDifference: 5.1, pixelsOver16Ratio: 0.042 }, renderSmokeWorkload.semantics.rasterTolerance!)).toBe('invalid-output');
+});
+
+test('raster diagnostics expose only numeric dimensions and metrics from rejected results', () => {
+	for (const bad of [null, undefined, [], [1], [1, 2, 3], [1, -2], [1, 0.1], [1, 'text'], { width: 1 }]) {
+		expect(rasterSize(bad)).toBeNull();
+	}
+	for (const bad of ['text', -1, NaN, Infinity, {}]) expect(rasterMetric(bad)).toBeNull();
+	expect(rasterMetric(0)).toBe(0);
+	expect(rasterSize([680, 264])).toEqual([680, 264]);
 });
 
 test('render comparator wheels and Chrome archive identity come from canonical locks', async () => {

@@ -41,8 +41,8 @@ export function DataWorkspaceComponent() {
 									<span className="field-label" data-i18n="dataVariantRowNumber">Row number</span>
 									<input id="dataVariantRowNumber" type="number" min="1" step="1" inputMode="numeric" aria-describedby="dataVariantRowStatus" />
 								</label>
-								<button id="clearDataVariantRow" className="ghost mini" type="button" data-i18n="dataVariantRowClear">Clear row selection</button>
 							</div>
+							<button id="clearDataVariantRow" className="ghost mini data-variant-preview__clear" hidden type="button" data-i18n="dataVariantRowClear">Clear row selection</button>
 							<p id="dataVariantRowStatus" className="data-variant-preview__status" role="status" aria-live="polite" data-i18n="dataVariantPreviewHint">Choose a row to apply its trusted registry projection to the local preview and final output.</p>
 							<p className="data-variant-preview__trust" data-i18n="dataVariantTrustNote">This uses the bundled registry projection locally. Custom callbacks in other languages run through the SDK or CLI.</p>
 							<div className="data-variant-preview__html" aria-labelledby="dataVariantHtmlLabel">

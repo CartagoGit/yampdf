@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { expect, test } from 'bun:test';
-import { DownloadLanguageIcon } from '../src/components/downloads-chart.component.tsx';
+import { DownloadLanguageIcon, chartCeiling } from '../src/components/downloads-chart.component.tsx';
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
 const languages = [
@@ -35,4 +35,8 @@ test('keeps the light logo surface stable across all supported themes', async ()
 test('Docs copies language assets into the public assets/languages path', async () => {
   const build = await readFile(resolve(repositoryRoot, 'apps/docs/src/server/build.script.ts'), 'utf8');
   expect(build).toContain('await cp(join(repositoryRoot, "assets/languages"), join(output, "assets/languages"), { recursive: true });');
+});
+
+test('daily scale gives large peaks headroom without doubling the range', () => {
+  expect([1, 2, 17, 100, 1040, 10201].map(chartCeiling)).toEqual([1, 2, 20, 100, 1100, 11000]);
 });

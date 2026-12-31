@@ -9,6 +9,7 @@ import { orderedMemoryMerge, type BenchmarkWorkload } from '../../../libs/benchm
 import { evidenceDigest, workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
 import { resolveRenderInputs } from '../benchmark-artifacts/render-plan.service.ts';
 import { stagePhpComparator, stagePublicPhpInputs, verifyCurrentPublicNpmReceipt } from '../benchmark-artifacts/provenance.service.ts';
+import { rasterMetric, rasterSize } from '../../../libs/benchmark-contract/render-geometry.service.ts';
 import { runFileMergeStress } from './file-merge-stress.service.ts';
 import { tryParseVersion } from '../release/engine/version.helper.ts';
 import { MEDIA_BOX_TOLERANCE_PT, classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, npmPackageIntegrityMatches, parseToolboxImageInspection, parseToolboxPins, participantElapsedMs, pdfEvidenceCommand, renderEvidenceCommand, textSeparator, sampleWallRange, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, selectWorkload, sha256, smokeWorkload, verifyOutputEvidence, verifyRenderOutputEvidence, wheelLockPackageDigest, writeInputs } from './benchmark.service.ts';
@@ -839,7 +840,9 @@ async function rasterPairOracle(workload: BenchmarkWorkload, yampdf: RenderInvoc
 	try { parsed = parseJson<Record<string, unknown>>(result.stdout.trim(), 'Raster oracle receipt'); } catch { /* raw output retained */ }
 	const identityValidated = rasterOracleIdentityMatches({ expectedToolboxId: state.toolbox.imageId, expectedPillowVersion: pillow.version, expectedPillowWheelSha256: pillow.sha256,
 		expectedPopplerVersion: state.toolbox.buildEvidence.observed.popplerVersion, observed: parsed });
-	const status: RenderRasterReceipt['status'] = result.status === 0 && result.cleanup.ok && parsed.status === 'validated' && identityValidated ? 'validated' : parsed.status === 'invalid-output' ? 'invalid-output' : result.timedOut ? 'timed-out' : 'failed';
+	const status: RenderRasterReceipt['status'] = result.status === 0 && result.cleanup.ok && parsed.status === 'validated' && identityValidated
+		? classifyRasterOutcome(parsed, tolerance)
+		: parsed.status === 'invalid-output' ? 'invalid-output' : result.timedOut ? 'timed-out' : 'failed';
 	const receipt = { oracle: 'Poppler raster + Pillow', status, version: state.toolbox.buildEvidence.observed.popplerVersion ?? 'not observed', toolboxId: state.toolbox.imageId, pillow: { expectedVersion: pillow.version, expectedWheelSha256: pillow.sha256, observedVersion: (parsed.pillow as { observedVersion?: unknown } | undefined)?.observedVersion ?? null }, identityValidated, exitCode: result.status, stdout: result.stdout, stderr: result.stderr, cleanup: result.cleanup, result: parsed };
 	const path = join(runDir, 'oracles', `render-pair-${pair}.raster.json`);
 	await writeFile(path, `${JSON.stringify(receipt, null, 2)}\n`);
@@ -868,8 +871,11 @@ function renderFailure(attempts: RenderInvocation[], workload: BenchmarkWorkload
 		semantic: failure.oracleStatus, raster: failure.pairOracleStatus,
 		expectedPages: workload.semantics.outputPageCount, actualPages: semantic?.pageCount,
 		expectedBox: semantic?.expectedBox, firstBox: semantic?.boxes[0], tolerancePt: MEDIA_BOX_TOLERANCE_PT,
-		missingTextCount: semantic?.missingText.length, rasterTolerance: workload.semantics.rasterTolerance,
-		meanLumaDifference: raster?.meanLumaDifference, pixelsOver16Ratio: raster?.pixelsOver16Ratio,
+		missingTextCount: semantic?.missingText.length,
+		missingText: semantic?.missingText.slice(0, 12).map(marker => marker.slice(0, 100)),
+		rasterTolerance: workload.semantics.rasterTolerance,
+		yampdfSize: rasterSize(raster?.yampdfSize), comparatorSize: rasterSize(raster?.comparatorSize),
+		meanLumaDifference: rasterMetric(raster?.meanLumaDifference), pixelsOver16Ratio: rasterMetric(raster?.pixelsOver16Ratio),
 	};
 }
 

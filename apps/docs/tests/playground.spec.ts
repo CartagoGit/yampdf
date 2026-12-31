@@ -552,6 +552,15 @@ test("the Pages browser edition previews safe edits without executing, requestin
         return heading && frame.contentWindow.getComputedStyle(heading).color;
       };
       const enabled = Array.from(style.options).filter(item => !item.disabled).map(item => item.value);
+      change('examples', 'shipping-label');
+      await wait(() => !field('css').value.endsWith('/* resume */') && !print.disabled);
+      const starterCss = field('css').value;
+      change('styleType', 'sass');
+      await wait(() => !print.disabled && diagnostic.hidden && field('css').value !== starterCss);
+      change('styleType', 'css');
+      if (field('css').value !== starterCss) throw Error('Starter CSS lost after Sass switch');
+      change('examples', 'resume');
+      await wait(() => field('css').value.endsWith('/* resume */'));
       change('size', 'css');
       change('html', '<main><h1 id="sample">Proof</h1></main>', 'input');
       change('styleType', 'scss');
@@ -627,6 +636,11 @@ test("the Pages browser edition previews safe edits without executing, requestin
       change('css', 'h1 {\\n color: $missing;\\n}', 'input');
       await wait(() => !diagnostic.hidden && diagnostic.textContent.includes('Undefined variable'));
       if (field('summarySource').textContent || !field('copySummary').disabled || !field('downloadSummaryProject').hidden) throw Error('Stale source after failure');
+      const jump = field('summaryDiagnostic');
+      if (jump.hidden || !jump.textContent.includes('Undefined variable')) throw Error('Missing Summary error detail');
+      jump.click();
+      await wait(() => document.activeElement === field('css'));
+      field('editorTabSummary').click();
       const rejected = print.disabled && field('css').getAttribute('aria-invalid') === 'true';
       change('css', '@use "${target}";', 'input');
       await wait(() => !diagnostic.hidden && !diagnostic.textContent.includes('Undefined variable'));
@@ -634,7 +648,7 @@ test("the Pages browser edition previews safe edits without executing, requestin
       change('styleType', 'sass');
       change('css', '$ink: #005544\\nmain\\n  h1\\n    color: $ink', 'input');
       await wait(() => !print.disabled && diagnostic.hidden && color() === 'rgb(0, 85, 68)');
-      if (field('copySummary').disabled || !field('summarySource').textContent.includes('$ink')) throw Error('Missing recovered draft');
+      if (!jump.hidden || field('copySummary').disabled || !field('summarySource').textContent.includes('$ink')) throw Error('Missing recovered draft');
       field('editorTabHtml').click();
       frame.contentWindow.print = () => { frame.dataset.sassPrint = color(); };
       field('livePreview').click();
@@ -830,6 +844,10 @@ test("switching SDK examples replaces the live setup, links and copied code", as
           field.dispatchEvent(new Event('change', { bubbles: true }));
         };
         change('[data-playground-operation]', 'render');
+        const op = document.querySelector('[data-playground-operation]');
+        if (!op.closest('.dd').querySelector('.dd-btn').textContent.includes(op.selectedOptions[0].textContent)) {
+          throw new Error('SDK control displays the previous operation');
+        }
         const result = [];
         for (const language of ['ts', 'python', 'ts']) {
           change('[data-playground-language]', language);

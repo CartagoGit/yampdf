@@ -95,6 +95,7 @@ export const BENCHMARK_RUNNER_INPUT_FILES = [
 	'libs/benchmark-contract/benchmark.model.ts',
 	'libs/benchmark-contract/workload.registry.ts',
 	'libs/benchmark-contract/merge-geometry.service.ts',
+	'libs/benchmark-contract/render-geometry.service.ts',
 	'libs/benchmark-contract/corpus.service.ts',
 	'libs/benchmark-contract/preview-corpus.service.ts',
 	'apps/preview/src/client/template-gallery.registry.ts',

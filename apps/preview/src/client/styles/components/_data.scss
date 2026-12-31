@@ -249,6 +249,9 @@
 	}
 
 	&__row { min-width: 0; }
+	&__clear { justify-self: start; }
+
+	&__status[data-state='warning'] + &__trust { display: none; }
 
 	&__jump {
 		align-items: end;
