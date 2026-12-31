@@ -25,6 +25,7 @@ export interface DocumentState {
 	pageSizeValid: boolean;
 	imageOptimization: ImageOptimizationPolicy;
 	dataJson: string;
+	dataVariantRowIndex: number | null;
 	projection: string;
 	projectionRuntime: DocumentProjectionRuntime;
 	sdkExecution: string | null;
@@ -83,6 +84,7 @@ export const DEFAULT_DOCUMENT_STATE: Readonly<DocumentState> = Object.freeze({
 	pageSizeValid: true,
 	imageOptimization: DEFAULT_IMAGE_OPTIMIZATION,
 	dataJson: '[]',
+	dataVariantRowIndex: null,
 	projection: '',
 	projectionRuntime: 'web-ts',
 	sdkExecution: null,
@@ -106,6 +108,9 @@ function copyState(state: Readonly<DocumentState>): DocumentState {
 
 function normalizedState(state: Readonly<DocumentState>): DocumentState {
 	const copied = copyState(state);
+	copied.dataVariantRowIndex = Number.isSafeInteger(copied.dataVariantRowIndex) && (copied.dataVariantRowIndex ?? -1) >= 0
+		? copied.dataVariantRowIndex
+		: null;
 	copied.repeatOrder = copied.repeatOrder === 'interleaved' ? 'interleaved' : 'sequential';
 	copied.allowLargeOutput = copied.allowLargeOutput === true;
 	return copied;
@@ -121,6 +126,7 @@ export function fingerprintDocument(state: Readonly<DocumentState>): string {
 		state.imageOptimization.mode,
 		state.imageOptimization.mode === 'lossy' ? state.imageOptimization.qualityPercent : null,
 		state.dataJson,
+		state.dataVariantRowIndex,
 		state.projection,
 		state.projectionRuntime,
 		state.mediaArchive,

@@ -26,6 +26,8 @@ import { nativeEngineStatus, preparePreviewTestBrowser, verifyPinnedPreviewTestB
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { provisionPackagedWorker } from '../../../product/yampdf/bindings/ts/src/client.service.ts';
 import { PreviewChrome } from '../../../libs/app-shell/preview-chrome.component.tsx';
+import { DataWorkspaceComponent } from '../src/client/components/data-workspace.component.tsx';
+import { STRINGS } from '../src/client/i18n.ui.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../..');
@@ -188,6 +190,17 @@ async function closeDesignFixture(): Promise<void> {
 // Bun runs afterEach on a failed case even when --bail skips afterAll.
 afterEach(closeDesignFixture);
 afterAll(closeDesignFixture);
+
+test('Data workspace exposes an accessible trusted registry row preview', () => {
+	const markup = render(h(DataWorkspaceComponent, {}));
+	expect(markup).toContain('id="dataVariantRow"');
+	expect(markup).toContain('aria-describedby="dataVariantRowStatus"');
+	expect(markup).toContain('id="dataVariantProjectedHtml"');
+	expect(markup).toContain('role="status" aria-live="polite"');
+	expect(markup).toContain('data-i18n="dataVariantTrustNote"');
+	expect(STRINGS.dataVariantCallbackIncompatible.en).toContain('SDK or CLI');
+	expect(STRINGS.dataVariantCallbackIncompatible.es).toContain('SDK o CLI');
+});
 
 test('native HTML/CSS Preview publishes the visible PDF', async () => {
 	const server = await createPreviewServer({ port: 0 });

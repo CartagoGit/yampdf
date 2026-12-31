@@ -30,6 +30,7 @@ import {
 	verifyFileMergeUploadProgress, type FileMergeProgress, type FileMergeUploadProgress,
 } from '../domain/file-merge-upload.model.ts';
 import type { DataFeatureService } from '../features/data/data-feature.service.ts';
+import { projectTrustedDataVariantRow, supportsTrustedDataVariantProjection } from '../client/data-variant-preview.ui.ts';
 import type { SessionGeneration } from '../domain/document-publication.model.ts';
 import { createPdfRangeSource } from '../client/pdf-range-source.ui.ts';
 import type { SelectedStyleSource } from '../domain/selected-style.model.ts';
@@ -107,16 +108,33 @@ export class PreviewCommandService {
 	private readonly runButton: HTMLButtonElement;
 	private readonly renderButton: HTMLButtonElement;
 	private readonly renderLabel: HTMLSpanElement;
+	private readonly dataVariantRow: HTMLSelectElement;
+	private readonly dataVariantProjectedHtml: HTMLPreElement;
+	private readonly dataVariantRowStatus: HTMLParagraphElement;
 
 	constructor(private readonly dependencies: PreviewCommandDependencies) {
 		const runButton = document.getElementById('runProjection');
 		const renderButton = document.getElementById('render');
 		const renderLabel = document.getElementById('renderLabel');
-		if (!runButton || !renderButton || !renderLabel) throw new Error('Missing Preview command controls');
+		const dataVariantRow = document.getElementById('dataVariantRow');
+		const dataVariantProjectedHtml = document.getElementById('dataVariantProjectedHtml');
+		const dataVariantRowStatus = document.getElementById('dataVariantRowStatus');
+		if (!runButton || !renderButton || !renderLabel || !dataVariantRow || !dataVariantProjectedHtml || !dataVariantRowStatus) {
+			throw new Error('Missing Preview command controls');
+		}
 		this.runButton = runButton as HTMLButtonElement;
 		this.renderButton = renderButton as HTMLButtonElement;
 		this.renderLabel = renderLabel as HTMLSpanElement;
+		this.dataVariantRow = dataVariantRow as HTMLSelectElement;
+		this.dataVariantProjectedHtml = dataVariantProjectedHtml as HTMLPreElement;
+		this.dataVariantRowStatus = dataVariantRowStatus as HTMLParagraphElement;
 		this.runButton.addEventListener('click', () => void this.executeProjectionDraft());
+		this.dataVariantRow.addEventListener('change', () => this.setDataVariantRowSelection());
+		for (const id of ['repeatData', 'repeatTemplate', 'sdkLang']) {
+			document.getElementById(id)?.addEventListener('input', () => this.refreshDataVariantRowPreview());
+			document.getElementById(id)?.addEventListener('change', () => this.refreshDataVariantRowPreview());
+		}
+		this.refreshDataVariantRowPreview();
 		if (document.documentElement.dataset.staticStudio === undefined) {
 			// Restoring the initial template can supersede an early render.
 			this.renderButton.disabled = true;
@@ -812,6 +830,7 @@ export class PreviewCommandService {
 
 	async buildRepeatJob(notify = true): Promise<Record<string, unknown> | null> {
 		this.dependencies.syncDocumentState();
+		this.refreshDataVariantRowPreview();
 		const token = this.dependencies.documentState.capture();
 		const state = this.dependencies.documentState.read();
 		const mode = repeatModeForState(state);
@@ -848,6 +867,43 @@ export class PreviewCommandService {
 		}
 		if (mode === 'data') {
 			const runtime = projectionRuntimeForSdk(state.projectionRuntime as SdkLanguage);
+			if (state.dataVariantRowIndex !== null) {
+				if (!supportsTrustedDataVariantProjection(state.projectionRuntime, state.projection)) {
+					if (notify) this.dependencies.setStatus('dataVariantCallbackIncompatible', 'error');
+					return null;
+				}
+				let data: unknown;
+				try { data = JSON.parse(state.dataJson); }
+				catch {
+					if (notify) this.dependencies.setStatus('dataVariantDataInvalid', 'error');
+					return null;
+				}
+				if (!Array.isArray(data)) {
+					if (notify) this.dependencies.setStatus('dataVariantDataInvalid', 'error');
+					return null;
+				}
+				const row = data[state.dataVariantRowIndex];
+				if (row === undefined) {
+					if (notify) this.dependencies.setStatus('dataVariantNoRows', 'error');
+					return null;
+				}
+				if (!this.dependencies.documentState.isCurrent(token)) return null;
+				let document: RepeatDocument;
+				try {
+					document = { ...base, ...projectTrustedDataVariantRow(row, base) };
+				} catch {
+					if (notify) this.dependencies.setStatus('dataVariantDataInvalid', 'error');
+					return null;
+				}
+				const resolved = await this.resolveDocumentStyles(document, notify);
+				if (!resolved) return null;
+				return {
+					contractVersion: 0,
+					operation: 'renderBatch',
+					documents: [{ ...resolved, contractVersion: 0, operation: 'render' }],
+					repeatOrder: state.repeatOrder,
+				};
+			}
 			const validation = validateProjectionDraft(runtime, state.dataJson, state.projection);
 			if (!validation.ok) {
 				if (notify) this.dependencies.setStatus(
@@ -903,6 +959,90 @@ export class PreviewCommandService {
 			};
 		}
 		return { ...base, contractVersion: 0, operation: 'render' };
+	}
+
+	private setDataVariantRowSelection(): void {
+		const selected = this.dataVariantRow.value;
+		const rowIndex = selected === '' ? null : Number(selected);
+		if (rowIndex !== null && (!Number.isSafeInteger(rowIndex) || rowIndex < 0)) return;
+		const state = this.dependencies.documentState.read();
+		if (state.dataVariantRowIndex === rowIndex) {
+			this.refreshDataVariantRowPreview();
+			return;
+		}
+		if (rowIndex !== null) {
+			const repeatEnabled = document.getElementById('repeatEnabled');
+			if (repeatEnabled instanceof HTMLInputElement && !repeatEnabled.checked) {
+				repeatEnabled.checked = true;
+				repeatEnabled.dispatchEvent(new Event('change', { bubbles: true }));
+			}
+		}
+		this.dependencies.documentState.update({ dataVariantRowIndex: rowIndex, ...(rowIndex === null ? {} : { repeatEnabled: true }) });
+		this.cancelPending();
+		this.finalReady = false;
+		this.dependencies.pdfViewer.invalidate();
+		this.dependencies.markMeasurementsPrevious();
+		this.dependencies.renderSummary();
+		this.refreshDataVariantRowPreview();
+		this.dependencies.scheduleLivePreview();
+	}
+
+	private refreshDataVariantRowPreview(): void {
+		const state = this.dependencies.documentState.read();
+		let data: unknown[] = [];
+		let validArray = false;
+		try {
+			const parsed: unknown = JSON.parse(state.dataJson);
+			validArray = Array.isArray(parsed);
+			if (validArray) data = parsed as unknown[];
+		} catch { /* The editor owns the detailed JSON diagnostic. */ }
+		const optionCount = this.dataVariantRow.options.length - 1;
+		if (optionCount !== data.length) {
+			const allRowsOption = document.createElement('option');
+			allRowsOption.value = '';
+			allRowsOption.textContent = t('dataVariantRowAll', this.dependencies.language());
+			this.dataVariantRow.replaceChildren(allRowsOption);
+			data.forEach((_row, index) => {
+				const option = document.createElement('option');
+				option.value = String(index);
+				option.textContent = String(index + 1);
+				this.dataVariantRow.add(option);
+			});
+		}
+		if (this.dataVariantRow.options[0]) this.dataVariantRow.options[0].textContent = t('dataVariantRowAll', this.dependencies.language());
+		const rowIndex = state.dataVariantRowIndex;
+		this.dataVariantRow.value = rowIndex !== null && rowIndex < data.length ? String(rowIndex) : '';
+		this.dataVariantProjectedHtml.textContent = '';
+		this.dataVariantRowStatus.removeAttribute('data-state');
+		if (rowIndex === null) {
+			this.dataVariantRowStatus.textContent = !validArray
+				? t('dataVariantDataInvalid', this.dependencies.language())
+				: data.length === 0
+					? t('dataVariantNoRows', this.dependencies.language())
+					: t('dataVariantPreviewHint', this.dependencies.language());
+			return;
+		}
+		if (!validArray) {
+			this.setDataVariantRowWarning('dataVariantDataInvalid');
+			return;
+		}
+		if (!supportsTrustedDataVariantProjection(state.projectionRuntime, state.projection)) {
+			this.setDataVariantRowWarning('dataVariantCallbackIncompatible');
+			return;
+		}
+		const row = data[rowIndex];
+		if (row === undefined) {
+			this.setDataVariantRowWarning('dataVariantNoRows');
+			return;
+		}
+		const projected = projectTrustedDataVariantRow(row, { html: state.html });
+		this.dataVariantProjectedHtml.textContent = projected.html ?? '';
+		this.dataVariantRowStatus.textContent = t('dataVariantPreviewReady', this.dependencies.language());
+	}
+
+	private setDataVariantRowWarning(key: 'dataVariantCallbackIncompatible' | 'dataVariantDataInvalid' | 'dataVariantNoRows'): void {
+		this.dataVariantRowStatus.dataset.state = 'warning';
+		this.dataVariantRowStatus.textContent = t(key, this.dependencies.language());
 	}
 
 	private async prepareFinalViewer(candidate: ViewerCandidate, isCurrent: () => boolean, placement?: 'fit-first-page') {

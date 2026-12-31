@@ -225,6 +225,56 @@
 	}
 }
 
+.data-variant-preview {
+	display: grid;
+	gap: var(--space-2);
+	min-width: 0;
+	margin-top: var(--space-3);
+	padding: var(--space-2);
+	border: 1px solid var(--line-soft);
+	border-radius: var(--radius-sm);
+	background: var(--surface);
+
+	h3,
+	.field-label {
+		margin: 0;
+		font-size: .75rem;
+	}
+
+	&__row { max-width: 320px; }
+
+	&__status,
+	&__trust {
+		margin: 0;
+		color: var(--muted);
+		font-size: .72rem;
+		line-height: 1.45;
+	}
+
+	&__status[data-state='warning'] {
+		color: var(--danger);
+	}
+
+	&__html {
+		display: grid;
+		gap: var(--space-1);
+		min-width: 0;
+	}
+
+	pre {
+		max-height: 180px;
+		overflow: auto;
+		margin: 0;
+		padding: var(--space-2);
+		border: 1px solid var(--line-soft);
+		background: var(--code-bg);
+		color: var(--code-ink);
+		font: 11px/1.45 var(--font-code);
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+}
+
 .capability-completion {
 	position: relative;
 
