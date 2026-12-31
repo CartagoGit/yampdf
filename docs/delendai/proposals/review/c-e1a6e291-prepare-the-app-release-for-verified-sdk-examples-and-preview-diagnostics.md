@@ -2,7 +2,7 @@
 id: c-e1a6e291
 title: "Prepare the app release for verified SDK examples and Preview diagnostics"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-31
@@ -29,7 +29,7 @@ The SDK gallery now executes the full catalog, Preview identifies blocked export
 - global_gate: none
 
 ### S1 — Prepare and validate the numeric alpha release with the Release Engine
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-58c0a533, x-ad257c9d, x-d693a234, f-d68abe49, x-c2200e26, f-e99c9b81, c-2811d9c7]
 - **Files**: `CHANGELOG.md`, `apps/benchmarks/CHANGELOG.md`, `apps/docs/CHANGELOG.md`, `apps/downloads/CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `apps/preview/src/server/version.constant.ts`, `package.json`, `releases/compatibility.json`, `releases/state.json`, `new:docs/delendai/evidence/sdk-gallery-0.75.0.md`
 - **Gate**: type
@@ -37,6 +37,9 @@ The SDK gallery now executes the full catalog, Preview identifies blocked export
 - acceptance:
   - "Run `bun run release:plan --json` and verify zero blockers and the exact changed components."
   - "Run `bun run release:compatibility --check` and `bun run validate` after verifying a second preparation changes nothing."
+- shipped-in: `dc93d5aa87dc`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -46,4 +49,4 @@ The SDK gallery now executes the full catalog, Preview identifies blocked export
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-31T03:57:35.205Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/c-e1a6e291-all/gallery-release"}
+- ledger: {"activeMs":478758,"agent":"gpt-6.3-astra","at":"2026-12-31T03:57:35.205Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"},{"model":"gpt-6.2-sol","role":"subagent"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/c-e1a6e291-all/gallery-release","wallMs":478758}
