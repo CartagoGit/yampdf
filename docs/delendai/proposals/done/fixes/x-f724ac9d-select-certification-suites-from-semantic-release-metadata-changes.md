@@ -2,12 +2,14 @@
 id: x-f724ac9d
 title: "Select certification suites from semantic release metadata changes"
 kind: fix
-status: review
+status: done
 type: proposal
 track: quality
 date: 2026-12-28
 delendai-version: 0.4.51
 createdAt: 2026-12-28T11:57:12.198Z
+shipped-in:
+  - "f8ee5ced197c949c1e6fa00153ea9bc073e31795"
 ---
 
 # x-f724ac9d — Select certification suites from semantic release metadata changes
@@ -29,7 +31,7 @@ In run 52286852030 the certified baseline 9101d5f3 and candidate fea8021c8 diffe
 - global_gate: none
 
 ### S1 — Classify bounded exact-tree release metadata before selecting reusable surfaces
-- **Status**: review
+- **Status**: done
 - **Files**: `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.service.ts`, `tools/scripts/ci/certification.spec.ts`
 - **Gate**: type
 - **Decisions**: Preserve MCP certification for root project version changes. Use exact retained base and candidate tree comparison with the same fail-closed classifier for selection and final audit. Permit inheritance for Core, bindings and Preview only after validating the approved Docs application version fields across the endpoint and their intervening Git tree changes. Preserve Docs and gate, exact baseline authority, and conservative behavior for changes outside those fields, unknown input, and rollback.
@@ -39,10 +41,12 @@ In run 52286852030 the certified baseline 9101d5f3 and candidate fea8021c8 diffe
   - "Run `bun run typecheck` and `bun run validate`; replay the exact source trees and retained baseline from run 52286852030 and record the selected surfaces."
 - shipped-in: `f8ee5ced197c`
 - ledger: {"activeMs":369568,"agent":"gpt-6.2-sol","at":"2026-12-28T12:16:16.568Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-f724ac9d-S1/select-certification-suites-from-semantic","wallMs":369568}
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6.3-astra
 - criterion-evidence: 1 pass tools/scripts/ci/certification.spec.ts @f96a87b
 - criterion-evidence: 2 pass tools/scripts/ci/certification.spec.ts @f96a87b
+- review-log: approved by gpt-6.3-astra — verified at f8ee5ced197c, validate exit 0 and tests 179/179 claimed, no recorded run cited; acceptance 3/3: (1) CI suite passed including application metadata, runtime edits, malformed data, reversions and failed baselines. Replayed exact historical selection with origin… (2) Shared evaluation covers selection and final audit. Verified that 9101d5f3 had validated core, bindings, preview and docs records. No reusable MCP record was i… (3) Typecheck on c79065de5 and validate in G5 passed. Replay of f8ee5ced197c with verified artifact 18046158743 (SHA256 fd3b37b21ee84c277892c7c898cd532876394c2b6ca… — Reviewed the shipped change and current CI workflow. Verified the exact historical replay and 179 passing CI tests. Also verified typecheck, workflows, validate and unchanged production tree from c79065de5 through a9bd66731.
 
 ## acceptance
 
