@@ -67,6 +67,12 @@
 
     strong { font-variant-numeric: tabular-nums; }
 
+    // Keep counters in the shared one-line introduction on desktop.
+    @media (width > 1200px) {
+      a { min-height: 1.5rem; }
+      .downloads__language-icon { inline-size: 1.5rem; block-size: 1.5rem; }
+    }
+
     @media (max-width: 24rem) {
       > span { flex-basis: 100%; }
     }
