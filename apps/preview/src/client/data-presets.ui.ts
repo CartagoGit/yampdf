@@ -197,6 +197,15 @@ const registryPresets: DataPreset[] = registry.variants.map((variant) => {
 
 export const BUILTIN_DATA_PRESETS: readonly DataPreset[] = [...legacyPresets, ...registryPresets];
 
+// Snapshot only the callback text shipped with the application. Imported
+// presets cannot obtain trust by copying an ID or claiming to be built in.
+const bundledCallbacks = new Set(BUILTIN_DATA_PRESETS.map(preset => preset.callback));
+
+export function requiresProjectionConsent(runtime: import('./projection-adapter.ui.ts').ProjectionRuntime, source: string): boolean {
+	if (runtime === 'c-job') return false;
+	return (runtime !== 'browser-js' && runtime !== 'browser-ts') || !bundledCallbacks.has(source);
+}
+
 export function loadUserDataPresets(storage: StorageAdapter): DataPreset[] {
 	try {
 		const raw = storage.get(KEY);
