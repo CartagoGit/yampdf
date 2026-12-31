@@ -241,7 +241,7 @@ fn walk_page_ancestors<'a, T>(
 /// Visit the page and the closest ancestors first, retaining the object ID
 /// that owns an inline value. An absent parent ends the walk, while broken
 /// references, revisits, and excessive depth are distinct from absence.
-pub(super) fn walk_page_ancestors_checked<'a, T>(
+pub(crate) fn walk_page_ancestors_checked<'a, T>(
     doc: &'a Document,
     page_id: ObjectId,
     mut inspect: impl FnMut(ObjectId, &'a Dictionary) -> Option<T>,

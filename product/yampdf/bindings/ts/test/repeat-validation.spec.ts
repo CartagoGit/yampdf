@@ -18,8 +18,7 @@ const diagnostic = async (run: () => unknown): Promise<YamPdfBindingError['diagn
 	throw new Error('expected a binding refusal');
 };
 
-test('repeat rejects ambiguous and malformed modes before starting transport', async () => {
-	const source = { html: '<p>x</p>' };
+async function withoutWorker(check: () => Promise<void>): Promise<void> {
 	const fixtureDir = mkdtempSync(join(tmpdir(), 'yampdf-repeat-validation-'));
 	const marker = join(fixtureDir, 'launched');
 	const worker = join(fixtureDir, 'worker');
@@ -27,6 +26,41 @@ test('repeat rejects ambiguous and malformed modes before starting transport', a
 	chmodSync(worker, 0o755);
 	const previousWorker = process.env.YAMPDF_WORKER;
 	process.env.YAMPDF_WORKER = worker;
+	try {
+		await check();
+		expect(existsSync(marker)).toBe(false);
+	} finally {
+		if (previousWorker === undefined) delete process.env.YAMPDF_WORKER;
+		else process.env.YAMPDF_WORKER = previousWorker;
+		rmSync(fixtureDir, { recursive: true, force: true });
+	}
+}
+
+test('repeat rejects invalid callback results at the failing item before dispatch', async () => {
+	const cycle: Record<string, unknown> = { html: 'private' };
+	cycle.self = cycle;
+	const invalid = [
+		null, undefined, 'private', 42, true, [], cycle, { html: BigInt(1) },
+		{ get html() { throw new Error('private'); } },
+		{ toJSON: () => null }, { toJSON: () => ['private'] },
+		{ toJSON() { throw new Error('private'); } },
+	];
+	await withoutWorker(async () => {
+		for (const value of invalid) {
+			const seen: number[] = [];
+			const result = await diagnostic(() => repeat({ repeat: { data: [1, 2, 3], template: async (_, index) => {
+				seen.push(index);
+				return index === 1 ? value as never : { html: '<p>valid</p>' };
+			} } }));
+			expect(result).toMatchObject({ code: 'INVALID_INPUT', operation: 'repeat', message: expect.stringContaining('item 1') });
+			expect(result.message).not.toContain('private');
+			expect(seen).toEqual([0, 1]);
+		}
+	});
+});
+
+test('repeat rejects ambiguous and malformed modes before starting transport', async () => {
+	const source = { html: '<p>x</p>' };
 	const cases = [
 		null,
 		undefined,
@@ -41,17 +75,12 @@ test('repeat rejects ambiguous and malformed modes before starting transport', a
 		{ repeat: { data: 'not-an-array', template: () => source } },
 		{ repeat: { data: [1], template: 'not-a-function' } },
 	] as unknown as Parameters<typeof repeat>[0][];
-	try {
+	await withoutWorker(async () => {
 		for (const job of cases) {
 			const result = await diagnostic(() => repeat(job));
 			expect(result).toMatchObject({ code: 'INVALID_INPUT', operation: 'repeat' });
 		}
-		expect(existsSync(marker)).toBe(false);
-	} finally {
-		if (previousWorker === undefined) delete process.env.YAMPDF_WORKER;
-		else process.env.YAMPDF_WORKER = previousWorker;
-		rmSync(fixtureDir, { recursive: true, force: true });
-	}
+	});
 });
 
 test('repeat rejects invalid count before starting transport', async () => {
@@ -62,18 +91,11 @@ test('repeat rejects invalid count before starting transport', async () => {
 });
 
 test('repeat turns null, undefined and throwing conversions into CANCELLED', async () => {
-	const fixtureDir = mkdtempSync(join(tmpdir(), 'yampdf-repeat-validation-'));
-	const marker = join(fixtureDir, 'launched');
-	const worker = join(fixtureDir, 'worker');
-	writeFileSync(worker, `#!/bin/sh\nprintf launched > ${JSON.stringify(marker)}\n`);
-	chmodSync(worker, 0o755);
-	const previousWorker = process.env.YAMPDF_WORKER;
-	process.env.YAMPDF_WORKER = worker;
 	const values: unknown[] = [null, undefined, {
 		get message(): string { throw new Error('message getter failed'); },
 		toString(): string { throw new Error('string conversion failed'); },
 	}];
-	try {
+	await withoutWorker(async () => {
 		for (const value of values) {
 			await expect(repeat({ repeat: { data: [1, 2], template: (item, index) => {
 				if (index === 1) throw value;
@@ -82,10 +104,5 @@ test('repeat turns null, undefined and throwing conversions into CANCELLED', asy
 				diagnostic: { code: 'CANCELLED', operation: 'repeat', message: expect.stringContaining('item 1') },
 			});
 		}
-		expect(existsSync(marker)).toBe(false);
-	} finally {
-		if (previousWorker === undefined) delete process.env.YAMPDF_WORKER;
-		else process.env.YAMPDF_WORKER = previousWorker;
-		rmSync(fixtureDir, { recursive: true, force: true });
-	}
+	});
 });
