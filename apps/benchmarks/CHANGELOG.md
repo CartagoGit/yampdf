@@ -4,6 +4,24 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.28 - 2026-12-31
+
+### Added
+
+- Add Java PDFBox benchmark lane
+- Validate Java workload profile evidence
+
+### Changed
+
+- Use the official Go wordmark and place native SDK labels beneath the language heading
+- Build a localized Preview guide from the invoice variant and its projection
+- Expose cumulative-only sources and activate counters on the native SDK detail routes
+- Center equal navigation targets and fade both sticky surfaces toward the workspace
+
+### Fixed
+
+- Verify Java PDFBox evidence end to end
+
 ## 0.1.27 - 2026-12-30
 
 ### Changed

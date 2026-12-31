@@ -6,6 +6,52 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.72.0] - 2026-12-31
+
+Lifecycle stage: alpha.
+
+- YamPdf Preview 0.11.18. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf Benchmarks Studio 0.1.28. See [component changelog](apps/benchmarks/CHANGELOG.md).
+- YamPdf package downloads 0.1.40. See [component changelog](apps/downloads/CHANGELOG.md).
+- YamPdf Documentation dashboard 0.1.19. See [component changelog](apps/docs/CHANGELOG.md).
+- YamPdf external MCP server 0.1.8. See [component changelog](apps/external-mcp/CHANGELOG.md).
+
+### Added
+
+- Add Java PDFBox benchmark lane
+- Validate Java workload profile evidence
+
+### Changed
+
+- Show daily stacks and interactive period shares together with exact source boundaries
+- Keep chart legends compact on phones and verify chart interactions and period counts
+- Use consistent unbroken mobile language labels in both download charts
+- Explore daily bars directly and reveal package names on icon interaction
+- Share bounded registry collection and UTC windows between Pages and the CLI
+- Refresh registry statistics on Pages without losing last-known counts or observation dates
+- Read the public RubyGems overview and verify its version before updating counters
+- Use the official Go wordmark and place native SDK labels beneath the language heading
+- Build a localized Preview guide from the invoice variant and its projection
+- Link the live Data and source panels to their localized guide sections
+- Verify mobile guide navigation and distinguish the local projection workflow
+- Teach and verify the invoice workflow entirely within Pages
+- Keep localized Preview guide instructions in Docs i18n
+- Resolve first-page print cascade with CSSOM and verify physical PDF sizes
+- Resolve Preview paper against the printed document root
+- Enable local PDF merge and repeat with a lazy browser worker in the shared Preview studio
+- Cancel pending page rendering when a browser PDF task is dismissed or replaced
+- Match native GitHub counters to verified SDK archives shared by C and C++
+- Surface shared archive counters separately from registry observations on Pages
+- Expose cumulative-only sources and activate counters on the native SDK detail routes
+- Keep cumulative registry counters compact on phones
+- Dismiss the previous chart tooltip when switching between days and package shares
+- Add lazy browser PDF operations bridge
+- Center equal navigation targets and fade both sticky surfaces toward the workspace
+
+### Fixed
+
+- Verify Java PDFBox evidence end to end
+
 ## [0.71.0] - 2026-12-30
 
 Lifecycle stage: alpha.
