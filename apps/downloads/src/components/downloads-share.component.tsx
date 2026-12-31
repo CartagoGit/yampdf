@@ -66,12 +66,12 @@ export function npmVersionShares(observations: readonly DownloadObservation[]): 
 	})).sort((a, b) => b.count - a.count);
 }
 
-export function DownloadsShare({ items, versions, rolling, locale, period, interactive }: {
+export function DownloadsShare({ items, versions, rolling, locale, period, interactive, tooltip, onTooltip }: {
+	tooltip: boolean; onTooltip: (visible: boolean) => void;
 	items: readonly ShareItem[]; versions: boolean; rolling: boolean; locale: DownloadsLocale; period: string; interactive: boolean;
 }) {
 	const [selection, setSelection] = useState('');
-	const [tooltip, setTooltip] = useState(false);
-	const select = (key: string) => { setSelection(key); setTooltip(true); };
+	const select = (key: string) => { setSelection(key); onTooltip(true); };
 	const active = items.find(row => row.key === selection) ?? items[0];
 	const total = items.reduce((sum, row) => sum + row.count, 0);
 	const number = new Intl.NumberFormat(locale);
@@ -81,9 +81,9 @@ export function DownloadsShare({ items, versions, rolling, locale, period, inter
 	return <AppPanel as="figure" className="downloads__share">
 		<figcaption><h2>{labels[locale][versions ? 1 : 0]}</h2><small>{rolling ? rollingLabels[locale] : period}{versions && ` · ${reportedTotals[locale]}: ${number.format(total)}`}</small></figcaption>
 		{items.length ? <div class="downloads__share-content"
-			onPointerLeave={event => { if (event.pointerType === 'mouse' && !event.currentTarget.contains(document.activeElement)) setTooltip(false); }}
-			onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setTooltip(false); }}
-			onKeyDown={event => { if (event.key === 'Escape') setTooltip(false); }}>
+			onPointerLeave={event => { if (event.pointerType === 'mouse' && !event.currentTarget.contains(document.activeElement)) onTooltip(false); }}
+			onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onTooltip(false); }}
+			onKeyDown={event => { if (event.key === 'Escape') onTooltip(false); }}>
 			<div class="downloads__ring">
 				<svg viewBox="0 0 120 120" aria-hidden="true">
 					<circle cx="60" cy="60" r="48" class="downloads__ring-track" />

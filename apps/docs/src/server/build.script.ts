@@ -94,7 +94,7 @@ export async function buildDownloadsPages(
       const view = h(DownloadsView, { locale, prefix, ...data, ...(packageId && { packageId }) });
       const page = h(SiteLayout, {
         locale, base, routePath, title: `YamPdf · ${title}`,
-        children: native ? view : [
+        children: [
           h("div", {
             "data-downloads-source": `${base}assets/downloads-data.json`,
             "data-locale-prefix": prefix,
