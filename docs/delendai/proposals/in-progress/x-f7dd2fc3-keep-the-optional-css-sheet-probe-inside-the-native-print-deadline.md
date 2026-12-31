@@ -2,7 +2,7 @@
 id: x-f7dd2fc3
 title: "Keep the optional CSS sheet probe inside the native print deadline"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-31
