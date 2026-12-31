@@ -1,0 +1,49 @@
+---
+id: x-6b6ebd0a
+title: "Preserve inherited PDF page geometry during print size correction"
+kind: fix
+status: ready
+type: proposal
+track: release
+date: 2026-12-31
+delendai-version: 0.6.3
+createdAt: 2026-12-31T09:09:55.422Z
+---
+
+# x-6b6ebd0a — Preserve inherited PDF page geometry during print size correction
+
+## goal
+
+Keep the original print when an ancestor constrains the displayed crop or orientation.
+
+## why
+
+December 31 audit N06. Inspecting only leaf dictionaries misses inherited CropBox and Rotate.
+
+## non-goals
+
+- No change to the print-size tolerance or PDF rendering API.
+
+## slices
+
+- global_gate: none
+
+### S1 — Guard sheet correction with the bounded page tree walker
+- **Status**: pending
+- **DependsOn**: [x-4e265d3f]
+- **Files**: `product/yampdf/core/src/render/print_geometry_service.rs`, `product/yampdf/core/src/pdf/pdf_service.rs`
+- **Gate**: type
+- **Decisions**: Reuse the checked PDF parent walker and decline optional rewriting if a parent is malformed or carries page constraints.
+- acceptance:
+  - "Run `cargo test --locked --lib print_geometry_service` from Core with inherited crop and rotation, a malformed parent and a positive control for the same unguarded page."
+  - "Run `bun run validate` and `git diff --check`."
+
+## acceptance
+
+- Run `cargo test --locked --lib print_geometry_service` from Core with inherited crop and rotation, a malformed parent and a positive control for the same unguarded page.
+- Run `bun run validate` and `git diff --check`.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-31T09:09:59.725Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-6b6ebd0a-all/inherited-geometry"}
