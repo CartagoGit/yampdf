@@ -872,6 +872,11 @@ test("switching SDK examples replaces the live setup, links and copied code", as
         }
         for (const [id, title] of [['c', 'C'], ['cpp', 'C++'], ['ruby', 'Ruby'], ['core', 'Rust']]) {
           change('[data-playground-language]', id);
+          if (id === 'c' || id === 'cpp') {
+            const command = document.querySelector('[data-playground-setup] code').textContent;
+            if (!command.includes('sha256sum --check') || !command.includes(id === 'c' ? 'gcc -std=c99 main.c' : 'g++ -std=c++11 main.cpp')
+                || command.includes('cmake -S')) throw Error('SDK example depends on unprovided build files');
+          }
           if (!document.querySelector('[data-playground-sdk-tip]').textContent.startsWith(title)
               || !document.querySelector('[data-playground-code]').textContent.includes('Night bus pilot')
               || !document.querySelector('[data-playground-setup] code')

@@ -64,6 +64,21 @@ File.binwrite('output.pdf', client.execute(job))
   }
 }
 
+// The SDK archive contains the header and library. A pasted program does not need a CMake project.
+function standaloneCommand(id: 'c' | 'cpp', archive: Extract<NativeDistributionLane, { availability: 'verified-publication' }>): string {
+  const compiler = id === 'cpp' ? 'g++ -std=c++11' : 'gcc -std=c99';
+  const commands = [
+    'sdk="$(mktemp -d)"',
+    `trap 'rm -rf -- "$sdk"' EXIT`,
+    `curl --fail --location '${archive.installation.url}' -o "$sdk/package.tar.gz"`,
+    `printf '%s  %s\\n' '${archive.sha256}' "$sdk/package.tar.gz" | sha256sum --check`,
+    'tar -xzf "$sdk/package.tar.gz" -C "$sdk" --strip-components=1',
+    `${compiler} ${nativeExamples[id].entrypoint} -I"$sdk/include" -L"$sdk" -Wl,-rpath,"$sdk" -lyampdf -o "$sdk/example"`,
+    '"$sdk/example"',
+  ];
+  return `(\n  ${commands.join(' &&\n  ')}\n)`;
+}
+
 /** Additional compiled examples do not register new live authoring runtimes. */
 export function galleryExample(
   catalog: CompiledCapabilityCatalog, language: string, operation: string, design?: Design,
@@ -73,8 +88,8 @@ export function galleryExample(
   if (!design || operation !== "render" || !catalog.operations.some(op => op.id === operation && op.available !== false)) return null;
   const id = language as NativeLanguage;
   const archive = channels?.find(lane => lane.id === id);
-  const installation = archive?.availability === "verified-publication"
-    ? { kind: "published" as const, version: archive.version, ...archive.installation }
+  const installation = (id === "c" || id === "cpp") && archive?.availability === "verified-publication"
+    ? { kind: "published" as const, version: archive.version, url: archive.installation.url, command: standaloneCommand(id, archive) }
     : installations?.[id] ?? null;
   return {
     language, operationId: operation, entrypoint: nativeExamples[id].entrypoint, resultKind: "pdf",
