@@ -209,9 +209,13 @@ async function evaluateCapabilityUi(
 			const controls = [operation, template, render].map((element) => element.getBoundingClientRect());
 			const noOverlap = controls.every((rect, index) => controls.slice(index + 1).every((next) =>
 				rect.right <= next.left || next.right <= rect.left || rect.bottom <= next.top || next.bottom <= rect.top));
+			byId('editorTabData').click();
+			await new Promise(requestAnimationFrame);
 			const reference = byId('operationInputReference');
+			if (!byId('editorDataPanel').contains(reference)) throw Error('Operation fields escaped the data panel');
 			reference.querySelector('summary').click();
 			const fieldList = byId('operationInputFields');
+			await Promise.all(reference.getAnimations({ subtree: true }).map(animation => animation.finished));
 			const referenceArea = fieldList.getBoundingClientRect();
 			const referenceVisible = reference.open && referenceArea.width > 0
 				&& referenceArea.left >= 0 && referenceArea.right <= innerWidth
@@ -261,6 +265,7 @@ async function evaluateCapabilityUi(
 			exampleLanguage.value = 'java';
 			exampleLanguage.dispatchEvent(new Event('change', { bubbles: true }));
 			const expectedExample = byId('operationSdkExampleSource').dataset.copySource;
+			if (!byId('operationSdkExampleSource').querySelector('span')) throw Error('Java syntax missing');
 			let clipboardSource = '';
 			Object.defineProperty(navigator, 'clipboard', {
 				configurable: true, value: { writeText: async (source) => { clipboardSource = source; } },

@@ -1,8 +1,7 @@
 .operation-workspace {
 	position: relative;
 	display: flex;
-	min-width: 148px;
-	max-width: 200px;
+	min-width: 0;
 	align-items: center;
 	gap: var(--space-1);
 
@@ -22,30 +21,36 @@
 
 	&__reference {
 		flex: 0 0 auto;
-		font-size: .68rem;
+		font-size: .8rem;
 		color: var(--ink);
 
+		&::details-content {
+			interpolate-size: allow-keywords;
+			block-size: 0;
+			overflow: clip;
+			opacity: 0;
+			transition: block-size var(--speed) var(--motion-standard), opacity var(--speed), content-visibility var(--speed) allow-discrete;
+
+			@media (prefers-reduced-motion: reduce) { transition: none; }
+		}
+		&[open]::details-content { block-size: auto; opacity: 1; }
+
 		summary {
-			padding: var(--space-1);
+			padding: var(--space-2);
+			font-weight: 600;
 			cursor: pointer;
 		}
 	}
 
 	&__fields {
-		position: absolute;
-		inset-block-start: 100%;
-		inset-inline-start: 0;
-		z-index: 5;
-		inline-size: min(17rem, 75vw);
-		max-inline-size: 100%;
-		max-block-size: 15rem;
-		overflow: auto;
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+		gap: var(--space-2);
+		overflow-wrap: anywhere;
 		margin: var(--space-1) 0 0;
 		padding: var(--space-2);
-		border: 1px solid var(--line-soft);
 		border-radius: var(--radius-md);
 		background: var(--panel);
-		animation: fade-in var(--speed) var(--motion-standard);
 
 		dt {
 			font-family: var(--font-code);
