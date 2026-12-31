@@ -155,7 +155,7 @@ export function mountStaticStudio({
 			const pdf = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ? bytes.buffer : bytes.slice().buffer;
 			const prepared = await pdfViewer.prepare({
 				pdf, info, publicationId: 'operation:' + crypto.randomUUID(), source: 'browser-operation',
-			}, 'fit-first-page');
+			}, 'fit-first-page', signal);
 			signal.throwIfAborted();
 			if (!prepared || !pdfViewer.publish(prepared)) throw new Error('Superseded PDF operation');
 			cancelLoad();
@@ -183,7 +183,7 @@ export function mountStaticStudio({
 			const input = gallerySource(html.value, css.value, styleType.value, size(), assets());
 			const candidate = await loadPdf(input, request.signal);
 			if (!candidate || request.signal.aborted || !source.hidden) return;
-			const prepared = await pdfViewer.prepare(candidate, 'fit-first-page');
+			const prepared = await pdfViewer.prepare(candidate, 'fit-first-page', request.signal);
 			if (!prepared || request.signal.aborted || !source.hidden) return;
 			if (!pdfViewer.publish(prepared)) return;
 			original = candidate.info;
