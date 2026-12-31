@@ -60,6 +60,8 @@ export const STRINGS = {
 	mergePdfQueuePage: { en: 'Queue page', es: 'Página de la lista', fr: 'Page de file d\'attente', pt: 'Página da fila' },
 	mergePdfPrevious: { en: 'Previous', es: 'Anterior', fr: 'Précédent', pt: 'Anterior' },
 	mergePdfNext: { en: 'Next', es: 'Siguiente', fr: 'Suivant', pt: 'Próximo' },
+	tryPdfExample: { en: 'Try example', es: 'Probar ejemplo', fr: 'Essayer', pt: 'Testar exemplo' },
+	pdfExampleFailed: { en: 'Example unavailable. Try your own PDFs.', es: 'Ejemplo no disponible. Prueba con tus PDF.', fr: 'Exemple indisponible. Essayez vos PDF.', pt: 'Exemplo indisponível. Experimente os seus PDF.' },
 	pdfTools: { en: 'Merge or repeat', es: 'Unir o repetir', fr: 'Fusionner ou répéter', pt: 'Unir ou repetir' },
 	repeatPdfAction: { en: 'Repeat PDF', es: 'Repetir PDF', fr: 'Répéter le PDF', pt: 'Repetir PDF' },
 	repeatPdfReady: { en: 'Repeated PDF', es: 'PDF repetido', fr: 'PDF répété', pt: 'PDF repetido' },

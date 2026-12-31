@@ -7,7 +7,7 @@ import { uiIcon } from '../client/icons.ui.ts';
 import { pageSizeForItem, type PageSize } from '../client/page-size.ui.ts';
 import type { ProjectionDocument } from '../client/projection-adapter.ui.ts';
 import type { MediaAsset } from '../client/media.ui.ts';
-import { galleryPdfLoader, gallerySource, type GalleryPdfEntry } from './gallery-pdf.service.ts';
+import { exampleTemplates, galleryPdfLoader, gallerySource, type GalleryPdfEntry } from './gallery-pdf.service.ts';
 import { resolveBuiltinTemplateEntry } from '../client/template-gallery.registry.ts';
 import { STRINGS, type Lang } from '../client/i18n.ui.ts';
 import type { PdfViewerController } from '../client/components/pdf-viewer.controller.ts';
@@ -29,6 +29,7 @@ interface StudioBindings {
 	assets(): readonly MediaAsset[];
 	syncDropdowns(): void;
 	onDraftReady?(): void;
+	exampleFailed(): void;
 	setCodeState(key: 'previewPaused' | 'previewUpdating' | 'previewApplied' | 'previewBlocked', kind: 'idle' | 'busy' | 'ok' | 'error'): void;
 	setStyleSourceDiagnostic(diagnostic: StyleSourceDiagnostic | null, source: string): void;
 	measure(info: GalleryPdfEntry | null): void;
@@ -36,7 +37,7 @@ interface StudioBindings {
 
 /** Replace the HTTP renderer only. The studio owns editing, templates and local PDF viewing. */
 export function mountStaticStudio({
-	pdfViewer, html, css, styleType, viewer, assets, size, selectedDataVariantDocument, measure, syncDropdowns, onDraftReady, setCodeState, setStyleSourceDiagnostic,
+	pdfViewer, html, css, styleType, viewer, assets, size, selectedDataVariantDocument, measure, syncDropdowns, onDraftReady, exampleFailed, setCodeState, setStyleSourceDiagnostic,
 }: StudioBindings) {
 	const root = document.documentElement;
 	root.setAttribute('data-gallery-loading', '');
@@ -98,7 +99,19 @@ export function mountStaticStudio({
 	const sourceLabel = () => STRINGS[typeof original === 'string' ? original : original ? 'galleryPdf' : 'browserDraft'][lang];
 	let pending: AbortController | undefined;
 	const studio = new URL('studio/', new URL(root.dataset.readerAssets!, location.href));
-	const loadPdf = galleryPdfLoader(studio);
+	const sample = document.getElementById('tryPdfExample') as HTMLButtonElement;
+	let selectedOperation = root.dataset.selectedOperation;
+	let examplesAvailable = false;
+	let sampleRequest: AbortController | undefined;
+	const selectOperation = (operation: string | undefined) => {
+		if (selectedOperation !== operation) sampleRequest?.abort();
+		selectedOperation = operation;
+		sample.hidden = !examplesAvailable || (operation !== 'merge' && operation !== 'repeat');
+	};
+	const loadPdf = galleryPdfLoader(studio, ids => {
+		examplesAvailable = root.hasAttribute('data-pdf-operations') && exampleTemplates.every(id => ids.has(id));
+		selectOperation(selectedOperation);
+	});
 	const compiler = studioStyleCompiler(new URL('studio-sass.worker.js', studio));
 	const show = (local: boolean) => {
 		const loading = !local && root.hasAttribute('data-gallery-loading');
@@ -110,6 +123,7 @@ export function mountStaticStudio({
 		measure(local || typeof original === 'string' ? null : original);
 		viewer.hidden = !pdf;
 		back.hidden = !local;
+		sample.disabled = local || loading || Boolean(sampleRequest);
 		badge.hidden = local || loading;
 		badge.textContent = sourceLabel();
 		if (!pdf) fit();
@@ -119,7 +133,8 @@ export function mountStaticStudio({
 	show(false);
 	new MutationObserver(() => show(!source.hidden)).observe(source, { attributes: true, attributeFilter: ['hidden'] });
 	back.addEventListener('click', () => show(false));
-	const cancelLoad = () => {
+	const cancelLoad = (published?: AbortSignal) => {
+		if (sampleRequest?.signal !== published) sampleRequest?.abort();
 		pending?.abort();
 		pending = undefined;
 		root.removeAttribute('data-gallery-loading');
@@ -163,7 +178,7 @@ export function mountStaticStudio({
 			}, 'fit-first-page', signal);
 			signal.throwIfAborted();
 			if (!prepared || !pdfViewer.publish(prepared)) throw new Error('Superseded PDF operation');
-			cancelLoad();
+			cancelLoad(signal);
 			original = inputs.length === 1 ? 'repeatPdfReady' : 'mergePdfReady';
 			pdfViewer.setBrowserViewport(null);
 			pdfViewer.setFinalPdf(pdf);
@@ -173,6 +188,30 @@ export function mountStaticStudio({
 			operations.dispose();
 		}
 	};
+	sample.addEventListener('click', async () => {
+		if (sample.hidden || sample.disabled || sampleRequest || !source.hidden) return;
+		const request = sampleRequest = new AbortController();
+		const repeat = selectedOperation === 'repeat';
+		const copies = repeat ? 3 : 1;
+		sample.disabled = true;
+		sample.setAttribute('aria-busy', 'true');
+		try {
+			const inputs = await Promise.all((repeat ? [exampleTemplates[0]] : exampleTemplates).map(async id => {
+				const result = await loadPdf(id, request.signal);
+				if (!result) throw new Error('Missing PDF example');
+				return result;
+			}));
+			request.signal.throwIfAborted();
+			const pages = inputs.reduce((sum, { info }) => sum + info.pages, 0);
+			await processPdf(inputs.map(input => new Uint8Array(input.pdf)), copies, pages * copies, request.signal);
+		} catch {
+			if (!request.signal.aborted) exampleFailed();
+		} finally {
+			sampleRequest = undefined;
+			sample.disabled = !source.hidden || root.hasAttribute('data-gallery-loading');
+			sample.removeAttribute('aria-busy');
+		}
+	});
 	const tools = {
 		current: () => pdfViewer.currentPdfFile(),
 		repeat: (entry: PdfMergeSnapshot['entries'][number], count: number, signal: AbortSignal) =>
@@ -326,5 +365,5 @@ export function mountStaticStudio({
 		localizeWorkspace(copy);
 	};
 	localize(root.lang as Lang);
-	return { tools, merge, canExport: () => ready, compiledLess: () => ready ? compiledLess : undefined, paint, schedule, pause, applyTemplate, localize, invalidate };
+	return { tools, merge, selectOperation, canExport: () => ready, compiledLess: () => ready ? compiledLess : undefined, paint, schedule, pause, applyTemplate, localize, invalidate };
 }
