@@ -2,7 +2,7 @@
 id: x-c2200e26
 title: "Keep Preview operation guidance and style diagnostics consistent across SDK selections"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-31
