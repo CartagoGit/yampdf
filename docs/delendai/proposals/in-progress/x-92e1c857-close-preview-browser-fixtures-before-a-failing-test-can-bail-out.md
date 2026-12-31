@@ -2,7 +2,7 @@
 id: x-92e1c857
 title: "Close Preview browser fixtures before a failing test can bail out"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-31
