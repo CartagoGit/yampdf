@@ -522,6 +522,7 @@ test("localized shared navigation uses equal targets and fades only the page chr
                 clickable: link.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2)),
               };
             });
+            const language = document.querySelector('#lang + .dd-btn .dd-option-label');
             const widths = measurements.map(item => item.width);
             const mobile = innerWidth <= 700;
             const gap = parseFloat(getComputedStyle(navigation).gap);
@@ -537,6 +538,8 @@ test("localized shared navigation uses equal targets and fades only the page chr
               locale: document.documentElement.lang,
               innerWidth,
               links: measurements.length,
+              languageFits: language.clientWidth > 0 && language.scrollWidth <= language.clientWidth,
+              balanced: innerWidth < 1201 || Math.abs((nav.left + nav.right) / 2 - innerWidth / 2) <= 1,
               equalWidths: Math.max(...widths) - Math.min(...widths) <= 1,
               centered: mobile || (Math.abs(start - end) <= 1 && (innerWidth < 1440 || start >= 32)),
               compact: mobile || Math.max(...widths) <= 140,
@@ -551,7 +554,7 @@ test("localized shared navigation uses equal targets and fades only the page chr
           })()`) as { measurements: unknown; [key: string]: unknown };
           const { measurements, ...layout } = result;
           expect(layout, JSON.stringify(measurements)).toEqual({
-            locale, innerWidth: width, links: destinationPages.length, equalWidths: true,
+            locale, innerWidth: width, links: destinationPages.length, languageFits: true, balanced: true, equalWidths: true,
             centered: true, compact: true, padded: true, spaced: true, fits: true, interactive: true, headerFade: true, footerFade: width > 700,
           });
         }
