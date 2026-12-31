@@ -905,7 +905,14 @@ test("switching SDK examples replaces the live setup, links and copied code", as
           const sourceMatches = copied === source && source.length > 0;
           const setupCode = row?.querySelector('code');
           if (setupCode) {
-            row.querySelector('button').click();
+            const panel = setupCode.closest('.code-panel');
+            panel.style.maxInlineSize = '248px';
+            const copy = panel.querySelector('.code-panel__copy');
+            if (setupCode.scrollWidth > setupCode.clientWidth + 1
+              || setupCode.getBoundingClientRect().top < copy.getBoundingClientRect().bottom) {
+              throw new Error('Narrow installation command is clipped by the toolbar: ' + language);
+            }
+            copy.click();
             await Promise.resolve();
           }
           result.push({
