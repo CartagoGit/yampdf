@@ -4,7 +4,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
-	decodeNativeImageEvidenceResult, NativeError, NATIVE_AUX_OUTPUT_BYTES, NATIVE_WORKER_INSPECTION_OUTPUT_BYTES,
+	decodeNativeImageEvidenceResult, NativeError, NATIVE_AUX_MONITOR_FLAG, NATIVE_AUX_OUTPUT_BYTES, NATIVE_WORKER_INSPECTION_OUTPUT_BYTES,
 	runNativeAuxiliary, runNativeAuxiliaryAsync,
 	WINDOWS_PROCESS_EVIDENCE_SCRIPT, windowsProcessNameFilter,
 } from '../../../libs/native/native.helper.ts';
@@ -103,6 +103,38 @@ test('native monitor returns the child payload through both request clients', as
 	expect(sync.stdout.toString('utf8')).toBe(payload);
 	expect(asynchronous.stdout.toString('utf8')).toBe(payload);
 }, 15_000);
+
+test.skipIf(process.platform !== 'linux')('native cleanup isolates an existing sibling from a new detached child without a marker', async () => {
+	const ownerMarker = crypto.randomUUID();
+	const directory = mkdtempSync(join(tmpdir(), 'yampdf-monitor-'));
+	// Inject a marker collision. A process alive before spawn is never part of the new tree.
+	const sibling = Bun.spawn(['/bin/sleep', '15'], { env: { YAMPDF_AUX_OWNER: ownerMarker } });
+	const marker = join(directory, 'detached.pid');
+	try {
+		// The separate session drops the environment marker. The live parent is its only ownership proof.
+		const request = {
+			program: '/bin/sh', args: ['-c', 'setsid env -i /bin/sleep 15 & echo $! > "$1"; wait', 'monitor-test', marker],
+			ownerMarker, inputBase64: '', cwd: directory, timeoutMs: 2_000, outputBytes: NATIVE_AUX_OUTPUT_BYTES,
+		};
+		const result = spawnSync(process.execPath, [join(import.meta.dir, 'native-auxiliary-monitor.script.ts'), NATIVE_AUX_MONITOR_FLAG],
+			{ input: JSON.stringify(request), encoding: 'utf8', timeout: 5_000 });
+		expect(result.status).toBe(0);
+		expect(JSON.parse(result.stdout)).toMatchObject({ timedOut: true, cleanupFailed: false });
+		const pid = Number(readFileSync(marker, 'utf8').trim());
+		expect(Number.isSafeInteger(pid) && pid > 0).toBe(true);
+		const status = `/proc/${pid}/status`;
+		const state = await Bun.file(status).text().catch((error: NodeJS.ErrnoException) => {
+			if (error.code !== 'ENOENT') throw error;
+			return null;
+		});
+		if (state !== null) expect(state).toMatch(/^State:\s+Z/m);
+		expect(readFileSync(`/proc/${sibling.pid}/status`, 'utf8')).not.toMatch(/^State:\s+Z/m);
+	} finally {
+		sibling.kill();
+		await sibling.exited;
+		rmSync(directory, { recursive: true, force: true });
+	}
+}, 8_000);
 
 test('inspection capture carries page geometry beyond the generic limit and stops either oversized stream', async () => {
 	const options = {
