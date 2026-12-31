@@ -2,7 +2,7 @@
 id: f-e99c9b81
 title: "Execute additional SDK playground examples and verify the actual files for each selection"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-31
