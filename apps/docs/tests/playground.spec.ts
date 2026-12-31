@@ -848,6 +848,24 @@ test("switching SDK examples replaces the live setup, links and copied code", as
         if (!op.closest('.dd').querySelector('.dd-btn').textContent.includes(op.selectedOptions[0].textContent)) {
           throw new Error('SDK control displays the previous operation');
         }
+        for (const [design, term, goal] of [
+          ['resume', 'Mara Soler', 'currículum'], ['proposal', 'Linden Library', 'presupuesto'],
+          ['presentation', 'Night bus pilot', 'diapositivas'],
+        ]) {
+          change('[data-playground-example]', 'render-' + design);
+          change('[data-playground-language]', 'python');
+          const studio = new URL(document.querySelector('[data-studio-link]').href);
+          if (!document.querySelector('[data-playground-code]').textContent.includes(term)
+              || !document.querySelector('[data-playground-guide-goal]').textContent.includes(goal)
+              || studio.searchParams.get('template') !== design
+              || new URL(location.href).searchParams.get('example') !== 'render-' + design) {
+            throw new Error('SDK design, language, guide and editor link disagree for ' + design);
+          }
+        }
+        change('[data-playground-example]', 'render-label');
+        if (new URL(document.querySelector('[data-studio-link]').href).searchParams.has('template')) {
+          throw new Error('Stale template after returning to catalog');
+        }
         const result = [];
         for (const language of ['ts', 'python', 'ts']) {
           change('[data-playground-language]', language);

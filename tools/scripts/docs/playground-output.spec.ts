@@ -55,6 +55,13 @@ test("verifies the real catalog coordinates across seven SDK languages, input-so
   const generated = catalog.languages.flatMap(({ id }) => catalog.operations.flatMap(operation =>
     buildSdkOperationExample(catalog, id, operation.id)
       ? operation.examples.map(example => `${id}/${operation.id}/${example.id}`) : []));
+  for (const { id } of catalog.languages) {
+    if (!buildSdkOperationExample(catalog, id, "render")) continue;
+    const variants = ["resume", "proposal", "presentation"].map(design => `${id}/render/render-${design}`);
+    generated.push(...variants);
+    const hashes = [...variants, `${id}/render/render-label`].map(key => verified.get(key)!.entry.sourceSha256);
+    expect(new Set(hashes).size).toBe(hashes.length);
+  }
   expect([...verified.keys()].sort()).toEqual(generated.sort());
   expect(verified.get("java/render/render-label")?.output).toEqual(pdf);
   expect(verified.get("go/save/save-output")?.output).toEqual(pdf);

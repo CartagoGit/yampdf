@@ -23,12 +23,11 @@ const renderExamples: Record<NeutralJob['operation'], NeutralJob> = {
 	},
 };
 
-function renderExample(catalog: CompiledCapabilityCatalog, language: string, operationId: string): SdkOperationExample | null {
+function renderExample(catalog: CompiledCapabilityCatalog, language: string, operationId: string, job: NeutralJob): SdkOperationExample | null {
 	if (!selectSdkExecution(catalog, language, operationId).ok
 		|| !SDK_LANGUAGES.includes(language as SdkLanguage)
 		|| !Object.hasOwn(renderExamples, operationId)) return null;
-	const operation = operationId as NeutralJob['operation'];
-	const example = buildSdkSourceSet(language as SdkLanguage, 'inline', renderExamples[operation]);
+	const example = buildSdkSourceSet(language as SdkLanguage, 'inline', job);
 	return { language, operationId, entrypoint: example.entrypoint, setup: sdkExampleSetup(catalog, language, operationId), resultKind: 'pdf', source: example.files[0]!.content };
 }
 const pageSelection = [
@@ -47,9 +46,8 @@ const phpSelection = pageSelection.map((selection) =>
 type LocalExampleLanguage = typeof SDK_EXAMPLE_ONLY_LANGUAGES[number];
 
 /** Standalone consumers of compiled SDKs; these do not add projection runtimes. */
-function localExampleSource(language: LocalExampleLanguage, operation: string, method: string): string | undefined {
+function localExampleSource(language: LocalExampleLanguage, operation: string, method: string, render?: NeutralJob): string | undefined {
 	if (operation === 'merge') return buildMergeBytesExample(language).source;
-	const render = Object.hasOwn(renderExamples, operation) ? renderExamples[operation as NeutralJob['operation']] : undefined;
 	const job = render && portableSdkStringLiteral(JSON.stringify(render));
 	const metadata = SDK_SOURCE_REGISTRY[language];
 	if (language === 'go') {
@@ -82,9 +80,9 @@ function localExampleSource(language: LocalExampleLanguage, operation: string, m
 	return body === undefined ? undefined : `import io.yampdf.YamPdfClient;\nimport java.nio.file.Files;\nimport java.nio.file.Path;\nimport java.util.List;\n\npublic final class Example {\n    public static void main(String[] args) throws Exception {\n        YamPdfClient client = new YamPdfClient();\n        ${body}\n    }\n}\n`;
 }
 
-function operationExampleSource(language: string, operationId: string, method: string): string | undefined {
+function operationExampleSource(language: string, operationId: string, method: string, render?: NeutralJob): string | undefined {
 	if (language === 'go' || language === 'dotnet' || language === 'java') {
-		return localExampleSource(language, operationId, method);
+		return localExampleSource(language, operationId, method, render);
 	}
 	if (language === 'ts' || language === 'js') {
 		const imports = `import { ${method} } from 'yampdf';`;
@@ -135,6 +133,7 @@ export function buildSdkOperationExample(
 	catalog: CompiledCapabilityCatalog,
 	language: string,
 	operationId: string,
+	design?: NeutralJob & { operation: 'render' },
 ): SdkOperationExample | null {
 	if (!operationExampleLanguages.has(language)) return null;
 	const operation = catalog.operations.find((candidate) => candidate.id === operationId);
@@ -143,13 +142,15 @@ export function buildSdkOperationExample(
 	const method = descriptor?.operations[operationId];
 	if (!operation || operation.available === false || !descriptor || !method
 		|| capability?.operations[operationId] !== method) return null;
-	if (operation.resultKind === 'pdf' && Object.hasOwn(renderExamples, operationId)
-		&& !SDK_EXAMPLE_ONLY_LANGUAGES.some((candidate) => candidate === language)) return renderExample(catalog, language, operationId);
+	if (design && operationId !== design.operation) return null;
+	const render = design ?? (Object.hasOwn(renderExamples, operationId) ? renderExamples[operationId as NeutralJob['operation']] : undefined);
+	if (operation.resultKind === 'pdf' && render
+		&& !SDK_EXAMPLE_ONLY_LANGUAGES.some((candidate) => candidate === language)) return renderExample(catalog, language, operationId, render);
 	const expectedKinds: Record<string, SdkOperationExample['resultKind']> = {
 		render: 'pdf', repeat: 'pdf', renderBatch: 'pdf', merge: 'pdf', mergeFiles: 'json', split: 'pdf-list', arrangePages: 'pdf', inspect: 'json', compose: 'pdf', save: 'json',
 	};
 	if (expectedKinds[operationId] !== operation.resultKind) return null;
-	const source = operationExampleSource(language, operationId, method);
+	const source = operationExampleSource(language, operationId, method, render);
 	if (source === undefined) return null;
 	return {
 		language,
