@@ -2,7 +2,7 @@
 id: c-588d0208
 title: "Release trusted row selection for local and static Preview"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-31
