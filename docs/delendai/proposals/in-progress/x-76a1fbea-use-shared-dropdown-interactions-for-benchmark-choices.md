@@ -2,7 +2,7 @@
 id: x-76a1fbea
 title: "Use shared dropdown interactions for benchmark choices"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-31
