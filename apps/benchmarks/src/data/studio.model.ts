@@ -17,7 +17,7 @@ export type StudioNativeCapacity = Awaited<ReturnType<typeof readNativeCapacityA
 };
 
 export interface StudioLaneAttempt {
-  language: 'javascript' | 'python' | 'php';
+  language: 'javascript' | 'python' | 'php' | 'java';
   status: BenchmarkAttempt['status'];
   attemptedAt: string;
   candidateVersion: string | null;

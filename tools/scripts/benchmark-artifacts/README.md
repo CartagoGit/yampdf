@@ -1,8 +1,8 @@
 # Verified benchmark refresh
 
-The workflow triggered by benchmark input changes and completed package builds refreshes the public npm SDK against `pdf-lib` on cold in-memory merges of 2, 10 and 64 PDFs and, when exact certified Python candidate inputs are available, a paired Python candidate lane. The Python lane runs cold memory and file merges of 2, 10 and 64 documents against `pypdf`. A further 100-document case runs only on files because the job contract caps in-memory inputs at 64. Each has its own comparison slot, input digest and verified run record in the same aggregate artifact. The viewer samples up to ten pages. Each run uses deterministic one-page PDFs, three cold pairs, and independent qpdf geometry, order, and text checks. File and memory results are separate workloads and must not be presented as one timing or as broad SDK performance claims.
+The workflow triggered by benchmark input changes and completed package builds refreshes the public npm SDK against `pdf-lib` on cold in-memory merges of 2, 10 and 64 PDFs and, when exact certified Python candidate inputs are available, a paired Python candidate lane. The Python lane runs cold memory and file merges of 2, 10 and 64 documents against `pypdf`. The public Java SDK lane compares a certified Maven Central Java release with Apache PDFBox 3.0.8 on cold in-memory merges of ten PDFs. A further 100-document Python case runs only on files because the job contract caps in-memory inputs at 64. Each has its own comparison slot, input digest and verified run record in the same aggregate artifact. The viewer samples up to ten pages. Each run uses deterministic one-page PDFs, three cold pairs, and independent qpdf geometry, order, and text checks. File and memory results are separate workloads and must not be presented as one timing or as broad SDK performance claims.
 
-The TypeScript lane reads the latest public `yampdf` npm metadata and requires it to match the certified `releases/state.json` receipt. Its comparator and full npm closure come from the SHA-256 and SHA-512 pinned `npm-packages.registry.json`. The Linux worker and manifest are taken from the exact published project GitHub release named by the npm receipt and checked against that release's `SHA256SUMS`. The Python lane uses the exact candidate wheel receipt and worker release inputs staged by the registry-candidate workflow. All runners install inputs offline.
+The TypeScript lane reads the latest public `yampdf` npm metadata and requires it to match the certified `releases/state.json` receipt. Its comparator and full npm closure come from the SHA-256 and SHA-512 pinned `npm-packages.registry.json`. The Linux worker and manifest are taken from the exact published project GitHub release named by the npm receipt and checked against that release's `SHA256SUMS`. The Python lane uses the exact candidate wheel receipt and worker release inputs staged by the registry-candidate workflow. The Java lane admits the exact public Java jar and POM from the release ledger, resolves Jackson from the POM's digest pin, and stages the worker certified by the Java public-consumer receipt. PDFBox and its required runtime jars are checksum-pinned in `java-pdfbox-dependencies.lock.json`. All measured containers have network disabled.
 
 Python candidates are labeled `certified-candidate`, not `public-registry`; their results do not establish a public installed-consumer benchmark. If any Python merge workload fails, the aggregate Python refresh keeps the prior manifest and records each workload attempt and whether it was retained. It does not promote a partial two-workload refresh. Existing local render, Python, PHP, and JavaScript evidence remains scoped S2 proof and is not copied into the hosted dataset.
 
@@ -64,6 +64,27 @@ templates, so these results apply only to this text and geometry corpus.
 The toolbox omits GD and the comparison never exercises FPDF image APIs.
 The refresh preserves prior measurements when the public source, worker,
 comparator pins or output checks cannot be verified.
+
+## Public Java/PDFBox comparison
+
+The Java lane measures the published YamPdf Java SDK against PDFBox 3.0.8
+using three cold pairs of ten ordered memory-backed PDFs. It compiles a small
+Java adapter in the already built offline toolbox, then invokes each library in
+a fresh container. Process startup, input decoding, merge, and output writing
+are included in each sample. qpdf validates all six outputs. The published Java
+jar and POM must match the release ledger and public-consumer receipt; the POM's
+Jackson pin and PDFBox dependency closure are checked before the run.
+PDFBox 3.0.8 is pinned because its release fixes the `/Size` writer defect that
+made 3.0.6 outputs fail qpdf's independent check.
+
+With the toolbox already available, run the following from a checkout with the
+release tags and origin/main. The first command needs Maven Central and GitHub
+release access. Repeating it with identical inputs reuses the measured record.
+
+```text
+bun tools/scripts/benchmark-artifacts/refresh.script.ts --profile=smoke --language=java --output=.cache/yampdf/benchmark-java
+bun tools/scripts/benchmark-artifacts/verify.script.ts --profile=smoke --artifact=.cache/yampdf/benchmark-java
+```
 
 With the toolbox already available, run the following from a checkout with the
 release tags and origin/main. The first command needs public registry and release

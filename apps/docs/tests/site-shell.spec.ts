@@ -478,7 +478,7 @@ test("localized shared navigation uses equal targets and fades only the page chr
         readyExpression: 'Boolean(document.querySelector("#theme + .dd-btn"))',
       });
       try {
-        for (const width of [1440, 1280, 1024, 961, 366, 320]) {
+        for (const width of [1920, 1440, 1380, 1280, 1201, 1024, 961, 761, 701, 366, 320]) {
           await browser.client.send("Emulation.setDeviceMetricsOverride", {
             width, height: 887, deviceScaleFactor: 1, mobile: width <= 700,
           });
@@ -510,24 +510,36 @@ test("localized shared navigation uses equal targets and fades only the page chr
               };
             });
             const widths = measurements.map(item => item.width);
+            const mobile = innerWidth <= 700;
+            const gap = parseFloat(getComputedStyle(navigation).gap);
+            const nav = navigation.getBoundingClientRect();
+            const start = links[0].getBoundingClientRect().left - nav.left;
+            const end = nav.right - links.at(-1).getBoundingClientRect().right;
+            const fades = (bar, style, upwards) => getComputedStyle(bar).viewTransitionName === 'none' &&
+              style.pointerEvents === 'none' &&
+              style.maskImage.includes('linear-gradient') && style.maskImage.includes('66.667%') &&
+              style.maskImage.includes('rgba(0, 0, 0, 0) 100%') && style.maskImage.includes('to top') === upwards &&
+              style.backdropFilter.includes('blur');
             return {
               locale: document.documentElement.lang,
               innerWidth,
               links: measurements.length,
               equalWidths: Math.max(...widths) - Math.min(...widths) <= 1,
-              padded: measurements.every(item => item.horizontalPadding >= 18),
-              spaced: parseFloat(getComputedStyle(navigation).gap) >= 8,
+              centered: mobile || (Math.abs(start - end) <= 1 && (innerWidth < 1440 || start >= 32)),
+              compact: mobile || Math.max(...widths) <= 140,
+              padded: measurements.every(item => mobile ? item.horizontalPadding >= 18 : item.horizontalPadding === 12),
+              spaced: mobile ? gap >= 8 : gap === 4,
               fits: measurements.every(item => item.fits) && document.documentElement.scrollWidth <= innerWidth,
               interactive: measurements.every(item => item.clickable),
-              headerFade: surface.maskImage.includes('linear-gradient') && surface.pointerEvents === 'none',
-              footerFade: getComputedStyle(footer).backgroundImage.includes('linear-gradient'),
+              headerFade: fades(header, surface, false),
+              footerFade: fades(footer, getComputedStyle(footer, '::after'), true),
               measurements,
             };
           })()`) as { measurements: unknown; [key: string]: unknown };
           const { measurements, ...layout } = result;
           expect(layout, JSON.stringify(measurements)).toEqual({
             locale, innerWidth: width, links: destinationPages.length, equalWidths: true,
-            padded: true, spaced: true, fits: true, interactive: true, headerFade: true, footerFade: width > 700,
+            centered: true, compact: true, padded: true, spaced: true, fits: true, interactive: true, headerFade: true, footerFade: width > 700,
           });
         }
         for (const width of [320, 390]) {

@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { loadPublishedState, loadReleasePolicy, planRelease } from '../release/engine/planner.service.ts';
+import { previewVersionSource, versionFilePathFor, versionFileSource } from '../release/engine/version_files.service.ts';
 import { preparedProjectChangelog } from '../release/engine/project-changelog.service.ts';
 import { loadRegistryAt } from '../release/engine/registry.helper.ts';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -523,15 +524,18 @@ test('site application patch metadata preserves runtime evidence and still requi
 		if (result.exitCode !== 0) throw new Error(result.stderr.toString());
 		return result.stdout.toString().trim();
 	};
-	const writeMetadata = (project: string, downloads: string, abiVersion = 0) => {
+	const constant = join(root, versionFilePathFor('preview', 'apps/preview')!);
+	const writeMetadata = (project: string, downloads: string, abiVersion = 0, preview = '0.11.17', docs = '0.1.18', mcp = '0.1.7') => {
+		const versions = { downloads, benchmarks: '0.1.8', docs, preview, 'external-mcp': mcp, core: '0.17.3' };
+		const components = Object.fromEntries(Object.entries(versions).map(([component, version]) => [component, {
+			component, version, path: 'apps/' + component, registry: null, title: component,
+			coreVersion: null, coreVersionRange: null, contractVersions: [0], workerProtocolVersions: [0], abiVersions: [0],
+		}]));
+		mkdirSync(join(root, 'apps/preview/src/server'), { recursive: true });
+		writeFileSync(constant, versionFileSource(components.preview!));
 		writeFileSync(join(root, 'package.json'), JSON.stringify({ version: project, scripts: { validate: 'bun validate' } }));
-		writeFileSync(join(root, 'releases/state.json'), JSON.stringify({
-			versions: { downloads, benchmarks: '0.1.8', core: '0.17.3' },
-			lastRelease: { tag: 'v0.50.1' },
-		}));
-		writeFileSync(join(root, 'releases/compatibility.json'), JSON.stringify({
-			abiVersion, components: { downloads: { version: downloads }, benchmarks: { version: '0.1.8' }, core: { version: '0.17.3' } },
-		}));
+		writeFileSync(join(root, 'releases/state.json'), JSON.stringify({ versions, lastRelease: { tag: 'v0.50.1' } }));
+		writeFileSync(join(root, 'releases/compatibility.json'), JSON.stringify({ abiVersion, components }));
 	};
 	const commit = (title: string) => {
 		git('add', '.');
@@ -576,6 +580,32 @@ test('site application patch metadata preserves runtime evidence and still requi
 		expect(final.surfaces.map(({ selected }) => selected)).toEqual(selection.surfaces.map(({ selected }) => selected));
 		expect(evaluate(patch, required.slice(0, 1)).covered).toBeFalse();
 
+		writeMetadata('0.51.0', '0.1.20', 0, '0.11.18', '0.1.19', '0.1.8');
+		const minor = commit('Prepare a Pages release with the generated Preview constant');
+		expect(selected(minor)).toEqual(['docs', 'mcp']);
+		expect(evaluate(minor, [], []).surfaces.every(({ selected }) => selected)).toBeTrue();
+		expect(evaluate(minor, ['docs-suite', 'mcp-suite'].map(name => job(name, minor, 'success', 'fixture-run'))).covered).toBeTrue();
+
+		writeFileSync(constant, previewVersionSource({ version: '0.11.19' }));
+		expect(selected(commit('Generate a valid constant for the wrong ledger version'))).toContain('preview');
+		git('checkout', '--detach', minor);
+		git('update-index', '--chmod=+x', 'apps/preview/src/server/version.constant.ts');
+		git('commit', '-m', 'Make the generated file executable');
+		git('restore', '--worktree', 'apps/preview/src/server/version.constant.ts');
+		expect(selected(git('rev-parse', 'HEAD'))).toContain('preview');
+		git('checkout', '--detach', minor);
+		writeMetadata('0.52.0', '0.1.21', 0, '0.12.0', '0.1.19', '0.1.8');
+		expect(selected(commit('Bump the Preview minor outside the application patch policy'))).toContain('preview');
+		git('checkout', '--detach', minor);
+		writeFileSync(constant, 'export const PREVIEW_VERSION = "0.11.18";\nconsole.log(1);');
+		expect(selected(commit('Change executable source after preparation'))).toContain('preview');
+		writeMetadata('0.51.0', '0.1.20', 0, '0.11.18', '0.1.19', '0.1.8');
+		expect(selected(commit('Restore the generated constant'))).toContain('preview');
+		git('checkout', '--detach', minor);
+		writeFileSync(join(root, 'apps/preview/src/server/runtime.ts'), '// functional change');
+		expect(selected(commit('Change real Preview code'))).toContain('preview');
+
+		git('checkout', '--detach', patch);
 		writeMetadata('0.50.3', '0.1.20', 1);
 		const changedAbi = commit('Change ABI in the release metadata');
 		expect(selected(changedAbi)).toEqual(['bindings', 'core', 'docs', 'mcp', 'preview']);

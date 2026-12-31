@@ -37,7 +37,7 @@ test("switching apps keeps title baselines and content gutters aligned", async (
           const overlaps = [];
           const locale = ${JSON.stringify(locale)};
           for (const [page, region] of Object.entries({
-            home: null, preview: null, downloads: ".downloads__disclosure", distribution: ".install > h2",
+            home: null, preview: null, downloads: ".downloads__charts, .downloads__package-overview", distribution: ".install > h2",
             playground: ".playground__controls", benchmarks: ".bench-studio__selection, .bench-studio__empty"
           })) {
             const frame = document.createElement('iframe');
