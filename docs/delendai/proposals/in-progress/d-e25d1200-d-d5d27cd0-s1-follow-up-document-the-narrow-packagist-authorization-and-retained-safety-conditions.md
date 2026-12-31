@@ -2,7 +2,7 @@
 id: d-e25d1200
 title: "d-d5d27cd0 S1 follow-up: Document the narrow Packagist authorization and retained safety conditions"
 kind: docs
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-31
