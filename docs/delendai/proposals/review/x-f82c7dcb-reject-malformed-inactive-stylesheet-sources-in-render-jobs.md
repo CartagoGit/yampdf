@@ -2,7 +2,7 @@
 id: x-f82c7dcb
 title: "Reject malformed inactive stylesheet sources in render jobs"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-31
@@ -29,7 +29,7 @@ December 31 audit Y08. A valid content string can hide a non-string file value, 
 - global_gate: none
 
 ### S1 — Validate both source types before selecting a stylesheet
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-439b452b, x-d5f14646, f-2e452354]
 - **Files**: `product/yampdf/core/src/contract/job_contract.rs`, `product/yampdf/core/contract/fixtures/render-batch-parity.json`
 - **Gate**: type
@@ -37,6 +37,9 @@ December 31 audit Y08. A valid content string can hide a non-string file value, 
 - acceptance:
   - "Run `cargo test --locked --test job_contract_spec` from Core with both invalid inactive source directions and nullable controls."
   - "Run `bun run validate` and `git diff --check`."
+- shipped-in: `5fa7bc1b8cb6`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -46,4 +49,4 @@ December 31 audit Y08. A valid content string can hide a non-string file value, 
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-31T08:32:43.139Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-f82c7dcb-all/style-parity"}
+- ledger: {"activeMs":96130,"agent":"gpt-6.3-astra","at":"2026-12-31T08:32:43.139Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-f82c7dcb-all/style-parity","wallMs":96130}
