@@ -31,7 +31,7 @@ The full width navigation stretches each of five destinations to fill all availa
 ### S1 — Size the navigation to a compact centered group and verify its bounds
 - **Status**: pending
 - **DependsOn**: [x-2f0ed755, x-6a17ba2a]
-- **Files**: `libs/app-shell/_workspace-navigation.scss`, `apps/docs/tests/site-shell.spec.ts`
+- **Files**: `libs/app-shell/_workspace-navigation.scss`, `apps/docs/tests/site-shell.spec.ts`, `apps/docs/tests/content-layout.spec.ts`
 - **Gate**: type
 - **Decisions**: Use shared responsive CSS rather than JS measurement. Retain all labels, focus targets and tablet fallback without overflow.
 - acceptance:
