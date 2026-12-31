@@ -284,6 +284,18 @@ async function evaluateCapabilityUi(
 			const mergeFocusRestored = document.activeElement === launch;
 			groups.querySelector('[data-operation-id="save"]').click();
 			const saveMode = sources.hidden && !transport.hidden && launch.hidden && !dialog.open;
+			const locale = byId('lang');
+			const originalLocale = locale.value;
+			locale.value = 'es';
+			locale.dispatchEvent(new Event('change'));
+			exampleLanguage.value = 'dotnet';
+			exampleLanguage.dispatchEvent(new Event('change'));
+			const localizedSave = byId('templateOperationTitle').textContent.includes('Guardar')
+				&& byId('templateOperationDescription').textContent.startsWith('Escribe')
+				&& byId('templateOperationGroup').textContent === 'Guardar'
+				&& !!byId('operationSdkExampleSource').querySelector('span');
+			locale.value = originalLocale;
+			locale.dispatchEvent(new Event('change'));
 			const saveUsesSupportedExamples = !example.hidden
 				&& [...exampleLanguage.options].every(({ value }) => ['ts', 'js', 'python', 'php', 'go', 'dotnet'].includes(value))
 				&& exampleLanguage.options.length === 6;
@@ -362,7 +374,7 @@ async function evaluateCapabilityUi(
 				noOverlap, themeGeometry, mergeMode, mergeOpened, mergeFocusRestored, saveMode, templateRoundTrip, sourcePreserved,
 				initialTemplateIds, restoredTemplateIds: visibleTemplateIdsAfterRoundTrip,
 				renderAllowsRepeatAuthoring, otherOperationHasNoPresets, presetRestored, customRemainsCustom,
-				copiedJavaExample, saveUsesSupportedExamples, copiedArrangementExample,
+				copiedJavaExample, localizedSave, saveUsesSupportedExamples, copiedArrangementExample,
 			};
 		})()`) as Record<string, unknown>;
 	} finally {
@@ -685,6 +697,7 @@ for (const viewport of viewportCases) {
 		expect(result.presetRestored).toBe(true);
 		expect(result.customRemainsCustom).toBe(true);
 		expect(result.copiedJavaExample).toBe(true);
+		expect(result.localizedSave).toBe(true);
 		expect(result.saveUsesSupportedExamples).toBe(true);
 		expect(result.copiedArrangementExample).toBe(true);
 	}, 180_000);

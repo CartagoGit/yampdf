@@ -626,9 +626,15 @@ function styleDiagnosticFor(source: string, language: string): StyleSourceDiagno
 		? lastCssDiagnostic.diagnostic : null;
 }
 
+let rowDiagnostic: string | null = null;
 const summaryDiagnostic = $<HTMLButtonElement>('summaryDiagnostic');
 summaryDiagnostic.addEventListener('click', () => {
 	const style = !!styleDiagnosticFor(css.value, styleType.value);
+	if (!style && !lastHtmlDiagnostic && rowDiagnostic) {
+		$<HTMLButtonElement>('editorTabData').click();
+		requestAnimationFrame(() => $<HTMLButtonElement>('clearDataVariantRow').focus());
+		return;
+	}
 	$<HTMLButtonElement>(style ? 'editorTabStyles' : 'editorTabHtml').click();
 	requestAnimationFrame(() => (style ? css : html).focus());
 });
@@ -637,9 +643,9 @@ function renderSourceDiagnostics(): void {
 	renderEditorDiagnostic(html, htmlErrorMarker, htmlDiagnostic, 'htmlDiagnosticLabel', lastHtmlDiagnostic);
 	const issue = styleDiagnosticFor(css.value, styleType.value);
 	renderEditorDiagnostic(css, cssErrorMarker, cssDiagnostic, 'styleDiagnosticLabel', issue);
-	const message = issue ? cssDiagnostic : lastHtmlDiagnostic ? htmlDiagnostic : null;
+	const message = issue ? cssDiagnostic.textContent : lastHtmlDiagnostic ? htmlDiagnostic.textContent : rowDiagnostic;
 	summaryDiagnostic.hidden = !message;
-	summaryDiagnostic.textContent = message ? `${t('summaryFixSource', lang)} ${message.textContent}` : '';
+	summaryDiagnostic.textContent = message ? `${t('summaryFixSource', lang)} ${message}` : '';
 }
 
 function setStyleSourceDiagnostic(diagnostic: StyleSourceDiagnostic | null, source: string): void {
@@ -1004,6 +1010,11 @@ const previewCommand = new PreviewCommandService({
 	setStatus,
 	setCodeState,
 	renderViewerProgress,
+	onRowDiagnostic: (message) => {
+		if (message === rowDiagnostic) return;
+		rowDiagnostic = message;
+		renderSourceDiagnostics();
+	},
 	setStyleDiagnostic: (diagnostic) => setStyleSourceDiagnostic(diagnostic, documentState.read().css),
 	cancelAutoPreview,
 	cancelProjectionValidation,

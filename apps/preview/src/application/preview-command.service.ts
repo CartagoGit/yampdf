@@ -60,6 +60,7 @@ export interface PreviewCommandDependencies {
 	readonly setStatus: (key: StringKey, kind: '' | 'ok' | 'error' | 'busy', suffix?: string | ((lang: Lang) => string)) => void;
 	readonly setCodeState: (key: StringKey, kind: 'idle' | 'busy' | 'ok' | 'error') => void;
 	readonly renderViewerProgress: () => void;
+	readonly onRowDiagnostic?: (message: string | null) => void;
 	readonly setStyleDiagnostic: (diagnostic: StyleSourceDiagnostic | null) => void;
 	readonly cancelAutoPreview: () => void;
 	readonly cancelProjectionValidation: () => void;
@@ -1101,6 +1102,13 @@ export class PreviewCommandService {
 	}
 
 	refreshDataVariantRowPreview(): void {
+		this.updateRowPreview();
+		const blocked = this.dataVariantRowStatus.dataset.state === 'warning'
+			&& this.selectedTrustedDataVariantDocument().status === 'invalid';
+		this.dependencies.onRowDiagnostic?.(blocked ? this.dataVariantRowStatus.textContent : null);
+	}
+
+	private updateRowPreview(): void {
 		const state = this.dependencies.documentState.read();
 		const { isArray: validArray, rows: data } = this.readDataRows(state.dataJson);
 		const useRowJump = validArray && data.length > MAX_DATA_VARIANT_ROW_OPTIONS;
