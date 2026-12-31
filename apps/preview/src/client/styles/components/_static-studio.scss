@@ -2,6 +2,21 @@
 	&:not([data-pdf-operations]) {
 		#pdfMergeMount, #templateOpenMergeDialog { display: none; }
 	}
+	.result-viewer {
+		&__actions {
+			display: flex;
+			align-items: center;
+			gap: var(--space-2);
+			.btn { white-space: nowrap; }
+		}
+	}
+	@media (max-width: 560px) {
+		.result-panel > .panel-head:has(#tryPdfExample:not([hidden])) {
+			grid-template-rows: auto auto auto;
+			.result-viewer__actions { grid-column: 1 / -1; grid-row: 2; justify-content: space-between; }
+			.viewer-bar { grid-row: 3; }
+		}
+	}
 	.pdf-merge {
 		&__browser { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; margin-bottom: var(--space-2); }
 		&__copies { max-width: 14rem; margin-block: var(--space-2); }

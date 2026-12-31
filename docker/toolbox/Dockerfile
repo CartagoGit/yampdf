@@ -293,12 +293,13 @@ RUN apt-get update \
     && test -r /usr/include/openssl/ssl.h \
     && rm -rf /var/lib/apt/lists/*
 
-# The default toolbox remains the shared base. The isolated Ruby proof jobs
-# opt into this target and run both interpreters on the same installed gem.
-FROM toolbox-base AS ruby-qualification
+# Offline Docs runs the Ruby examples with the distribution interpreter.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ruby3.1=3.1.7+really3.1.2-0+deb12u1 ruby-rubygems=3.3.15-2+deb12u1 ruby-bundler=2.3.15-2+deb12u1 \
     && rm -rf /var/lib/apt/lists/*
+
+# The separate qualification target additionally checks the latest pinned MRI.
+FROM toolbox-base AS ruby-qualification
 COPY --from=docker.io/library/ruby:4.1.0-slim-bookworm@sha256:0f7dc6122f54b98a6e68ffb464742dcad665f1e4009a82635e4c6aa867d55cae /usr/local/ /usr/local/
 RUN ldconfig \
     && /usr/bin/ruby --version \

@@ -4,6 +4,18 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.11.22 - 2026-12-31
+
+### Added
+
+- Render three shared Preview designs across seven SDKs
+- Try merge and repeat with verified gallery PDFs on demand
+
+### Fixed
+
+- Keep installation commands readable at compact panel widths
+- Measure keyboard jumps after layout and leave room for focus
+
 ## 0.11.21 - 2026-12-31
 
 ### Fixed

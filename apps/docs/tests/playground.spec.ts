@@ -13,6 +13,7 @@ import { BROWSER_PREVIEW_COPY } from "../src/components/browser-preview-copy.con
 import { BUILTIN_TEMPLATE_EXAMPLES } from "../../preview/src/client/template-gallery.registry.ts";
 import { SiteVersions } from "../src/components/site-layout.component.tsx";
 import type { SiteAppVersions } from "../src/data/app-versions.service.ts";
+import { playgroundInputs } from "../src/data/playground-inputs.service.ts";
 import { buildDocs } from "../src/server/build.script";
 import { docsBrowser, readReadyControls } from "./browser-fixture.helper.ts";
 import { openOwnedPreviewBrowser } from "../../preview/tests/devtools-browser.helper.ts";
@@ -313,6 +314,10 @@ test("SDK sample selectors use compact labels and original artwork", async () =>
     dotnet: [".NET", "/yampdf/assets/languages/dotnetcore.svg"],
     go: ["Go", "/yampdf/assets/languages/go.svg"],
     java: ["Java", "/yampdf/assets/languages/java.svg"],
+    core: ["Rust", "/yampdf/assets/languages/rust.svg"],
+    ruby: ["Ruby", "/yampdf/assets/languages/ruby.svg"],
+    cpp: ["C++", "/yampdf/assets/languages/cplusplus.svg"],
+    c: ["C", "/yampdf/assets/languages/c.svg"],
   };
   for (const route of ["playground", "es/playground", "fr/playground", "pt/playground"]) {
     const html = readFileSync(resolve(dist, route, "index.html"), "utf8");
@@ -334,7 +339,7 @@ test("SDK sample selectors use compact labels and original artwork", async () =>
     });
     const options = await browser.client.evaluate(`(async () => {
       const operation = document.querySelector('[data-playground-operation]');
-      operation.value = 'merge';
+      operation.value = 'render';
       operation.dispatchEvent(new Event('change', { bubbles: true }));
       const control = document.querySelector('[data-playground-language]').closest('.dd');
       control.querySelector('.dd-btn').click();
@@ -848,6 +853,41 @@ test("switching SDK examples replaces the live setup, links and copied code", as
         if (!op.closest('.dd').querySelector('.dd-btn').textContent.includes(op.selectedOptions[0].textContent)) {
           throw new Error('SDK control displays the previous operation');
         }
+        for (const [design, term, goal] of [
+          ['resume', 'Mara Soler', 'currículum'], ['proposal', 'Linden Library', 'presupuesto'],
+          ['presentation', 'Night bus pilot', 'diapositivas'],
+        ]) {
+          change('[data-playground-example]', 'render-' + design);
+          const chosen = document.querySelector('[data-playground-example]');
+          if (!chosen.closest('.dd').querySelector('.dd-btn').textContent.includes(chosen.selectedOptions[0].textContent)) {
+            throw new Error('SDK control displays the previous design');
+          }
+          change('[data-playground-language]', 'python');
+          const studio = new URL(document.querySelector('[data-studio-link]').href);
+          if (!document.querySelector('[data-playground-code]').textContent.includes(term)
+              || !document.querySelector('[data-playground-guide-goal]').textContent.includes(goal)
+              || studio.searchParams.get('template') !== design
+              || new URL(location.href).searchParams.get('example') !== 'render-' + design) {
+            throw new Error('SDK design, language, guide and editor link disagree for ' + design);
+          }
+        }
+        for (const [id, title] of [['c', 'C'], ['cpp', 'C++'], ['ruby', 'Ruby'], ['core', 'Rust']]) {
+          change('[data-playground-language]', id);
+          if (id === 'c' || id === 'cpp') {
+            const command = document.querySelector('[data-playground-setup] code').textContent;
+            if (!command.includes('sha256sum --check') || !command.includes(id === 'c' ? 'gcc -std=c99 main.c' : 'g++ -std=c++11 main.cpp')
+                || command.includes('cmake -S')) throw Error('SDK example depends on unprovided build files');
+          }
+          if (!document.querySelector('[data-playground-sdk-tip]').textContent.startsWith(title)
+              || !document.querySelector('[data-playground-code]').textContent.includes('Night bus pilot')
+              || !document.querySelector('[data-playground-setup] code')
+              || !document.querySelector('[data-playground-code] span')) throw Error('Missing SDK presentation for ' + id);
+        }
+        change('[data-playground-language]', 'ts');
+        change('[data-playground-example]', 'render-label');
+        if (new URL(document.querySelector('[data-studio-link]').href).searchParams.has('template')) {
+          throw new Error('Stale template after returning to catalog');
+        }
         const result = [];
         for (const language of ['ts', 'python', 'ts']) {
           change('[data-playground-language]', language);
@@ -865,7 +905,14 @@ test("switching SDK examples replaces the live setup, links and copied code", as
           const sourceMatches = copied === source && source.length > 0;
           const setupCode = row?.querySelector('code');
           if (setupCode) {
-            row.querySelector('button').click();
+            const panel = setupCode.closest('.code-panel');
+            panel.style.maxInlineSize = '248px';
+            const copy = panel.querySelector('.code-panel__copy');
+            if (setupCode.scrollWidth > setupCode.clientWidth + 1
+              || setupCode.getBoundingClientRect().top < copy.getBoundingClientRect().bottom) {
+              throw new Error('Narrow installation command is clipped by the toolbar: ' + language);
+            }
+            copy.click();
             await Promise.resolve();
           }
           result.push({
@@ -922,9 +969,24 @@ test("switching SDK examples replaces the live setup, links and copied code", as
   }
 }, 20_000);
 
+test("SDK inputs use the exact sample file names and require the selected binding's repeat output", () => {
+  const files = { first: "document-A", second: "document-B" };
+  for (const operation of ["merge", "mergeFiles", "arrangePages"]) {
+    expect(playgroundInputs(operation, files)).toEqual([{ name: "first.pdf", file: "document-A" }, { name: "second.pdf", file: "document-B" }]);
+  }
+  for (const operation of ["save", "inspect", "compose", "split"]) {
+    expect(playgroundInputs(operation, files, "three-pages")).toEqual([{ name: "source.pdf",
+      file: operation === "compose" ? "document-B" : operation === "split" ? "three-pages" : "document-A" }]);
+  }
+  expect(() => playgroundInputs("split", files)).toThrow("three-page");
+  for (const operation of ["render", "renderBatch", "repeat"]) expect(playgroundInputs(operation, files)).toEqual([]);
+});
+
 test("maps verified result fragments, source and local handoff to the same selection", () => {
   const pdf = "/yampdf/assets/playground-output/ts-merge-merge-documents.pdf";
+  const files = { first: "/yampdf/assets/playground-output/first.pdf", second: "/yampdf/assets/playground-output/second.pdf" };
   const merge: PlaygroundExample = {
+    inputs: playgroundInputs("merge", files),
     operation: "merge", operationTitle: "Merge PDFs", language: "ts", languageTitle: "TypeScript",
     example: "merge-documents", exampleTitle: "Combine ordered PDFs", entrypoint: "yampdf",
     setup: { installation: { kind: "archive", version: "1.2.3", url: "https://example.com/yampdf.zip", sha256: "a".repeat(64) },
@@ -935,6 +997,7 @@ test("maps verified result fragments, source and local handoff to the same selec
   };
   const inspect: PlaygroundExample = {
     ...merge,
+    inputs: playgroundInputs("inspect", files),
     operation: "inspect", operationTitle: "Inspect structure", language: "php", languageTitle: "PHP",
     example: "inspect-pages", exampleTitle: "Read page geometry", source: "inspect('source.pdf');",
     setup: { ...merge.setup, installation: { kind: "source", version: "1.2.3", url: "https://example.com/yampdf-source" } },
@@ -952,6 +1015,9 @@ test("maps verified result fragments, source and local handoff to the same selec
   };
   const html = renderPlayground({ locale: "es", base: "/yampdf/", routePath: "es/playground", examples: [merge, inspect, dotnet] });
   for (const command of ["npm install", "pip install", "composer require"]) expect(html).not.toContain(command);
+  expect(html).toContain("Guarda estos archivos junto al programa.");
+  expect(html).toContain(`href="${files.first}" download="source.pdf"`);
+  expect(html).toContain(`href="${files.second}" download="second.pdf"`);
   expect(html).toContain("Resultado del ejemplo");
   expect(html).toContain('<a href="https://example.com/yampdf.zip">Archivo de release verificado 1.2.3</a>');
   expect(html).toContain(`SHA-256 ${"a".repeat(64)}`);
