@@ -105,6 +105,18 @@ test("package cards share daily totals with the chart, order the largest stack f
     registryActivity: [pyDay, { ...pyDay, downloads: 14, observedAt: "2026-12-10T23:59:00Z" }],
   };
   const page = render(h(DownloadsView, { locale: "en", prefix: "/yampdf/", catalog: testCatalog, snapshot }));
+  const all = render(h(DownloadsView, {
+    locale: "es", prefix: "/es/", catalog: testCatalog, snapshot, nativeChannels,
+    archiveCounters: [{ languages: ["c", "cpp"], version: "0.19.8", downloads: 6, observedAt: generatedAt,
+      releaseUrl: "https://github.com/CartagoGit/yampdf/releases/tag/core/v0.19.8" }],
+  }));
+  expect(all).toContain('data-sdk="c"');
+  expect(all).toContain('data-sdk="cpp"');
+  expect(all).toContain("Sin contador público para este paquete");
+  expect(all.match(/data-archive-count="6"/gu)).toHaveLength(1);
+  expect(all.indexOf('data-archive-count="6"')).toBeLessThan(all.indexOf('data-downloads-daily-total="28"'));
+  expect(all).not.toContain('data-package-count="go"');
+  expect(all).not.toContain('data-package-count="java"');
   expect(page).toContain('data-downloads-daily-total="28"');
   expect(page).toContain('data-package-count="python">28</strong>');
   expect(page).toContain('data-package-count="ts">0</strong>');
@@ -543,6 +555,23 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
                 document.querySelector('[data-sdk="' + id + '"]').click();
                 await new Promise(requestAnimationFrame);
               };
+              await toggle('c');
+              if (document.querySelector('.downloads__chart') || document.querySelectorAll('.downloads__package-card').length !== 1) {
+                throw Error('C filter must isolate its native SDK without showing unrelated registry totals');
+              }
+              await toggle('cpp');
+              if (document.querySelectorAll('.downloads__package-card').length !== 2) throw Error('Native multi-selection lost a package');
+              await toggle('cpp');
+              await toggle('c');
+              const provider = [...document.querySelectorAll('.downloads__filters select')].find(el =>
+                [...el.options].some(option => option.value === 'npm'));
+              for (const value of ['npm', '']) {
+                provider.value = value;
+                provider.dispatchEvent(new Event('change', { bubbles: true }));
+                await new Promise(requestAnimationFrame);
+                if (value && (document.querySelectorAll('.downloads__package-card').length !== 1 ||
+                  !document.querySelector('[data-package-count="ts"]'))) throw Error('Source must filter cards and counts together');
+              }
               const totals = document.querySelector('.downloads__totals');
               totals.closest('details').querySelector('summary').click();
               const counts = () => [...totals.querySelectorAll('[data-registry-total]')].map(el => el.textContent).sort();
