@@ -2,7 +2,7 @@
 id: c-e1a6e291
 title: "Prepare the app release for verified SDK examples and Preview diagnostics"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-31
