@@ -375,3 +375,24 @@ export async function openOwnedPreviewBrowser(options: OpenOwnedBrowserOptions):
 		throw new Error(options.startupError(error, options.width, options.height, diagnostic));
 	}
 }
+
+/** Bun can skip afterAll when a test fails with --bail. Finish both owners before returning to the runner. */
+export async function withPreviewBrowserSession<Browser extends Pick<OwnedPreviewBrowser, 'close'>>(
+	server: { stopAndWaitForClientBuild(): Promise<void> },
+	open: () => Promise<Browser>,
+	exercise: (browser: Browser) => Promise<void>,
+): Promise<void> {
+	const errors: unknown[] = [];
+	let browser: Browser | undefined;
+	try {
+		browser = await open();
+		await exercise(browser);
+	} catch (error) {
+		errors.push(error);
+	} finally {
+		try { await browser?.close(); } catch (error) { errors.push(error); }
+		try { await server.stopAndWaitForClientBuild(); } catch (error) { errors.push(error); }
+	}
+	if (errors.length > 1) throw new AggregateError(errors, 'Preview session reported multiple failures');
+	if (errors.length === 1) throw errors[0];
+}

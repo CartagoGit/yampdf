@@ -1,41 +1,24 @@
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
+import { createPreviewServer } from '../src/server/preview.script.ts';
 import { BUILTIN_DATA_PRESETS } from '../src/client/data-presets.ui.ts';
 import { projectTrustedDataVariantRow, TRUSTED_DATA_VARIANT_PROJECTION } from '../src/client/data-variant-preview.ui.ts';
 import { BUILTIN_EXAMPLES } from '../src/client/examples.ui.ts';
 import { preparePreviewTestBrowser } from '../../../libs/native/native.helper.ts';
 import { repositoryRootsFrom } from '../../../libs/native/repository-root.helper.ts';
-import { openOwnedPreviewBrowser, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
+import { openOwnedPreviewBrowser, withPreviewBrowserSession, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../..');
 const BROWSER_FIXTURE_ROOT = repositoryRootsFrom(ROOT).sharedRoot;
 const INVOICE_VARIANT = BUILTIN_DATA_PRESETS.find(({ id }) => id === 'invoice-research');
 if (!INVOICE_VARIANT) throw new Error('The invoice data variant is missing from the bundled registry');
+const INVOICE_ROWS = INVOICE_VARIANT.data;
 const INVOICE_TEMPLATE = BUILTIN_EXAMPLES.find(({ id }) => id === 'invoice');
 if (!INVOICE_TEMPLATE) throw new Error('The invoice template is missing from the bundled registry');
-const EDITED_INVOICE = { ...(INVOICE_VARIANT.data[0] as Record<string, unknown>), copy: 'Edited invoice from local row preview', invoiceNumber: 'INV-ROW-701' };
+const EDITED_INVOICE = { ...(INVOICE_ROWS[0] as Record<string, unknown>), copy: 'Edited invoice from local row preview', invoiceNumber: 'INV-ROW-701' };
 const EXPECTED_PROJECTED_HTML = projectTrustedDataVariantRow(EDITED_INVOICE, { html: INVOICE_TEMPLATE.html }).html;
-let enginePath = '';
-let server: PreviewServer | null = null;
-let owned: OwnedPreviewBrowser | null = null;
-
-beforeAll(() => {
-	enginePath = preparePreviewTestBrowser();
-});
-
-afterAll(async () => {
-	const browser = owned;
-	owned = null;
-	try { await browser?.close(); }
-	finally {
-		const activeServer = server;
-		server = null;
-		await activeServer?.stopAndWaitForClientBuild();
-	}
-});
 
 async function waitFor<T>(read: () => Promise<T | null>, timeoutMs = 45_000): Promise<T> {
 	const deadline = performance.now() + timeoutMs;
@@ -48,8 +31,9 @@ async function waitFor<T>(read: () => Promise<T | null>, timeoutMs = 45_000): Pr
 }
 
 test('trusted invoice row reaches draft, final PDF and exported source without running custom callback text', async () => {
-	server = await createPreviewServer({ port: 0 });
-	owned = await openOwnedPreviewBrowser({
+	const enginePath = preparePreviewTestBrowser();
+	const server = await createPreviewServer({ port: 0 });
+	await withPreviewBrowserSession(server, () => openOwnedPreviewBrowser({
 		root: BROWSER_FIXTURE_ROOT,
 		enginePath,
 		url: server.url,
@@ -63,8 +47,10 @@ test('trusted invoice row reaches draft, final PDF and exported source without r
 		defaultEvaluateTimeoutMs: 5_000,
 		evaluateTimeoutMessage: (_expression, ms) => `Data variant browser evaluation exceeded ${ms} ms`,
 		readyExpression: "document.readyState === 'complete' && document.getElementById('lang')?.classList.contains('dd-native') && document.getElementById('dataVariantRow') !== null",
-	});
-	const { client } = owned;
+	}), exerciseDataVariant);
+}, 240_000);
+
+async function exerciseDataVariant({ client }: OwnedPreviewBrowser): Promise<void> {
 	await client.evaluate(`(() => {
 		window.__dataVariantJobs = [];
 		window.__dataVariantFetch = window.fetch.bind(window);
@@ -81,7 +67,7 @@ test('trusted invoice row reaches draft, final PDF and exported source without r
 	await waitFor(async () => await client.evaluate(`document.getElementById('html').value.includes('data-print-field="invoiceNumber"')`) ? true : null);
 	await client.evaluate(`(() => {
 		const data = document.getElementById('repeatData');
-		data.value = ${JSON.stringify(JSON.stringify(INVOICE_VARIANT.data))};
+		data.value = ${JSON.stringify(JSON.stringify(INVOICE_ROWS))};
 		data.dispatchEvent(new Event('input', { bubbles: true }));
 		const callback = document.getElementById('repeatTemplate');
 		callback.value = ${JSON.stringify(TRUSTED_DATA_VARIANT_PROJECTION)};
@@ -220,4 +206,4 @@ test('trusted invoice row reaches draft, final PDF and exported source without r
 	expect(exportedPdf.length).toBeGreaterThan(4);
 	expect(exportedPdf.digest).toBe(exportedPdf.expectedDigest);
 	expect(exportedPdf.publicationId).toBe(exportedPdf.sessionPublicationId);
-}, 240_000);
+}
