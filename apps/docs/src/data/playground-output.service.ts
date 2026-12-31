@@ -3,7 +3,7 @@ import { constants, createReadStream } from "node:fs";
 import { lstat, open } from "node:fs/promises";
 import { join } from "node:path";
 import type { CompiledCapabilityCatalog } from "../../../../libs/capabilities/capability.model";
-import { buildSdkOperationExample } from "../../../../libs/capabilities/sdk-operation-examples.service";
+import { galleryExample, nativeExamples } from "./playground-native.service";
 import { playgroundDesigns } from "./playground-designs.service";
 import compatibility from "../../../../releases/compatibility.json";
 
@@ -16,7 +16,9 @@ export async function playgroundWorkerSha256(root: string): Promise<string> {
   return hash.digest("hex");
 }
 
-const runtimes = { ts: "bun", js: "node", python: "python", php: "php", go: "go", java: "java", dotnet: "dotnet" } as const;
+const runtimes = {
+  core: nativeExamples.core.runtime, ruby: nativeExamples.ruby.runtime, c: nativeExamples.c.runtime, cpp: nativeExamples.cpp.runtime,
+  ts: "bun", js: "node", python: "python", php: "php", go: "go", java: "java", dotnet: "dotnet" } as const;
 // Keep repeat before split so each SDK supplies its own three-page input.
 const artifacts = [
   ["merge", "merge-documents", "pdf", "merged.pdf"],
@@ -84,7 +86,7 @@ export function listPlaygroundOutputExamples(catalog: CompiledCapabilityCatalog)
   return (Object.keys(runtimes) as Language[]).flatMap((language) =>
     artifacts.flatMap(([operation, example, resultKind, producedFile, design]) => {
       const available = catalog.operations.find((candidate) => candidate.id === operation);
-      const generated = buildSdkOperationExample(catalog, language, operation, design?.job);
+      const generated = galleryExample(catalog, language, operation, design);
       if (!generated) return [];
       const format = producedFile ? "pdf" as const : "json" as const;
       if (generated.resultKind !== resultKind || (!design && !available?.examples.some(({ id }) => id === example))) {
@@ -94,7 +96,7 @@ export function listPlaygroundOutputExamples(catalog: CompiledCapabilityCatalog)
       return {
         language, operation, example, format, producedFile,
         secondPartName: operation === "split" ? `${basename}-part-2.pdf` : undefined,
-        sdkVersion: compatibility.components[language === "js" ? "ts" : language].version,
+        sdkVersion: compatibility.components[language === "js" ? "ts" : language === "c" || language === "cpp" ? "core" : language].version,
         runtime: runtimes[language],
         source: generated.source,
         sourceSha256: digest(generated.source),

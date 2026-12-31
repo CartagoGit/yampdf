@@ -25,7 +25,7 @@ import { PREVIEW_LINK_LOCALES } from "../../../../libs/capabilities/preview-link
 import { copy, type Locale } from "../i18n/site.constant";
 import { resolvePackageDistributions } from "../../../../libs/package-downloads/downloads.registry.ts";
 import { compileCapabilityCatalog } from "../../../../libs/capabilities/capability-compiler.service.ts";
-import { buildSdkOperationExample } from "../../../../libs/capabilities/sdk-operation-examples.service.ts";
+import { galleryExample, nativeExamples } from "../data/playground-native.service";
 import corpus from "../../../../fixtures/image-corpus/manifest.json";
 import { createPreviewLinkQuery } from "../../../../libs/capabilities/preview-link.model.ts";
 import { selectSdkExecution } from "../../../../libs/capabilities/sdk-execution.model.ts";
@@ -34,7 +34,7 @@ import { DOCS_PAGES, docsBasePath, docsHref, docsRoutePath } from "../../../../l
 
 const appRoot = resolve(import.meta.dir, "../..");
 const defaultOutput = join(appRoot, "dist");
-const runtimeNames = { bun: "Bun", node: "Node.js", python: "Python", php: "PHP", go: "Go", java: "Java", dotnet: ".NET" };
+const runtimeNames = { gcc: "GCC", gpp: "G++", rustc: "Rust", ruby: "Ruby", bun: "Bun", node: "Node.js", python: "Python", php: "PHP", go: "Go", java: "Java", dotnet: ".NET" };
 
 async function buildThemeBootstrap(): Promise<string> {
   const bundle = await Bun.build({
@@ -310,6 +310,8 @@ ${studioStyles}`);
   if (!controls.success) throw new Error("Could not build docs controls");
   const themeScript = await buildThemeBootstrap();
 
+  const languages = new Map(catalog.languages.map(({ id, title }) => [id, title]));
+  for (const [id, { title }] of Object.entries(nativeExamples)) languages.set(id, title);
   const playgroundExamples: PlaygroundExample[] = [];
   for (const operation of catalog.operations) {
     if (operation.available === false) continue;
@@ -318,10 +320,11 @@ ${studioStyles}`);
       .map(({ id, title }) => ({ id, title }));
     const variants: Array<typeof operation.examples[number] | typeof playgroundDesigns[number]> = [...operation.examples];
     if (operation.id === "render") variants.push(...playgroundDesigns);
-    for (const language of catalog.languages) {
+    for (const [id, title] of languages) {
+      const language = { id, title };
       for (const example of variants) {
         const design = "job" in example ? example : undefined;
-        const generated = buildSdkOperationExample(catalog, language.id, operation.id, design?.job);
+        const generated = galleryExample(catalog, language.id, operation.id, design, installations, distributionContext.downloadCatalog.nativeChannels);
         if (!generated) continue;
         const previewQuery = design ? `?template=${design.template.id}` : createPreviewLinkQuery({
           locale: "en",

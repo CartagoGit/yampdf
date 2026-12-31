@@ -10,24 +10,28 @@ export interface ExampleGuide extends OperationGuide {
 
 const sdkTips = {
 	en: {
+		core: 'Rust · Run the program with cargo run and check output.pdf.', ruby: 'Ruby · Run ruby example.rb and write the PDF as binary data.', cpp: 'C++ · Link against YamPdf and release the returned buffer with yampdf_free.',
 		ts: 'TypeScript: keep the generated types and await asynchronous file writes.', js: 'JavaScript: run the sample with Node.js and await asynchronous file writes.',
 		'web-ts': 'Browser TypeScript: use the browser entrypoint and provide browser-safe inputs.', 'web-js': 'Browser JavaScript: use the browser entrypoint and provide browser-safe inputs.',
 		python: 'Python: use pathlib paths and write returned bytes with write_bytes().', php: 'PHP: pass local paths and write returned bytes with file_put_contents().', c: 'C: follow the generated ABI setup and pass buffers with their documented lengths.',
 		go: 'Go: install the local module and check each returned error before using its value.', dotnet: '.NET: add the local package reference and await Task-based calls.', java: 'Java: use the local Maven artifact and close file resources with try-with-resources.',
 	},
 	es: {
+		core: 'Rust · Ejecuta cargo run y comprueba el archivo output.pdf.', ruby: 'Ruby · Ejecuta ruby example.rb y guarda el PDF como datos binarios.', cpp: 'C++ · Enlaza el programa con YamPdf y libera el búfer devuelto con yampdf_free.',
 		ts: 'TypeScript: conserva los tipos generados y espera las escrituras asíncronas.', js: 'JavaScript: ejecuta el ejemplo con Node.js y espera las escrituras asíncronas.',
 		'web-ts': 'TypeScript para navegador: usa el punto de entrada web y datos compatibles con el navegador.', 'web-js': 'JavaScript para navegador: usa el punto de entrada web y datos compatibles con el navegador.',
 		python: 'Python: usa rutas pathlib y escribe los bytes devueltos con write_bytes().', php: 'PHP: usa rutas locales y guarda los bytes con file_put_contents().', c: 'C: sigue la configuración ABI generada y pasa los búferes con sus longitudes.',
 		go: 'Go: instala el módulo local y comprueba cada error antes de usar el resultado.', dotnet: '.NET: añade la referencia al paquete local y espera las llamadas basadas en Task.', java: 'Java: usa el artefacto Maven local y cierra archivos con try-with-resources.',
 	},
 	fr: {
+		core: 'Rust · Lancez cargo run et vérifiez le fichier output.pdf.', ruby: 'Ruby · Lancez ruby example.rb et enregistrez le PDF en mode binaire.', cpp: 'C++ · Liez le programme à YamPdf et libérez le tampon avec yampdf_free.',
 		ts: 'TypeScript : conservez les types générés et attendez les écritures asynchrones.', js: 'JavaScript : exécutez avec Node.js et attendez les écritures asynchrones.',
 		'web-ts': 'TypeScript navigateur : utilisez le point d’entrée web et des données compatibles.', 'web-js': 'JavaScript navigateur : utilisez le point d’entrée web et des données compatibles.',
 		python: 'Python : utilisez pathlib et écrivez les octets avec write_bytes().', php: 'PHP : utilisez des chemins locaux et file_put_contents().', c: 'C : suivez la configuration ABI et passez les longueurs des tampons.',
 		go: 'Go : installez le module local et vérifiez chaque erreur avant usage.', dotnet: '.NET : ajoutez la référence locale et attendez les appels Task.', java: 'Java : utilisez l’artefact Maven local et fermez les fichiers avec try-with-resources.',
 	},
 	pt: {
+		core: 'Rust · Execute cargo run e verifique o ficheiro output.pdf.', ruby: 'Ruby · Execute ruby example.rb e guarde o PDF em modo binário.', cpp: 'C++ · Ligue o programa ao YamPdf e liberte o buffer com yampdf_free.',
 		ts: 'TypeScript: mantenha os tipos gerados e aguarde pelas escritas assíncronas.', js: 'JavaScript: execute com Node.js e aguarde pelas escritas assíncronas.',
 		'web-ts': 'TypeScript no navegador: use a entrada web e dados compatíveis com o navegador.', 'web-js': 'JavaScript no navegador: use a entrada web e dados compatíveis com o navegador.',
 		python: 'Python: use caminhos pathlib e grave os bytes com write_bytes().', php: 'PHP: use caminhos locais e file_put_contents().', c: 'C: siga a configuração ABI e passe os comprimentos dos buffers.',
