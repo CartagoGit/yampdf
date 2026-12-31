@@ -2,7 +2,7 @@
 id: x-9afa7adf
 title: "Separate cold native preparation from Pages PDF interaction deadlines"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-31
