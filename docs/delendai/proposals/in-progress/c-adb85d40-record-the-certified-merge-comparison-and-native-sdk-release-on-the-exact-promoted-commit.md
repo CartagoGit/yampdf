@@ -2,7 +2,7 @@
 id: c-adb85d40
 title: "Record the certified merge comparison and native SDK release on the exact promoted commit"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-31
