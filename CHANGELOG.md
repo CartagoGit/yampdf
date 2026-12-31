@@ -23,6 +23,7 @@ Lifecycle stage: alpha.
 
 - Benchmark four canonical Preview templates through paired offline renderers
 - Wait for exact wheel visibility in the public pip consumer
+- Print browser drafts at their selected paper size from the viewer toolbar
 
 ### Fixed
 
@@ -38,6 +39,7 @@ Lifecycle stage: alpha.
 - Stabilize scrolling gutters and give narrow task selectors room
 - Keep PDF merge shortcuts and clipboard feedback in the selected language
 - Align mobile headers and give benchmark tasks and preview controls room
+- Align export selectors without shrinking language artwork
 
 ## [0.70.1] - 2026-12-30
 
