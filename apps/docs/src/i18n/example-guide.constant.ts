@@ -1,3 +1,4 @@
+import type { PlaygroundDesign } from '../data/playground-designs.service.ts';
 import type { Locale } from './site.constant';
 
 import { getOperationGuide, type OperationGuide } from '../../../../libs/app-shell/operation-guide.constant.ts';
@@ -34,6 +35,31 @@ const sdkTips = {
 	},
 } as const satisfies Record<Locale, Record<string, string>>;
 
-export function getExampleGuide(locale: Locale, operationId: string, _exampleId: string, sdkId: string): ExampleGuide {
-	return { ...getOperationGuide(locale, operationId), sdkTip: (sdkTips[locale] as Record<string, string>)[sdkId] ?? sdkTips[locale].ts };
+const designs = {
+	en: {
+		'render-resume': { goal: 'Create a one-column A4 résumé with selectable text.', steps: ['Edit the name, email and experience in the HTML.', 'Open the PDF and search for the email address.'] },
+		'render-proposal': { goal: 'Print an A4 quotation for a restoration project.', steps: ['Replace the client and the scope of work.', 'Check the prices and total in the saved PDF.'] },
+		'render-presentation': { goal: 'Turn a transit report into widescreen slides.', steps: ['Edit the ridership figures in the HTML sections.', 'Keep the 256 × 144 mm format and check the page breaks.'] },
+	},
+	es: {
+		'render-resume': { goal: 'Crea un currículum A4 de una columna con texto seleccionable.', steps: ['Cambia el nombre, el correo y la experiencia en el HTML.', 'Abre el PDF y busca la dirección de correo.'] },
+		'render-proposal': { goal: 'Imprime un presupuesto de restauración en A4.', steps: ['Sustituye el cliente y la descripción de los trabajos.', 'Comprueba los importes y el total en el PDF guardado.'] },
+		'render-presentation': { goal: 'Convierte un informe de movilidad en diapositivas panorámicas.', steps: ['Actualiza los datos de viajeros en las secciones del HTML.', 'Mantén el formato de 256 × 144 mm y revisa los saltos de página.'] },
+	},
+	fr: {
+		'render-resume': { goal: 'Créez un CV A4 sur une colonne avec du texte sélectionnable.', steps: ['Modifiez le nom, le courriel et les expériences dans le HTML.', 'Ouvrez le PDF et recherchez le courriel.'] },
+		'render-proposal': { goal: 'Imprimez un devis de restauration au format A4.', steps: ['Remplacez le client et le descriptif des travaux.', 'Vérifiez les montants et le total dans le PDF enregistré.'] },
+		'render-presentation': { goal: 'Transformez le bilan de mobilité en diapositives panoramiques.', steps: ['Modifiez les chiffres de fréquentation dans le HTML.', 'Gardez le format 256 × 144 mm et vérifiez les sauts de page.'] },
+	},
+	pt: {
+		'render-resume': { goal: 'Crie um currículo A4 de uma coluna com texto selecionável.', steps: ['Altere o nome, o email e a experiência no HTML.', 'Abra o PDF e pesquise o endereço de email.'] },
+		'render-proposal': { goal: 'Imprima um orçamento de restauração em A4.', steps: ['Substitua o cliente e a descrição dos trabalhos.', 'Confira os valores e o total no PDF guardado.'] },
+		'render-presentation': { goal: 'Converta um relatório de mobilidade em diapositivos panorâmicos.', steps: ['Atualize os dados dos passageiros nas secções do HTML.', 'Mantenha o formato de 256 × 144 mm e confirme as quebras de página.'] },
+	},
+} satisfies Record<Locale, Record<`render-${PlaygroundDesign}`, OperationGuide>>;
+
+export function getExampleGuide(locale: Locale, operationId: string, exampleId: string, sdkId: string): ExampleGuide {
+	const guide = operationId === 'render' && Object.hasOwn(designs[locale], exampleId)
+		? designs[locale][exampleId as keyof typeof designs.en] : getOperationGuide(locale, operationId);
+	return { ...guide, sdkTip: (sdkTips[locale] as Record<string, string>)[sdkId] ?? sdkTips[locale].ts };
 }

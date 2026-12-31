@@ -29,6 +29,7 @@ export interface PlaygroundExample {
   languageTitle: string;
   example: string;
   exampleTitle?: string;
+  design?: { id: string; name: Partial<Record<Locale, string>> };
   entrypoint: string;
   setup: SdkExampleSetup;
   source: string;
@@ -134,7 +135,7 @@ export function PlaygroundPage({
           <label>
             <span>{t.playgroundExample}</span>
             <AppSelect data-playground-example>
-              {selectedExamples.map((example) => <option value={example.example}>{title(example.example, example.exampleTitle ?? example.example)}</option>)}
+              {selectedExamples.map((example) => <option value={example.example}>{example.design?.name[locale] ?? title(example.example, example.exampleTitle ?? example.example)}</option>)}
             </AppSelect>
           </label>
         </div>
@@ -186,9 +187,10 @@ export function PlaygroundPage({
             data-operation={example.operation}
             data-language={example.language}
             data-example={example.example}
-            data-example-title={title(example.example, example.exampleTitle ?? example.example)}
+            data-example-title={example.design?.name[locale] ?? title(example.example, example.exampleTitle ?? example.example)}
             data-entrypoint={example.entrypoint}
             data-preview-query={example.previewQuery}
+            data-design={example.design?.id}
             data-execution-targets={localStudio ? example.executionTargets.map(({ id }) => id).join(" ") : undefined}
           >
             <code data-playground-record-source>{example.source}</code>

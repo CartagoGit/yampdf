@@ -4,6 +4,7 @@ import { lstat, open } from "node:fs/promises";
 import { join } from "node:path";
 import type { CompiledCapabilityCatalog } from "../../../../libs/capabilities/capability.model";
 import { buildSdkOperationExample } from "../../../../libs/capabilities/sdk-operation-examples.service";
+import { playgroundDesigns } from "./playground-designs.service";
 import compatibility from "../../../../releases/compatibility.json";
 
 export const PLAYGROUND_OUTPUT_MANIFEST = "manifest.json";
@@ -25,6 +26,7 @@ const artifacts = [
   ["mergeFiles", "merge-files", "json", "merged.pdf"],
   ["save", "save-output", "json", "saved.pdf"],
   ["render", "render-label", "pdf", "output.pdf"],
+  ...playgroundDesigns.map(design => ["render", design.id, "pdf", "output.pdf", design] as const),
   ["repeat", "repeat-count", "pdf", "output.pdf"],
   ["renderBatch", "batch-documents", "pdf", "output.pdf"],
   ["split", "split-ranges", "pdf-list", "part-1.pdf"],
@@ -80,12 +82,12 @@ function digest(bytes: string | Buffer): string {
 
 export function listPlaygroundOutputExamples(catalog: CompiledCapabilityCatalog) {
   return (Object.keys(runtimes) as Language[]).flatMap((language) =>
-    artifacts.flatMap(([operation, example, resultKind, producedFile]) => {
+    artifacts.flatMap(([operation, example, resultKind, producedFile, design]) => {
       const available = catalog.operations.find((candidate) => candidate.id === operation);
-      const generated = buildSdkOperationExample(catalog, language, operation);
+      const generated = buildSdkOperationExample(catalog, language, operation, design?.job);
       if (!generated) return [];
       const format = producedFile ? "pdf" as const : "json" as const;
-      if (generated.resultKind !== resultKind || !available?.examples.some(({ id }) => id === example)) {
+      if (generated.resultKind !== resultKind || (!design && !available?.examples.some(({ id }) => id === example))) {
         throw new Error(`Missing Playground output catalog example: ${playgroundOutputKey(language, operation, example)}`);
       }
       const basename = `${language}-${operation}-${example}`;
