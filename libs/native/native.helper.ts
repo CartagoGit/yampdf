@@ -798,10 +798,7 @@ function assertVerifiedRenderEngine(status: NativeEngineStatus): void {
 /** Execute ANY neutral contract job through the Rust core → PDF bytes. */
 export function nativeExecute(job: unknown): Buffer {
 	const lib = ensureNative();
-	if (isRenderOperation(operationOf(job))) {
-		ensureWorker();
-		if (usesManagedRenderEngine()) assertVerifiedRenderEngine(nativeEngineStatus());
-	}
+	if (isRenderOperation(operationOf(job))) prepareNativeRenderer();
 	const jb = Buffer.from(JSON.stringify(job) + '\0');
 	const op = new BigUint64Array(1), ol = new BigUint64Array(1), oj = new BigUint64Array(1);
 	const rc = lib.symbols.yampdf_render_json(ptr(jb), null, ptr(op), ptr(ol), ptr(oj));
@@ -980,6 +977,12 @@ async function ensureWorkerAsync(signal: AbortSignal): Promise<string> {
 /** Prepare the framed worker before the Preview begins accepting projection requests. */
 export function prepareNativeWorker(): void {
 	ensureWorker();
+}
+
+/** Prepare the same worker and managed engine used for native render jobs. */
+export function prepareNativeRenderer(): void {
+	prepareNativeWorker();
+	if (usesManagedRenderEngine()) assertVerifiedRenderEngine(nativeEngineStatus());
 }
 
 type NativeInspection = { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean };

@@ -5,10 +5,10 @@ import { join, resolve } from "node:path";
 import { inspectPreviewPdf } from "../../preview/src/server/preview-pdf.service.ts";
 import { openOwnedPreviewBrowser } from "../../preview/tests/devtools-browser.helper.ts";
 import { buildDocs } from "../src/server/build.script.ts";
-import { docsBrowser } from "./browser-fixture.helper.ts";
+import { docsPdfBrowser } from "./browser-fixture.helper.ts";
 
 const root = resolve(import.meta.dir, "../../..");
-const engine = docsBrowser(root);
+const engine = docsPdfBrowser(root, "inspect");
 
 test("printing the edited studio frame uses its physical paper independently of screen zoom", async () => {
   const dist = await mkdtemp(join(tmpdir(), "yampdf-print-"));
