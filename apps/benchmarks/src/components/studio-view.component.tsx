@@ -473,8 +473,7 @@ function statusCopy(status: NonNullable<StudioData['latestAttempt']>['status'], 
   return t.awaiting;
 }
 
-function initialSelection(data: StudioData): Selection {
-  const actual = selectionFromUrl();
+export function initialSelection(data: StudioData, actual: Partial<Selection> = selectionFromUrl()): Selection {
   const currentComparable = data.comparisons.find((item) => item.current && item.status === 'comparable' && item.comparisonSetKey)
     ?? data.comparisons.find((item) => item.current && item.status === 'comparable');
   const defaultItem = data.comparisons.find((item) => item.language === 'javascript' && item.current)
@@ -485,13 +484,13 @@ function initialSelection(data: StudioData): Selection {
   const requestedLanguage = actual.language && (data.comparisons.some((item) => item.language === actual.language)
     || data.laneAttempts?.some(({ language }) => language === actual.language)) ? actual.language : defaultLanguage;
   const candidates = data.comparisons.filter((item) => item.language === requestedLanguage);
+  if (!candidates.length && requestedLanguage && data.laneAttempts?.some(({ language }) => language === requestedLanguage)) {
+    return { language: requestedLanguage, alternatives: [], workload: '', comparison: '' };
+  }
   const requestedAlternatives = actual.alternatives;
   const preferred = candidates.find((item) => item.key === actual.comparison)
     ?? candidates.find((item) => item.workloadId === actual.workload && (!requestedAlternatives?.length || requestedAlternatives.includes(alternativeId(item))))
     ?? candidates.find((item) => item.current) ?? candidates[0] ?? defaultItem;
-  if (!preferred && requestedLanguage && data.laneAttempts?.some(({ language }) => language === requestedLanguage)) {
-    return { language: requestedLanguage, alternatives: [], workload: '', comparison: '' };
-  }
   return preferred ? selectionForItem(data, preferred, requestedAlternatives) : { language: '', alternatives: [], workload: '', comparison: '' };
 }
 

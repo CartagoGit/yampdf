@@ -305,27 +305,30 @@ describe('benchmark refresh and retention', () => {
 });
 
 import { listRunEvidenceFiles, verifyBenchmarkArtifact, verifyRunSummary } from '../../../../libs/benchmark-contract/artifacts/verify.service.ts';
+import { BENCHMARK_WORKLOADS } from '../../../../libs/benchmark-contract/workload.registry.ts';
 
 function summaryFor(planValue: BenchmarkPlan) {
 	const rawOracle = { oracle: 'qpdf', status: 'validated' };
 	const oracle = { ...rawOracle, passed: true, receiptWriteError: null,
 		receiptDigest: evidenceDigest({ ...rawOracle, receiptWriteError: null }) };
 	const workloadId = planValue.workload.id;
+	const registeredWorkload = BENCHMARK_WORKLOADS.find(({ id, version }) => id === workloadId && version === planValue.workload.version);
+	if (!registeredWorkload) throw new Error(`Unknown test workload: ${workloadId}`);
 	const sample = { wallMs: 1, cpuMs: 2, peakProcessTreeBytes: 3, scratchBytes: null, outputBytes: 4, outputDigest: digest('4') };
 	const observations = () => Array.from({ length: 3 }, (_, index) => ({
 		sample: { ...sample, pair: index + 1 }, oracleReceiptDigest: oracle.receiptDigest,
 	}));
 	return {
 		schemaVersion: 1, runId: '01234567-89ab-cdef-0123-456789abcdef',
-		workload: { id: workloadId, version: planValue.workload.version },
+		workload: { id: workloadId, version: planValue.workload.version, profile: structuredClone(registeredWorkload.profile) },
 		identity: { workloadDigest: planValue.workload.digest, semanticsDigest: planValue.workload.semanticsDigest, inputDigest: planValue.inputDigest,
 			environment: { platform: 'linux 6.8', architecture: 'x64', cpu: 'synthetic fixture', logicalCpus: 4, memoryBytes: 1024, resourcePolicyDigest: digest('c') } },
 		toolbox: { imageId: planValue.toolbox.imageId, buildEvidence: { dockerfileSha256: planValue.toolbox.dockerfileSha256 } },
 		participants: {
-			[planValue.participants[0]!.id]: { package: { version: planValue.participants[0]!.version, sha256: planValue.participants[0]!.sha256, integrity: planValue.participants[0]!.integrity }, evidence: { participant: { language: planValue.participants[0]!.language, source: planValue.participants[0]!.source === 'certified-candidate' ? 'unreleased-candidate' : 'public-release' }, result: { status: 'measured', failedAttempts: 0, observations: observations() } } },
+			[planValue.participants[0]!.id]: { package: { version: planValue.participants[0]!.version, sha256: planValue.participants[0]!.sha256, integrity: planValue.participants[0]!.integrity }, evidence: { identity: { profile: structuredClone(registeredWorkload.profile) }, participant: { language: planValue.participants[0]!.language, source: planValue.participants[0]!.source === 'certified-candidate' ? 'unreleased-candidate' : 'public-release' }, result: { status: 'measured', failedAttempts: 0, observations: observations() } } },
 			[planValue.participants[1]!.id]: planValue.participants[1]!.id === 'pdf-lib'
-				? { comparator: { packages: planValue.packageClosure.map((pkg) => ({ name: pkg.name, version: pkg.version, filename: pkg.filename, sha256: pkg.sha256, integrity: pkg.integrity })) }, evidence: { participant: { language: planValue.participants[1]!.language, source: planValue.participants[1]!.source === 'certified-candidate' ? 'unreleased-candidate' : 'public-release' }, result: { status: 'measured', failedAttempts: 0, observations: observations() } } }
-				: { package: { version: planValue.participants[1]!.version, wheelSha256: planValue.participants[1]!.sha256.slice('sha256:'.length) }, evidence: { participant: { language: planValue.participants[1]!.language, source: planValue.participants[1]!.source === 'certified-candidate' ? 'unreleased-candidate' : 'public-release' }, result: { status: 'measured', failedAttempts: 0, observations: observations() } } },
+				? { comparator: { packages: planValue.packageClosure.map((pkg) => ({ name: pkg.name, version: pkg.version, filename: pkg.filename, sha256: pkg.sha256, integrity: pkg.integrity })) }, evidence: { identity: { profile: structuredClone(registeredWorkload.profile) }, participant: { language: planValue.participants[1]!.language, source: planValue.participants[1]!.source === 'certified-candidate' ? 'unreleased-candidate' : 'public-release' }, result: { status: 'measured', failedAttempts: 0, observations: observations() } } }
+				: { package: { version: planValue.participants[1]!.version, wheelSha256: planValue.participants[1]!.sha256.slice('sha256:'.length) }, evidence: { identity: { profile: structuredClone(registeredWorkload.profile) }, participant: { language: planValue.participants[1]!.language, source: planValue.participants[1]!.source === 'certified-candidate' ? 'unreleased-candidate' : 'public-release' }, result: { status: 'measured', failedAttempts: 0, observations: observations() } } },
 		},
 		attempts: Array.from({ length: 6 }, (_, index) => {
 			const participant = planValue.participants[index % 2]!;
@@ -352,6 +355,21 @@ describe('offline benchmark artifact verification', () => {
 	test('accepts only a complete measured run with matching package, workload, toolbox, and qpdf identities', () => {
 		const planValue = plan();
 		expect(() => verifyRunSummary(summaryFor(planValue), planValue)).not.toThrow();
+	});
+
+	test('rejects the legacy string profile even when all other run evidence is valid', () => {
+		const planValue = plan();
+		const malformed = summaryFor(planValue);
+		malformed.workload.profile = 'smoke' as unknown as typeof malformed.workload.profile;
+		expect(() => verifyRunSummary(malformed, planValue)).toThrow('workload profile is missing or differs');
+	});
+
+	test('rejects a participant profile mismatch when the root workload profile is valid', () => {
+		const planValue = plan();
+		const malformed = summaryFor(planValue);
+		const participant = malformed.participants.yampdf!;
+		participant.evidence.identity.profile = 'smoke' as unknown as typeof participant.evidence.identity.profile;
+		expect(() => verifyRunSummary(malformed, planValue)).toThrow('participant yampdf workload profile is missing or differs');
 	});
 
 	test('admits a measured Python wheel and pypdf pair only with matching language and source receipts', () => {

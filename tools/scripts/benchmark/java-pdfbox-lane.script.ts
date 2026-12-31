@@ -295,13 +295,14 @@ export async function measureJavaWorkload(
 		cpu: readFileSyncCpuModel(), logicalCpus: cpus().length, memoryBytes: totalmem(), toolboxDigest: image.id,
 		resourcePolicyDigest: `sha256:${createHash('sha256').update(JSON.stringify(RESOURCE_POLICY)).digest('hex')}`,
 	};
-	const identity = workloadIdentity(selectWorkload(plan.workload.id));
+	const workload = selectWorkload(plan.workload.id);
+	const identity = workloadIdentity(workload);
 	const yampdf = participantEvidence('yampdf', attempts.filter(({ participant }) => participant === 'yampdf'), staged, plan, environment);
 	const pdfbox = participantEvidence('pdfbox', attempts.filter(({ participant }) => participant === 'pdfbox'), staged, plan, environment);
 	const receipt = {
 		schemaVersion: 1, runId, createdAt: new Date().toISOString(),
-		workload: { id: plan.workload.id, version: plan.workload.version, operation: 'merge', profile: plan.profile,
-			corpus: selectWorkload(plan.workload.id).corpus, semantics: selectWorkload(plan.workload.id).semantics },
+		workload: { id: plan.workload.id, version: plan.workload.version, operation: workload.operation, profile: workload.profile,
+			corpus: workload.corpus, semantics: workload.semantics },
 		identity: { workloadDigest: identity.workloadDigest, semanticsDigest: identity.semanticsDigest, inputDigest: inputProof.digest, environment },
 		participants: {
 			yampdf: { evidence: yampdf.evidence, stats: yampdf.stats,
@@ -336,7 +337,7 @@ export async function measureJavaWorkload(
 		resourcePolicy: RESOURCE_POLICY,
 		oracles: { qpdfVersion, independent: true, expectedPageCount: 10, checked: attempts.length },
 		limitations: [
-			'YamPdf Java 0.3.8 and PDFBox 3.0.8 consume the same ten deterministic single-page PDFs as in-memory byte arrays; each result is a fresh Java process in a network-disabled constrained toolbox container.',
+			`YamPdf Java ${staged.version} and PDFBox ${staged.lock.version} consume the same ten deterministic single-page PDFs as in-memory byte arrays; each result is a fresh Java process in a network-disabled constrained toolbox container.`,
 			'Each timed sample includes Java process startup, decoding the staged memory-input manifest, the merge operation, and writing the result. The Java helper compile and independent qpdf verification are outside the measured interval.',
 			'qpdf independently checks every output page geometry, source order, and text marker. The text-only corpus does not measure images, forms, annotations, signatures, encryption, or rendering.',
 			'PDFBox optional Bouncy Castle dependencies are excluded because this deterministic corpus has no encrypted PDFs. Results are limited to this memory-merge workload and make no general performance claim.',

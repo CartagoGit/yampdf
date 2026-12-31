@@ -4,6 +4,7 @@ import { evidenceDigest } from '../corpus.service.ts';
 import type { BenchmarkFileReceipt, BenchmarkManifest, BenchmarkPlan, Sha256, VerifiedBenchmarkRecord } from './benchmark-artifacts.model.ts';
 import { benchmarkPlanKey, parseBenchmarkManifest, sha256 } from './refresh.service.ts';
 import { verifyRenderRunSummary } from './render-verification.service.ts';
+import { BENCHMARK_WORKLOADS } from '../workload.registry.ts';
 
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const MAX_RUN_BYTES = 64 * 1024 * 1024;
@@ -302,8 +303,13 @@ export function verifyRunSummary(summaryValue: unknown, plan: BenchmarkPlan, raw
 	const toolbox = object(summary.toolbox);
 	const build = object(object(toolbox?.buildEvidence));
 	const measuredEnvironment = object(identity?.environment);
+	const registeredWorkload = BENCHMARK_WORKLOADS.find(({ id, version }) => id === plan.workload.id && version === plan.workload.version);
+	const workloadProfile = object(workload?.profile);
 	const [expectedPlatform, expectedArchitecture] = plan.toolbox.platform.split('-', 2);
 	const measuredPlatform = string(measuredEnvironment?.platform);
+	if (!registeredWorkload || !workloadProfile || evidenceDigest(workloadProfile) !== evidenceDigest(registeredWorkload.profile)) {
+		throw new Error('Run summary workload profile is missing or differs from the registered profile.');
+	}
 	if (workload?.id !== plan.workload.id || workload.version !== plan.workload.version
 		|| !identity || identity.workloadDigest !== plan.workload.digest || identity.semanticsDigest !== plan.workload.semanticsDigest
 		|| !normalizedDigest(identity.inputDigest) || normalizedDigest(toolbox?.imageId) !== plan.toolbox.imageId
@@ -317,6 +323,12 @@ export function verifyRunSummary(summaryValue: unknown, plan: BenchmarkPlan, raw
 	if (plan.participants.some((p) => p.language === 'php' || p.id === 'fpdi')) verifyPhpAdmission(summary, plan);
 	if (plan.participants.some((p) => p.language === 'java' || p.id === 'pdfbox')) verifyJavaAdmission(summary, plan);
 	for (const expected of plan.participants) {
+		const evidence = object(object(participants[expected.id])?.evidence);
+		const participantProfile = object(object(evidence?.identity)?.profile);
+		if (plan.schemaVersion === 2 && (!participantProfile
+			|| evidenceDigest(participantProfile) !== evidenceDigest(registeredWorkload.profile))) {
+			throw new Error(`Run summary participant ${expected.id} workload profile is missing or differs from the registered profile.`);
+		}
 		const actual = participantEvidence(summary, expected.id);
 		if (actual.version !== expected.version || actual.digest !== expected.sha256
 			|| (expected.integrity !== undefined && actual.integrity !== expected.integrity)

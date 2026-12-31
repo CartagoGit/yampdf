@@ -2,7 +2,7 @@ import { optimizationReport } from '../data/measurement.service.ts';
 import { expect, test } from 'bun:test';
 import { h } from 'preact';
 import { render } from 'preact-render-to-string';
-import { StudioView } from './studio-view.component.tsx';
+import { initialSelection, StudioView } from './studio-view.component.tsx';
 import { CoverageOverview } from './coverage.component.tsx';
 import type { StudioComparison, StudioData, StudioNativeCapacity } from '../data/studio.model.ts';
 
@@ -64,6 +64,15 @@ test('keeps JavaScript as the initial comparison when Python is the only current
     status: 'verified', generatedAt: javascript.createdAt, latestAttempt: null, comparisons: [python, javascript],
   } }));
   expect(html).toContain('<option selected value="javascript">JavaScript</option>');
+});
+
+test('keeps a requested Java lane selected when its only attempt failed and JavaScript has a comparison', () => {
+  const studio = data(comparison());
+  studio.laneAttempts = [{ language: 'java', status: 'failed', attemptedAt: '2026-12-30T12:00:00.000Z',
+    candidateVersion: null, currentVersion: null, reason: 'Temporary local failure.' }];
+  expect(initialSelection(studio, { language: 'java' })).toEqual({
+    language: 'java', alternatives: [], workload: '', comparison: '',
+  });
 });
 
 test('shows selected packages from the same verified cohort and flags slower YamPdf medians', () => {

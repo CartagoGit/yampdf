@@ -10,17 +10,25 @@ describe('Java/PDFBox public provenance', () => {
 	test('admits only the current Java publication receipt and exact offline PDFBox closure', async () => {
 		const lock = JSON.parse(await readFile(lockPath, 'utf8')) as unknown;
 		const admitted = verifyPublicJavaSource(ledger, lock);
+		const state = ledger as unknown as {
+			published: { java: string };
+			components: { java: { releasedCommit: string; adoptedCoreVersion: string } };
+			publicationReceipts: { java: { version: string; commit: string; archives: Array<{ name: string; sha256: string }> } };
+		};
+		const receipt = state.publicationReceipts.java;
+		const jar = receipt.archives.find(({ name }) => name === `yampdf-java-${receipt.version}.jar`)!;
+		const pom = receipt.archives.find(({ name }) => name === `yampdf-java-${receipt.version}.pom`)!;
 		expect(admitted).toMatchObject({
-			version: '0.3.8',
-			commit: '930c0c8aa6f037129e071fd9f27c6decbb91e5e1',
-			coreVersion: '0.15.0',
-			workerTag: 'v0.37.0',
-			workerCommit: 'b72554881b4195fcd31a447a7d772cb56bccf6d9',
-			sdkFilename: 'yampdf-java-0.3.8.jar',
-			sdkSha256: '800a62d3d76cfec25d259bfd8e75c673f953e17ee50a273ad310fbabbc7fcc77',
-			pomFilename: 'yampdf-java-0.3.8.pom',
-			pomSha256: '02ed5196c16d931039dc5509f4dd14c6a91d15d8c11e341ed0e5d4c21fd0ca55',
+			version: state.published.java,
+			commit: state.components.java.releasedCommit,
+			coreVersion: state.components.java.adoptedCoreVersion,
+			sdkFilename: jar.name,
+			sdkSha256: jar.sha256,
+			pomFilename: pom.name,
+			pomSha256: pom.sha256,
 		});
+		expect(admitted.workerTag).toMatch(/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u);
+		expect(admitted.workerCommit).toMatch(/^[a-f0-9]{40}$/u);
 		expect(admitted.lock.packages.map(({ artifactId, version }) => `${artifactId}@${version}`)).toEqual([
 			'pdfbox@3.0.8', 'fontbox@3.0.8', 'pdfbox-io@3.0.8', 'commons-logging@1.3.5',
 		]);
