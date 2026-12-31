@@ -2,7 +2,7 @@
 id: x-58c0a533
 title: "Carry the shared chrome fade across the desktop scroll boundaries"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-31
@@ -29,13 +29,16 @@ Desktop articles scroll inside a separate viewport. A gradient painted solely in
 - global_gate: none
 
 ### S1 — Blend the desktop scroll surface into both shared bars and verify real scrolling
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/docs/src/styles/_navigation.scss`, `libs/app-shell/_workspace-navigation.scss`, `apps/docs/tests/site-shell.spec.ts`, `libs/app-shell/_chrome.scss`
 - **Gate**: type
 - **Decisions**: Use CSS for the scroll surfaces and keep the interactive controls outside any fade. Measure endpoints and control hit targets in Chromium.
 - acceptance:
   - "Run `bun run --cwd apps/docs test` for desktop scroll continuity, original article bounds, accessible navigation and the mobile drawer."
   - "Run `bun run typecheck` and `bun run validate`."
+- shipped-in: `45c26a5ff60c`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -45,4 +48,4 @@ Desktop articles scroll inside a separate viewport. A gradient painted solely in
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-31T03:04:58.555Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-58c0a533-all/scroll-fade"}
+- ledger: {"activeMs":518354,"agent":"gpt-6.3-astra","at":"2026-12-31T03:04:58.555Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"},{"model":"gpt-6.2-sol","role":"subagent"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-58c0a533-all/scroll-fade","wallMs":1375354}
