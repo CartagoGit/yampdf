@@ -1,0 +1,49 @@
+---
+id: x-acf26173
+title: "Refresh the row selector when users choose a bundled data preset"
+kind: fix
+status: ready
+type: proposal
+track: preview
+date: 2026-12-31
+delendai-version: 0.5.1
+createdAt: 2026-12-31T01:47:35.095Z
+---
+
+# x-acf26173 — Refresh the row selector when users choose a bundled data preset
+
+## goal
+
+Make the same row controls available after picking a real preset as after typing into the data editor, in both Pages and local Preview.
+
+## why
+
+Choosing invoice-research in the Spanish Pages dropdown populated two rows but left the selector hidden because no input event was dispatched.
+
+## non-goals
+
+- Do not execute user callbacks or change worker operations.
+
+## slices
+
+- global_gate: none
+
+### S1 — Synchronize row choices with programmatic data updates and exercise the real preset picker
+- **Status**: pending
+- **DependsOn**: [f-a008a146]
+- **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/docs/tests/studio-data-variant.spec.ts`, `apps/preview/tests/data-variant-preview.browser.spec.ts`
+- **Gate**: type
+- **Decisions**: Refresh from the authoritative synchronized state. Cover preset selection without synthetic textarea input, changing rows and source export in the browser.
+- acceptance:
+  - "Run `bun test apps/docs/tests/studio-data-variant.spec.ts apps/preview/tests/data-variant-preview.browser.spec.ts` with a pinned browser. Verify the second bundled invoice row is available without editing JSON."
+  - "Run `bun run typecheck` and `bun run validate`."
+
+## acceptance
+
+- Run `bun test apps/docs/tests/studio-data-variant.spec.ts apps/preview/tests/data-variant-preview.browser.spec.ts` with a pinned browser. Verify the second bundled invoice row is available without editing JSON.
+- Run `bun run typecheck` and `bun run validate`.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-31T01:47:40.588Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-acf26173-all/preset-rows"}
