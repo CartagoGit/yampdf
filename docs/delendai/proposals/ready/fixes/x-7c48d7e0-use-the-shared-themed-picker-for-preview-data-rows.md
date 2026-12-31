@@ -31,7 +31,7 @@ A Chromium screenshot after choosing a bundled invoice exposed a small unstyled 
 ### S1 — Adopt the shared combobox for bounded row selection
 - **Status**: pending
 - **DependsOn**: [x-acf26173]
-- **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/client/styles/components/_data.scss`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/docs/tests/studio-data-variant.spec.ts`, `apps/preview/tests/data-variant-preview.browser.spec.ts`
+- **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/client/styles/components/_data.scss`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/docs/tests/studio-data-variant.spec.ts`, `apps/preview/tests/data-variant-preview.browser.spec.ts`, `apps/preview/src/client/styles/components/_responsive.scss`
 - **Gate**: type
 - **Decisions**: Use the existing application dropdown and the one underlying state. Preserve the numeric jump for large collections and keep accessible labeling and status feedback.
 - acceptance:
