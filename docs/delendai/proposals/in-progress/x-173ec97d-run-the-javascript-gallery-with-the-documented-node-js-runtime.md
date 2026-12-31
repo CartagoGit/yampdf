@@ -2,7 +2,7 @@
 id: x-173ec97d
 title: "Run the JavaScript gallery with the documented Node.js runtime"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-31
