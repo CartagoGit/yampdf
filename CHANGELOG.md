@@ -20,6 +20,11 @@ Lifecycle stage: alpha.
 - Complete trusted row projection controls
 - Project trusted row in static Pages studio
 
+### Changed
+
+- Prepare YamPdf 0.73.0 with trusted Preview row selection, print and export
+- Fix Preview row choices when selecting a data preset in Pages and the CLI
+
 ### Fixed
 
 - Resolve roots across worktrees and packages
