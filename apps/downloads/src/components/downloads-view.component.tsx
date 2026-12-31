@@ -380,6 +380,9 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 		)] : totals,
 		days: report.coverage.requestedDays,
 	} : null;
+	// Keep sources without a daily series visible, outside the period total.
+	const cumulativeOnly = !selected && !version ? totals.filter(counter =>
+		!metrics?.series.some(series => series.package.componentId === counter.componentId)) : [];
 	const snapshotTime = utcDateTime(locale);
 	const freshnessTime = (value: string | null) => value === null ? null : snapshotTime.format(new Date(value));
 	const registryLinks = selected ? packageLinks(selected) : [];
@@ -393,7 +396,15 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 			<header class="downloads__heading">
 				{selected && <a class="downloads__back" href={`${prefix}downloads/`}>← {text.backToPackages}</a>}
 				<h1>{selected?.packageName ?? text.title}</h1>
-				<p>{selected ? text.packageIntro : text.overviewIntro}</p>
+				{cumulativeOnly.length ? <p class="downloads__links" data-aggregate-only="">
+					{text.cumulativeOnly}
+					{cumulativeOnly.map(counter => <a key={counter.componentId} href={`${prefix}downloads/${counter.componentId}/`}
+						title={`${providerLabel(counter.registry, text)} · ${freshnessTime(counter.observedAt)} UTC`}>
+						<DownloadLanguageIcon id={counter.componentId} locale={locale} prefix={prefix} />{' '}
+						{packageLanguage(packages.find(item => item.componentId === counter.componentId)?.title ?? counter.componentId)}{' '}
+						<strong>{counter.downloads?.toLocaleString(locale)}</strong>
+					</a>)}
+				</p> : <p>{selected ? text.packageIntro : text.overviewIntro}</p>}
 				{selected && <PackageVersions item={selected} locale={locale} />}
 				{selected && <div class="downloads__links">
 					{registryLinks.filter(({ type }) => type === 'registry').map(({ link, type }) => <a href={link} key={type} target="_blank" rel="noopener noreferrer">{text.registryDetails}</a>)}
