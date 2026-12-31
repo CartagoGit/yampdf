@@ -363,7 +363,6 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 		&& (!packageId || (selected?.projectReleaseTag !== null && selected?.projectReleaseTag !== undefined
 			&& item.sourceReleaseTag === selected.projectReleaseTag)));
 	const displayedObservations = [...registryObservations, ...releaseAssetObservations];
-	const exportValue = report ? { ...report, observations: displayedObservations } : null;
 	const versions = [...new Set((snapshot ? snapshotObservations(snapshot) : [])
 		.filter((item) => (!registry || item.registry === registry)
 			&& (packageId ? item.componentId === packageId || (item.componentId === 'project' && item.sourceReleaseTag === selected?.projectReleaseTag)
@@ -371,11 +370,15 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 		.flatMap(({ version, sourceReleaseTag }) => [version, sourceReleaseTag])
 		.filter((value): value is string => Boolean(value)))].sort();
 	const matchesLanguage = (id: string) => !languages.length || languages.includes(id);
-	const visiblePackages = packages.filter(item => matchesLanguage(item.componentId));
+	const visiblePackages = packages.filter(item => matchesLanguage(item.componentId) && (!registry || item.registry === registry));
 	const visibleNative = !packageId && !version && (!registry || registry === 'github')
 		? nativeChannels.filter(channel => matchesLanguage(channel.id)) : [];
 	const visibleArchives = archiveCounters.filter(counter =>
 		visibleNative.some(channel => counter.languages.includes(channel.id)));
+	const exportValue = report ? {
+		...report, observations: displayedObservations,
+		...(visibleArchives.length && { nativeArchives: visibleArchives }),
+	} : null;
 	const languageChoices = [
 		...packages.map(item => ({ id: item.componentId, name: packageLanguage(item.title) })),
 		...nativeChannels.map(({ id }) => ({ id, name: text.nativeLanguageNames[id] ?? id })),
@@ -541,7 +544,7 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 						<ObservationTable observations={releaseAssetObservations} locale={locale} tableName="assets" emptyMessage={text.noReleaseAssets} />
 					</div>
 				</details>
-				{report.observations.length === 0 && releaseAssetObservations.length === 0 && <p class="downloads__notice" role="status">{text.empty}</p>}
+				{!displayedObservations.length && !visibleArchives.length && <p class="downloads__notice" role="status">{text.empty}</p>}
 			</>}
 			{!report && <p class="downloads__notice" role="status">{text.unavailable}</p>}
 		</section>

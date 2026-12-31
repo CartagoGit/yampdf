@@ -563,6 +563,15 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
               if (document.querySelectorAll('.downloads__package-card').length !== 2) throw Error('Native multi-selection lost a package');
               await toggle('cpp');
               await toggle('c');
+              const provider = [...document.querySelectorAll('.downloads__filters select')].find(el =>
+                [...el.options].some(option => option.value === 'npm'));
+              for (const value of ['npm', '']) {
+                provider.value = value;
+                provider.dispatchEvent(new Event('change', { bubbles: true }));
+                await new Promise(requestAnimationFrame);
+                if (value && (document.querySelectorAll('.downloads__package-card').length !== 1 ||
+                  !document.querySelector('[data-package-count="ts"]'))) throw Error('Source must filter cards and counts together');
+              }
               const totals = document.querySelector('.downloads__totals');
               totals.closest('details').querySelector('summary').click();
               const counts = () => [...totals.querySelectorAll('[data-registry-total]')].map(el => el.textContent).sort();
