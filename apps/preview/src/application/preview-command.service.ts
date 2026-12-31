@@ -1,3 +1,4 @@
+import { requiresProjectionConsent } from '../client/data-presets.ui.ts';
 import { t, type Lang, type StringKey } from '../client/i18n.ui.ts';
 import { enhanceDropdown, normalizeDropdownText, type Dropdown } from '../client/dropdown.ui.ts';
 import type { SdkLanguage } from '../client/sdk-examples.ui.ts';
@@ -67,7 +68,7 @@ export interface PreviewCommandDependencies {
 	readonly scheduleLivePreview: () => void;
 	readonly markPreviewDirty: () => void;
 	readonly currentRepeatMode: () => 'off' | 'count' | 'data';
-	readonly useProjectionConsent: (runtime: ServerProjectionPayload['runtime'], code: string) => boolean;
+	readonly useProjectionConsent: (runtime: ReturnType<typeof projectionRuntimeForSdk>, code: string) => boolean;
 	readonly expectedPublicationIdentity: () => PublicationIdentity;
 	readonly pdfViewer: PdfViewerController;
 	readonly renderSummary: () => void;
@@ -1014,6 +1015,11 @@ export class PreviewCommandService {
 			if (isServerProjection(runtime)) {
 				if (notify) this.dependencies.setStatus('projectionServerRunRequired', 'error');
 				return null;
+			}
+			if (requiresProjectionConsent(runtime, state.projection)) {
+				// Drafts must never execute custom code or spend a pending approval.
+				if (!notify || !this.dependencies.documentState.isCurrent(token)
+					|| !this.dependencies.useProjectionConsent(runtime, state.projection)) return null;
 			}
 			const data = resolveMediaReferences(validation.data, this.dependencies.dataFeature.mediaAssets) as unknown[];
 			let projectionJob;
