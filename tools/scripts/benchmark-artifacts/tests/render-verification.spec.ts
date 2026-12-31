@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, test } from 'bun:test';
 import type { BenchmarkPlan, Sha256 } from '../../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts';
 import { verifyRunSummary } from '../../../../libs/benchmark-contract/artifacts/verify.service.ts';
+import { BENCHMARK_PROFILES } from '../../../../libs/benchmark-contract/workload.registry.ts';
 import { evidenceDigest } from '../../../../libs/benchmark-contract/corpus.service.ts';
 
 const digest = (value: string): Sha256 => `sha256:${createHash('sha256').update(value).digest('hex')}`;
@@ -34,7 +35,7 @@ function renderEvidence(reportedBox = [0, 0, 595.276, 841.89], rawBox: unknown =
 	const manifest = { workloadId: plan.workload.id, workloadVersion: plan.workload.version, seed: 1, inputMode: 'memory', sourceDigests, renderInput: input };
 	const semantics = { oracles: ['page-geometry', 'raster', 'text'], outputPageCount: 1, rasterTolerance: { dpi: 96, maxMeanLumaDifference: 5, maxPixelsOver16Ratio: 0.05 } };
 	const identityBase = { workloadDigest: plan.workload.digest, semanticsDigest: plan.workload.semanticsDigest };
-	const inputDigest = evidenceDigest({ identity: identityBase, profile: { id: 'memory-cold', input: 'memory', boundary: 'cold-process', concurrency: 1 }, semantics, sourceDigests }) as Sha256;
+	const inputDigest = evidenceDigest({ identity: identityBase, profile: BENCHMARK_PROFILES.coldMemory, semantics, sourceDigests }) as Sha256;
 	const output = (participant: string, pair: number) => ({ path: `/runs/render-invoice-${participant}-${pair}.pdf`, bytes: 100 + pair, sha256: digest(`${participant}-${pair}`) });
 	const makeSemantic = (participant: string, pair: number) => {
 		const pdf = output(participant, pair);
@@ -68,11 +69,11 @@ function renderEvidence(reportedBox = [0, 0, 595.276, 841.89], rawBox: unknown =
 			sampler: { participant, version: participant === 'yampdf' ? '0.18.0' : '70.0', wallMs: 1, processTreeCpuMs: 1, peakProcessTreeBytes: 1, outputBytes: pdf.bytes },
 			containerCleanup: { ok: true }, oracle, pairOracle, pairOracleStatus: 'validated' };
 	});
-	const participantRecord = (id: 'yampdf' | 'weasyprint') => ({ evidence: { participant: { language: 'python', library: id, version: id === 'yampdf' ? '0.18.0' : '70.0',
+	const participantRecord = (id: 'yampdf' | 'weasyprint') => ({ evidence: { identity: { profile: BENCHMARK_PROFILES.coldMemory }, participant: { language: 'python', library: id, version: id === 'yampdf' ? '0.18.0' : '70.0',
 			packageDigest: id === 'yampdf' ? plan.participants[0]!.sha256 : comparatorDigest,
 			source: id === 'yampdf' ? 'unreleased-candidate' : 'public-release' }, result: { status: 'measured', failedAttempts: 0,
 			observations: attempts.filter((attempt) => attempt.participant === id).map((attempt) => ({ sample: { pair: attempt.pair, wallMs: 1, outputBytes: attempt.outputBytes, outputDigest: attempt.outputDigest }, oracleReceiptDigest: attempt.pairOracle.receiptDigest })) } } });
-	const summary = { schemaVersion: 1, runId: 'render-run', workload: { id: plan.workload.id, version: 1, operation: 'render', profile: { id: 'memory-cold', input: 'memory', boundary: 'cold-process', concurrency: 1 }, semantics },
+	const summary = { schemaVersion: 1, runId: 'render-run', workload: { id: plan.workload.id, version: 1, operation: 'render', profile: BENCHMARK_PROFILES.coldMemory, semantics },
 		identity: { ...identityBase, inputDigest, environment: { platform: 'linux 6.8', architecture: 'x64' } },
 		toolbox: { imageId, qpdfVersion: 'qpdf version 11.3.0', buildEvidence: { dockerfileSha256, observed: { popplerVersion: 'pdftoppm version 22.12.0' } } },
 		engine: { version: '158.0.8127.107', archiveSha256, executableSha256 },

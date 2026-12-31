@@ -78,26 +78,31 @@ function main(array $argv): void
             'phpVersion' => PHP_VERSION, 'api' => $loaded['api']], JSON_THROW_ON_ERROR), "\n";
         return;
     }
-    if (count($argv) !== 5) {
-        throw new RuntimeException('usage: php-participant-helper.script.php <yampdf|fpdi> <manifest.json> <output.pdf> <composer-autoload.php>');
+    if (count($argv) !== 6) {
+        throw new RuntimeException('usage: php-participant-helper.script.php <yampdf|fpdi> <manifest.json> <output.pdf> <composer-autoload.php> <source-count>');
     }
-    [, $participant, $manifestPath, $outputPath, $autoloadPath] = $argv;
+    [, $participant, $manifestPath, $outputPath, $autoloadPath, $expectedCount] = $argv;
     $startedNs = hrtime(true);
     $cpuBefore = cgroupCpuUsec();
     $loaded = loadParticipant($participant, $autoloadPath);
     $manifest = json_decode((string)file_get_contents($manifestPath), true, 32, JSON_THROW_ON_ERROR);
     if (($manifest['inputMode'] ?? null) !== 'memory' || !is_array($manifest['sourcesBase64'] ?? null)
-        || count($manifest['sourcesBase64']) !== 10 || ($manifest['workloadId'] ?? null) !== 'merge-10-ordered-memory') {
-        throw new RuntimeException('PHP participant input differs from the declared ten-source memory merge corpus.');
+        || !is_array($manifest['sourceDigests'] ?? null) || (string)count($manifest['sourcesBase64']) !== $expectedCount
+        || count($manifest['sourceDigests']) !== count($manifest['sourcesBase64'])
+        || ($manifest['workloadId'] ?? null) !== "merge-{$expectedCount}-ordered-memory") {
+        throw new RuntimeException('PHP participant input differs from the declared memory merge corpus.');
     }
     $sourceBytes = [];
-    foreach ($manifest['sourcesBase64'] as $base64) {
+    foreach ($manifest['sourcesBase64'] as $index => $base64) {
         if (!is_string($base64)) {
             throw new RuntimeException('Memory source is not base64 text.');
         }
         $bytes = base64_decode($base64, true);
         if (!is_string($bytes) || base64_encode($bytes) !== $base64) {
             throw new RuntimeException('Memory source contains noncanonical base64.');
+        }
+        if (hash('sha256', $bytes) !== ($manifest['sourceDigests'][$index] ?? null)) {
+            throw new RuntimeException('Memory source differs from its digest receipt.');
         }
         $sourceBytes[] = $bytes;
     }
