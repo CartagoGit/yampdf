@@ -2,7 +2,7 @@
 id: x-34064b7c
 title: "Show native SDK activity and distinguish unavailable registry counts from stale samples"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-31
