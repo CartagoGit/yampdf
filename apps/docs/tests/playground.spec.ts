@@ -313,6 +313,10 @@ test("SDK sample selectors use compact labels and original artwork", async () =>
     dotnet: [".NET", "/yampdf/assets/languages/dotnetcore.svg"],
     go: ["Go", "/yampdf/assets/languages/go.svg"],
     java: ["Java", "/yampdf/assets/languages/java.svg"],
+    core: ["Rust", "/yampdf/assets/languages/rust.svg"],
+    ruby: ["Ruby", "/yampdf/assets/languages/ruby.svg"],
+    cpp: ["C++", "/yampdf/assets/languages/cplusplus.svg"],
+    c: ["C", "/yampdf/assets/languages/c.svg"],
   };
   for (const route of ["playground", "es/playground", "fr/playground", "pt/playground"]) {
     const html = readFileSync(resolve(dist, route, "index.html"), "utf8");
@@ -334,7 +338,7 @@ test("SDK sample selectors use compact labels and original artwork", async () =>
     });
     const options = await browser.client.evaluate(`(async () => {
       const operation = document.querySelector('[data-playground-operation]');
-      operation.value = 'merge';
+      operation.value = 'render';
       operation.dispatchEvent(new Event('change', { bubbles: true }));
       const control = document.querySelector('[data-playground-language]').closest('.dd');
       control.querySelector('.dd-btn').click();
@@ -847,6 +851,41 @@ test("switching SDK examples replaces the live setup, links and copied code", as
         const op = document.querySelector('[data-playground-operation]');
         if (!op.closest('.dd').querySelector('.dd-btn').textContent.includes(op.selectedOptions[0].textContent)) {
           throw new Error('SDK control displays the previous operation');
+        }
+        for (const [design, term, goal] of [
+          ['resume', 'Mara Soler', 'currículum'], ['proposal', 'Linden Library', 'presupuesto'],
+          ['presentation', 'Night bus pilot', 'diapositivas'],
+        ]) {
+          change('[data-playground-example]', 'render-' + design);
+          const chosen = document.querySelector('[data-playground-example]');
+          if (!chosen.closest('.dd').querySelector('.dd-btn').textContent.includes(chosen.selectedOptions[0].textContent)) {
+            throw new Error('SDK control displays the previous design');
+          }
+          change('[data-playground-language]', 'python');
+          const studio = new URL(document.querySelector('[data-studio-link]').href);
+          if (!document.querySelector('[data-playground-code]').textContent.includes(term)
+              || !document.querySelector('[data-playground-guide-goal]').textContent.includes(goal)
+              || studio.searchParams.get('template') !== design
+              || new URL(location.href).searchParams.get('example') !== 'render-' + design) {
+            throw new Error('SDK design, language, guide and editor link disagree for ' + design);
+          }
+        }
+        for (const [id, title] of [['c', 'C'], ['cpp', 'C++'], ['ruby', 'Ruby'], ['core', 'Rust']]) {
+          change('[data-playground-language]', id);
+          if (id === 'c' || id === 'cpp') {
+            const command = document.querySelector('[data-playground-setup] code').textContent;
+            if (!command.includes('sha256sum --check') || !command.includes(id === 'c' ? 'gcc -std=c99 main.c' : 'g++ -std=c++11 main.cpp')
+                || command.includes('cmake -S')) throw Error('SDK example depends on unprovided build files');
+          }
+          if (!document.querySelector('[data-playground-sdk-tip]').textContent.startsWith(title)
+              || !document.querySelector('[data-playground-code]').textContent.includes('Night bus pilot')
+              || !document.querySelector('[data-playground-setup] code')
+              || !document.querySelector('[data-playground-code] span')) throw Error('Missing SDK presentation for ' + id);
+        }
+        change('[data-playground-language]', 'ts');
+        change('[data-playground-example]', 'render-label');
+        if (new URL(document.querySelector('[data-studio-link]').href).searchParams.has('template')) {
+          throw new Error('Stale template after returning to catalog');
         }
         const result = [];
         for (const language of ['ts', 'python', 'ts']) {

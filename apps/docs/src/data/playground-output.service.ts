@@ -3,7 +3,8 @@ import { constants, createReadStream } from "node:fs";
 import { lstat, open } from "node:fs/promises";
 import { join } from "node:path";
 import type { CompiledCapabilityCatalog } from "../../../../libs/capabilities/capability.model";
-import { buildSdkOperationExample } from "../../../../libs/capabilities/sdk-operation-examples.service";
+import { galleryExample, nativeExamples } from "./playground-native.service";
+import { playgroundDesigns } from "./playground-designs.service";
 import compatibility from "../../../../releases/compatibility.json";
 
 export const PLAYGROUND_OUTPUT_MANIFEST = "manifest.json";
@@ -15,7 +16,9 @@ export async function playgroundWorkerSha256(root: string): Promise<string> {
   return hash.digest("hex");
 }
 
-const runtimes = { ts: "bun", js: "bun", python: "python", php: "php", go: "go", java: "java", dotnet: "dotnet" } as const;
+const runtimes = {
+  core: nativeExamples.core.runtime, ruby: nativeExamples.ruby.runtime, c: nativeExamples.c.runtime, cpp: nativeExamples.cpp.runtime,
+  ts: "bun", js: "node", python: "python", php: "php", go: "go", java: "java", dotnet: "dotnet" } as const;
 // Keep repeat before split so each SDK supplies its own three-page input.
 const artifacts = [
   ["merge", "merge-documents", "pdf", "merged.pdf"],
@@ -25,6 +28,7 @@ const artifacts = [
   ["mergeFiles", "merge-files", "json", "merged.pdf"],
   ["save", "save-output", "json", "saved.pdf"],
   ["render", "render-label", "pdf", "output.pdf"],
+  ...playgroundDesigns.map(design => ["render", design.id, "pdf", "output.pdf", design] as const),
   ["repeat", "repeat-count", "pdf", "output.pdf"],
   ["renderBatch", "batch-documents", "pdf", "output.pdf"],
   ["split", "split-ranges", "pdf-list", "part-1.pdf"],
@@ -80,19 +84,19 @@ function digest(bytes: string | Buffer): string {
 
 export function listPlaygroundOutputExamples(catalog: CompiledCapabilityCatalog) {
   return (Object.keys(runtimes) as Language[]).flatMap((language) =>
-    artifacts.flatMap(([operation, example, resultKind, producedFile]) => {
+    artifacts.flatMap(([operation, example, resultKind, producedFile, design]) => {
       const available = catalog.operations.find((candidate) => candidate.id === operation);
-      const generated = buildSdkOperationExample(catalog, language, operation);
+      const generated = galleryExample(catalog, language, operation, design);
       if (!generated) return [];
       const format = producedFile ? "pdf" as const : "json" as const;
-      if (generated.resultKind !== resultKind || !available?.examples.some(({ id }) => id === example)) {
+      if (generated.resultKind !== resultKind || (!design && !available?.examples.some(({ id }) => id === example))) {
         throw new Error(`Missing Playground output catalog example: ${playgroundOutputKey(language, operation, example)}`);
       }
       const basename = `${language}-${operation}-${example}`;
       return {
         language, operation, example, format, producedFile,
         secondPartName: operation === "split" ? `${basename}-part-2.pdf` : undefined,
-        sdkVersion: compatibility.components[language === "js" ? "ts" : language].version,
+        sdkVersion: compatibility.components[language === "js" ? "ts" : language === "c" || language === "cpp" ? "core" : language].version,
         runtime: runtimes[language],
         source: generated.source,
         sourceSha256: digest(generated.source),
