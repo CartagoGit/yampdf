@@ -39,8 +39,9 @@ The owner explicitly authorized corrected independent PHP publication through th
 - acceptance:
   - "Run `bun run validate` and verify the exception is limited to certified yampdf/yampdf indexing with explicit current-session prerequisites for any separately authorized soft-deletion."
 - shipped-in: `396e817fefd1`
-- review-state: in_review
-- review-implementer: gpt-5.6-luna
+- review-state: delegated
+- review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-5.6-luna
 - follow-up: d-e25d1200
 - review-log: requested_changes by gpt-5.6-luna — unmet: Run `bun run validate` and verify the exception is limited to certified yampdf/yampdf indexing with explicit current-session prerequisites for any separately authorized soft-deletion. => bun run validate exits 1 because sparse review worktree omits tools/scripts/docs/sdk-directory.script.ts; required validation is not reproducible in this unit
 
