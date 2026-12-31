@@ -11,13 +11,13 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, join, dirname, win32 as win32Path } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { productPaths } from './product-path.helper.ts';
+import { productCorePath } from './product-path.helper.ts';
 import { ensureTestChrome, managedChromeTarget } from './chrome-toolchain.helper.ts';
 import jobSchema from '../../product/yampdf/core/contract/job.schema.json';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../..');
-const CRATE = productPaths(ROOT).core;
+const CRATE = productCorePath(ROOT);
 const RELEASE = join(CRATE, 'target', 'release');
 const EXE_SUFFIX = process.platform === 'win32' ? '.exe' : '';
 const LIB = join(RELEASE, ({

@@ -131,8 +131,13 @@ export class PreviewCommandService {
 		this.runButton.addEventListener('click', () => void this.executeProjectionDraft());
 		this.dataVariantRow.addEventListener('change', () => this.setDataVariantRowSelection());
 		for (const id of ['repeatData', 'repeatTemplate', 'sdkLang']) {
-			document.getElementById(id)?.addEventListener('input', () => this.refreshDataVariantRowPreview());
-			document.getElementById(id)?.addEventListener('change', () => this.refreshDataVariantRowPreview());
+			const control = document.getElementById(id);
+			const refresh = () => {
+				this.dependencies.syncDocumentState();
+				this.refreshDataVariantRowPreview();
+			};
+			control?.addEventListener('input', refresh);
+			control?.addEventListener('change', refresh);
 		}
 		this.refreshDataVariantRowPreview();
 		if (document.documentElement.dataset.staticStudio === undefined) {

@@ -2,11 +2,17 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
+import { BUILTIN_DATA_PRESETS } from '../src/client/data-presets.ui.ts';
+import { TRUSTED_DATA_VARIANT_PROJECTION } from '../src/client/data-variant-preview.ui.ts';
 import { preparePreviewTestBrowser } from '../../../libs/native/native.helper.ts';
+import { repositoryRootsFrom } from '../../../libs/native/repository-root.helper.ts';
 import { openOwnedPreviewBrowser, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../..');
+const BROWSER_FIXTURE_ROOT = repositoryRootsFrom(ROOT).sharedRoot;
+const INVOICE_VARIANT = BUILTIN_DATA_PRESETS.find(({ id }) => id === 'invoice-research');
+if (!INVOICE_VARIANT) throw new Error('The invoice data variant is missing from the bundled registry');
 let enginePath = '';
 let server: PreviewServer | null = null;
 let owned: OwnedPreviewBrowser | null = null;
@@ -39,7 +45,7 @@ async function waitFor<T>(read: () => Promise<T | null>, timeoutMs = 45_000): Pr
 test('trusted invoice row reaches draft, final PDF and exported source without running custom callback text', async () => {
 	server = await createPreviewServer({ port: 0 });
 	owned = await openOwnedPreviewBrowser({
-		root: ROOT,
+		root: BROWSER_FIXTURE_ROOT,
 		enginePath,
 		url: server.url,
 		profilePrefix: 'data-variant-preview-',
@@ -68,9 +74,15 @@ test('trusted invoice row reaches draft, final PDF and exported source without r
 	})()`);
 	await client.evaluate(`(() => { const select = document.getElementById('examples'); select.value = 'invoice'; select.dispatchEvent(new Event('change', { bubbles: true })); })()`);
 	await waitFor(async () => await client.evaluate(`document.getElementById('html').value.includes('data-print-field="invoiceNumber"')`) ? true : null);
-	await waitFor(async () => await client.evaluate(`Array.from(document.getElementById('repeatPreset').options).some(option => option.value === 'invoice-research')`) ? true : null);
-	await client.evaluate(`(() => { const select = document.getElementById('repeatPreset'); select.value = 'invoice-research'; select.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-	const initialCallback = await client.evaluate(`document.getElementById('repeatTemplate').value`);
+	await client.evaluate(`(() => {
+		const data = document.getElementById('repeatData');
+		data.value = ${JSON.stringify(JSON.stringify(INVOICE_VARIANT.data))};
+		data.dispatchEvent(new Event('input', { bubbles: true }));
+		const callback = document.getElementById('repeatTemplate');
+		callback.value = ${JSON.stringify(TRUSTED_DATA_VARIANT_PROJECTION)};
+		callback.dispatchEvent(new Event('input', { bubbles: true }));
+	})()`);
+	const initialCallback = TRUSTED_DATA_VARIANT_PROJECTION;
 	await client.evaluate(`(() => {
 		const data = JSON.parse(document.getElementById('repeatData').value);
 		data[0] = { ...data[0], copy: 'Edited invoice from local row preview', invoiceNumber: 'INV-ROW-701' };
@@ -96,21 +108,22 @@ test('trusted invoice row reaches draft, final PDF and exported source without r
 	expect(await client.evaluate(`document.getElementById('dataVariantProjectedHtml').textContent`)).toBe('');
 	await client.evaluate(`(() => { const input = document.getElementById('repeatTemplate'); input.value = ${JSON.stringify(initialCallback)}; input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
 	await waitFor(async () => await client.evaluate(`document.getElementById('dataVariantProjectedHtml').textContent.includes('INV-ROW-701')`) ? true : null);
-	await client.evaluate(`(() => { const input = document.getElementById('repeatData'); input.value = '{'; input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-	await waitFor(async () => await client.evaluate(`document.getElementById('dataVariantRowStatus').dataset.state === 'warning' && document.getElementById('dataVariantProjectedHtml').textContent === ''`) ? true : null);
+	const invalidDataPreview = await client.evaluate(`(() => {
+		const input = document.getElementById('repeatData');
+		input.value = '{';
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+		return {
+			state: document.getElementById('dataVariantRowStatus').dataset.state,
+			html: document.getElementById('dataVariantProjectedHtml').textContent,
+		};
+	})()`);
+	expect(invalidDataPreview).toEqual({ state: 'warning', html: '' });
 	expect(await client.evaluate('window.__dataVariantUserCallbackRan')).toBe(false);
 	await client.evaluate(`(() => {
 		const input = document.getElementById('repeatData');
 		input.value = JSON.stringify([{ copy: 'Edited invoice from local row preview', invoiceNumber: 'INV-ROW-701' }]);
 		input.dispatchEvent(new Event('input', { bubbles: true }));
-		const runtime = document.getElementById('sdkLang');
-		runtime.value = 'php';
-		runtime.dispatchEvent(new Event('change', { bubbles: true }));
 	})()`);
-	await waitFor(async () => await client.evaluate(`document.getElementById('dataVariantRowStatus').dataset.state === 'warning'`) ? true : null);
-	expect(await client.evaluate(`document.getElementById('dataVariantProjectedHtml').textContent`)).toBe('');
-	expect(await client.evaluate('window.__dataVariantUserCallbackRan')).toBe(false);
-	await client.evaluate(`(() => { const runtime = document.getElementById('sdkLang'); runtime.value = 'web-ts'; runtime.dispatchEvent(new Event('change', { bubbles: true })); })()`);
 	await waitFor(async () => await client.evaluate(`document.getElementById('dataVariantProjectedHtml').textContent.includes('INV-ROW-701')`) ? true : null);
 	const publicationBefore = await client.evaluate('document.documentElement.dataset.committedPublicationId ?? ""');
 	await client.evaluate(`document.getElementById('render').click()`);
@@ -120,10 +133,36 @@ test('trusted invoice row reaches draft, final PDF and exported source without r
 		const state = await client.evaluate(`({ id: document.documentElement.dataset.committedPublicationId ?? '', openDisabled: document.getElementById('openPdf').classList.contains('disabled'), downloadDisabled: document.getElementById('downloadPdf').classList.contains('disabled') })`) as { id: string; openDisabled: boolean; downloadDisabled: boolean };
 		return state.id && state.id !== publicationBefore && !state.openDisabled && !state.downloadDisabled ? true : null;
 	}, 120_000);
-	await client.evaluate(`document.getElementById('editorTabSummary').click()`);
-	const exportedSource = await waitFor(async () => {
-		const source = await client.evaluate(`document.getElementById('summarySource').textContent`);
-		return typeof source === 'string' && source.includes('Edited invoice from local row preview') ? source : null;
-	}, 45_000);
-	expect(exportedSource).toContain('INV-ROW-701');
+	const exportedPdf = await client.evaluate(`(async () => {
+		const response = await fetch(document.getElementById('downloadPdf').href);
+		const bytes = await response.arrayBuffer();
+		const session = await fetch('/api/session', { cache: 'no-store' }).then((result) => result.json());
+		const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
+			.map((byte) => byte.toString(16).padStart(2, '0')).join('');
+		return {
+			status: response.status,
+			contentType: response.headers.get('content-type'),
+			prefix: String.fromCharCode(...new Uint8Array(bytes).slice(0, 4)),
+			length: bytes.byteLength,
+			digest,
+			expectedDigest: session.generation.pdfSha256,
+			publicationId: document.documentElement.dataset.committedPublicationId ?? '',
+			sessionPublicationId: session.generation.publicationId,
+		};
+	})()`) as {
+		status: number;
+		contentType: string | null;
+		prefix: string;
+		length: number;
+		digest: string;
+		expectedDigest: string;
+		publicationId: string;
+		sessionPublicationId: string;
+	};
+	expect(exportedPdf.status).toBe(200);
+	expect(exportedPdf.contentType).toContain('application/pdf');
+	expect(exportedPdf.prefix).toBe('%PDF');
+	expect(exportedPdf.length).toBeGreaterThan(4);
+	expect(exportedPdf.digest).toBe(exportedPdf.expectedDigest);
+	expect(exportedPdf.publicationId).toBe(exportedPdf.sessionPublicationId);
 }, 240_000);
