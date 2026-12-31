@@ -2,7 +2,7 @@
 id: c-808f27b1
 title: "Record the certified Preview data row release at the validated merge"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-31
