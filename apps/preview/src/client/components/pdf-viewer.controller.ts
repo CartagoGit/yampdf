@@ -688,7 +688,13 @@ export class PdfViewerController {
 	private placeOnTrack(logicalOffset: number): void {
 		const layout = this.layout;
 		if (!layout) return;
-		this.track = new PdfViewerScrollTrack(layout.height, this.viewerSizing().height, logicalOffset);
+		// Fitting a wide page can remove the horizontal scrollbar. Leave enough
+		// trailing space to keep its top reachable even with that larger viewport.
+		const fitted = this.fittedPageAnchor;
+		const height = fitted && this.anchorIsCurrent(fitted)
+			? Math.max(layout.height, layout.pageStart(fitted.page) + this.viewerContentBox(true).height)
+			: layout.height;
+		this.track = new PdfViewerScrollTrack(height, this.viewerSizing().height, logicalOffset);
 		this.trackAnchor = logicalOffset;
 		this.pages.style.height = `${this.track.height}px`;
 		this.viewer.scrollTop = this.track.toPhysical(logicalOffset);

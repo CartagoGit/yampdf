@@ -33,11 +33,12 @@ async function waitForPublicNpmTarball(
 	url: string,
 	run: (command: string[], network: boolean) => string,
 	wait: (milliseconds: number) => Promise<void>,
+	monotonicNow: () => number,
 ): Promise<void> {
-	const deadline = Date.now() + npmReadinessWindowMs;
+	const deadline = monotonicNow() + npmReadinessWindowMs;
 	const maximumAttempts = Math.ceil(npmReadinessWindowMs / npmReadinessIntervalMs) + 1;
 	for (let attempt = 0; attempt < maximumAttempts; attempt++) {
-		const remaining = deadline - Date.now();
+		const remaining = Math.floor(deadline - monotonicNow());
 		if (remaining <= 0) break;
 		let status: string;
 		try {
@@ -51,7 +52,7 @@ async function waitForPublicNpmTarball(
 			const detail = /^[1-5]\d{2}$/u.test(status) ? ` (HTTP ${status})` : '';
 			throw new NpmTarballReadinessError(`Public npm tarball readiness probe failed${detail}`);
 		}
-		const delay = Math.min(deadline - Date.now(), npmReadinessIntervalMs);
+		const delay = Math.min(Math.floor(deadline - monotonicNow()), npmReadinessIntervalMs);
 		if (delay <= 0 || attempt + 1 === maximumAttempts) break;
 		await wait(delay);
 	}
@@ -67,6 +68,7 @@ export interface PublicProofDependencies {
 	createFixture: typeof createRepositoryFixture;
 	removeFixture: (path: string) => void;
 	wait?: (milliseconds: number) => Promise<void>;
+	monotonicNow?: () => number;
 }
 const defaultDependencies: PublicProofDependencies = {
 	read: fetch, git, toolbox: runPhpProofToolbox, createFixture: createRepositoryFixture,
@@ -209,6 +211,7 @@ export async function producePublicConsumerProof(options: PublicProofOptions, ro
 		return result;
 	}
 	const consumer = join(scratch, 'consumer');
+	const monotonicNow = dependencies.monotonicNow ?? (() => performance.now());
 	let validation: PublicConsumerExpectation | undefined;
 	const run = (command: string[], network = false) => dependencies.toolbox(scratch, command, network).toString();
 	const json = (file: string) => JSON.parse(readFileSync(file, 'utf8'));
@@ -223,7 +226,7 @@ export async function producePublicConsumerProof(options: PublicProofOptions, ro
 		for (const name of ['consumer', 'home', 'runtime-cache', 'runtime-tmp', 'composer-home']) mkdirSync(join(scratch, name), { mode: 0o700 });
 		let installedManifest: string;
 		let workerCache: string;
-		const started = Date.now();
+		const installStart = monotonicNow();
 		if (kind === 'npm') {
 			const tagSha = dependencies.git(['rev-parse', `refs/tags/ts/v${expected}^{}`], root).trim();
 			ensure(tagSha === revision, 'TypeScript tag does not match certified release source');
@@ -235,7 +238,7 @@ export async function producePublicConsumerProof(options: PublicProofOptions, ro
 				&& publicDist.tarball === tarball && typeof publicDist.integrity === 'string'
 				&& /^sha512-[A-Za-z0-9+/]+={0,2}$/u.test(publicDist.integrity)
 				&& (observed.gitHead === undefined || observed.gitHead === revision), 'Public npm default source or integrity differs');
-			await waitForPublicNpmTarball(tarball, run, dependencies.wait ?? Bun.sleep);
+			await waitForPublicNpmTarball(tarball, run, dependencies.wait ?? Bun.sleep, monotonicNow);
 			writeFileSync(join(consumer, 'package.json'), JSON.stringify({name:'yampdf-public-proof',version:'0.0.0',private:true}));
 			run(['npm','install','yampdf','--no-audit','--no-fund'], true);
 			const installed = json(join(consumer,'node_modules/yampdf/package.json'));
@@ -316,7 +319,7 @@ export async function producePublicConsumerProof(options: PublicProofOptions, ro
 	`);
 			run(['php','-r',"require 'vendor/autoload.php';"], false);
 		}
-		result.installMilliseconds=Date.now()-started;
+		result.installMilliseconds = Math.round(monotonicNow() - installStart);
 		const manifestBytes = readFileSync(installedManifest);
 		const manifest = parseWorkerAssetManifest(JSON.parse(manifestBytes.toString()));
 		const asset = manifest.assets.find(value => value.target === platform);
@@ -355,17 +358,18 @@ export async function producePublicConsumerProof(options: PublicProofOptions, ro
 		ensure(noRuntimeFiles && workerAbsent, 'Install/import provisioned runtime before first render');
 		result.importInert = true;
 		const probe = kind === 'npm' ? ['node','probe.cjs'] : ['php','probe.php'];
-		const coldStart = Date.now();
+		const coldStart = monotonicNow();
 		const cold = JSON.parse(run(probe,true));
 		ensure(cold.version?.bindingVersion===expected && cold.version?.coreVersion===manifest.coreVersion && cold.noWorkerProcessRemained===true, 'Cold runtime version or cleanup differs from expected SDK');
-		result.cold = { ...cold, milliseconds:Date.now()-coldStart, ...oracle('cold.pdf') };
+		result.cold = { ...cold, milliseconds: Math.round(monotonicNow() - coldStart), ...oracle('cold.pdf') };
 		ensure(statSync(workerPath).size === asset.bytes && sha(readFileSync(workerPath))===asset.sha256, 'Downloaded worker integrity differs from released asset');
 		const recordBytes = readFileSync(recordPath);const activation=JSON.parse(recordBytes.toString());
 		const binary = join(engineRoot, engineTarget.archiveRoot, engineTarget.executable);
 		ensure(activation.version===enginePin.version && activation.sha256===engineTarget.sha256 && activation.binarySha256===sha(readFileSync(binary)), 'Engine activation differs from exact adopted core pin');
-		const warmStart=Date.now();const warm=JSON.parse(run(['env','YAMPDF_OFFLINE=1',...probe,'warm']));
+		const warmStart = monotonicNow();
+		const warm = JSON.parse(run(['env','YAMPDF_OFFLINE=1',...probe,'warm']));
 		ensure(warm.version?.bindingVersion===expected && warm.version?.coreVersion===manifest.coreVersion && warm.noWorkerProcessRemained===true, 'Warm runtime version or cleanup differs from expected SDK');
-		result.warm={...warm,milliseconds:Date.now()-warmStart,...oracle('warm.pdf')};
+		result.warm = { ...warm, milliseconds: Math.round(monotonicNow() - warmStart), ...oracle('warm.pdf') };
 		ensure(readFileSync(recordPath).equals(recordBytes), 'Warm disconnected run changed engine activation');
 		result.worker={releaseTag:manifest.releaseTag,revision:manifest.revision,coreVersion:manifest.coreVersion,sha256:asset.sha256,bytes:asset.bytes};
 		result.engine={version:activation.version,archiveSha256:activation.sha256,binarySha256:activation.binarySha256,recordSha256:sha(recordBytes)};

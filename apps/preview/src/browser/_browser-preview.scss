@@ -1,13 +1,18 @@
+@use '../../../../libs/app-shell/primitives' as primitives;
+
 .playground {
-	&__mast {
+	&__mast { @include primitives.page-mast; }
+	&__intro {
+		@include primitives.page-intro;
+
+		.lede { max-width: none; font-size: inherit; }
+	}
+	&__actions {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-3);
+		gap: var(--space-2);
 	}
-	&__mast { margin-block: 1.25rem; }
-	&__mast h1 { margin: 0; font: bold clamp(1.7rem, 3vw, 2.4rem)/1.1 Georgia, serif; }
 	@media (prefers-reduced-motion: no-preference) {
 		&__mode-panel:not([hidden]) { animation: section-reveal var(--speed-slow) var(--motion-emphasized); }
 	}

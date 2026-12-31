@@ -435,22 +435,32 @@ function applyI18n(): void {
 	void health();
 }
 
+type MergeControl = typeof import('../client/components/pdf-merge.component.tsx').PdfMergeComponent;
+let mergeControl: MergeControl | undefined;
+let mergeLoading = false;
+
 async function renderMergeControl(): Promise<void> {
-	if (staticStudio) return;
+	if (staticStudio || mergeLoading) return;
 	const mount = document.getElementById('pdfMergeMount');
 	if (!mount) return;
 	const shortcut = $<HTMLButtonElement>('templateOpenMergeDialog');
-	shortcut.disabled = true;
-	const module = await import('../client/components/pdf-merge.component.tsx').catch(error => {
-		console.error('[preview merge]', error);
-		return null;
-	});
-	if (!module) {
-		shortcut.title = t('mergePdfFailed', lang);
-		setStatus('mergePdfFailed', 'error');
-		return;
+	// Only the first mount is asynchronous. Later locale changes must update
+	// the open dialog and its clipboard binding in the same event turn.
+	if (!mergeControl) {
+		mergeLoading = true;
+		shortcut.disabled = true;
+		try {
+			mergeControl = (await import('../client/components/pdf-merge.component.tsx')).PdfMergeComponent;
+		} catch (error) {
+			console.error('[preview merge]', error);
+			shortcut.title = t('mergePdfFailed', lang);
+			setStatus('mergePdfFailed', 'error');
+			return;
+		} finally {
+			mergeLoading = false;
+		}
 	}
-	render(h(module.PdfMergeComponent, {
+	render(h(mergeControl, {
 		lang,
 		catalog: installedCapabilityCatalog,
 		countPages: inspectUploadPageCount,
