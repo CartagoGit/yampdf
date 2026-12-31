@@ -30,7 +30,7 @@ The site has many examples that show no saved result even though the same offlin
 
 ### S1 — Extend verified offline outputs for SDK source examples
 - **Status**: pending
-- **Files**: `apps/docs/src/data/playground-output.service.ts`, `tools/scripts/docs/playground-output.script.ts`, `tools/scripts/docs/playground-output.spec.ts`
+- **Files**: `apps/docs/src/data/playground-output.service.ts`, `tools/scripts/docs/playground-output.script.ts`, `tools/scripts/docs/playground-output.spec.ts`, `apps/docs/src/server/build.script.ts`
 - **Gate**: type
 - **Decisions**: Reuse the checksum-verified corpus and existing native worker. Verify the SDK source, component version, produced bytes and thumbnail of each record.
 - acceptance:
