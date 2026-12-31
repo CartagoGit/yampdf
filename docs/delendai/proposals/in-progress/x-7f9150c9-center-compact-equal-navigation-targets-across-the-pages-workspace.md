@@ -2,7 +2,7 @@
 id: x-7f9150c9
 title: "Center compact equal navigation targets across the Pages workspace"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-31
