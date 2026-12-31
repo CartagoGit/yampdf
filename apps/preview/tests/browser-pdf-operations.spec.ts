@@ -53,3 +53,91 @@ describe('browser PDF operation bridge', () => {
 		operations.dispose();
 	});
 });
+
+function controlledBridge() {
+	const workers: ControlledWorker[] = [];
+	class ControlledWorker {
+		onmessage?: (message: { data: unknown }) => void;
+		onerror?: () => void;
+		terminated = false;
+		requests: { id: number; input?: ArrayBuffer; inputs?: ArrayBuffer[] }[] = [];
+		constructor() { workers.push(this); }
+		postMessage(data: { id: number }, transfer: ArrayBuffer[]) {
+			this.requests.push(structuredClone(data, { transfer }));
+		}
+		terminate() { this.terminated = true; }
+	}
+	Object.defineProperty(globalThis, 'Worker', { configurable: true, value: ControlledWorker });
+	const bridge = createBrowserPdfOperations(new URL('https://example.test/'));
+	return { bridge, workers };
+}
+
+describe('browser PDF queue recovery', () => {
+	for (const response of [{ id: 1, ok: false, code: 'IO_ERROR', message: 'failed' }, null, { id: 42, ok: true, bytes: new ArrayBuffer(1) }]) {
+		test(`rejects active and queued work after a broken response: ${JSON.stringify(response)}`, async () => {
+			const { bridge, workers } = controlledBridge();
+			const input = new Uint8Array([0, 7, 8, 0]).subarray(1, 3);
+			const active = bridge.repeat(input, 2).catch(error => error);
+			const pending = bridge.merge([input]).catch(error => error);
+			const first = workers[0]!;
+			expect(input.byteLength).toBe(2);
+			expect(first.requests[0]?.input?.byteLength).toBe(2);
+			first.onmessage!({ data: response });
+			expect(await active).toMatchObject({ operation: 'repeat', code: 'ENGINE_UNAVAILABLE' });
+			expect(await pending).toMatchObject({ operation: 'merge', code: 'ENGINE_UNAVAILABLE' });
+			expect(first.terminated).toBe(true);
+			const recovered = bridge.merge([input]);
+			first.onerror!();
+			const second = workers[1]!;
+			const bytes = second.requests[0]!.inputs![0]!;
+			second.onmessage!({ data: { id: second.requests[0]!.id, ok: true, bytes } });
+			expect(await recovered).toEqual(input);
+			bridge.dispose();
+		});
+	}
+
+	test('times out a silent worker and releases the pending queue', async () => {
+		const { bridge, workers } = controlledBridge();
+		const original = globalThis.setTimeout;
+		let deadline: (() => void) | undefined;
+		const input = new Uint8Array([1]);
+		try {
+			Object.defineProperty(globalThis, 'setTimeout', { configurable: true, writable: true,
+				value: (fn: () => void, ms: number) => {
+					if (ms === BROWSER_PDF_OPERATION_LIMITS.requestMilliseconds) deadline = fn;
+					return original(fn, ms);
+				} });
+			const result = bridge.repeat(input, 1).catch(error => error);
+			deadline!();
+			expect(await result).toMatchObject({ code: 'ENGINE_UNAVAILABLE', operation: 'repeat' });
+			expect(workers[0]!.terminated).toBe(true);
+		} finally {
+			globalThis.setTimeout = original;
+			bridge.dispose();
+		}
+	});
+
+	test('counts active bytes after transfer and rejects an over-budget merge before copying', async () => {
+		const { bridge } = controlledBridge();
+		const result = bridge.repeat(new Uint8Array([1]), 1).catch(error => error);
+		const chunk = new Uint8Array(BROWSER_PDF_OPERATION_LIMITS.inputBytes);
+		const count = BROWSER_PDF_OPERATION_LIMITS.aggregateInputBytes / chunk.byteLength;
+		await expect(bridge.merge(Array(count).fill(chunk))).rejects.toMatchObject({ code: 'OVERFLOW', operation: 'merge' });
+		bridge.dispose();
+		expect(await result).toMatchObject({ code: 'CANCELLED' });
+	});
+
+	test('bounds requests before copying and frees a queued slot on cancellation', async () => {
+		const { bridge } = controlledBridge();
+		const input = new Uint8Array([4]);
+		const controller = new AbortController();
+		const pending = Array.from({ length: BROWSER_PDF_OPERATION_LIMITS.pendingRequests }, (_, i) =>
+			bridge.merge([input], i === 1 ? { signal: controller.signal } : {}).catch(error => error));
+		await expect(bridge.repeat(input, 1)).rejects.toMatchObject({ code: 'OVERFLOW' });
+		controller.abort();
+		const replacement = bridge.repeat(input, 1).catch(error => error);
+		bridge.dispose();
+		expect(await replacement).toMatchObject({ code: 'CANCELLED', operation: 'repeat' });
+		for (const error of await Promise.all(pending)) expect(error.code).toBe('CANCELLED');
+	});
+});

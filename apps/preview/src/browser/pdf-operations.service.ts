@@ -30,6 +30,8 @@ export const BROWSER_PDF_OPERATION_LIMITS = Object.freeze({
 	repeatCopies: 100_000,
 	outputBytes: 128 * 1024 * 1024,
 	idleMilliseconds: 30_000,
+	requestMilliseconds: 120_000,
+	pendingRequests: 8,
 });
 
 interface WorkerRequest {
@@ -48,6 +50,8 @@ interface PendingRequest {
 	id: number;
 	operation: BrowserPdfOperation;
 	request: WorkerRequest;
+	inputBytes: number;
+	deadline?: ReturnType<typeof setTimeout>;
 	signal?: AbortSignal;
 	resolve(bytes: Uint8Array<ArrayBuffer>): void;
 	reject(error: BrowserPdfOperationError): void;
@@ -63,7 +67,7 @@ function exactCopy(bytes: Uint8Array): ArrayBuffer {
 	return copy.buffer;
 }
 
-function validateMergeInputs(inputs: readonly Uint8Array[]): void {
+function validateMergeInputs(inputs: readonly Uint8Array[]): number {
 	if (!Array.isArray(inputs) || inputs.length < 1 || inputs.length > BROWSER_PDF_OPERATION_LIMITS.mergeInputs) {
 		throw failure('merge', `merge requires between 1 and ${BROWSER_PDF_OPERATION_LIMITS.mergeInputs} PDF inputs`);
 	}
@@ -77,6 +81,7 @@ function validateMergeInputs(inputs: readonly Uint8Array[]): void {
 			throw failure('merge', `aggregate PDF inputs exceed ${BROWSER_PDF_OPERATION_LIMITS.aggregateInputBytes} bytes`);
 		}
 	}
+	return total;
 }
 
 function validateRepeatInput(input: Uint8Array, copies: number): void {
@@ -90,11 +95,11 @@ function validateRepeatInput(input: Uint8Array, copies: number): void {
 
 function isWorkerResponse(value: unknown): value is WorkerResponse {
 	if (!value || typeof value !== 'object') return false;
-  const response = value as { id?: unknown; ok?: unknown; bytes?: unknown; code?: unknown; message?: unknown };
+	const response = value as { id?: unknown; ok?: unknown; bytes?: unknown; code?: unknown; message?: unknown };
 	if (!Number.isSafeInteger(response.id) || typeof response.ok !== 'boolean') return false;
 	if (response.ok) return response.bytes instanceof ArrayBuffer;
 	return typeof response.message === 'string'
-		&& ['INVALID_INPUT', 'PDF_INVALID', 'OVERFLOW', 'CANCELLED', 'ENGINE_UNAVAILABLE'].includes(String(response.code));
+		&& typeof response.code === 'string' && ['INVALID_INPUT', 'PDF_INVALID', 'OVERFLOW', 'CANCELLED', 'ENGINE_UNAVAILABLE'].includes(response.code);
 }
 
 /** Create the optional local PDF operation bridge. The worker starts on first use. */
@@ -111,7 +116,8 @@ export function createBrowserPdfOperations(assetsUrl: URL): BrowserPdfOperations
 		idleTimer = undefined;
 	}
 
-	function removeAbortListener(request: PendingRequest): void {
+	function releaseRequest(request: PendingRequest): void {
+		clearTimeout(request.deadline);
 		request.removeAbortListener?.();
 		request.removeAbortListener = undefined;
 	}
@@ -128,14 +134,14 @@ export function createBrowserPdfOperations(assetsUrl: URL): BrowserPdfOperations
 		idleTimer = setTimeout(terminateWorker, BROWSER_PDF_OPERATION_LIMITS.idleMilliseconds);
 	}
 
-	function failAll(error: BrowserPdfOperationError): void {
+	function failAll(message: string, code: BrowserPdfOperationCode = 'ENGINE_UNAVAILABLE'): void {
 		const failed = [...(active ? [active] : []), ...queued];
 		active = undefined;
 		queued.length = 0;
 		terminateWorker();
 		for (const request of failed) {
-			removeAbortListener(request);
-			request.reject(error);
+			releaseRequest(request);
+			request.reject(failure(request.operation, message, code));
 		}
 	}
 
@@ -149,17 +155,23 @@ export function createBrowserPdfOperations(assetsUrl: URL): BrowserPdfOperations
 		}
 		worker = instance;
 		instance.onmessage = ({ data }: MessageEvent<unknown>) => {
-			if (!isWorkerResponse(data) || !active || data.id !== active.id) return;
+			if (worker !== instance || !active) return;
+			if (!isWorkerResponse(data) || data.id !== active.id) {
+				failAll('The browser PDF worker returned an invalid response');
+				return;
+			}
 			const request = active;
 			active = undefined;
-			removeAbortListener(request);
-			if (data.ok) request.resolve(new Uint8Array(data.bytes));
-      else request.reject(failure(request.operation, data.message, data.code));
+			releaseRequest(request);
+			if (!data.ok) request.reject(failure(request.operation, data.message, data.code));
+			else if (data.bytes.byteLength > BROWSER_PDF_OPERATION_LIMITS.outputBytes) {
+				request.reject(failure(request.operation, 'The browser PDF output exceeds the size limit', 'OVERFLOW'));
+			} else request.resolve(new Uint8Array(data.bytes));
 			scheduleWorkerDisposal();
 			pump();
 		};
 		instance.onerror = instance.onmessageerror = () => {
-			failAll(failure(active?.operation ?? 'merge', 'The browser PDF worker stopped unexpectedly', 'ENGINE_UNAVAILABLE'));
+			if (worker === instance) failAll('The browser PDF worker stopped unexpectedly');
 		};
 		return instance;
 	}
@@ -172,17 +184,22 @@ export function createBrowserPdfOperations(assetsUrl: URL): BrowserPdfOperations
 		clearIdleTimer();
 		const request = queued.shift()!;
 		if (request.signal?.aborted) {
-			removeAbortListener(request);
+			releaseRequest(request);
 			request.reject(failure(request.operation, 'The browser PDF operation was cancelled', 'CANCELLED'));
 			pump();
 			return;
 		}
 		active = request;
 		try {
-			startWorker().postMessage(request.request);
+			const instance = startWorker();
+			request.deadline = setTimeout(() => {
+				if (active === request) failAll('The browser PDF worker timed out');
+			}, BROWSER_PDF_OPERATION_LIMITS.requestMilliseconds);
+			const buffers = request.request.inputs ?? [request.request.input!];
+			instance.postMessage(request.request, [...buffers]);
 		} catch {
 			active = undefined;
-			removeAbortListener(request);
+			releaseRequest(request);
 			request.reject(failure(request.operation, 'The browser PDF worker is unavailable', 'ENGINE_UNAVAILABLE'));
 			terminateWorker();
 			pump();
@@ -192,7 +209,7 @@ export function createBrowserPdfOperations(assetsUrl: URL): BrowserPdfOperations
 	function abort(request: PendingRequest): void {
 		if (active === request) {
 			active = undefined;
-			removeAbortListener(request);
+			releaseRequest(request);
 			terminateWorker();
 			request.reject(failure(request.operation, 'The browser PDF operation was cancelled', 'CANCELLED'));
 			pump();
@@ -200,15 +217,21 @@ export function createBrowserPdfOperations(assetsUrl: URL): BrowserPdfOperations
 		}
 		const index = queued.indexOf(request);
 		if (index >= 0) queued.splice(index, 1);
-		removeAbortListener(request);
+		releaseRequest(request);
 		request.reject(failure(request.operation, 'The browser PDF operation was cancelled', 'CANCELLED'));
 	}
 
-	function send(operation: BrowserPdfOperation, data: Omit<WorkerRequest, 'id'>, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
+	function send(operation: BrowserPdfOperation, inputBytes: number, prepare: () => Omit<WorkerRequest, 'id'>, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
 		if (signal?.aborted) return Promise.reject(failure(operation, 'The browser PDF operation was cancelled', 'CANCELLED'));
+		// Transferred buffers are detached on this thread, but still occupy worker memory.
+		const pendingBytes = queued.reduce((sum, item) => sum + item.inputBytes, active?.inputBytes ?? 0);
+		if (queued.length + (active ? 1 : 0) >= BROWSER_PDF_OPERATION_LIMITS.pendingRequests
+			|| pendingBytes + inputBytes > BROWSER_PDF_OPERATION_LIMITS.aggregateInputBytes) {
+			return Promise.reject(failure(operation, 'The browser PDF queue is full', 'OVERFLOW'));
+		}
 		const id = ++nextRequestId;
 		return new Promise((resolve, reject) => {
-			const request: PendingRequest = { id, operation, request: { ...data, id }, signal, resolve, reject };
+			const request: PendingRequest = { id, operation, inputBytes, request: { ...prepare(), id }, signal, resolve, reject };
 			if (signal) {
 				const onAbort = () => abort(request);
 				signal.addEventListener('abort', onAbort, { once: true });
@@ -221,15 +244,15 @@ export function createBrowserPdfOperations(assetsUrl: URL): BrowserPdfOperations
 
 	return {
 		merge(inputs, options) {
-			validateMergeInputs(inputs);
-			return send('merge', { operation: 'merge', inputs: inputs.map(exactCopy) }, options?.signal);
+			const bytes = validateMergeInputs(inputs);
+			return send('merge', bytes, () => ({ operation: 'merge', inputs: inputs.map(exactCopy) }), options?.signal);
 		},
 		repeat(input, copies, options) {
 			validateRepeatInput(input, copies);
-			return send('repeat', { operation: 'repeat', input: exactCopy(input), copies }, options?.signal);
+			return send('repeat', input.byteLength, () => ({ operation: 'repeat', input: exactCopy(input), copies }), options?.signal);
 		},
 		dispose() {
-			failAll(failure(active?.operation ?? queued[0]?.operation ?? 'merge', 'The browser PDF worker was disposed', 'CANCELLED'));
+			failAll('The browser PDF worker was disposed', 'CANCELLED');
 		},
 	};
 }
