@@ -231,7 +231,8 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
         expect(native).toContain(`/releases/tag/core%2Fv${coreVersion}`);
         expect(native).not.toContain('data-downloads-table="assets"');
         expect(native).not.toContain("yampdf-worker-linux-x64-glibc");
-        expect(native).not.toContain("downloads.ui.js");
+        expect(native).toContain("downloads.ui.js");
+        expect(native).toContain(`data-package="${lane}"`);
       }
     }
     expect(spanish).toContain("Archivos del release del proyecto");
@@ -383,6 +384,7 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
             ] };
             await browser.client.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...await point("2026-12-08") });
             expect(await details()).toEqual(measured);
+            expect(await browser.client.evaluate(`document.getElementById('downloads-share-name').hidden`)).toBe(true);
             expect(await browser.client.evaluate(`(() => {
               const chart = document.querySelector('.downloads__chart');
               const bars = [...chart.querySelector('[data-day="2026-12-08"]').children].map(node => node.getBoundingClientRect());
@@ -411,6 +413,9 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
               ["TypeScript/JavaScript · yampdf", "0"], ["Test · test-daily-package", missing],
             ] });
             expect(await browser.client.evaluate(`document.documentElement.scrollWidth <= document.documentElement.clientWidth`)).toBe(true);
+            await browser.client.evaluate(`document.querySelector('.downloads__share-list button').click()`);
+            expect(await details()).toMatchObject({ visible: false });
+            expect(await browser.client.evaluate(`document.getElementById('downloads-share-name').hidden`)).toBe(false);
             await browser.client.evaluate(`window.scrollTo(0, 0)`);
           }
           expect(await browser.client.evaluate(`(() => {
@@ -682,5 +687,18 @@ test("secondary channel details are localized and expose only verified links", (
     expect(html.match(/href="https:\/\/example\.test\/docs"/gu)).toHaveLength(1);
     expect(html).toContain(publishedLabel);
     expect(html).not.toContain("npm install");
+  }
+});
+
+test("native detail and overview count the shared C and C++ archive once outside all package totals", () => {
+  const count = { languages: ["c", "cpp"], version: "0.19.7", downloads: 159,
+    observedAt: generatedAt, releaseUrl: "https://github.com/CartagoGit/yampdf/releases/tag/core/v0.19.7" };
+  for (const packageId of [undefined, "c", "cpp"]) {
+    const html = render(h(DownloadsView, {
+      locale: "es", prefix: "/es/", snapshot: null, catalog, nativeChannels, archiveCounters: [count], packageId,
+    }));
+    expect(html.match(/data-archive-count="159"/g)).toHaveLength(1);
+    expect(html).toContain("C / C++");
+    expect(html).not.toContain('data-downloads-daily-total="159"');
   }
 });

@@ -11,6 +11,8 @@ export type Lang = PreviewLinkLocale;
 
 export const STRINGS = {
 	...PREVIEW_CHROME_TRANSLATIONS,
+	guideData: { en: 'Data guide', es: 'Guía de datos', fr: 'Guide des données', pt: 'Guia de dados' },
+	guideCode: { en: 'Code guide', es: 'Guía de código', fr: 'Guide du code', pt: 'Guia de código' },
 	htmlLabel: { en: 'HTML', es: 'HTML', fr: 'HTML', pt: 'HTML' },
 	cssLabel: { en: 'CSS', es: 'CSS', fr: 'CSS', pt: 'CSS' },
 	sizeLabel: { en: 'Page size', es: 'Tamaño', fr: 'Taille de page', pt: 'Tamanho da página' },
@@ -58,6 +60,12 @@ export const STRINGS = {
 	mergePdfQueuePage: { en: 'Queue page', es: 'Página de la lista', fr: 'Page de file d\'attente', pt: 'Página da fila' },
 	mergePdfPrevious: { en: 'Previous', es: 'Anterior', fr: 'Précédent', pt: 'Anterior' },
 	mergePdfNext: { en: 'Next', es: 'Siguiente', fr: 'Suivant', pt: 'Próximo' },
+	pdfTools: { en: 'Merge or repeat', es: 'Unir o repetir', fr: 'Fusionner ou répéter', pt: 'Unir ou repetir' },
+	repeatPdfAction: { en: 'Repeat PDF', es: 'Repetir PDF', fr: 'Répéter le PDF', pt: 'Repetir PDF' },
+	repeatPdfReady: { en: 'Repeated PDF', es: 'PDF repetido', fr: 'PDF répété', pt: 'PDF repetido' },
+	useCurrentPdf: { en: 'Add displayed PDF', es: 'Añadir el PDF visible', fr: 'Ajouter le PDF affiché', pt: 'Adicionar o PDF visível' },
+	browserPdfHelp: { en: 'Add one PDF to repeat it or several to merge them. Files stay in this browser.', es: 'Añade un PDF para repetirlo o varios para unirlos. Los archivos se procesan en este navegador.', fr: 'Ajoutez un PDF pour le répéter ou plusieurs pour les fusionner. Les fichiers restent dans ce navigateur.', pt: 'Adicione um PDF para o repetir ou vários para os unir. Os ficheiros ficam neste navegador.' },
+	browserPdfError: { en: 'Could not create the PDF. Check the files and page limit, then try again.', es: 'No se pudo crear el PDF. Comprueba los archivos y el límite de páginas e inténtalo de nuevo.', fr: 'Création du PDF impossible. Vérifiez les fichiers et la limite de pages, puis réessayez.', pt: 'Não foi possível criar o PDF. Verifique os ficheiros e o limite de páginas e tente novamente.' },
 	mergePdfAction: { en: 'Merge PDFs', es: 'Unir PDF', fr: 'Fusionner les PDF', pt: 'Unir PDFs' },
 	mergePdfDrop: { en: 'Drop PDFs here, then arrange them in output order.', es: 'Suelta los PDF y ordénalos como quieras que aparezcan.', fr: 'Déposez les PDF ici, puis organisez-les dans l\'ordre de sortie.', pt: 'Solte os PDFs aqui e organize-os na ordem de saída.' },
 	mergePdfChoose: { en: 'Choose PDFs', es: 'Elegir PDF', fr: 'Choisissez des PDF', pt: 'Escolha PDFs' },

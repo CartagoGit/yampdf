@@ -80,7 +80,9 @@ export function DownloadsChart({ series, locale, prefix, end, days, interactive,
 	interactive: boolean;
 }) {
 	const [cursor, setCursor] = useState<string | null>(null);
-	const [showDetails, setShowDetails] = useState(false);
+	const [tooltip, setTooltip] = useState<'day' | 'share' | null>(null);
+	const showDetails = tooltip === 'day';
+	const dismissDay = () => setTooltip(current => current === 'day' ? null : current);
 	const text = downloadsCopy[locale];
 	const number = new Intl.NumberFormat(locale);
 	const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' });
@@ -106,7 +108,7 @@ export function DownloadsChart({ series, locale, prefix, end, days, interactive,
 	const activeDate = date.format(active.day);
 	const describe = (iso: string) => {
 		setCursor(iso);
-		setShowDetails(true);
+		setTooltip('day');
 	};
 	const period = date.formatRange(firstDay, lastDay);
 	const rolling = npmWeek ? npmVersionShares(observations) : [];
@@ -132,10 +134,10 @@ export function DownloadsChart({ series, locale, prefix, end, days, interactive,
 				</ul>
 				<div class="downloads__plot"
 					onPointerLeave={event => {
-						if (event.pointerType === 'mouse' && !event.currentTarget.contains(document.activeElement)) setShowDetails(false);
+						if (event.pointerType === 'mouse' && !event.currentTarget.contains(document.activeElement)) dismissDay();
 					}}
 					onKeyDown={event => {
-						if (event.key === 'Escape' && showDetails) setShowDetails(false);
+						if (event.key === 'Escape' && showDetails) dismissDay();
 					}}>
 					<div class="downloads__scale" aria-hidden="true">
 						<span>{number.format(max)}</span>
@@ -143,7 +145,7 @@ export function DownloadsChart({ series, locale, prefix, end, days, interactive,
 						<span>0</span>
 					</div>
 					<div class="downloads__bars" role="group" aria-label={text.chart}
-						onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setShowDetails(false); }}
+						onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) dismissDay(); }}
 						onKeyDown={event => {
 							const buttons = [...event.currentTarget.querySelectorAll('button')];
 							const index = buttons.indexOf(event.target as HTMLButtonElement);
@@ -184,7 +186,8 @@ export function DownloadsChart({ series, locale, prefix, end, days, interactive,
 				</div>
 			</Fragment> : <p>{text.noFreshMeasurement}</p>}
 			</AppPanel>
-			<DownloadsShare items={shares} versions={versions.length > 0} rolling={rolling.length > 0} locale={locale} period={period} interactive={interactive} />
+			<DownloadsShare tooltip={tooltip === 'share'} onTooltip={visible => setTooltip(current =>
+				visible ? 'share' : current === 'share' ? null : current)} items={shares} versions={versions.length > 0} rolling={rolling.length > 0} locale={locale} period={period} interactive={interactive} />
 		</div>
 	);
 }
