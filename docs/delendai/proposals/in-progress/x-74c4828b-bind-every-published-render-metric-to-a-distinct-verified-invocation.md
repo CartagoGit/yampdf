@@ -2,7 +2,7 @@
 id: x-74c4828b
 title: "Bind every published render metric to a distinct verified invocation"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-31
