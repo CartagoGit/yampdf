@@ -12,14 +12,47 @@ export interface SdkOperationExample {
 }
 
 const operationExampleLanguages = new Set(['ts', 'js', 'python', 'php', ...SDK_EXAMPLE_ONLY_LANGUAGES]);
-const sampleDocument: NeutralJob = { contractVersion: 0, operation: 'render', html: '<main><h1>Shipping label</h1><p>Parcel 01</p></main>', size: ['105mm', '148mm'] };
+const parcelStyles = `
+@page { margin: 0 }
+body { margin: 0; color: #142944; font: 11pt/1.45 sans-serif; print-color-adjust: exact }
+main { padding: 8mm; border-top: 3mm solid #16766b }
+header, footer { display: flex; justify-content: space-between; font-size: 9pt }
+h1 { margin: 9mm 0 4mm; font-size: 23pt; letter-spacing: -1px }
+section { padding: 5mm; background: #e4f3ee }
+strong { display: block; font-size: 15pt }
+p { margin: 6mm 0 }
+footer { border-top: 1pt solid; padding-top: 3mm }
+`.trim();
+
+function parcelDocument(title: string, details: string): NeutralJob {
+	return {
+		contractVersion: 0,
+		operation: 'render',
+		size: ['105mm', '148mm'],
+		styles: [{ type: 'css', content: parcelStyles }],
+		html: `<main>
+<header><b>NORTH / PRESS</b>Order NP-2048</header>
+<h1>${title}</h1>
+${details}
+<footer><b>Parcel 01 of 01</b>1.4 kg</footer>
+</main>`,
+	};
+}
+
+const sampleDocument = parcelDocument('Shipping label', `<section>DELIVER TO
+<strong>Studio Juniper</strong>18 Paper Lane<br>Portland, OR 97205<br>United States</section>
+<p>GROUND / PDX 04<br>Tracking code NP-2048-01</p>`);
+const packingSlip = parcelDocument('Packing slip', `<section>STUDIO JUNIPER
+<strong>3 items</strong>2 × Field notebook / A5<br>1 × Print folio / Linen</section>
+<p>Pack flat in a rigid mailer.<br>Enclose the return form.</p>`);
+
 const renderExamples: Record<NeutralJob['operation'], NeutralJob> = {
 	render: sampleDocument,
 	repeat: { ...sampleDocument, operation: 'repeat', repeat: { count: 3 } },
 	renderBatch: {
 		contractVersion: 0,
 		operation: 'renderBatch',
-		documents: [sampleDocument, { ...sampleDocument, html: '<main><h1>Packing slip</h1><p>Parcel 01</p></main>' }],
+		documents: [sampleDocument, packingSlip],
 	},
 };
 
