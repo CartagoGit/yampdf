@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.32 - 2026-12-31
+
+### Added
+
+- Generate verified file operations and print jobs across native SDKs
+
 ## 0.1.31 - 2026-12-31
 
 ### Added
