@@ -2,7 +2,7 @@
 id: x-7f9150c9
 title: "Center compact equal navigation targets across the Pages workspace"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-31
@@ -29,7 +29,7 @@ The full width navigation stretches each of five destinations to fill all availa
 - global_gate: none
 
 ### S1 — Size the navigation to a compact centered group and verify its bounds
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-2f0ed755, x-6a17ba2a]
 - **Files**: `libs/app-shell/_workspace-navigation.scss`, `apps/docs/tests/site-shell.spec.ts`, `apps/docs/tests/content-layout.spec.ts`, `apps/downloads/src/styles/downloads.scss`
 - **Gate**: type
@@ -37,6 +37,9 @@ The full width navigation stretches each of five destinations to fill all availa
 - acceptance:
   - "Run `bun test apps/docs/tests/site-shell.spec.ts` with all four locales and common phone, laptop and desktop widths."
   - "Run `bun run validate` after the browser checks."
+- shipped-in: `b5b39fa038d3`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -46,4 +49,4 @@ The full width navigation stretches each of five destinations to fill all availa
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-31T00:17:57.345Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-7f9150c9-all/compact-header"}
+- ledger: {"activeMs":604644,"agent":"gpt-6.3-astra","at":"2026-12-31T00:17:57.345Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"},{"model":"gpt-6.2-sol","role":"subagent"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-7f9150c9-all/compact-header","wallMs":604644}
