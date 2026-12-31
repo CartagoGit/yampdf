@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -32,6 +33,15 @@ test.skipIf(!enabled)("Pages merges and repeats PDF bytes locally and downloads 
   });
   try {
     await buildDocs("/", dist, { nativeGallery: false });
+    const studio = join(dist, "assets/studio");
+    const gallery = await Promise.all(["label", "proposal"].map(async (templateId, index) => {
+      const bytes = Buffer.from(onePagePdf(index ? 540 : 360), "base64");
+      const sha256 = createHash("sha256").update(bytes).digest("hex");
+      await Bun.write(join(studio, sha256 + ".pdf"), bytes);
+      const { pages, boxesMm } = inspectPreviewPdf(bytes);
+      return [sha256, { templateId, sha256, bytes: bytes.length, pages, boxesMm }];
+    }));
+    await Bun.write(join(studio, "gallery.json"), JSON.stringify(Object.fromEntries(gallery)));
     const browser = await openOwnedPreviewBrowser({
       root, enginePath: engine(), url: new URL("es/preview/", server.url).href, profilePrefix: "studio-operations-",
       width: 1280, height: 800, noSandbox: process.platform === "linux",
@@ -41,7 +51,7 @@ test.skipIf(!enabled)("Pages merges and repeats PDF bytes locally and downloads 
     });
     try {
       expect(loads).toBe(0);
-      const run = (action: "merge" | "repeat" | "cancel") => browser.client.evaluate(`(async () => {
+      const run = (action: "merge" | "repeat" | "cancel", sample = false) => browser.client.evaluate(`(async () => {
         const action = '${action}';
         const find = selector => document.querySelector(selector);
         const wait = async (probe, label) => {
@@ -54,12 +64,26 @@ test.skipIf(!enabled)("Pages merges and repeats PDF bytes locally and downloads 
         };
         if (!find('#operationType option[value=merge]') || !find('#operationType option[value=repeat]')) throw Error("Incomplete operation catalog");
         const previous = find("#downloadPdf").href;
-        if (action === "cancel") find(".pdf-merge__trigger").click();
-        else {
+        if (action !== "cancel") {
           const operation = find("#operationType");
           operation.value = action;
           operation.dispatchEvent(new Event("change", { bubbles: true }));
+          await new Promise(requestAnimationFrame);
+          if (find(".pdf-merge[open]")) throw Error("Operation selection hijacked the file picker");
         }
+        const download = async () => {
+          await wait(() => !find(".pdf-merge[open]") && find("#downloadPdf").href !== previous, "Publish result");
+          const link = find("#downloadPdf");
+          if (!link.href.startsWith("blob:") || !link.getBoundingClientRect().width) throw Error("Missing download");
+          const bytes = new Uint8Array(await (await fetch(link.href)).arrayBuffer());
+          return btoa(String.fromCharCode(...bytes));
+        };
+        if (${sample}) {
+          await wait(() => find("#tryPdfExample:enabled:not([hidden])")?.getBoundingClientRect().width, "Show examples");
+          find("#tryPdfExample").click();
+          return download();
+        }
+        find(".pdf-merge__trigger").click();
         await wait(() => find(".pdf-merge[open]"), 'Open dialog');
         if (action === "merge") {
           const transfer = new DataTransfer();
@@ -88,11 +112,7 @@ test.skipIf(!enabled)("Pages merges and repeats PDF bytes locally and downloads 
           await new Promise(resolve => setTimeout(resolve, 1200));
           return previous === find("#downloadPdf").href;
         }
-        await wait(() => !find(".pdf-merge[open]") && find("#downloadPdf").href !== previous, "Publish result");
-        const link = find("#downloadPdf");
-        if (!link.href.startsWith("blob:") || !link.getBoundingClientRect().width) throw Error("Missing download");
-        const bytes = new Uint8Array(await (await fetch(link.href)).arrayBuffer());
-        return btoa(String.fromCharCode(...bytes));
+        return download();
       })()`);
       for (const action of ["merge", "repeat"] as const) {
         const bytes = Buffer.from(await run(action) as string, "base64");
@@ -100,8 +120,24 @@ test.skipIf(!enabled)("Pages merges and repeats PDF bytes locally and downloads 
         expect(pdf.pages).toBe(action === "merge" ? 2 : 6);
         expect(pdf.boxesMm.map(box => Math.round(box.w * 72 / 25.4))).toEqual(action === "merge" ? [360, 540] : [360, 540, 360, 540, 360, 540]);
       }
+      for (const action of ["merge", "repeat"] as const) {
+        const pdf = inspectPreviewPdf(Buffer.from(await run(action, true) as string, "base64"));
+        expect(pdf.boxesMm.map(box => Math.round(box.w * 72 / 25.4))).toEqual(action === "merge" ? [360, 540] : [360, 360, 360]);
+      }
       delay = true;
       expect(await run("cancel")).toBe(true);
+      expect(await browser.client.evaluate(`(async () => {
+        const sample = document.querySelector("#tryPdfExample");
+        const link = document.querySelector("#downloadPdf");
+        const previous = link.href;
+        sample.click();
+        if (!sample.disabled || !sample.hasAttribute("aria-busy")) return false;
+        const operation = document.querySelector("#operationType");
+        operation.value = "render";
+        operation.dispatchEvent(new Event("change", { bubbles: true }));
+        await new Promise(resolve => setTimeout(resolve, 1200));
+        return sample.hidden && !sample.hasAttribute("aria-busy") && link.href === previous;
+      })()`)).toBe(true);
       expect(loads).toBeGreaterThan(0);
       expect(writes).toEqual([]);
     } finally { await browser.close(); }

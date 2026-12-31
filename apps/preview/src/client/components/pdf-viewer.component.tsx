@@ -11,7 +11,10 @@ export function PdfViewerComponent() {
 					<h2 id="resultTitle" data-i18n="resultPanel" tabIndex={-1}>Result</h2>
 					<WorkspaceJump destination="editor" />
 				</div>
-				<div id="pdfMergeMount" />
+				<div className="result-viewer__actions">
+					<AppActionButton id="tryPdfExample" className="btn" type="button" data-i18n="tryPdfExample" hidden>Try example</AppActionButton>
+					<div id="pdfMergeMount" />
+				</div>
 				<div className="viewer-bar result-viewer__bar">
 					<div className="viewer-caption result-viewer__caption">
 						<span className="viewer-title" data-i18n="previewFrame">PDF preview</span>
