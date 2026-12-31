@@ -68,11 +68,7 @@ pub(crate) fn execute_controlled(input: &Value, opts: &PlannerOptions, cancel: &
             let sheet_pt = contract_sheet_to_pt(cj.get("sheet").unwrap())?;
             let [margin_pt, gap_pt] = compose_offsets_pt(&cj)?;
             let inputs = cj.get("inputs").and_then(|v| v.as_array()).unwrap();
-            let mut bufs = Vec::new();
-            for (i, v) in inputs.iter().enumerate() {
-                let p = v.as_str().unwrap_or("");
-                bufs.push(std::fs::read(p).map_err(|_| YamPdfError::new(crate::contract::errors_constant::RESOURCE_MISSING, "compose", format!("pdf not found: {p} (input {i})")))?);
-            }
+            let bufs = crate::io::source_reader_service::read_pdf_inputs(inputs, "compose", cancel)?;
             let res = crate::pdf::compose_service::compose(&bufs, &crate::pdf::compose_service::ComposeOptions { sheet_pt, margin_pt, gap_pt }, "compose")?;
             Ok(res.pdf)
         }
