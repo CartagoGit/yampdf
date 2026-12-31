@@ -4,6 +4,25 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.11.19 - 2026-12-31
+
+### Added
+
+- Project trusted data variant rows locally
+- Complete trusted row projection controls
+- Project trusted row in static Pages studio
+
+### Changed
+
+- Prepare YamPdf 0.73.0 with trusted Preview row selection, print and export
+- Fix Preview row choices when selecting a data preset in Pages and the CLI
+
+### Fixed
+
+- Resolve roots across worktrees and packages
+- Keep data rows and their themed picker inside narrow panels
+- Translate the open row picker when the language changes
+
 ## 0.11.18 - 2026-12-31
 
 ### Changed

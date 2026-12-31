@@ -24,11 +24,15 @@ import { capturePreviewStylesheet, previewStylesheetRevision } from './preview-s
 import { BRAND_ASSET_DIRECTORY, BRAND_ASSETS, brandAssetHref } from '../../../libs/app-shell/brand-assets.constant.ts';
 import { nativeEngineStatus, preparePreviewTestBrowser, verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
+import { repositoryRootsFrom } from '../../../libs/native/repository-root.helper.ts';
 import { provisionPackagedWorker } from '../../../product/yampdf/bindings/ts/src/client.service.ts';
 import { PreviewChrome } from '../../../libs/app-shell/preview-chrome.component.tsx';
+import { DataWorkspaceComponent } from '../src/client/components/data-workspace.component.tsx';
+import { STRINGS } from '../src/client/i18n.ui.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../..');
+const BROWSER_FIXTURE_ROOT = repositoryRootsFrom(ROOT).sharedRoot;
 const css = readPreviewStyleSource();
 const html = readPreviewViewSource();
 const chromeMarkup = render(h(PreviewChrome, { translateInPlace: true }));
@@ -189,6 +193,23 @@ async function closeDesignFixture(): Promise<void> {
 afterEach(closeDesignFixture);
 afterAll(closeDesignFixture);
 
+test('Data workspace exposes an accessible trusted registry row preview', () => {
+	const markup = render(h(DataWorkspaceComponent, {}));
+	expect(markup).toContain('id="dataVariantRow"');
+	expect(markup).toContain('aria-describedby="dataVariantRowStatus"');
+	expect(markup).toContain('id="dataVariantProjectedHtml"');
+	expect(markup).toContain('id="copyDataVariantHtml"');
+	expect(markup).toContain('id="copyDataVariantHtmlStatus"');
+	expect(markup).toContain('role="status" aria-live="polite"');
+	expect(markup).toContain('data-i18n="dataVariantTrustNote"');
+	expect(STRINGS.copyCodeTitle).toMatchObject({ en: 'Copy source code', es: 'Copiar código fuente', fr: 'Copier le code source', pt: 'Copiar código-fonte' });
+	expect(STRINGS.dataVariantRowLabel).toMatchObject({ fr: 'Prévisualiser une ligne de données', pt: 'Pré-visualizar uma linha de dados' });
+	expect(STRINGS.dataVariantRowNumber).toMatchObject({ en: 'Row number', es: 'Número de fila', fr: 'Numéro de ligne', pt: 'Número da linha' });
+	expect(STRINGS.dataVariantRowClear).toMatchObject({ en: 'Clear row selection', es: 'Quitar selección de fila', fr: 'Effacer la sélection de ligne', pt: 'Limpar seleção da linha' });
+	expect(STRINGS.dataVariantCallbackIncompatible.en).toContain('SDK or CLI');
+	expect(STRINGS.dataVariantCallbackIncompatible.es).toContain('SDK o CLI');
+});
+
 test('native HTML/CSS Preview publishes the visible PDF', async () => {
 	const server = await createPreviewServer({ port: 0 });
 	try {
@@ -207,7 +228,7 @@ async function exerciseNativePreview(url: string): Promise<void> {
 	const results: Array<{ width: number; height: number; language: string; pdfSha256: string }> = [];
 	for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 		const owned = await openOwnedPreviewBrowser({
-			root: ROOT, enginePath, url, profilePrefix: 'design-native-browser-', width, height,
+			root: BROWSER_FIXTURE_ROOT, enginePath, url, profilePrefix: 'design-native-browser-', width, height,
 			noSandbox, gracefulClose: true, startupStderr: 'capture',
 			startupError: (error, w, h, diagnostic) => `Native Preview browser ${w}×${h}: ${error}\n${diagnostic}`,
 			defaultEvaluateTimeoutMs: 5_000,
@@ -469,7 +490,7 @@ async function navigateBrowser(width: number, height: number): Promise<void> {
 	await closeDesignBrowser();
 	const { url } = await getDesignServer();
 	browserProcess = spawnOwnedPreviewBrowserProcess({
-		root: ROOT, profilePrefix: 'design-browser', enginePath,
+		root: BROWSER_FIXTURE_ROOT, profilePrefix: 'design-browser', enginePath,
 		args: ['--no-sandbox', '--disable-dev-shm-usage', '--remote-debugging-port=0', `--window-size=${width},${height}`, url],
 	});
 	const { process: child, profile } = browserProcess;
@@ -506,9 +527,10 @@ async function navigateBrowser(width: number, height: number): Promise<void> {
 test('export controls keep matching heights across SDK choices', async () => {
 	for (const width of [1440, 960, 390, 320]) {
 		await navigateBrowser(width, 900);
+		await waitFor(async () => await browser!.evaluate(`document.getElementById('summaryLanguage').options.length > 0`) === true ? true : null, 30_000);
 		expect(await browser!.evaluate(inspectExportControls), String(width)).toEqual([]);
 	}
-}, 60_000);
+}, 120_000);
 
 test('stacked panel shortcuts move keyboard focus without changing the URL', async () => {
 	for (const [width, height, reducedMotion] of [[320, 568, true], [390, 844, false], [960, 844, true], [961, 844, true], [1440, 900, false]] as const) {
@@ -2304,7 +2326,7 @@ test('fresh workspaces reach the canvas before downloading editor tools and load
 		try {
 			for (const [width, height] of startupViewports) {
 				const owned = await openOwnedPreviewBrowser({
-					root: ROOT,
+					root: BROWSER_FIXTURE_ROOT,
 					enginePath,
 					url: 'about:blank',
 					profilePrefix: 'design-startup-browser-',
@@ -2433,7 +2455,7 @@ test('projection trust and one-run consent stay reachable across themes and view
 		let ownedBrowser: OwnedPreviewBrowser | null = null;
 		try {
 			ownedBrowser = await openOwnedPreviewBrowser({
-				root: ROOT,
+				root: BROWSER_FIXTURE_ROOT,
 				enginePath,
 				url: (await getDesignServer()).url,
 				profilePrefix: 'design-consent-browser-',
@@ -2522,7 +2544,7 @@ test('owned page reload and stylesheet reload stay attached at desktop and mobil
 			let ownedBrowser: OwnedPreviewBrowser | null = null;
 			try {
 				ownedBrowser = await openOwnedPreviewBrowser({
-					root: ROOT,
+					root: BROWSER_FIXTURE_ROOT,
 					enginePath,
 					url: server.url,
 					profilePrefix: 'design-owned-navigation-',

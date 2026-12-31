@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { PreviewCdpClient } from './devtools-browser.helper.ts';
+import { PreviewCdpClient, withPreviewBrowserSession } from './devtools-browser.helper.ts';
 
 type Listener = (event: Event | { data: string }) => void;
 
@@ -116,4 +116,39 @@ test('bootstrap keeps waiting when only a stale loader or a subframe navigated',
 	} finally {
 		socket.close();
 	}
+});
+
+for (const failure of ['open', 'exercise', 'close', 'none'] as const) {
+	test('Preview session awaits teardown when failure stage is ' + failure, async () => {
+		const events: string[] = [];
+		const stage = async (name: string) => {
+			await Promise.resolve();
+			events.push(name);
+			if (failure === name) throw new Error(name);
+		};
+		const session = withPreviewBrowserSession(
+			{ stopAndWaitForClientBuild: () => stage('stop') },
+			async () => {
+				await stage('open');
+				return { close: () => stage('close') };
+			},
+			() => stage('exercise'),
+		);
+		if (failure === 'none') await session;
+		else await expect(session).rejects.toThrow(failure);
+		expect(events).toEqual(failure === 'open' ? ['open', 'stop'] : ['open', 'exercise', 'close', 'stop']);
+	});
+}
+
+test('Preview session preserves the assertion and both cleanup failures in order', async () => {
+	const assertion = new Error('assertion');
+	const browserExit = new Error('browser exit');
+	const serverExit = new Error('server exit');
+	const failure = await withPreviewBrowserSession(
+		{ stopAndWaitForClientBuild: async () => { throw serverExit; } },
+		async () => ({ close: async () => { throw browserExit; } }),
+		async () => { throw assertion; },
+	).catch((error: unknown) => error);
+	expect(failure).toBeInstanceOf(AggregateError);
+	expect((failure as AggregateError).errors).toEqual([assertion, browserExit, serverExit]);
 });

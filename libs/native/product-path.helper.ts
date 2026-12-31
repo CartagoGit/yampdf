@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 interface ComponentPath {
 	path?: unknown;
@@ -19,6 +19,16 @@ export interface ProductPaths {
 		dotnet?: string;
 		java?: string;
 	};
+}
+
+/** Resolve the core source for a checkout or an extracted package layout. */
+export function productCorePath(repoRoot: string): string {
+	const root = resolve(repoRoot);
+	if (existsSync(join(root, 'releases/components.json'))) return productPaths(root).core;
+	for (const candidate of [join(root, 'core'), join(root, 'product/yampdf/core')]) {
+		if (existsSync(join(candidate, 'Cargo.toml'))) return candidate;
+	}
+	return join(root, 'core');
 }
 
 /** Resolve the product source roots from the release registry. */

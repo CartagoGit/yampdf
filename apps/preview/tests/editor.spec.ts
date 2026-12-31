@@ -6,6 +6,9 @@ import { basename, join } from 'node:path';
 import { highlightHtml, highlightCss, highlightJson, highlightProjection, highlightSdk } from '../src/client/highlight.ui.ts';
 import { sourceDiagnosticFromError, styleSourceDiagnosticFromError, validateBrowserProjectionSource, validateHtmlSource, validateJsonArraySource, validateStyleSource } from '../src/client/code-diagnostics.ui.ts';
 import { BUILTIN_EXAMPLES, loadUserExamples, saveUserExample, updateUserExample, deleteUserExample, allExamples, examplePublicationIdentity, exportUserExamples, importUserExamples, parseTemplateArchive, TEMPLATE_ARCHIVE_FORMAT, TEMPLATE_ARCHIVE_VERSION, type StorageAdapter } from '../src/client/examples.ui.ts';
+import { BUILTIN_DATA_PRESETS } from '../src/client/data-presets.ui.ts';
+import { projectTrustedDataVariantRow, supportsTrustedDataVariantProjection, TRUSTED_DATA_VARIANT_PROJECTION } from '../src/client/data-variant-preview.ui.ts';
+import dataVariantsRegistry from '../templates/data-variants.registry.json';
 import { ACTUAL_TEMPLATE_ID, DuplicateRecordNameError, selectTemplateRecordIdentity, templateManagerEntries } from '../src/client/template-manager.ui.ts';
 import { createPublicationIdentity } from '../src/client/publication-identity.model.ts';
 import { buildSdkSourceSet } from '../src/client/sdk-source.registry.ts';
@@ -42,6 +45,37 @@ describe('authoring workflow labels', () => {
 		expect(editor).toContain('data-i18n="editorTabTemplates" data-i18n-title="templateLibraryTabLabel" data-i18n-aria-label="templateLibraryTabLabel"');
 		expect(editor).toContain('data-i18n-title="renderBtn" data-i18n-aria-label="renderBtn"');
 		expect(operation).toContain("'data-i18n-title': 'operationInputReferenceTitle'");
+	});
+});
+
+describe('trusted registry row projection', () => {
+	test('projects edited invoice values through the bundled safe implementation and rejects custom runtimes', () => {
+		const invoice = BUILTIN_EXAMPLES.find(({ id }) => id === 'invoice');
+		const preset = BUILTIN_DATA_PRESETS.find(({ id }) => id === 'invoice-research');
+		expect(invoice?.html).toContain('data-print-field="invoiceNumber"');
+		expect(preset?.data[0]).toBeDefined();
+		const row = { ...(preset?.data[0] as Record<string, unknown>), copy: '<script>changed</script>', invoiceNumber: 'INV<&"' };
+		const projected = projectTrustedDataVariantRow(row, { html: invoice!.html });
+		// Execute only the checked-in trusted registry in this Bun test; browser flows never compile callbacks.
+		const bundledRegistryProject = new Function('item', 'base', dataVariantsRegistry.projection) as (item: unknown, base: { html: string }) => { html: string };
+		expect(projected).toEqual(bundledRegistryProject(row, { html: invoice!.html }));
+		expect(projected.html).toContain('&lt;script&gt;changed&lt;/script&gt;');
+		expect(projected.html).toContain('INV&lt;&amp;&quot;');
+		expect(projected.html).not.toContain('<script>changed</script>');
+		expect(supportsTrustedDataVariantProjection('web-js', TRUSTED_DATA_VARIANT_PROJECTION)).toBe(true);
+		expect(supportsTrustedDataVariantProjection('php', TRUSTED_DATA_VARIANT_PROJECTION)).toBe(false);
+		expect(supportsTrustedDataVariantProjection('web-js', 'return item;')).toBe(false);
+	});
+
+	test('selected row jobs use the static projection and never validate or compile edited callback source', () => {
+		const buildRepeatJob = previewCommand.slice(previewCommand.indexOf('async buildRepeatJob('), previewCommand.indexOf('private setDataVariantRowSelection('));
+		expect(buildRepeatJob).toContain('projectTrustedDataVariantRow(row, base)');
+		expect(buildRepeatJob).toContain('this.supportsSelectedRowProjection(state)');
+		const selectedProjectionGate = previewCommand.slice(previewCommand.indexOf('private supportsSelectedRowProjection('), previewCommand.indexOf('private setDataVariantRowSelection('));
+		expect(selectedProjectionGate).toContain('supportsTrustedDataVariantProjection(state.projectionRuntime, state.projection)');
+		expect(buildRepeatJob).toContain('state.dataVariantRowIndex !== null');
+		expect(buildRepeatJob.indexOf('state.dataVariantRowIndex !== null')).toBeLessThan(buildRepeatJob.indexOf('validateProjectionDraft(runtime, state.dataJson, state.projection)'));
+		expect(buildRepeatJob).toContain('operation: \'renderBatch\'');
 	});
 });
 

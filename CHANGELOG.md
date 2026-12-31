@@ -6,6 +6,31 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.73.0] - 2026-12-31
+
+Lifecycle stage: alpha.
+
+- YamPdf Preview 0.11.19. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf Documentation dashboard 0.1.20. See [component changelog](apps/docs/CHANGELOG.md).
+- YamPdf external MCP server 0.1.9. See [component changelog](apps/external-mcp/CHANGELOG.md).
+
+### Added
+
+- Project trusted data variant rows locally
+- Complete trusted row projection controls
+- Project trusted row in static Pages studio
+
+### Changed
+
+- Prepare YamPdf 0.73.0 with trusted Preview row selection, print and export
+- Fix Preview row choices when selecting a data preset in Pages and the CLI
+
+### Fixed
+
+- Resolve roots across worktrees and packages
+- Keep data rows and their themed picker inside narrow panels
+- Translate the open row picker when the language changes
+
 ## [0.72.0] - 2026-12-31
 
 Lifecycle stage: alpha.
