@@ -238,15 +238,27 @@ export function verifyRenderRunSummary(summary: Record<string, unknown>, plan: B
 		if (result?.status !== 'measured' || result.failedAttempts !== 0 || !Array.isArray(observations) || observations.length !== PAIRS) {
 			fail(`does not contain three measured observations for ${id}`);
 		}
+		const observedPairs = new Set<number>();
 		for (const observationValue of observations) {
 			const observation = object(observationValue);
 			const sample = object(observation?.sample);
 			const pair = sample?.pair;
+			if (typeof pair !== 'number' || !pairs.has(pair) || observedPairs.has(pair)) fail(`has invalid or duplicate observation for ${id}`);
+			observedPairs.add(pair);
 			const attempt = attempts.find((entry) => entry.participant === id && entry.pair === pair);
 			const sampler = object(attempt?.sampler);
 			const oracle = object(attempt?.pairOracle);
 			if (!observation || !sample || !attempt || !sampler || !oracle || !finite(sample.wallMs)
-				|| sample.wallMs !== (sampler.wallMs ?? sampler.apiWallMs) || sample.outputBytes !== attempt.outputBytes
+				|| sample.wallMs < 0 || sample.wallMs !== (sampler.wallMs ?? sampler.apiWallMs)
+				|| (sampler.wallMs !== undefined && sampler.apiWallMs !== undefined && sampler.wallMs !== sampler.apiWallMs)
+				|| sample.cpuMs !== (sampler.processTreeCpuMs ?? null)
+				|| (sample.cpuMs !== null && (!finite(sample.cpuMs) || sample.cpuMs < 0))
+				|| sample.peakProcessTreeBytes !== (sampler.peakProcessTreeBytes ?? null)
+				|| (sample.peakProcessTreeBytes !== null && (!finite(sample.peakProcessTreeBytes)
+					|| !Number.isSafeInteger(sample.peakProcessTreeBytes) || sample.peakProcessTreeBytes < 0))
+				// Render participants have no scratch meter. Reject invented measurements, including zero.
+				|| sample.scratchBytes !== null || sample.outputBytes !== attempt.outputBytes
+				|| sample.outputBytes !== sampler.outputBytes
 				|| digest(sample.outputDigest) !== digest(attempt.outputDigest)
 				|| observation.oracleReceiptDigest !== oracle.receiptDigest) fail(`sample does not match its paired invocation for ${id}`);
 		}
