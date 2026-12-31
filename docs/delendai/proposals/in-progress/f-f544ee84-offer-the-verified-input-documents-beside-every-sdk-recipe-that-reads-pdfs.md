@@ -2,7 +2,7 @@
 id: f-f544ee84
 title: "Offer the verified input documents beside every SDK recipe that reads PDFs"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-31
