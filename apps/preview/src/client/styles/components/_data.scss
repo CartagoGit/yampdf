@@ -194,6 +194,7 @@
 	}
 
 	&__item-controls {
+		container: data-controls / inline-size;
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
@@ -211,8 +212,16 @@
 		border-radius: var(--radius-sm);
 		transition: border-color var(--speed) var(--motion-standard), background-color var(--speed) var(--motion-standard), transform var(--speed-fast) var(--motion-standard), opacity var(--speed) var(--motion-standard);
 
-		.field { gap: 3px; }
+		.field { min-width: 0; gap: 3px; }
 		.field-label { font-size: .6rem; }
+		strong { overflow-wrap: anywhere; }
+
+		@container data-controls (max-width: 500px) {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+
+			> :is(.data-item-title, .dialog-copy) { grid-column: 1 / -1; }
+			> .data-item-title + label { grid-column: 1 / -1; }
+		}
 
 		input,
 		select {
@@ -230,18 +239,16 @@
 	gap: var(--space-2);
 	min-width: 0;
 	margin-top: var(--space-3);
-	padding: var(--space-2);
-	border: 1px solid var(--line-soft);
-	border-radius: var(--radius-sm);
-	background: var(--surface);
+	padding: var(--space-3);
+	border-radius: var(--radius-md);
+	background: color-mix(in srgb, var(--accent) 6%, var(--surface));
 
-	h3,
 	.field-label {
 		margin: 0;
 		font-size: .75rem;
 	}
 
-	&__row { max-width: 320px; }
+	&__row { min-width: 0; }
 
 	&__jump {
 		align-items: end;
@@ -279,8 +286,7 @@
 		background: var(--code-bg);
 		color: var(--code-ink);
 		font: 11px/1.45 var(--font-code);
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
+		white-space: pre;
 	}
 }
 
