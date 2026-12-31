@@ -396,8 +396,8 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 			<header class="downloads__heading">
 				{selected && <a class="downloads__back" href={`${prefix}downloads/`}>← {text.backToPackages}</a>}
 				<h1>{selected?.packageName ?? text.title}</h1>
-				{cumulativeOnly.length ? <p class="downloads__links" data-aggregate-only="">
-					{text.cumulativeOnly}
+				{cumulativeOnly.length ? <p class="downloads__aggregates" data-aggregate-only="">
+					<span>{text.cumulativeOnly}</span>
 					{cumulativeOnly.map(counter => <a key={counter.componentId} href={`${prefix}downloads/${counter.componentId}/`}
 						title={`${providerLabel(counter.registry, text)} · ${freshnessTime(counter.observedAt)} UTC`}>
 						<DownloadLanguageIcon id={counter.componentId} locale={locale} prefix={prefix} />{' '}
