@@ -2,7 +2,7 @@
 id: x-58c0a533
 title: "Carry the shared chrome fade across the desktop scroll boundaries"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-31
