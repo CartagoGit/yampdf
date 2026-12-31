@@ -209,9 +209,13 @@ async function evaluateCapabilityUi(
 			const controls = [operation, template, render].map((element) => element.getBoundingClientRect());
 			const noOverlap = controls.every((rect, index) => controls.slice(index + 1).every((next) =>
 				rect.right <= next.left || next.right <= rect.left || rect.bottom <= next.top || next.bottom <= rect.top));
+			byId('editorTabData').click();
+			await new Promise(requestAnimationFrame);
 			const reference = byId('operationInputReference');
+			if (!byId('editorDataPanel').contains(reference)) throw Error('Operation fields escaped the data panel');
 			reference.querySelector('summary').click();
 			const fieldList = byId('operationInputFields');
+			await Promise.all(reference.getAnimations({ subtree: true }).map(animation => animation.finished));
 			const referenceArea = fieldList.getBoundingClientRect();
 			const referenceVisible = reference.open && referenceArea.width > 0
 				&& referenceArea.left >= 0 && referenceArea.right <= innerWidth
@@ -261,6 +265,7 @@ async function evaluateCapabilityUi(
 			exampleLanguage.value = 'java';
 			exampleLanguage.dispatchEvent(new Event('change', { bubbles: true }));
 			const expectedExample = byId('operationSdkExampleSource').dataset.copySource;
+			if (!byId('operationSdkExampleSource').querySelector('span')) throw Error('Java syntax missing');
 			let clipboardSource = '';
 			Object.defineProperty(navigator, 'clipboard', {
 				configurable: true, value: { writeText: async (source) => { clipboardSource = source; } },
@@ -279,6 +284,18 @@ async function evaluateCapabilityUi(
 			const mergeFocusRestored = document.activeElement === launch;
 			groups.querySelector('[data-operation-id="save"]').click();
 			const saveMode = sources.hidden && !transport.hidden && launch.hidden && !dialog.open;
+			const locale = byId('lang');
+			const originalLocale = locale.value;
+			locale.value = 'es';
+			locale.dispatchEvent(new Event('change'));
+			exampleLanguage.value = 'dotnet';
+			exampleLanguage.dispatchEvent(new Event('change'));
+			const localizedSave = byId('templateOperationTitle').textContent.includes('Guardar')
+				&& byId('templateOperationDescription').textContent.startsWith('Escribe')
+				&& byId('templateOperationGroup').textContent === 'Guardar'
+				&& !!byId('operationSdkExampleSource').querySelector('span');
+			locale.value = originalLocale;
+			locale.dispatchEvent(new Event('change'));
 			const saveUsesSupportedExamples = !example.hidden
 				&& [...exampleLanguage.options].every(({ value }) => ['ts', 'js', 'python', 'php', 'go', 'dotnet'].includes(value))
 				&& exampleLanguage.options.length === 6;
@@ -357,7 +374,7 @@ async function evaluateCapabilityUi(
 				noOverlap, themeGeometry, mergeMode, mergeOpened, mergeFocusRestored, saveMode, templateRoundTrip, sourcePreserved,
 				initialTemplateIds, restoredTemplateIds: visibleTemplateIdsAfterRoundTrip,
 				renderAllowsRepeatAuthoring, otherOperationHasNoPresets, presetRestored, customRemainsCustom,
-				copiedJavaExample, saveUsesSupportedExamples, copiedArrangementExample,
+				copiedJavaExample, localizedSave, saveUsesSupportedExamples, copiedArrangementExample,
 			};
 		})()`) as Record<string, unknown>;
 	} finally {
@@ -680,6 +697,7 @@ for (const viewport of viewportCases) {
 		expect(result.presetRestored).toBe(true);
 		expect(result.customRemainsCustom).toBe(true);
 		expect(result.copiedJavaExample).toBe(true);
+		expect(result.localizedSave).toBe(true);
 		expect(result.saveUsesSupportedExamples).toBe(true);
 		expect(result.copiedArrangementExample).toBe(true);
 	}, 180_000);

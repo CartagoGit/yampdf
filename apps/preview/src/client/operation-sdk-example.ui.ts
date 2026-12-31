@@ -3,7 +3,7 @@ import { buildSdkOperationExample, type SdkOperationExample } from '../../../../
 import { bindCopyCodeControl } from './copy-code.ui.ts';
 import { enhanceDropdown } from './dropdown.ui.ts';
 import { previewLanguageIcon } from './icons.ui.ts';
-import { highlightSdk } from './highlight.ui.ts';
+import { highlightSdk, isSdkHighlightLanguage } from './highlight.ui.ts';
 import type { Lang } from './i18n.ui.ts';
 
 export function bindOperationSdkExample(language: () => Lang) {
@@ -21,7 +21,7 @@ export function bindOperationSdkExample(language: () => Lang) {
 		const source = example?.source ?? '';
 		code.dataset.copySource = source;
 		const syntax = example?.language;
-		if (syntax === 'ts' || syntax === 'js' || syntax === 'python' || syntax === 'php') {
+		if (syntax && isSdkHighlightLanguage(syntax)) {
 			code.innerHTML = highlightSdk(source, syntax);
 		} else {
 			code.textContent = source;

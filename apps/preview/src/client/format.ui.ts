@@ -36,3 +36,13 @@ export async function formatStyle(src: string, language: StyleLanguage): Promise
 		tabWidth: 2,
 	});
 }
+
+// Only for Prettier-formatted, bundled stylesheets. Every such template is
+// compiled in both syntaxes in the editor suite. Never rewrite custom code.
+export function templateSass(formattedCss: string): string {
+	return formattedCss.replace(/([^;{}\n])\n[ \t]+/gu, '$1 ')
+		.split('\n')
+		.filter(line => line.trim() !== '}')
+		.map(line => line.replace(/( \{|;)$/u, ''))
+		.join('\n');
+}
