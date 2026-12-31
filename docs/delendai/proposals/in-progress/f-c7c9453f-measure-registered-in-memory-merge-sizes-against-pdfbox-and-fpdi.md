@@ -2,7 +2,7 @@
 id: f-c7c9453f
 title: "Measure registered in-memory merge sizes against PDFBox and FPDI"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-31
