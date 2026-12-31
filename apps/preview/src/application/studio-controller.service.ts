@@ -232,10 +232,8 @@ function selectCapabilityOperation(operationId: string, persist = true): void {
 		return row;
 	}));
 	document.documentElement.dataset.selectedOperation = operation.id;
-	if (persist) {
-		localStorage.setItem('yampdf-operation', operation.id);
-		if (browserOutput && (operation.id === 'merge' || operation.id === 'repeat')) void renderMergeControl(true);
-	}
+	if (persist) localStorage.setItem('yampdf-operation', operation.id);
+	browserOutput?.selectOperation(operation.id);
 	for (const button of templateOperationGroups.querySelectorAll<HTMLButtonElement>('[data-operation-id]')) {
 		button.classList.toggle('template-operations__chip--active', button.dataset.operationId === operation.id);
 	}
@@ -1565,6 +1563,7 @@ if (staticStudio) {
 			html, css, styleType, pdfViewer, viewer: viewerEl, size: sizeValue,
 			selectedDataVariantDocument: () => previewCommand.selectedTrustedDataVariantDocument(),
 			setCodeState, setStyleSourceDiagnostic, syncDropdowns,
+			exampleFailed: () => setStatus('pdfExampleFailed', 'error'),
 			onDraftReady: () => summaryFeature.render(),
 			measure: (info) => {
 				lastMeasures = info ? { ...info, encrypted: false } : null;
