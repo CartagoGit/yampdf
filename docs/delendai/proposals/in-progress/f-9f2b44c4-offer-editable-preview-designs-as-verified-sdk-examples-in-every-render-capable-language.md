@@ -2,7 +2,7 @@
 id: f-9f2b44c4
 title: "Offer editable Preview designs as verified SDK examples in every render-capable language"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-31
