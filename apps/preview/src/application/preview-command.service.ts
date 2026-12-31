@@ -1,4 +1,5 @@
 import { t, type Lang, type StringKey } from '../client/i18n.ui.ts';
+import { enhanceDropdown, normalizeDropdownText, type Dropdown } from '../client/dropdown.ui.ts';
 import type { SdkLanguage } from '../client/sdk-examples.ui.ts';
 import { formatByteSize } from '../client/file-size.ui.ts';
 import { formatRenderDuration } from '../client/document-metrics.ui.ts';
@@ -105,6 +106,13 @@ export function canUseLargeRepeat(state: Readonly<DocumentState>, mode = repeatM
 const INITIAL_SESSION_TIMEOUT_MS = 10_000;
 const MAX_DATA_VARIANT_ROW_OPTIONS = 200;
 
+function dataRowLabel(row: unknown, index: number): string {
+	const number = String(index + 1);
+	if (!row || typeof row !== 'object' || !('copy' in row) || typeof row.copy !== 'string') return number;
+	const caption = normalizeDropdownText(row.copy);
+	return caption ? `${number} · ${caption}` : number;
+}
+
 export class PreviewCommandService {
 	private projectionController: AbortController | null = null;
 	private finalController: AbortController | null = null;
@@ -119,6 +127,8 @@ export class PreviewCommandService {
 	private readonly renderButton: HTMLButtonElement;
 	private readonly renderLabel: HTMLSpanElement;
 	private readonly dataVariantRow: HTMLSelectElement;
+	private rowPicker?: Dropdown;
+	private pickerRows?: readonly unknown[];
 	private readonly dataVariantProjectedHtml: HTMLPreElement;
 	private readonly dataVariantRowStatus: HTMLParagraphElement;
 	private readonly dataVariantRowLabel: HTMLLabelElement;
@@ -1094,25 +1104,9 @@ export class PreviewCommandService {
 		const state = this.dependencies.documentState.read();
 		const { isArray: validArray, rows: data } = this.readDataRows(state.dataJson);
 		const useRowJump = validArray && data.length > MAX_DATA_VARIANT_ROW_OPTIONS;
-		const visibleRowCount = useRowJump ? 0 : data.length;
-		const optionCount = this.dataVariantRow.options.length - 1;
-		if (optionCount !== visibleRowCount) {
-			const allRowsOption = document.createElement('option');
-			allRowsOption.value = '';
-			allRowsOption.textContent = t('dataVariantRowAll', this.dependencies.language());
-			this.dataVariantRow.replaceChildren(allRowsOption);
-			for (let index = 0; index < visibleRowCount; index++) {
-				const option = document.createElement('option');
-				option.value = String(index);
-				option.textContent = String(index + 1);
-				this.dataVariantRow.add(option);
-			}
-		}
-		if (this.dataVariantRow.options[0]) this.dataVariantRow.options[0].textContent = t('dataVariantRowAll', this.dependencies.language());
-		this.dataVariantRowLabel.hidden = !validArray || data.length === 0 || useRowJump;
-		this.dataVariantRowJump.hidden = !useRowJump;
 		const rowIndex = state.dataVariantRowIndex;
-		this.dataVariantRow.value = rowIndex !== null && !useRowJump && rowIndex < data.length ? String(rowIndex) : '';
+		this.syncRowPicker(useRowJump || !data.length ? undefined : data, rowIndex);
+		this.dataVariantRowJump.hidden = !useRowJump;
 		this.dataVariantRowNumber.value = rowIndex !== null && useRowJump && rowIndex < data.length ? String(rowIndex + 1) : '';
 		this.dataVariantRowClear.hidden = rowIndex === null;
 		this.dataVariantRowStatus.removeAttribute('data-state');
@@ -1165,6 +1159,25 @@ export class PreviewCommandService {
 			};
 		}
 		this.dataVariantRowStatus.textContent = t('dataVariantPreviewReady', this.dependencies.language());
+	}
+
+	private syncRowPicker(rows: readonly unknown[] | undefined, rowIndex: number | null): void {
+		const select = this.dataVariantRow;
+		this.dataVariantRowLabel.hidden = !rows;
+		const all = select.options[0]!;
+		const label = t('dataVariantRowAll', this.dependencies.language());
+		const value = rows && rowIndex !== null && rowIndex < rows.length ? String(rowIndex) : '';
+		const changed = this.pickerRows !== rows;
+		if (!changed && all.textContent === label && select.value === value) return;
+		if (changed) {
+			this.pickerRows = rows;
+			select.replaceChildren(all);
+			rows?.forEach((row, index) => select.add(new Option(dataRowLabel(row, index), String(index))));
+		}
+		all.textContent = label;
+		select.value = value;
+		if (this.rowPicker) this.rowPicker.refresh();
+		else if (rows) this.rowPicker = enhanceDropdown(select);
 	}
 
 	private readDataRows(dataJson: string): { isArray: boolean; rows: unknown[] } {

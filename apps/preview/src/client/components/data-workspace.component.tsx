@@ -29,11 +29,11 @@ export function DataWorkspaceComponent() {
 						<p id="dataPresetOperationNotice" className="data-workspace__operation-notice" role="status" aria-live="polite" hidden />
 						<p id="dataPresetSummary" className="repeat-hint" />
 						<section className="data-variant-preview" aria-labelledby="dataVariantPreviewTitle">
-							<h3 id="dataVariantPreviewTitle" className="field-label" data-i18n="dataVariantPreviewTitle">Registry row preview</h3>
+							<h3 id="dataVariantPreviewTitle" className="sr-only" data-i18n="dataVariantPreviewTitle">Registry row preview</h3>
 							<label className="field data-variant-preview__row">
 								<span className="field-label" data-i18n="dataVariantRowLabel">Preview one data row</span>
 								<select id="dataVariantRow" aria-describedby="dataVariantRowStatus">
-									<option value="" data-i18n="dataVariantRowAll">All rows</option>
+									<option value="">All rows</option>
 								</select>
 							</label>
 							<div id="dataVariantRowJump" className="data-variant-preview__jump" hidden>

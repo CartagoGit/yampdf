@@ -34,7 +34,7 @@ test('Pages static studio paints, prints and exports the selected trusted data r
     await buildDocs('/', output, { nativeGallery: false });
     browser = await openOwnedPreviewBrowser({
       root: browserFixtureRoot, enginePath: engine(), url: new URL('/preview/?template=invoice', server.url).href,
-      profilePrefix: 'studio-data-row-', width: 1280, height: 800, noSandbox: process.platform === 'linux',
+      profilePrefix: 'studio-data-row-', width: 390, height: 844, noSandbox: process.platform === 'linux',
       startupStderr: 'capture', startupError: (error, width, height, diagnostics) => `Static studio ${width}x${height}: ${error} ${diagnostics}`,
       defaultEvaluateTimeoutMs: 30_000, evaluateTimeoutMessage: () => 'Static data row projection did not settle',
       readyExpression: "document.readyState === 'complete' && document.getElementById('lang')?.classList.contains('dd-native') && document.getElementById('dataVariantRow') !== null",
@@ -62,9 +62,17 @@ test('Pages static studio paints, prints and exports the selected trusted data r
       if (!choice) throw Error('Invoice preset was missing from the open dropdown');
       choice.click();
       const row = document.getElementById('dataVariantRow');
-      row.value = '1';
-      row.dispatchEvent(new Event('change', { bubbles: true }));
-      return { preset: preset.value, visible: row.getClientRects().length > 0, rows: row.options.length - 1 };
+      const picker = row.parentElement.querySelector('[role=combobox]');
+      picker.click();
+      const menu = document.getElementById(picker.getAttribute('aria-controls'));
+      const second = menu.querySelectorAll('[role=option]')[2];
+      if (!second.textContent.includes(${JSON.stringify((invoiceVariant.data[1] as { copy: string }).copy)})) throw Error('Missing second invoice caption');
+      second.click();
+      const body = document.querySelector('.data-workspace__body');
+      if (!body.querySelector('.data-item-row') || body.scrollWidth > body.clientWidth || body.scrollLeft !== 0) {
+        throw Error('Invoice controls must not move or overflow the Data panel');
+      }
+      return { preset: preset.value, visible: picker.getClientRects().length > 0, rows: row.options.length - 1 };
     })()`);
     expect(picked).toEqual({ preset: invoiceVariant.id, visible: true, rows: invoiceVariant.data.length });
     const secondInvoice = (invoiceVariant.data[1] as { invoiceNumber: string }).invoiceNumber;

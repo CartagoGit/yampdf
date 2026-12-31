@@ -80,6 +80,23 @@ async function exerciseDataVariant({ client }: OwnedPreviewBrowser): Promise<voi
 		return { hidden: row.closest('label').hidden, count: row.options.length - 1 };
 	})()`);
 	expect(presetRows).toEqual({ hidden: false, count: INVOICE_ROWS.length });
+	const translated = await client.evaluate(`(() => {
+		const language = document.getElementById('lang');
+		const original = language.value;
+		const row = document.getElementById('dataVariantRow');
+		const picker = row.parentElement.querySelector('[role=combobox]');
+		picker.click();
+		language.value = original === 'es' ? 'fr' : 'es';
+		language.dispatchEvent(new Event('change', { bubbles: true }));
+		const menu = document.getElementById(picker.getAttribute('aria-controls'));
+		const labels = [picker.textContent, menu.querySelector('[role=option]').textContent];
+		const target = row.options[0].textContent;
+		if (picker.getAttribute('aria-expanded') === 'true') picker.click();
+		language.value = original;
+		language.dispatchEvent(new Event('change', { bubbles: true }));
+		return { labels, target };
+	})()`) as { labels: string[]; target: string };
+	expect(translated.labels).toEqual([translated.target, translated.target]);
 	const initialCallback = TRUSTED_DATA_VARIANT_PROJECTION;
 	await client.evaluate(`(() => {
 		const data = JSON.parse(document.getElementById('repeatData').value);
@@ -88,11 +105,14 @@ async function exerciseDataVariant({ client }: OwnedPreviewBrowser): Promise<voi
 		input.value = JSON.stringify(data, null, 2);
 		input.dispatchEvent(new Event('input', { bubbles: true }));
 		const row = document.getElementById('dataVariantRow');
-		row.value = '0';
-		row.dispatchEvent(new Event('change', { bubbles: true }));
+		const picker = row.parentElement.querySelector('[role=combobox]');
+		picker.click();
+		const menu = document.getElementById(picker.getAttribute('aria-controls'));
+		menu.querySelectorAll('[role=option]')[1].click();
 	})()`);
 	await waitFor(async () => await client.evaluate(`document.getElementById('dataVariantProjectedHtml').textContent.includes('INV-ROW-701')`) ? true : null);
 	expect(await client.evaluate(`document.getElementById('dataVariantProjectedHtml').textContent`)).toBe(EXPECTED_PROJECTED_HTML);
+	expect(await client.evaluate(`document.getElementById('dataVariantRow').parentElement.querySelector('[role=combobox]').textContent`)).toContain('Edited invoice from local row preview');
 	expect(await client.evaluate(`({ copyDisabled: document.getElementById('copyDataVariantHtml').disabled, expandAvailable: document.querySelectorAll('#copyDataVariantHtml ~ button[aria-haspopup="dialog"]').length === 1 })`)).toEqual({ copyDisabled: false, expandAvailable: true });
 	const expandedSource = await client.evaluate(`(() => {
 		document.querySelector('#copyDataVariantHtml ~ button[aria-haspopup="dialog"]')?.click();

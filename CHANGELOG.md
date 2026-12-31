@@ -28,6 +28,8 @@ Lifecycle stage: alpha.
 ### Fixed
 
 - Resolve roots across worktrees and packages
+- Keep data rows and their themed picker inside narrow panels
+- Translate the open row picker when the language changes
 
 ## [0.72.0] - 2026-12-31
 
