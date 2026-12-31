@@ -4,6 +4,7 @@ import { evidenceDigest } from '../corpus.service.ts';
 import type { BenchmarkFileReceipt, BenchmarkManifest, BenchmarkPlan, Sha256, VerifiedBenchmarkRecord } from './benchmark-artifacts.model.ts';
 import { benchmarkPlanKey, parseBenchmarkManifest, sha256 } from './refresh.service.ts';
 import { verifyRenderRunSummary } from './render-verification.service.ts';
+import { BENCHMARK_WORKLOADS } from '../workload.registry.ts';
 
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const MAX_RUN_BYTES = 64 * 1024 * 1024;
@@ -52,6 +53,12 @@ function participantEvidence(summary: Record<string, unknown>, id: string): { ve
 		if (packageRows.length !== 2 || fpdi?.name !== 'setasign/fpdi' || fpdf?.name !== 'setasign/fpdf') throw new Error('Missing PHP comparator packages.');
 		version = `${fpdi.version} + FPDF ${fpdf.version}`;
 		digest = normalizedDigest(evidenceDigest(packageRows.map(({ name, version, sha256 }) => ({ name, version, sha256 }))));
+	} else if (id === 'pdfbox') {
+		const comparator = object(participant.comparator);
+		packageRows = Array.isArray(comparator?.packages) ? comparator.packages.map(object).filter((entry): entry is Record<string, unknown> => entry !== null) : [];
+		version = comparator?.version;
+		digest = normalizedDigest(comparator?.sha256);
+		packageIntegrity = comparator?.lockSha256;
 	} else if (id === 'pypdf') {
 		const pkg = object(participant.package);
 		version = pkg?.version;
@@ -68,7 +75,7 @@ function participantEvidence(summary: Record<string, unknown>, id: string): { ve
 	const status = string(result?.status);
 	const failedAttempts = result?.failedAttempts;
 	if (typeof version !== 'string' || !digest || !status || !Number.isSafeInteger(failedAttempts)) {
-		throw new Error(`Run summary has incomplete identity or result evidence for ${id}.`);
+		throw new Error(`Run summary has incomplete identity or result evidence for ${id} (version=${String(version)}, digest=${String(digest)}, status=${String(status)}, failedAttempts=${String(failedAttempts)}).`);
 	}
 	return { version, digest, integrity: typeof packageIntegrity === 'string' ? packageIntegrity : null,
 		language: string(participantIdentity?.language), source: string(participantIdentity?.source), status, failedAttempts: failedAttempts as number, packages: packageRows };
@@ -142,7 +149,11 @@ function verifyPairedSamples(
 				if (!rawOracle || rawOracle.oracle !== 'qpdf' || passed !== true || error !== null
 					|| evidenceDigest(rawOracle) !== evidenceDigest(oracleEvidence)
 					|| evidenceDigest({ ...rawOracle, receiptWriteError: error }) !== digest) {
-					throw new Error(`Summary oracle differs from its independent raw receipt: ${oraclePath}`);
+					throw new Error(`Summary oracle differs from its independent raw receipt: ${oraclePath} (${JSON.stringify({
+						found: Boolean(rawOracle), oracle: rawOracle?.oracle, passed, writeError: error,
+						payloadMatches: Boolean(rawOracle) && evidenceDigest(rawOracle) === evidenceDigest(oracleEvidence),
+						receiptDigestMatches: Boolean(rawOracle) && evidenceDigest({ ...rawOracle, receiptWriteError: error }) === digest,
+					})})`);
 				}
 				expectedReceipts.add(attemptPath);
 				expectedReceipts.add(oraclePath);
@@ -185,6 +196,104 @@ function verifyPhpAdmission(summary: Record<string, unknown>, plan: BenchmarkPla
 	}
 }
 
+function verifyJavaAdmission(summary: Record<string, unknown>, plan: BenchmarkPlan): void {
+	const admission = object(summary.admission);
+	const receipt = object(admission?.receipt);
+	const consumer = object(receipt?.publicConsumer);
+	const rows = object(summary.participants);
+	const yampdf = object(rows?.yampdf);
+	const sdkPackage = object(yampdf?.package);
+	const worker = object(yampdf?.worker);
+	const workerManifest = object(yampdf?.workerManifest);
+	const workerAssets = Array.isArray(workerManifest?.assets) ? workerManifest.assets.map(object) : [];
+	const workerAsset = workerAssets.find((asset) => asset?.target === 'linux-x64-glibc' && asset.filename === worker?.filename);
+	const pdfbox = object(rows?.pdfbox);
+	const comparator = object(pdfbox?.comparator);
+	const comparatorPins = Array.isArray(comparator?.packages) ? comparator.packages.map(object).filter((entry): entry is Record<string, unknown> => entry !== null) : [];
+	const lock = object(admission?.pdfboxLock);
+	const lockPackages = Array.isArray(lock?.packages) ? lock.packages.map(object).filter((entry): entry is Record<string, unknown> => entry !== null) : [];
+	const sdkPomText = string(admission?.sdkPomText);
+	const workerManifestText = string(admission?.workerManifestText);
+	const lockText = string(admission?.pdfboxLockText);
+	const lockSha256 = normalizedDigest(admission?.pdfboxLockSha256);
+	const pomSha256 = normalizedDigest(admission?.pomSha256);
+	const workerManifestSha256 = normalizedDigest(admission?.workerManifestSha256);
+	const sdkArchive = Array.isArray(receipt?.archives) ? receipt.archives.map(object).find((archive) => archive?.name === sdkPackage?.filename) : undefined;
+	const pomArchive = Array.isArray(receipt?.archives) ? receipt.archives.map(object).find((archive) => archive?.name === `yampdf-java-${sdkPackage?.version}.pom`) : undefined;
+	const jackson = object(admission?.jackson);
+	const expectedLockPins = lockPackages.map((pin) => ({
+		name: `${String(pin.groupId)}:${String(pin.artifactId)}`, version: pin.version, filename: pin.filename,
+		sha256: `sha256:${String(pin.sha256)}`, integrity: `sha1:${String(pin.sha1)}`,
+	}));
+	const actualPins = comparatorPins.map((pin) => ({ name: pin.name, version: pin.version, filename: pin.filename,
+		sha256: normalizedDigest(pin.sha256), integrity: pin.integrity }));
+	const expectedClosure = [
+		{ name: 'tools.jackson.core:jackson-core', version: jackson?.version, filename: `jackson-core-${String(jackson?.version)}.jar`,
+			sha256: normalizedDigest(jackson?.sha256), integrity: `sha256:${String(jackson?.sha256)}` },
+		...expectedLockPins.map((pin) => ({ ...pin, sha256: normalizedDigest(pin.sha256) })),
+		{ name: 'yampdf-worker', version: worker?.version, filename: worker?.filename, sha256: normalizedDigest(worker?.sha256), integrity: workerManifestSha256 },
+	].sort((a, b) => String(a.name).localeCompare(String(b.name)));
+	const comparatorDigest = evidenceDigest(lockPackages.map((pin) => ({
+		name: `${String(pin.groupId)}:${String(pin.artifactId)}`, version: pin.version, sha256: `sha256:${String(pin.sha256)}`,
+	})));
+	const planClosure = plan.packageClosure.map((pin) => ({ ...pin })).sort((a, b) => a.name.localeCompare(b.name));
+	const manifestHashMatches = workerManifestText !== null && workerManifestSha256 !== null
+		&& sha256(Buffer.from(workerManifestText, 'utf8')) === workerManifestSha256;
+	const lockHashMatches = lockText !== null && lockSha256 !== null && sha256(Buffer.from(lockText, 'utf8')) === lockSha256;
+	const pomHashMatches = sdkPomText !== null && pomSha256 !== null && sha256(Buffer.from(sdkPomText, 'utf8')) === pomSha256;
+	const sdkManifestPinsMatch = sdkPomText !== null && jackson && sdkPomText.includes(`<artifactId>yampdf-java</artifactId>`)
+		&& sdkPomText.includes(`<version>${String(sdkPackage?.version)}</version>`)
+		&& sdkPomText.includes(`<jackson-core.version>${String(jackson.version)}</jackson-core.version>`)
+		&& sdkPomText.includes(`<jackson-core.sha256>${String(jackson.sha256)}</jackson-core.sha256>`)
+		&& sdkPomText.includes('<groupId>tools.jackson.core</groupId>') && sdkPomText.includes('<artifactId>jackson-core</artifactId>');
+	const sourceReceiptMatches = receipt?.schemaVersion === 1 && receipt.kind === 'verified-maven-publication'
+		&& receipt.registry === 'maven-central' && receipt.package === 'io.github.cartagogit:yampdf-java'
+		&& receipt.version === sdkPackage?.version && receipt.commit === admission?.commit && receipt.projectTag === admission?.projectTag
+		&& receipt.componentTag === `java/v${String(sdkPackage?.version)}` && consumer?.protocol === 'maven-public-installed-default-render-v1'
+		&& consumer.origin === 'public' && consumer.package === receipt.package && consumer.version === receipt.version && consumer.commit === receipt.commit
+		&& consumer.jarSha256 === sdkPackage?.sha256 && consumer.pomSha256 === admission?.pomSha256
+		&& consumer.workerSha256 === admission?.workerSha256 && consumer.workerManifestSha256 === admission?.workerManifestSha256
+		&& typeof consumer.run === 'number' && consumer.result === 'passed'
+		&& sdkArchive?.sha256 === sdkPackage?.sha256 && sdkArchive?.bytes === sdkPackage?.bytes
+		&& pomArchive?.sha256 === admission?.pomSha256;
+	if (plan.schemaVersion !== 2 || plan.workload.id !== 'merge-10-ordered-memory'
+		|| plan.participants[0]?.id !== 'yampdf' || plan.participants[1]?.id !== 'pdfbox'
+		|| plan.participants.some((participant) => participant.language !== 'java' || participant.source !== 'public-registry')
+		|| admission?.registry !== 'maven-central' || admission.package !== 'io.github.cartagogit:yampdf-java'
+		|| !sourceReceiptMatches || !sdkManifestPinsMatch || !pomHashMatches || !manifestHashMatches || !lockHashMatches
+		|| !worker || !workerManifest || !workerAsset || workerManifest.releaseTag !== admission?.workerReleaseTag
+		|| workerManifest.revision !== admission?.workerCommit || workerManifest.coreVersion !== worker.version
+		|| workerAsset.sha256 !== worker.sha256 || workerAsset.bytes !== worker.bytes
+		|| worker.sha256 !== admission?.workerSha256 || workerManifestSha256 !== normalizedDigest(consumer?.workerManifestSha256)
+		|| lock?.schemaVersion !== 1 || lock?.comparator !== 'org.apache.pdfbox:pdfbox' || lock?.version !== comparator?.version
+		|| lockPackages.length !== 4 || actualPins.length !== 4 || evidenceDigest(actualPins) !== evidenceDigest(expectedLockPins.map((pin) => ({ ...pin, sha256: normalizedDigest(pin.sha256) })))
+		|| comparator?.sha256 !== plan.participants[1]?.sha256 || evidenceDigest(planClosure) !== evidenceDigest(expectedClosure)
+		|| plan.participants[0]?.version !== sdkPackage?.version || plan.participants[0]?.sha256 !== `sha256:${String(sdkPackage?.sha256)}`
+		|| plan.participants[1]?.version !== lock.version || plan.participants[1]?.sha256 !== comparatorDigest) {
+		throw new Error(`Java/PDFBox admission differs from the exact published Maven SDK, worker, POM dependency, or comparator closure: ${JSON.stringify({
+			sourceReceiptMatches, sdkManifestPinsMatch, pomHashMatches, manifestHashMatches, lockHashMatches,
+			workerReleaseTagMatches: workerManifest?.releaseTag === admission?.workerReleaseTag,
+			workerRevisionMatches: workerManifest?.revision === admission?.workerCommit,
+			workerCoreVersionMatches: workerManifest?.coreVersion === worker?.version,
+			workerAssetMatches: workerAsset?.sha256 === worker?.sha256 && workerAsset?.bytes === worker?.bytes,
+			workerAdmissionHashMatches: worker?.sha256 === admission?.workerSha256,
+			workerReceiptManifestMatches: workerManifestSha256 === normalizedDigest(consumer?.workerManifestSha256),
+			lockShapeMatches: lock?.schemaVersion === 1 && lock?.comparator === 'org.apache.pdfbox:pdfbox' && lock?.version === comparator?.version
+				&& lockPackages.length === 4 && actualPins.length === 4,
+			lockPinDigestMatches: evidenceDigest(actualPins) === evidenceDigest(expectedLockPins.map((pin) => ({ ...pin, sha256: normalizedDigest(pin.sha256) }))),
+			planClosureMatches: evidenceDigest(planClosure) === evidenceDigest(expectedClosure),
+			planClosure, expectedClosure,
+			pdfboxPlanMatches: plan.participants[1]?.version === lock?.version && plan.participants[1]?.sha256 === comparatorDigest,
+		})}`);
+	}
+	for (const expected of plan.participants) {
+		const actual = object(object(object(rows?.[expected.id])?.evidence)?.participant);
+		if (actual?.library !== expected.id || actual.version !== expected.version || actual.packageDigest !== expected.sha256) {
+			throw new Error('Java participant identity differs from its measured evidence.');
+		}
+	}
+}
+
 export function verifyRunSummary(summaryValue: unknown, plan: BenchmarkPlan, raw?: ReadonlyMap<string, unknown>): void {
 	const summary = object(summaryValue);
 	if (!summary || summary.schemaVersion !== 1 || typeof summary.runId !== 'string' || !summary.runId
@@ -194,8 +303,13 @@ export function verifyRunSummary(summaryValue: unknown, plan: BenchmarkPlan, raw
 	const toolbox = object(summary.toolbox);
 	const build = object(object(toolbox?.buildEvidence));
 	const measuredEnvironment = object(identity?.environment);
+	const registeredWorkload = BENCHMARK_WORKLOADS.find(({ id, version }) => id === plan.workload.id && version === plan.workload.version);
+	const workloadProfile = object(workload?.profile);
 	const [expectedPlatform, expectedArchitecture] = plan.toolbox.platform.split('-', 2);
 	const measuredPlatform = string(measuredEnvironment?.platform);
+	if (!registeredWorkload || !workloadProfile || evidenceDigest(workloadProfile) !== evidenceDigest(registeredWorkload.profile)) {
+		throw new Error('Run summary workload profile is missing or differs from the registered profile.');
+	}
 	if (workload?.id !== plan.workload.id || workload.version !== plan.workload.version
 		|| !identity || identity.workloadDigest !== plan.workload.digest || identity.semanticsDigest !== plan.workload.semanticsDigest
 		|| !normalizedDigest(identity.inputDigest) || normalizedDigest(toolbox?.imageId) !== plan.toolbox.imageId
@@ -207,7 +321,14 @@ export function verifyRunSummary(summaryValue: unknown, plan: BenchmarkPlan, raw
 	const participants = object(summary.participants);
 	if (!participants) throw new Error('Run summary participant list is missing.');
 	if (plan.participants.some((p) => p.language === 'php' || p.id === 'fpdi')) verifyPhpAdmission(summary, plan);
+	if (plan.participants.some((p) => p.language === 'java' || p.id === 'pdfbox')) verifyJavaAdmission(summary, plan);
 	for (const expected of plan.participants) {
+		const evidence = object(object(participants[expected.id])?.evidence);
+		const participantProfile = object(object(evidence?.identity)?.profile);
+		if (plan.schemaVersion === 2 && (!participantProfile
+			|| evidenceDigest(participantProfile) !== evidenceDigest(registeredWorkload.profile))) {
+			throw new Error(`Run summary participant ${expected.id} workload profile is missing or differs from the registered profile.`);
+		}
 		const actual = participantEvidence(summary, expected.id);
 		if (actual.version !== expected.version || actual.digest !== expected.sha256
 			|| (expected.integrity !== undefined && actual.integrity !== expected.integrity)
@@ -221,6 +342,13 @@ export function verifyRunSummary(summaryValue: unknown, plan: BenchmarkPlan, raw
 				.sort((left, right) => String(left.name).localeCompare(String(right.name)));
 			const expectedPins = plan.packageClosure.map((pkg) => ({ ...pkg })).sort((left, right) => left.name.localeCompare(right.name));
 			if (JSON.stringify(actualPins) !== JSON.stringify(expectedPins)) throw new Error('Run summary comparator closure differs from the exact digest-pinned plan.');
+		}
+		if (expected.id === 'pdfbox') {
+			const actualPins = actual.packages.map((pkg) => ({ name: pkg.name, version: pkg.version, filename: pkg.filename,
+				sha256: normalizedDigest(pkg.sha256), integrity: pkg.integrity })).sort((left, right) => String(left.name).localeCompare(String(right.name)));
+			const expectedPins = plan.packageClosure.filter((pkg) => pkg.name.startsWith('org.apache.pdfbox:') || pkg.name === 'commons-logging:commons-logging')
+				.map((pkg) => ({ ...pkg })).sort((left, right) => left.name.localeCompare(right.name));
+			if (JSON.stringify(actualPins) !== JSON.stringify(expectedPins)) throw new Error('Java PDFBox dependency closure differs from its exact digest-pinned plan.');
 		}
 	}
 	const attempts = summary.attempts.map(object);
