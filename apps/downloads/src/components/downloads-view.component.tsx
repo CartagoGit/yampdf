@@ -144,13 +144,17 @@ interface PackageMetrics {
 	days: number;
 }
 
+function lacksPublicCounter(item: PackageIdentity) {
+	return item.published && item.registry !== null && !isStatisticsSource(item.registry);
+}
+
 function PackageCount({ item, metrics, locale }: { item: PackageIdentity; metrics: PackageMetrics; locale: DownloadsLocale }) {
 	const text = downloadsCopy[locale];
 	const daily = metrics.series.find(entry => entry.package.componentId === item.componentId);
 	const counter = metrics.counters.find(entry => entry.componentId === item.componentId
 		&& entry.registry === item.registry && entry.packageName === item.packageName);
 	const count = daily?.total ?? counter?.downloads;
-	if (count == null) return <p class="downloads__package-count">{text.noFreshMeasurement}</p>;
+	if (count == null) return <p class="downloads__package-count">{lacksPublicCounter(item) ? text.noPublicCount : text.noFreshMeasurement}</p>;
 	return (
 		<p class="downloads__package-count">
 			<strong data-package-count={item.componentId}>{count.toLocaleString(locale)}</strong>
@@ -173,8 +177,7 @@ function ArchiveCounts({ counters, locale }: { counters: readonly NativeArchiveC
 	))}</>;
 }
 
-function PackageCards({ packages, nativeChannels, metrics, locale, prefix, archiveCounters }: {
-	readonly archiveCounters: readonly NativeArchiveCounter[];
+function PackageCards({ packages, nativeChannels, metrics, locale, prefix }: {
 	readonly metrics: PackageMetrics | null;
 	readonly packages: readonly PackageIdentity[];
 	readonly nativeChannels: readonly NativeDistributionLane[];
@@ -187,7 +190,6 @@ function PackageCards({ packages, nativeChannels, metrics, locale, prefix, archi
 			<summary><h2>{text.packages}</h2></summary>
 			<div class="downloads__disclosure-body">
 				<p>{text.packageOverview}</p>
-				<ArchiveCounts counters={archiveCounters} locale={locale} />
 				<div class="downloads__package-grid">
 					{packages.map((item) => {
 						const registryUrl = registryPackageUrl(item);
@@ -368,7 +370,16 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 				: !languages.length || languages.includes(item.componentId)))
 		.flatMap(({ version, sourceReleaseTag }) => [version, sourceReleaseTag])
 		.filter((value): value is string => Boolean(value)))].sort();
-	const visiblePackages = languages.length ? packages.filter(item => languages.includes(item.componentId)) : packages;
+	const matchesLanguage = (id: string) => !languages.length || languages.includes(id);
+	const visiblePackages = packages.filter(item => matchesLanguage(item.componentId));
+	const visibleNative = !packageId && !version && (!registry || registry === 'github')
+		? nativeChannels.filter(channel => matchesLanguage(channel.id)) : [];
+	const visibleArchives = archiveCounters.filter(counter =>
+		visibleNative.some(channel => counter.languages.includes(channel.id)));
+	const languageChoices = [
+		...packages.map(item => ({ id: item.componentId, name: packageLanguage(item.title) })),
+		...nativeChannels.map(({ id }) => ({ id, name: text.nativeLanguageNames[id] ?? id })),
+	];
 	const latestCounters = new Map<string, DownloadObservation>();
 	for (const item of registryObservations) {
 		if (item.interval !== 'cumulative' || item.level !== (version ? 'version' : 'package') || item.downloads === null
@@ -391,6 +402,10 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 		!metrics?.series.some(series => series.package.componentId === counter.componentId)) : [];
 	const missing = !selected && !version && !registry && metrics ? visiblePackages.filter(item =>
 		!latestCounters.has(item.componentId) && !metrics.series.some(row => row.package.componentId === item.componentId)) : [];
+	const missingGroups = [
+		{ label: text.noPublicCount, items: missing.filter(lacksPublicCounter) },
+		{ label: text.noFreshMeasurement, items: missing.filter(item => !lacksPublicCounter(item)) },
+	];
 	const snapshotTime = utcDateTime(locale);
 	const freshnessTime = (value: string | null) => value === null ? null : snapshotTime.format(new Date(value));
 	const registryLinks = selected ? packageLinks(selected) : [];
@@ -412,12 +427,15 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 						{packageLanguage(packages.find(item => item.componentId === counter.componentId)?.title ?? counter.componentId)}{' '}
 						<strong>{counter.downloads?.toLocaleString(locale)}</strong>
 					</a>)}
-					{!!missing.length && <span>{text.noFreshMeasurement}</span>}
-					{missing.map(item => <a key={item.componentId} href={`${prefix}downloads/${item.componentId}/`}>
-						<DownloadLanguageIcon id={item.componentId} locale={locale} prefix={prefix} />
-						{packageLanguage(item.title)}
-					</a>)}
+					{missingGroups.map(({ label, items }) => items.length > 0 && <Fragment key={label}>
+						<span>{label}</span>
+						{items.map(item => <a key={item.componentId} href={`${prefix}downloads/${item.componentId}/`}>
+							<DownloadLanguageIcon id={item.componentId} locale={locale} prefix={prefix} />
+							{packageLanguage(item.title)}
+						</a>)}
+					</Fragment>)}
 				</p> : <p>{selected ? text.packageIntro : text.overviewIntro}</p>}
+				<ArchiveCounts counters={visibleArchives} locale={locale} />
 				{selected && <PackageVersions item={selected} locale={locale} />}
 				{selected && <div class="downloads__links">
 					{registryLinks.filter(({ type }) => type === 'registry').map(({ link, type }) => <a href={link} key={type} target="_blank" rel="noopener noreferrer">{text.registryDetails}</a>)}
@@ -433,7 +451,7 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 					{workflowLink && <a href={workflowLink} target="_blank" rel="noopener noreferrer">{text.publicationWorkflow}</a>}
 				</details> : <p>{text.publicConsumerPending}</p>)}
 			</header>
-			{metrics && snapshot && <DownloadsChart locale={locale} prefix={prefix}
+			{metrics && snapshot && visiblePackages.length > 0 && <DownloadsChart locale={locale} prefix={prefix}
 				end={snapshot.requestedWindow.end} days={metrics.days} interactive={interactive} series={metrics.series}
 				totals={totals} observations={registryObservations} packages={report!.packages} singleSource={!!packageId || languages.length === 1 || !!registry}
 				npmWeek={days === 7 && (packageId === 'ts' || languages.length === 1 && languages[0] === 'ts' || registry === 'npm')} />}
@@ -449,12 +467,12 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 					setLanguages([]);
 					setVersion('');
 				}}>{text.allLanguages}</AppActionButton>
-				{packages.map(({ componentId, title }) => (
+				{languageChoices.map(({ id: componentId, name }) => (
 					<AppActionButton type="button" key={componentId} data-sdk={componentId} aria-pressed={languages.includes(componentId)}
 						onClick={() => {
 							setLanguages(ids => ids.includes(componentId) ? ids.filter(id => id !== componentId) : [...ids, componentId]);
 							setVersion('');
-						}}><DownloadLanguageIcon id={componentId} locale={locale} prefix={prefix} />{packageLanguage(title)}</AppActionButton>
+						}}><DownloadLanguageIcon id={componentId} locale={locale} prefix={prefix} />{name}</AppActionButton>
 				))}
 			</fieldset>}
 			{report && <div class="downloads__filters">
@@ -481,7 +499,7 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 				</label>}
       <AppActionButton type="button" className="button" disabled={!interactive || exportValue === null} onClick={() => exportValue && exportReport(exportValue)}>{text.exportReport}</AppActionButton>
 			</div>}
-			{!packageId && <PackageCards archiveCounters={!languages.length && !version && (!registry || registry === 'github') ? archiveCounters : []} metrics={metrics} packages={visiblePackages} nativeChannels={languages.length ? [] : nativeChannels} locale={locale} prefix={prefix} />}
+			{!packageId && <PackageCards metrics={metrics} packages={visiblePackages} nativeChannels={visibleNative} locale={locale} prefix={prefix} />}
 			{totals.length > 0 && <details class="downloads__disclosure">
 				<summary><h2>{text.registryTotals}</h2></summary>
 				<div class="downloads__disclosure-body downloads__totals" aria-live="polite">
