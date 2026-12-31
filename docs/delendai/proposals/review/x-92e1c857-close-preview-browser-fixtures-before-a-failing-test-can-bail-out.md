@@ -2,7 +2,7 @@
 id: x-92e1c857
 title: "Close Preview browser fixtures before a failing test can bail out"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-31
@@ -29,7 +29,7 @@ A focused Bun bail reproduction runs finally and afterEach but skips afterAll. T
 - global_gate: none
 
 ### S1 — Own browser and server until teardown even on the first failure
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [f-a008a146]
 - **Files**: `apps/preview/tests/data-variant-preview.browser.spec.ts`, `apps/preview/tests/devtools-browser.helper.ts`, `apps/preview/tests/devtools-browser.helper.spec.ts`
 - **Gate**: type
@@ -37,6 +37,9 @@ A focused Bun bail reproduction runs finally and afterEach but skips afterAll. T
 - acceptance:
   - "Run `bun test apps/preview/tests/devtools-browser.helper.spec.ts apps/preview/tests/data-variant-preview.browser.spec.ts --bail` and demonstrate that a failed nested test closes its owned resources before exit."
   - "Run `bun run typecheck` and `bun run validate`."
+- shipped-in: `f24fcf85aa43`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -46,4 +49,4 @@ A focused Bun bail reproduction runs finally and afterEach but skips afterAll. T
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-31T01:36:55.020Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-92e1c857-all/bail-cleanup"}
+- ledger: {"activeMs":217388,"agent":"gpt-6.3-astra","at":"2026-12-31T01:36:55.020Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-92e1c857-all/bail-cleanup","wallMs":217388}
