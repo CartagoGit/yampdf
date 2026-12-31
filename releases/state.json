@@ -8,14 +8,14 @@
     "php": "0.17.1",
     "go": "0.2.13",
     "dotnet": "0.2.13",
-    "preview": "0.11.21",
+    "preview": "0.11.22",
     "java": "0.3.8",
     "runner": "0.1.38",
-    "downloads": "0.1.41",
-    "benchmarks": "0.1.30",
+    "downloads": "0.1.42",
+    "benchmarks": "0.1.31",
     "ruby": "0.1.4",
-    "docs": "0.1.22",
-    "external-mcp": "0.1.10"
+    "docs": "0.1.23",
+    "external-mcp": "0.1.11"
   },
   "published": {
     "ts": "0.19.8",

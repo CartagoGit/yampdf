@@ -6,6 +6,31 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.76.0] - 2026-12-31
+
+Lifecycle stage: alpha.
+
+- YamPdf Preview 0.11.22. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf Benchmarks Studio 0.1.31. See [component changelog](apps/benchmarks/CHANGELOG.md).
+- YamPdf package downloads 0.1.42. See [component changelog](apps/downloads/CHANGELOG.md).
+- YamPdf Documentation dashboard 0.1.23. See [component changelog](apps/docs/CHANGELOG.md).
+- YamPdf external MCP server 0.1.11. See [component changelog](apps/external-mcp/CHANGELOG.md).
+
+### Added
+
+- Render three shared Preview designs across seven SDKs
+- Execute Rust, Ruby, C and C++ examples for all three shared designs
+- Provide the exact verified PDF inputs alongside SDK setup
+- Try merge and repeat with verified gallery PDFs on demand
+
+### Fixed
+
+- Execute JavaScript walkthroughs using the npm Node.js bundle
+- Refresh visible design and execution selectors on selection changes
+- Make the verified C and C++ recipes runnable with one source file
+- Keep installation commands readable at compact panel widths
+- Measure keyboard jumps after layout and leave room for focus
+
 ## [0.75.0] - 2026-12-31
 
 Lifecycle stage: alpha.
