@@ -30,7 +30,7 @@ Both bindings consume a single release asset. Adding its counter twice or counti
 
 ### S1 — Read only the verified native archive on public Pages
 - **Status**: pending
-- **Files**: `new:libs/package-downloads/native-counter.service.ts`, `new:libs/package-downloads/tests/native-counter.spec.ts`, `apps/downloads/src/components/downloads-view.component.tsx`, `apps/downloads/src/components/downloads-copy.constant.ts`, `apps/downloads/src/client/downloads.ui.tsx`
+- **Files**: `new:libs/package-downloads/native-counter.service.ts`, `new:libs/package-downloads/tests/native-counter.spec.ts`, `apps/downloads/src/components/downloads-view.component.tsx`, `apps/downloads/src/components/downloads-copy.constant.ts`, `apps/downloads/src/client/downloads.ui.tsx`, `apps/docs/src/server/build.script.ts`, `apps/docs/tests/downloads.spec.ts`
 - **Gate**: type
 - **Decisions**: Use one bounded public request per tag, verifying the archive download URL, digest, tag and asset identity. Preserve offline behavior and omit unavailable counts.
 - acceptance:
