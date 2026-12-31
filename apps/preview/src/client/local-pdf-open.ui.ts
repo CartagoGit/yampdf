@@ -1,3 +1,4 @@
+import { readLocalPdf } from '../browser/local-pdf-file.service.ts';
 import { resolveAppLocale } from '../../../../libs/capabilities/preview-link-preferences.constant.ts';
 import { STRINGS, type Lang } from './i18n.ui.ts';
 import { inspectLocalPdf } from './pdfview.ui.ts';
@@ -29,7 +30,7 @@ if (localPdfInput && openLocalPdfButton && localPdfStatus) {
 		void (async () => {
 			let validationComplete = false;
 			try {
-				const pdf = await file.arrayBuffer();
+				const pdf = await readLocalPdf(file);
 				abort.signal.throwIfAborted();
 				const info = await inspectLocalPdf(new Uint8Array(pdf.slice(0)), abort.signal);
 				abort.signal.throwIfAborted();
