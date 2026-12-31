@@ -138,6 +138,8 @@ html:has(.site-drawer[open]) { overflow: hidden; }
 .site-header.app-shell__bar,
 .app-footer.site-footer:not(:where(.site-drawer *)) {
   --fade-direction: to bottom;
+  --fade-extension: var(--article-header-overlap, 0px);
+  --fade-tail: var(--article-fade-top, 18%);
   background: transparent;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -150,7 +152,10 @@ html:has(.site-drawer[open]) { overflow: hidden; }
     z-index: -1;
     pointer-events: none;
     background: var(--surface);
-    mask-image: linear-gradient(var(--fade-direction), black 66.667%, rgb(0 0 0 / 92%) 82%, transparent 100%);
+    // The solid part is two thirds of the bar itself, excluding the scroll overlap.
+    mask-image: linear-gradient(var(--fade-direction),
+      black calc(66.667% - var(--fade-extension) * 2 / 3),
+      rgb(0 0 0 / 92%) calc(100% - var(--fade-tail)), transparent 100%);
     @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
       background: color-mix(in srgb, var(--surface) 96%, transparent);
       backdrop-filter: blur(18px);
@@ -161,6 +166,7 @@ html:has(.site-drawer[open]) { overflow: hidden; }
 
 .site-header.app-shell__bar {
   align-items: center;
+  &::after { inset-block-end: calc(-1 * var(--fade-extension)); }
 
   .app-shell__navigation {
     border: 0;
@@ -197,7 +203,11 @@ html:has(.site-drawer[open]) { overflow: hidden; }
   @media (min-width: 1201px) {
     flex-wrap: nowrap;
     .app-shell__navigation { order: 0; flex: 1 1 0; }
-    .app-shell__controls { grid-template-columns: repeat(2, minmax(0, 7rem)); }
+    .app-shell__identity, .app-shell__controls { flex: 0 0 17rem; }
+    .app-shell__controls {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      .dd-btn { gap: var(--space-1); }
+    }
   }
   @media (min-width: 701px) and (max-width: 760px), (min-width: 1201px) and (max-width: 1379px) {
     .app-shell__navigation {
@@ -238,6 +248,9 @@ html:has(.site-drawer[open]) { overflow: hidden; }
 .app-shell .app-footer.site-footer:not(:where(.site-drawer *)) {
   padding-block-start: var(--space-2);
   --fade-direction: to top;
+  --fade-extension: var(--article-fade-bottom, 0px);
+  --fade-tail: var(--article-fade-bottom, 18%);
+  &::after { inset-block-start: calc(-1 * var(--fade-extension)); }
   position: sticky;
   bottom: 0;
   z-index: 1;

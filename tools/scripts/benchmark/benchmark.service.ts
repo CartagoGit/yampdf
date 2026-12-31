@@ -79,7 +79,7 @@ export interface BenchmarkRenderInput {
 	expectedText: string[];
 }
 
-export { MEDIA_BOX_TOLERANCE_PT } from '../../../libs/benchmark-contract/render-geometry.service.ts';
+export { MEDIA_BOX_TOLERANCE_PT, classifyRasterOutcome } from '../../../libs/benchmark-contract/render-geometry.service.ts';
 
 export interface RenderOutputEvidence {
 	expectedBox: number[];
@@ -150,20 +150,6 @@ export function renderOracleHasExpectedPageCount(oracle: Record<string, unknown>
 	if (!evidence || typeof evidence !== 'object' || Array.isArray(evidence)) return false;
 	const semantic = evidence as Record<string, unknown>;
 	return semantic.passed === true && semantic.pageCount === expectedPageCount;
-}
-
-export function classifyRasterOutcome(input: {
-	width: number;
-	height: number;
-	otherWidth: number;
-	otherHeight: number;
-	meanLumaDifference: number;
-	pixelsOver16Ratio: number;
-}, tolerance: NonNullable<BenchmarkWorkload['semantics']['rasterTolerance']>): 'validated' | 'invalid-output' {
-	return input.width === input.otherWidth && input.height === input.otherHeight
-		&& Number.isFinite(input.meanLumaDifference) && input.meanLumaDifference <= tolerance.maxMeanLumaDifference
-		&& Number.isFinite(input.pixelsOver16Ratio) && input.pixelsOver16Ratio <= tolerance.maxPixelsOver16Ratio
-		? 'validated' : 'invalid-output';
 }
 
 export interface BenchmarkInputManifest {
