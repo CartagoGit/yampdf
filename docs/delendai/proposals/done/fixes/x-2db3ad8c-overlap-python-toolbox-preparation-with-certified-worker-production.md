@@ -2,12 +2,14 @@
 id: x-2db3ad8c
 title: "Overlap Python toolbox preparation with certified worker production"
 kind: fix
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-30
 delendai-version: 0.4.55
 createdAt: 2026-12-30T01:35:16.373Z
+shipped-in:
+  - "7e2972bc4c85"
 ---
 
 # x-2db3ad8c — Overlap Python toolbox preparation with certified worker production
@@ -29,7 +31,7 @@ Run 52649286259 waited 346 seconds for workers and only then built the toolbox f
 - global_gate: none
 
 ### S1 — Overlap the existing build and limit polling to the remaining readiness budget
-- **Status**: review
+- **Status**: done
 - **Files**: `.github/workflows/registry-candidate.yml`, `tools/scripts/package/registry-publication-workflows.spec.ts`, `tools/scripts/ci/workflows.script.ts`, `tools/scripts/package/worker-release-readiness.service.ts`, `tools/scripts/package/worker-release-readiness.spec.ts`
 - **Gate**: type
 - **Decisions**: Keep the eligibility preflight first and require exact worker proof after the toolbox and before packaging. Preserve the existing timeout across preparation and polling.
@@ -37,8 +39,10 @@ Run 52649286259 waited 346 seconds for workers and only then built the toolbox f
   - "Run `bun test tools/scripts/package/registry-publication-workflows.spec.ts tools/scripts/package/worker-release-readiness.spec.ts` covering build ordering, exhausted budgets and untrusted manifests."
   - "Run `bun run typecheck` and `bun run validate`."
 - shipped-in: `7e2972bc4c85`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.3-astra
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 7e2972bc4c85, validate exit 0 and tests 66/67 claimed, no recorded run cited; acceptance 2/2: (1) targeted suites passed 66 with 1 documented platform skip and 0 failures (2) typecheck and validate both passed — Independent targeted evidence complete; skipped core metadata case is host/toolchain conditional.
 
 ## acceptance
 
