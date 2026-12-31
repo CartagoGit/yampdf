@@ -106,15 +106,14 @@ if (playground) {
       if (!record) return;
       if (record !== selectedRecord) {
         panels?.refresh(code, languageSelect.value, record.content.querySelector("[data-playground-record-source]")?.textContent ?? "");
-        const recipe = record.content.querySelector<HTMLElement>("[data-playground-record-guide] [data-playground-guide]");
-        if (recipe) guide.replaceChildren(...[...recipe.childNodes].map((node) => node.cloneNode(true)));
-        const currentSetup = guide.querySelector<HTMLElement>("[data-playground-setup]");
-        if (currentSetup) panels?.enhance(currentSetup);
-        const result = record.content.querySelector("[data-playground-record-output]");
-        if (result && output) output.replaceChildren(...[...result.childNodes].map((node) => node.cloneNode(true)));
-        if (output) panels?.enhance(output);
+        for (const [slot, destination] of [["setup", setup], ["guide", guide], ["output", output]] as const) {
+          const content = record.content.querySelector(`[data-playground-record-${slot}]`);
+          if (!content || !destination) continue;
+          destination.replaceChildren(...[...content.childNodes].map(node => node.cloneNode(true)));
+          panels?.enhance(destination);
+        }
         if (selectedRecord && matchMedia("(prefers-reduced-motion: no-preference)").matches) {
-          for (const panel of [code.parentElement, guide, output]) {
+          for (const panel of [code.parentElement, setup, guide, output]) {
             panel?.animate([{ opacity: .8, translate: "0 .4rem" }, { opacity: 1, translate: "0 0" }],
               { duration: 220, easing: "ease-out" });
           }

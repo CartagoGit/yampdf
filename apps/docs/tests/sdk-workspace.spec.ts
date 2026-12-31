@@ -47,12 +47,14 @@ test('desktop workspace places guidance above equal source and output panels; mo
   const guideAt = html.indexOf('data-playground-guide');
   const sourceAt = html.indexOf('playground-source-title');
   const resultAt = html.indexOf('playground-result-title');
-  expect(guideAt).toBeGreaterThan(-1);
+  const setupAt = html.indexOf('data-playground-setup');
+  expect(setupAt).toBeGreaterThan(-1);
+  expect(setupAt).toBeLessThan(guideAt);
   expect(guideAt).toBeLessThan(sourceAt);
   expect(sourceAt).toBeLessThan(resultAt);
   expect(html).toContain('Combina archivos PDF existentes');
   expect(html).toContain('.NET: añade la referencia al paquete local');
   const css = readFileSync(resolve(root, 'apps/docs/src/styles/base.scss'), 'utf8');
   expect(css).toContain('grid-template-columns: repeat(2, minmax(0, 1fr))');
-  expect(css).toContain('.playground__guide { grid-column: 1; grid-template-columns: minmax(0, 1fr); }');
+  expect(css).toMatch(/\.playground__panels\s*\{\s*grid-template-columns: minmax\(0, 1fr\)/);
 });
