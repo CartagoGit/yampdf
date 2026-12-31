@@ -33,7 +33,7 @@ export function DataWorkspaceComponent() {
 							<label className="field data-variant-preview__row">
 								<span className="field-label" data-i18n="dataVariantRowLabel">Preview one data row</span>
 								<select id="dataVariantRow" aria-describedby="dataVariantRowStatus">
-									<option value="" data-i18n="dataVariantRowAll">All rows</option>
+									<option value="">All rows</option>
 								</select>
 							</label>
 							<div id="dataVariantRowJump" className="data-variant-preview__jump" hidden>

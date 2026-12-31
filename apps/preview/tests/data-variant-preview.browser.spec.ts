@@ -80,6 +80,23 @@ async function exerciseDataVariant({ client }: OwnedPreviewBrowser): Promise<voi
 		return { hidden: row.closest('label').hidden, count: row.options.length - 1 };
 	})()`);
 	expect(presetRows).toEqual({ hidden: false, count: INVOICE_ROWS.length });
+	const translated = await client.evaluate(`(() => {
+		const language = document.getElementById('lang');
+		const original = language.value;
+		const row = document.getElementById('dataVariantRow');
+		const picker = row.parentElement.querySelector('[role=combobox]');
+		picker.click();
+		language.value = original === 'es' ? 'fr' : 'es';
+		language.dispatchEvent(new Event('change', { bubbles: true }));
+		const menu = document.getElementById(picker.getAttribute('aria-controls'));
+		const labels = [picker.textContent, menu.querySelector('[role=option]').textContent];
+		const target = row.options[0].textContent;
+		if (picker.getAttribute('aria-expanded') === 'true') picker.click();
+		language.value = original;
+		language.dispatchEvent(new Event('change', { bubbles: true }));
+		return { labels, target };
+	})()`) as { labels: string[]; target: string };
+	expect(translated.labels).toEqual([translated.target, translated.target]);
 	const initialCallback = TRUSTED_DATA_VARIANT_PROJECTION;
 	await client.evaluate(`(() => {
 		const data = JSON.parse(document.getElementById('repeatData').value);
