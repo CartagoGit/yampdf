@@ -2,7 +2,7 @@
 id: f-4c30a14e
 title: "Run SDK design examples in Rust, C, C++ and Ruby as well as the managed bindings"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-31
