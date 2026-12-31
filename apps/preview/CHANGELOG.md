@@ -4,6 +4,16 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.11.21 - 2026-12-31
+
+### Fixed
+
+- Blend scrolling articles beneath both sticky surfaces
+- Center the desktop destinations and keep locale labels readable
+- Preserve bundled styles in Sass and link export errors to the editor
+- Keep operation fields inside Data and highlight every supported SDK
+- Localize operation guidance and link blocked row exports to recovery
+
 ## 0.11.20 - 2026-12-31
 
 ### Compatibility
