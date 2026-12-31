@@ -204,6 +204,8 @@ test('Data workspace exposes an accessible trusted registry row preview', () => 
 	expect(markup).toContain('data-i18n="dataVariantTrustNote"');
 	expect(STRINGS.copyCodeTitle).toMatchObject({ en: 'Copy source code', es: 'Copiar código fuente', fr: 'Copier le code source', pt: 'Copiar código-fonte' });
 	expect(STRINGS.dataVariantRowLabel).toMatchObject({ fr: 'Prévisualiser une ligne de données', pt: 'Pré-visualizar uma linha de dados' });
+	expect(STRINGS.dataVariantRowNumber).toMatchObject({ en: 'Row number', es: 'Número de fila', fr: 'Numéro de ligne', pt: 'Número da linha' });
+	expect(STRINGS.dataVariantRowClear).toMatchObject({ en: 'Clear row selection', es: 'Quitar selección de fila', fr: 'Effacer la sélection de ligne', pt: 'Limpar seleção da linha' });
 	expect(STRINGS.dataVariantCallbackIncompatible.en).toContain('SDK or CLI');
 	expect(STRINGS.dataVariantCallbackIncompatible.es).toContain('SDK o CLI');
 });

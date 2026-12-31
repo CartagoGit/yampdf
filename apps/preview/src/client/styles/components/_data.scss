@@ -243,6 +243,15 @@
 
 	&__row { max-width: 320px; }
 
+	&__jump {
+		align-items: end;
+		gap: var(--space-2);
+		max-width: 420px;
+		&:not([hidden]) { display: flex; }
+
+		.field { flex: 1; min-width: 0; }
+	}
+
 	&__status,
 	&__trust {
 		margin: 0;

@@ -41,10 +41,27 @@ for (const { label, large, repaint, lang, expected } of scenarios) {
 		const statuses: unknown[][] = [];
 		const finalRenderActivity: boolean[] = [];
 		const controls = { disabled: false, addEventListener: noop, setAttribute: noop, classList: { toggle: noop }, dataset: {} };
+		const elements: Record<string, any> = {
+			runProjection: controls,
+			render: controls,
+			renderLabel: { textContent: '', dataset: {} },
+			dataVariantRow: {
+				...controls, value: '', options: [{ value: '', textContent: 'All rows' }], closest: () => elements.dataVariantRowLabel,
+				replaceChildren: noop, add: noop,
+			},
+			dataVariantRowLabel: { hidden: false },
+			dataVariantRowJump: { hidden: true },
+			dataVariantRowNumber: { value: '', addEventListener: noop },
+			clearDataVariantRow: { ...controls, hidden: true },
+			dataVariantProjectedHtml: { childNodes: [], replaceChildren: noop, innerHTML: '' },
+			dataVariantRowStatus: { textContent: '', dataset: {}, removeAttribute: noop },
+			copyDataVariantHtml: { ...controls, id: 'copyDataVariantHtml' },
+			copyDataVariantHtmlStatus: { textContent: '' },
+		};
 		const oldDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
 		Object.defineProperty(globalThis, 'document', {
 			configurable: true,
-			value: { getElementById: () => controls, documentElement: { dataset: {} } },
+			value: { getElementById: (id: string) => elements[id] ?? controls, documentElement: { dataset: {} } },
 		});
 		const now = spyOn(performance, 'now').mockImplementation(() => clock);
 		const fixtureFetch = async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
@@ -81,11 +98,12 @@ for (const { label, large, repaint, lang, expected } of scenarios) {
 		const fetchMock = spyOn(globalThis, 'fetch').mockImplementation(Object.assign(fixtureFetch, { preconnect: noop }));
 		try {
 			const command = new PreviewCommandService({
-				documentState, dataFeature: { mediaAssets: [] } as unknown as PreviewCommandDependencies['dataFeature'],
+				documentState, dataFeature: { mediaAssets: [] } as unknown as PreviewCommandDependencies['dataFeature'], staticStudio: false,
 				language: () => lang, syncDocumentState: noop, setStatus: (...status) => statuses.push(status),
 				setCodeState: noop, renderViewerProgress: () => finalRenderActivity.push(command.isFinalRendering), setStyleDiagnostic: noop,
 				cancelAutoPreview: noop, cancelProjectionValidation: noop,
 				scheduleLivePreview: () => { draftRequests++; }, currentRepeatMode: () => large ? 'count' : 'off', useProjectionConsent: () => false,
+				markPreviewDirty: noop,
 				expectedPublicationIdentity: () => identity, pdfViewer: viewer as unknown as PreviewCommandDependencies['pdfViewer'],
 				renderSummary: noop, markMeasurementsPrevious: noop, publishMeasurements: noop,
 				friendlyError: String, health: async () => {},

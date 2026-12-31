@@ -70,7 +70,9 @@ describe('trusted registry row projection', () => {
 	test('selected row jobs use the static projection and never validate or compile edited callback source', () => {
 		const buildRepeatJob = previewCommand.slice(previewCommand.indexOf('async buildRepeatJob('), previewCommand.indexOf('private setDataVariantRowSelection('));
 		expect(buildRepeatJob).toContain('projectTrustedDataVariantRow(row, base)');
-		expect(buildRepeatJob).toContain('supportsTrustedDataVariantProjection(state.projectionRuntime, state.projection)');
+		expect(buildRepeatJob).toContain('this.supportsSelectedRowProjection(state)');
+		const selectedProjectionGate = previewCommand.slice(previewCommand.indexOf('private supportsSelectedRowProjection('), previewCommand.indexOf('private setDataVariantRowSelection('));
+		expect(selectedProjectionGate).toContain('supportsTrustedDataVariantProjection(state.projectionRuntime, state.projection)');
 		expect(buildRepeatJob).toContain('state.dataVariantRowIndex !== null');
 		expect(buildRepeatJob.indexOf('state.dataVariantRowIndex !== null')).toBeLessThan(buildRepeatJob.indexOf('validateProjectionDraft(runtime, state.dataJson, state.projection)'));
 		expect(buildRepeatJob).toContain('operation: \'renderBatch\'');

@@ -141,6 +141,36 @@ test('trusted invoice row reaches draft, final PDF and exported source without r
 		return { rowHidden: document.getElementById('dataVariantRow').closest('label').hidden, status: document.getElementById('dataVariantRowStatus').textContent };
 	})()`);
 	expect(emptyDataPreview).toEqual({ rowHidden: true, status: 'The current JSON array has no rows.' });
+	const largeDatasetPreview = await client.evaluate(`(() => {
+		const input = document.getElementById('repeatData');
+		input.value = JSON.stringify(Array.from({ length: 250 }, (_, index) => ({ copy: 'Row ' + (index + 1), invoiceNumber: 'INV-LARGE-' + (index + 1) })));
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+		return {
+			selectOptions: document.getElementById('dataVariantRow').options.length,
+			selectorHidden: document.getElementById('dataVariantRow').closest('label').hidden,
+			jumpHidden: document.getElementById('dataVariantRowJump').hidden,
+		};
+	})()`);
+	expect(largeDatasetPreview).toEqual({ selectOptions: 1, selectorHidden: true, jumpHidden: false });
+	await client.evaluate(`(() => {
+		const input = document.getElementById('dataVariantRowNumber');
+		input.value = '250';
+		input.dispatchEvent(new Event('change', { bubbles: true }));
+	})()`);
+	await waitFor(async () => await client.evaluate(`document.getElementById('dataVariantProjectedHtml').textContent.includes('INV-LARGE-250')`) ? true : null);
+	const rejectedRowJump = await client.evaluate(`(() => {
+		const input = document.getElementById('dataVariantRowNumber');
+		input.value = '251';
+		input.dispatchEvent(new Event('change', { bubbles: true }));
+		return {
+			row: input.value,
+			state: document.getElementById('dataVariantRowStatus').dataset.state,
+			projected: document.getElementById('dataVariantProjectedHtml').textContent.includes('INV-LARGE-250'),
+		};
+	})()`);
+	expect(rejectedRowJump).toEqual({ row: '250', state: 'warning', projected: true });
+	await client.evaluate(`document.getElementById('clearDataVariantRow').click()`);
+	expect(await client.evaluate(`({ row: document.getElementById('dataVariantRowNumber').value, clearHidden: document.getElementById('clearDataVariantRow').hidden, html: document.getElementById('dataVariantProjectedHtml').textContent })`)).toEqual({ row: '', clearHidden: true, html: '' });
 	await client.evaluate(`(() => {
 		const input = document.getElementById('repeatData');
 		input.value = JSON.stringify([{ copy: 'Edited invoice from local row preview', invoiceNumber: 'INV-ROW-701' }]);
