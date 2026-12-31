@@ -2,7 +2,7 @@
 id: x-acf26173
 title: "Refresh the row selector when users choose a bundled data preset"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-31
