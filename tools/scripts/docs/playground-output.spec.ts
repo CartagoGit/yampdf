@@ -49,13 +49,31 @@ async function makeReceipt() {
   return { directory, receipt, save, artifact };
 }
 
-test("verifies the real catalog coordinates across seven SDK languages, input-source identities and bounded output bytes", async () => {
+test("verifies the real catalog coordinates across the SDK languages, input-source identities and bounded output bytes", async () => {
   const { directory } = await makeReceipt();
   const verified = await verifyPlaygroundOutputs(directory, revision, catalog, workerSha256);
   const generated = catalog.languages.flatMap(({ id }) => catalog.operations.flatMap(operation =>
     buildSdkOperationExample(catalog, id, operation.id)
       ? operation.examples.map(example => `${id}/${operation.id}/${example.id}`) : []));
+  for (const { id } of catalog.languages) {
+    if (!buildSdkOperationExample(catalog, id, "render")) continue;
+    const variants = ["resume", "proposal", "presentation"].map(design => `${id}/render/render-${design}`);
+    generated.push(...variants);
+    const hashes = [...variants, `${id}/render/render-label`].map(key => verified.get(key)!.entry.sourceSha256);
+    expect(new Set(hashes).size).toBe(hashes.length);
+  }
+  for (const id of ["core", "ruby", "c", "cpp"] as const) {
+    for (const design of ["resume", "proposal", "presentation"]) {
+      const key = `${id}/render/render-${design}`;
+      generated.push(key);
+      expect(verified.get(key)!.entry.runtime.name).toBe(({ core: "rustc", ruby: "ruby", c: "gcc", cpp: "gpp" } as const)[id]);
+    }
+  }
   expect([...verified.keys()].sort()).toEqual(generated.sort());
+  for (const [key, { entry }] of verified) {
+    if (key.startsWith("js/")) expect(entry.runtime.name).toBe("node");
+    if (key.startsWith("ts/")) expect(entry.runtime.name).toBe("bun");
+  }
   expect(verified.get("java/render/render-label")?.output).toEqual(pdf);
   expect(verified.get("go/save/save-output")?.output).toEqual(pdf);
   expect(verified.get("python/split/split-ranges")?.secondPart).toEqual(pdf);
@@ -107,12 +125,12 @@ test("rejects unexpected names, substituted bytes, symlinks and oversized files"
 
 test("rejects result-format substitutions even if their byte receipts verify", async () => {
   const { directory, receipt, save, artifact } = await makeReceipt();
-  const entry = receipt.entries[1]!;
+  const entry = receipt.entries.find(item => item.operation === "inspect")!;
   entry.output = await artifact(entry.output.name, Buffer.from('{"pages":1,"boxesMm":[],"encrypted":false}'));
   await save();
   await expect(verifyPlaygroundOutputs(directory, revision, catalog, workerSha256)).rejects.toThrow("inspect result");
   entry.output = await artifact(entry.output.name, inspect);
-  const merge = receipt.entries[0]!;
+  const merge = receipt.entries.find(item => item.operation === "merge")!;
   const oversizedThumbnail = Buffer.from(png);
   oversizedThumbnail.writeUInt32BE(361, 16);
   merge.thumbnail = await artifact(merge.thumbnail!.name, oversizedThumbnail);

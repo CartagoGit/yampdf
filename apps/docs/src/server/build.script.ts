@@ -19,12 +19,13 @@ import { HomePage } from "../components/home-page.component";
 import { DistributionPage } from "../components/distribution-page.component";
 import { resolveDocsDistributionContext, type DocsDistributionContext } from "../data/distribution-ledger.service";
 import { type SiteAppVersions, readSiteAppVersions, verifyBuiltAppRoutes } from "../data/app-versions.service";
+import { playgroundDesigns } from "../data/playground-designs.service";
 import { playgroundOutputKey, playgroundWorkerSha256, verifyPlaygroundOutputs } from "../data/playground-output.service";
 import { PREVIEW_LINK_LOCALES } from "../../../../libs/capabilities/preview-link-preferences.constant.ts";
 import { copy, type Locale } from "../i18n/site.constant";
 import { resolvePackageDistributions } from "../../../../libs/package-downloads/downloads.registry.ts";
 import { compileCapabilityCatalog } from "../../../../libs/capabilities/capability-compiler.service.ts";
-import { buildSdkOperationExample } from "../../../../libs/capabilities/sdk-operation-examples.service.ts";
+import { galleryExample, nativeExamples } from "../data/playground-native.service";
 import corpus from "../../../../fixtures/image-corpus/manifest.json";
 import { createPreviewLinkQuery } from "../../../../libs/capabilities/preview-link.model.ts";
 import { selectSdkExecution } from "../../../../libs/capabilities/sdk-execution.model.ts";
@@ -33,7 +34,7 @@ import { DOCS_PAGES, docsBasePath, docsHref, docsRoutePath } from "../../../../l
 
 const appRoot = resolve(import.meta.dir, "../..");
 const defaultOutput = join(appRoot, "dist");
-const runtimeNames = { bun: "Bun", python: "Python", php: "PHP", go: "Go", java: "Java", dotnet: ".NET" };
+const runtimeNames = { gcc: "GCC", gpp: "G++", rustc: "Rust", ruby: "Ruby", bun: "Bun", node: "Node.js", python: "Python", php: "PHP", go: "Go", java: "Java", dotnet: ".NET" };
 
 async function buildThemeBootstrap(): Promise<string> {
   const bundle = await Bun.build({
@@ -309,17 +310,23 @@ ${studioStyles}`);
   if (!controls.success) throw new Error("Could not build docs controls");
   const themeScript = await buildThemeBootstrap();
 
+  const languages = new Map(catalog.languages.map(({ id, title }) => [id, title]));
+  for (const [id, { title }] of Object.entries(nativeExamples)) languages.set(id, title);
   const playgroundExamples: PlaygroundExample[] = [];
   for (const operation of catalog.operations) {
     if (operation.available === false) continue;
     const executionTargets = catalog.languages
       .filter(({ id }) => selectSdkExecution(catalog, id, operation.id).ok)
       .map(({ id, title }) => ({ id, title }));
-    for (const language of catalog.languages) {
-      const generated = buildSdkOperationExample(catalog, language.id, operation.id);
-      if (!generated) continue;
-      for (const example of operation.examples) {
-        const previewQuery = createPreviewLinkQuery({
+    const variants: Array<typeof operation.examples[number] | typeof playgroundDesigns[number]> = [...operation.examples];
+    if (operation.id === "render") variants.push(...playgroundDesigns);
+    for (const [id, title] of languages) {
+      const language = { id, title };
+      for (const example of variants) {
+        const design = "job" in example ? example : undefined;
+        const generated = galleryExample(catalog, language.id, operation.id, design, installations, distributionContext.downloadCatalog.nativeChannels);
+        if (!generated) continue;
+        const previewQuery = design ? `?template=${design.template.id}` : createPreviewLinkQuery({
           locale: "en",
           operation: operation.id,
           language: language.id,
@@ -344,6 +351,7 @@ ${studioStyles}`);
           languageTitle: language.title,
           example: example.id,
           exampleTitle: example.title,
+          design: design?.template,
           entrypoint: generated.entrypoint,
           setup: generated.setup,
           source: generated.source,
