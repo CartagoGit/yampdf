@@ -984,6 +984,7 @@ const summaryFeature = new SummaryFeatureService({
 const previewCommand = new PreviewCommandService({
 	documentState,
 	dataFeature,
+	staticStudio,
 	language: () => lang,
 	syncDocumentState,
 	setStatus,
@@ -994,6 +995,7 @@ const previewCommand = new PreviewCommandService({
 	cancelProjectionValidation,
 	scheduleLivePreview,
 	currentRepeatMode,
+	markPreviewDirty,
 	useProjectionConsent,
 	expectedPublicationIdentity: () => expectedPublicationIdentity,
 	pdfViewer,
@@ -1530,6 +1532,7 @@ if (staticStudio) {
 		const { mountStaticStudio } = await import('../browser/static-studio.service.ts');
 		browserOutput = mountStaticStudio({
 			html, css, styleType, pdfViewer, viewer: viewerEl, size: sizeValue,
+			selectedDataVariantDocument: () => previewCommand.selectedTrustedDataVariantDocument(),
 			setCodeState, setStyleSourceDiagnostic, syncDropdowns,
 			onDraftReady: () => summaryFeature.render(),
 			measure: (info) => {

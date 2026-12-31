@@ -3,7 +3,7 @@ import { applyProjectionImageOptimization } from '../client/projection-adapter.u
 import { existsSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { productPaths } from '../../../../libs/native/product-path.helper.ts';
+import { productCorePath } from '../../../../libs/native/product-path.helper.ts';
 import { decodeNativeImageEvidenceResult, NativeError, type NativeProjectionEvidence } from '../../../../libs/native/native.helper.ts';
 import { parseFrames, YamPdfBindingError } from '../../../../product/yampdf/bindings/ts/src/worker-frame.service.ts';
 import { pageSizeForItem } from '../client/page-size.ui.ts';
@@ -31,14 +31,14 @@ import {
 import { authorizeProjectionRenderBatch, ProjectionRenderProfileError } from './projection-render-policy.model.ts';
 import { prepareProjectionEngine, ProjectionEngineSelectionError } from './projection-engine.service.ts';
 import type { SdkExecutionObservation } from '../domain/document-publication.model.ts';
+import { repositoryRootsFrom } from '../../../../libs/native/repository-root.helper.ts';
 
 export { ProjectionRuntimeError } from './projection-resource.service.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const ROOT = join(HERE, '../../../..');
-const TOP = ROOT.includes('/.cache/') ? ROOT.slice(0, ROOT.indexOf('/.cache/')) : ROOT;
-const LOCAL_WORKER = join(productPaths(ROOT).core, 'target/release/yampdf-worker');
-const SHARED_WORKER = join(productPaths(TOP).core, 'target/release/yampdf-worker');
+const { localRoot: ROOT, sharedRoot: TOP } = repositoryRootsFrom(HERE, join(HERE, '../../../..'));
+const LOCAL_WORKER = join(productCorePath(ROOT), 'target/release/yampdf-worker');
+const SHARED_WORKER = join(productCorePath(TOP), 'target/release/yampdf-worker');
 const WORKER = existsSync(LOCAL_WORKER) ? LOCAL_WORKER : SHARED_WORKER;
 const LOCAL_ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 const SHARED_ENGINE = join(TOP, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');

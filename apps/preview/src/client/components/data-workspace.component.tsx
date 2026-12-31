@@ -28,6 +28,28 @@ export function DataWorkspaceComponent() {
 						</div>
 						<p id="dataPresetOperationNotice" className="data-workspace__operation-notice" role="status" aria-live="polite" hidden />
 						<p id="dataPresetSummary" className="repeat-hint" />
+						<section className="data-variant-preview" aria-labelledby="dataVariantPreviewTitle">
+							<h3 id="dataVariantPreviewTitle" className="field-label" data-i18n="dataVariantPreviewTitle">Registry row preview</h3>
+							<label className="field data-variant-preview__row">
+								<span className="field-label" data-i18n="dataVariantRowLabel">Preview one data row</span>
+								<select id="dataVariantRow" aria-describedby="dataVariantRowStatus">
+									<option value="" data-i18n="dataVariantRowAll">All rows</option>
+								</select>
+							</label>
+							<div id="dataVariantRowJump" className="data-variant-preview__jump" hidden>
+								<label className="field">
+									<span className="field-label" data-i18n="dataVariantRowNumber">Row number</span>
+									<input id="dataVariantRowNumber" type="number" min="1" step="1" inputMode="numeric" aria-describedby="dataVariantRowStatus" />
+								</label>
+								<button id="clearDataVariantRow" className="ghost mini" type="button" data-i18n="dataVariantRowClear">Clear row selection</button>
+							</div>
+							<p id="dataVariantRowStatus" className="data-variant-preview__status" role="status" aria-live="polite" data-i18n="dataVariantPreviewHint">Choose a row to apply its trusted registry projection to the local preview and final output.</p>
+							<p className="data-variant-preview__trust" data-i18n="dataVariantTrustNote">This uses the bundled registry projection locally. Custom callbacks in other languages run through the SDK or CLI.</p>
+							<div className="data-variant-preview__html" aria-labelledby="dataVariantHtmlLabel">
+								<div className="data-workspace__preset-head"><span id="dataVariantHtmlLabel" className="field-label" data-i18n="dataVariantProjectedHtml">Projected HTML</span><CopyCodeControlComponent id="copyDataVariantHtml" statusId="copyDataVariantHtmlStatus" /></div>
+								<pre id="dataVariantProjectedHtml" tabIndex={0} />
+							</div>
+						</section>
 						<div className="data-preset-preview data-workspace__preset" aria-labelledby="dataPresetPreviewLabel">
 							<div className="data-workspace__preset-head"><span id="dataPresetPreviewLabel" className="field-label" data-i18n="dataPresetPreview">Preset preview</span><CopyCodeControlComponent id="copyDataPresetPreview" statusId="copyDataPresetPreviewStatus" /></div>
 							<pre id="dataPresetPreview" tabIndex={0} />

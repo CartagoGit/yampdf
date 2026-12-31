@@ -4,7 +4,8 @@ import { paintBrowserDocument } from './browser-preview.ui.ts';
 import { studioStyleCompiler } from './studio-style.service.ts';
 import { styleSourceDiagnosticFromError, type StyleSourceDiagnostic } from '../client/code-diagnostics.ui.ts';
 import { uiIcon } from '../client/icons.ui.ts';
-import type { PageSize } from '../client/page-size.ui.ts';
+import { pageSizeForItem, type PageSize } from '../client/page-size.ui.ts';
+import type { ProjectionDocument } from '../client/projection-adapter.ui.ts';
 import type { MediaAsset } from '../client/media.ui.ts';
 import { galleryPdfLoader, gallerySource, type GalleryPdfEntry } from './gallery-pdf.service.ts';
 import { resolveBuiltinTemplateEntry } from '../client/template-gallery.registry.ts';
@@ -21,6 +22,10 @@ interface StudioBindings {
 	styleType: HTMLSelectElement;
 	viewer: HTMLElement;
 	size(): PageSize | null;
+	selectedDataVariantDocument():
+		| { readonly status: 'none' }
+		| { readonly status: 'ready'; readonly document: ProjectionDocument }
+		| { readonly status: 'invalid'; readonly reason: 'dataVariantDataInvalid' | 'dataVariantCallbackIncompatible' };
 	assets(): readonly MediaAsset[];
 	syncDropdowns(): void;
 	onDraftReady?(): void;
@@ -31,7 +36,7 @@ interface StudioBindings {
 
 /** Replace the HTTP renderer only. The studio owns editing, templates and local PDF viewing. */
 export function mountStaticStudio({
-	pdfViewer, html, css, styleType, viewer, assets, size, measure, syncDropdowns, onDraftReady, setCodeState, setStyleSourceDiagnostic,
+	pdfViewer, html, css, styleType, viewer, assets, size, selectedDataVariantDocument, measure, syncDropdowns, onDraftReady, setCodeState, setStyleSourceDiagnostic,
 }: StudioBindings) {
 	const root = document.documentElement;
 	root.setAttribute('data-gallery-loading', '');
@@ -226,7 +231,21 @@ export function mountStaticStudio({
 				return;
 			}
 			const images = Object.fromEntries(assets().map(asset => [asset.alias, asset.dataUrl]));
-			dimensions = paintBrowserDocument(doc, style, html.value, compiled, images, selected);
+			const selectedRow = selectedDataVariantDocument();
+			if (selectedRow.status === 'invalid') {
+				ready = false;
+				compiledLess = undefined;
+				print.disabled = true;
+				doc.body.replaceChildren(doc.createTextNode(STRINGS[selectedRow.reason][lang]));
+				style.textContent = '';
+				setCodeState('previewBlocked', 'error');
+				return;
+			}
+			const selectedDocument = selectedRow.status === 'ready' ? selectedRow.document : null;
+			const outputSize = selectedDocument?.size === undefined
+				? selected
+				: pageSizeForItem(selected, { size: selectedDocument.size });
+			dimensions = paintBrowserDocument(doc, style, selectedDocument?.html ?? html.value, compiled, images, outputSize);
 			print.disabled = false;
 			setCodeState('previewApplied', 'ok');
 			fit();
