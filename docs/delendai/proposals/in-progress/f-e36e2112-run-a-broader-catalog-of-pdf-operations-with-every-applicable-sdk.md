@@ -2,7 +2,7 @@
 id: f-e36e2112
 title: "Run a broader catalog of PDF operations with every applicable SDK"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-31
