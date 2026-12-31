@@ -2,7 +2,7 @@
 id: c-b47815bc
 title: "Release browser PDF tools and live package measurements across Pages"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-31
