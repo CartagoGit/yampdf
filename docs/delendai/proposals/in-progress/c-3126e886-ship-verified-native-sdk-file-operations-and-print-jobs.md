@@ -2,7 +2,7 @@
 id: c-3126e886
 title: "Ship verified native SDK file operations and print jobs"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-31
