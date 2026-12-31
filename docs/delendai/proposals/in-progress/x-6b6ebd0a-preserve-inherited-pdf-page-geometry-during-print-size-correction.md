@@ -2,7 +2,7 @@
 id: x-6b6ebd0a
 title: "Preserve inherited PDF page geometry during print size correction"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-31
