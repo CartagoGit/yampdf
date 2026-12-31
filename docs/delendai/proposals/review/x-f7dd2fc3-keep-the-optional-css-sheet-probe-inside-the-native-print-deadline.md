@@ -2,7 +2,7 @@
 id: x-f7dd2fc3
 title: "Keep the optional CSS sheet probe inside the native print deadline"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-31
@@ -29,7 +29,7 @@ December 31 audit N04. The optional probe swallowed timeouts and print then allo
 - global_gate: none
 
 ### S1 — Share one deadline between CSS evaluation and PDF output
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-4e265d3f]
 - **Files**: `product/yampdf/core/src/render/render_service.rs`
 - **Gate**: type
@@ -37,6 +37,9 @@ December 31 audit N04. The optional probe swallowed timeouts and print then allo
 - acceptance:
   - "Run `cargo test --locked --lib render_service` from the Core crate with expired probe, rejected command and successful fallback coverage."
   - "Run `bun run validate` and `git diff --check`."
+- shipped-in: `064312cba613`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -46,4 +49,4 @@ December 31 audit N04. The optional probe swallowed timeouts and print then allo
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-31T08:22:13.127Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-f7dd2fc3-all/probe-budget"}
+- ledger: {"activeMs":101011,"agent":"gpt-6.3-astra","at":"2026-12-31T08:22:13.127Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-f7dd2fc3-all/probe-budget","wallMs":101011}
