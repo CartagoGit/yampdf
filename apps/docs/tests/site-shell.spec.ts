@@ -298,7 +298,8 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
                   introduction: [styles('.lede').color, background],
                   eyebrow: [styles('.eyebrow').color, background],
                   navigation: [styles('header nav a').color, background],
-                  copyAction: [action.color, styles('.playground__source').backgroundColor],
+                  copyAction: [action.color, action.backgroundColor],
+                  sourceText: [styles('.playground__source').color, styles('.playground__source').backgroundColor],
                   themeControl: [control.color, control.backgroundColor],
                 },
                 nonText: {

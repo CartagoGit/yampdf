@@ -33,7 +33,7 @@ import { DOCS_PAGES, docsBasePath, docsHref, docsRoutePath } from "../../../../l
 
 const appRoot = resolve(import.meta.dir, "../..");
 const defaultOutput = join(appRoot, "dist");
-const runtimeNames = { bun: "Bun", python: "Python", php: "PHP" };
+const runtimeNames = { bun: "Bun", python: "Python", php: "PHP", go: "Go", java: "Java", dotnet: ".NET" };
 
 async function buildThemeBootstrap(): Promise<string> {
   const bundle = await Bun.build({
@@ -290,8 +290,9 @@ ${studioStyles}`);
       "",
     ].join("\n"));
     await writeFile(join(directory, "LICENSE"), await readFile(join(repositoryRoot, "LICENSE")));
-    for (const { entry, output: result, thumbnail } of playgroundOutputs.values()) {
+    for (const { entry, output: result, thumbnail, secondPart } of playgroundOutputs.values()) {
       await writeFile(join(directory, entry.output.name), result);
+      if (entry.secondPart && secondPart) await writeFile(join(directory, entry.secondPart.name), secondPart);
       if (entry.thumbnail && thumbnail) await writeFile(join(directory, entry.thumbnail.name), thumbnail);
     }
   }
@@ -333,7 +334,7 @@ ${studioStyles}`);
           const provenance = { sdkVersion: entry.sdkVersion, runtime: `${runtimeNames[entry.runtime.name]} ${entry.runtime.version}` };
           const assetPath = `${base}assets/playground-output/`;
           result = entry.thumbnail
-            ? { ...provenance, kind: "pdf", pdf: assetPath + entry.output.name, thumbnail: assetPath + entry.thumbnail.name }
+            ? { ...provenance, kind: "pdf", pdf: assetPath + entry.output.name, ...(entry.secondPart && { secondPart: assetPath + entry.secondPart.name }), thumbnail: assetPath + entry.thumbnail.name }
             : { ...provenance, kind: "json", report: verified.output.toString("utf8").trim() };
         }
         playgroundExamples.push({

@@ -144,6 +144,7 @@ if (playground) {
     };
 
     const refreshChoices = (requestedExample?: string): void => {
+      selectors.get(operationSelect)?.refresh();
       const operation = operationSelect.value;
       const operationRecords = records.filter((record) => record.dataset.operation === operation);
       const allowedLanguages = [...new Set(operationRecords.map((record) => record.dataset.language ?? ""))].filter(Boolean);

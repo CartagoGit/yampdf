@@ -1,3 +1,5 @@
+import { toolboxSandboxMode } from './playground-output.script.ts';
+import { buildSdkOperationExample } from '../../../libs/capabilities/sdk-operation-examples.service.ts';
 import { afterEach, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
@@ -38,6 +40,7 @@ async function makeReceipt() {
     sourceSha256: example.sourceSha256,
     runtime: { name: example.runtime, version: "1.2.3" },
     output: await artifact(example.outputName, example.format === "pdf" ? pdf : inspect),
+    ...(example.secondPartName && { secondPart: await artifact(example.secondPartName, pdf) }),
     ...(example.thumbnailName && { thumbnail: await artifact(example.thumbnailName, png) }),
   })));
   const receipt: PlaygroundOutputReceipt = { schemaVersion: 1, revision, workerSha256, entries };
@@ -46,14 +49,17 @@ async function makeReceipt() {
   return { directory, receipt, save, artifact };
 }
 
-test("verifies the six real catalog coordinates, input-source identities and bounded output bytes", async () => {
+test("verifies the real catalog coordinates across seven SDK languages, input-source identities and bounded output bytes", async () => {
   const { directory } = await makeReceipt();
   const verified = await verifyPlaygroundOutputs(directory, revision, catalog, workerSha256);
-  expect([...verified.keys()]).toEqual([
-    "ts/merge/merge-documents", "ts/inspect/inspect-pages",
-    "python/merge/merge-documents", "python/inspect/inspect-pages",
-    "php/merge/merge-documents", "php/inspect/inspect-pages",
-  ]);
+  const generated = catalog.languages.flatMap(({ id }) => catalog.operations.flatMap(operation =>
+    buildSdkOperationExample(catalog, id, operation.id)
+      ? operation.examples.map(example => `${id}/${operation.id}/${example.id}`) : []));
+  expect([...verified.keys()].sort()).toEqual(generated.sort());
+  expect(verified.get("java/render/render-label")?.output).toEqual(pdf);
+  expect(verified.get("go/save/save-output")?.output).toEqual(pdf);
+  expect(verified.get("python/split/split-ranges")?.secondPart).toEqual(pdf);
+  expect(verified.get("js/compose/compose-sheet")?.entry.sdkVersion).toBe(verified.get("ts/compose/compose-sheet")?.entry.sdkVersion);
   expect(verified.get("python/merge/merge-documents")?.thumbnail).toEqual(png);
   expect(verified.get("php/inspect/inspect-pages")?.output).toEqual(inspect);
 });
@@ -112,4 +118,21 @@ test("rejects result-format substitutions even if their byte receipts verify", a
   merge.thumbnail = await artifact(merge.thumbnail!.name, oversizedThumbnail);
   await save();
   await expect(verifyPlaygroundOutputs(directory, revision, catalog, workerSha256)).rejects.toThrow("output thumbnail");
+});
+
+test("a missing or altered second split file invalidates the whole result", async () => {
+  const { directory, receipt } = await makeReceipt();
+  const part = receipt.entries.find(entry => entry.operation === "split")!.secondPart!;
+  await writeFile(join(directory, part.name), "corrupted");
+  await expect(verifyPlaygroundOutputs(directory, revision, catalog, workerSha256)).rejects.toThrow();
+});
+
+test("offline gallery keeps the browser sandbox unless a hosted container explicitly rejects it", () => {
+  const ok = { status: 0, stdout: "<body>yampdf-docs-sandbox-probe</body>", stderr: "" };
+  const rejected = { status: null, stdout: "", stderr: "No usable sandbox!" };
+  expect(toolboxSandboxMode(true, ok)).toBe("0");
+  expect(toolboxSandboxMode(true, rejected)).toBe("1");
+  expect(() => toolboxSandboxMode(false, rejected)).toThrow();
+  expect(() => toolboxSandboxMode(true, { ...rejected, stderr: "Missing library" })).toThrow();
+  expect(() => toolboxSandboxMode(true, { ...rejected, error: new Error("timeout") })).toThrow();
 });

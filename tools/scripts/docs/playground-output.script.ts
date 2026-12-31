@@ -14,6 +14,7 @@ import {
 	verifyPlaygroundOutputs,
 } from '../../../apps/docs/src/data/playground-output.service.ts';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
+import { parseJavaToolchainPin } from '../../../libs/native/java-toolchain.helper.ts';
 import corpus from '../../../fixtures/image-corpus/manifest.json';
 
 const root = resolve(import.meta.dir, '../../..');
@@ -44,9 +45,9 @@ try {
 `;
 
 function run(command: string, args: string[], cwd = root, env = process.env): string {
-	const result = spawnSync(command, args, { cwd, env, encoding: 'utf8', timeout: 60_000, maxBuffer: 1024 * 1024 });
+	const result = spawnSync(command, args, { cwd, env, encoding: 'utf8', timeout: 120_000, maxBuffer: 1024 * 1024 });
 	if (result.error || result.status !== 0) {
-		throw new Error(`${command} failed: ${result.error ?? result.stderr.trim().slice(-1200)}`);
+		throw new Error(`${command} failed: ${result.error ?? (result.stderr || result.stdout).trim().slice(-1200)}`);
 	}
 	return result.stdout.trim();
 }
@@ -58,6 +59,85 @@ function sha256(data: Uint8Array): string {
 async function describeFile(directory: string, name: string) {
 	const bytes = await readFile(join(directory, name));
 	return { name, bytes: bytes.byteLength, sha256: sha256(bytes) };
+}
+
+const bindings = join(root, 'product/yampdf/bindings');
+const jackson = '/opt/yampdf/java/jackson-core.jar';
+
+export function toolboxSandboxMode(
+	hosted: boolean, probe: { status: number | null; stdout: string; stderr: string; error?: Error },
+): '0' | '1' {
+	if (!probe.error && probe.status === 0 && probe.stdout.includes('<body>yampdf-docs-sandbox-probe</body>')) return '0';
+	const sandboxRejected = /No usable sandbox|Failed to move to new namespace.*Operation not permitted|SUID sandbox helper.*not configured correctly|setuid sandbox is not running as root/i;
+	if (hosted && !probe.error && probe.status !== 0 && sandboxRejected.test(probe.stderr)) return '1';
+	throw new Error(`Offline Docs browser probe failed: ${probe.error ?? probe.stderr.slice(-400)}`);
+}
+
+function probeToolboxBrowser(workspace: string, env: NodeJS.ProcessEnv): '0' | '1' {
+	const engine = join(root, 'product/yampdf/core/target/release/yampdf-engine');
+	const pin = JSON.parse(run(engine, ['verify', 'offline'], workspace, env));
+	if (!pin.ok || !pin.path) throw new Error('Offline Docs browser verification failed');
+	const hosted = env.YAMPDF_DOCS_RUNNER === 'github-hosted' && process.platform === 'linux' && existsSync('/.dockerenv');
+	return toolboxSandboxMode(hosted, spawnSync(pin.path, [
+		'--headless', '--no-first-run', '--disable-background-networking',
+		`--user-data-dir=${join(workspace, 'probe')}`, '--dump-dom', 'data:text/html,yampdf-docs-sandbox-probe',
+	], { cwd: workspace, env, encoding: 'utf8', timeout: 15_000 }));
+}
+
+async function executeSample(
+	example: ReturnType<typeof listPlaygroundOutputExamples>[number],
+	sample: string, workspace: string, env: NodeJS.ProcessEnv,
+): Promise<string> {
+	const runSample = (command: string, ...args: string[]) => run(command, args, sample, env);
+	const write = (name: string, contents = example.source) => writeFile(join(sample, name), contents);
+	switch (example.runtime) {
+		case 'bun': {
+			const name = `example.${example.language}`;
+			await write(name);
+			return runSample('bun', 'run', `--tsconfig-override=${join(workspace, 'tsconfig.json')}`, name);
+		}
+		case 'php':
+			await write('example.php');
+			return runSample('php', 'example.php');
+		case 'python':
+			await write('example.py');
+			return runSample('python3', 'example.py');
+		case 'go': {
+			const go = join(bindings, 'go');
+			const manifest = await readFile(join(go, 'go.mod'), 'utf8');
+			const module = /^module (\S+)$/m.exec(manifest)?.[1];
+			const version = /^go ([\d.]+)$/m.exec(manifest)?.[1];
+			if (!module || !version) throw new Error('Missing Go binding identity');
+			await write('main.go');
+			await write('go.mod', `module playground\n\ngo ${version}\n\nrequire ${module} v0.0.0\nreplace ${module} => ${JSON.stringify(go)}\n`);
+			return runSample('go', 'run', '.');
+		}
+		case 'java':
+			await write('Example.java');
+			runSample('javac', '--release', '17', '-proc:none', '-cp', jackson, '-encoding', 'UTF-8', '-sourcepath', join(bindings, 'java/src/main/java'), '-d', '.', 'Example.java');
+			return runSample('java', '-cp', `.:${jackson}:${join(bindings, 'java/src/main/resources')}`, 'Example');
+		case 'dotnet': {
+			const src = join(bindings, 'dotnet/src').replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+			await write('Program.cs');
+			// Capture the runtime inside this process without modifying the displayed SDK program.
+			await write('RuntimeVersion.cs', `internal static class RuntimeVersion {
+    [System.Runtime.CompilerServices.ModuleInitializer]
+    internal static void Record() => System.IO.File.WriteAllText("runtime.txt", System.Environment.Version.ToString());
+}`);
+			await write('Example.csproj', `<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><RootNamespace>YamPdf</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="${src}/*.cs" />
+    <EmbeddedResource Include="${src}/worker-assets.json" />
+  </ItemGroup>
+</Project>`);
+			runSample('dotnet', 'build', '--nologo', '-c', 'Release', '-p:UseSharedCompilation=false', '--disable-build-servers');
+			return runSample('dotnet', 'bin/Release/net10.0/Example.dll');
+		}
+	}
 }
 
 async function produce(revision: string): Promise<void> {
@@ -83,7 +163,11 @@ async function produce(revision: string): Promise<void> {
 			throw new Error(`Playground fixture checksum differs from the image corpus manifest: ${file}`);
 		}
 	}
+	const pin = parseJavaToolchainPin(await readFile(join(bindings, 'java/pom.xml'), 'utf8'));
+	if (sha256(await readFile(jackson)) !== pin.jacksonCoreSha256) throw new Error('Java toolbox dependency checksum mismatch');
 	const runtimeVersions = {
+		go: run('go', ['env', 'GOVERSION']).replace(/^go/, ''),
+		java: run('java', ['--version']).split(/\s+/)[1] ?? '',
 		bun: run('bun', ['--version']),
 		python: run('python3', ['-c', 'import platform; print(platform.python_version())']),
 		php: run('php', ['-r', 'echo PHP_VERSION;']),
@@ -104,28 +188,36 @@ async function produce(revision: string): Promise<void> {
 		await writeFile(tsconfig, JSON.stringify({
 			compilerOptions: { paths: { yampdf: [join(root, 'product/yampdf/bindings/ts/src/index.ts')] } },
 		}));
-		const plans = {
-			bun: { command: 'bun', args: ['run', `--tsconfig-override=${tsconfig}`], filename: 'example.ts' },
-			python: { command: 'python3', args: [], filename: 'example.py' },
-			php: { command: 'php', args: [], filename: 'example.php' },
+		const offlineEnv = {
+			...env, HOME: workspace, YAMPDF_HOME: root, YAMPDF_OFFLINE: '1',
+			GOCACHE: join(workspace, 'go-cache'), GOPROXY: 'off', GOTOOLCHAIN: 'local', GOMAXPROCS: '2',
+			DOTNET_CLI_HOME: workspace, DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1',
 		};
+		const browserMode = probeToolboxBrowser(workspace, offlineEnv);
 		const receipt: PlaygroundOutputReceipt = { schemaVersion: 1, revision, workerSha256, entries: [] };
+		const repeatOutputs = new Map<string, string>();
 		for (const example of examples) {
-			const { language, operation, example: exampleId, sdkVersion, runtime, source, sourceSha256, outputName, thumbnailName } = example;
+			const { language, operation, example: exampleId, sdkVersion, runtime, sourceSha256, outputName, thumbnailName } = example;
 			const sample = await mkdtemp(join(workspace, 'sample-'));
-			if (operation === 'merge') {
+			if (operation === 'merge' || operation === 'mergeFiles' || operation === 'arrangePages') {
 				await copyFile(first, join(sample, 'first.pdf'));
 				await copyFile(second, join(sample, 'second.pdf'));
-			} else {
-				await copyFile(first, join(sample, 'source.pdf'));
+			} else if (operation === 'split') {
+				const repeated = repeatOutputs.get(language);
+				if (!repeated) throw new Error(`Missing three-page split input for ${language}`);
+				await copyFile(repeated, join(sample, 'source.pdf'));
+			} else if (operation === 'compose' || operation === 'save' || operation === 'inspect') {
+				// The Letter fixture is wider than A4. Composition deliberately preserves source scale.
+				await copyFile(operation === 'compose' ? second : first, join(sample, 'source.pdf'));
 			}
-			const { command, args, filename } = plans[runtime];
-			await writeFile(join(sample, filename), source);
-			const stdout = run(command, [...args, filename], sample, env);
+			const stdout = await executeSample(example, sample, workspace, { ...offlineEnv, YAMPDF_NO_SANDBOX: browserMode });
+			const version = runtime === 'dotnet' ? await readFile(join(sample, 'runtime.txt'), 'utf8') : runtimeVersions[runtime];
 			let thumbnail;
-			if (thumbnailName) {
+			if (thumbnailName && example.producedFile) {
 				const pdf = join(staged, outputName);
-				await copyFile(join(sample, 'merged.pdf'), pdf);
+				await copyFile(join(sample, example.producedFile), pdf);
+				if (operation === 'repeat') repeatOutputs.set(language, pdf);
+				if (example.secondPartName) await copyFile(join(sample, 'part-2.pdf'), join(staged, example.secondPartName));
 				run('node', ['--input-type=module', '--eval', renderThumbnail, join(root, 'apps/preview/package.json'), pdf, join(staged, thumbnailName)]);
 				thumbnail = await describeFile(staged, thumbnailName);
 			} else {
@@ -133,9 +225,10 @@ async function produce(revision: string): Promise<void> {
 			}
 			receipt.entries.push({
 				language, operation, example: exampleId, sdkVersion, sourceSha256,
-				runtime: { name: runtime, version: runtimeVersions[runtime] },
+				runtime: { name: runtime, version },
 				output: await describeFile(staged, outputName),
 				...(thumbnail && { thumbnail }),
+				...(example.secondPartName && { secondPart: await describeFile(staged, example.secondPartName) }),
 			});
 		}
 		await writeFile(join(staged, PLAYGROUND_OUTPUT_MANIFEST), `${JSON.stringify(receipt, null, 2)}\n`);

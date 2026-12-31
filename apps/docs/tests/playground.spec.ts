@@ -844,6 +844,10 @@ test("switching SDK examples replaces the live setup, links and copied code", as
           field.dispatchEvent(new Event('change', { bubbles: true }));
         };
         change('[data-playground-operation]', 'render');
+        const op = document.querySelector('[data-playground-operation]');
+        if (!op.closest('.dd').querySelector('.dd-btn').textContent.includes(op.selectedOptions[0].textContent)) {
+          throw new Error('SDK control displays the previous operation');
+        }
         const result = [];
         for (const language of ['ts', 'python', 'ts']) {
           change('[data-playground-language]', language);
