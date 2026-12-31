@@ -161,3 +161,53 @@ fn the_well_formed_jobs_keep_their_meaning() {
         "the refusal must name the path it looked for: {message}"
     );
 }
+
+#[test]
+fn buffered_pdf_paths_reject_directories_and_report_the_input_index() {
+    let dir = yampdf::io::process_guard::TempDir::create(&std::env::temp_dir(), "worker-path-").unwrap();
+    for operation in ["inspect", "split", "merge", "compose"] {
+        let job = json!({
+            "contractVersion": 0, "operation": operation, "inputs": [dir.path()],
+            "ranges": ["1"], "sheet": "A4"
+        });
+        let (code, message) = answer(&job);
+        assert_eq!(code, "INVALID_INPUT", "{operation}: {message}");
+        assert!(message.contains("inputs[0]") && message.contains("regular file"), "{operation}: {message}");
+    }
+}
+
+#[test]
+fn compose_worker_and_planner_share_path_validation() {
+    for input in [json!(false), json!(null), json!(42), json!("/missing/yampdf-input.pdf")] {
+        let job = json!({"contractVersion": 0, "operation": "compose", "inputs": [input], "sheet": "A4"});
+        let error = yampdf::execute(&job, &Default::default()).unwrap_err();
+        let (code, message) = answer(&job);
+        assert_eq!(code, error.code);
+        assert_eq!(message, error.message);
+    }
+}
+
+#[test]
+fn buffered_pdf_paths_reject_oversized_sparse_files_before_reading_them() {
+    let schema: serde_json::Value = serde_json::from_str(include_str!("../contract/job.schema.json")).unwrap();
+    let budget = schema["x-yampdf-inline-pdf-limits"]["aggregateDecodedBytes"].as_u64().unwrap();
+    let dir = yampdf::io::process_guard::TempDir::create(&std::env::temp_dir(), "worker-budget-").unwrap();
+    let large = dir.path().join("large.pdf");
+    let small = dir.path().join("small.pdf");
+    std::fs::write(&small, b"%PDF-").unwrap();
+    let file = std::fs::File::create(&large).unwrap();
+    for operation in ["inspect", "split", "merge", "compose"] {
+        let single = matches!(operation, "inspect" | "split");
+        file.set_len(if single { budget + 1 } else { budget }).unwrap();
+        let mut job = json!({
+            "contractVersion": 0, "operation": operation, "ranges": ["1"], "sheet": "A4",
+            "inputs": [dir.path().join("missing.pdf")]
+        });
+        assert_eq!(answer(&job).0, "RESOURCE_MISSING");
+        job["inputs"] = if single { json!([large]) } else { json!([small, large]) };
+        let (code, message) = answer(&job);
+        assert_eq!(code, "INVALID_INPUT", "{operation}: {message}");
+        assert!(message.contains(if single { "inputs[0]" } else { "inputs[1]" }));
+        assert!(message.contains("byte limit"), "{operation}: {message}");
+    }
+}
