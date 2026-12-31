@@ -174,7 +174,8 @@ export function PlaygroundPage({
             <div class="playground__panel-heading">
               <h2 id="playground-result-title">{t.playgroundResult}</h2>
             </div>
-            <div data-playground-output aria-live="polite">
+            <span class="sr-only" data-playground-status role="status" aria-atomic="true" />
+            <div data-playground-output>
               <PlaygroundExampleOutput example={initial} locale={locale} />
             </div>
           </AppPanel>
