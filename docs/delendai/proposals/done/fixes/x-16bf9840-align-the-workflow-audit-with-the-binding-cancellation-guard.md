@@ -2,12 +2,14 @@
 id: x-16bf9840
 title: "Align the workflow audit with the binding cancellation guard"
 kind: fix
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-28
 delendai-version: 0.4.51
 createdAt: 2026-12-28T13:30:43.483Z
+shipped-in:
+  - "beb3f54728c0629008b2558a2360549955834c20"
 ---
 
 # x-16bf9840 — Align the workflow audit with the binding cancellation guard
@@ -29,7 +31,7 @@ At develop 324fb5888, the hosted workflow audit still expects always() for bindi
 - global_gate: none
 
 ### S1 — Verify the new explicit bindings predicate in the workflow audit
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [x-12229d94]
 - **Files**: `tools/scripts/ci/workflows.script.ts`
 - **Gate**: type
@@ -38,8 +40,10 @@ At develop 324fb5888, the hosted workflow audit still expects always() for bindi
   - "Run `bun tools/scripts/ci/workflows.script.ts` and see the audit pass."
   - "Run `bun test tools/scripts/ci/certification.spec.ts`, `bun run typecheck`, and `bun run validate`."
 - shipped-in: `beb3f54728c0`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6.3-astra
+- review-log: approved by gpt-6.3-astra — verified at beb3f54728c0, validate exit 0 and tests 122/122 claimed, no recorded run cited; acceptance 2/2: (1) Workflow audit passed. The historical predicate at beb3f54728c0 covers cancellation and core success or skip. Current independent jobs preserve the live bindin… (2) Certification 122/122 (506 assertions) including the bindings regression. Typecheck and validate exited zero. — Reviewed the shipped change and current CI workflow. Ran bun test tools/scripts/ci/certification.spec.ts, workflows.script.ts, typecheck and validate on c79065de5.
 
 ## acceptance
 
