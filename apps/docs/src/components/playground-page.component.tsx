@@ -40,10 +40,10 @@ export interface PlaygroundExample {
 }
 
 const inputInstructions = {
-  en: "Save these files next to your program.",
-  es: "Guarda estos archivos junto al programa.",
-  fr: "Enregistrez ces fichiers à côté du programme.",
-  pt: "Guarde estes ficheiros junto ao programa.",
+  en: "Save these files in the directory where you run the program.",
+  es: "Guarda estos archivos en la carpeta desde la que ejecutas el programa.",
+  fr: "Enregistrez ces fichiers dans le dossier depuis lequel vous exécutez le programme.",
+  pt: "Guarde estes ficheiros na pasta onde executa o programa.",
 } satisfies Record<Locale, string>;
 
 function PlaygroundExampleSetup({ example, locale }: { example: PlaygroundExample; locale: Locale }) {
@@ -189,7 +189,7 @@ export function PlaygroundPage({
               {executionTitles.map(([id, title]) => <option value={id} data-icon-src={languageIconHref(base, id)}>{title}</option>)}
             </AppSelect>
           </label>
-          <AppActionLink data-playground-preview href={hideHandoff ? undefined : localPreviewHref(initialQuery)} target="_blank" rel="noreferrer">{t.playgroundOpenPreview}</AppActionLink>
+          <AppActionLink data-playground-preview={localPreviewHref("")} href={hideHandoff ? undefined : localPreviewHref(initialQuery)} target="_blank" rel="noreferrer">{t.playgroundOpenPreview}</AppActionLink>
         </div>
         <p class="playground__hint" id="playgroundPreviewHint" hidden={hideHandoff}>{t.playgroundPreviewHint}</p>
         </>}

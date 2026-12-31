@@ -7,7 +7,7 @@ import type { playgroundDesigns } from "./playground-designs.service.ts";
 
 type Design = typeof playgroundDesigns[number];
 export const nativeExamples = {
-  core: { title: "Rust", entrypoint: "main.rs", runtime: "rustc" },
+  core: { title: "Rust", entrypoint: "src/main.rs", runtime: "rustc" },
   ruby: { title: "Ruby", entrypoint: "example.rb", runtime: "ruby" },
   c: { title: "C", entrypoint: "main.c", runtime: "gcc" },
   cpp: { title: "C++", entrypoint: "main.cpp", runtime: "gpp" },
@@ -82,8 +82,7 @@ pdf = client.execute(contractVersion: 0, operation: 'arrangePages',
                      inputs: ['first.pdf', 'second.pdf'], selections: selections,
                      selectionOrder: '${selectionOrder}')
 File.binwrite('arranged.pdf', pdf)`,
-    save: `require 'base64'
-bytes = Base64.strict_encode64(File.binread('source.pdf'))
+    save: `bytes = [File.binread('source.pdf')].pack('m0')
 client.execute(contractVersion: 0, operation: 'save', path: 'saved.pdf', bytesBase64: bytes)`,
   };
   if (!Object.hasOwn(actions, operation)) return null;

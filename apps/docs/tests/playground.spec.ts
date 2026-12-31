@@ -186,7 +186,7 @@ test("localized example records expose the verified install or source channel", 
   }
 });
 
-function serveBuiltDocs(beforeControls?: () => Promise<void> | undefined) {
+function serveBuiltDocs(beforeControls?: () => Promise<void> | undefined, localPage?: string) {
   const base = "/yampdf/";
   return Bun.serve({
     hostname: "127.0.0.1",
@@ -194,6 +194,7 @@ function serveBuiltDocs(beforeControls?: () => Promise<void> | undefined) {
     async fetch(request) {
       const path = new URL(request.url).pathname;
       if (!path.startsWith(base)) return new Response(null, { status: 404 });
+      if (localPage && path === base + "es/playground/") return new Response(localPage, { headers: { "content-type": "text/html" } });
       if (path === base + "assets/site-controls.ui.js") await beforeControls?.();
       const file = Bun.file(resolve(dist, path.slice(base.length), path.endsWith("/") ? "index.html" : ""));
       return await file.exists() ? new Response(file) : new Response(null, { status: 404 });
@@ -883,6 +884,24 @@ test("switching SDK examples replaces the live setup, links and copied code", as
               || !document.querySelector('[data-playground-setup] code')
               || !document.querySelector('[data-playground-code] span')) throw Error('Missing SDK presentation for ' + id);
         }
+        for (const [operation, language, snippet] of [
+          ['compose', 'cpp', 'composed.pdf'], ['repeat', 'c', 'repeat'],
+          ['mergeFiles', 'ruby', 'filePaths'], ['split', 'core', 'pdf_service::split'],
+        ]) {
+          change('[data-playground-operation]', operation);
+          change('[data-playground-language]', language);
+          const query = new URL(location.href).searchParams;
+          if (query.get('language') !== language || query.get('operation') !== operation || query.has('execution')
+              || !document.querySelector('[data-playground-code]').textContent.includes(snippet)
+              || !document.querySelector('[data-playground-guide-goal]').textContent.trim()) {
+            throw Error('Missing native operation or stale handoff for ' + language + '/' + operation);
+          }
+        }
+        const split = document.querySelector('[data-playground-language]');
+        if ([...split.options].some(o => ['c', 'cpp', 'ruby'].includes(o.value))) {
+          throw Error('Unsupported split operation offered');
+        }
+        change('[data-playground-operation]', 'render');
         change('[data-playground-language]', 'ts');
         change('[data-playground-example]', 'render-label');
         if (new URL(document.querySelector('[data-studio-link]').href).searchParams.has('template')) {
@@ -982,7 +1001,7 @@ test("SDK inputs use the exact sample file names and require the selected bindin
   for (const operation of ["render", "renderBatch", "repeat"]) expect(playgroundInputs(operation, files)).toEqual([]);
 });
 
-test("maps verified result fragments, source and local handoff to the same selection", () => {
+test("maps verified result fragments, source and local handoff to the same selection", async () => {
   const pdf = "/yampdf/assets/playground-output/ts-merge-merge-documents.pdf";
   const files = { first: "/yampdf/assets/playground-output/first.pdf", second: "/yampdf/assets/playground-output/second.pdf" };
   const merge: PlaygroundExample = {
@@ -1015,7 +1034,7 @@ test("maps verified result fragments, source and local handoff to the same selec
   };
   const html = renderPlayground({ locale: "es", base: "/yampdf/", routePath: "es/playground", examples: [merge, inspect, dotnet] });
   for (const command of ["npm install", "pip install", "composer require"]) expect(html).not.toContain(command);
-  expect(html).toContain("Guarda estos archivos junto al programa.");
+  expect(html).toContain("Guarda estos archivos en la carpeta desde la que ejecutas el programa.");
   expect(html).toContain(`href="${files.first}" download="source.pdf"`);
   expect(html).toContain(`href="${files.second}" download="second.pdf"`);
   expect(html).toContain("Resultado del ejemplo");
@@ -1031,6 +1050,40 @@ test("maps verified result fragments, source and local handoff to the same selec
   expect(html).toContain("data-playground-record-source");
   expect(html).toContain("data-example=\"inspect-pages\"");
   expect(html).not.toContain("127.0.0.1:4780");
+  const localPage = renderPlayground({
+    locale: "es", base: "/yampdf/", routePath: "es/playground", localStudio: true,
+    examples: [merge, { ...merge, language: "core", languageTitle: "Rust", previewQuery: "", executionTargets: [] }],
+  });
+  const server = serveBuiltDocs(undefined, localPage);
+  try {
+    const browser = await openOwnedPreviewBrowser({
+      root, enginePath: browserPath(), url: new URL("/yampdf/es/playground/", server.url).href,
+      profilePrefix: "docs-handoff-recovery-", width: 900, height: 900, noSandbox: process.platform === "linux",
+      defaultEvaluateTimeoutMs: 10_000, evaluateTimeoutMessage: () => "Local handoff did not settle",
+      startupStderr: "capture", startupError: error => String(error),
+      readyExpression: 'document.querySelector("[data-playground-copy]")?.hidden === false',
+    });
+    try {
+      expect(await browser.client.evaluate(`(() => {
+        const language = document.querySelector('[data-playground-language]');
+        const link = document.querySelector('[data-playground-preview]');
+        const handoff = link.closest('.playground__handoff');
+        function change(value) {
+          language.value = value;
+          language.dispatchEvent(new Event('change'));
+        }
+        change('core');
+        const hidden = handoff.hidden && !link.hasAttribute('href');
+        change('ts');
+        const url = new URL(link.href);
+        return [hidden, handoff.hidden, url.origin, url.searchParams.get('language'), url.searchParams.get('operation')];
+      })()`)).toEqual([true, false, "http://127.0.0.1:4780", "ts", "merge"]);
+    } finally {
+      await browser.close();
+    }
+  } finally {
+    server.stop();
+  }
 });
 
 

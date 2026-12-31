@@ -153,7 +153,9 @@ if (playground) {
         if (selection) params.set("execution", selection);
         else params.delete("execution");
       }
-      previewLink.search = params.toString();
+      const destination = new URL(previewLink.dataset.playgroundPreview!);
+      destination.search = params.toString();
+      previewLink.href = destination.href;
     };
 
     const refreshChoices = (requestedExample?: string): void => {
