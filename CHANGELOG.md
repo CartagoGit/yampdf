@@ -6,6 +6,24 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.77.0] - 2026-12-31
+
+Lifecycle stage: alpha.
+
+- YamPdf Preview 0.11.23. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf Benchmarks Studio 0.1.32. See [component changelog](apps/benchmarks/CHANGELOG.md).
+- YamPdf package downloads 0.1.43. See [component changelog](apps/downloads/CHANGELOG.md).
+- YamPdf Documentation dashboard 0.1.24. See [component changelog](apps/docs/CHANGELOG.md).
+- YamPdf external MCP server 0.1.12. See [component changelog](apps/external-mcp/CHANGELOG.md).
+
+### Added
+
+- Generate verified file operations and print jobs across native SDKs
+
+### Fixed
+
+- Restore local Preview links and clarify standalone SDK setup
+
 ## [0.76.0] - 2026-12-31
 
 Lifecycle stage: alpha.
