@@ -2,7 +2,7 @@
 id: f-b5b32749
 title: "Try PDF operations with real gallery documents before choosing local files"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-31
