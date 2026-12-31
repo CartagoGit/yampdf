@@ -128,14 +128,15 @@ if (playground) {
       if (!previewLink) return;
       const handoff = previewLink.closest<HTMLElement>(".playground__handoff");
       const hint = document.querySelector<HTMLElement>("#playgroundPreviewHint");
-      if (handoff) handoff.hidden = Boolean(design);
-      if (hint) hint.hidden = Boolean(design);
-      if (design) {
+      const query = record.dataset.previewQuery;
+      const hideHandoff = Boolean(design) || !query;
+      if (handoff) handoff.hidden = hideHandoff;
+      if (hint) hint.hidden = hideHandoff;
+      if (hideHandoff) {
+        previewLink.removeAttribute("href");
         if (executionField) executionField.hidden = true;
         return;
       }
-      const query = record.dataset.previewQuery;
-      if (!query) return;
       const params = new URLSearchParams(query);
       const locale = resolveAppLocale(root.lang);
       const theme = root.dataset.theme;
@@ -152,7 +153,9 @@ if (playground) {
         if (selection) params.set("execution", selection);
         else params.delete("execution");
       }
-      previewLink.search = params.toString();
+      const destination = new URL(previewLink.dataset.playgroundPreview!);
+      destination.search = params.toString();
+      previewLink.href = destination.href;
     };
 
     const refreshChoices = (requestedExample?: string): void => {
@@ -199,7 +202,7 @@ if (playground) {
       const selection = new URLSearchParams({
         operation: operationSelect.value, language: languageSelect.value, example: exampleSelect.value,
       });
-      if (!selectedRecord?.dataset.design && executionSelect?.value) selection.set("execution", executionSelect.value);
+      if (selectedRecord?.dataset.previewQuery && !selectedRecord.dataset.design && executionSelect?.value) selection.set("execution", executionSelect.value);
       for (const key of ["operation", "language", "example", "execution"]) {
         const value = selection.get(key);
         if (value) url.searchParams.set(key, value);

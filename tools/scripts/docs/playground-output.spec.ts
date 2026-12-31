@@ -63,6 +63,13 @@ test("verifies the real catalog coordinates across the SDK languages, input-sour
     expect(new Set(hashes).size).toBe(hashes.length);
   }
   for (const id of ["core", "ruby", "c", "cpp"] as const) {
+    const operations = ["compose", "render", "repeat", "renderBatch"];
+    if (id === "core" || id === "ruby") operations.push("merge", "mergeFiles", "inspect", "save", "arrangePages");
+    if (id === "core") operations.push("split");
+    for (const operation of operations) {
+      const match = catalog.operations.find(op => op.id === operation)!;
+      for (const example of match.examples) generated.push(`${id}/${operation}/${example.id}`);
+    }
     for (const design of ["resume", "proposal", "presentation"]) {
       const key = `${id}/render/render-${design}`;
       generated.push(key);
@@ -80,6 +87,17 @@ test("verifies the real catalog coordinates across the SDK languages, input-sour
   expect(verified.get("js/compose/compose-sheet")?.entry.sdkVersion).toBe(verified.get("ts/compose/compose-sheet")?.entry.sdkVersion);
   expect(verified.get("python/merge/merge-documents")?.thumbnail).toEqual(png);
   expect(verified.get("php/inspect/inspect-pages")?.output).toEqual(inspect);
+});
+
+test("scales the receipt allowance with the trusted catalog and still rejects oversized input", async () => {
+  const { directory, receipt } = await makeReceipt();
+  const bounded = JSON.stringify(receipt).padEnd(72 * 1024);
+  const manifest = join(directory, PLAYGROUND_OUTPUT_MANIFEST);
+  await writeFile(manifest, bounded);
+  expect((await verifyPlaygroundOutputs(directory, revision, catalog, workerSha256)).size).toBe(receipt.entries.length);
+  const tooLarge = JSON.stringify({ ...receipt, entries: [...receipt.entries, ...receipt.entries] });
+  await writeFile(manifest, tooLarge.padEnd((receipt.entries.length + 1) * 1024 + 1));
+  await expect(verifyPlaygroundOutputs(directory, revision, catalog, workerSha256)).rejects.toThrow("Invalid Playground output file");
 });
 
 test("refuses stale, substituted or repeated provenance", async () => {

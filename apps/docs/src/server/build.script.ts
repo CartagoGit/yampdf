@@ -337,7 +337,7 @@ ${studioStyles}`);
           theme: "brand",
           example: example.id,
         }, catalog);
-        if (!previewQuery) continue;
+        if (!previewQuery && !Object.hasOwn(nativeExamples, id)) continue;
         const verified = playgroundOutputs?.get(playgroundOutputKey(language.id, operation.id, example.id));
         let result: PlaygroundResult | undefined;
         if (verified) {
@@ -361,7 +361,7 @@ ${studioStyles}`);
           entrypoint: generated.entrypoint,
           setup: generated.setup,
           source: generated.source,
-          previewQuery,
+          previewQuery: previewQuery ?? "",
           executionTargets,
           result,
         });

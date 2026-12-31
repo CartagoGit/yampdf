@@ -40,10 +40,10 @@ export interface PlaygroundExample {
 }
 
 const inputInstructions = {
-  en: "Save these files next to your program.",
-  es: "Guarda estos archivos junto al programa.",
-  fr: "Enregistrez ces fichiers à côté du programme.",
-  pt: "Guarde estes ficheiros junto ao programa.",
+  en: "Save these files in the directory where you run the program.",
+  es: "Guarda estos archivos en la carpeta desde la que ejecutas el programa.",
+  fr: "Enregistrez ces fichiers dans le dossier depuis lequel vous exécutez le programme.",
+  pt: "Guarde estes ficheiros na pasta onde executa o programa.",
 } satisfies Record<Locale, string>;
 
 function PlaygroundExampleSetup({ example, locale }: { example: PlaygroundExample; locale: Locale }) {
@@ -110,6 +110,7 @@ export function PlaygroundPage({
   const initial = examples[0];
   if (!initial) throw new Error("The SDK catalog has no generated playground examples");
   const title = (id: string, fallback: string) => operationTitle(locale, id, fallback);
+  const hideHandoff = Boolean(initial.design) || !initial.previewQuery;
   const initialQuery = new URLSearchParams(initial.previewQuery);
   initialQuery.set("locale", locale);
   const operations = [...new Map(examples.map((example) => [example.operation, title(example.operation, example.operationTitle)])).entries()];
@@ -180,7 +181,7 @@ export function PlaygroundPage({
         </div>
         <p class="playground__truth"><span class="eyebrow">{t.playgroundEyebrow}</span> {t.playgroundNotExecuted}</p>
         {localStudio && <>
-        <div class="playground__handoff">
+        <div class="playground__handoff" hidden={hideHandoff}>
           <label hidden data-playground-execution-field>
             <span>{t.playgroundExecution}</span>
             <AppSelect data-playground-execution aria-describedby="playgroundPreviewHint">
@@ -188,9 +189,9 @@ export function PlaygroundPage({
               {executionTitles.map(([id, title]) => <option value={id} data-icon-src={languageIconHref(base, id)}>{title}</option>)}
             </AppSelect>
           </label>
-          <AppActionLink data-playground-preview href={localPreviewHref(initialQuery)} target="_blank" rel="noreferrer">{t.playgroundOpenPreview}</AppActionLink>
+          <AppActionLink data-playground-preview={localPreviewHref("")} href={hideHandoff ? undefined : localPreviewHref(initialQuery)} target="_blank" rel="noreferrer">{t.playgroundOpenPreview}</AppActionLink>
         </div>
-        <p class="playground__hint" id="playgroundPreviewHint">{t.playgroundPreviewHint}</p>
+        <p class="playground__hint" id="playgroundPreviewHint" hidden={hideHandoff}>{t.playgroundPreviewHint}</p>
         </>}
         </div>
         {examples.map((example) => (
