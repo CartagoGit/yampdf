@@ -1,4 +1,5 @@
-export type BrowserPdfOperationCode = 'INVALID_INPUT' | 'PDF_INVALID' | 'OVERFLOW' | 'CANCELLED' | 'ENGINE_UNAVAILABLE';
+const operationCodes = ['INVALID_INPUT', 'PDF_INVALID', 'IO_ERROR', 'OVERFLOW', 'CANCELLED', 'ENGINE_UNAVAILABLE'] as const;
+export type BrowserPdfOperationCode = typeof operationCodes[number];
 export type BrowserPdfOperation = 'merge' | 'repeat';
 
 export class BrowserPdfOperationError extends Error {
@@ -99,7 +100,7 @@ function isWorkerResponse(value: unknown): value is WorkerResponse {
 	if (!Number.isSafeInteger(response.id) || typeof response.ok !== 'boolean') return false;
 	if (response.ok) return response.bytes instanceof ArrayBuffer;
 	return typeof response.message === 'string'
-		&& typeof response.code === 'string' && ['INVALID_INPUT', 'PDF_INVALID', 'OVERFLOW', 'CANCELLED', 'ENGINE_UNAVAILABLE'].includes(response.code);
+		&& operationCodes.some(code => code === response.code);
 }
 
 /** Create the optional local PDF operation bridge. The worker starts on first use. */
