@@ -16,7 +16,7 @@ export async function playgroundWorkerSha256(root: string): Promise<string> {
   return hash.digest("hex");
 }
 
-const runtimes = { ts: "bun", js: "bun", python: "python", php: "php", go: "go", java: "java", dotnet: "dotnet" } as const;
+const runtimes = { ts: "bun", js: "node", python: "python", php: "php", go: "go", java: "java", dotnet: "dotnet" } as const;
 // Keep repeat before split so each SDK supplies its own three-page input.
 const artifacts = [
   ["merge", "merge-documents", "pdf", "merged.pdf"],

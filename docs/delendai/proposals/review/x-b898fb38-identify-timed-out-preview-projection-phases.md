@@ -2,7 +2,7 @@
 id: x-b898fb38
 title: "Identify timed-out Preview projection phases"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-28
@@ -30,7 +30,7 @@ In hosted job 162095554198 the validated 1280px server draft returned RUNTIME_TI
 - global_gate: none
 
 ### S1 — Report the bounded projection phase and explicit request outcome
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/src/server/projection-resource.service.ts`, `apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/tests/projection.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: type
 - **Decisions**: Preserve diagnostic code, operation, JSON shape and HTTP status. Add only known phase labels and finite monotonic millisecond durations to the existing bounded message. Distinguish toolbox image inspection from contained validation, callback, render and PDF inspection where called, preserving the shared deadline and cleanup. Capture the explicit projection request sequence, status and fixed runtime error code in the browser fixture; fail immediately for that request's terminal server error while keeping existing successful publication, canvas and identity assertions.
@@ -39,6 +39,7 @@ In hosted job 162095554198 the validated 1280px server draft returned RUNTIME_TI
   - "Scenario: the browser reports a correlated terminal projection response promptly, ignores unrelated/stale failures, and still requires a new rendered publication for success. Run `bun test apps/preview/tests/projection.spec.ts apps/preview/tests/design.spec.ts` with the already prepared native worker, browser, toolbox and fixtures."
   - "Run `bun run typecheck`, `bun run validate` and `git diff --check`. The change must preserve the code, operation and HTTP 504 contract for RUNTIME_TIMEOUT."
 - criterion-evidence: 2 fail apps/preview/tests/projection.spec.ts,apps/preview/tests/design.spec.ts @5e89ba6
+- shipped-in: `97533c9bca8f`
 
 ## acceptance
 

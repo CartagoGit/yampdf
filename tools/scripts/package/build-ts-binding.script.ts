@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { buildNodeBundle } from './ts-bundle.service.ts';
+import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 
@@ -48,34 +49,7 @@ try {
 	const outdir = join(staging, 'dist');
 	await mkdir(outdir);
 	for (const format of ['esm', 'cjs'] as const) {
-		const name = format === 'esm' ? 'index.js' : 'index.cjs';
-		const build = await Bun.build({
-			entrypoints: [join(packageRoot, 'src/index.ts')],
-			target: 'node',
-			format,
-			packages: 'external',
-			outdir,
-			naming: name,
-			external: ['bun:ffi'],
-			plugins: format === 'cjs' ? [{
-				name: 'cjs-module-location',
-				setup(builder) {
-					builder.onLoad({ filter: /[\\/]client\.service\.ts$/ }, async ({ path }) => ({
-						// CommonJS already receives a require bound to this bundle.
-						contents: (await Bun.file(path).text()).replace('createRequire(import.meta.url)', 'require'),
-						loader: 'ts',
-						resolveDir: dirname(path),
-					}));
-				},
-			}] : [],
-		});
-		if (!build.success) {
-			for (const log of build.logs) console.error(log);
-			throw new Error(`TypeScript ${format} build failed`);
-		}
-		const output = join(outdir, name);
-		const source = await readFile(output, 'utf8');
-		await writeFile(output, source.replace(/^\/\/ .*\.ts$/gm, ''));
+		await buildNodeBundle(packageRoot, outdir, format);
 	}
 
 	const installer = await Bun.build({

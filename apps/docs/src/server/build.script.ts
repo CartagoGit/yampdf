@@ -34,7 +34,7 @@ import { DOCS_PAGES, docsBasePath, docsHref, docsRoutePath } from "../../../../l
 
 const appRoot = resolve(import.meta.dir, "../..");
 const defaultOutput = join(appRoot, "dist");
-const runtimeNames = { bun: "Bun", python: "Python", php: "PHP", go: "Go", java: "Java", dotnet: ".NET" };
+const runtimeNames = { bun: "Bun", node: "Node.js", python: "Python", php: "PHP", go: "Go", java: "Java", dotnet: ".NET" };
 
 async function buildThemeBootstrap(): Promise<string> {
   const bundle = await Bun.build({

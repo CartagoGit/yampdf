@@ -63,6 +63,10 @@ test("verifies the real catalog coordinates across seven SDK languages, input-so
     expect(new Set(hashes).size).toBe(hashes.length);
   }
   expect([...verified.keys()].sort()).toEqual(generated.sort());
+  for (const [key, { entry }] of verified) {
+    if (key.startsWith("js/")) expect(entry.runtime.name).toBe("node");
+    if (key.startsWith("ts/")) expect(entry.runtime.name).toBe("bun");
+  }
   expect(verified.get("java/render/render-label")?.output).toEqual(pdf);
   expect(verified.get("go/save/save-output")?.output).toEqual(pdf);
   expect(verified.get("python/split/split-ranges")?.secondPart).toEqual(pdf);
