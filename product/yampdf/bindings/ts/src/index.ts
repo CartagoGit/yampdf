@@ -33,8 +33,12 @@ export type NeutralRenderJob = {
 	[key: string]: unknown;
 };
 
+function isJobObject(value: unknown): boolean {
+	return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
 function rejectPdfOnlyWorkerOptions(job: NeutralRenderJob): NeutralRenderJob['operation'] {
-	if (job === null || typeof job !== 'object' || Array.isArray(job)) {
+	if (!isJobObject(job)) {
 		throw new YamPdfBindingError({ code: 'INVALID_INPUT', operation: 'renderJob', message: 'neutral render job must be an object' });
 	}
 	const { operation } = job;
@@ -78,6 +82,21 @@ export function renderBatch(documents: RenderFields[], opts?: ClientOptions): Bu
 	return pdfResult(callWorker([job], opts, 1, '.')[0], 'renderBatch');
 }
 
+function snapshotRepeatDocument(document: RenderFields, index: number): RenderFields {
+	try {
+		if (isJobObject(document)) {
+			const snapshot: unknown = JSON.parse(JSON.stringify({ ...document }));
+			if (isJobObject(snapshot)) return snapshot as RenderFields;
+		}
+	} catch {
+		// Getters and JSON hooks may throw arbitrary values containing private data.
+	}
+	throw new YamPdfBindingError({
+		code: 'INVALID_INPUT', operation: 'repeat',
+		message: `template result at item ${index} must be a JSON-serializable document object`,
+	});
+}
+
 /** Repeat: identical source count times, or a HOST callback per data item.
  * The callback runs in this runtime. Each result is copied before the next item. */
 export function repeat(
@@ -87,8 +106,7 @@ export function repeat(
 	const invalid = (message: string): never => {
 		throw new YamPdfBindingError({ code: 'INVALID_INPUT', operation: 'repeat', message });
 	};
-	if (job === null || typeof job !== 'object' || Array.isArray(job)
-		|| job.repeat === null || typeof job.repeat !== 'object' || Array.isArray(job.repeat)) {
+	if (!isJobObject(job) || !isJobObject(job.repeat)) {
 		invalid('repeat requires an object repeat specification');
 	}
 	const rep = job.repeat as Record<string, unknown>;
@@ -117,7 +135,7 @@ export function repeat(
 				try { detail = e instanceof Error && typeof e.message === 'string' ? e.message : String(e); } catch { /* hostile conversion */ }
 				throw new YamPdfBindingError({ code: 'CANCELLED', operation: 'repeat', message: `host callback failed at item ${i}: ${detail.slice(0, 200)}` });
 			}
-			docs.push(JSON.parse(JSON.stringify({ ...document })) as RenderFields);
+			docs.push(snapshotRepeatDocument(document, i));
 		}
 		return pdfResult((await callWorkerAsync([renderBatchJob(docs)], opts, 1, '.'))[0], 'renderBatch');
 	})();
