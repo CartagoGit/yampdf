@@ -19,6 +19,8 @@ import { buildNodeBundle } from '../package/ts-bundle.service.ts';
 import corpus from '../../../fixtures/image-corpus/manifest.json';
 
 const root = resolve(import.meta.dir, '../../..');
+const core = join(root, 'product/yampdf/core');
+const release = join(core, 'target/release');
 const nativeWorker = join(root, PLAYGROUND_NATIVE_WORKER);
 const cache = join(root, '.cache/yampdf');
 
@@ -92,6 +94,23 @@ async function executeSample(
 	const runSample = (command: string, ...args: string[]) => run(command, args, sample, env);
 	const write = (name: string, contents = example.source) => writeFile(join(sample, name), contents);
 	switch (example.runtime) {
+		case 'rustc':
+			await write('main.rs');
+			runSample('rustc', '--edition=2021', 'main.rs', '--extern', `yampdf=${join(release, 'libyampdf.rlib')}`,
+				'-L', `dependency=${join(release, 'deps')}`, '-o', 'example');
+			return runSample('./example');
+		case 'gcc':
+		case 'gpp': {
+			const cpp = example.runtime === 'gpp';
+			const file = cpp ? 'main.cpp' : 'main.c';
+			await write(file);
+			runSample(cpp ? 'g++' : 'gcc', cpp ? '-std=c++11' : '-std=c99', file, '-I', join(core, 'include'),
+				'-L', release, '-lyampdf', `-Wl,-rpath,${release}`, '-o', 'example');
+			return runSample('./example');
+		}
+		case 'ruby':
+			await write('example.rb');
+			return runSample('ruby', '-I', join(bindings, 'ruby/lib'), 'example.rb');
 		case 'node':
 			await write('example.mjs');
 			return runSample('node', 'example.mjs');
@@ -170,6 +189,10 @@ async function produce(revision: string): Promise<void> {
 	const pin = parseJavaToolchainPin(await readFile(join(bindings, 'java/pom.xml'), 'utf8'));
 	if (sha256(await readFile(jackson)) !== pin.jacksonCoreSha256) throw new Error('Java toolbox dependency checksum mismatch');
 	const runtimeVersions = {
+		rustc: run('rustc', ['--version']).split(' ')[1] ?? '',
+		gcc: run('gcc', ['-dumpfullversion']),
+		gpp: run('g++', ['-dumpfullversion']),
+		ruby: run('ruby', ['-e', 'print RUBY_VERSION']),
 		go: run('go', ['env', 'GOVERSION']).replace(/^go/, ''),
 		java: run('java', ['--version']).split(/\s+/)[1] ?? '',
 		bun: run('bun', ['--version']),

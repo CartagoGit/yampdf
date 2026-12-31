@@ -42,6 +42,7 @@ if (localeSelect) {
 }
 
 function renderSource(code: HTMLElement, language: string) {
+  if (language === "cpp") language = "c";
   const source = code.textContent ?? "";
   if (language === "json") {
     let formatted = source;
