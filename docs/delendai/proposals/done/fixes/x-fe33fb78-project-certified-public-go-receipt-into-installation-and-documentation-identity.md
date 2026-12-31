@@ -2,12 +2,14 @@
 id: x-fe33fb78
 title: "Project certified public Go receipt into installation and documentation identity"
 kind: fix
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-21
 delendai-version: 0.4.36
 createdAt: 2026-12-21T00:44:00.852Z
+shipped-in:
+  - "784b50f31089329d603df7c53da53e5b6fccbd11"
 ---
 
 # x-fe33fb78 — Project certified public Go receipt into installation and documentation identity
@@ -29,7 +31,7 @@ Hosted docs run 50702073600 fails after Go recording because the published boole
 - global_gate: none
 
 ### S1 — Admit exact Go receipt in shared distribution projection
-- **Status**: review
+- **Status**: done
 - **Files**: `libs/package-downloads/downloads.registry.ts`, `libs/package-downloads/tests/downloads-cli.spec.ts`, `apps/docs/tests/distribution.spec.ts`
 - **Gate**: type
 - **Decisions**: Validate actual recorded Go receipt package and version, independent commit, canonical and nested tags, project tag, archive SHA and authenticated module sums, public source/provenance, cold/warm PDF and cleanup; carry verified publication identity and exact normal go get module@version and pkg.go.dev link. Invalid or missing receipt cannot be public. Reuse shared registry projection and existing tests; no new truth source.
@@ -37,8 +39,10 @@ Hosted docs run 50702073600 fails after Go recording because the published boole
   - "Run `bun test libs/package-downloads/tests/downloads-cli.spec.ts apps/docs/tests/distribution.spec.ts` with genuine receipt, malformed and unverified cases, exact command and URL and bilingual docs."
   - "Run `bun run typecheck` and `bun run validate`."
 - shipped-in: `784b50f31089`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6.3-astra
+- review-log: approved by gpt-6.3-astra — verified at 784b50f31089, validate exit 0 and tests 154/154 claimed, no recorded run cited; acceptance 2/2: (1) 154 tests passed including exact EN and ES public Go installation, module qualification, matching URL and command and rejection without independent public PDF … (2) Typecheck and validate passed, with no change in TypeScript sources since the typecheck. — Reviewed the shipped change and current CI workflow. Rechecked production sources and focused suites on 57664d890. Retained local test results. No public mutation.
 
 ## acceptance
 
