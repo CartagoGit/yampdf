@@ -4,6 +4,19 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.11.20 - 2026-12-31
+
+### Compatibility
+- Updated YamPdf Core to 0.19.8.
+
+### Changed
+
+- Skip pre-existing Linux processes during native supervision
+
+### Fixed
+
+- Prepare native PDF tools before browser interaction deadlines
+
 ## 0.11.19 - 2026-12-31
 
 ### Added
