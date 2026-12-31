@@ -31,7 +31,7 @@ Choosing invoice-research in the Spanish Pages dropdown populated two rows but l
 ### S1 — Synchronize row choices with programmatic data updates and exercise the real preset picker
 - **Status**: pending
 - **DependsOn**: [f-a008a146]
-- **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/docs/tests/studio-data-variant.spec.ts`, `apps/preview/tests/data-variant-preview.browser.spec.ts`
+- **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/docs/tests/studio-data-variant.spec.ts`, `apps/preview/tests/data-variant-preview.browser.spec.ts`, `CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `apps/docs/CHANGELOG.md`, `apps/external-mcp/CHANGELOG.md`
 - **Gate**: type
 - **Decisions**: Refresh from the authoritative synchronized state. Cover preset selection without synthetic textarea input, changing rows and source export in the browser.
 - acceptance:
