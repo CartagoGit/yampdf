@@ -15,9 +15,12 @@ import {
 } from '../../../apps/docs/src/data/playground-output.service.ts';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import { parseJavaToolchainPin } from '../../../libs/native/java-toolchain.helper.ts';
+import { buildNodeBundle } from '../package/ts-bundle.service.ts';
 import corpus from '../../../fixtures/image-corpus/manifest.json';
 
 const root = resolve(import.meta.dir, '../../..');
+const core = join(root, 'product/yampdf/core');
+const release = join(core, 'target/release');
 const nativeWorker = join(root, PLAYGROUND_NATIVE_WORKER);
 const cache = join(root, '.cache/yampdf');
 
@@ -91,6 +94,26 @@ async function executeSample(
 	const runSample = (command: string, ...args: string[]) => run(command, args, sample, env);
 	const write = (name: string, contents = example.source) => writeFile(join(sample, name), contents);
 	switch (example.runtime) {
+		case 'rustc':
+			await write('main.rs');
+			runSample('rustc', '--edition=2021', 'main.rs', '--extern', `yampdf=${join(release, 'libyampdf.rlib')}`,
+				'-L', `dependency=${join(release, 'deps')}`, '-o', 'example');
+			return runSample('./example');
+		case 'gcc':
+		case 'gpp': {
+			const cpp = example.runtime === 'gpp';
+			const file = cpp ? 'main.cpp' : 'main.c';
+			await write(file);
+			runSample(cpp ? 'g++' : 'gcc', cpp ? '-std=c++11' : '-std=c99', file, '-I', join(core, 'include'),
+				'-L', release, '-lyampdf', `-Wl,-rpath,${release}`, '-o', 'example');
+			return runSample('./example');
+		}
+		case 'ruby':
+			await write('example.rb');
+			return runSample('ruby', '-I', join(bindings, 'ruby/lib'), 'example.rb');
+		case 'node':
+			await write('example.mjs');
+			return runSample('node', 'example.mjs');
 		case 'bun': {
 			const name = `example.${example.language}`;
 			await write(name);
@@ -166,9 +189,14 @@ async function produce(revision: string): Promise<void> {
 	const pin = parseJavaToolchainPin(await readFile(join(bindings, 'java/pom.xml'), 'utf8'));
 	if (sha256(await readFile(jackson)) !== pin.jacksonCoreSha256) throw new Error('Java toolbox dependency checksum mismatch');
 	const runtimeVersions = {
+		rustc: run('rustc', ['--version']).split(' ')[1] ?? '',
+		gcc: run('gcc', ['-dumpfullversion']),
+		gpp: run('g++', ['-dumpfullversion']),
+		ruby: run('ruby', ['-e', 'print RUBY_VERSION']),
 		go: run('go', ['env', 'GOVERSION']).replace(/^go/, ''),
 		java: run('java', ['--version']).split(/\s+/)[1] ?? '',
 		bun: run('bun', ['--version']),
+		node: run('node', ['-p', 'process.versions.node']),
 		python: run('python3', ['-c', 'import platform; print(platform.python_version())']),
 		php: run('php', ['-r', 'echo PHP_VERSION;']),
 	};
@@ -184,6 +212,11 @@ async function produce(revision: string): Promise<void> {
 	const staged = join(workspace, 'artifacts');
 	try {
 		await mkdir(staged);
+		const nodeWorkspace = join(workspace, 'javascript');
+		const nodePackage = join(nodeWorkspace, 'node_modules', 'yampdf');
+		await mkdir(join(nodePackage, 'dist'), { recursive: true });
+		await copyFile(join(bindings, 'ts/package.json'), join(nodePackage, 'package.json'));
+		await buildNodeBundle(join(bindings, 'ts'), join(nodePackage, 'dist'), 'esm');
 		const tsconfig = join(workspace, 'tsconfig.json');
 		await writeFile(tsconfig, JSON.stringify({
 			compilerOptions: { paths: { yampdf: [join(root, 'product/yampdf/bindings/ts/src/index.ts')] } },
@@ -198,7 +231,7 @@ async function produce(revision: string): Promise<void> {
 		const repeatOutputs = new Map<string, string>();
 		for (const example of examples) {
 			const { language, operation, example: exampleId, sdkVersion, runtime, sourceSha256, outputName, thumbnailName } = example;
-			const sample = await mkdtemp(join(workspace, 'sample-'));
+			const sample = await mkdtemp(join(runtime === 'node' ? nodeWorkspace : workspace, 'sample-'));
 			if (operation === 'merge' || operation === 'mergeFiles' || operation === 'arrangePages') {
 				await copyFile(first, join(sample, 'first.pdf'));
 				await copyFile(second, join(sample, 'second.pdf'));
