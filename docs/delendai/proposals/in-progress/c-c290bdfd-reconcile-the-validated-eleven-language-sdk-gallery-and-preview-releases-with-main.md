@@ -2,7 +2,7 @@
 id: c-c290bdfd
 title: "Reconcile the validated eleven-language SDK gallery and Preview releases with main"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-31
