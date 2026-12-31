@@ -2,7 +2,7 @@
 id: f-e58f6789
 title: "Show a single GitHub asset counter for the shared native SDK"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: downloads
 date: 2026-12-30
