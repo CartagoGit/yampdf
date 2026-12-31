@@ -11,7 +11,7 @@ export function AppSelect({ class: classes, className, selectRef, ...props }: Se
 }
 
 // Keep the server-rendered select usable until hydration and let Preact own its options.
-export function AppDropdown(props: Omit<SelectProps, 'ref'>) {
+export function AppDropdown(props: SelectProps) {
   const selector = useRef<HTMLSelectElement>(null);
   const control = useRef<Dropdown | null>(null);
   useLayoutEffect(() => {
