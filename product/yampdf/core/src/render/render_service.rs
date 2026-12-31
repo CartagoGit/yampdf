@@ -472,6 +472,34 @@ fn read_devtools_url(stderr: impl Read) -> Result<String, &'static str> {
     }
 }
 
+fn command_result(mut reply: Value) -> Result<Value, YamPdfError> {
+    if let Some(error) = reply.get("error") {
+        return Err(classify_engine_failure(&error.to_string(), "render"));
+    }
+    Ok(reply.get_mut("result").map(Value::take).unwrap_or_else(|| json!({})))
+}
+
+/// A protocol rejection can omit the optional measurement. Transport errors and
+/// elapsed time belong to the whole print operation and must reach the caller.
+fn print_with_sheet_probe(
+    params: Value,
+    probe: bool,
+    deadline: Instant,
+    mut exchange: impl FnMut(&str, Value, Instant) -> Result<Value, YamPdfError>,
+) -> Result<(Option<Value>, Value), YamPdfError> {
+    let css_size = if probe {
+        let reply = exchange("Runtime.evaluate", json!({
+            "expression": STATIC_PAGE_SIZE, "returnByValue": true, "userGesture": false,
+        }), deadline)?;
+        reply.pointer("/result/result/value").cloned()
+    } else {
+        None
+    };
+    remaining_time(deadline, "Page.printToPDF")?;
+    let pdf = command_result(exchange("Page.printToPDF", params, deadline)?)?;
+    Ok((css_size, pdf))
+}
+
 fn remaining_time(deadline: Instant, label: &str) -> Result<Duration, YamPdfError> {
     let remaining = deadline.saturating_duration_since(Instant::now());
     if remaining.is_zero() {
@@ -725,6 +753,11 @@ impl RenderSession {
     }
 
     fn send_until_controlled(&mut self, method: &str, params: Value, session_id: Option<&str>, deadline: Instant, cancel: Option<&AtomicBool>) -> Result<Value, YamPdfError> {
+        command_result(self.exchange_until(method, params, session_id, deadline, cancel)?)
+    }
+
+    fn exchange_until(&mut self, method: &str, params: Value, session_id: Option<&str>, deadline: Instant, cancel: Option<&AtomicBool>) -> Result<Value, YamPdfError> {
+        remaining_time(deadline, method)?;
         if let Some(cancel) = cancel { startup_checkpoint(cancel)?; }
         let id = self.write_command(method, params, session_id)?;
         loop {
@@ -737,10 +770,7 @@ impl RenderSession {
                 .map_err(|e| classify_engine_failure(&format!("cdp json: {e}"), "render"))?;
             self.handle_stylesheet_fetch(&v)?;
             if v.get("id").and_then(|i| i.as_u64()) == Some(id) {
-                if let Some(err) = v.get("error") {
-                    return Err(classify_engine_failure(&err.to_string(), "render"));
-                }
-                return Ok(v.get("result").cloned().unwrap_or(json!({})));
+                return Ok(v);
             }
             if v["method"].as_str() == Some("Page.lifecycleEvent") {
                 self.pending_events.push(v);
@@ -923,16 +953,10 @@ impl RenderSession {
                 params["paperWidth"] = json!(w / 25.4);
                 params["paperHeight"] = json!(h / 25.4);
             }
-            // A browser that rejects this optional probe can still print.
-            // A broken session will fail the print and use normal cleanup.
-            let css_size = if restore_css_size {
-                self.send("Runtime.evaluate", json!({
-                    "expression": STATIC_PAGE_SIZE, "returnByValue": true, "userGesture": false,
-                }), Some(&session_id)).ok().and_then(|result| result.pointer("/result/value").cloned())
-            } else {
-                None
-            };
-            let r = self.send("Page.printToPDF", params, Some(&session_id))?;
+            let (css_size, r) = print_with_sheet_probe(
+                params, restore_css_size, Instant::now() + self.timeout,
+                |method, params, deadline| self.exchange_until(method, params, Some(&session_id), deadline, None),
+            )?;
             let data = r["data"].as_str().ok_or_else(|| YamPdfError::new(IO_ERROR, "render", "printToPDF returned no data"))?;
             let mut pdf = base64::engine::general_purpose::STANDARD
                 .decode(data)
@@ -1514,6 +1538,53 @@ pub fn drain(mut r: impl Read) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sheet_probe_and_print_share_one_deadline_and_preserve_the_measurement() {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let mut calls = Vec::new();
+        let (size, pdf) = print_with_sheet_probe(json!({}), true, deadline, |method, _, limit| {
+            assert_eq!(limit, deadline);
+            calls.push(method.to_owned());
+            Ok(match method {
+                "Runtime.evaluate" => json!({"result":{"result":{"value":[100,150]}}}),
+                _ => json!({"result":{"data":"pdf"}}),
+            })
+        }).unwrap();
+        assert_eq!(calls, ["Runtime.evaluate", "Page.printToPDF"]);
+        assert_eq!(size, Some(json!([100, 150])));
+        assert_eq!(pdf["data"], "pdf");
+    }
+
+    #[test]
+    fn sheet_probe_timeout_or_socket_failure_never_starts_printing() {
+        for code in [RENDER_TIMEOUT, ENGINE_UNAVAILABLE] {
+            let err = print_with_sheet_probe(json!({}), true, Instant::now() + Duration::from_secs(10), |method, _, _| {
+                assert_eq!(method, "Runtime.evaluate");
+                Err(YamPdfError::new(code, "render", method))
+            }).unwrap_err();
+            assert_eq!(err.code, code);
+        }
+        let err = print_with_sheet_probe(json!({}), false, Instant::now(), |_, _, _| panic!("expired print")).unwrap_err();
+        assert_eq!(err.code, RENDER_TIMEOUT);
+    }
+
+    #[test]
+    fn sheet_probe_rejection_is_optional_but_print_rejection_is_fatal() {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let (size, pdf) = print_with_sheet_probe(json!({}), true, deadline, |method, _, _| {
+            Ok(match method {
+                "Runtime.evaluate" => json!({"error":{"message":"unsupported"}}),
+                _ => json!({"result":{"data":"fallback"}}),
+            })
+        }).unwrap();
+        assert_eq!(size, None);
+        assert_eq!(pdf["data"], "fallback");
+        assert!(print_with_sheet_probe(json!({}), false, deadline, |method, _, _| {
+            assert_eq!(method, "Page.printToPDF");
+            Ok(json!({"error":{"message":"print failed"}}))
+        }).is_err());
+    }
 
     #[test]
     fn stylesheet_snapshot_read_stops_before_encoding_an_oversized_file() {
