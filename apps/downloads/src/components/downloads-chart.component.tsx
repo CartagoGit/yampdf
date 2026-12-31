@@ -39,6 +39,17 @@ interface DailySeries {
 	readonly byDay: Map<string, DailyMeasurement>;
 }
 
+export function chartCeiling(peak: number): number {
+	if (peak <= 1) return 1;
+	const step = peak <= 10 ? 2 : 10 ** Math.max(1, Math.ceil(Math.log10(peak)) - 2);
+	return Math.ceil(peak / step) * step;
+}
+
+function seriesColor(id: string) {
+	const index = seriesColors.indexOf(id);
+	return index < 0 ? seriesColors.length : index;
+}
+
 export function dailySeries(observations: readonly DownloadObservation[], packages: readonly PackageIdentity[]) {
 	const series = new Map<string, DailySeries>();
 	const byId = new Map(packages.map(item => [item.componentId, item]));
@@ -50,10 +61,9 @@ export function dailySeries(observations: readonly DownloadObservation[], packag
 		if (!item || item.registry !== observation.registry || item.packageName !== observation.packageName) continue;
 		let entry = series.get(componentId);
 		if (!entry) {
-			const index = seriesColors.indexOf(componentId);
 			const language = packageLanguage(item.title);
 			const label = item.packageName && item.packageName !== language ? `${language} · ${item.packageName}` : language;
-			entry = { package: item, color: index < 0 ? seriesColors.length : index, label, byDay: new Map() };
+			entry = { package: item, color: seriesColor(componentId), label, byDay: new Map() };
 			series.set(componentId, entry);
 		}
 		const previous = entry.byDay.get(start);
@@ -67,9 +77,10 @@ export function dailySeries(observations: readonly DownloadObservation[], packag
 	})).sort((left, right) => right.total - left.total || left.color - right.color);
 }
 
-export function DownloadsChart({ series, locale, prefix, end, days, interactive, observations, packages, singleSource, npmWeek }: {
+export function DownloadsChart({ series, locale, prefix, end, days, interactive, observations, totals, packages, singleSource, npmWeek }: {
 	series: ReturnType<typeof dailySeries>;
 	observations: readonly DownloadObservation[];
+	totals: readonly DownloadObservation[];
 	packages: readonly PackageIdentity[];
 	singleSource: boolean;
 	npmWeek: boolean;
@@ -102,8 +113,7 @@ export function DownloadsChart({ series, locale, prefix, end, days, interactive,
 	const measured = timeline.filter(({ known }) => known);
 	const total = measured.reduce((sum, item) => sum + item.total, 0);
 	const peak = Math.max(1, ...measured.map(item => item.total));
-	const step = Math.max(2, 10 ** Math.floor(Math.log10(peak)));
-	const max = peak === 1 ? 1 : Math.ceil(peak / step) * step;
+	const max = chartCeiling(peak);
 	const active = timeline.find(item => item.iso === cursor) ?? measured.at(-1) ?? timeline.at(-1)!;
 	const activeDate = date.format(active.day);
 	const describe = (iso: string) => {
@@ -113,23 +123,30 @@ export function DownloadsChart({ series, locale, prefix, end, days, interactive,
 	const period = date.formatRange(firstDay, lastDay);
 	const rolling = npmWeek ? npmVersionShares(observations) : [];
 	const versions = rolling.length ? rolling : singleSource ? versionShares(observations, packages, timeline[0]!.iso, end) : [];
+	const lifetime = totals.map(row => {
+		const id = row.componentId;
+		const pkg = packages.find(item => item.componentId === id)!;
+		return { key: id, label: [packageLanguage(pkg.title), row.version, pkg.registry].filter(Boolean).join(' · '),
+			icon: DownloadLanguageIcon({ id, locale, prefix }), count: row.downloads!, color: seriesColor(id) };
+	}).sort((a, b) => b.count - a.count);
 	const shares = versions.length ? versions : series.map(row => ({ key: row.package.componentId, label: row.label, icon: DownloadLanguageIcon({ id: row.package.componentId, locale, prefix }), count: row.total, color: row.color }));
 	return (
 		<div class="downloads__charts" data-downloads-section="chart">
 			<AppPanel as="figure" className="downloads__chart">
-				<h2>{text.chart}</h2>
+				<h2>{!series.length && lifetime.length ? text.lifetimeTitle : text.chart}</h2>
 				{series.length > 0 ? <Fragment>
 				<figcaption class="downloads__result">
 					<strong data-downloads-daily-total={total}>{number.format(total)}</strong> {text.measuredDownloads}
 					<span>{date.formatRange(firstDay, lastDay)} · {text.daysWithData}: {measured.length}</span>
 				</figcaption>
 				<ul class="downloads__legend" aria-label={text.languages}>
-					{series.map(({ package: item, color, label, total }) => <li key={item.componentId} data-series-color={color}>
+					{series.map(({ package: item, color, label, total, byDay }) => <li title={label} key={item.componentId} data-series-color={color}>
 						<span class="downloads__series-swatch" aria-hidden="true" />
 						<DownloadLanguageIcon id={item.componentId} locale={locale} prefix={prefix} />
 						<span class="downloads__legend-full">{label}</span>
 						<span class="downloads__legend-short" aria-hidden="true">{compactLanguage(item)}</span>
 						<strong data-series-total={item.componentId}>{number.format(total)}</strong>
+						<small title={text.daysWithData}>{byDay.size}/{days} {text.days}</small>
 					</li>)}
 				</ul>
 				<div class="downloads__plot"
@@ -154,7 +171,7 @@ export function DownloadsChart({ series, locale, prefix, end, days, interactive,
 							event.preventDefault();
 							buttons[Math.max(0, Math.min(next, buttons.length - 1))]?.focus();
 						}}>
-						{timeline.map(({ iso, known, total: count, entries }) => <button type="button" class="downloads__bar" key={iso} disabled={!interactive}
+						{timeline.map(({ iso, known, total: count, entries }, index) => <button style={{ '--bar-delay': `${Math.round(160 * index / days)}ms` }} type="button" class="downloads__bar" key={iso} disabled={!interactive}
 							tabIndex={iso === active.iso ? 0 : -1} onFocus={() => describe(iso)}
 							aria-label={`${date.format(new Date(iso + 'T00:00:00Z'))} · ${known ? number.format(count) : text.noFreshMeasurement}`}
 							aria-describedby={iso === active.iso && showDetails ? 'downloads-day-details' : undefined}
@@ -184,9 +201,12 @@ export function DownloadsChart({ series, locale, prefix, end, days, interactive,
 						</ul>
 					</div>
 				</div>
-			</Fragment> : <p>{text.noFreshMeasurement}</p>}
+			</Fragment> : lifetime.length ? <div class="downloads__counter-summary">
+				<p>{text.noDaily}</p>
+				{lifetime.map(item => <div key={item.key}>{item.icon}<span>{item.label}</span><strong>{number.format(item.count)}</strong></div>)}
+			</div> : <p>{text.noFreshMeasurement}</p>}
 			</AppPanel>
-			<DownloadsShare tooltip={tooltip === 'share'} onTooltip={visible => setTooltip(current =>
+			<DownloadsShare lifetime={lifetime} tooltip={tooltip === 'share'} onTooltip={visible => setTooltip(current =>
 				visible ? 'share' : current === 'share' ? null : current)} items={shares} versions={versions.length > 0} rolling={rolling.length > 0} locale={locale} period={period} interactive={interactive} />
 		</div>
 	);

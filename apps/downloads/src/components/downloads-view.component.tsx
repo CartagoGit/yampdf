@@ -369,9 +369,15 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 		.flatMap(({ version, sourceReleaseTag }) => [version, sourceReleaseTag])
 		.filter((value): value is string => Boolean(value)))].sort();
 	const visiblePackages = languages.length ? packages.filter(item => languages.includes(item.componentId)) : packages;
-	const totals = registryObservations.filter(item => item.interval === 'cumulative'
-		&& item.level === (version ? 'version' : 'package') && item.downloads !== null
-		&& (item.status === 'measured' || item.status === 'reportable-zero' || item.status === 'counter-reset'));
+	const latestCounters = new Map<string, DownloadObservation>();
+	for (const item of registryObservations) {
+		if (item.interval !== 'cumulative' || item.level !== (version ? 'version' : 'package') || item.downloads === null
+			|| !['measured', 'reportable-zero', 'counter-reset'].includes(item.status)
+			|| !packages.some(pkg => pkg.componentId === item.componentId && pkg.packageName === item.packageName && pkg.registry === item.registry)) continue;
+		const prior = latestCounters.get(item.componentId);
+		if (!prior || Date.parse(item.observedAt) > Date.parse(prior.observedAt)) latestCounters.set(item.componentId, item);
+	}
+	const totals = [...latestCounters.values()];
 	const metrics = report ? {
 		series: dailySeries(registryObservations, report.packages),
 		counters: version ? [...totals, ...registryObservations.filter(item =>
@@ -383,6 +389,8 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 	// Keep sources without a daily series visible, outside the period total.
 	const cumulativeOnly = !selected && !version ? totals.filter(counter =>
 		!metrics?.series.some(series => series.package.componentId === counter.componentId)) : [];
+	const missing = !selected && !version && !registry && metrics ? visiblePackages.filter(item =>
+		!latestCounters.has(item.componentId) && !metrics.series.some(row => row.package.componentId === item.componentId)) : [];
 	const snapshotTime = utcDateTime(locale);
 	const freshnessTime = (value: string | null) => value === null ? null : snapshotTime.format(new Date(value));
 	const registryLinks = selected ? packageLinks(selected) : [];
@@ -396,13 +404,18 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 			<header class="downloads__heading">
 				{selected && <a class="downloads__back" href={`${prefix}downloads/`}>← {text.backToPackages}</a>}
 				<h1>{selected?.packageName ?? text.title}</h1>
-				{cumulativeOnly.length ? <p class="downloads__aggregates" data-aggregate-only="">
-					<span>{text.cumulativeOnly}</span>
+				{cumulativeOnly.length || missing.length ? <p class="downloads__aggregates" data-aggregate-only="">
+					{!!cumulativeOnly.length && <span>{text.cumulativeOnly}</span>}
 					{cumulativeOnly.map(counter => <a key={counter.componentId} href={`${prefix}downloads/${counter.componentId}/`}
 						title={`${providerLabel(counter.registry, text)} · ${freshnessTime(counter.observedAt)} UTC`}>
 						<DownloadLanguageIcon id={counter.componentId} locale={locale} prefix={prefix} />{' '}
 						{packageLanguage(packages.find(item => item.componentId === counter.componentId)?.title ?? counter.componentId)}{' '}
 						<strong>{counter.downloads?.toLocaleString(locale)}</strong>
+					</a>)}
+					{!!missing.length && <span>{text.noFreshMeasurement}</span>}
+					{missing.map(item => <a key={item.componentId} href={`${prefix}downloads/${item.componentId}/`}>
+						<DownloadLanguageIcon id={item.componentId} locale={locale} prefix={prefix} />
+						{packageLanguage(item.title)}
 					</a>)}
 				</p> : <p>{selected ? text.packageIntro : text.overviewIntro}</p>}
 				{selected && <PackageVersions item={selected} locale={locale} />}
@@ -422,7 +435,7 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, nativeChannel
 			</header>
 			{metrics && snapshot && <DownloadsChart locale={locale} prefix={prefix}
 				end={snapshot.requestedWindow.end} days={metrics.days} interactive={interactive} series={metrics.series}
-				observations={registryObservations} packages={report!.packages} singleSource={!!packageId || languages.length === 1 || !!registry}
+				totals={totals} observations={registryObservations} packages={report!.packages} singleSource={!!packageId || languages.length === 1 || !!registry}
 				npmWeek={days === 7 && (packageId === 'ts' || languages.length === 1 && languages[0] === 'ts' || registry === 'npm')} />}
 			{!!selected?.secondaryChannels?.length && <details class="downloads__disclosure downloads__provenance" data-secondary-channels={selected.componentId}>
 				<summary><h2>{text.secondaryChannels}</h2></summary>
