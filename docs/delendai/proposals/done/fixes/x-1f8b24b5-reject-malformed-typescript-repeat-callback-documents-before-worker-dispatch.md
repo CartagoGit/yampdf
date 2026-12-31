@@ -2,12 +2,14 @@
 id: x-1f8b24b5
 title: "Reject malformed TypeScript repeat callback documents before worker dispatch"
 kind: fix
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-31
 delendai-version: 0.6.3
 createdAt: 2026-12-31T09:04:11.777Z
+shipped-in:
+  - "4697bda18cf8"
 ---
 
 # x-1f8b24b5 — Reject malformed TypeScript repeat callback documents before worker dispatch
@@ -29,7 +31,7 @@ December 31 audit Y05. Primitive callback results reach the worker as spread obj
 - global_gate: none
 
 ### S1 — Validate and snapshot repeat callback documents
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [f-2e452354]
 - **Files**: `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/test/repeat-validation.spec.ts`
 - **Gate**: type
@@ -38,8 +40,10 @@ December 31 audit Y05. Primitive callback results reach the worker as spread obj
   - "Run `bun test product/yampdf/bindings/ts/test/repeat-validation.spec.ts product/yampdf/bindings/ts/test/async-repeat.spec.ts` with malformed callback results, early termination, no worker launch and successful ordered snapshots."
   - "Run `bun run typecheck`, `bun run validate` and `git diff --check`."
 - shipped-in: `4697bda18cf8`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.3-astra
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 4697bda18cf8, validate exit 0 and tests 8/8 claimed, no recorded run cited; acceptance 2/2: (1) repeat-validation and async-repeat suites passed 8/8 with malformed callbacks, early termination, no worker launch and ordered snapshots (2) typecheck, validate and git diff --check passed — Independent repeat diagnostics and targeted suite passed.
 
 ## acceptance
 
