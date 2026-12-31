@@ -66,10 +66,15 @@ export function npmVersionShares(observations: readonly DownloadObservation[]): 
 	})).sort((a, b) => b.count - a.count);
 }
 
-export function DownloadsShare({ items, versions, rolling, locale, period, interactive, tooltip, onTooltip }: {
+export function DownloadsShare({ items: periodItems, lifetime, versions, rolling, locale, period, interactive, tooltip, onTooltip }: {
 	tooltip: boolean; onTooltip: (visible: boolean) => void;
-	items: readonly ShareItem[]; versions: boolean; rolling: boolean; locale: DownloadsLocale; period: string; interactive: boolean;
+	items: readonly ShareItem[]; lifetime: readonly ShareItem[]; versions: boolean; rolling: boolean; locale: DownloadsLocale; period: string; interactive: boolean;
 }) {
+	const text = downloadsCopy[locale];
+	const [allTime, setAllTime] = useState(false);
+	const cumulative = lifetime.length > 0 && (allTime || !periodItems.length);
+	const items = cumulative ? lifetime : periodItems;
+	const byVersion = versions && !cumulative;
 	const [selection, setSelection] = useState('');
 	const select = (key: string) => { setSelection(key); onTooltip(true); };
 	const active = items.find(row => row.key === selection) ?? items[0];
@@ -78,8 +83,20 @@ export function DownloadsShare({ items, versions, rolling, locale, period, inter
 	const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 });
 	const share = (count: number) => total ? percent.format(count / total) : '—';
 	let offset = 0;
-	return <AppPanel as="figure" className="downloads__share">
-		<figcaption><h2>{labels[locale][versions ? 1 : 0]}</h2><small>{rolling ? rollingLabels[locale] : period}{versions && ` · ${reportedTotals[locale]}: ${number.format(total)}`}</small></figcaption>
+	return <AppPanel as="figure" className="downloads__share" data-share-mode={cumulative ? 'cumulative' : 'period'} data-share-total={total}>
+		<figcaption>
+			<h2>{cumulative ? text.lifetimeTitle : labels[locale][byVersion ? 1 : 0]}</h2>
+			<div class="downloads__share-caption">
+				<small>{cumulative ? text.registryCumulativeInterval : rolling ? rollingLabels[locale] : period}{byVersion && ` · ${reportedTotals[locale]}: ${number.format(total)}`}</small>
+				{!!lifetime.length && !!periodItems.length && <div class="downloads__switch">
+					{[false, true].map(mode => <button type="button" key={String(mode)} disabled={!interactive}
+						data-share-option={mode ? 'cumulative' : 'period'} aria-pressed={mode === cumulative}
+						onClick={() => { setAllTime(mode); setSelection(''); onTooltip(false); }}>
+						{mode ? text.shareLifetime : text.sharePeriod}
+					</button>)}
+				</div>}
+			</div>
+		</figcaption>
 		{items.length ? <div class="downloads__share-content"
 			onPointerLeave={event => { if (event.pointerType === 'mouse' && !event.currentTarget.contains(document.activeElement)) onTooltip(false); }}
 			onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onTooltip(false); }}
@@ -98,14 +115,16 @@ export function DownloadsShare({ items, versions, rolling, locale, period, inter
 							onClick={() => select(row.key)} />;
 					})}
 				</svg>
-				{active && <div class="downloads__ring-value" aria-hidden="true"><strong>{share(active.count)}</strong><span>{number.format(active.count)}</span></div>}
+				{active && <div class="downloads__ring-value" aria-hidden="true">{active.icon}<strong>{share(active.count)}</strong><span>{number.format(active.count)}</span></div>}
 			</div>
-			<ul class="downloads__share-list">{items.map(row => <li key={row.key}><button type="button" disabled={!interactive}
+			<ul class="downloads__share-list" data-versions={byVersion || undefined}>{items.map(row => <li key={row.key}><button type="button" disabled={!interactive}
+				style={{ '--share-size': `${total ? row.count / total * 100 : 0}%` }}
 				data-series-color={row.color} aria-label={`${row.label} · ${number.format(row.count)} · ${share(row.count)}`}
 				aria-describedby={tooltip && row.key === active?.key ? 'downloads-share-name' : undefined} aria-pressed={row.key === active?.key} onClick={() => select(row.key)}
 				onFocus={() => select(row.key)} onPointerEnter={event => { if (event.pointerType === 'mouse') select(row.key); }}>
 				<span class="downloads__series-swatch" aria-hidden="true" />
-				{versions ? <span>{row.label}</span> : row.icon ?? <span aria-hidden="true">◇</span>}
+				{byVersion ? <span>{row.label}</span> : row.icon ?? <span aria-hidden="true">◇</span>}
+				{!byVersion && <span aria-hidden="true" class="downloads__share-scale" />}
 				<strong>{number.format(row.count)}</strong><small>{share(row.count)}</small>
 			</button></li>)}</ul>
 			<span id="downloads-share-name" role="tooltip" class="downloads__share-tooltip" hidden={!tooltip || active?.key !== selection}>{active?.label}</span>

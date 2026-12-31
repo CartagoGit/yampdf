@@ -77,6 +77,7 @@ export const copy = {
     playgroundLanguage: "SDK example language",
     playgroundExample: "Catalog example",
     playgroundSetup: "Setup",
+    playgroundGuide: "What this example does",
     playgroundSetupLabels: {
       published: "Published package",
       archive: "Verified release archive",
@@ -174,6 +175,7 @@ export const copy = {
     playgroundLanguage: "Lenguaje del ejemplo SDK",
     playgroundExample: "Ejemplo del catálogo",
     playgroundSetup: "Preparación",
+    playgroundGuide: "Qué hace este ejemplo",
     playgroundSetupLabels: {
       published: "Paquete publicado",
       archive: "Archivo de release verificado",
@@ -271,6 +273,7 @@ export const copy = {
     playgroundLanguage: "Langage du SDK",
     playgroundExample: "Exemple du catalogue",
     playgroundSetup: "Configuration",
+    playgroundGuide: "Rôle de cet exemple",
     playgroundSetupLabels: {
       published: "Paquet publié",
       archive: "Archive de version vérifiée",
@@ -368,6 +371,7 @@ export const copy = {
     playgroundLanguage: "Linguagem do SDK",
     playgroundExample: "Exemplo do catálogo",
     playgroundSetup: "Configuração",
+    playgroundGuide: "O que este exemplo faz",
     playgroundSetupLabels: {
       published: "Pacote publicado",
       archive: "Arquivo de versão verificado",

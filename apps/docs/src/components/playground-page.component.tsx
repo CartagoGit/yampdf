@@ -12,6 +12,7 @@ import { operationTitle } from "../../../../libs/app-shell/operation-titles.cons
 import { copy, type Locale } from "../i18n/site.constant";
 import { DOCS_PAGES, docsHref, localPreviewHref } from "../../../../libs/app-shell/navigation.service.ts";
 import { BROWSER_PREVIEW_COPY } from "./browser-preview-copy.constant.ts";
+import { getExampleGuide } from "../i18n/example-guide.constant.ts";
 
 export type PlaygroundResult = {
   sdkVersion: string;
@@ -43,6 +44,15 @@ function PlaygroundExampleSetup({ setup, locale }: { setup: SdkExampleSetup; loc
     {row.url ? <a href={row.url}>{row.label}</a> : row.label}
     {row.code && <div data-code-language="shell" data-code-label={row.label}><code>{row.code}</code></div>}
   </li>)}</ol>;
+}
+
+function PlaygroundExampleGuide({ example, locale }: { example: PlaygroundExample; locale: Locale }) {
+  const guide = getExampleGuide(locale, example.operation, example.example, example.language);
+  return <div>
+    <p data-playground-guide-goal>{guide.goal}</p>
+    <ol data-playground-guide-steps>{guide.steps.map((step) => <li>{step}</li>)}</ol>
+    <p class="playground__sdk-tip" data-playground-sdk-tip>{guide.sdkTip}</p>
+  </div>;
 }
 
 function PlaygroundExampleOutput({ example, locale }: { example: PlaygroundExample; locale: Locale }) {
@@ -128,14 +138,19 @@ export function PlaygroundPage({
           </label>
         </div>
         <div class="playground__panels">
+          <AppPanel className="playground__setup">
+            <h2>{t.playgroundSetup}</h2>
+            <div data-playground-setup><PlaygroundExampleSetup setup={initial.setup} locale={locale} /></div>
+          </AppPanel>
+          <AppPanel className="playground__guide">
+            <h2>{t.playgroundGuide}</h2>
+            <div data-playground-guide><PlaygroundExampleGuide example={initial} locale={locale} /></div>
+          </AppPanel>
           <AppPanel className="playground__source" aria-labelledby="playground-source-title">
             <div class="playground__panel-heading">
               <h2 id="playground-source-title">{t.playgroundSource}</h2>
             </div>
             <p><strong>{t.playgroundEntrypoint}:</strong> <code data-playground-entrypoint>{initial.entrypoint}</code></p>
-            <div><strong>{t.playgroundSetup}</strong>
-              <div data-playground-setup><PlaygroundExampleSetup setup={initial.setup} locale={locale} /></div>
-            </div>
             <div data-code-language={initial.language} data-code-label={t.playgroundSource}>
               <pre><code data-playground-code>{initial.source}</code></pre>
             </div>
@@ -177,6 +192,7 @@ export function PlaygroundPage({
           >
             <code data-playground-record-source>{example.source}</code>
             <div data-playground-record-setup><PlaygroundExampleSetup setup={example.setup} locale={locale} /></div>
+            <div data-playground-record-guide><PlaygroundExampleGuide example={example} locale={locale} /></div>
             <div data-playground-record-output><PlaygroundExampleOutput example={example} locale={locale} /></div>
           </template>
         ))}

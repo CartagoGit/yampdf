@@ -115,6 +115,33 @@ test("package cards share daily totals with the chart, order the largest stack f
   expect(page).toContain('data-series="python" data-series-color="1"');
 });
 
+test("registry totals have their own denominator and stay available without daily samples", () => {
+  const totals = ["ruby", "dotnet"].map((id, i) => {
+    const item = testCatalog.find(entry => entry.componentId === id)!;
+    return observation({ componentId: id, registry: i ? "nuget.org" : "rubygems", packageName: item.packageName,
+      interval: "cumulative", downloads: i ? 331 : 416, start: null, end: null, completeThrough: null, confirmedCompleteDays: [] });
+  });
+  const snapshot: DownloadSnapshot = {
+    schemaVersion: 1, generatedAt, requestedWindow: { start: "2026-12-01", end: day },
+    packages: testCatalog.map(statisticsIdentity), observations: [observation({})],
+    registryCounters: [...totals, { ...totals[0]!, downloads: 200, observedAt: "2026-12-01T04:00:00Z" }],
+  };
+  for (const locale of ["en", "es", "fr", "pt"] as const) {
+    const page = (packageId?: string) => render(h(DownloadsView, { locale, prefix: "/", catalog: testCatalog, snapshot, packageId }));
+    const overview = page();
+    expect(overview).toContain('data-downloads-daily-total="17"');
+    expect(overview).toContain('data-share-mode="period"');
+    expect(overview).toContain('data-share-option="cumulative"');
+    for (const item of totals) {
+      expect(overview).toContain(`data-package-count="${item.componentId}">${item.downloads}</strong>`);
+      const detail = page(item.componentId);
+      expect(detail).not.toContain('data-downloads-daily-total');
+      expect(detail).toContain('data-share-mode="cumulative"');
+      expect(detail).toContain(`data-share-total="${item.downloads}"`);
+    }
+  }
+});
+
 test("localized package routes consume the CLI snapshot and preserve evidence states", async () => {
   const temp = await mkdtemp(join(tmpdir(), "yampdf-docs-downloads-"));
   const file = join(temp, "snapshot.json");
@@ -340,6 +367,16 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
             withinViewport: true, fits: true, localIcons: true, hasPills: overview, detailsOpen: false,
             registrySection: true, assetSection: true, assetRows: 2, sourceLinks: 1, packageCard: overview });
           if (overview && (width === 1440 || width === 390)) {
+            const switchShares = (mode: string) => browser.client.evaluate(`(async () => {
+              document.querySelector('[data-share-option="${mode}"]').click();
+              await new Promise(resolve => requestAnimationFrame(resolve));
+              const share = document.querySelector('.downloads__share');
+              return [share.dataset.shareMode, share.dataset.shareTotal,
+                document.querySelector('[data-downloads-daily-total]').dataset.downloadsDailyTotal,
+                [...share.querySelectorAll('button strong')].map(node => node.textContent)];
+            })()`);
+            expect(await switchShares("cumulative")).toEqual(["cumulative", "58", "22", ["33", "25"]]);
+            expect(await switchShares("period")).toEqual(["period", "22", "22", ["17", "5"]]);
             const geometry = await browser.client.evaluate(`(() => {
               const bars = document.querySelector('.downloads__chart').getBoundingClientRect();
               const share = document.querySelector('.downloads__share').getBoundingClientRect();
