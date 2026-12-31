@@ -4,6 +4,20 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.11.18 - 2026-12-31
+
+### Changed
+
+- Enable local PDF merge and repeat with a lazy browser worker in the shared Preview studio
+- Cancel pending page rendering when a browser PDF task is dismissed or replaced
+- Add lazy browser PDF operations bridge
+- Use the official Go wordmark and place native SDK labels beneath the language heading
+- Center equal navigation targets and fade both sticky surfaces toward the workspace
+- Build a localized Preview guide from the invoice variant and its projection
+- Link the live Data and source panels to their localized guide sections
+- Resolve first-page print cascade with CSSOM and verify physical PDF sizes
+- Resolve Preview paper against the printed document root
+
 ## 0.11.17 - 2026-12-30
 
 ### Added

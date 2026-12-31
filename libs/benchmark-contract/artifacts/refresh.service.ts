@@ -23,9 +23,9 @@ const LEGACY_LANGUAGES: Readonly<Record<string, 'javascript' | 'python' | 'php'>
 	yampdf: 'javascript', 'pdf-lib': 'javascript', pypdf: 'python', weasyprint: 'python', fpdi: 'php',
 };
 
-function participantLanguage(plan: BenchmarkPlan, participant: BenchmarkPlan['participants'][number]): 'javascript' | 'python' | 'php' {
+function participantLanguage(plan: BenchmarkPlan, participant: BenchmarkPlan['participants'][number]): 'javascript' | 'python' | 'php' | 'java' {
 	const language = participant.language ?? (plan.schemaVersion === 1 ? LEGACY_LANGUAGES[participant.id] : undefined);
-	if (language !== 'javascript' && language !== 'python' && language !== 'php') {
+	if (language !== 'javascript' && language !== 'python' && language !== 'php' && language !== 'java') {
 		throw new Error(`Benchmark participant ${participant.id} has no supported language identity.`);
 	}
 	return language;
@@ -92,13 +92,14 @@ function validPlan(plan: unknown): plan is BenchmarkPlan {
 		|| (candidate.schemaVersion === 2 && !/^sha256:[a-f0-9]{64}$/u.test(candidate.inputDigest ?? ''))) return false;
 	const participantIds = new Set<string>();
 	for (const participant of candidate.participants) {
-		if (!participant || typeof participant !== 'object' || !['yampdf', 'pdf-lib', 'pypdf', 'weasyprint', 'fpdi'].includes(participant.id)
+		if (!participant || typeof participant !== 'object' || !['yampdf', 'pdf-lib', 'pypdf', 'weasyprint', 'fpdi', 'pdfbox'].includes(participant.id)
 			|| participantIds.has(participant.id) || typeof participant.version !== 'string' || !participant.version
 			|| typeof participant.artifact !== 'string' || !participant.artifact
 			|| !/^sha256:[a-f0-9]{64}$/u.test(participant.sha256)
 			|| !['public-registry', 'public-release', 'certified-candidate'].includes(participant.source)
 			|| (participant.integrity !== undefined && typeof participant.integrity !== 'string')
-			|| (candidate.schemaVersion === 2 && participant.language !== 'javascript' && participant.language !== 'python' && participant.language !== 'php')
+			|| (participant.id === 'pdfbox' && (participant.language !== 'java' || candidate.schemaVersion !== 2))
+			|| (candidate.schemaVersion === 2 && participant.language !== 'javascript' && participant.language !== 'python' && participant.language !== 'php' && participant.language !== 'java')
 			|| (candidate.schemaVersion === 1 && participant.language !== undefined && participant.language !== 'javascript' && participant.language !== 'python' && participant.language !== 'php')) return false;
 		participantIds.add(participant.id);
 	}

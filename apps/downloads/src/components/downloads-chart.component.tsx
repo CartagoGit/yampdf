@@ -1,5 +1,6 @@
 /** @jsx h */
-import { h } from 'preact';
+import { Fragment, h } from 'preact';
+import { DownloadsShare, npmVersionShares, versionShares } from './downloads-share.component.tsx';
 import { useState } from 'preact/hooks';
 import { AppPanel } from '../../../../libs/app-shell/app-panel.component.tsx';
 import type { DownloadObservation, PackageIdentity } from '../../../../libs/package-downloads/downloads.model.ts';
@@ -11,6 +12,10 @@ const seriesColors = ['ts', 'python', 'php', 'core', 'ruby', 'go', 'java', 'kotl
 
 export function packageLanguage(title: string): string {
 	return title.replace(/^YamPdf | (binding|SDK|core)$/gu, '');
+}
+
+function compactLanguage(item: PackageIdentity): string {
+	return item.componentId === 'ts' ? 'TS / JS' : packageLanguage(item.title);
 }
 
 export function DownloadLanguageIcon({ id, locale, prefix }: { id: string; locale: DownloadsLocale; prefix: string }) {
@@ -62,8 +67,12 @@ export function dailySeries(observations: readonly DownloadObservation[], packag
 	})).sort((left, right) => right.total - left.total || left.color - right.color);
 }
 
-export function DownloadsChart({ series, locale, prefix, end, days, interactive }: {
+export function DownloadsChart({ series, locale, prefix, end, days, interactive, observations, packages, singleSource, npmWeek }: {
 	series: ReturnType<typeof dailySeries>;
+	observations: readonly DownloadObservation[];
+	packages: readonly PackageIdentity[];
+	singleSource: boolean;
+	npmWeek: boolean;
 	locale: DownloadsLocale;
 	prefix: string;
 	end: string;
@@ -71,14 +80,10 @@ export function DownloadsChart({ series, locale, prefix, end, days, interactive 
 	interactive: boolean;
 }) {
 	const [cursor, setCursor] = useState<string | null>(null);
-	const [showDetails, setShowDetails] = useState(false);
+	const [tooltip, setTooltip] = useState<'day' | 'share' | null>(null);
+	const showDetails = tooltip === 'day';
+	const dismissDay = () => setTooltip(current => current === 'day' ? null : current);
 	const text = downloadsCopy[locale];
-	if (!series.length) return (
-		<details class="downloads__disclosure" data-downloads-section="chart">
-			<summary><h2>{text.chart}</h2></summary>
-			<p class="downloads__disclosure-body downloads__notice">{text.noFreshMeasurement}</p>
-		</details>
-	);
 	const number = new Intl.NumberFormat(locale);
 	const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' });
 	const tick = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -103,12 +108,17 @@ export function DownloadsChart({ series, locale, prefix, end, days, interactive 
 	const activeDate = date.format(active.day);
 	const describe = (iso: string) => {
 		setCursor(iso);
-		setShowDetails(true);
+		setTooltip('day');
 	};
+	const period = date.formatRange(firstDay, lastDay);
+	const rolling = npmWeek ? npmVersionShares(observations) : [];
+	const versions = rolling.length ? rolling : singleSource ? versionShares(observations, packages, timeline[0]!.iso, end) : [];
+	const shares = versions.length ? versions : series.map(row => ({ key: row.package.componentId, label: row.label, icon: DownloadLanguageIcon({ id: row.package.componentId, locale, prefix }), count: row.total, color: row.color }));
 	return (
-		<details class="downloads__disclosure" data-downloads-section="chart">
-			<summary><h2>{text.chart}</h2></summary>
+		<div class="downloads__charts" data-downloads-section="chart">
 			<AppPanel as="figure" className="downloads__chart">
+				<h2>{text.chart}</h2>
+				{series.length > 0 ? <Fragment>
 				<figcaption class="downloads__result">
 					<strong data-downloads-daily-total={total}>{number.format(total)}</strong> {text.measuredDownloads}
 					<span>{date.formatRange(firstDay, lastDay)} · {text.daysWithData}: {measured.length}</span>
@@ -117,24 +127,37 @@ export function DownloadsChart({ series, locale, prefix, end, days, interactive 
 					{series.map(({ package: item, color, label, total }) => <li key={item.componentId} data-series-color={color}>
 						<span class="downloads__series-swatch" aria-hidden="true" />
 						<DownloadLanguageIcon id={item.componentId} locale={locale} prefix={prefix} />
-						<span>{label}</span>
+						<span class="downloads__legend-full">{label}</span>
+						<span class="downloads__legend-short" aria-hidden="true">{compactLanguage(item)}</span>
 						<strong data-series-total={item.componentId}>{number.format(total)}</strong>
 					</li>)}
 				</ul>
 				<div class="downloads__plot"
 					onPointerLeave={event => {
-						if (event.pointerType === 'mouse' && !event.currentTarget.contains(document.activeElement)) setShowDetails(false);
+						if (event.pointerType === 'mouse' && !event.currentTarget.contains(document.activeElement)) dismissDay();
 					}}
 					onKeyDown={event => {
-						if (event.key === 'Escape' && showDetails) setShowDetails(false);
+						if (event.key === 'Escape' && showDetails) dismissDay();
 					}}>
 					<div class="downloads__scale" aria-hidden="true">
 						<span>{number.format(max)}</span>
 						{max > 1 && <span>{number.format(max / 2)}</span>}
 						<span>0</span>
 					</div>
-					<div class="downloads__bars" aria-hidden="true">
-						{timeline.map(({ iso, known, total: count, entries }) => <span class="downloads__bar" key={iso}
+					<div class="downloads__bars" role="group" aria-label={text.chart}
+						onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) dismissDay(); }}
+						onKeyDown={event => {
+							const buttons = [...event.currentTarget.querySelectorAll('button')];
+							const index = buttons.indexOf(event.target as HTMLButtonElement);
+							const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: buttons.length - 1 }[event.key];
+							if (next === undefined) return;
+							event.preventDefault();
+							buttons[Math.max(0, Math.min(next, buttons.length - 1))]?.focus();
+						}}>
+						{timeline.map(({ iso, known, total: count, entries }) => <button type="button" class="downloads__bar" key={iso} disabled={!interactive}
+							tabIndex={iso === active.iso ? 0 : -1} onFocus={() => describe(iso)}
+							aria-label={`${date.format(new Date(iso + 'T00:00:00Z'))} · ${known ? number.format(count) : text.noFreshMeasurement}`}
+							aria-describedby={iso === active.iso && showDetails ? 'downloads-day-details' : undefined}
 							data-day={iso} data-count={known ? count : 'missing'} data-current={active.iso === iso || undefined}
 							onPointerEnter={event => { if (event.pointerType !== 'touch') describe(iso); }}
 							onClick={() => describe(iso)}>
@@ -143,20 +166,13 @@ export function DownloadsChart({ series, locale, prefix, end, days, interactive 
 									data-series={item.componentId} data-series-color={color} data-series-count={count}
 									style={{ '--download-bar-size': `${count / max * 100}%` }} />
 							) : null)}
-						</span>)}
+						</button>)}
 					</div>
 					<div class="downloads__ticks" aria-hidden="true">
 						<span>{tick.format(firstDay)}</span>
 						{days > 3 && <span>{tick.format(timeline[Math.floor(days / 2)]!.day)}</span>}
 						{days > 1 && <span>{tick.format(lastDay)}</span>}
 					</div>
-					<input type="range" min="0" max={days - 1} value={timeline.indexOf(active)} disabled={!interactive}
-						aria-label={text.chart}
-						aria-valuetext={`${activeDate} · ${active.known ? number.format(active.total) : text.noFreshMeasurement}`}
-						aria-describedby={showDetails ? 'downloads-day-details' : undefined}
-						onInput={event => describe(timeline[event.currentTarget.valueAsNumber]!.iso)}
-						onFocus={() => setShowDetails(true)}
-						onBlur={() => setShowDetails(false)} />
 					<div class="downloads__day-details" id="downloads-day-details" role="tooltip" hidden={!showDetails}>
 						<time dateTime={active.iso}>{activeDate}</time>
 						<ul>
@@ -168,7 +184,10 @@ export function DownloadsChart({ series, locale, prefix, end, days, interactive 
 						</ul>
 					</div>
 				</div>
+			</Fragment> : <p>{text.noFreshMeasurement}</p>}
 			</AppPanel>
-		</details>
+			<DownloadsShare tooltip={tooltip === 'share'} onTooltip={visible => setTooltip(current =>
+				visible ? 'share' : current === 'share' ? null : current)} items={shares} versions={versions.length > 0} rolling={rolling.length > 0} locale={locale} period={period} interactive={interactive} />
+		</div>
 	);
 }

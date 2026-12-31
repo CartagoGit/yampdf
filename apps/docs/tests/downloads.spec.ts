@@ -9,6 +9,7 @@ import { resolveDownloadCatalog } from "../../../libs/package-downloads/download
 import type { NativeDistributionLane } from "../../../libs/package-downloads/native-distribution.service.ts";
 import { selectPackageDownloads } from "../../../libs/package-downloads/downloads-query.service.ts";
 import { statisticsIdentity, registryCounterUrl, type DownloadObservation, type DownloadSnapshot, type PackageIdentity, type SecondaryChannel } from "../../../libs/package-downloads/downloads.model.ts";
+import { versionShares, npmVersionShares } from "../../downloads/src/components/downloads-share.component.tsx";
 import { DownloadsView } from "../../downloads/src/components/downloads-view.component.tsx";
 import { PREVIEW_LINK_THEMES } from "../../../libs/capabilities/preview-link.model.ts";
 import { docsBrowser } from "./browser-fixture.helper.ts";
@@ -42,6 +43,17 @@ function observation(changes: Partial<DownloadObservation>): DownloadObservation
   };
 }
 
+test("period shares deduplicate daily records, prefer exact coverage, and isolate npm rolling responses", () => {
+  const daily = observation({ level: "version", version: "1.2.0", downloads: 4 });
+  const week = observation({ ...daily, interval: "weekly", start: "2026-12-04", end: day, downloads: 19 });
+  const rolling = observation({ ...daily, interval: "seven-day-version", start: null, end: null, downloads: 8, status: "partial" });
+  const records = [daily, week, rolling, observation({ ...daily, interval: "cumulative", downloads: 9999 }),
+    observation({ ...rolling, observedAt: "2026-12-09T01:00:00Z", version: "1.0", downloads: 330 }),
+    observation({ ...rolling, version: "2.0", downloads: 0, status: "reportable-zero" })];
+  expect(versionShares(records, [npmPackage], "2026-12-04", day).map(row => row.count)).toEqual([19]);
+  expect(versionShares(records, [npmPackage], day, day).map(row => row.count)).toEqual([4]);
+  expect(npmVersionShares(records).map(row => [row.label, row.count])).toEqual([["1.2.0", 8], ["2.0", 0]]);
+});
 test("bilingual C and C++ overview cards distinguish the pending core from the last verified installer", () => {
   const pendingVersion = "0.17.4";
   const historicalVersion = "0.17.3";
@@ -74,6 +86,7 @@ test("bilingual C and C++ overview cards distinguish the pending core from the l
     for (const { id } of channels) {
       const card = cards.find((article) => article.includes(`href="${prefix}downloads/${id}/"`));
       expect(card).toBeDefined();
+      expect(card).toContain(`</h3><p class="downloads__package-registry">${locale === 'en' ? 'Native SDK' : 'SDK nativo'}</p>`);
       expect(card).toContain(`${core} <strong>${pendingVersion}</strong>`);
       expect(card).toContain(pending);
       expect(card).toContain(`${previous} <strong>${historicalVersion}</strong>`);
@@ -218,7 +231,8 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
         expect(native).toContain(`/releases/tag/core%2Fv${coreVersion}`);
         expect(native).not.toContain('data-downloads-table="assets"');
         expect(native).not.toContain("yampdf-worker-linux-x64-glibc");
-        expect(native).not.toContain("downloads.ui.js");
+        expect(native).toContain("downloads.ui.js");
+        expect(native).toContain(`data-package="${lane}"`);
       }
     }
     expect(spanish).toContain("Archivos del release del proyecto");
@@ -229,7 +243,7 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
     expect(spanish).toContain('data-day="2026-12-08" data-count="17"');
     expect(spanish).toContain('data-day="2026-12-09" data-count="missing"');
     expect(spanish).toContain('data-day="2026-12-10" data-count="0"');
-    expect(spanish).toContain('aria-valuetext="10 dic 2026 · 0"');
+    expect(spanish).toContain('aria-label="10 dic 2026 · 0"');
     expect(spanish).not.toContain('data-downloads-combined-total');
     expect(await Bun.file(join(output, "assets", "downloads.ui.js")).exists()).toBe(true);
     const embedded = await Bun.file(join(output, "assets", "downloads-data.json")).json() as { snapshot: DownloadSnapshot };
@@ -296,7 +310,7 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
             const download = document.querySelector('.downloads');
             const initiallyOpen = [...download.querySelectorAll('details.downloads__disclosure[open]')]
               .map(section => section.classList.contains('downloads__package-overview'));
-            for (const section of download.querySelectorAll('[data-downloads-section]')) section.querySelector('summary').click();
+            for (const section of download.querySelectorAll('details[data-downloads-section]:not([open])')) section.querySelector('summary').click();
             await new Promise(resolve => setTimeout(resolve, 300));
             const total = document.querySelector('[data-downloads-daily-total]');
             const box = total?.getBoundingClientRect();
@@ -326,6 +340,30 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
             withinViewport: true, fits: true, localIcons: true, hasPills: overview, detailsOpen: false,
             registrySection: true, assetSection: true, assetRows: 2, sourceLinks: 1, packageCard: overview });
           if (overview && (width === 1440 || width === 390)) {
+            const geometry = await browser.client.evaluate(`(() => {
+              const bars = document.querySelector('.downloads__chart').getBoundingClientRect();
+              const share = document.querySelector('.downloads__share').getBoundingClientRect();
+              const option = document.querySelectorAll('.downloads__share-list button')[1];
+              option.focus();
+              return [bars.top, bars.right, share.top, share.left, share.bottom, innerHeight, option.textContent];
+            })()`) as [number, number, number, number, number, number, string];
+            if (width === 1440) {
+              expect(Math.abs(geometry[0] - geometry[2])).toBeLessThan(2);
+              expect(geometry[3]).toBeGreaterThan(geometry[1]);
+            }
+            expect(geometry[4]).toBeLessThanOrEqual(geometry[5]);
+            expect(geometry[6]).toContain("5");
+            expect(await browser.client.evaluate(`document.getElementById('downloads-share-name').textContent`)).toContain("test-daily-package");
+            expect(await browser.client.evaluate(`document.querySelector('.downloads__chart input[type=range]')`)).toBeNull();
+            expect(await browser.client.evaluate(`document.querySelector('.downloads__ring-value strong').textContent`)).toMatch(/22[,.]7/);
+            const firstChoice = await browser.client.evaluate(`(() => {
+              const button = document.querySelector('.downloads__share-list button');
+              const box = button.getBoundingClientRect();
+              return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+            })()`) as { x: number; y: number };
+            await browser.client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [firstChoice] });
+            await browser.client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+            expect(await browser.client.evaluate(`document.querySelector('.downloads__share-list button').getAttribute('aria-pressed')`)).toBe("true");
             const point = (day: string) => browser.client.evaluate(`(() => {
               const bar = document.querySelector('[data-day="${day}"]');
               bar.scrollIntoView({ block: 'center' });
@@ -346,11 +384,12 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
             ] };
             await browser.client.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...await point("2026-12-08") });
             expect(await details()).toEqual(measured);
+            expect(await browser.client.evaluate(`document.getElementById('downloads-share-name').hidden`)).toBe(true);
             expect(await browser.client.evaluate(`(() => {
               const chart = document.querySelector('.downloads__chart');
               const bars = [...chart.querySelector('[data-day="2026-12-08"]').children].map(node => node.getBoundingClientRect());
-              const slider = chart.querySelector('input[type=range]');
-              slider.focus({ preventScroll: true });
+              const dayButton = chart.querySelector('[data-day="2026-12-08"]');
+              dayButton.focus({ preventScroll: true });
               return bars.length === 2 && bars[0].height > bars[1].height && Math.abs(bars[0].top - bars[1].bottom) < 1;
             })()`)).toBe(true);
             expect(await details()).toEqual(measured);
@@ -374,6 +413,9 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
               ["TypeScript/JavaScript · yampdf", "0"], ["Test · test-daily-package", missing],
             ] });
             expect(await browser.client.evaluate(`document.documentElement.scrollWidth <= document.documentElement.clientWidth`)).toBe(true);
+            await browser.client.evaluate(`document.querySelector('.downloads__share-list button').click()`);
+            expect(await details()).toMatchObject({ visible: false });
+            expect(await browser.client.evaluate(`document.getElementById('downloads-share-name').hidden`)).toBe(false);
             await browser.client.evaluate(`window.scrollTo(0, 0)`);
           }
           expect(await browser.client.evaluate(`(() => {
@@ -645,5 +687,18 @@ test("secondary channel details are localized and expose only verified links", (
     expect(html.match(/href="https:\/\/example\.test\/docs"/gu)).toHaveLength(1);
     expect(html).toContain(publishedLabel);
     expect(html).not.toContain("npm install");
+  }
+});
+
+test("native detail and overview count the shared C and C++ archive once outside all package totals", () => {
+  const count = { languages: ["c", "cpp"], version: "0.19.7", downloads: 159,
+    observedAt: generatedAt, releaseUrl: "https://github.com/CartagoGit/yampdf/releases/tag/core/v0.19.7" };
+  for (const packageId of [undefined, "c", "cpp"]) {
+    const html = render(h(DownloadsView, {
+      locale: "es", prefix: "/es/", snapshot: null, catalog, nativeChannels, archiveCounters: [count], packageId,
+    }));
+    expect(html.match(/data-archive-count="159"/g)).toHaveLength(1);
+    expect(html).toContain("C / C++");
+    expect(html).not.toContain('data-downloads-daily-total="159"');
   }
 });

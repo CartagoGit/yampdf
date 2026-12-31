@@ -4,6 +4,13 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.8 - 2026-12-31
+
+### Changed
+
+- Share bounded registry collection and UTC windows between Pages and the CLI
+- Read the public RubyGems overview and verify its version before updating counters
+
 ## 0.1.7 - 2026-12-30
 
 ### Compatibility

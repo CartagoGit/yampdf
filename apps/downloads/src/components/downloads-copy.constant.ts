@@ -54,6 +54,7 @@ export const downloadsCopy = {
 	en: {
 		languages: 'Languages', allLanguages: 'All languages', registryTotals: 'Total by registry',
     title: 'Package activity', packages: 'Packages', packageOverview: 'Registry packages and native SDK status.',
+		nativeArchiveDownloads: 'shared SDK downloads',
 		nativeLanguageNames, nativeArchive: 'Native SDK', nativePending: 'Public installation pending',
 		nativeCoreVersion: 'Core version', previousNativeVersion: 'Last verified installer', nativeCoreRelease: 'Core release on GitHub',
 		nativeInstallPending: 'A verified public installer for this SDK is pending.',
@@ -61,6 +62,7 @@ export const downloadsCopy = {
 		nativeInstallCommand: 'Install and configure with CMake',
 		allPackages: 'All packages', viewPackage: 'View package activity', backToPackages: 'All packages',
 		packageIntro: 'Package registry reports and project release file counts are shown separately.',
+		cumulativeOnly: 'Cumulative only',
 		overviewIntro: 'Observed package registry activity and project release file counts are separate measures.',
 		allSources: 'All sources', dailyWindow: 'Daily window', days: 'days', provider: 'Source', filterVersion: 'Version or release',
 		publishedVersion: 'Published version', gitReleaseVersion: 'Latest Git release', registryDetails: 'Registry package', projectRelease: 'Project release',
@@ -96,6 +98,7 @@ export const downloadsCopy = {
 	es: {
 		languages: 'Lenguajes', allLanguages: 'Todos los lenguajes', registryTotals: 'Total por registro',
     title: 'Actividad de paquetes', packages: 'Paquetes', packageOverview: 'Estado de los paquetes y de los SDK nativos.',
+		nativeArchiveDownloads: 'descargas del SDK compartido',
 		nativeLanguageNames, nativeArchive: 'SDK nativo', nativePending: 'Instalación pública pendiente',
 		nativeCoreVersion: 'Versión del núcleo', previousNativeVersion: 'Último instalador verificado', nativeCoreRelease: 'Release del núcleo en GitHub',
 		nativeInstallPending: 'La instalación pública verificada de este SDK está pendiente.',
@@ -103,6 +106,7 @@ export const downloadsCopy = {
 		nativeInstallCommand: 'Instalar y configurar con CMake',
 		allPackages: 'Todos los paquetes', viewPackage: 'Ver actividad del paquete', backToPackages: 'Todos los paquetes',
 		packageIntro: 'Los informes de los registros y los contadores de archivos de releases del proyecto se muestran por separado.',
+		cumulativeOnly: 'Solo acumulados',
 		overviewIntro: 'La actividad observada en los registros y las descargas de archivos de releases son mediciones distintas.',
 		allSources: 'Todas las fuentes', dailyWindow: 'Intervalo diario', days: 'días', provider: 'Fuente', filterVersion: 'Versión o release',
 		publishedVersion: 'Versión publicada', gitReleaseVersion: 'Último release en Git', registryDetails: 'Paquete en el registro', projectRelease: 'Release del proyecto',
@@ -138,6 +142,7 @@ export const downloadsCopy = {
 	fr: {
 		languages: 'Langages', allLanguages: 'Tous les langages', registryTotals: 'Total par registre',
 		title: 'Activité des paquets', packages: 'Paquets', packageOverview: 'État des paquets de registre et des SDK natifs.',
+		nativeArchiveDownloads: 'téléchargements de l’archive commune aux deux langages',
 		nativeLanguageNames, nativeArchive: 'SDK natif', nativePending: 'Installation publique en attente',
 		nativeCoreVersion: 'Version du noyau', previousNativeVersion: 'Dernier installateur vérifié', nativeCoreRelease: 'Version du noyau sur GitHub',
 		nativeInstallPending: 'Un installateur public vérifié pour ce SDK est en attente.',
@@ -145,6 +150,7 @@ export const downloadsCopy = {
 		nativeInstallCommand: 'Installer et configurer avec CMake',
 		allPackages: 'Tous les paquets', viewPackage: 'Voir l’activité du paquet', backToPackages: 'Tous les paquets',
 		packageIntro: 'Les rapports des registres et les compteurs de fichiers des versions du projet sont présentés séparément.',
+		cumulativeOnly: 'Cumuls uniquement',
 		overviewIntro: 'L’activité observée dans les registres et le nombre de fichiers des versions du projet sont deux mesures distinctes.',
 		allSources: 'Toutes les sources', dailyWindow: 'Période quotidienne', days: 'jours', provider: 'Source', filterVersion: 'Version ou publication',
 		publishedVersion: 'Version publiée', gitReleaseVersion: 'Dernière version Git', registryDetails: 'Paquet du registre', projectRelease: 'Version du projet',
@@ -179,6 +185,7 @@ export const downloadsCopy = {
 	pt: {
 		languages: 'Linguagens', allLanguages: 'Todas as linguagens', registryTotals: 'Total por registro',
 		title: 'Atividade dos pacotes', packages: 'Pacotes', packageOverview: 'Estado dos pacotes nos registos e dos SDKs nativos.',
+		nativeArchiveDownloads: 'transferências do SDK partilhado',
 		nativeLanguageNames, nativeArchive: 'SDK nativo', nativePending: 'Instalação pública pendente',
 		nativeCoreVersion: 'Versão do núcleo', previousNativeVersion: 'Último instalador verificado', nativeCoreRelease: 'Versão do núcleo no GitHub',
 		nativeInstallPending: 'Está pendente um instalador público verificado para este SDK.',
@@ -186,6 +193,7 @@ export const downloadsCopy = {
 		nativeInstallCommand: 'Instalar e configurar com CMake',
 		allPackages: 'Todos os pacotes', viewPackage: 'Ver atividade do pacote', backToPackages: 'Todos os pacotes',
 		packageIntro: 'Os relatórios dos registos e os contadores dos ficheiros das versões do projeto são apresentados separadamente.',
+		cumulativeOnly: 'Apenas acumulados',
 		overviewIntro: 'A atividade observada nos registos e o número de ficheiros das versões do projeto são medidas distintas.',
 		allSources: 'Todas as fontes', dailyWindow: 'Período diário', days: 'dias', provider: 'Fonte', filterVersion: 'Versão ou publicação',
 		publishedVersion: 'Versão publicada', gitReleaseVersion: 'Versão Git mais recente', registryDetails: 'Pacote no registo', projectRelease: 'Versão do projeto',

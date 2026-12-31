@@ -1,4 +1,5 @@
-import { browserPaperSize, browserPreviewCanvasStyle } from './browser-preview.model.ts';
+import type { PageSize } from '../client/page-size.ui.ts';
+import { browserPageSize, browserPaperSize, browserPreviewCanvasStyle } from './browser-preview.model.ts';
 import { MEDIA_IMAGE_TYPES } from '../client/media.ui.ts';
 
 const ALLOWED_ELEMENTS = new Set([
@@ -67,16 +68,34 @@ export function safeBrowserPreviewMarkup(source: string, assets: Readonly<Record
 	return safeMarkup(document, source, assets);
 }
 
+// Keep the sanitized stylesheet's original page selectors, margins and margin boxes.
+// Serialize CSSOM edits into the iframe so its printable HTML remains self-contained.
+function removePageSizes(rules: CSSRuleList): boolean {
+	let changed = false;
+	for (const rule of rules) {
+		if (rule.type === CSSRule.PAGE_RULE && (rule as CSSPageRule).style.removeProperty('size')) changed = true;
+		if ('cssRules' in rule && removePageSizes((rule as CSSGroupingRule).cssRules)) changed = true;
+	}
+	return changed;
+}
+
 export function paintBrowserDocument(document: Document, style: HTMLElement, html: string, css: string,
-	currentAssets: Readonly<Record<string, string>>, canvasSize: readonly [number, number], useCssSize: boolean): void {
+	currentAssets: Readonly<Record<string, string>>, selected: PageSize): readonly [number, number] {
+	const useCssSize = selected === 'css';
 	const safe = safeMarkup(document, html, currentAssets);
 	document.body.replaceChildren(safe);
 	style.textContent = css.replace(/url\(\s*(['"]?)asset:([A-Za-z0-9_-]+)\1\s*\)/gu, (_match, _quote: string, alias: string) => {
 		const source = currentAssets[alias];
 		return source && SAFE_IMAGE_DATA_URL.test(source) ? `url("${source}")` : 'none';
 	});
+	const sheet = (style as HTMLStyleElement).sheet;
+	if (!useCssSize && sheet && removePageSizes(sheet.cssRules)) {
+		style.textContent = Array.from(sheet.cssRules, rule => rule.cssText).join('\n');
+	}
+	const canvasSize = browserPageSize(selected, style.textContent, document);
 	const canvas = document.getElementById('browser-preview-canvas');
 	if (canvas) canvas.textContent = browserPreviewCanvasStyle(...canvasSize);
 	const paper = document.getElementById('browser-preview-paper')!;
 	paper.textContent = useCssSize ? '' : `@page{${browserPaperSize(...canvasSize)}}`;
+	return canvasSize;
 }
