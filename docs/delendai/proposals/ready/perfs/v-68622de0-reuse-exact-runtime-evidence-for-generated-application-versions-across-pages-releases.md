@@ -31,7 +31,7 @@ The 0.72.0 preparation repeated the full runtime matrix after a successful Previ
 ### S1 — Check every generated application version and retain coverage for unchanged runtime inputs only
 - **Status**: pending
 - **DependsOn**: [x-f724ac9d, v-680433fb, x-080baefa, v-b5e675b2, x-6193847d, v-5205b074, v-c0dcf9fb]
-- **Files**: `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.spec.ts`
+- **Files**: `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.spec.ts`, `tools/scripts/release/engine/version_files.service.ts`
 - **Gate**: type
 - **Decisions**: Reuse the Release Engine version generator. Require matching ledger, compatibility and Preview constant at every changed commit. Preserve all runtime checks on malformed inputs, unknown metadata, missing evidence, actual code changes and reversals.
 - acceptance:
