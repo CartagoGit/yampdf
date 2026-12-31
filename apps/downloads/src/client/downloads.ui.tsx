@@ -2,6 +2,7 @@
 import { h, hydrate, render } from 'preact';
 import { resolveAppLocale } from '../../../../libs/capabilities/preview-link-preferences.constant.ts';
 import { CANONICAL_RELEASE_REPOSITORY } from '../../../../libs/package-downloads/downloads.model.ts';
+import { nativeArchiveCounters } from '../../../../libs/package-downloads/native-counter.service.ts';
 import { refreshPublicDownloads } from '../../../../libs/package-downloads/live-downloads.service.ts';
 import { parseDownloadSnapshot } from '../../../../libs/package-downloads/downloads-query.service.ts';
 import { DownloadsView, type DownloadsData } from '../components/downloads-view.component.tsx';
@@ -19,9 +20,14 @@ async function initialize(container: HTMLElement, path: string, prefix: string):
 	hydrate(h(DownloadsView, { ...props, snapshot }), container);
 	// A local Preview, test build or offline copy must never contact registries.
 	const owner = CANONICAL_RELEASE_REPOSITORY.split('/')[0]!.toLowerCase();
-	if (!snapshot || location.origin !== `https://${owner}.github.io`) return;
-	const latest = await refreshPublicDownloads(snapshot, packageId);
-	if (latest !== snapshot && container.isConnected) render(h(DownloadsView, { ...props, snapshot: latest }), container);
+	if (location.origin !== `https://${owner}.github.io`) return;
+	const [latest, archiveCounters] = await Promise.all([
+		snapshot && refreshPublicDownloads(snapshot, packageId).catch(() => snapshot),
+		nativeArchiveCounters(data.nativeChannels ?? [], packageId),
+	]);
+	if ((latest !== snapshot || archiveCounters.length) && container.isConnected) {
+		render(h(DownloadsView, { ...props, snapshot: latest, archiveCounters }), container);
+	}
 }
 
 const root = document.querySelector<HTMLElement>('[data-downloads-source]');
