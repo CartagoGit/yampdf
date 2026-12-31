@@ -7,7 +7,7 @@
     "benchmarks": {
       "component": "benchmarks",
       "title": "YamPdf Benchmarks Studio",
-      "version": "0.1.31",
+      "version": "0.1.32",
       "registry": null,
       "path": "apps/benchmarks",
       "coreVersion": "0.19.8",
@@ -43,7 +43,7 @@
     "docs": {
       "component": "docs",
       "title": "YamPdf Documentation dashboard",
-      "version": "0.1.23",
+      "version": "0.1.24",
       "registry": null,
       "path": "apps/docs",
       "coreVersion": "0.19.8",
@@ -79,7 +79,7 @@
     "downloads": {
       "component": "downloads",
       "title": "YamPdf package downloads",
-      "version": "0.1.42",
+      "version": "0.1.43",
       "registry": null,
       "path": "apps/downloads",
       "coreVersion": "0.19.8",
@@ -97,7 +97,7 @@
     "external-mcp": {
       "component": "external-mcp",
       "title": "YamPdf external MCP server",
-      "version": "0.1.11",
+      "version": "0.1.12",
       "registry": null,
       "path": "apps/external-mcp",
       "coreVersion": "0.19.8",
@@ -169,7 +169,7 @@
     "preview": {
       "component": "preview",
       "title": "YamPdf Preview",
-      "version": "0.11.22",
+      "version": "0.11.23",
       "registry": null,
       "path": "apps/preview",
       "coreVersion": "0.19.8",

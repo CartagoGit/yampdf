@@ -177,8 +177,10 @@ export async function verifyPlaygroundOutputs(directory: string, revision: strin
   if (!revisionPattern.test(revision) || !(await lstat(directory)).isDirectory()) {
     throw new Error("Invalid Playground output directory or expected revision");
   }
-  const manifest = record(JSON.parse((await readBounded(join(directory, PLAYGROUND_OUTPUT_MANIFEST), 64 * 1024)).toString("utf8")));
   const examples = listPlaygroundOutputExamples(catalog);
+  // Size the allowance from the trusted catalog, never from the receipt being read.
+  const manifestLimit = (1 + examples.length) * 1024;
+  const manifest = record(JSON.parse((await readBounded(join(directory, PLAYGROUND_OUTPUT_MANIFEST), manifestLimit)).toString("utf8")));
   if (manifest.schemaVersion !== 1 || manifest.revision !== revision
     || !sha256Pattern.test(workerSha256) || manifest.workerSha256 !== workerSha256
     || !Array.isArray(manifest.entries) || manifest.entries.length !== examples.length) {

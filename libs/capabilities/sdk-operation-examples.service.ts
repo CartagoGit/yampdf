@@ -23,6 +23,10 @@ const renderExamples: Record<NeutralJob['operation'], NeutralJob> = {
 	},
 };
 
+export function sdkRenderExampleJob(operationId: string): NeutralJob | undefined {
+	return Object.hasOwn(renderExamples, operationId) ? renderExamples[operationId as NeutralJob['operation']] : undefined;
+}
+
 function renderExample(catalog: CompiledCapabilityCatalog, language: string, operationId: string, job: NeutralJob): SdkOperationExample | null {
 	if (!selectSdkExecution(catalog, language, operationId).ok
 		|| !SDK_LANGUAGES.includes(language as SdkLanguage)
@@ -30,11 +34,11 @@ function renderExample(catalog: CompiledCapabilityCatalog, language: string, ope
 	const example = buildSdkSourceSet(language as SdkLanguage, 'inline', job);
 	return { language, operationId, entrypoint: example.entrypoint, setup: sdkExampleSetup(catalog, language, operationId), resultKind: 'pdf', source: example.files[0]!.content };
 }
-const pageSelection = [
+export const pageSelection = [
 	{ sourceIndex: 0, from: 1 },
 	{ sourceIndex: 1, from: 1, reverse: true, rotation: 90 },
 ] as const;
-const selectionOrder = 'interleaved';
+export const selectionOrder = 'interleaved';
 const jsonSelection = pageSelection.map((selection) => JSON.stringify(selection)).join(', ');
 const pythonSelection = pageSelection.map((selection) =>
 	`{${Object.entries(selection).map(([field, value]) => `${JSON.stringify(field)}: ${value === true ? 'True' : value}`).join(', ')}}`,
@@ -143,7 +147,7 @@ export function buildSdkOperationExample(
 	if (!operation || operation.available === false || !descriptor || !method
 		|| capability?.operations[operationId] !== method) return null;
 	if (design && operationId !== design.operation) return null;
-	const render = design ?? (Object.hasOwn(renderExamples, operationId) ? renderExamples[operationId as NeutralJob['operation']] : undefined);
+	const render = design ?? sdkRenderExampleJob(operationId);
 	if (operation.resultKind === 'pdf' && render
 		&& !SDK_EXAMPLE_ONLY_LANGUAGES.some((candidate) => candidate === language)) return renderExample(catalog, language, operationId, render);
 	const expectedKinds: Record<string, SdkOperationExample['resultKind']> = {
