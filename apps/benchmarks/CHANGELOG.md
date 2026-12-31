@@ -4,6 +4,20 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.30 - 2026-12-31
+
+### Added
+
+- Execute and verify 22 offline example results across seven SDK languages
+- Verify every generated example and both split PDFs with the offline worker
+
+### Fixed
+
+- Reject unequal rasters when replaying render evidence
+- Blend scrolling articles beneath both sticky surfaces
+- Center the desktop destinations and keep locale labels readable
+- Localize operation guidance and link blocked row exports to recovery
+
 ## 0.1.29 - 2026-12-31
 
 ### Added
