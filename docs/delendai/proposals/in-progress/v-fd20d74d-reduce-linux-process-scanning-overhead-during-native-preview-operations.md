@@ -2,7 +2,7 @@
 id: v-fd20d74d
 title: "Reduce Linux process scanning overhead during native Preview operations"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-31
