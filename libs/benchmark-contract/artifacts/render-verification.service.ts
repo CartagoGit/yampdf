@@ -1,4 +1,5 @@
-import { matchesRenderBox, readRenderBoxes, renderBox } from '../render-geometry.service.ts';
+import { BENCHMARK_WORKLOADS } from '../workload.registry.ts';
+import { classifyRasterOutcome, matchesRenderBox, readRenderBoxes, renderBox } from '../render-geometry.service.ts';
 import { createHash } from 'node:crypto';
 import { evidenceDigest } from '../corpus.service.ts';
 import type { BenchmarkPlan, Sha256 } from './benchmark-artifacts.model.ts';
@@ -142,7 +143,7 @@ function verifyRasterReceipt(attempt: Record<string, unknown>, pair: number, sum
 	const receipt = object(attempt.pairOracle);
 	const result = object(receipt?.result);
 	const semantics = object(object(summary.workload)?.semantics);
-	const tolerance = object(semantics?.rasterTolerance);
+	const tolerance = BENCHMARK_WORKLOADS.find(workload => workload.id === plan.workload.id)?.semantics.rasterTolerance;
 	const build = object(object(summary.toolbox)?.buildEvidence);
 	const observed = object(build?.observed);
 	const pins = plan.packageClosure;
@@ -158,16 +159,10 @@ function verifyRasterReceipt(attempt: Record<string, unknown>, pair: number, sum
 		|| result.expectedPageCount !== semantics.outputPageCount || result.dpi !== tolerance.dpi
 		|| object(result.tolerance)?.maxMeanLumaDifference !== tolerance.maxMeanLumaDifference
 		|| object(result.tolerance)?.maxPixelsOver16Ratio !== tolerance.maxPixelsOver16Ratio
-		|| result.meanLumaDifference === undefined || !finite(result.meanLumaDifference)
-		|| result.pixelsOver16Ratio === undefined || !finite(result.pixelsOver16Ratio)
-		|| result.meanLumaDifference > (tolerance.maxMeanLumaDifference as number)
-		|| result.pixelsOver16Ratio > (tolerance.maxPixelsOver16Ratio as number)
+		|| evidenceDigest(semantics.rasterTolerance) !== evidenceDigest(tolerance)
+		|| classifyRasterOutcome(result, tolerance) !== 'validated'
 		|| !qpdfCounts || qpdfCounts.yampdf !== semantics.outputPageCount || qpdfCounts.comparator !== semantics.outputPageCount
 		|| !pdfinfoCounts || pdfinfoCounts.yampdf !== semantics.outputPageCount || pdfinfoCounts.comparator !== semantics.outputPageCount
-		|| !Array.isArray(result.yampdfSize) || !Array.isArray(result.comparatorSize)
-		|| result.yampdfSize.length !== 2 || result.comparatorSize.length !== 2
-		|| result.yampdfSize.some((dimension) => !Number.isSafeInteger(dimension) || dimension <= 0)
-		|| result.comparatorSize.some((dimension) => !Number.isSafeInteger(dimension) || dimension <= 0)
 		|| object(receipt.pillow)?.expectedVersion !== pillow.version
 		|| digest(object(receipt.pillow)?.expectedWheelSha256) !== pillow.sha256
 		|| object(receipt.pillow)?.observedVersion !== pillow.version

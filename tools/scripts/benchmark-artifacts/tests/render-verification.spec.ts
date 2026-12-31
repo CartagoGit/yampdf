@@ -29,7 +29,7 @@ const plan: BenchmarkPlan = {
 	renderEngine: { version: '158.0.8127.107', archiveSha256, executableSha256 },
 };
 
-function renderEvidence(reportedBox = [0, 0, 595.276, 841.89], rawBox: unknown = reportedBox) {
+function renderEvidence(reportedBox = [0, 0, 595.276, 841.89], rawBox: unknown = reportedBox, raster: Record<string, unknown> = {}) {
 	const input = { html: '<html><body>Invoice</body></html>', css: '', widthMm: 210, heightMm: 297, expectedText: ['Invoice'] };
 	const sourceDigests = [digest(JSON.stringify(input)).slice(7)];
 	const manifest = { workloadId: plan.workload.id, workloadVersion: plan.workload.version, seed: 1, inputMode: 'memory', sourceDigests, renderInput: input };
@@ -49,7 +49,7 @@ function renderEvidence(reportedBox = [0, 0, 595.276, 841.89], rawBox: unknown =
 		const result = { status: 'validated', oracle: 'Poppler raster + Pillow pixel diff', toolboxId: imageId, expectedPageCount: 1,
 			qpdfPageCounts: { yampdf: 1, comparator: 1 }, pdfinfoPageCounts: { yampdf: 1, comparator: 1 }, dpi: 96,
 			tolerance: semantics.rasterTolerance, meanLumaDifference: 1, pixelsOver16Ratio: 0.01,
-			yampdfSize: [794, 1123], comparatorSize: [794, 1123],
+			yampdfSize: [794, 1123], comparatorSize: [794, 1123], ...raster,
 			pillow: { expectedVersion: '13.0.0', expectedWheelSha256: pillowSha256.slice(7), observedVersion: '13.0.0' },
 			poppler: { expectedVersion: 'pdftoppm version 22.12.0', observedVersion: 'pdftoppm version 22.12.0',
 				rasterCommands: [{ exitCode: 0 }, { exitCode: 0 }], versionProbe: { exitCode: 0 } } };
@@ -93,6 +93,16 @@ function renderEvidence(reportedBox = [0, 0, 595.276, 841.89], rawBox: unknown =
 }
 
 describe('render evidence verification', () => {
+	test('rejects inconsistent pixel comparisons even when every linked receipt is regenerated', () => {
+		for (const values of [
+			{ comparatorSize: [794, 1122] }, { yampdfSize: [795, 1123] },
+			{ comparatorSize: [794, 1123, 0] }, { meanLumaDifference: -1 }, { pixelsOver16Ratio: -0.01 },
+		]) {
+			const { summary, raw, renderPlan } = renderEvidence(undefined, undefined, values);
+			expect(() => verifyRunSummary(summary, renderPlan, raw)).toThrow('invalid independent raster receipt');
+		}
+	});
+
 	test('accepts paired output and independent semantic/raster receipts pinned to the plan', () => {
 		const { summary, raw, renderPlan } = renderEvidence();
 		expect(() => verifyRunSummary(summary, renderPlan, raw)).not.toThrow();
