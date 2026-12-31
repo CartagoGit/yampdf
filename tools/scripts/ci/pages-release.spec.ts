@@ -107,3 +107,37 @@ describe('released Pages ledger', () => {
 		}
 	});
 });
+
+describe('generic Docs refresh ownership', () => {
+	const workflow = Bun.YAML.parse(readFileSync(new URL('../../../.github/workflows/docs.yml', import.meta.url), 'utf8')) as {
+		jobs: {
+			'benchmark-input': { outputs: { release_handoff: string }; steps: Array<{ id?: string; if?: string; with?: object; run?: string }> };
+			build: { if: string };
+		};
+	};
+	const input = workflow.jobs['benchmark-input'];
+	const ledger = input.steps.find(step => step.id === 'ledger')!;
+	const handoff = input.steps.find(step => step.id === 'handoff')!;
+
+	test('only the current successful canonical develop push with verified evidence routes to Pages', () => {
+		for (const condition of [
+			"steps.artifact.outputs.available == 'true'", "github.repository == 'CartagoGit/yampdf'",
+			"github.ref == 'refs/heads/develop'", "github.event.workflow_run.event == 'push'",
+			"github.event.workflow_run.head_branch == 'develop'", "github.event.workflow_run.path == '.github/workflows/benchmarks.yml'",
+			"github.event.workflow_run.conclusion == 'success'", 'github.event.workflow_run.head_sha == github.sha',
+		]) expect(ledger.if).toContain(condition);
+		expect(ledger.with).toMatchObject({ ref: '${{ github.sha }}', 'fetch-depth': 2, 'persist-credentials': false });
+		expect(handoff.if).toBe("steps.ledger.outcome == 'success'");
+		expect(input.outputs.release_handoff).toBe('${{ steps.handoff.outputs.dispatch }}');
+		expect(workflow.jobs.build.if.replace(/\s+/g, ' ')).toContain(
+			"github.event.workflow_run.name != 'Verified benchmark refresh' || (needs.benchmark-input.outputs.available == 'true' && needs.benchmark-input.outputs.release_handoff != 'true')");
+	});
+
+	test('reuses the deployment planner for the first parent and keeps unrelated and preparation builds', () => {
+		expect(handoff.run).toContain('git show HEAD^1:releases/state.json');
+		expect(handoff.run).toContain('bun tools/scripts/ci/pages-release.script.ts "$RUNNER_TEMP/before-state.json" releases/state.json');
+		expect(planPagesRelease(base, next).dispatch).toBe(true);
+		expect(planPagesRelease(base, { ...base, versions: next.lastRelease!.versions }).dispatch).toBe(false);
+		expect(planPagesRelease(next, next).dispatch).toBe(false);
+	});
+});
