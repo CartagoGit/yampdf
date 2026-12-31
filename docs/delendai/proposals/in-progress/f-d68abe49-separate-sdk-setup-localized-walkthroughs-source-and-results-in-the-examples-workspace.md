@@ -2,7 +2,7 @@
 id: f-d68abe49
 title: "Separate SDK setup, localized walkthroughs, source and results in the examples workspace"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-31
