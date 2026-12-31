@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { DataWorkspaceComponent } from './data-workspace.component.tsx';
 import { SummaryWorkspaceComponent } from './summary-workspace.component.tsx';
 import { TemplateLibraryWorkspace } from './template-workspace.component.tsx';
-import { OperationWorkspaceComponent } from '../operation-workspace.ui.ts';
+import { OperationFieldsComponent, OperationWorkspaceComponent } from '../operation-workspace.ui.ts';
 import { ImageOptimizationComponent } from './image-optimization.component.tsx';
 import { CopyCodeControlComponent } from './copy-code-control.component.tsx';
 import { WorkspaceJump } from './workspace-jump.component.tsx';
@@ -119,6 +119,7 @@ export function EditorComponent() {
 						</label>
 						<p id="projectionConsentHelp" hidden className="repeat-hint data-workspace__consent-help" data-i18n="projectionConsentHelp" role="status" aria-live="polite">Select one-run consent before server validation or execution. Consent clears when source or runtime changes and after one run.</p>
 					</aside>
+					<OperationFieldsComponent />
 					<GuideLink section="data" />
 					<DataWorkspaceComponent />
 				</section>

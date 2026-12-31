@@ -12,7 +12,8 @@ import dataVariantsRegistry from '../templates/data-variants.registry.json';
 import { ACTUAL_TEMPLATE_ID, DuplicateRecordNameError, selectTemplateRecordIdentity, templateManagerEntries } from '../src/client/template-manager.ui.ts';
 import { createPublicationIdentity } from '../src/client/publication-identity.model.ts';
 import { buildSdkSourceSet } from '../src/client/sdk-source.registry.ts';
-import { formatHtml, formatCss, formatStyle } from '../src/client/format.ui.ts';
+import { compileString, Logger } from 'sass';
+import { formatHtml, formatCss, formatStyle, templateSass } from '../src/client/format.ui.ts';
 import { pageSizeControlState, resolvePageSize } from '../src/client/page-size.ui.ts';
 import { compilePreviewStyle } from '../src/client/style-compiler.ui.ts';
 import { bindCopyCodeControl } from '../src/client/copy-code.ui.ts';
@@ -28,6 +29,16 @@ function memoryStorage(): StorageAdapter & { dump(): Map<string, string> } {
 const appBootstrap = readFileSync(join(import.meta.dir, '../src/client/app.ui.tsx'), 'utf8');
 const studioController = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
 const previewCommand = readFileSync(join(import.meta.dir, '../src/application/preview-command.service.ts'), 'utf8');
+
+test('switching any bundled CSS template to indented Sass preserves every compiled rule', async () => {
+	const templates = BUILTIN_EXAMPLES.filter(item => (item.styleType ?? 'css') === 'css');
+	expect(templates.length).toBeGreaterThan(20);
+	for (const item of templates) {
+		const css = await formatCss(item.css);
+		const indented = compileString(templateSass(css), { syntax: 'indented', logger: Logger.silent });
+		expect(indented.css, item.id).toBe(compileString(css, { syntax: 'scss', logger: Logger.silent }).css);
+	}
+}, 30_000);
 
 describe('authoring workflow labels', () => {
 	test('distinguishes a starting template, template library, capability fields, and final render in both languages', () => {
