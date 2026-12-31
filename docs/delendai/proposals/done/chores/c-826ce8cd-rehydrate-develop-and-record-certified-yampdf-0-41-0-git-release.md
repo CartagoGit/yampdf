@@ -2,12 +2,14 @@
 id: c-826ce8cd
 title: "Rehydrate develop and record certified YamPdf 0.41.0 Git release"
 kind: chore
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-21
 delendai-version: 0.4.36
 createdAt: 2026-12-21T00:19:40.008Z
+shipped-in:
+  - "ed8324e62f02"
 ---
 
 # c-826ce8cd — Rehydrate develop and record certified YamPdf 0.41.0 Git release
@@ -30,7 +32,7 @@ PR79 promoted exact certified c50ea931 to main 78de381dea3b2e63a6fdb1d856fa84240
 - global_gate: none
 
 ### S1 — Reconcile exact certified main and record tagged release
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [c-ed465c53, c-61d39924, x-df1e30ef, c-11d06467, c-ecf14563, c-ddfebfde]
 - **Files**: `releases/state.json`
 - **Gate**: type
@@ -40,8 +42,10 @@ PR79 promoted exact certified c50ea931 to main 78de381dea3b2e63a6fdb1d856fa84240
   - "Run `git diff -- releases/state.json` and assert prior registry receipt/history and qualification objects remain byte-equivalent, then `bun run validate` and relevant release engine tests."
 - ledger: {"activeMs":440497,"agent":"gpt-6.2-sol","at":"2026-12-21T00:23:17.497Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-826ce8cd-S1/rehydrate-041-release","wallMs":440497}
 - shipped-in: `ed8324e62f02`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6-sol
+- review-log: approved by gpt-6-sol — verified at ed8324e62f02, validate exit 0 and tests 418/418 claimed, no recorded run cited; acceptance 2/2: (1) Replayed exact v0.41.0 recorder twice from historical 61b3e84ac; both ledger SHA-256 values 238a1c8a equal shipped ed8324e62f02 bytes; annotated tag peels to 7… (2) Canonical JSON hashes for publicationReceipts, publicationHistory and alphaQualificationTarget match between parent and shipped commit; bun run validate and fu… — Exact historical tag, component ledger and preserved registry objects verified; no publication.
 
 ## acceptance
 
