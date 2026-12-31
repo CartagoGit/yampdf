@@ -2,7 +2,7 @@
 id: x-7f8512b0
 title: "Keep narrow SDK install commands readable beside copy and expand controls"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-31
@@ -29,7 +29,7 @@ The Python installation command is cut off on a phone because the inline control
 - global_gate: none
 
 ### S1 — Adapt shell command placement to the code panel width and verify mobile behavior
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [f-f544ee84]
 - **Files**: `libs/app-shell/_code-panel.scss`, `apps/docs/tests/playground.spec.ts`
 - **Gate**: type
@@ -37,6 +37,9 @@ The Python installation command is cut off on a phone because the inline control
 - acceptance:
   - "Run `bun test apps/docs/tests/playground.spec.ts` with the browser and verify a narrow panel."
   - "Run `bun run typecheck` and `bun run validate`."
+- shipped-in: `d20b8519c841`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -46,4 +49,4 @@ The Python installation command is cut off on a phone because the inline control
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-31T04:47:45.805Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-7f8512b0-all/sdk-compact"}
+- ledger: {"activeMs":239818,"agent":"gpt-6.3-astra","at":"2026-12-31T04:47:45.805Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"},{"model":"gpt-6.2-sol","role":"subagent"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-7f8512b0-all/sdk-compact","wallMs":239818}
