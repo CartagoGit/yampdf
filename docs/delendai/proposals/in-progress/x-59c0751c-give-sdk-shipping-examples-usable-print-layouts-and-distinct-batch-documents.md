@@ -2,7 +2,7 @@
 id: x-59c0751c
 title: "Give SDK shipping examples usable print layouts and distinct batch documents"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-31
