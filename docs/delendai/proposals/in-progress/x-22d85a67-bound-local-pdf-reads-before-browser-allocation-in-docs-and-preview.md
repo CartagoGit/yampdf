@@ -2,7 +2,7 @@
 id: x-22d85a67
 title: "Bound local PDF reads before browser allocation in Docs and Preview"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-31
