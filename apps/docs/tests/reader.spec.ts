@@ -9,6 +9,20 @@ import { languageIconHref } from "../../../libs/app-shell/language-icons.constan
 import { distribution } from "../src/data/distribution.service.ts";
 import { buildDocs } from "../src/server/build.script.ts";
 
+// Emulate the size without allocating a large fixture in the test browser.
+const checkFileBudget = `async (input, status) => {
+  const transfer = new DataTransfer();
+  const file = new File(["x"], "oversized.pdf", { type: "application/pdf" });
+  let read = false;
+  Object.defineProperty(file, "size", { value: 2 ** 32 });
+  file.arrayBuffer = async () => { read = true; throw Error("Unexpected file read"); };
+  transfer.items.add(file);
+  input.files = transfer.files;
+  input.dispatchEvent(new Event("change"));
+  await new Promise(resolve => setTimeout(resolve, 20));
+  if (read || !status.textContent || status.hidden) throw Error("Oversized PDF must be rejected before reading");
+}`;
+
 const root = resolve(import.meta.dir, "../../..");
 const browserPath = docsBrowser(root);
 const base = "/yampdf/";
@@ -178,6 +192,7 @@ async function exerciseReader(route: string, failAdapter: boolean) {
       const result = await browser.client.evaluate(`(async () => {
         if (window !== window.top || document.querySelector('[data-studio]')) throw Error('Nested workspace');
         const doc = document;
+        await (${checkFileBudget})(doc.querySelector('#localPdfFile'), doc.querySelector('#localPdfStatus'));
         const select = doc.querySelector('#examples');
         select.value = 'resume';
         select.dispatchEvent(new window.Event("change"));
@@ -265,6 +280,7 @@ async function exerciseReader(route: string, failAdapter: boolean) {
         input.dispatchEvent(new Event('change'));
         await wait();
       };
+      await (${checkFileBudget})(input, dialog.querySelector('[role=status]'));
       await choose('not a PDF');
       const rejected = dialog.querySelector('[role=status]').textContent === dialog.querySelector('[role=status]').dataset.error;
       await choose(Uint8Array.from(atob('${Buffer.from(pdf).toString('base64')}'), ch => ch.charCodeAt(0)));
