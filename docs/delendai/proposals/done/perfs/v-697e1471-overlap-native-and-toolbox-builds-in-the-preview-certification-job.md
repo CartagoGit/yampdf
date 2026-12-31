@@ -2,12 +2,14 @@
 id: v-697e1471
 title: "Overlap native and toolbox builds in the Preview certification job"
 kind: perf
-status: review
+status: done
 type: proposal
 track: quality
 date: 2026-12-30
 delendai-version: 0.4.55
 createdAt: 2026-12-30T05:43:34.337Z
+shipped-in:
+  - "375ea15b9b85"
 ---
 
 # v-697e1471 — Overlap native and toolbox builds in the Preview certification job
@@ -29,7 +31,7 @@ In 52687510057 the Preview job took 60 seconds to build the worker and another 6
 - global_gate: none
 
 ### S1 — Build independent prerequisites on the same runner
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [v-ea4345ad, x-326551df, v-e15ad2de]
 - **Files**: `.github/actions/build-toolbox/action.yml`, `.github/workflows/pr.yml`, `tools/scripts/toolbox/toolbox-build.spec.ts`, `tools/scripts/ci/workflows.script.ts`
 - **Gate**: type
@@ -37,8 +39,10 @@ In 52687510057 the Preview job took 60 seconds to build the worker and another 6
 - acceptance:
   - "Run `bun test tools/scripts/toolbox/toolbox-build.spec.ts` with fail-closed overlap tests and validate the workflow audit."
 - shipped-in: `375ea15b9b85`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.3-astra
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 375ea15b9b85, validate exit 0 and tests 26/26 claimed, no recorded run cited; acceptance 1/1: (1) toolbox-build.spec.ts passed 26/26 and workflow audit assertions passed — Independent targeted suite passed.
 
 ## acceptance
 
