@@ -63,6 +63,13 @@ test("verifies the real catalog coordinates across the SDK languages, input-sour
     expect(new Set(hashes).size).toBe(hashes.length);
   }
   for (const id of ["core", "ruby", "c", "cpp"] as const) {
+    const operations = ["compose", "render", "repeat", "renderBatch"];
+    if (id === "core" || id === "ruby") operations.push("merge", "mergeFiles", "inspect", "save", "arrangePages");
+    if (id === "core") operations.push("split");
+    for (const operation of operations) {
+      const match = catalog.operations.find(op => op.id === operation)!;
+      for (const example of match.examples) generated.push(`${id}/${operation}/${example.id}`);
+    }
     for (const design of ["resume", "proposal", "presentation"]) {
       const key = `${id}/render/render-${design}`;
       generated.push(key);

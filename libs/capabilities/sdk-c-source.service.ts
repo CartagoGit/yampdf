@@ -43,7 +43,7 @@ function sourceParts(job: unknown, slots: readonly CSourceFileSlot[]): (string |
 	return parts;
 }
 
-function renderJobSource(): string {
+function renderJobSource(output: 'output.pdf' | 'composed.pdf'): string {
 	return `static int render_job(const char *job) {
   uint8_t *pdf = NULL;
   size_t pdf_len = 0;
@@ -54,14 +54,14 @@ function renderJobSource(): string {
     yampdf_free((uint8_t *)diagnostic, 0);
     return 1;
   }
-  FILE *out = fopen("output.pdf", "wb");
+  FILE *out = fopen("${output}", "wb");
   int saved = 0;
   if (out) {
     saved = fwrite(pdf, 1, pdf_len, out) == pdf_len;
     if (fclose(out) != 0) saved = 0;
   }
   yampdf_free(pdf, pdf_len);
-  if (!saved) fputs("Could not save output.pdf\\n", stderr);
+  if (!saved) fputs("Could not save ${output}\\n", stderr);
   return saved ? 0 : 1;
 }`;
 }
@@ -128,10 +128,10 @@ static int append_file(struct Job *job, const struct Part *part) {
 }`;
 }
 
-export function buildCSource(job: unknown, slots: readonly CSourceFileSlot[] = []): string {
+export function buildCSource(job: unknown, slots: readonly CSourceFileSlot[] = [], output: "output.pdf" | "composed.pdf" = "output.pdf"): string {
 	const runtime = '#include <stdio.h>\n#include "yampdf.h"';
 	if (slots.length === 0) {
-		return `${runtime}\n\n${renderJobSource()}\n\nint main(void) {
+		return `${runtime}\n\n${renderJobSource(output)}\n\nint main(void) {
   return render_job(${JSON.stringify(JSON.stringify(job))});
 }
 `;
@@ -139,7 +139,7 @@ export function buildCSource(job: unknown, slots: readonly CSourceFileSlot[] = [
 	const parts = sourceParts(job, slots).map((part) => typeof part === 'string'
 		? `  { LITERAL, ${JSON.stringify(part)} }`
 		: `  { ${part.format === 'text' ? 'TEXT_FILE' : 'JSON_FILE'}, ${JSON.stringify(part.path)} }`);
-	return `${runtime}\n#include <stdlib.h>\n#include <string.h>\n\n${fileReaders()}\n\n${renderJobSource()}\n
+	return `${runtime}\n#include <stdlib.h>\n#include <string.h>\n\n${fileReaders()}\n\n${renderJobSource(output)}\n
 int main(void) {
   const struct Part parts[] = {
 ${parts.join(',\n')}
