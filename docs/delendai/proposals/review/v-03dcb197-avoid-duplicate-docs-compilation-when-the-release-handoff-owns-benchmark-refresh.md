@@ -2,7 +2,7 @@
 id: v-03dcb197
 title: "Avoid duplicate Docs compilation when the release handoff owns benchmark refresh"
 kind: perf
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-31
@@ -29,7 +29,7 @@ The 0.77.0 ledger started generic Docs refresh 52916414327 alongside the release
 - global_gate: none
 
 ### S1 — Route verified release ledger events through the existing planner
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-d8dc64dc]
 - **Files**: `.github/workflows/docs.yml`, `tools/scripts/ci/pages-release.spec.ts`
 - **Gate**: type
@@ -37,6 +37,9 @@ The 0.77.0 ledger started generic Docs refresh 52916414327 alongside the release
 - acceptance:
   - "Run `bun test tools/scripts/ci/pages-release.spec.ts` with duplicate release, preparation and unrelated event coverage."
   - "Run `bun tools/scripts/ci/workflows.script.ts`, `bun run typecheck` and `bun run validate`."
+- shipped-in: `7f867d06baae`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -46,4 +49,4 @@ The 0.77.0 ledger started generic Docs refresh 52916414327 alongside the release
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-31T06:47:02.924Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/v-03dcb197-all/docs-refresh"}
+- ledger: {"activeMs":112702,"agent":"gpt-6.3-astra","at":"2026-12-31T06:47:02.924Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"},{"model":"gpt-6.2-sol","role":"subagent"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/v-03dcb197-all/docs-refresh","wallMs":112702}
