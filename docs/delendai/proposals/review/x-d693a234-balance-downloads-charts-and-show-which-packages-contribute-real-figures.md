@@ -2,7 +2,7 @@
 id: x-d693a234
 title: "Balance Downloads charts and show which packages contribute real figures"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-31
@@ -29,13 +29,16 @@ The ring legend spreads icons and values over repeated rows, daily values are co
 - global_gate: none
 
 ### S1 — Align interactive charts, include source coverage and verify the built page
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/downloads/src/components/downloads-chart.component.tsx`, `apps/downloads/src/components/downloads-share.component.tsx`, `apps/downloads/src/components/downloads-copy.constant.ts`, `apps/downloads/src/components/downloads-view.component.tsx`, `apps/downloads/src/styles/downloads.scss`, `apps/downloads/tests/downloads-chart.spec.ts`, `apps/docs/tests/downloads.spec.ts`
 - **Gate**: type
 - **Decisions**: Use measured counts, mark source boundaries and missing observations explicitly, respect reduced motion and verify responsive layouts.
 - acceptance:
   - "Run `bun test apps/downloads/tests apps/docs/tests/downloads.spec.ts libs/package-downloads/tests` and verify a populated browser view on a desktop and a phone."
   - "Run `bun run typecheck` and `bun run validate`."
+- shipped-in: `72ede7b38985`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -45,4 +48,4 @@ The ring legend spreads icons and values over repeated rows, daily values are co
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-31T03:20:55.771Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-d693a234-all/download-mix"}
+- ledger: {"activeMs":770531,"agent":"gpt-6.3-astra","at":"2026-12-31T03:20:55.771Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"},{"model":"gpt-6.2-sol","role":"subagent"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-d693a234-all/download-mix","wallMs":770531}
