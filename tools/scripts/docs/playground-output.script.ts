@@ -16,7 +16,7 @@ import {
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import { parseJavaToolchainPin } from '../../../libs/native/java-toolchain.helper.ts';
 import { buildNodeBundle } from '../package/ts-bundle.service.ts';
-import corpus from '../../../fixtures/image-corpus/manifest.json';
+import { playgroundInputs, readPlaygroundInputs } from '../../../apps/docs/src/data/playground-inputs.service.ts';
 
 const root = resolve(import.meta.dir, '../../..');
 const core = join(root, 'product/yampdf/core');
@@ -176,16 +176,7 @@ async function produce(revision: string): Promise<void> {
 		return;
 	}
 
-	const fixtureNames = ['pdf-v1.4-flate-masks-colors.pdf', 'pdf-v1.7-dct-icc.pdf'] as const;
-	const fixtures = join(cache, 'image-corpus/v1');
-	const first = join(fixtures, fixtureNames[0]);
-	const second = join(fixtures, fixtureNames[1]);
-	for (const file of fixtureNames) {
-		const fixture = await describeFile(fixtures, file);
-		if (fixture.sha256 !== corpus.files.find((record) => record.file === file)?.sha256) {
-			throw new Error(`Playground fixture checksum differs from the image corpus manifest: ${file}`);
-		}
-	}
+	const inputs = await readPlaygroundInputs(root);
 	const pin = parseJavaToolchainPin(await readFile(join(bindings, 'java/pom.xml'), 'utf8'));
 	if (sha256(await readFile(jackson)) !== pin.jacksonCoreSha256) throw new Error('Java toolbox dependency checksum mismatch');
 	const runtimeVersions = {
@@ -232,16 +223,9 @@ async function produce(revision: string): Promise<void> {
 		for (const example of examples) {
 			const { language, operation, example: exampleId, sdkVersion, runtime, sourceSha256, outputName, thumbnailName } = example;
 			const sample = await mkdtemp(join(runtime === 'node' ? nodeWorkspace : workspace, 'sample-'));
-			if (operation === 'merge' || operation === 'mergeFiles' || operation === 'arrangePages') {
-				await copyFile(first, join(sample, 'first.pdf'));
-				await copyFile(second, join(sample, 'second.pdf'));
-			} else if (operation === 'split') {
-				const repeated = repeatOutputs.get(language);
-				if (!repeated) throw new Error(`Missing three-page split input for ${language}`);
-				await copyFile(repeated, join(sample, 'source.pdf'));
-			} else if (operation === 'compose' || operation === 'save' || operation === 'inspect') {
-				// The Letter fixture is wider than A4. Composition deliberately preserves source scale.
-				await copyFile(operation === 'compose' ? second : first, join(sample, 'source.pdf'));
+			const repeated = operation === 'split' ? repeatOutputs.get(language) : undefined;
+			for (const { name, file } of playgroundInputs(operation, inputs, repeated ? await readFile(repeated) : undefined)) {
+				await writeFile(join(sample, name), file);
 			}
 			const stdout = await executeSample(example, sample, workspace, { ...offlineEnv, YAMPDF_NO_SANDBOX: browserMode });
 			const version = runtime === 'dotnet' ? await readFile(join(sample, 'runtime.txt'), 'utf8') : runtimeVersions[runtime];
