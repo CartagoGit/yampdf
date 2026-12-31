@@ -853,6 +853,10 @@ test("switching SDK examples replaces the live setup, links and copied code", as
           ['presentation', 'Night bus pilot', 'diapositivas'],
         ]) {
           change('[data-playground-example]', 'render-' + design);
+          const chosen = document.querySelector('[data-playground-example]');
+          if (!chosen.closest('.dd').querySelector('.dd-btn').textContent.includes(chosen.selectedOptions[0].textContent)) {
+            throw new Error('SDK control displays the previous design');
+          }
           change('[data-playground-language]', 'python');
           const studio = new URL(document.querySelector('[data-studio-link]').href);
           if (!document.querySelector('[data-playground-code]').textContent.includes(term)

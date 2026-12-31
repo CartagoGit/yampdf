@@ -190,7 +190,10 @@ if (playground) {
 
     const onSelectionChange = (event: Event): void => {
       if (event.target === operationSelect || event.target === languageSelect) refreshChoices();
-      else refreshPlaygroundLink();
+      else {
+        if (event.target === exampleSelect || event.target === executionSelect) selectors.get(event.target as HTMLSelectElement)?.refresh();
+        refreshPlaygroundLink();
+      }
       const url = new URL(location.href);
       const selection = new URLSearchParams({
         operation: operationSelect.value, language: languageSelect.value, example: exampleSelect.value,
