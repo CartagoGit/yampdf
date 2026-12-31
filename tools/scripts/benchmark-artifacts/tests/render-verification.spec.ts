@@ -103,7 +103,7 @@ describe('render evidence verification', () => {
 			expect(() => verifyRunSummary(summary, renderPlan, raw)).toThrow('duplicate observation');
 		});
 
-		for (const field of ['cpuMs', 'peakProcessTreeBytes', 'scratchBytes'] as const) {
+		for (const field of ['wallMs', 'cpuMs', 'peakProcessTreeBytes', 'scratchBytes'] as const) {
 			test(`rejects an unsubstantiated ${id} ${field} value`, () => {
 				const { summary, raw, renderPlan } = renderEvidence();
 				const row = summary.participants[id].evidence.result.observations[0]!;
@@ -112,6 +112,22 @@ describe('render evidence verification', () => {
 			});
 		}
 	}
+
+	test('rejects ambiguous wall clocks, missing metrics and unsupported pair identities', () => {
+		const { summary, renderPlan, raw } = renderEvidence();
+		const sampler = summary.attempts[0]!.sampler;
+		const sample = summary.participants.yampdf.evidence.result.observations[0]!.sample;
+		const verify = () => verifyRunSummary(summary, renderPlan, raw);
+		Object.assign(sampler, { apiWallMs: 2 });
+		expect(verify).toThrow('sample does not match');
+		Reflect.deleteProperty(sampler, 'apiWallMs');
+		expect(verify).not.toThrow();
+		sample.pair = 4;
+		expect(verify).toThrow('invalid or duplicate observation');
+		sample.pair = 1;
+		Reflect.deleteProperty(sample, 'cpuMs');
+		expect(verify).toThrow('sample does not match');
+	});
 
 	test('rejects inconsistent pixel comparisons even when every linked receipt is regenerated', () => {
 		for (const values of [
