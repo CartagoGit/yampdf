@@ -4,6 +4,16 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.9 - 2026-12-31
+
+### Added
+
+- Complete trusted row projection controls
+
+### Fixed
+
+- Resolve roots across worktrees and packages
+
 ## 0.1.8 - 2026-12-31
 
 ### Changed

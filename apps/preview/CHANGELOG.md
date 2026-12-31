@@ -4,6 +4,18 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.11.19 - 2026-12-31
+
+### Added
+
+- Project trusted data variant rows locally
+- Complete trusted row projection controls
+- Project trusted row in static Pages studio
+
+### Fixed
+
+- Resolve roots across worktrees and packages
+
 ## 0.11.18 - 2026-12-31
 
 ### Changed

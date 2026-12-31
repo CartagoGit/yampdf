@@ -43,7 +43,7 @@
     "docs": {
       "component": "docs",
       "title": "YamPdf Documentation dashboard",
-      "version": "0.1.19",
+      "version": "0.1.20",
       "registry": null,
       "path": "apps/docs",
       "coreVersion": "0.19.7",
@@ -97,7 +97,7 @@
     "external-mcp": {
       "component": "external-mcp",
       "title": "YamPdf external MCP server",
-      "version": "0.1.8",
+      "version": "0.1.9",
       "registry": null,
       "path": "apps/external-mcp",
       "coreVersion": "0.19.7",
@@ -169,7 +169,7 @@
     "preview": {
       "component": "preview",
       "title": "YamPdf Preview",
-      "version": "0.11.18",
+      "version": "0.11.19",
       "registry": null,
       "path": "apps/preview",
       "coreVersion": "0.19.7",
