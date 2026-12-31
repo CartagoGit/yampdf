@@ -32,8 +32,8 @@
     "commit": "aaba3594a1d8ba5f5187caf7ea71dee9e147d13f"
   },
   "lastRelease": {
-    "tag": "v0.76.0",
-    "revision": "a7df8638b0df8d2433de2ebd0d17852eb4e6e0b7",
+    "tag": "v0.77.0",
+    "revision": "2313637afcbad589fbf5945d240ebd5b3af10740",
     "versions": {
       "core": "0.19.8",
       "ts": "0.19.8",
@@ -43,12 +43,12 @@
       "dotnet": "0.2.13",
       "java": "0.3.8",
       "ruby": "0.1.4",
-      "preview": "0.11.22",
+      "preview": "0.11.23",
       "runner": "0.1.38",
-      "benchmarks": "0.1.31",
-      "downloads": "0.1.42",
-      "docs": "0.1.23",
-      "external-mcp": "0.1.11"
+      "benchmarks": "0.1.32",
+      "downloads": "0.1.43",
+      "docs": "0.1.24",
+      "external-mcp": "0.1.12"
     }
   },
   "publishedAt": "",
@@ -105,8 +105,8 @@
       "lastPublishedVersion": "0.2.13"
     },
     "preview": {
-      "releasedVersion": "0.11.22",
-      "releasedCommit": "a7df8638b0df8d2433de2ebd0d17852eb4e6e0b7",
+      "releasedVersion": "0.11.23",
+      "releasedCommit": "2313637afcbad589fbf5945d240ebd5b3af10740",
       "publishedVersion": null,
       "adoptedCoreVersion": "0.19.8"
     },
@@ -123,13 +123,13 @@
       "publishedVersion": null
     },
     "downloads": {
-      "releasedVersion": "0.1.42",
-      "releasedCommit": "a7df8638b0df8d2433de2ebd0d17852eb4e6e0b7",
+      "releasedVersion": "0.1.43",
+      "releasedCommit": "2313637afcbad589fbf5945d240ebd5b3af10740",
       "publishedVersion": null
     },
     "benchmarks": {
-      "releasedVersion": "0.1.31",
-      "releasedCommit": "a7df8638b0df8d2433de2ebd0d17852eb4e6e0b7",
+      "releasedVersion": "0.1.32",
+      "releasedCommit": "2313637afcbad589fbf5945d240ebd5b3af10740",
       "publishedVersion": null
     },
     "ruby": {
@@ -140,13 +140,13 @@
       "lastPublishedVersion": "0.1.4"
     },
     "docs": {
-      "releasedVersion": "0.1.23",
-      "releasedCommit": "a7df8638b0df8d2433de2ebd0d17852eb4e6e0b7",
+      "releasedVersion": "0.1.24",
+      "releasedCommit": "2313637afcbad589fbf5945d240ebd5b3af10740",
       "publishedVersion": null
     },
     "external-mcp": {
-      "releasedVersion": "0.1.11",
-      "releasedCommit": "a7df8638b0df8d2433de2ebd0d17852eb4e6e0b7",
+      "releasedVersion": "0.1.12",
+      "releasedCommit": "2313637afcbad589fbf5945d240ebd5b3af10740",
       "publishedVersion": null,
       "adoptedCoreVersion": "0.19.8"
     }
