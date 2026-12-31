@@ -70,42 +70,16 @@
   &__select-field label { display: flex; align-items: center; gap: var(--space-2); min-height: 1.75rem; }
   &__select-field label, &__section-heading label { color: var(--bench-muted); font-size: .8rem; font-weight: 750; }
   &__choice {
-    position: relative;
     min-width: 0;
     font-size: .9rem;
-
-    select {
-      position: absolute;
-      inset: 0;
-      height: 100%;
-      opacity: 0;
-      cursor: pointer;
-    }
-    span {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: center;
-      gap: var(--space-2);
-      line-height: 1.35;
-      overflow-wrap: anywhere;
-      pointer-events: none;
-
-      &::after {
-        content: "";
-        width: .45rem;
-        height: .45rem;
-        border: solid currentColor;
-        border-width: 0 2px 2px 0;
-        transform: translateY(-2px) rotate(45deg);
-      }
-    }
-    select:hover:not(:disabled) + span { border-color: var(--accent); }
-    select:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 3px; }
-    select:disabled + span { opacity: .68; }
-    @media (forced-colors: active) {
-      select { position: static; opacity: 1; }
-      span { display: none; }
-    }
+  }
+  .app-dropdown {
+    display: block;
+    min-width: 0;
+    .dd-btn { min-height: var(--control-height); }
+    .dd-value, .dd-option { white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
+    .dd-visual:empty { display: none; }
+    .dd-menu { max-height: min(18rem, 38dvh); }
   }
   &__select-field select, &__section-heading select {
     width: 100%;

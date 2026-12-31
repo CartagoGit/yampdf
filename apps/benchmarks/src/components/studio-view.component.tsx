@@ -3,7 +3,7 @@ import { languageIconHref } from "../../../../libs/app-shell/language-icons.cons
 import { writeCodeToClipboard } from '../../../../libs/app-shell/clipboard.ui.ts';
 import { byPair, comparisonMetrics, pairedMedians, pairedMeasurements, formatNumber, median, range, timestamp } from '../data/measurement.service.ts';
 import { Fragment, h } from 'preact';
-import { AppSelect } from "../../../../libs/app-shell/app-select.component.tsx";
+import { AppDropdown } from "../../../../libs/app-shell/app-select.component.tsx";
 import { AppPanel } from '../../../../libs/app-shell/app-panel.component.tsx';
 import { AppActionButton, AppActionLink } from '../../../../libs/app-shell/app-action.component.tsx';
 import { useEffect, useMemo, useState } from 'preact/hooks';
@@ -310,12 +310,12 @@ function MultiComparatorChart({ items, locale, t }: { items: readonly StudioComp
         <div class="bench-studio__section-heading">
           <h2 id="bench-speed-title">{t.speedTitle}</h2>
           <label>{t.chartMetric}
-            <AppSelect data-testid="bench-chart-metric" value={selected.key} onChange={event => {
+            <AppDropdown data-testid="bench-chart-metric" value={selected.key} onChange={event => {
               const next = options.find(metric => metric.key === event.currentTarget.value);
               if (next) setRequested(next.key);
             }}>
               {options.map(({ key }) => <option key={key} value={key}>{labels[key]}</option>)}
-            </AppSelect>
+            </AppDropdown>
           </label>
         </div>
         <p>{t.speedDescription}</p>
@@ -426,10 +426,10 @@ function VisualComparison({ visuals, assetBase, t }: { visuals: readonly StudioV
   const canOverlay = visual.overlay;
   return (
     <section class="bench-studio__visuals" data-testid="bench-studio-visuals" aria-labelledby="bench-visuals-title">
-      <div class="bench-studio__section-heading"><h2 id="bench-visuals-title">{t.visuals}</h2><label>{t.page}<AppSelect data-testid="bench-studio-page-selector" value={visual.page} onChange={(event) => {
+      <div class="bench-studio__section-heading"><h2 id="bench-visuals-title">{t.visuals}</h2><label>{t.page}<AppDropdown data-testid="bench-studio-page-selector" value={visual.page} onChange={(event) => {
         const page = Number((event.currentTarget as HTMLSelectElement).value);
         setActiveIndex(Math.max(0, visuals.findIndex((entry) => entry.page === page)));
-      }}>{visuals.map((entry) => <option value={entry.page} key={entry.page}>{entry.page}</option>)}</AppSelect></label></div>
+      }}>{visuals.map((entry) => <option value={entry.page} key={entry.page}>{entry.page}</option>)}</AppDropdown></label></div>
       {canOverlay && <label class="bench-studio__toggle"><input type="checkbox" data-testid="bench-studio-visual-overlay-toggle" checked={overlay} onChange={(event) => setOverlay((event.currentTarget as HTMLInputElement).checked)} />{overlay ? t.showSideBySide : t.showOverlay}</label>}
       <div class={`bench-studio__visual-pair${overlay && canOverlay ? ' bench-studio__visual-pair--overlay' : ''}`}>
         <figure><figcaption>{t.left} · {t.page} {visual.page}</figcaption><img src={artifactHref(assetBase, visual.left)} alt={`${t.left}, ${t.page} ${visual.page}`} loading="lazy" /></figure>
@@ -519,13 +519,11 @@ function StudioChoice({ id, label, value, values, placeholder, describe, onSelec
     <div class="bench-studio__select-field">
       <label for={id}>{icon && <img data-language-icon={value} src={icon} width="20" height="20" alt="" />}{label}</label>
       <div class="bench-studio__choice">
-        <AppSelect id={id} value={value} title={selected} disabled={!values.length}
+        <AppDropdown id={id} value={value} title={selected} disabled={!values.length}
           onChange={event => onSelect(event.currentTarget.value)}>
           {values.length ? values.map(item => <option value={item} key={item}>{describe(item)}</option>)
             : <option value="">{placeholder}</option>}
-        </AppSelect>
-        {/* Native selects cannot wrap long task names. Keep the picker and its keyboard behavior. */}
-        <span class="app-select" aria-hidden="true">{selected}</span>
+        </AppDropdown>
       </div>
     </div>
   );

@@ -109,12 +109,13 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
               const selection = document.querySelector(".bench-studio__selection");
               const record = document.querySelector(".bench-studio__record");
               const task = document.querySelector("#bench-workload");
-              const value = task.nextElementSibling;
+              const button = task.closest('.dd').querySelector('[role=combobox]');
+              const value = button.querySelector('.dd-value');
               const bounds = value.getBoundingClientRect();
               return {
                 fullTask: value.textContent === task.selectedOptions[0].textContent &&
                   value.scrollWidth <= value.clientWidth && value.scrollHeight <= value.clientHeight,
-                picker: document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2) === task,
+                picker: button.contains(document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)),
                 separated: record.getBoundingClientRect().top - selection.getBoundingClientRect().bottom >= 12,
                 inset: [selection, record].every(panel => parseFloat(getComputedStyle(panel).paddingLeft) >= 12),
               };
@@ -216,10 +217,15 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
               return new URL(location.href).searchParams.get('comparison');
             })()`)).toBe(comparison.key);
           }
-          await browser.client.evaluate("document.querySelector('#bench-language').focus()");
+          await browser.client.evaluate("document.querySelector('#bench-language + [role=combobox]').focus()");
           await browser.client.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
           await browser.client.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
-          expect(await browser.client.evaluate("document.activeElement?.id")).toBe("bench-workload");
+          expect(await browser.client.evaluate("document.activeElement?.matches('#bench-workload + [role=combobox]')")).toBe(true);
+          for (const [key, code, expanded] of [["ArrowDown", 40, "true"], ["Escape", 27, "false"]] as const) {
+            await browser.client.send("Input.dispatchKeyEvent", { type: "keyDown", key, code: key, windowsVirtualKeyCode: code });
+            await browser.client.send("Input.dispatchKeyEvent", { type: "keyUp", key, code: key, windowsVirtualKeyCode: code });
+            expect(await browser.client.evaluate("document.activeElement?.getAttribute('aria-expanded')")).toBe(expanded);
+          }
           await browser.client.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
           await browser.client.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
           expect(await browser.client.evaluate("document.activeElement?.matches('[data-testid=bench-studio-package-selector] input[type=checkbox]')")).toBe(true);
@@ -312,4 +318,4 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
   } finally {
     await rm(output, { recursive: true, force: true });
   }
-}, 30_000);
+}, process.env.YAMPDF_BENCHMARK_ARTIFACT ? 120_000 : 30_000);
