@@ -2,7 +2,7 @@
 id: x-8b4fec1f
 title: "Reconcile omitted live registry metrics against the same snapshot policy as the CLI"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-31
