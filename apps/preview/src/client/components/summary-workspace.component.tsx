@@ -36,6 +36,7 @@ export function SummaryWorkspaceComponent() {
 					</button>
 				</div>
 			</div>
+			<button type="button" className="summary-workspace__diagnostic" id="summaryDiagnostic" hidden />
 			<p id="summaryDownloadStatus" className="summary-workspace__download-status" role="status" aria-live="polite" />
 			<details className="summary-workspace__guide">
 				<summary data-i18n="summarySetup">Setup steps</summary>

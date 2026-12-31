@@ -1,7 +1,7 @@
 import { t, type Lang, type StringKey } from '../../client/i18n.ui.ts';
 import { bindCopyCodeControl } from '../../client/copy-code.ui.ts';
 import { highlightCallback, highlightCss, highlightHtml, highlightJson } from '../../client/highlight.ui.ts';
-import { formatHtml, formatStyle } from '../../client/format.ui.ts';
+import { formatHtml, formatStyle, templateSass } from '../../client/format.ui.ts';
 import {
 	allExamples,
 	deleteUserExample,
@@ -104,6 +104,16 @@ export class TemplateFeatureService {
 		}
 	});
 	private quickSearchItems: Array<{ button: HTMLButtonElement; searchKey: string }> = [];
+	private templateStyles?: { css: string; sass: string };
+
+	styleForLanguage(source: string, language: string): string {
+		const pair = this.templateStyles;
+		if (!pair) return source;
+		if (language === 'sass' && source === pair.css) return pair.sass;
+		if (language !== 'sass' && source === pair.sass) return pair.css;
+		return source;
+	}
+
 	private operationTemplateIds = new Set<string>();
 	private readonly operationExample: ReturnType<typeof bindOperationSdkExample>;
 	private readonly dirtyBadge: HTMLElement;
@@ -285,6 +295,8 @@ export class TemplateFeatureService {
 		);
 		if (!mediaApplied || applyRevision !== this.applyRevision || !this.dependencies.documentState.isCurrent(inputToken)) return false;
 		this.html.value = formattedHtml;
+		this.templateStyles = 'builtin' in example && example.builtin && styleLanguage === 'css'
+			? { css: formattedCss, sass: templateSass(formattedCss) } : undefined;
 		this.css.value = formattedCss;
 		this.styleType.value = styleLanguage;
 		this.dependencies.applyPageSize(example.size);

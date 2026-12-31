@@ -239,6 +239,7 @@ export const STRINGS = {
 	summaryInline: { en: 'Inline', es: 'En un archivo', fr: 'Intégré', pt: 'Incorporado' },
 	summaryFiles: { en: 'Separate files', es: 'Archivos separados', fr: 'Fichiers séparés', pt: 'Ficheiros separados' },
 	summarySetup: { en: 'Setup steps', es: 'Pasos de preparación', fr: 'Étapes de configuration', pt: 'Etapas de configuração' },
+	summaryFixSource: { en: 'Fix before exporting this draft. Go to the error →', es: 'Corrige el borrador antes de exportar. Ir al error →', fr: 'Corrigez le brouillon avant l’export. Aller à l’erreur →', pt: 'Corrija o rascunho antes de exportar. Ir para o erro →' },
 	summaryUnavailable: { en: 'Render a final PDF to generate source.', es: 'Genera un PDF final para crear el código.', fr: 'Générez un PDF final pour produire le code source.', pt: 'Gere um PDF final para obter o código-fonte.' },
 	summaryLanguageUnavailable: { en: 'The export language is unavailable.', es: 'El lenguaje de exportación no está disponible.', fr: 'La langue d\'exportation n\'est pas disponible.', pt: 'O idioma de exportação não está disponível.' },
 	summaryCurrent: { en: 'Exact final revision', es: 'Revisión final exacta', fr: 'Révision finale exacte', pt: 'Revisão final exata' },
