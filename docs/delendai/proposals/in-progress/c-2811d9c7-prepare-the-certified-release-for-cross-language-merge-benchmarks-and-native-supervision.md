@@ -2,7 +2,7 @@
 id: c-2811d9c7
 title: "Prepare the certified release for cross-language merge benchmarks and native supervision"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-31
