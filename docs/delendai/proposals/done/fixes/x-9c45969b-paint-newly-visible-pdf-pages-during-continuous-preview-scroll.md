@@ -2,12 +2,14 @@
 id: x-9c45969b
 title: "Paint newly visible PDF pages during continuous preview scroll"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-29
 delendai-version: 0.4.53
 createdAt: 2026-12-29T13:49:04.814Z
+shipped-in:
+  - "5dce5b6f5b39a91dd9dcdd61ae25f16c9fa8179a"
 ---
 
 # x-9c45969b — Paint newly visible PDF pages during continuous preview scroll
@@ -29,7 +31,7 @@ The scroll handler schedules a 50 ms render by clearing the prior timer on each 
 - global_gate: none
 
 ### S1 — Coalesce sustained scroll without deferring work until idle
-- **Status**: review
+- **Status**: done
 - **Files**: `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/tests/performance.spec.ts`
 - **Gate**: type
 - **Decisions**: Allow one pending window timer, target the latest viewport when it fires, and preserve the current raster while work is in flight. Keep the separate crisp idle pass and revision cancellation on page/source changes.
@@ -38,9 +40,11 @@ The scroll handler schedules a 50 ms render by clearing the prior timer on each 
   - "Run `bun run typecheck` and `bun run validate`."
 - ledger: {"activeMs":79711,"agent":"gpt-6.2-sol","at":"2026-12-30T18:35:06.711Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-9c45969b-S1/continuous-preview-scroll","wallMs":79711}
 - shipped-in: `5dce5b6f5b39`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6.3-astra
 - criterion-evidence: 1 pass apps/preview/tests/performance.spec.ts @929e97d
+- review-log: approved by gpt-6.3-astra — verified at 5dce5b6f5b39, validate exit 0 and tests 4/4 claimed, no recorded run cited; acceptance 2/2: (1) 4 passed, 99 assertions. The new page painted within ongoing scroll, the reverse-scroll frames retained a nonblank same canvas, and the 2000-page case held the… (2) Matching TypeScript tree typechecked; validate passed on c5fdc39b4. — Reviewed the shipped change and current CI workflow. Rechecked production sources and focused suites on c5fdc39b4 for viewer and 57664d890 for Downloads. Retained local test results. No public mutation.
 
 ## acceptance
 
