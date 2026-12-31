@@ -13,14 +13,18 @@ export function WorkspaceJump({ destination }: { destination: keyof typeof desti
 		const heading = document.getElementById(target.heading);
 		if (!heading) return;
 
-		// Its height can vary by surface, language and viewport width.
-		const stickyBar = document.querySelector('.app-shell__bar--sticky');
-		const stickyTop = stickyBar ? Number.parseFloat(getComputedStyle(stickyBar).top) || 0 : 0;
-		const inset = (stickyBar?.getBoundingClientRect().height ?? 0) + stickyTop + 8;
-		const top = window.scrollY + heading.getBoundingClientRect().top - inset;
-		const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 		heading.focus({ preventScroll: true });
-		window.scrollTo({ top, behavior: reducedMotion ? 'instant' : 'smooth' });
+		// Read both boxes in the same frame after focus and locale changes have reflowed the toolbar.
+		requestAnimationFrame(() => {
+			if (document.fullscreenElement || document.activeElement !== heading) return;
+			const bar = document.querySelector('.app-shell__bar--sticky');
+			const stickyTop = bar ? Number.parseFloat(getComputedStyle(bar).top) || 0 : 0;
+			const clearance = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+			const inset = (bar?.getBoundingClientRect().height ?? 0) + stickyTop + clearance;
+			const top = Math.floor(window.scrollY + heading.getBoundingClientRect().top - inset);
+			const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+			window.scrollTo({ top, behavior: reducedMotion ? 'instant' : 'smooth' });
+		});
 	}
 
 	return <AppActionButton type="button" className="mini workspace-jump" aria-controls={target.panel} onClick={jump}>
