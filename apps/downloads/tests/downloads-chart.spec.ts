@@ -23,7 +23,9 @@ test('uses all branded language originals under the repository Pages path for En
 test('keeps the light logo surface stable across all supported themes', async () => {
   const downloadsStyles = await readFile(resolve(repositoryRoot, 'apps/downloads/src/styles/downloads.scss'), 'utf8');
   const themes = await readFile(resolve(repositoryRoot, 'libs/app-shell/_theme.scss'), 'utf8');
-  expect(downloadsStyles).toContain('background-color: #f8fafc');
+  expect(downloadsStyles).toContain('@include language-artwork.tile');
+  const artwork = await readFile(resolve(repositoryRoot, 'libs/app-shell/_language-artwork.scss'), 'utf8');
+  expect(artwork).toContain('background-color: #f8fafc');
   for (const theme of ['brand', 'light', 'dark', 'forest', 'paper', 'iris']) {
     expect(themes).toContain(`:root[data-theme='${theme}']`);
     expect(themes).toMatch(new RegExp(`:root\\[data-theme='${theme}'\\][\\s\\S]*?--panel:`));

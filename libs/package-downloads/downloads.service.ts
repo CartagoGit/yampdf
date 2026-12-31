@@ -1,10 +1,9 @@
 import { matchesRegistryActivity, packageCounters, packageDailyCounts, registryEndpoints } from './registry-statistics.service.ts';
-import { createHash } from 'node:crypto';
 import {
 	isRegistryCounterSource, matchesRegistryCounterPackage, registryCounterUrl, snapshotObservations, statisticsIdentity,
 	type DownloadObservation, type DownloadSnapshot, type DownloadWindow, type PackageIdentity,
 } from './downloads.model.ts';
-import { CANONICAL_RELEASE_REPOSITORY, githubReleaseAssetsUrl, githubReleaseUrl, npmRangeUrl, npmVersionsUrl, type ProjectReleaseIdentity } from './downloads.registry.ts';
+import { CANONICAL_RELEASE_REPOSITORY, githubReleaseAssetsUrl, githubReleaseUrl, npmRangeUrl, npmVersionsUrl, type ProjectReleaseIdentity } from './downloads.model.ts';
 import { nativePlatformTargets } from '../native/platform-package.service.ts';
 import { workerAssetFilename } from '../native/worker-assets.service.ts';
 
@@ -92,8 +91,15 @@ async function readJson(response: Response): Promise<JsonResponse> {
 	} finally {
 		reader.releaseLock();
 	}
-	const bytes = Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)));
-	return { value: JSON.parse(bytes.toString('utf8')) as unknown, digest: createHash('sha256').update(bytes).digest('hex'), etag: response.headers.get('etag'), notModified: false };
+	const bytes = new Uint8Array(size);
+	let offset = 0;
+	for (const chunk of chunks) {
+		bytes.set(chunk, offset);
+		offset += chunk.byteLength;
+	}
+	const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+	const digest = Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('');
+	return { value: JSON.parse(new TextDecoder().decode(bytes)) as unknown, digest, etag: response.headers.get('etag'), notModified: false };
 }
 
 function cachedProviderObservations(previous: DownloadSnapshot | null | undefined, url: string): DownloadObservation[] {
@@ -181,11 +187,11 @@ async function collectNpmVersionObservations(identity: PackageIdentity, fetcher:
 }
 
 async function collectRegistryCounters(
-	identity: PackageIdentity, fetcher: Fetcher, observedAt: string, previous?: DownloadSnapshot | null,
+	identity: PackageIdentity, fetcher: Fetcher, observedAt: string, previous?: DownloadSnapshot | null, gemOverview = false,
 ): Promise<DownloadObservation[]> {
 	const source = identity.registry;
 	if (!isRegistryCounterSource(source) || !identity.published || !identity.packageName || !identity.currentVersion) return [];
-	const url = registryCounterUrl(source, identity.packageName, identity.currentVersion);
+	const url = registryCounterUrl(source, identity.packageName, identity.currentVersion, gemOverview);
 	if (!url) return [];
 
 	const scopes = [{ level: 'package' as const, version: null },
@@ -214,8 +220,13 @@ async function collectRegistryCounters(
 			return cached;
 		}
 		const payload = record(response.value);
+		// The CORS-enabled gem overview always describes the registry's latest
+		// version. It may have advanced since Pages was built.
+		const overview = source === 'rubygems' && gemOverview;
+		if (overview && payload?.name !== identity.packageName) throw new Error('Unexpected gem identity');
 		const counts = source === 'packagist' ? [record(payload?.downloads)?.total]
-			: [payload?.total_downloads, payload?.version_downloads];
+			: [overview ? payload?.downloads : payload?.total_downloads,
+				!overview || payload?.version === identity.currentVersion ? payload?.version_downloads : null];
 		const since = payload?.date;
 		const note = source === 'packagist' && typeof since === 'string' && validDay(since)
 			? `Packagist reports statistics collection since ${since}.` : null;
@@ -311,7 +322,7 @@ function withSnapshotObservations(snapshot: DownloadSnapshot, observations: read
 export async function collectDownloadSnapshot(
 	packages: readonly PackageIdentity[],
 	window: DownloadWindow,
-	options: { fetch?: Fetcher; now?: () => Date; projectReleaseIdentity?: ProjectReleaseIdentity | null; previous?: DownloadSnapshot | null } = {},
+	options: { fetch?: Fetcher; now?: () => Date; gemOverview?: boolean; projectReleaseIdentity?: ProjectReleaseIdentity | null; previous?: DownloadSnapshot | null } = {},
 ): Promise<DownloadSnapshot> {
 	const fetcher = options.fetch ?? fetch;
 	const generatedAt = (options.now?.() ?? new Date()).toISOString();
@@ -460,7 +471,7 @@ export async function collectDownloadSnapshot(
 				}));
 			}
 		} else if (identity.registry !== 'npm') {
-			registryCounters.push(...await collectRegistryCounters(identity, fetcher, generatedAt, options.previous));
+			registryCounters.push(...await collectRegistryCounters(identity, fetcher, generatedAt, options.previous, options.gemOverview));
 			registryActivity.push(...await collectActivity(identity, days, fetcher, generatedAt, options.previous));
 			observations.push(observation({
 				componentId: identity.componentId, packageName: identity.packageName, version: identity.currentVersion,
