@@ -33,7 +33,7 @@ The Data workspace exposes JSON and callback editors but does not let users insp
 
 ### S1 — Project and preview a selected trusted registry row
 - **Status**: pending
-- **Files**: `new:apps/preview/src/client/data-variant-preview.ui.ts`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/server/projection-runtime.service.ts`, `libs/native/product-path.helper.ts`, `libs/native/native.helper.ts`, `new:libs/native/repository-root.helper.ts`, `new:libs/native/repository-root.helper.spec.ts`, `new:apps/preview/tests/data-variant-preview.browser.spec.ts`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/design.spec.ts`
+- **Files**: `new:apps/preview/src/client/data-variant-preview.ui.ts`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/server/projection-runtime.service.ts`, `libs/native/product-path.helper.ts`, `libs/native/native.helper.ts`, `new:libs/native/repository-root.helper.ts`, `new:libs/native/repository-root.helper.spec.ts`, `new:apps/preview/tests/data-variant-preview.browser.spec.ts`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/docs/tests/studio-data-variant.spec.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/browser/static-studio.service.ts`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/components/_data.scss`, `apps/preview/tests/preview-command-timing.spec.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
