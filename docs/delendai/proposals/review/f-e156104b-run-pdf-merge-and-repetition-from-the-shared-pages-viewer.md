@@ -2,7 +2,7 @@
 id: f-e156104b
 title: "Run PDF merge and repetition from the shared Pages viewer"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-30
@@ -30,7 +30,7 @@ Static studio currently suppresses the catalog and merge control and exposes no 
 - global_gate: none
 
 ### S1 — Connect file selection, operations and viewer to the shared browser adapter
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-ccee571e, x-971e4393]
 - **Files**: `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/browser/static-studio.service.ts`, `apps/preview/src/client/components/pdf-merge.component.tsx`, `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/components/_static-studio.scss`, `apps/docs/src/components/site-layout.component.tsx`, `apps/docs/src/server/build.script.ts`, `new:apps/docs/tests/studio-operations.spec.ts`, `apps/docs/tests/studio-startup.spec.ts`
 - **Gate**: type
@@ -38,6 +38,9 @@ Static studio currently suppresses the catalog and merge control and exposes no 
 - acceptance:
   - "Run `bun test apps/docs/tests/studio-operations.spec.ts apps/docs/tests/studio-startup.spec.ts` with a compiled adapter and verify actual output, cancellation, and lazy loading."
   - "Run `bun run validate` successfully."
+- shipped-in: `5ee9c91d86b1`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -47,4 +50,4 @@ Static studio currently suppresses the catalog and merge control and exposes no 
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-30T23:25:06.008Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/f-e156104b-all/studio-operations"}
+- ledger: {"activeMs":277197,"agent":"gpt-6.3-astra","at":"2026-12-30T23:25:06.008Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/f-e156104b-all/studio-operations","wallMs":3157197}
