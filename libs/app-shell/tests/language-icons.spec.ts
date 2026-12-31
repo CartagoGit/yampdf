@@ -39,6 +39,8 @@ test('maps every supported language and alias to a site-base-relative original S
 test('keeps the pinned source, original license, hashes, and safe SVG surface', async () => {
   const source = await readFile(resolve(repositoryRoot, 'assets/languages/SOURCE.md'), 'utf8');
   const license = await readFile(resolve(repositoryRoot, 'assets/languages/LICENSE'), 'utf8');
+  expect(source).toContain('https://go.dev/images/go-logo-blue.svg');
+  expect(source).toContain('| `go.svg` | `c89d8c4a31dd4f6487e69bc3bdb6585a52466a393f6e8d863bfc1a0189bc213c` |');
   expect(source).toContain('Devicon v2.17.0');
   expect(source).toContain('54cfe13ac10eaa1ef817a343ab0a9437eb3c2e08');
   expect(license).toContain('The MIT License (MIT)');
