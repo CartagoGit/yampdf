@@ -2,12 +2,14 @@
 id: c-54c5b3ff
 title: "Record the certified first-frame viewer release and component tags for Pages"
 kind: chore
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-30
 delendai-version: 0.5.0
 createdAt: 2026-12-30T21:59:41.793Z
+shipped-in:
+  - "b29f9d3f96c8"
 ---
 
 # c-54c5b3ff — Record the certified first-frame viewer release and component tags for Pages
@@ -29,7 +31,7 @@ Pages must receive a reconciled ledger matching the source and GitHub Releases a
 - global_gate: none
 
 ### S1 — Follow the promoted commit and verify all tagged release notes
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [c-38c0829c, c-da4de071, x-8cd6ab31]
 - **Files**: `releases/state.json`, `new:docs/delendai/evidence/git-release-0.70.1.md`
 - **Gate**: type
@@ -37,8 +39,10 @@ Pages must receive a reconciled ledger matching the source and GitHub Releases a
 - acceptance:
   - "Run `bun run validate` and verify idempotent application release recording against public GitHub Releases."
 - shipped-in: `b29f9d3f96c8`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.3-astra
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at b29f9d3f96c8, validate exit 0 and tests 1/1 claimed, no recorded run cited; acceptance 1/1: (1) bun run validate passed; next checkpoint matched public release URL, ledger SHA pairs, revision and all annotated tags — Independent checkpoint verification passed.
 
 ## acceptance
 
