@@ -2,7 +2,7 @@
 id: x-4f07c095
 title: "Bound worker and planner PDF path reads before buffering inputs"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-31
