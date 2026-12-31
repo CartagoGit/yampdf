@@ -2,7 +2,7 @@
 id: x-22d85a67
 title: "Bound local PDF reads before browser allocation in Docs and Preview"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-31
@@ -29,7 +29,7 @@ December 31 audit Y14 found the Docs reader fully materializes an unchecked file
 - global_gate: none
 
 ### S1 — Reject empty and oversized files before reading them
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-f494456f]
 - **Files**: `apps/docs/src/client/reader.ui.ts`, `apps/preview/src/client/local-pdf-open.ui.ts`, `apps/preview/src/browser/inspect.worker.ts`, `new:apps/preview/src/browser/local-pdf-file.service.ts`, `apps/docs/tests/reader.spec.ts`
 - **Gate**: type
@@ -37,6 +37,9 @@ December 31 audit Y14 found the Docs reader fully materializes an unchecked file
 - acceptance:
   - "Exercise the compiled readers with bun test apps/docs/tests/reader.spec.ts and verify no oversized read occurs."
   - "Run `bun run typecheck` and `bun run validate`."
+- shipped-in: `dd79d25b0f2f`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -46,4 +49,4 @@ December 31 audit Y14 found the Docs reader fully materializes an unchecked file
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-31T07:47:43.024Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-22d85a67-all/reader-budget"}
+- ledger: {"activeMs":155067,"agent":"gpt-6.3-astra","at":"2026-12-31T07:47:43.024Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-22d85a67-all/reader-budget","wallMs":155067}
