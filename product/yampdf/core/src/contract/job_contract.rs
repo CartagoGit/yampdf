@@ -485,12 +485,13 @@ fn parse_render(j: &Value, operation: &str) -> Result<RenderJob, YamPdfError> {
             if !matches!(kind, "css" | "scss" | "sass") {
                 return Err(fail(operation, "style type must be css/scss/sass"));
             }
-            let has_content = s.get("content").map(|v| v.is_string()).unwrap_or(false);
-            let has_sfile = s.get("file").map(|v| v.is_string()).unwrap_or(false);
-            if has_content == has_sfile {
+            typed_field(s, "content", operation, Value::is_string)?;
+            typed_field(s, "file", operation, Value::is_string)?;
+            let content = s.get("content").and_then(Value::as_str);
+            let file = s.get("file").and_then(Value::as_str);
+            if content.is_some() == file.is_some() {
                 return Err(fail(operation, "each style needs exactly one of content / file"));
             }
-            let content = s.get("content").and_then(Value::as_str);
             if let Some(content) = content {
                 enforce_render_source_bytes(content.len(), limits.stylesheet_bytes, operation, "stylesheet")?;
                 enforce_render_source_bytes(
@@ -501,7 +502,7 @@ fn parse_render(j: &Value, operation: &str) -> Result<RenderJob, YamPdfError> {
             styles.push(StyleSpec {
                 kind: kind.to_string(),
                 content: content.map(String::from),
-                file: s.get("file").and_then(|v| v.as_str()).map(String::from),
+                file: file.map(String::from),
             });
         }
     }

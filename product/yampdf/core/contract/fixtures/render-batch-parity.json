@@ -77,6 +77,16 @@
     }
   },
   {
+    "name": "inline stylesheet rejects a numeric inactive file",
+    "valid": false,
+    "job": {"contractVersion": 0, "operation": "renderBatch", "documents": [{"html": "", "styles": [{"type": "css", "content": "", "file": 42}]}]}
+  },
+  {
+    "name": "file stylesheet rejects a boolean inactive content",
+    "valid": false,
+    "job": {"contractVersion": 0, "operation": "renderBatch", "documents": [{"html": "", "styles": [{"type": "scss", "content": false, "file": "style.scss"}]}]}
+  },
+  {
     "name": "stylesheet requires a string source even when both fields are null",
     "valid": false,
     "job": {"contractVersion": 0, "operation": "renderBatch", "documents": [{"html": "", "styles": [{"type": "css", "content": null, "file": null}]}]}
