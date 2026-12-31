@@ -2,7 +2,7 @@
 id: c-008a763f
 title: "Ship verified SDK recipes with input downloads and offline PDF examples"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-31
