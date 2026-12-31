@@ -2,7 +2,7 @@
 id: x-f494456f
 title: "Bound the browser PDF queue and settle malformed or silent worker responses"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-31
