@@ -74,10 +74,58 @@ pub(crate) fn read_source_bytes(
     Ok(bytes)
 }
 
+/// These operations retain all PDFs in memory. Charge actual bytes against a
+/// single decoded-input budget, unlike the streaming file merge protocol.
+pub(crate) fn read_pdf_inputs(
+    inputs: &[serde_json::Value],
+    operation: &str,
+    cancel: &AtomicBool,
+) -> Result<Vec<Vec<u8>>, YamPdfError> {
+    let budget = crate::contract::job_contract::inline_pdf_limits().0.aggregate_decoded_bytes;
+    read_pdf_inputs_with_budget(inputs, operation, cancel, budget)
+}
+
+fn read_pdf_inputs_with_budget(
+    inputs: &[serde_json::Value],
+    operation: &str,
+    cancel: &AtomicBool,
+    mut remaining: usize,
+) -> Result<Vec<Vec<u8>>, YamPdfError> {
+    let mut buffers = Vec::new();
+    for (index, input) in inputs.iter().enumerate() {
+        let path = input.as_str().ok_or_else(|| {
+            YamPdfError::new(INVALID_INPUT, operation, format!("inputs[{index}] must be a path (a string)"))
+        })?;
+        let bytes = read_source_bytes(
+            Path::new(path), remaining, operation, &format!("inputs[{index}] ({path})"),
+            crate::contract::errors_constant::RESOURCE_MISSING, Some(cancel),
+        )?;
+        remaining -= bytes.len();
+        buffers.push(bytes);
+    }
+    Ok(buffers)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{contract::errors_constant::RESOURCE_MISSING, io::process_guard::TempDir};
+
+    #[test]
+    fn buffered_pdf_inputs_charge_each_read_against_the_remaining_budget() {
+        let directory = TempDir::create(&std::env::temp_dir(), "pdf-source-limit-").unwrap();
+        let file = directory.path().join("input");
+        fs::write(&file, b"abc").unwrap();
+        let inputs = [serde_json::json!(file), serde_json::json!(file)];
+        let cancel = AtomicBool::new(false);
+        let read = |budget| read_pdf_inputs_with_budget(&inputs, "merge", &cancel, budget);
+        assert_eq!(read(6).unwrap().len(), 2);
+        let error = read(5).unwrap_err();
+        assert_eq!(error.code, INVALID_INPUT);
+        assert!(error.message.contains("inputs[1]"));
+        cancel.store(true, Ordering::Relaxed);
+        assert_eq!(read(6).unwrap_err().code, CANCELLED);
+    }
 
     #[test]
     fn render_source_budget_accepts_exact_utf8_bytes_and_rejects_bad_sources() {
