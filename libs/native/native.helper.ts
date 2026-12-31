@@ -116,14 +116,18 @@ class NativeOwnedProcessTree {
 	private readonly processes = new Map<number, string>();
 	private readonly escapedSessions = new Map<number, string>();
 
-	constructor(private readonly rootPid: number, private readonly ownerMarker: string) {
+	constructor(
+		private readonly rootPid: number,
+		private readonly ownerMarker: string,
+		private readonly preexisting?: ReadonlyMap<number, number>,
+	) {
 		const root = nativeProcIdentity(rootPid);
 		if (root) this.remember(root);
 	}
 
 	refresh(): void {
 		if (process.platform !== 'linux') return;
-		const table = nativeProcTable();
+		const table = nativeProcTable(this.preexisting);
 		for (const [pid, startTicks] of this.processes) {
 			if (table.get(pid)?.startTicks !== startTicks) this.processes.delete(pid);
 		}
@@ -144,8 +148,7 @@ class NativeOwnedProcessTree {
 				const sessionLeader = table.get(identity.session);
 				const ownedByEscapedSession = sessionStartTicks !== undefined
 					&& (!sessionLeader || sessionLeader.startTicks === sessionStartTicks);
-				const ownedByMarker = nativeProcHasOwner(identity.pid, this.ownerMarker);
-				if (!ownedByParent && !ownedByEscapedSession && !ownedByMarker) continue;
+				if (!ownedByParent && !ownedByEscapedSession && !nativeProcHasOwner(identity.pid, this.ownerMarker)) continue;
 				this.remember(identity);
 				added = true;
 			}
@@ -168,9 +171,8 @@ class NativeOwnedProcessTree {
 			return;
 		}
 		this.refresh();
-		const table = nativeProcTable();
 		for (const [pid, startTicks] of this.processes) {
-			if (table.get(pid)?.startTicks !== startTicks) continue;
+			if (nativeProcIdentity(pid)?.startTicks !== startTicks) continue;
 			try { process.kill(pid, 'SIGKILL'); } catch {}
 		}
 	}
@@ -211,12 +213,37 @@ function nativeProcHasOwner(pid: number, ownerMarker: string): boolean {
 	}
 }
 
-function nativeProcTable(): Map<number, NativeProcIdentity> {
+function linuxProcessIds(): number[] {
+	return readdirSync('/proc').filter(name => /^\d+$/.test(name)).map(Number);
+}
+
+function procDirectoryInode(pid: number): number | undefined {
+	try {
+		const inode = statSync(`/proc/${pid}`).ino;
+		return Number.isSafeInteger(inode) && inode > 0 ? inode : undefined;
+	} catch { return undefined; }
+}
+
+// Processes already alive before spawn cannot descend from this child. Match the
+// procfs directory too, so a reused PID is inspected as a new candidate.
+function snapshotLinuxProcesses(): ReadonlyMap<number, number> | undefined {
+	if (process.platform !== 'linux') return undefined;
+	const snapshot = new Map<number, number>();
+	try {
+		for (const pid of linuxProcessIds()) {
+			const inode = procDirectoryInode(pid);
+			if (inode !== undefined) snapshot.set(pid, inode);
+		}
+	} catch { return undefined; }
+	return snapshot;
+}
+
+function nativeProcTable(preexisting?: ReadonlyMap<number, number>): Map<number, NativeProcIdentity> {
 	const table = new Map<number, NativeProcIdentity>();
 	try {
-		for (const name of readdirSync('/proc')) {
-			if (!/^\d+$/.test(name)) continue;
-			const pid = Number(name);
+		for (const pid of linuxProcessIds()) {
+			const inode = preexisting?.get(pid);
+			if (inode !== undefined && inode === procDirectoryInode(pid)) continue;
 			const identity = nativeProcIdentity(pid);
 			if (identity) table.set(pid, identity);
 		}
@@ -258,6 +285,7 @@ function monitorNativeAuxiliary(request: NativeAuxiliaryMonitorRequest): Promise
 		let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
 		let exitGraceTimer: ReturnType<typeof setTimeout> | undefined;
 		let cleanupTimer: ReturnType<typeof setTimeout> | undefined;
+		const preexisting = snapshotLinuxProcesses();
 		let child;
 		try {
 			child = spawn(request.program, request.args, {
@@ -281,7 +309,7 @@ function monitorNativeAuxiliary(request: NativeAuxiliaryMonitorRequest): Promise
 			});
 			return;
 		}
-		const ownedTree = child.pid === undefined ? null : new NativeOwnedProcessTree(child.pid, request.ownerMarker);
+		const ownedTree = child.pid === undefined ? null : new NativeOwnedProcessTree(child.pid, request.ownerMarker, preexisting);
 		const destroyPipes = () => {
 			child.stdin.destroy();
 			child.stdout.destroy();
@@ -798,10 +826,7 @@ function assertVerifiedRenderEngine(status: NativeEngineStatus): void {
 /** Execute ANY neutral contract job through the Rust core → PDF bytes. */
 export function nativeExecute(job: unknown): Buffer {
 	const lib = ensureNative();
-	if (isRenderOperation(operationOf(job))) {
-		ensureWorker();
-		if (usesManagedRenderEngine()) assertVerifiedRenderEngine(nativeEngineStatus());
-	}
+	if (isRenderOperation(operationOf(job))) prepareNativeRenderer();
 	const jb = Buffer.from(JSON.stringify(job) + '\0');
 	const op = new BigUint64Array(1), ol = new BigUint64Array(1), oj = new BigUint64Array(1);
 	const rc = lib.symbols.yampdf_render_json(ptr(jb), null, ptr(op), ptr(ol), ptr(oj));
@@ -980,6 +1005,12 @@ async function ensureWorkerAsync(signal: AbortSignal): Promise<string> {
 /** Prepare the framed worker before the Preview begins accepting projection requests. */
 export function prepareNativeWorker(): void {
 	ensureWorker();
+}
+
+/** Prepare the same worker and managed engine used for native render jobs. */
+export function prepareNativeRenderer(): void {
+	prepareNativeWorker();
+	if (usesManagedRenderEngine()) assertVerifiedRenderEngine(nativeEngineStatus());
 }
 
 type NativeInspection = { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean };

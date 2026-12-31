@@ -6,6 +6,31 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.74.0] - 2026-12-31
+
+Lifecycle stage: alpha.
+
+- YamPdf Rust core 0.19.8. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.19.8. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.18.8. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf Preview 0.11.20. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.38. See [component changelog](apps/runner/CHANGELOG.md).
+- YamPdf Benchmarks Studio 0.1.29. See [component changelog](apps/benchmarks/CHANGELOG.md).
+- YamPdf Documentation dashboard 0.1.21. See [component changelog](apps/docs/CHANGELOG.md).
+- YamPdf external MCP server 0.1.10. See [component changelog](apps/external-mcp/CHANGELOG.md).
+
+### Added
+
+- Measure and replay ordered memory merges across Java and PHP
+
+### Changed
+
+- Skip pre-existing Linux processes during native supervision
+
+### Fixed
+
+- Prepare native PDF tools before browser interaction deadlines
+
 ## [0.73.0] - 2026-12-31
 
 Lifecycle stage: alpha.

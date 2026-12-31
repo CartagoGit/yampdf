@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { arch, cpus, platform, release, totalmem } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
+import { orderedMemoryMerge, type BenchmarkWorkload } from '../../../libs/benchmark-contract/workload.registry.ts';
 import type { BenchmarkEvidence, BenchmarkSample } from '../../../libs/benchmark-contract/benchmark.model.ts';
 import type { BenchmarkPlan, Sha256 } from '../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts';
 import { evidenceDigest, workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
@@ -12,7 +13,6 @@ import { cleanupWasVerified, parseToolboxImageInspection, pdfEvidenceCommand, se
 
 const ROOT = resolve(import.meta.dir, '../../..');
 const TOOLBOX = process.env.YAMPDF_TOOLBOX_IMAGE ?? 'yampdf-toolbox';
-const SOURCE_COUNT = 10;
 const TIMEOUT_MS = 90_000;
 const RESOURCE_POLICY = {
 	network: 'none', readOnlyRootFilesystem: true, memoryBytes: 256 * 1024 * 1024,
@@ -79,6 +79,7 @@ function seededOrder(): Array<{ pair: number; participants: Participant[] }> {
 }
 
 async function oracleReceipt(
+	workload: BenchmarkWorkload,
 	outputPath: string,
 	runDir: string,
 	pair: number,
@@ -88,7 +89,7 @@ async function oracleReceipt(
 	qpdfVersion: string,
 	runId: string,
 ) {
-	const outputName = `merge-10-ordered-memory-${participant}-${String(pair).padStart(2, '0')}`;
+	const outputName = `${workload.id}-${participant}-${String(pair).padStart(2, '0')}`;
 	const mountPath = `/output/${basename(outputPath)}`;
 	const outputDir = dirname(outputPath);
 	const uid = process.getuid?.() ?? 1000;
@@ -108,7 +109,7 @@ async function oracleReceipt(
 	let semanticsPassed: boolean | null = null;
 	let evidence: Record<string, unknown>;
 	if (check.status === 0 && json.status === 0 && !check.timedOut && !json.timedOut) {
-		try { evidence = verifyOutputEvidence(graph, extractedText, selectWorkload('merge-10-ordered-memory')); semanticsPassed = evidence.passed === true; }
+		try { evidence = verifyOutputEvidence(graph, extractedText, workload); semanticsPassed = evidence.passed === true; }
 		catch (error) { evidence = { passed: false, reason: error instanceof Error ? error.message : String(error) }; }
 	} else evidence = { passed: false, reason: 'qpdf or pdftotext did not produce a complete semantic receipt.' };
 	const status = check.timedOut || json.timedOut ? 'timed-out'
@@ -128,11 +129,12 @@ async function oracleReceipt(
 }
 
 async function invokeParticipant(input: {
+	workload: BenchmarkWorkload;
 	participant: Participant; pair: number; order: number; staged: Awaited<ReturnType<typeof stagePublicJavaInputs>>;
 	inputManifestPath: string; outputDir: string; runDir: string; imageId: string; runId: string; qpdfVersion: string;
 }): Promise<Attempt> {
-	const { participant, pair, order, staged, inputManifestPath, outputDir, runDir, imageId, runId, qpdfVersion } = input;
-	const sample = `merge-10-ordered-memory-${participant}-${String(pair).padStart(2, '0')}`;
+	const { workload, participant, pair, order, staged, inputManifestPath, outputDir, runDir, imageId, runId, qpdfVersion } = input;
+	const sample = `${workload.id}-${participant}-${String(pair).padStart(2, '0')}`;
 	const outputPath = join(outputDir, `${sample}.pdf`);
 	const scratchDir = join(runDir, 'scratch', sample);
 	await mkdir(join(scratchDir, 'tmp'), { recursive: true });
@@ -144,7 +146,7 @@ async function invokeParticipant(input: {
 		'-v', `${staged.libraryDir}:/install/lib:ro`, '-v', `${runDir}/classes:/classes:ro`, '-v', `${dirname(inputManifestPath)}:/input:ro`,
 		'-v', `${outputDir}:/output:rw`, '-v', `${scratchDir}:/scratch:rw`, '-v', `${staged.workerPath}:/worker/yampdf-worker:ro`,
 		'-e', 'YAMPDF_WORKER=/worker/yampdf-worker', '-e', 'YAMPDF_OFFLINE=1', '-e', 'YAMPDF_WORKER_CACHE=/tmp/yampdf-worker-cache',
-		imageId, 'sh', '-c', shell, 'java-benchmark', participant, '/input/manifest.json', `/output/${basename(outputPath)}`, String(SOURCE_COUNT),
+		imageId, 'sh', '-c', shell, 'java-benchmark', participant, '/input/manifest.json', `/output/${basename(outputPath)}`, String(workload.corpus.sourceCount),
 	];
 	const child = runContainer(name, args);
 	let sampler: Record<string, unknown> | null = null;
@@ -165,11 +167,11 @@ async function invokeParticipant(input: {
 	let oracle: Record<string, unknown> | null = null;
 	let oracleStatus: Attempt['oracleStatus'] = null;
 	if (child.status === 0 && outputBytes !== null && outputDigest !== null) {
-		oracle = await oracleReceipt(outputPath, runDir, pair, order, participant, imageId, qpdfVersion, runId);
+		oracle = await oracleReceipt(workload, outputPath, runDir, pair, order, participant, imageId, qpdfVersion, runId);
 		oracleStatus = String(oracle.status) as Attempt['oracleStatus'];
 	}
 	const invocation: Attempt = {
-		participant, workloadId: 'merge-10-ordered-memory', pair, order,
+		participant, workloadId: workload.id, pair, order,
 		wallMs: typeof sampler?.wallMs === 'number' ? sampler.wallMs : child.wallMs,
 		containerWallMs: child.wallMs, exitCode: child.status, signal: child.signal,
 		timedOut: child.timedOut, stdout: child.stdout, stderr: child.stderr, sampler,
@@ -229,14 +231,15 @@ export async function measureJavaWorkload(
 	plan: BenchmarkPlan,
 	outputInput: string,
 ) {
-	if (plan.workload.id !== 'merge-10-ordered-memory' || plan.participants[0]?.language !== 'java' || plan.participants[1]?.id !== 'pdfbox') {
-		throw new Error('Java/PDFBox lane accepts only its declared ten-source in-memory merge plan.');
+	const workload = orderedMemoryMerge(plan.workload.id);
+	if (!workload || plan.participants[0]?.language !== 'java' || plan.participants[1]?.id !== 'pdfbox') {
+		throw new Error('Java/PDFBox lane accepts only registered cold in-memory merge plans.');
 	}
 	const output = resolve(outputInput);
 	const runId = randomUUID();
 	await mkdir(output, { recursive: true });
 	await Promise.all(['inputs', 'outputs', 'scratch', 'attempts', 'oracles', 'admission', 'classes'].map((name) => mkdir(join(output, name), { recursive: true })));
-	const inputProof = await writeInputs(join(output, 'inputs'), selectWorkload(plan.workload.id));
+	const inputProof = await writeInputs(join(output, 'inputs'), workload);
 	const inputManifestPath = join(output, 'inputs/manifest.json');
 	await writeFile(inputManifestPath, `${JSON.stringify(inputProof.manifest, null, 2)}\n`);
 	const uid = process.getuid?.() ?? 1000;
@@ -286,7 +289,7 @@ export async function measureJavaWorkload(
 	for (const pair of order) {
 		for (const participant of pair.participants) {
 			sequence += 1;
-			attempts.push(await invokeParticipant({ participant, pair: pair.pair, order: sequence, staged, inputManifestPath,
+			attempts.push(await invokeParticipant({ workload, participant, pair: pair.pair, order: sequence, staged, inputManifestPath,
 				outputDir: join(output, 'outputs'), runDir: output, imageId: image.id, runId, qpdfVersion }));
 		}
 	}
@@ -295,7 +298,6 @@ export async function measureJavaWorkload(
 		cpu: readFileSyncCpuModel(), logicalCpus: cpus().length, memoryBytes: totalmem(), toolboxDigest: image.id,
 		resourcePolicyDigest: `sha256:${createHash('sha256').update(JSON.stringify(RESOURCE_POLICY)).digest('hex')}`,
 	};
-	const workload = selectWorkload(plan.workload.id);
 	const identity = workloadIdentity(workload);
 	const yampdf = participantEvidence('yampdf', attempts.filter(({ participant }) => participant === 'yampdf'), staged, plan, environment);
 	const pdfbox = participantEvidence('pdfbox', attempts.filter(({ participant }) => participant === 'pdfbox'), staged, plan, environment);
@@ -330,14 +332,14 @@ export async function measureJavaWorkload(
 		pairing: { seed: '0x4a415641', order, sampleCount: 3, warmups: 0,
 			boundary: 'fresh constrained offline container and cold Java process per participant operation',
 			sampleClock: 'wall clock starts before Java process launch and includes JVM startup, input decoding, merge, and output write; adapter compilation and qpdf validation are outside timed intervals',
-			inputBoundary: 'same ten deterministic memory-backed synthetic PDFs in the same declared page order for both participants' },
+			inputBoundary: `same ${workload.corpus.sourceCount} deterministic memory-backed synthetic PDFs in the same declared page order for both participants` },
 		attempts, toolbox: { imageId: image.id, imageIdentity: image, javaVersion, qpdfVersion,
 		buildEvidence: { dockerfileSha256: sha256(Buffer.from(dockerfile, 'utf8')), javaRelease: javaVersion,
 				adapterCompile: { exitCode: compile.status, stdout: compile.stdout, stderr: compile.stderr, cleanup: compile.cleanup } } },
 		resourcePolicy: RESOURCE_POLICY,
-		oracles: { qpdfVersion, independent: true, expectedPageCount: 10, checked: attempts.length },
+		oracles: { qpdfVersion, independent: true, expectedPageCount: workload.semantics.outputPageCount, checked: attempts.length },
 		limitations: [
-			`YamPdf Java ${staged.version} and PDFBox ${staged.lock.version} consume the same ten deterministic single-page PDFs as in-memory byte arrays; each result is a fresh Java process in a network-disabled constrained toolbox container.`,
+			`YamPdf Java ${staged.version} and PDFBox ${staged.lock.version} consume the same ${workload.corpus.sourceCount} deterministic single-page PDFs as in-memory byte arrays; each result is a fresh Java process in a network-disabled constrained toolbox container.`,
 			'Each timed sample includes Java process startup, decoding the staged memory-input manifest, the merge operation, and writing the result. The Java helper compile and independent qpdf verification are outside the measured interval.',
 			'qpdf independently checks every output page geometry, source order, and text marker. The text-only corpus does not measure images, forms, annotations, signatures, encryption, or rendering.',
 			'PDFBox optional Bouncy Castle dependencies are excluded because this deterministic corpus has no encrypted PDFs. Results are limited to this memory-merge workload and make no general performance claim.',

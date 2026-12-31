@@ -1,10 +1,11 @@
+import { verifyMergeEvidence } from '../merge-geometry.service.ts';
 import { lstat, readFile, readdir, realpath } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
 import { evidenceDigest } from '../corpus.service.ts';
 import type { BenchmarkFileReceipt, BenchmarkManifest, BenchmarkPlan, Sha256, VerifiedBenchmarkRecord } from './benchmark-artifacts.model.ts';
 import { benchmarkPlanKey, parseBenchmarkManifest, sha256 } from './refresh.service.ts';
 import { verifyRenderRunSummary } from './render-verification.service.ts';
-import { BENCHMARK_WORKLOADS } from '../workload.registry.ts';
+import { BENCHMARK_WORKLOADS, orderedMemoryMerge } from '../workload.registry.ts';
 
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const MAX_RUN_BYTES = 64 * 1024 * 1024;
@@ -110,6 +111,8 @@ function verifyPairedSamples(
 	raw?: ReadonlyMap<string, unknown>,
 ): void {
 	const participants = object(summary.participants);
+	const memoryMerge = plan.participants.some(({ language }) => language === 'java' || language === 'php')
+		? orderedMemoryMerge(plan.workload.id) : undefined;
 	const orders = new Set<number>();
 	const expectedReceipts = new Set<string>();
 	for (const participant of plan.participants) {
@@ -155,6 +158,17 @@ function verifyPairedSamples(
 						receiptDigestMatches: Boolean(rawOracle) && evidenceDigest({ ...rawOracle, receiptWriteError: error }) === digest,
 					})})`);
 				}
+				if (memoryMerge) {
+					const result = object(rawOracle.json);
+					if (result?.exitCode !== 0 || object(result.cleanup)?.ok !== true
+						|| typeof result.stdout !== 'string' || typeof result.extractedText !== 'string') {
+						throw new Error(`Missing ordered merge output: ${oraclePath}`);
+					}
+					const replay = verifyMergeEvidence(result.stdout, result.extractedText, memoryMerge);
+					if (!replay.passed || evidenceDigest(replay) !== evidenceDigest(rawOracle.evidence)) {
+						throw new Error(`Raw merge pages differ from the registered workload: ${oraclePath}`);
+					}
+				}
 				expectedReceipts.add(attemptPath);
 				expectedReceipts.add(oraclePath);
 			}
@@ -179,7 +193,7 @@ function verifyPhpAdmission(summary: Record<string, unknown>, plan: BenchmarkPla
 		return { name: row?.name, version: row?.version, filename: row?.filename, sha256: normalizedDigest(row?.sha256), integrity: row?.sourceCommit };
 	}) : [];
 	closure.push({ name: 'yampdf-worker', version: worker?.version, filename: asset?.filename, sha256: normalizedDigest(worker?.sha256), integrity: worker?.revision });
-	if (plan.schemaVersion !== 2 || plan.workload.id !== 'merge-10-ordered-memory' || sdk?.id !== 'yampdf' || comparator?.id !== 'fpdi'
+	if (plan.schemaVersion !== 2 || !orderedMemoryMerge(plan.workload.id) || sdk?.id !== 'yampdf' || comparator?.id !== 'fpdi'
 		|| plan.participants.some((p) => p.language !== 'php' || p.source !== 'public-registry')
 		|| admission?.registry !== 'packagist' || !/^[a-f0-9]{40}$/u.test(String(pkg?.commit)) || admission.sourceCommit !== pkg?.commit
 		|| sdk.artifact !== `yampdf/yampdf@${pkg?.commit}` || !worker || !manifest || !asset
@@ -256,7 +270,7 @@ function verifyJavaAdmission(summary: Record<string, unknown>, plan: BenchmarkPl
 		&& typeof consumer.run === 'number' && consumer.result === 'passed'
 		&& sdkArchive?.sha256 === sdkPackage?.sha256 && sdkArchive?.bytes === sdkPackage?.bytes
 		&& pomArchive?.sha256 === admission?.pomSha256;
-	if (plan.schemaVersion !== 2 || plan.workload.id !== 'merge-10-ordered-memory'
+	if (plan.schemaVersion !== 2 || !orderedMemoryMerge(plan.workload.id)
 		|| plan.participants[0]?.id !== 'yampdf' || plan.participants[1]?.id !== 'pdfbox'
 		|| plan.participants.some((participant) => participant.language !== 'java' || participant.source !== 'public-registry')
 		|| admission?.registry !== 'maven-central' || admission.package !== 'io.github.cartagogit:yampdf-java'
@@ -317,6 +331,12 @@ export function verifyRunSummary(summaryValue: unknown, plan: BenchmarkPlan, raw
 		|| (plan.schemaVersion === 2 && (normalizedDigest(identity.inputDigest) !== plan.inputDigest
 			|| !measuredPlatform?.startsWith(expectedPlatform ?? '') || measuredEnvironment?.architecture !== expectedArchitecture))) {
 		throw new Error('Run summary workload, corpus, toolbox, or input identity differs from the admitted plan.');
+	}
+	if (plan.participants.some(({ language }) => language === 'java' || language === 'php')) {
+		if (object(workload.corpus)?.sourceCount !== registeredWorkload.corpus.sourceCount
+			|| object(summary.oracles)?.expectedPageCount !== registeredWorkload.semantics.outputPageCount) {
+			throw new Error('Merge source or page count differs from the registered workload.');
+		}
 	}
 	const participants = object(summary.participants);
 	if (!participants) throw new Error('Run summary participant list is missing.');

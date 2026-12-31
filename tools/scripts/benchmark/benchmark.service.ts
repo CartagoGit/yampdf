@@ -1,3 +1,4 @@
+import { expectedPageBoxes as mergePageBoxes, mergeFixturePage, verifyMergeEvidence } from '../../../libs/benchmark-contract/merge-geometry.service.ts';
 import { matchesRenderBox, readRenderBoxes, renderBox } from '../../../libs/benchmark-contract/render-geometry.service.ts';
 import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
@@ -41,10 +42,7 @@ export function pdfPageFixture(pageIndex: number, workload = smokeWorkload): Uin
 	if (!Number.isSafeInteger(pageIndex) || pageIndex < 0 || pageIndex >= workload.corpus.sourceCount) {
 		throw new RangeError('PDF fixture page index is outside the declared workload');
 	}
-	const pageNumber = String(pageIndex + 1).padStart(2, '0');
-	const width = 100 + pageIndex * 7;
-	const height = 150 + pageIndex * 11;
-	const marker = `YAMPDF_BENCH_PAGE_${pageNumber}`;
+	const { box: [, , width, height], marker } = mergeFixturePage(pageIndex);
 	// Keep the full label inside the narrowest 100 pt page, including its left offset.
 	const stream = `BT /F1 5 Tf 12 100 Td (${marker}) Tj ET\n`;
 	const objects = [
@@ -57,71 +55,10 @@ export function pdfPageFixture(pageIndex: number, workload = smokeWorkload): Uin
 	return syntheticPdf(objects);
 }
 
-export function expectedPageBoxes(workload: BenchmarkWorkload = smokeWorkload): number[][] {
-	return Array.from({ length: workload.corpus.sourceCount }, (_, index) => [0, 0, 100 + index * 7, 150 + index * 11]);
-}
+export { parseQpdfPageEvidence } from '../../../libs/benchmark-contract/merge-geometry.service.ts';
 
-export function parseQpdfPageEvidence(jsonText: string): { boxes: number[][]; markers: string[] } {
-	const parsed: unknown = JSON.parse(jsonText);
-	if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('qpdf JSON root is invalid');
-	const root = parsed as { pages?: unknown; qpdf?: unknown };
-	if (!Array.isArray(root.pages) || !Array.isArray(root.qpdf) || !root.qpdf[1] || typeof root.qpdf[1] !== 'object') {
-		throw new Error('qpdf JSON does not contain page and object evidence');
-	}
-	const objectTable = root.qpdf[1] as Record<string, unknown>;
-	const record = (value: unknown): Record<string, unknown> | null => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
-	const resolveObject = (value: unknown): Record<string, unknown> | null => {
-		if (typeof value !== 'string' || !/^\d+\s+\d+\s+R$/u.test(value)) return record(value);
-		const entry = record(objectTable[`obj:${value}`]);
-		return entry ? record(entry.value) : null;
-	};
-	const readStream = (reference: string, inheritedResources: unknown, visited: Set<string>): string => {
-		if (visited.has(reference)) return '';
-		visited.add(reference);
-		const object = record(objectTable[`obj:${reference}`]);
-		const stream = record(object?.stream);
-		const data = stream?.data;
-		if (!stream || typeof data !== 'string') throw new Error(`qpdf content stream ${reference} is missing or not inline-decoded`);
-		const content = Buffer.from(data, 'base64').toString('ascii');
-		const streamDict = record(stream.dict);
-		const resources = resolveObject(streamDict?.['/Resources'] ?? inheritedResources);
-		const xObjects = resolveObject(resources?.['/XObject']);
-		if (!xObjects) return content;
-		const nested: string[] = [];
-		for (const match of content.matchAll(/\/([A-Za-z0-9._-]+)\s+Do\b/gu)) {
-			const referenceValue = xObjects[`/${match[1]}`];
-			if (typeof referenceValue !== 'string' || !/^\d+\s+\d+\s+R$/u.test(referenceValue)) continue;
-			const xObject = record(objectTable[`obj:${referenceValue}`]);
-			const xObjectStream = record(xObject?.stream);
-			const xObjectDict = record(xObjectStream?.dict);
-			if (xObjectDict?.['/Subtype'] === '/Image') continue;
-			nested.push(readStream(referenceValue, xObjectDict?.['/Resources'] ?? resources, visited));
-		}
-		return [content, ...nested].join('\n');
-	};
-	const boxes: number[][] = [];
-	const markers: string[] = [];
-	for (const [index, rawPage] of root.pages.entries()) {
-		if (!rawPage || typeof rawPage !== 'object' || Array.isArray(rawPage)) throw new Error(`qpdf page ${index + 1} is invalid`);
-		const page = rawPage as { object?: unknown };
-		if (typeof page.object !== 'string') throw new Error(`qpdf page ${index + 1} lacks an object reference`);
-		const pageObject = record(objectTable[`obj:${page.object}`]);
-		const value = record(pageObject?.value);
-		const box = value?.['/MediaBox'];
-		if (!Array.isArray(box) || box.length !== 4 || box.some((part) => typeof part !== 'number' || !Number.isFinite(part))) {
-			throw new Error(`qpdf page ${index + 1} has no concrete media box`);
-		}
-		boxes.push(box as number[]);
-		const rawContents = value?.['/Contents'];
-		const references = typeof rawContents === 'string' ? [rawContents]
-			: Array.isArray(rawContents) && rawContents.every((part) => typeof part === 'string') ? rawContents as string[] : [];
-		const resources = value?.['/Resources'];
-		const decoded = references.map((reference) => readStream(reference, resources, new Set<string>())).join('\n');
-		const marker = decoded.match(/YAMPDF_BENCH_PAGE_[0-9]{2,}\b/u)?.[0];
-		if (!marker) throw new Error(`qpdf page ${index + 1} has no expected text marker`);
-		markers.push(marker);
-	}
-	return { boxes, markers };
+export function expectedPageBoxes(workload: BenchmarkWorkload = smokeWorkload): number[][] {
+	return mergePageBoxes(workload);
 }
 
 export const textSeparator = '\n__YAMPDF_BENCH_TEXT__\n';
@@ -131,18 +68,7 @@ export const renderEvidenceCommand = `qpdf --json --json-key=pages --json-key=qp
 export const pdfEvidenceCommand = `qpdf --json --json-stream-data=inline "$1" && ${textEvidenceCommand}`;
 
 export function verifyOutputEvidence(jsonText: string, extractedText: string, workload: BenchmarkWorkload = smokeWorkload) {
-	const actual = parseQpdfPageEvidence(jsonText);
-	const expected = {
-		boxes: expectedPageBoxes(workload),
-		markers: Array.from({ length: workload.corpus.sourceCount }, (_, index) => `YAMPDF_BENCH_PAGE_${String(index + 1).padStart(2, '0')}`),
-	};
-	// Poppler separates pages with a form feed. Keep blank pages and reject duplicate labels.
-	const pages = extractedText.replace(/\f$/u, '').split('\f').map((page) => page.trim());
-	const readable = pages.length === expected.markers.length && pages.every((text, index) => text === expected.markers[index]);
-	const passed = readable && JSON.stringify(actual) === JSON.stringify(expected);
-	return { passed, actual, expected, pages, ...(passed ? {} : { reason: readable
-		? 'Independent qpdf page geometry, order, or text evidence differs from the declared fixture.'
-		: 'Poppler did not extract exactly one complete, ordered marker per page.' }) };
+	return verifyMergeEvidence(jsonText, extractedText, workload);
 }
 
 export interface BenchmarkRenderInput {

@@ -5,7 +5,7 @@ import { cpus, totalmem, arch, platform, release } from 'node:os';
 import { chmod, copyFile, mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import type { BenchmarkEvidence, BenchmarkSample } from '../../../libs/benchmark-contract/benchmark.model.ts';
-import type { BenchmarkWorkload } from '../../../libs/benchmark-contract/workload.registry.ts';
+import { orderedMemoryMerge, type BenchmarkWorkload } from '../../../libs/benchmark-contract/workload.registry.ts';
 import { evidenceDigest, workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
 import { resolveRenderInputs } from '../benchmark-artifacts/render-plan.service.ts';
 import { stagePhpComparator, stagePublicPhpInputs, verifyCurrentPublicNpmReceipt } from '../benchmark-artifacts/provenance.service.ts';
@@ -388,8 +388,8 @@ async function verifyJavaScriptInputs(args: Args, workload: BenchmarkWorkload): 
 }
 
 async function verifyPhpInputs(args: Args, workload: BenchmarkWorkload): Promise<PhpBenchmarkState> {
-	if (workload.id !== 'merge-10-ordered-memory' || workload.operation !== 'merge' || workload.profile.input !== 'memory' || workload.profile.boundary !== 'cold-process') {
-		throw new Error('PHP participants currently support the declared cold ten-source memory-merge workload only.');
+	if (!orderedMemoryMerge(workload.id)) {
+		throw new Error('PHP participants currently support registered cold in-memory merges only.');
 	}
 	if (!args.phpCandidateDir || !args.phpCandidateArtifactZip || !args.phpCandidateRun || !args.phpPackageArchives || !args.worker || !args.workerManifest) {
 		throw new Error('PHP candidate, comparator, worker, and candidate-run inputs are required.');
@@ -518,7 +518,11 @@ export async function preparePublicPhpBenchmark(root: string, directory: string)
 		version, commit, sha256: state.candidate.sha256, worker: state.worker,
 		comparatorVersion: `${packages[0]!.version} + FPDF ${packages[1]!.version}`,
 		comparatorDigest: phpComparatorDigest(state.packageLock), packages,
-		measure: (output: string) => measurePhpWorkload(state, selectWorkload('merge-10-ordered-memory'), output),
+		measure: (output: string, workloadId: string) => {
+			const workload = orderedMemoryMerge(workloadId);
+			if (!workload) throw new Error('Unregistered PHP memory merge.');
+			return measurePhpWorkload(state, workload, output);
+		},
 	};
 }
 
@@ -1164,7 +1168,7 @@ async function invokePhpParticipant(participant: 'yampdf' | 'fpdi', pair: number
 	if (participant === 'yampdf') {
 		dockerArgs.push('-v', `${state.workerPath}:/worker/yampdf-worker:ro`, '-e', 'YAMPDF_WORKER=/worker/yampdf-worker', '-e', 'YAMPDF_OFFLINE=1', '-e', 'YAMPDF_WORKER_CACHE=/tmp/yampdf-worker-cache');
 	}
-	dockerArgs.push(state.toolbox.imageId, 'php', '/participant.php', participant, '/input/manifest.json', `/output/${basename(outputPath)}`, autoload);
+	dockerArgs.push(state.toolbox.imageId, 'php', '/participant.php', participant, '/input/manifest.json', `/output/${basename(outputPath)}`, autoload, String(workload.corpus.sourceCount));
 	let runResult: ReturnType<typeof runNamedContainer>;
 	try {
 		runResult = runNamedContainer(containerName, dockerArgs, { timeout: DEFAULT_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 });
@@ -1644,25 +1648,25 @@ async function runPhpWorkload(args: Args, workload: BenchmarkWorkload) {
 	await measurePhpWorkload(await verifyPhpInputs(args, workload), workload, args.output);
 }
 
-async function measurePhpWorkload(state: PhpBenchmarkState, workload: BenchmarkWorkload, output?: string) {
+async function measurePhpWorkload(inputs: Readonly<PhpBenchmarkState>, workload: BenchmarkWorkload, output?: string) {
 	const runId = randomUUID();
 	const runDir = resolve(output ?? join(ROOT, '.cache/yampdf/benchmarks', `smoke-php-${runId}`));
 	await mkdir(runDir, { recursive: true });
 	await Promise.all(['inputs', 'outputs', 'scratch', 'attempts', 'oracles', 'admission'].map((name) => mkdir(join(runDir, name), { recursive: true })));
-	if (!state.publication) await Promise.all([
-		copyFile(join(state.candidateDir, 'yampdf-composer.zip'), join(runDir, 'admission/yampdf-composer.zip')),
-		copyFile(join(state.candidateDir, 'receipt.json'), join(runDir, 'admission/receipt.json')),
-		copyFile(join(state.candidateDir, 'provenance.json'), join(runDir, 'admission/provenance.json')),
-		copyFile(join(state.candidateDir, 'SHA256SUMS'), join(runDir, 'admission/SHA256SUMS')),
-		copyFile(state.candidateArtifactZipPath, join(runDir, 'admission/workflow-artifact.zip')),
+	if (!inputs.publication) await Promise.all([
+		copyFile(join(inputs.candidateDir, 'yampdf-composer.zip'), join(runDir, 'admission/yampdf-composer.zip')),
+		copyFile(join(inputs.candidateDir, 'receipt.json'), join(runDir, 'admission/receipt.json')),
+		copyFile(join(inputs.candidateDir, 'provenance.json'), join(runDir, 'admission/provenance.json')),
+		copyFile(join(inputs.candidateDir, 'SHA256SUMS'), join(runDir, 'admission/SHA256SUMS')),
+		copyFile(inputs.candidateArtifactZipPath, join(runDir, 'admission/workflow-artifact.zip')),
 	]);
 	const { manifest, digest: inputDigest } = await writeInputs(join(runDir, 'inputs'), workload);
 	await writeFile(join(runDir, 'inputs/manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 	const workerPath = join(runDir, 'worker/yampdf-worker');
 	await mkdir(dirname(workerPath), { recursive: true });
-	await copyFile(state.workerPath, workerPath);
+	await copyFile(inputs.workerPath, workerPath);
 	await chmod(workerPath, 0o755);
-	state.workerPath = workerPath;
+	const state: PhpBenchmarkState = { ...inputs, workerPath };
 	const uid = process.getuid?.() ?? 1000;
 	const gid = process.getgid?.() ?? 1000;
 	const install = await installPhpPackages(state, runDir, uid, gid, runId);
@@ -1703,7 +1707,7 @@ async function measurePhpWorkload(state: PhpBenchmarkState, workload: BenchmarkW
 			state.publication
 				? 'The Composer package is installed offline from the verified Packagist Git source and its recorded compatible release worker.'
 				: 'The certified PHP candidate is not a public PHP registry result.',
-			'YamPdf mergeBytes sends the ten in-memory PDF strings to its native worker. FPDI reads those same strings with StreamReader::createByString, imports each page into an FPDF template, and reserializes the output; worker startup is inside YamPdf timing.',
+			`YamPdf mergeBytes sends ${workload.corpus.sourceCount} in-memory PDF strings to its native worker. FPDI reads those same strings with StreamReader::createByString, imports each page into an FPDF template, and reserializes the output; worker startup is inside YamPdf timing.`,
 			'The comparator rebuilds pages as templates and this text-only corpus does not exercise links, forms, annotations, signatures, encrypted inputs, images, or non-visual PDF structure.',
 			'FPDF declares ext-gd but the toolbox lacks GD. Composer ignores only that platform requirement for this scoped text-only corpus; the FPDF image API is not called. Results do not claim image-input performance or support.',
 			'All packages are staged from SHA-256-verified certified candidate or Packagist-linked Git source archives; installation is offline and measured containers have network disabled.',

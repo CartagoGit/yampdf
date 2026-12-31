@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { docsBrowser } from "./browser-fixture.helper.ts";
+import { docsPdfBrowser } from "./browser-fixture.helper.ts";
 import { buildDocs } from "../src/server/build.script.ts";
 import { buildStudioPdfs } from "../src/server/studio-pdf.service.ts";
 import { BUILTIN_TEMPLATE_EXAMPLES } from "../../preview/src/client/template-gallery.registry.ts";
@@ -12,7 +12,7 @@ import { formatHtml, formatStyle } from "../../preview/src/client/format.ui.ts";
 import { openOwnedPreviewBrowser } from "../../preview/tests/devtools-browser.helper.ts";
 
 const root = resolve(import.meta.dir, "../../..");
-const enginePath = docsBrowser(root);
+const enginePath = docsPdfBrowser(root, "render");
 
 test("Pages opens only the selected native output and drops stale exports on edits", async () => {
   const output = await mkdtemp(join(tmpdir(), "yampdf-gallery-"));

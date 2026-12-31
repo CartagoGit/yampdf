@@ -91,9 +91,10 @@ public final class JavaParticipantHelper {
 
     private static List<byte[]> readSources(Path manifestPath, int expectedCount) throws Exception {
         String json = Files.readString(manifestPath);
-        if (!json.contains("\"workloadId\": \"merge-10-ordered-memory\"")
-            && !json.contains("\"workloadId\":\"merge-10-ordered-memory\"")) {
-            throw new IllegalArgumentException("Java input manifest is not merge-10-ordered-memory.");
+        String workload = "merge-" + expectedCount + "-ordered-memory";
+        if (!Pattern.compile("\"workloadId\"\\s*:\\s*\"" + workload + "\"").matcher(json).find()
+            || !Pattern.compile("\"inputMode\"\\s*:\\s*\"memory\"").matcher(json).find()) {
+            throw new IllegalArgumentException("Java input manifest does not match " + workload);
         }
         Matcher block = Pattern.compile("\"sourcesBase64\"\\s*:\\s*\\[([\\s\\S]*?)\\]").matcher(json);
         if (!block.find()) throw new IllegalArgumentException("Java input manifest has no memory source array.");

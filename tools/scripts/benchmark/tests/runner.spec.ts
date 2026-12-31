@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, npmPackageIntegrityMatches, parseQpdfPageEvidence, parseToolboxImageInspection, parseToolboxPins, participantElapsedMs, pdfEvidenceCommand, renderEvidenceCommand, pdfPageFixture, sampleWallRange, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, renderSmokeWorkload, selectWorkload, smokeWorkload, smokeWorkloads, verifyOutputEvidence, verifyRenderOutputEvidence, wheelLockPackageDigest, writeInputs } from '../benchmark.service.ts';
+import { orderedMemoryMerge } from '../../../../libs/benchmark-contract/workload.registry.ts';
 import { evidenceDigest, workloadIdentity } from '../../../../libs/benchmark-contract/corpus.service.ts';
 import { createHash } from 'node:crypto';
 import {
@@ -397,6 +398,18 @@ test('only render fixtures with declared page count and raster tolerance enter t
 		expect(semantics.rasterTolerance).toEqual({ dpi: 96, maxMeanLumaDifference: 5, maxPixelsOver16Ratio: 0.05 });
 	}
 	expect(() => selectWorkload('render-report')).toThrow('Unknown smoke workload');
+});
+
+test('public memory comparisons reject other profiles, source counts and reordered page receipts', () => {
+	for (const id of ['merge-10-ordered-memory-warm', 'merge-100-ordered-memory', 'merge-2-ordered-file', 'render-invoice']) {
+		expect(orderedMemoryMerge(id)).toBeUndefined();
+	}
+	for (const count of [2, 10, 64]) {
+		const workload = orderedMemoryMerge(`merge-${count}-ordered-memory`)!;
+		expect(workload.corpus.sourceCount).toBe(count);
+		const order = Array.from({ length: count }, (_, index) => count - index - 1);
+		expect(verifyOutputEvidence(qpdfFixtureJson(order), extractedMarkers(count), workload).passed).toBe(false);
+	}
 });
 
 test('ordered cold merges check every page and reject truncated three-digit markers', () => {

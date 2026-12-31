@@ -6,10 +6,10 @@ import { buildDocs } from "../src/server/build.script.ts";
 import { buildStudioPdfs } from "../src/server/studio-pdf.service.ts";
 import { BUILTIN_TEMPLATE_EXAMPLES } from "../../preview/src/client/template-gallery.registry.ts";
 import { openOwnedPreviewBrowser } from "../../preview/tests/devtools-browser.helper.ts";
-import { docsBrowser } from "./browser-fixture.helper.ts";
+import { docsPdfBrowser } from "./browser-fixture.helper.ts";
 
 const root = resolve(import.meta.dir, "../../..");
-const engine = docsBrowser(root);
+const engine = docsPdfBrowser(root, "render");
 const templates = ["certificate", "event-ticket", "invoice"];
 
 test("fresh gallery selections stay clean and show their fitted PDF on the first visible frame", async () => {

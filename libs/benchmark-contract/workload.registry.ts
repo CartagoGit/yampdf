@@ -112,6 +112,12 @@ export const orderedMergeWorkloads = [10, 2, 64, 100].flatMap((sourceCount) =>
 		})),
 );
 
+export const orderedMemoryMergeWorkloads = orderedMergeWorkloads.filter(({ profile }) => profile.input === 'memory');
+
+export function orderedMemoryMerge(id: string): BenchmarkWorkload | undefined {
+	return orderedMemoryMergeWorkloads.find(workload => workload.id === id);
+}
+
 export const BENCHMARK_WORKLOADS: readonly BenchmarkWorkload[] = [
 	...renderWorkloads, ...previewWorkloads,
 	...mergeWorkloads, merge200000DistinctFile,

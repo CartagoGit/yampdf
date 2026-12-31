@@ -6,11 +6,11 @@ import { buildDocs } from "../src/server/build.script.ts";
 import { openOwnedPreviewBrowser } from "../../preview/tests/devtools-browser.helper.ts";
 import { onePagePdf } from "../../preview/tests/synthetic-pdf.helper.ts";
 import { inspectPreviewPdf } from "../../preview/src/server/preview-pdf.service.ts";
-import { docsBrowser } from "./browser-fixture.helper.ts";
+import { docsPdfBrowser } from "./browser-fixture.helper.ts";
 
 const root = resolve(import.meta.dir, "../../..");
 const enabled = Boolean(process.env.YAMPDF_BROWSER_WASM);
-const engine = docsBrowser(root, enabled);
+const engine = docsPdfBrowser(root, "inspect", enabled);
 
 test.skipIf(!enabled)("Pages merges and repeats PDF bytes locally and downloads the exact result", async () => {
   const dist = await mkdtemp(join(tmpdir(), "yampdf-operations-"));
