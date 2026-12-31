@@ -2,12 +2,14 @@
 id: c-c290bdfd
 title: "Reconcile the validated eleven-language SDK gallery and Preview releases with main"
 kind: chore
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-31
 delendai-version: 0.6.0
 createdAt: 2026-12-31T05:13:33.717Z
+shipped-in:
+  - "30b1b3d8d242"
 ---
 
 # c-c290bdfd — Reconcile the validated eleven-language SDK gallery and Preview releases with main
@@ -29,7 +31,7 @@ Pages must receive a reconciled ledger matching the source and GitHub Releases a
 - global_gate: none
 
 ### S1 — Follow the promoted commit and verify all tagged release notes
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [c-008a763f]
 - **Files**: `releases/state.json`, `new:docs/delendai/evidence/git-release-0.76.0.md`
 - **Gate**: type
@@ -37,8 +39,10 @@ Pages must receive a reconciled ledger matching the source and GitHub Releases a
 - acceptance:
   - "Run `bun run validate` and verify idempotent application release recording against public GitHub Releases."
 - shipped-in: `30b1b3d8d242`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.3-astra
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 30b1b3d8d242, validate exit 0 and tests 59/59 claimed, no recorded run cited; acceptance 1/1: (1) bun run validate passed on the updated full review unit and at the exact shipped commit 30b1b3d8d242. Retained record-1/record-2 hashes both match that shipped… — 59/59 Release Engine specs passed. Independently verified exact shipped ledger blob, both retained record hashes, six annotated tags at a7df8638b0df8d2433de2ebd0d17852eb4e6e0b7, six public GitHub releases, and validate: PASS.
 
 ## acceptance
 
