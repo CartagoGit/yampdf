@@ -304,11 +304,11 @@ export async function readStudioLaneAttempts(root: string, aggregate: BenchmarkM
 	let index: LaneReceiptIndex;
 	try { index = JSON.parse(indexBytes.toString('utf8')) as LaneReceiptIndex; }
 	catch { throw new Error('Benchmark lane status index is invalid JSON.'); }
-	if (index.schemaVersion !== 1 || !Array.isArray(index.lanes) || index.lanes.length > 3) throw new Error('Benchmark lane status index has an unsupported schema.');
+	if (index.schemaVersion !== 1 || !Array.isArray(index.lanes) || index.lanes.length > 4) throw new Error('Benchmark lane status index has an unsupported schema.');
 	const languages = new Set<StudioLanguage>();
 	const statuses: StudioLaneAttempt[] = [];
 	for (const entry of index.lanes) {
-		if (!entry || !['javascript', 'python', 'php'].includes(entry.language) || languages.has(entry.language)) throw new Error('Benchmark lane status index has a duplicate or unsupported language.');
+		if (!entry || !['javascript', 'python', 'php', 'java'].includes(entry.language) || languages.has(entry.language)) throw new Error('Benchmark lane status index has a duplicate or unsupported language.');
 		languages.add(entry.language);
 		if (entry.unavailable) {
 			const unavailable = entry.unavailable;
