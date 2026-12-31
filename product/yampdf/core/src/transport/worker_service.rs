@@ -12,11 +12,12 @@ use super::bulk_merge_request;
 use super::signer_registry_service::SignerRegistry;
 use crate::contract::capability_registry::capability_catalog;
 use crate::contract::errors_constant::YamPdfError;
-use crate::contract::job_contract::{compose_offsets_pt, contract_sheet_to_pt, file_repeat_request, inline_pdf_limits, page_arrangement_limits, CONTRACT_VERSION};
+use crate::contract::job_contract::{file_repeat_request, inline_pdf_limits, page_arrangement_limits, CONTRACT_VERSION};
 use crate::engine::engine_service::ApprovedEngine;
 use crate::pdf::pdf_service::{arrange_pages_in_order, inspect, inspect_catalog, merge, merge_inline_bytes, split, CatalogInspection, InspectResult, PageParity, PageSelection};
 use crate::contract::job_contract::image_evidence_limits;
-use crate::render::planner_service::{execute, execute_file_repeat, file_repeat_remaining, PlannerOptions};
+use crate::io::source_reader_service::{read_pdf_inputs, read_source_bytes};
+use crate::render::planner_service::{execute_controlled, execute_file_repeat, file_repeat_remaining, PlannerOptions};
 
 fn verify_signatures_job(job: &Value, op: &str) -> Result<Vec<u8>, YamPdfError> {
     #[cfg(not(feature = "pdf-signatures"))]
@@ -179,6 +180,14 @@ fn path_of(value: &Value, field: &str, op: &str) -> Result<String, YamPdfError> 
             format!("{field} must be a path (a string), not {}", kind_of(value)),
         )),
     }
+}
+
+fn read_single_pdf(input: &Value, op: &str, cancel: &AtomicBool) -> Result<Vec<u8>, YamPdfError> {
+    let path = path_of(input, "inputs[0]", op)?;
+    read_source_bytes(
+        std::path::Path::new(&path), inline_pdf_limits().0.aggregate_decoded_bytes,
+        op, &format!("inputs[0] ({path})"), "RESOURCE_MISSING", Some(cancel),
+    )
 }
 
 /// A range, a margin or a gap that is not a string.
@@ -477,8 +486,7 @@ fn handle_with_context(
                 let Some(inputs) = inputs.filter(|a| a.len() == 1) else {
                     return Err(YamPdfError::new("INVALID_INPUT", &op, "inspect requires exactly one input path"));
                 };
-                let path = path_of(&inputs[0], "inputs[0]", &op)?;
-                std::fs::read(&path).map_err(|_| YamPdfError::new("RESOURCE_MISSING", &op, format!("pdf not found: {path}")))?
+                read_single_pdf(&inputs[0], &op, cancel)?
             };
 			let (info, catalog) = if include_catalog { let result = inspect_catalog(&bytes, &op)?; (result.inspection, Some(result.catalog)) } else { (inspect(&bytes, &op)?, None) };
             if inline.is_some() && info.encrypted {
@@ -575,12 +583,7 @@ fn handle_with_context(
             }
             let inputs = job.get("inputs").and_then(|v| v.as_array()).filter(|a| !a.is_empty())
                 .ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, "merge requires inputs"))?;
-            let mut bufs = Vec::new();
-            for (i, v) in inputs.iter().enumerate() {
-                let p = path_of(v, &format!("inputs[{i}]"), &op)?;
-                let name = p.clone();
-                bufs.push(std::fs::read(&p).map_err(|_| YamPdfError::new("RESOURCE_MISSING", &op, format!("pdf not found: {name} (input {i})")))?);
-            }
+            let bufs = read_pdf_inputs(inputs, &op, cancel)?;
             return Ok(ok_pdf(&merge(&bufs, &op)?));
         }
         if op == "split" {
@@ -589,8 +592,7 @@ fn handle_with_context(
             let ranges: Vec<String> = job.get("ranges").and_then(|v| v.as_array())
                 .ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, "split requires one input and ranges"))?
                 .iter().map(|v| string_of(v, "ranges", &op)).collect::<Result<Vec<_>, _>>()?;
-            let p = path_of(&inputs[0], "inputs[0]", &op)?;
-            let bytes = std::fs::read(&p).map_err(|_| YamPdfError::new("RESOURCE_MISSING", &op, format!("pdf not found: {p}")))?;
+            let bytes = read_single_pdf(&inputs[0], &op, cancel)?;
             let parts = split(&bytes, &ranges, &op)?;
             let mut out = Vec::new();
             for part in parts { out.extend_from_slice(&ok_pdf(&part)); }
@@ -733,20 +735,6 @@ fn handle_with_context(
             }
             return Ok(ok_pdf(&arrange_pages_in_order(&buffers, &parsed, merge_limits, discard_tagged_structure, interleaved, &op)?));
         }
-        if op == "compose" {
-            let inputs = job.get("inputs").and_then(|v| v.as_array()).filter(|a| !a.is_empty())
-                .ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, "compose requires inputs"))?;
-            let sheet = job.get("sheet").ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, "compose requires a sheet"))?;
-            let sheet_pt = contract_sheet_to_pt(sheet)?;
-            let [margin_pt, gap_pt] = compose_offsets_pt(&job)?;
-            let mut bufs = Vec::new();
-            for (i, v) in inputs.iter().enumerate() {
-                let p = v.as_str().unwrap_or("");
-                bufs.push(std::fs::read(p).map_err(|_| YamPdfError::new("RESOURCE_MISSING", &op, format!("pdf not found: {p} (input {i})")))?);
-            }
-            let res = crate::pdf::compose_service::compose(&bufs, &crate::pdf::compose_service::ComposeOptions { sheet_pt, margin_pt, gap_pt }, &op)?;
-            return Ok(ok_pdf(&res.pdf));
-        }
         if op == "save" {
             // The save is a TRANSPORT operation, not a job: it takes bytes and
             // a path. It calls the CORE's save, so there is one implementation
@@ -799,10 +787,10 @@ fn handle_with_context(
                 frames.extend_from_slice(&ok_json(&evidence));
                 return Ok(frames);
             }
-            return Ok(ok_pdf(&crate::render::planner_service::execute_controlled(&job, &opts, cancel)?));
+            return Ok(ok_pdf(&execute_controlled(&job, &opts, cancel)?));
         }
         let opts = PlannerOptions { chrome: engine.cloned(), recycle_every: None };
-        Ok(ok_pdf(&execute(&job, &opts)?))
+        Ok(ok_pdf(&execute_controlled(&job, &opts, cancel)?))
     })();
     match result {
         Ok(frame) => frame,
