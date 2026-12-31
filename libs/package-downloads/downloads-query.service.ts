@@ -149,7 +149,9 @@ function validRegistryCounter(value: unknown, packages: readonly PackageIdentity
 	if (!identity?.packageName || !identity.currentVersion) return false;
 	const url = registryCounterUrl(value.registry, identity.packageName, identity.currentVersion);
 	if (!url || (value.downloads !== null && value.provenance === null)) return false;
-	return value.provenance === null || (value.provenance.source === value.registry && value.provenance.url === url);
+	if (!value.provenance) return true;
+	return value.provenance.source === value.registry && (value.provenance.url === url
+		|| (value.registry === 'rubygems' && value.provenance.url === registryCounterUrl(value.registry, identity.packageName, identity.currentVersion, true)));
 }
 
 function validActivityStatus({ downloads, status, interval, counterReset }: DownloadObservation): boolean {

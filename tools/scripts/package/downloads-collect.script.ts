@@ -3,18 +3,13 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { collectDownloadSnapshot, mergeDownloadSnapshots } from '../../../libs/package-downloads/downloads.service.ts';
 import { resolvePackageIdentities } from '../../../libs/package-downloads/downloads.registry.ts';
-import { snapshotObservations, type DownloadSnapshot } from '../../../libs/package-downloads/downloads.model.ts';
+import { requestedWindow, snapshotObservations, type DownloadSnapshot } from '../../../libs/package-downloads/downloads.model.ts';
 import { parseDownloadSnapshot } from '../../../libs/package-downloads/downloads-query.service.ts';
 
 const usage = 'Usage: bun tools/scripts/package/downloads-collect.script.ts [--days 1..90] [--output <file>] [--previous <file>]';
 const MAX_PREVIOUS_BYTES = 4 * 1024 * 1024;
 
-export function requestedWindow(days: number, now = new Date()): { start: string; end: string } {
-	if (!Number.isSafeInteger(days) || days < 1 || days > 90) throw new RangeError('--days must be an integer from 1 to 90');
-	const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - 86_400_000);
-	const start = new Date(end.getTime() - (days - 1) * 86_400_000);
-	return { start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10) };
-}
+export { requestedWindow } from '../../../libs/package-downloads/downloads.model.ts';
 
 async function readPrevious(path: string): Promise<DownloadSnapshot | null> {
 	try {

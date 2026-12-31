@@ -1,6 +1,6 @@
 # Language icon sources
 
-The SVG files in this directory are the original Devicon v2.17.0 icon files, copied byte-for-byte from the pinned source tree:
+Except for the Go logo, the SVG files in this directory are the original Devicon v2.17.0 icon files, copied byte-for-byte from the pinned source tree:
 
 - Repository: <https://github.com/devicons/devicon>
 - Source revision: `54cfe13ac10eaa1ef817a343ab0a9437eb3c2e08`
@@ -8,6 +8,8 @@ The SVG files in this directory are the original Devicon v2.17.0 icon files, cop
 - License: [MIT](LICENSE)
 
 The editor icons are from `icons/html5/html5-original.svg`, `icons/css3/css3-original.svg`, `icons/sass/sass-original.svg`, and `icons/less/less-plain-wordmark.svg`.
+
+The Go tile is the original [blue motion-line wordmark](https://go.dev/images/go-logo-blue.svg), downloaded byte-for-byte from the Go project. The Go logo is a trademark of Google. Its use is described in the [Go brand guidelines](https://go.dev/brand).
 
 SHA-256 digests of the included originals:
 
@@ -18,7 +20,7 @@ SHA-256 digests of the included originals:
 | `csharp.svg` | `7093478d0888e22a224b6fa832da6c9ffd14c433de8bd14aab0c1cb50925f3ee` |
 | `css3.svg` | `36b7d94b657d571d3f94042acbf6a4c86a5301a222f83f4b4583ad2acf6e297d` |
 | `dotnetcore.svg` | `b1b71d747aaf277a00efeab3f5f5844578fc4a42bb605f60c3b0510256009ca4` |
-| `go.svg` | `2d4558b96d3ec71d0d922a62668cb2ea5a5d83ed7d4caf6b0479b3266f795a2f` |
+| `go.svg` | `c89d8c4a31dd4f6487e69bc3bdb6585a52466a393f6e8d863bfc1a0189bc213c` |
 | `html5.svg` | `34826e5b3315daadf4fa15f723a3c1d5ba4a89277bfd94e22ac4d7d3d54338c5` |
 | `java.svg` | `7582e518a9c02425f97155e5a3bd39d1a3a7d421b78caf9c8df7443dad3edc5d` |
 | `javascript.svg` | `0656ff65fc8eeacda5c78d7f9ffe91ec1eb919db64f56e0b7dcd460af4bbd36c` |
