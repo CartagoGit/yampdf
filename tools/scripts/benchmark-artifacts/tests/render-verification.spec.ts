@@ -72,7 +72,7 @@ function renderEvidence(reportedBox = [0, 0, 595.276, 841.89], rawBox: unknown =
 	const participantRecord = (id: 'yampdf' | 'weasyprint') => ({ evidence: { identity: { profile: BENCHMARK_PROFILES.coldMemory }, participant: { language: 'python', library: id, version: id === 'yampdf' ? '0.18.0' : '70.0',
 			packageDigest: id === 'yampdf' ? plan.participants[0]!.sha256 : comparatorDigest,
 			source: id === 'yampdf' ? 'unreleased-candidate' : 'public-release' }, result: { status: 'measured', failedAttempts: 0,
-			observations: attempts.filter((attempt) => attempt.participant === id).map((attempt) => ({ sample: { pair: attempt.pair, wallMs: 1, outputBytes: attempt.outputBytes, outputDigest: attempt.outputDigest }, oracleReceiptDigest: attempt.pairOracle.receiptDigest })) } } });
+			observations: attempts.filter((attempt) => attempt.participant === id).map((attempt) => ({ sample: { pair: attempt.pair, wallMs: 1, cpuMs: 1, peakProcessTreeBytes: 1, scratchBytes: null, outputBytes: attempt.outputBytes, outputDigest: attempt.outputDigest }, oracleReceiptDigest: attempt.pairOracle.receiptDigest })) } } });
 	const summary = { schemaVersion: 1, runId: 'render-run', workload: { id: plan.workload.id, version: 1, operation: 'render', profile: BENCHMARK_PROFILES.coldMemory, semantics },
 		identity: { ...identityBase, inputDigest, environment: { platform: 'linux 6.8', architecture: 'x64' } },
 		toolbox: { imageId, qpdfVersion: 'qpdf version 11.3.0', buildEvidence: { dockerfileSha256, observed: { popplerVersion: 'pdftoppm version 22.12.0' } } },
@@ -93,6 +93,26 @@ function renderEvidence(reportedBox = [0, 0, 595.276, 841.89], rawBox: unknown =
 }
 
 describe('render evidence verification', () => {
+	for (const id of ['yampdf', 'weasyprint'] as const) {
+		test(`rejects duplicate ${id} render observations but accepts reordered pairs`, () => {
+			const { summary, raw, renderPlan } = renderEvidence();
+			const rows = summary.participants[id].evidence.result.observations;
+			rows.reverse();
+			expect(() => verifyRunSummary(summary, renderPlan, raw)).not.toThrow();
+			rows[1] = structuredClone(rows[0]!);
+			expect(() => verifyRunSummary(summary, renderPlan, raw)).toThrow('duplicate observation');
+		});
+
+		for (const field of ['cpuMs', 'peakProcessTreeBytes', 'scratchBytes'] as const) {
+			test(`rejects an unsubstantiated ${id} ${field} value`, () => {
+				const { summary, raw, renderPlan } = renderEvidence();
+				const row = summary.participants[id].evidence.result.observations[0]!;
+				Object.assign(row.sample, { [field]: 42 });
+				expect(() => verifyRunSummary(summary, renderPlan, raw)).toThrow('sample does not match');
+			});
+		}
+	}
+
 	test('rejects inconsistent pixel comparisons even when every linked receipt is regenerated', () => {
 		for (const values of [
 			{ comparatorSize: [794, 1122] }, { yampdfSize: [795, 1123] },
