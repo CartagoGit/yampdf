@@ -2,7 +2,7 @@
 id: c-05b18cbe
 title: "Reconcile the validated SDK gallery and Preview app releases with main"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-31
