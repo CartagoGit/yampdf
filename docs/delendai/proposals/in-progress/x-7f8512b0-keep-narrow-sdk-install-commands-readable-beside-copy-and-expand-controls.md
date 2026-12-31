@@ -2,7 +2,7 @@
 id: x-7f8512b0
 title: "Keep narrow SDK install commands readable beside copy and expand controls"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-31
