@@ -2,7 +2,7 @@
 id: c-b087d2f9
 title: "Reconcile the tested flate2 upgrade across native and browser PDF builds"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-31
