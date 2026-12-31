@@ -37,17 +37,17 @@ The Data workspace exposes JSON and callback editors but does not let users insp
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
-  - "`bun test libs/native/repository-root.helper.spec.ts --bail` proves normal checkout, project-local worktree, and externally located worktree paths resolve to their own local and shared repository roots without path-layout assumptions."
-  - "`bun test apps/preview/tests/editor.spec.ts --bail` proves selected registry rows use only the statically imported registry projection and apply the result to draft and final render jobs."
+  - "`bun test libs/native/repository-root.helper.spec.ts --bail` proves normal checkout, project-local worktree, and externally located worktree paths resolve to their own local and shared repository roots, while a packaged Preview without Git or a release registry stays within its local fallback."
+  - "`bun test apps/preview/tests/editor.spec.ts --bail` proves selected registry rows use only the statically imported registry projection, apply the result to draft and final render jobs, and reject unsupported runtimes."
   - "`bun test apps/preview/tests/design.spec.ts --bail` proves the accessible row selector, projected HTML preview, incompatibility warning, and trust/runtime explanation are present."
-  - "`bun test apps/preview/tests/data-variant-preview.browser.spec.ts --bail` proves selected variant output reaches draft, print, and export, while invalid JSON, changed callbacks, and incompatible runtime disable projection without evaluating user code."
+  - "`bun test apps/preview/tests/data-variant-preview.browser.spec.ts --bail` proves selected variant output reaches draft, print, and downloadable PDF output, while invalid JSON and changed callbacks disable projection without evaluating user code."
 
 ## acceptance
 
-- `bun test libs/native/repository-root.helper.spec.ts --bail` proves normal checkout, project-local worktree, and externally located worktree paths resolve to their own local and shared repository roots without path-layout assumptions.
-- `bun test apps/preview/tests/editor.spec.ts --bail` proves selected registry rows use only the statically imported registry projection and apply the result to draft and final render jobs.
+- `bun test libs/native/repository-root.helper.spec.ts --bail` proves normal checkout, project-local worktree, and externally located worktree paths resolve to their own local and shared repository roots, while a packaged Preview without Git or a release registry stays within its local fallback.
+- `bun test apps/preview/tests/editor.spec.ts --bail` proves selected registry rows use only the statically imported registry projection, apply the result to draft and final render jobs, and reject unsupported runtimes.
 - `bun test apps/preview/tests/design.spec.ts --bail` proves the accessible row selector, projected HTML preview, incompatibility warning, and trust/runtime explanation are present.
-- `bun test apps/preview/tests/data-variant-preview.browser.spec.ts --bail` proves selected variant output reaches draft, print, and export, while invalid JSON, changed callbacks, and incompatible runtime disable projection without evaluating user code.
+- `bun test apps/preview/tests/data-variant-preview.browser.spec.ts --bail` proves selected variant output reaches draft, print, and downloadable PDF output, while invalid JSON and changed callbacks disable projection without evaluating user code.
 
 ## Ledger
 
