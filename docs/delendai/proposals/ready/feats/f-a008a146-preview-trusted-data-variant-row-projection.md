@@ -33,7 +33,7 @@ The Data workspace exposes JSON and callback editors but does not let users insp
 
 ### S1 — Project and preview a selected trusted registry row
 - **Status**: pending
-- **Files**: `new:apps/preview/src/client/data-variant-preview.ui.ts`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/application/preview-command.service.ts`, `new:apps/preview/tests/data-variant-preview.browser.spec.ts`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/design.spec.ts`
+- **Files**: `apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/tests/data-variant-preview.browser.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
