@@ -2,7 +2,7 @@
 id: x-07b5c5e2
 title: "Enable the DelendAI runner required for independent Batuta reviews"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: quality
 date: 2026-12-29
@@ -29,13 +29,14 @@ The swarm preset explicitly disables orchestrator-runner. A read-only free revie
 - global_gate: none
 
 ### S1 — Expose the runner through the project runtime
-- **Status**: pending
+- **Status**: review
 - **Files**: `delendai.config.json`
 - **Gate**: type
 - **Decisions**: Use the existing plugin entry. Check the effective runtime in the owned checkout and verify that the repository still requires independent review. Avoid adding a second scheduler or any local secret.
 - acceptance:
   - "Run `bun run validate` and verify the project configuration diff only enables the intended plugin."
   - "Run `delendai batuta start --help` and exercise a read-only review using the included quota. Record any separately blocked provider or queue with no fabricated verdict."
+- shipped-in: `7df81eb7d267`
 
 ## acceptance
 
