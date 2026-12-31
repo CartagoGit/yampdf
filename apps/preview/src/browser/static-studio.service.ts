@@ -10,6 +10,8 @@ import { galleryPdfLoader, gallerySource, type GalleryPdfEntry } from './gallery
 import { resolveBuiltinTemplateEntry } from '../client/template-gallery.registry.ts';
 import { STRINGS, type Lang } from '../client/i18n.ui.ts';
 import type { PdfViewerController } from '../client/components/pdf-viewer.controller.ts';
+import type { PdfMergeSnapshot } from '../client/pdf-merge.model.ts';
+import { inspectLocalPdf } from '../client/pdfview.ui.ts';
 import type { PdfFitMode } from '../client/pdfview.ui.ts';
 
 interface StudioBindings {
@@ -87,7 +89,8 @@ export function mountStaticStudio({
 	badge.className = 'viewer-source-label';
 	source.after(badge);
 	let lang = root.lang as Lang;
-	let original: GalleryPdfEntry | null = null;
+	let original: GalleryPdfEntry | 'mergePdfReady' | 'repeatPdfReady' | null = null;
+	const sourceLabel = () => STRINGS[typeof original === 'string' ? original : original ? 'galleryPdf' : 'browserDraft'][lang];
 	let pending: AbortController | undefined;
 	const studio = new URL('studio/', new URL(root.dataset.readerAssets!, location.href));
 	const loadPdf = galleryPdfLoader(studio);
@@ -96,13 +99,14 @@ export function mountStaticStudio({
 		const loading = !local && root.hasAttribute('data-gallery-loading');
 		const pdf = local || !!original || loading;
 		root.toggleAttribute('data-show-pdf', pdf);
-		root.toggleAttribute('data-gallery-pdf', !!original && !local);
+		root.toggleAttribute('data-gallery-pdf', !!original && typeof original !== 'string' && !local);
+		root.toggleAttribute('data-operation-pdf', typeof original === 'string' && !local);
 		viewer.setAttribute('aria-busy', String(loading));
-		measure(local ? null : original);
+		measure(local || typeof original === 'string' ? null : original);
 		viewer.hidden = !pdf;
 		back.hidden = !local;
 		badge.hidden = local || loading;
-		badge.textContent = STRINGS[original ? 'galleryPdf' : 'browserDraft'][lang];
+		badge.textContent = sourceLabel();
 		if (!pdf) fit();
 		else if (local) pdfViewer.setBrowserViewport(null);
 	};
@@ -138,6 +142,39 @@ export function mountStaticStudio({
 		}
 		show(!source.hidden);
 	};
+	const processPdf = async (inputs: readonly Uint8Array[], copies: number, expectedPages: number, signal: AbortSignal) => {
+		const { createBrowserPdfOperations } = await import('./pdf-operations.service.ts');
+		signal.throwIfAborted();
+		const operations = createBrowserPdfOperations(new URL(root.dataset.readerAssets!, location.href));
+		try {
+			const bytes = inputs.length === 1
+				? await operations.repeat(inputs[0]!, copies, { signal })
+				: await operations.merge(inputs, { signal });
+			const info = await inspectLocalPdf(bytes.slice(), signal);
+			if (info.pages !== expectedPages) throw new Error('Unexpected output page count');
+			const pdf = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ? bytes.buffer : bytes.slice().buffer;
+			const prepared = await pdfViewer.prepare({
+				pdf, info, publicationId: 'operation:' + crypto.randomUUID(), source: 'browser-operation',
+			}, 'fit-first-page', signal);
+			signal.throwIfAborted();
+			if (!prepared || !pdfViewer.publish(prepared)) throw new Error('Superseded PDF operation');
+			cancelLoad();
+			original = inputs.length === 1 ? 'repeatPdfReady' : 'mergePdfReady';
+			pdfViewer.setBrowserViewport(null);
+			pdfViewer.setFinalPdf(pdf);
+			pdfViewer.setEnabled(true, true);
+			show(false);
+		} finally {
+			operations.dispose();
+		}
+	};
+	const tools = {
+		current: () => pdfViewer.currentPdfFile(),
+		repeat: (entry: PdfMergeSnapshot['entries'][number], count: number, signal: AbortSignal) =>
+			processPdf([entry.bytes.copy()], count, entry.pageCount * count, signal),
+	};
+	const merge = (selection: PdfMergeSnapshot, signal: AbortSignal) =>
+		processPdf(selection.entries.map(entry => entry.bytes.copy()), 1, selection.totalPages, signal);
 	const loadOriginal = async () => {
 		const request = pending = new AbortController();
 		root.setAttribute('data-gallery-loading', '');
@@ -146,7 +183,7 @@ export function mountStaticStudio({
 			const input = gallerySource(html.value, css.value, styleType.value, size(), assets());
 			const candidate = await loadPdf(input, request.signal);
 			if (!candidate || request.signal.aborted || !source.hidden) return;
-			const prepared = await pdfViewer.prepare(candidate, 'fit-first-page');
+			const prepared = await pdfViewer.prepare(candidate, 'fit-first-page', request.signal);
 			if (!prepared || request.signal.aborted || !source.hidden) return;
 			if (!pdfViewer.publish(prepared)) return;
 			original = candidate.info;
@@ -261,7 +298,7 @@ export function mountStaticStudio({
 	const locales: Record<Lang, StudioLocale> = JSON.parse(root.dataset.studioLocales!);
 	const localize = (language: Lang) => {
 		lang = language;
-		badge.textContent = STRINGS[original ? 'galleryPdf' : 'browserDraft'][lang];
+		badge.textContent = sourceLabel();
 		const copy = locales[language];
 		root.dataset.tooLong = copy.tooLong;
 		root.dataset.printStarted = copy.printStarted;
@@ -271,5 +308,5 @@ export function mountStaticStudio({
 		localizeWorkspace(copy);
 	};
 	localize(root.lang as Lang);
-	return { canExport: () => ready, compiledLess: () => ready ? compiledLess : undefined, paint, schedule, pause, applyTemplate, localize, invalidate };
+	return { tools, merge, canExport: () => ready, compiledLess: () => ready ? compiledLess : undefined, paint, schedule, pause, applyTemplate, localize, invalidate };
 }

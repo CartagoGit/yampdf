@@ -1,9 +1,16 @@
 [data-static-studio] {
-	.operation-workspace, #pdfMergeMount,
+	&:not([data-pdf-operations]) {
+		#pdfMergeMount, #templateOpenMergeDialog { display: none; }
+	}
+	.pdf-merge {
+		&__browser { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; margin-bottom: var(--space-2); }
+		&__copies { max-width: 14rem; margin-block: var(--space-2); }
+	}
 	.summary-workspace__execution, .summary-workspace__provenance, .repeat-options,
 	.data-workspace__run { display: none; }
-	&:not([data-gallery-pdf], [data-gallery-loading]) { #measurementRailToggle, #openPdf, #downloadPdf { display: none; } }
-	&[data-gallery-pdf], &[data-gallery-loading] {
+	&:not([data-gallery-pdf], [data-gallery-loading]) { #measurementRailToggle { display: none; } }
+	&:not([data-gallery-pdf], [data-operation-pdf]) { #openPdf, #downloadPdf { display: none; } }
+	&[data-gallery-pdf], &[data-operation-pdf], &[data-gallery-loading] {
 		.viewer-title { display: none; }
 		.viewer-source-label { font-size: .75rem; white-space: nowrap; color: var(--muted); }
 	}
@@ -20,7 +27,11 @@
 	}
 	#viewer:not([hidden]) + .studio-output { display: none; }
 	#viewer[hidden] { display: none; }
-	.editor-panel-head__actions { display: flex; }
+	.editor-panel-head__actions {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		@media (max-width: 1080px) { grid-template-columns: minmax(0, 1fr); }
+	}
 	.editor-panel-head__tabs {
 		.editor-tabs-spacer { display: none; }
 		.editor-tabs-secondary { padding-left: 0; border-left: 0; }

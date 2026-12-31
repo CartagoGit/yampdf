@@ -231,7 +231,10 @@ function selectCapabilityOperation(operationId: string, persist = true): void {
 		return row;
 	}));
 	document.documentElement.dataset.selectedOperation = operation.id;
-	if (persist) localStorage.setItem('yampdf-operation', operation.id);
+	if (persist) {
+		localStorage.setItem('yampdf-operation', operation.id);
+		if (browserOutput && (operation.id === 'merge' || operation.id === 'repeat')) void renderMergeControl(true);
+	}
 	for (const button of templateOperationGroups.querySelectorAll<HTMLButtonElement>('[data-operation-id]')) {
 		button.classList.toggle('template-operations__chip--active', button.dataset.operationId === operation.id);
 	}
@@ -425,7 +428,7 @@ function applyI18n(): void {
 	renderSdkExecutionChoices();
 	if (installedCapabilityCatalog) {
 		if (staticStudio) populateStudioLanguages(installedCapabilityCatalog);
-		else populateCapabilityOperations(installedCapabilityCatalog);
+		populateCapabilityOperations(installedCapabilityCatalog);
 	}
 	if (templateFeature.isDialogOpen) templateFeature.renderTemplateManager();
 	if (dataFeature.isDialogOpen) dataFeature.renderDataPresetManager();
@@ -439,11 +442,24 @@ type MergeControl = typeof import('../client/components/pdf-merge.component.tsx'
 let mergeControl: MergeControl | undefined;
 let mergeLoading = false;
 
-async function renderMergeControl(): Promise<void> {
-	if (staticStudio || mergeLoading) return;
+async function renderMergeControl(open = false): Promise<void> {
+	if (mergeLoading) return;
 	const mount = document.getElementById('pdfMergeMount');
 	if (!mount) return;
 	const shortcut = $<HTMLButtonElement>('templateOpenMergeDialog');
+	if (staticStudio && !document.documentElement.hasAttribute('data-pdf-operations')) {
+		shortcut.disabled = true;
+		return;
+	}
+	if (staticStudio && !mergeControl && !open) {
+		// Defer the file queue, SDK examples and worker until the first request.
+		render(h('button', {
+			type: 'button', class: 'btn pdf-merge__trigger', 'aria-haspopup': 'dialog',
+			onClick: () => void renderMergeControl(true),
+		}, t('pdfTools', lang)), mount);
+		shortcut.disabled = false;
+		return;
+	}
 	// Only the first mount is asynchronous. Later locale changes must update
 	// the open dialog and its clipboard binding in the same event turn.
 	if (!mergeControl) {
@@ -464,10 +480,16 @@ async function renderMergeControl(): Promise<void> {
 		lang,
 		catalog: installedCapabilityCatalog,
 		countPages: inspectUploadPageCount,
-		merge: (selection, signal, reportProgress) => previewCommand.mergePdfs(selection, signal, reportProgress),
+		...(browserOutput ? { browserTools: browserOutput.tools } : {}),
+		merge: (selection, signal, reportProgress) => {
+			if (!staticStudio) return previewCommand.mergePdfs(selection, signal, reportProgress);
+			if (!browserOutput || selection.mode !== 'inline') throw new Error('Browser PDF tools unavailable');
+			return browserOutput.merge(selection, signal);
+		},
 	}), mount);
 	shortcut.disabled = false;
 	shortcut.removeAttribute('title');
+	if (open) mount.querySelector<HTMLButtonElement>('.pdf-merge__trigger')?.click();
 }
 function applyTheme(animate = false): void {
 	applyAppTheme(document.documentElement, theme, animate);
@@ -1478,6 +1500,7 @@ else {
 	void catalogReady.then(() => {
 		if (!installedCapabilityCatalog) return;
 		populateStudioLanguages(installedCapabilityCatalog);
+		populateCapabilityOperations(installedCapabilityCatalog);
 		for (const refresh of refreshSuggestions) refresh();
 		syncDropdowns();
 		summaryFeature.render();

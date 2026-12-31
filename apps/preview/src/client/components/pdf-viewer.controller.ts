@@ -75,7 +75,7 @@ export interface ViewerCandidate {
 	readonly info: ViewerPdfInfo;
 	readonly publicationId: string;
 	readonly verifiedPdfSha256?: string;
-	readonly source?: 'local';
+	readonly source?: 'local' | 'browser-operation';
 }
 
 export interface PreparedViewer {
@@ -90,7 +90,7 @@ export interface PreparedViewer {
 	readonly contentSha256: string;
 	readonly replacePdf: boolean;
 	readonly info: ViewerPdfInfo;
-	readonly source?: 'local';
+	readonly source?: 'local' | 'browser-operation';
 }
 
 interface ViewerSourceSnapshot {
@@ -252,6 +252,12 @@ export class PdfViewerController {
 		this.returnToPreviewButton = this.element('returnToPreview');
 		this.localPdfStatus = this.element('localPdfStatus');
 		this.wireEvents();
+	}
+
+	currentPdfFile(): (() => File) | null {
+		const pdf = this.pdf;
+		return pdf && pdfIsBytes(pdf) && this.pageCount && !this.browserViewport
+			? () => new File([pdf], 'preview.pdf', { type: 'application/pdf' }) : null;
 	}
 
 	get hasPdf(): boolean {
@@ -421,7 +427,8 @@ export class PdfViewerController {
 		this.renderFitMode();
 	}
 
-	async prepare(candidate?: ViewerCandidate, placement?: 'fit-first-page'): Promise<PreparedViewer | null> {
+	async prepare(candidate?: ViewerCandidate, placement?: 'fit-first-page', signal?: AbortSignal): Promise<PreparedViewer | null> {
+		if (signal?.aborted) return null;
 		const sourcePdf = candidate?.pdf ?? this.pdf;
 		const pageCount = candidate?.info.pages ?? this.pageCount;
 		if (!sourcePdf || pageCount === 0) return null;
@@ -438,6 +445,8 @@ export class PdfViewerController {
 		this.rasterController?.abort();
 		const controller = new AbortController();
 		this.rasterController = controller;
+		const abort = () => controller.abort();
+		signal?.addEventListener('abort', abort, { once: true });
 		const candidateGeometry = candidate ? boundsFromInfo(candidate.info) : undefined;
 		const fitRequested = placement === 'fit-first-page' || (this.initialFitPending && !this.localMode);
 		let firstPageZoom: number | undefined;
@@ -471,11 +480,13 @@ export class PdfViewerController {
 				rasterBudget,
 				fittedDocument,
 			});
+			controller.signal.throwIfAborted();
 		} catch (error) {
 			if (error instanceof DOMException && error.name === 'AbortError') return null;
 			if (documentRevision !== this.documentRevision || renderRevision !== this.renderRevision) return null;
 			throw error;
 		} finally {
+			signal?.removeEventListener('abort', abort);
 			if (this.rasterController === controller) {
 				this.rasterController = null;
 				if (this.windowRenderPending) this.scheduleWindowRender();
@@ -506,6 +517,11 @@ export class PdfViewerController {
 				this.localReturnSource = this.finalSource ?? (this.pdf ? this.snapshot(this.pdf, this.exportable && this.finalPdfUrl !== null) : null);
 				this.localReturnExportable = this.exportable && this.finalPdfUrl !== null;
 			}
+		} else if (prepared.replacePdf && prepared.source === 'browser-operation') {
+			this.localMode = false;
+			this.localReturnSource = null;
+			this.localReturnExportable = false;
+			this.localPdfStatus.hidden = true;
 		} else if (this.localMode && prepared.replacePdf) {
 			const snapshot = {
 				pdf: prepared.pdf,
