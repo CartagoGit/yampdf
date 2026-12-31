@@ -38,6 +38,8 @@ test("printing the edited studio frame uses its physical paper independently of 
         { selection: "A5", css: "@media print { @page :first { size: Letter !important; margin-left: 11mm } }", w: 148, h: 210, margin: true },
         { selection: "css", css: "@page { size: A5 } @media print { @supports (display:grid) { @page { size: A4 landscape } } }", w: 297, h: 210 },
         { selection: "css", css: "@page :first { size: A5 landscape } @page { size: Letter } @media screen { @page :first { size: A3 } }", w: 210, h: 148 },
+        { selection: "css", css: ":root { --stock: A5 } @page { size: var(--stock) }", w: 148, h: 210 },
+        { selection: "css", css: "html { direction: rtl } @page :left { size: A5 } @page :right { size: Letter }", w: 148, h: 210 },
         { selection: "css", css: "@layer paper { @page { size: Letter !important } } @page { size: A5 }", w: 215.9, h: 279.4 },
       ];
       const frames = await browser.client.evaluate(`(async () => {

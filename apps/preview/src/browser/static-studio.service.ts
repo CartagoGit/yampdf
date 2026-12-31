@@ -1,5 +1,5 @@
 import { localizeWorkspace, type StudioLocale } from '../../../../libs/app-shell/workspace-navigation.ui.ts';
-import { BROWSER_PREVIEW_SOURCE_LIMIT, browserPageSize, browserPreviewShellDocument } from './browser-preview.model.ts';
+import { BROWSER_PREVIEW_SOURCE_LIMIT, browserPreviewShellDocument } from './browser-preview.model.ts';
 import { paintBrowserDocument } from './browser-preview.ui.ts';
 import { studioStyleCompiler } from './studio-style.service.ts';
 import { styleSourceDiagnosticFromError, type StyleSourceDiagnostic } from '../client/code-diagnostics.ui.ts';
@@ -188,9 +188,8 @@ export function mountStaticStudio({
 				document.getElementById('status')!.textContent = STRINGS.customSizeInvalid[lang];
 				return;
 			}
-			dimensions = browserPageSize(selected, compiled);
 			const images = Object.fromEntries(assets().map(asset => [asset.alias, asset.dataUrl]));
-			paintBrowserDocument(doc, style, html.value, compiled, images, dimensions, selected === 'css');
+			dimensions = paintBrowserDocument(doc, style, html.value, compiled, images, selected);
 			print.disabled = false;
 			setCodeState('previewApplied', 'ok');
 			fit();
