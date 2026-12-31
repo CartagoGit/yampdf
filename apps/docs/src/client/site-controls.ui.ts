@@ -78,6 +78,7 @@ if (playground) {
   const executionField = playground.querySelector<HTMLElement>("[data-playground-execution-field]");
   const records = [...playground.querySelectorAll<HTMLTemplateElement>("template[data-playground-record]")];
   const output = playground.querySelector<HTMLElement>("[data-playground-output]");
+  const resultStatus = playground.querySelector<HTMLElement>("[data-playground-status]");
   let selectedRecord: HTMLTemplateElement | undefined;
 
   if (operationSelect && languageSelect && exampleSelect && code && entrypoint && setup && guide && records.length > 0) {
@@ -119,6 +120,10 @@ if (playground) {
             panel?.animate([{ opacity: .8, translate: "0 .4rem" }, { opacity: 1, translate: "0 0" }],
               { duration: 220, easing: "ease-out" });
           }
+        }
+        if (selectedRecord && resultStatus) {
+          resultStatus.textContent = [languageSelect, exampleSelect]
+            .map(select => select.selectedOptions[0]?.textContent).join(" · ");
         }
         selectedRecord = record;
       }
