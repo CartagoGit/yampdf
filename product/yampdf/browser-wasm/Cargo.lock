@@ -842,6 +842,7 @@ version = "0.1.0"
 dependencies = [
  "jpeg-decoder",
  "jpeg-encoder",
+ "libc",
  "lopdf",
  "serde",
  "serde_json",

@@ -39,6 +39,39 @@
     gap: var(--space-2) var(--space-4);
   }
 
+  &__aggregates {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .25rem .625rem;
+
+    > span { font-size: .8125rem; }
+
+    a {
+      display: inline-flex;
+      align-items: center;
+      gap: .25rem;
+      min-height: 2.5rem;
+      padding-inline: .25rem;
+      color: var(--ink);
+      font-size: .875rem;
+      text-decoration: none;
+      border-radius: .625rem;
+      transition: background-color var(--speed), color var(--speed);
+
+      &:hover, &:focus-visible {
+        color: var(--accent-text);
+        background-color: color-mix(in srgb, var(--accent) 12%, transparent);
+      }
+    }
+
+    strong { font-variant-numeric: tabular-nums; }
+
+    @media (max-width: 24rem) {
+      > span { flex-basis: 100%; }
+    }
+  }
+
   &__disclosure {
     min-width: 0;
     border-block-end: 1px solid var(--line-soft);
