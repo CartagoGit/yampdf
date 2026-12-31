@@ -393,8 +393,21 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
                   content.scrollTop = 320;
                   const style = getComputedStyle(bar, '::after');
                   const fixed = content.scrollTop > 0 && top === bar.getBoundingClientRect().top;
+                  const footer = document.querySelector(".site-footer");
+                  const fade = getComputedStyle(footer, '::after');
+                  const article = content.getBoundingClientRect();
+                  const padding = getComputedStyle(content);
+                  // Desktop articles scroll independently. Both surfaces must cross the
+                  // clip edge while leaving enough room for keyboard focus at either end.
+                  const overlapTop = bar.getBoundingClientRect().bottom - parseFloat(style.bottom) - article.top;
+                  const overlapBottom = article.bottom - footer.getBoundingClientRect().top - parseFloat(fade.top);
+                  const blends = content === document.scrollingElement || (
+                    overlapTop > 0 && parseFloat(padding.scrollPaddingTop) >= overlapTop &&
+                    overlapBottom > 0 && parseFloat(padding.scrollPaddingBottom) >= overlapBottom &&
+                    style.pointerEvents === 'none' && fade.pointerEvents === 'none'
+                  );
                   content.scrollTop = 0;
-                  return fixed && style.backgroundColor !== "rgba(0, 0, 0, 0)" && style.maskImage.includes("linear-gradient") &&
+                  return fixed && blends && style.backgroundColor !== "rgba(0, 0, 0, 0)" && style.maskImage.includes("linear-gradient") &&
                     (!CSS.supports("backdrop-filter: blur(1px)") || style.backdropFilter.includes("blur("));
                 })()`)).toBe(true);
                 const copied = await browser.client.evaluate(`(async () => {
