@@ -179,15 +179,6 @@ export class PreviewCommandService {
 			this.dataVariantRowNumber.value = '';
 			this.setDataVariantRowIndex(null);
 		});
-		for (const id of ['repeatData', 'repeatTemplate', 'sdkLang']) {
-			const control = document.getElementById(id);
-			const refresh = () => {
-				this.dependencies.syncDocumentState();
-				this.refreshDataVariantRowPreview();
-			};
-			control?.addEventListener('input', refresh);
-			control?.addEventListener('change', refresh);
-		}
 		this.refreshDataVariantRowPreview();
 		if (document.documentElement.dataset.staticStudio === undefined) {
 			// Restoring the initial template can supersede an early render.
@@ -1099,7 +1090,7 @@ export class PreviewCommandService {
 		this.dependencies.markPreviewDirty();
 	}
 
-	private refreshDataVariantRowPreview(): void {
+	refreshDataVariantRowPreview(): void {
 		const state = this.dependencies.documentState.read();
 		const { isArray: validArray, rows: data } = this.readDataRows(state.dataJson);
 		const useRowJump = validArray && data.length > MAX_DATA_VARIANT_ROW_OPTIONS;
