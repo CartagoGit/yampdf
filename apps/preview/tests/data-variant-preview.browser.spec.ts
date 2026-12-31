@@ -3,7 +3,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { BUILTIN_DATA_PRESETS } from '../src/client/data-presets.ui.ts';
-import { TRUSTED_DATA_VARIANT_PROJECTION } from '../src/client/data-variant-preview.ui.ts';
+import { projectTrustedDataVariantRow, TRUSTED_DATA_VARIANT_PROJECTION } from '../src/client/data-variant-preview.ui.ts';
+import { BUILTIN_EXAMPLES } from '../src/client/examples.ui.ts';
 import { preparePreviewTestBrowser } from '../../../libs/native/native.helper.ts';
 import { repositoryRootsFrom } from '../../../libs/native/repository-root.helper.ts';
 import { openOwnedPreviewBrowser, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
@@ -13,6 +14,10 @@ const ROOT = join(HERE, '../../..');
 const BROWSER_FIXTURE_ROOT = repositoryRootsFrom(ROOT).sharedRoot;
 const INVOICE_VARIANT = BUILTIN_DATA_PRESETS.find(({ id }) => id === 'invoice-research');
 if (!INVOICE_VARIANT) throw new Error('The invoice data variant is missing from the bundled registry');
+const INVOICE_TEMPLATE = BUILTIN_EXAMPLES.find(({ id }) => id === 'invoice');
+if (!INVOICE_TEMPLATE) throw new Error('The invoice template is missing from the bundled registry');
+const EDITED_INVOICE = { ...(INVOICE_VARIANT.data[0] as Record<string, unknown>), copy: 'Edited invoice from local row preview', invoiceNumber: 'INV-ROW-701' };
+const EXPECTED_PROJECTED_HTML = projectTrustedDataVariantRow(EDITED_INVOICE, { html: INVOICE_TEMPLATE.html }).html;
 let enginePath = '';
 let server: PreviewServer | null = null;
 let owned: OwnedPreviewBrowser | null = null;
@@ -57,7 +62,7 @@ test('trusted invoice row reaches draft, final PDF and exported source without r
 		startupError: (error, width, height, diagnostic) => `Data variant browser ${width}x${height}: ${String(error)}\n${diagnostic}`,
 		defaultEvaluateTimeoutMs: 5_000,
 		evaluateTimeoutMessage: (_expression, ms) => `Data variant browser evaluation exceeded ${ms} ms`,
-		readyExpression: "document.getElementById('dataVariantRow') !== null",
+		readyExpression: "document.readyState === 'complete' && document.getElementById('lang')?.classList.contains('dd-native') && document.getElementById('dataVariantRow') !== null",
 	});
 	const { client } = owned;
 	await client.evaluate(`(() => {
@@ -94,6 +99,14 @@ test('trusted invoice row reaches draft, final PDF and exported source without r
 		row.dispatchEvent(new Event('change', { bubbles: true }));
 	})()`);
 	await waitFor(async () => await client.evaluate(`document.getElementById('dataVariantProjectedHtml').textContent.includes('INV-ROW-701')`) ? true : null);
+	expect(await client.evaluate(`document.getElementById('dataVariantProjectedHtml').textContent`)).toBe(EXPECTED_PROJECTED_HTML);
+	expect(await client.evaluate(`({ copyDisabled: document.getElementById('copyDataVariantHtml').disabled, expandAvailable: document.querySelectorAll('#copyDataVariantHtml ~ button[aria-haspopup="dialog"]').length === 1 })`)).toEqual({ copyDisabled: false, expandAvailable: true });
+	const expandedSource = await client.evaluate(`(() => {
+		document.querySelector('#copyDataVariantHtml ~ button[aria-haspopup="dialog"]')?.click();
+		return document.querySelector('.code-focus__pane pre code')?.textContent ?? '';
+	})()`);
+	expect(expandedSource).toBe(EXPECTED_PROJECTED_HTML);
+	await client.evaluate(`document.querySelector('.code-focus [data-code-action="restore"]')?.click()`);
 	const previewJob = await waitFor(async () => await client.evaluate(`window.__dataVariantJobs.find(({ url, job }) => url.startsWith('/api/preview') && job.documents?.[0]?.html?.includes('INV-ROW-701'))`) as { job: { documents: Array<{ html?: string }> } } | undefined ?? null);
 	expect(previewJob.job.documents[0]?.html).toContain('Edited invoice from local row preview');
 
@@ -106,6 +119,7 @@ test('trusted invoice row reaches draft, final PDF and exported source without r
 	await waitFor(async () => await client.evaluate(`document.getElementById('dataVariantRowStatus').dataset.state === 'warning'`) ? true : null);
 	expect(await client.evaluate('window.__dataVariantUserCallbackRan')).toBe(false);
 	expect(await client.evaluate(`document.getElementById('dataVariantProjectedHtml').textContent`)).toBe('');
+	expect(await client.evaluate(`document.getElementById('copyDataVariantHtml').disabled`)).toBe(true);
 	await client.evaluate(`(() => { const input = document.getElementById('repeatTemplate'); input.value = ${JSON.stringify(initialCallback)}; input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
 	await waitFor(async () => await client.evaluate(`document.getElementById('dataVariantProjectedHtml').textContent.includes('INV-ROW-701')`) ? true : null);
 	const invalidDataPreview = await client.evaluate(`(() => {
@@ -115,14 +129,25 @@ test('trusted invoice row reaches draft, final PDF and exported source without r
 		return {
 			state: document.getElementById('dataVariantRowStatus').dataset.state,
 			html: document.getElementById('dataVariantProjectedHtml').textContent,
+			rowHidden: document.getElementById('dataVariantRow').closest('label').hidden,
 		};
 	})()`);
-	expect(invalidDataPreview).toEqual({ state: 'warning', html: '' });
+	expect(invalidDataPreview).toEqual({ state: 'warning', html: '', rowHidden: true });
 	expect(await client.evaluate('window.__dataVariantUserCallbackRan')).toBe(false);
+	const emptyDataPreview = await client.evaluate(`(() => {
+		const input = document.getElementById('repeatData');
+		input.value = '[]';
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+		return { rowHidden: document.getElementById('dataVariantRow').closest('label').hidden, status: document.getElementById('dataVariantRowStatus').textContent };
+	})()`);
+	expect(emptyDataPreview).toEqual({ rowHidden: true, status: 'The current JSON array has no rows.' });
 	await client.evaluate(`(() => {
 		const input = document.getElementById('repeatData');
 		input.value = JSON.stringify([{ copy: 'Edited invoice from local row preview', invoiceNumber: 'INV-ROW-701' }]);
 		input.dispatchEvent(new Event('input', { bubbles: true }));
+		const row = document.getElementById('dataVariantRow');
+		row.value = '0';
+		row.dispatchEvent(new Event('change', { bubbles: true }));
 	})()`);
 	await waitFor(async () => await client.evaluate(`document.getElementById('dataVariantProjectedHtml').textContent.includes('INV-ROW-701')`) ? true : null);
 	const publicationBefore = await client.evaluate('document.documentElement.dataset.committedPublicationId ?? ""');

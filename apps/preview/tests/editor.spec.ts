@@ -8,6 +8,7 @@ import { sourceDiagnosticFromError, styleSourceDiagnosticFromError, validateBrow
 import { BUILTIN_EXAMPLES, loadUserExamples, saveUserExample, updateUserExample, deleteUserExample, allExamples, examplePublicationIdentity, exportUserExamples, importUserExamples, parseTemplateArchive, TEMPLATE_ARCHIVE_FORMAT, TEMPLATE_ARCHIVE_VERSION, type StorageAdapter } from '../src/client/examples.ui.ts';
 import { BUILTIN_DATA_PRESETS } from '../src/client/data-presets.ui.ts';
 import { projectTrustedDataVariantRow, supportsTrustedDataVariantProjection, TRUSTED_DATA_VARIANT_PROJECTION } from '../src/client/data-variant-preview.ui.ts';
+import dataVariantsRegistry from '../templates/data-variants.registry.json';
 import { ACTUAL_TEMPLATE_ID, DuplicateRecordNameError, selectTemplateRecordIdentity, templateManagerEntries } from '../src/client/template-manager.ui.ts';
 import { createPublicationIdentity } from '../src/client/publication-identity.model.ts';
 import { buildSdkSourceSet } from '../src/client/sdk-source.registry.ts';
@@ -55,6 +56,9 @@ describe('trusted registry row projection', () => {
 		expect(preset?.data[0]).toBeDefined();
 		const row = { ...(preset?.data[0] as Record<string, unknown>), copy: '<script>changed</script>', invoiceNumber: 'INV<&"' };
 		const projected = projectTrustedDataVariantRow(row, { html: invoice!.html });
+		// Execute only the checked-in trusted registry in this Bun test; browser flows never compile callbacks.
+		const bundledRegistryProject = new Function('item', 'base', dataVariantsRegistry.projection) as (item: unknown, base: { html: string }) => { html: string };
+		expect(projected).toEqual(bundledRegistryProject(row, { html: invoice!.html }));
 		expect(projected.html).toContain('&lt;script&gt;changed&lt;/script&gt;');
 		expect(projected.html).toContain('INV&lt;&amp;&quot;');
 		expect(projected.html).not.toContain('<script>changed</script>');

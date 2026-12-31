@@ -82,6 +82,16 @@ test('a packaged app without repository markers stays within its local fallback'
 	expect(productCorePath(packageRoot)).toBe(join(packageRoot, 'core'));
 });
 
+test('a checkout with a release registry never falls back when product paths are invalid', () => {
+	const root = temporaryRoot();
+	mkdirSync(join(root, 'releases'), { recursive: true });
+	mkdirSync(join(root, 'core'), { recursive: true });
+	writeFileSync(join(root, 'releases/components.json'), '{"components":{}}');
+	writeFileSync(join(root, 'core/Cargo.toml'), '[package]\nname = "wrong-fallback"\n');
+
+	expect(() => productCorePath(root)).toThrow('component core has no valid relative path');
+});
+
 test('a fallback outside the starting tree is rejected before resolving another checkout', () => {
 	const container = temporaryRoot();
 	const checkoutRoot = join(container, 'checkout');

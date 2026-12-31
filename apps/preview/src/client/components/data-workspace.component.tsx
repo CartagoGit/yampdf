@@ -39,7 +39,7 @@ export function DataWorkspaceComponent() {
 							<p id="dataVariantRowStatus" className="data-variant-preview__status" role="status" aria-live="polite" data-i18n="dataVariantPreviewHint">Choose a row to apply its trusted registry projection to the local preview and final output.</p>
 							<p className="data-variant-preview__trust" data-i18n="dataVariantTrustNote">This uses the bundled registry projection locally. Custom callbacks in other languages run through the SDK or CLI.</p>
 							<div className="data-variant-preview__html" aria-labelledby="dataVariantHtmlLabel">
-								<span id="dataVariantHtmlLabel" className="field-label" data-i18n="dataVariantProjectedHtml">Projected HTML</span>
+								<div className="data-workspace__preset-head"><span id="dataVariantHtmlLabel" className="field-label" data-i18n="dataVariantProjectedHtml">Projected HTML</span><CopyCodeControlComponent id="copyDataVariantHtml" statusId="copyDataVariantHtmlStatus" /></div>
 								<pre id="dataVariantProjectedHtml" tabIndex={0} />
 							</div>
 						</section>

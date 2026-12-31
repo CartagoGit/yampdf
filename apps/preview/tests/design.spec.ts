@@ -198,8 +198,12 @@ test('Data workspace exposes an accessible trusted registry row preview', () => 
 	expect(markup).toContain('id="dataVariantRow"');
 	expect(markup).toContain('aria-describedby="dataVariantRowStatus"');
 	expect(markup).toContain('id="dataVariantProjectedHtml"');
+	expect(markup).toContain('id="copyDataVariantHtml"');
+	expect(markup).toContain('id="copyDataVariantHtmlStatus"');
 	expect(markup).toContain('role="status" aria-live="polite"');
 	expect(markup).toContain('data-i18n="dataVariantTrustNote"');
+	expect(STRINGS.copyCodeTitle).toMatchObject({ en: 'Copy source code', es: 'Copiar código fuente', fr: 'Copier le code source', pt: 'Copiar código-fonte' });
+	expect(STRINGS.dataVariantRowLabel).toMatchObject({ fr: 'Prévisualiser une ligne de données', pt: 'Pré-visualizar uma linha de dados' });
 	expect(STRINGS.dataVariantCallbackIncompatible.en).toContain('SDK or CLI');
 	expect(STRINGS.dataVariantCallbackIncompatible.es).toContain('SDK o CLI');
 });
@@ -521,9 +525,10 @@ async function navigateBrowser(width: number, height: number): Promise<void> {
 test('export controls keep matching heights across SDK choices', async () => {
 	for (const width of [1440, 960, 390, 320]) {
 		await navigateBrowser(width, 900);
+		await waitFor(async () => await browser!.evaluate(`document.getElementById('summaryLanguage').options.length > 0`) === true ? true : null, 30_000);
 		expect(await browser!.evaluate(inspectExportControls), String(width)).toEqual([]);
 	}
-}, 60_000);
+}, 120_000);
 
 test('stacked panel shortcuts move keyboard focus without changing the URL', async () => {
 	for (const [width, height, reducedMotion] of [[320, 568, true], [390, 844, false], [960, 844, true], [961, 844, true], [1440, 900, false]] as const) {

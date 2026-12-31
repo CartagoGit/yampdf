@@ -24,14 +24,7 @@ export interface ProductPaths {
 /** Resolve the core source for a checkout or an extracted package layout. */
 export function productCorePath(repoRoot: string): string {
 	const root = resolve(repoRoot);
-	if (existsSync(join(root, 'releases/components.json'))) {
-		try {
-			const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { name?: unknown };
-			if (manifest.name === 'yampdf') return productPaths(root).core;
-		} catch {
-			// Package layouts without the repository manifest use their local core path below.
-		}
-	}
+	if (existsSync(join(root, 'releases/components.json'))) return productPaths(root).core;
 	for (const candidate of [join(root, 'core'), join(root, 'product/yampdf/core')]) {
 		if (existsSync(join(candidate, 'Cargo.toml'))) return candidate;
 	}

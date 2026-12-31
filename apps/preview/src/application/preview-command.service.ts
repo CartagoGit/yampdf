@@ -35,6 +35,8 @@ import type { SessionGeneration } from '../domain/document-publication.model.ts'
 import { createPdfRangeSource } from '../client/pdf-range-source.ui.ts';
 import type { SelectedStyleSource } from '../domain/selected-style.model.ts';
 import { imageEvidenceForPublication, type PublishedImageEvidence } from '../domain/image-evidence.model.ts';
+import { bindCopyCodeControl } from '../client/copy-code.ui.ts';
+import { highlightHtml } from '../client/highlight.ui.ts';
 
 interface LocalMergeReceipt {
 	readonly ok: boolean;
@@ -111,6 +113,9 @@ export class PreviewCommandService {
 	private readonly dataVariantRow: HTMLSelectElement;
 	private readonly dataVariantProjectedHtml: HTMLPreElement;
 	private readonly dataVariantRowStatus: HTMLParagraphElement;
+	private readonly dataVariantRowLabel: HTMLLabelElement;
+	private readonly dataVariantCopyButton: HTMLButtonElement;
+	private dataVariantProjectedSource = '';
 
 	constructor(private readonly dependencies: PreviewCommandDependencies) {
 		const runButton = document.getElementById('runProjection');
@@ -119,7 +124,10 @@ export class PreviewCommandService {
 		const dataVariantRow = document.getElementById('dataVariantRow');
 		const dataVariantProjectedHtml = document.getElementById('dataVariantProjectedHtml');
 		const dataVariantRowStatus = document.getElementById('dataVariantRowStatus');
-		if (!runButton || !renderButton || !renderLabel || !dataVariantRow || !dataVariantProjectedHtml || !dataVariantRowStatus) {
+		const dataVariantRowLabel = dataVariantRow?.closest('label');
+		const copyDataVariantHtml = document.getElementById('copyDataVariantHtml');
+		const copyDataVariantHtmlStatus = document.getElementById('copyDataVariantHtmlStatus');
+		if (!runButton || !renderButton || !renderLabel || !dataVariantRow || !dataVariantProjectedHtml || !dataVariantRowStatus || !dataVariantRowLabel || !copyDataVariantHtml || !copyDataVariantHtmlStatus) {
 			throw new Error('Missing Preview command controls');
 		}
 		this.runButton = runButton as HTMLButtonElement;
@@ -128,6 +136,15 @@ export class PreviewCommandService {
 		this.dataVariantRow = dataVariantRow as HTMLSelectElement;
 		this.dataVariantProjectedHtml = dataVariantProjectedHtml as HTMLPreElement;
 		this.dataVariantRowStatus = dataVariantRowStatus as HTMLParagraphElement;
+		this.dataVariantRowLabel = dataVariantRowLabel;
+		this.dataVariantCopyButton = copyDataVariantHtml as HTMLButtonElement;
+		this.dataVariantCopyButton.disabled = true;
+		bindCopyCodeControl({
+			button: this.dataVariantCopyButton,
+			status: copyDataVariantHtmlStatus,
+			source: () => this.dataVariantProjectedSource,
+			language: dependencies.language,
+		});
 		this.runButton.addEventListener('click', () => void this.executeProjectionDraft());
 		this.dataVariantRow.addEventListener('change', () => this.setDataVariantRowSelection());
 		for (const id of ['repeatData', 'repeatTemplate', 'sdkLang']) {
@@ -1015,9 +1032,12 @@ export class PreviewCommandService {
 			});
 		}
 		if (this.dataVariantRow.options[0]) this.dataVariantRow.options[0].textContent = t('dataVariantRowAll', this.dependencies.language());
+		this.dataVariantRowLabel.hidden = !validArray || data.length === 0;
 		const rowIndex = state.dataVariantRowIndex;
 		this.dataVariantRow.value = rowIndex !== null && rowIndex < data.length ? String(rowIndex) : '';
-		this.dataVariantProjectedHtml.textContent = '';
+		this.dataVariantProjectedSource = '';
+		this.dataVariantProjectedHtml.replaceChildren();
+		this.dataVariantCopyButton.disabled = true;
 		this.dataVariantRowStatus.removeAttribute('data-state');
 		if (rowIndex === null) {
 			this.dataVariantRowStatus.textContent = !validArray
@@ -1028,7 +1048,13 @@ export class PreviewCommandService {
 			return;
 		}
 		if (!validArray) {
+			if (state.dataVariantRowIndex !== null) this.dependencies.documentState.update({ dataVariantRowIndex: null });
 			this.setDataVariantRowWarning('dataVariantDataInvalid');
+			return;
+		}
+		if (data.length === 0) {
+			if (state.dataVariantRowIndex !== null) this.dependencies.documentState.update({ dataVariantRowIndex: null });
+			this.dataVariantRowStatus.textContent = t('dataVariantNoRows', this.dependencies.language());
 			return;
 		}
 		if (!supportsTrustedDataVariantProjection(state.projectionRuntime, state.projection)) {
@@ -1037,11 +1063,14 @@ export class PreviewCommandService {
 		}
 		const row = data[rowIndex];
 		if (row === undefined) {
+			this.dependencies.documentState.update({ dataVariantRowIndex: null });
 			this.setDataVariantRowWarning('dataVariantNoRows');
 			return;
 		}
 		const projected = projectTrustedDataVariantRow(row, { html: state.html });
-		this.dataVariantProjectedHtml.textContent = projected.html ?? '';
+		this.dataVariantProjectedSource = projected.html ?? '';
+		this.dataVariantProjectedHtml.innerHTML = highlightHtml(this.dataVariantProjectedSource);
+		this.dataVariantCopyButton.disabled = this.dataVariantProjectedSource.length === 0;
 		this.dataVariantRowStatus.textContent = t('dataVariantPreviewReady', this.dependencies.language());
 	}
 
