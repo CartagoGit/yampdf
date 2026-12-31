@@ -46,14 +46,16 @@ async function makeReceipt() {
   return { directory, receipt, save, artifact };
 }
 
-test("verifies the six real catalog coordinates, input-source identities and bounded output bytes", async () => {
+test("verifies the real catalog coordinates across seven SDK languages, input-source identities and bounded output bytes", async () => {
   const { directory } = await makeReceipt();
   const verified = await verifyPlaygroundOutputs(directory, revision, catalog, workerSha256);
+  const common = ["merge/merge-documents", "inspect/inspect-pages"];
+  const extended = [...common, "arrangePages/arrange-pages", "compose/compose-sheet"];
   expect([...verified.keys()]).toEqual([
-    "ts/merge/merge-documents", "ts/inspect/inspect-pages",
-    "python/merge/merge-documents", "python/inspect/inspect-pages",
-    "php/merge/merge-documents", "php/inspect/inspect-pages",
+    ...["ts", "js", "python", "php"].flatMap(language => extended.map(key => `${language}/${key}`)),
+    ...["go", "java", "dotnet"].flatMap(language => common.map(key => `${language}/${key}`)),
   ]);
+  expect(verified.get("js/compose/compose-sheet")?.entry.sdkVersion).toBe(verified.get("ts/compose/compose-sheet")?.entry.sdkVersion);
   expect(verified.get("python/merge/merge-documents")?.thumbnail).toEqual(png);
   expect(verified.get("php/inspect/inspect-pages")?.output).toEqual(inspect);
 });

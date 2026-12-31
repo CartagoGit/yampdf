@@ -15,15 +15,20 @@ export async function playgroundWorkerSha256(root: string): Promise<string> {
   return hash.digest("hex");
 }
 
-const runtimes = { ts: "bun", python: "python", php: "php" } as const;
-const supportedOutputs = [
+const runtimes = { ts: "bun", js: "bun", python: "python", php: "php", go: "go", java: "java", dotnet: "dotnet" } as const;
+const commonOutputs = [
   { operation: "merge", example: "merge-documents", format: "pdf" },
   { operation: "inspect", example: "inspect-pages", format: "json" },
+] as const;
+const extendedOutputs = [
+  ...commonOutputs,
+  { operation: "arrangePages", example: "arrange-pages", format: "pdf" },
+  { operation: "compose", example: "compose-sheet", format: "pdf" },
 ] as const;
 const fileLimits = { pdf: 4 * 1024 * 1024, json: 128 * 1024, png: 512 * 1024 };
 const sha256Pattern = /^[a-f0-9]{64}$/;
 const revisionPattern = /^[a-f0-9]{40}$/;
-const runtimeVersionPattern = /^\d{1,4}\.\d{1,4}\.\d{1,4}(?:[-+][\da-z.-]{1,30})?$/i;
+const runtimeVersionPattern = /^\d{1,4}\.\d{1,4}\.\d{1,4}(?:\.\d{1,4})?(?:[-+][\da-z.-]{1,30})?$/i;
 const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
 type Language = keyof typeof runtimes;
@@ -69,7 +74,7 @@ function digest(bytes: string | Buffer): string {
 
 export function listPlaygroundOutputExamples(catalog: CompiledCapabilityCatalog) {
   return (Object.keys(runtimes) as Language[]).flatMap((language) =>
-    supportedOutputs.map(({ operation, example, format }) => {
+    (["ts", "js", "python", "php"].includes(language) ? extendedOutputs : commonOutputs).map(({ operation, example, format }) => {
       const available = catalog.operations.find((candidate) => candidate.id === operation);
       const generated = buildSdkOperationExample(catalog, language, operation);
       if (!generated || generated.resultKind !== format || !available?.examples.some(({ id }) => id === example)) {
@@ -78,7 +83,7 @@ export function listPlaygroundOutputExamples(catalog: CompiledCapabilityCatalog)
       const basename = `${language}-${operation}-${example}`;
       return {
         language, operation, example, format,
-        sdkVersion: compatibility.components[language].version,
+        sdkVersion: compatibility.components[language === "js" ? "ts" : language].version,
         runtime: runtimes[language],
         source: generated.source,
         sourceSha256: digest(generated.source),
