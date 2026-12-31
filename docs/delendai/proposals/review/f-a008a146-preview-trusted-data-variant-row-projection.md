@@ -2,7 +2,7 @@
 id: f-a008a146
 title: "Preview trusted data variant row projection"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-30
@@ -32,7 +32,7 @@ The Data workspace exposes JSON and callback editors but does not let users insp
 - global_gate: none
 
 ### S1 — Project and preview a selected trusted registry row
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:apps/preview/src/client/data-variant-preview.ui.ts`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/server/projection-runtime.service.ts`, `libs/native/product-path.helper.ts`, `libs/native/native.helper.ts`, `new:libs/native/repository-root.helper.ts`, `new:libs/native/repository-root.helper.spec.ts`, `new:apps/preview/tests/data-variant-preview.browser.spec.ts`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/docs/tests/studio-data-variant.spec.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/browser/static-studio.service.ts`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/components/_data.scss`, `apps/preview/tests/preview-command-timing.spec.ts`
 - **Gate**: none
 - **Decisions**: none
@@ -41,6 +41,10 @@ The Data workspace exposes JSON and callback editors but does not let users insp
   - "`bun test apps/preview/tests/editor.spec.ts --bail` proves selected registry rows use only the statically imported registry projection, apply the result to draft and final render jobs, and reject unsupported runtimes."
   - "`bun test apps/preview/tests/design.spec.ts --bail` proves the accessible row selector, projected HTML preview, incompatibility warning, and trust/runtime explanation are present."
   - "`bun test apps/preview/tests/data-variant-preview.browser.spec.ts --bail` proves selected variant output reaches draft, print, and downloadable PDF output, while invalid JSON and changed callbacks disable projection without evaluating user code."
+- shipped-in: `d04868f47ad1`
+- ledger: {"activeMs":1023934,"agent":"gpt-6-luna","at":"2026-12-31T01:30:32.934Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-a008a146-S1/preview-trusted-data-variant-row-projection","wallMs":4709934}
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
