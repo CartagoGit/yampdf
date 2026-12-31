@@ -2,7 +2,7 @@
 id: v-03dcb197
 title: "Avoid duplicate Docs compilation when the release handoff owns benchmark refresh"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-31
