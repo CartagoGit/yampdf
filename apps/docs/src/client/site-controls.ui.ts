@@ -70,6 +70,7 @@ if (playground) {
   const code = playground.querySelector<HTMLElement>("[data-playground-code]");
   const entrypoint = playground.querySelector<HTMLElement>("[data-playground-entrypoint]");
   const setup = playground.querySelector<HTMLElement>("[data-playground-setup]");
+  const guide = playground.querySelector<HTMLElement>("[data-playground-guide]");
   const previewLink = playground.querySelector<HTMLAnchorElement>("[data-playground-preview]");
   const executionSelect = playground.querySelector<HTMLSelectElement>("[data-playground-execution]");
   const executionField = playground.querySelector<HTMLElement>("[data-playground-execution-field]");
@@ -77,7 +78,7 @@ if (playground) {
   const output = playground.querySelector<HTMLElement>("[data-playground-output]");
   let selectedRecord: HTMLTemplateElement | undefined;
 
-  if (operationSelect && languageSelect && exampleSelect && code && entrypoint && setup && records.length > 0) {
+  if (operationSelect && languageSelect && exampleSelect && code && entrypoint && setup && guide && records.length > 0) {
     const selectors = new Map([operationSelect, languageSelect, exampleSelect, executionSelect]
       .filter((select): select is HTMLSelectElement => select !== null)
       .map(select => [select, enhanceDropdown(select)] as const));
@@ -105,14 +106,14 @@ if (playground) {
       if (!record) return;
       if (record !== selectedRecord) {
         panels?.refresh(code, languageSelect.value, record.content.querySelector("[data-playground-record-source]")?.textContent ?? "");
-        const recipe = record.content.querySelector("[data-playground-record-setup]");
-        if (recipe) setup.replaceChildren(...[...recipe.childNodes].map((node) => node.cloneNode(true)));
-        panels?.enhance(setup);
-        const result = record.content.querySelector("[data-playground-record-output]");
-        if (result && output) output.replaceChildren(...[...result.childNodes].map((node) => node.cloneNode(true)));
-        if (output) panels?.enhance(output);
+        for (const [slot, destination] of [["setup", setup], ["guide", guide], ["output", output]] as const) {
+          const content = record.content.querySelector(`[data-playground-record-${slot}]`);
+          if (!content || !destination) continue;
+          destination.replaceChildren(...[...content.childNodes].map(node => node.cloneNode(true)));
+          panels?.enhance(destination);
+        }
         if (selectedRecord && matchMedia("(prefers-reduced-motion: no-preference)").matches) {
-          for (const panel of [code.parentElement, setup, output]) {
+          for (const panel of [code.parentElement, setup, guide, output]) {
             panel?.animate([{ opacity: .8, translate: "0 .4rem" }, { opacity: 1, translate: "0 0" }],
               { duration: 220, easing: "ease-out" });
           }
