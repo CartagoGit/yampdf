@@ -1,3 +1,4 @@
+import { readLocalPdf } from '../../../preview/src/browser/local-pdf-file.service.ts';
 type PdfViewer = typeof import("../../../preview/src/client/pdfview.ui.ts");
 
 function mountReader(root: HTMLElement): void {
@@ -68,7 +69,7 @@ function mountReader(root: HTMLElement): void {
     status.textContent = status.dataset.loading!;
     try {
       if (source) {
-        const [module, bytes] = await Promise.all([import(assets + "pdfview.ui.js") as Promise<PdfViewer>, source.arrayBuffer()]);
+        const [module, bytes] = await Promise.all([import(assets + "pdfview.ui.js") as Promise<PdfViewer>, readLocalPdf(source)]);
         if (signal.aborted) return;
         viewer = module;
         const digest = await viewer.pdfBytesSha256(bytes, signal);

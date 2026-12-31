@@ -1,3 +1,4 @@
+import { readLocalPdf } from './local-pdf-file.service.ts';
 type InspectionAdapter = WebAssembly.Exports & {
   memory: WebAssembly.Memory;
   yampdf_wasm_alloc(length: number): number;
@@ -112,17 +113,15 @@ async function operate(request: PdfOperationRequest): Promise<PdfOperationRespon
 }
 
 async function inspect(file: File): Promise<number> {
-  // Check ABI width before passing the size to Rust, which enforces the document limit.
-  if (!file.size || file.size > 0xffff_ffff) return 0;
+  const bytes = await readLocalPdf(file);
   const wasm = await adapter();
-  const pointer = wasm.yampdf_wasm_alloc(file.size);
+  const pointer = wasm.yampdf_wasm_alloc(bytes.byteLength);
   if (!pointer) return 0;
   try {
-    const bytes = await file.arrayBuffer();
-    new Uint8Array(wasm.memory.buffer, pointer, file.size).set(new Uint8Array(bytes));
-    return wasm.yampdf_wasm_inspect_pages(pointer, file.size);
+    new Uint8Array(wasm.memory.buffer, pointer, bytes.byteLength).set(new Uint8Array(bytes));
+    return wasm.yampdf_wasm_inspect_pages(pointer, bytes.byteLength);
   } finally {
-    wasm.yampdf_wasm_dealloc(pointer, file.size);
+    wasm.yampdf_wasm_dealloc(pointer, bytes.byteLength);
   }
 }
 
