@@ -37,15 +37,17 @@ The Data workspace exposes JSON and callback editors but does not let users insp
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
-  - "`bun test apps/preview/tests/editor.spec.ts --bail` proves that selecting a registry variant row with edited JSON uses only the statically imported registry projection and applies the resulting HTML to the local draft and final render job."
-  - "`bun test apps/preview/tests/design.spec.ts --bail` proves the row selector, projected HTML preview, incompatibility warning, and trust/runtime explanation are accessible and present in the Data workspace."
-  - "`bun test apps/preview/tests/data-variant-preview.browser.spec.ts --bail` runs a pinned Chromium scenario proving a registry row projection appears in draft, print, and export output; invalid JSON, changed/custom callback, and incompatible runtime disable projection without evaluating user code or sending the document."
+  - "`bun test libs/native/repository-root.helper.spec.ts --bail` proves normal checkout, project-local worktree, and externally located worktree paths resolve to their own local and shared repository roots without path-layout assumptions."
+  - "`bun test apps/preview/tests/editor.spec.ts --bail` proves selected registry rows use only the statically imported registry projection and apply the result to draft and final render jobs."
+  - "`bun test apps/preview/tests/design.spec.ts --bail` proves the accessible row selector, projected HTML preview, incompatibility warning, and trust/runtime explanation are present."
+  - "`bun test apps/preview/tests/data-variant-preview.browser.spec.ts --bail` proves selected variant output reaches draft, print, and export, while invalid JSON, changed callbacks, and incompatible runtime disable projection without evaluating user code."
 
 ## acceptance
 
-- `bun test apps/preview/tests/editor.spec.ts --bail` proves that selecting a registry variant row with edited JSON uses only the statically imported registry projection and applies the resulting HTML to the local draft and final render job.
-- `bun test apps/preview/tests/design.spec.ts --bail` proves the row selector, projected HTML preview, incompatibility warning, and trust/runtime explanation are accessible and present in the Data workspace.
-- `bun test apps/preview/tests/data-variant-preview.browser.spec.ts --bail` runs a pinned Chromium scenario proving a registry row projection appears in draft, print, and export output; invalid JSON, changed/custom callback, and incompatible runtime disable projection without evaluating user code or sending the document.
+- `bun test libs/native/repository-root.helper.spec.ts --bail` proves normal checkout, project-local worktree, and externally located worktree paths resolve to their own local and shared repository roots without path-layout assumptions.
+- `bun test apps/preview/tests/editor.spec.ts --bail` proves selected registry rows use only the statically imported registry projection and apply the result to draft and final render jobs.
+- `bun test apps/preview/tests/design.spec.ts --bail` proves the accessible row selector, projected HTML preview, incompatibility warning, and trust/runtime explanation are present.
+- `bun test apps/preview/tests/data-variant-preview.browser.spec.ts --bail` proves selected variant output reaches draft, print, and export, while invalid JSON, changed callbacks, and incompatible runtime disable projection without evaluating user code.
 
 ## Ledger
 
