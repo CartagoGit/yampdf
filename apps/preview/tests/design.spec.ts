@@ -558,6 +558,12 @@ test('stacked panel shortcuts move keyboard focus without changing the URL', asy
 				document.documentElement.dataset.jumpTop = String(options.top);
 				scrollTo(options);
 			};
+			// Reproduce a late layout shift between activating the control and painting the title.
+			if (innerWidth === 390) result.addEventListener('click', () => {
+				requestAnimationFrame(() => {
+					document.getElementById('resultTitle').style.translate = '0 -8px';
+				});
+			}, { capture: true, once: true });
 			result.focus({ preventScroll: true });
 			return [innerWidth, result.textContent, editor.textContent, merge.textContent,
 				box.width > 0 && box.right <= mergeBox.left && mergeBox.right <= innerWidth,

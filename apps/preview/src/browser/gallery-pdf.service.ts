@@ -4,6 +4,7 @@ import type { PageSize } from '../client/page-size.ui.ts';
 import type { PdfSessionInfo } from '../application/preview-command.service.ts';
 
 export interface GalleryPdfEntry extends Pick<PdfSessionInfo, 'pages' | 'boxesMm'> {
+	readonly templateId?: string;
 	sha256: string;
 	bytes: number;
 }
@@ -24,17 +25,26 @@ export function gallerySourceKey(source: ReturnType<typeof gallerySource>): Prom
 	return pdfBytesSha256(new TextEncoder().encode(JSON.stringify(source)).buffer);
 }
 
-export function galleryPdfLoader(directory: URL) {
+export const exampleTemplates = ['label', 'proposal'] as const;
+type ExampleTemplate = typeof exampleTemplates[number];
+
+export function galleryPdfLoader(directory: URL, onAvailable?: (ids: ReadonlySet<string>) => void) {
 	let index: Promise<Record<string, GalleryPdfEntry>> | undefined;
-	return async (source: ReturnType<typeof gallerySource>, signal: AbortSignal) => {
+	return async (source: ReturnType<typeof gallerySource> | ExampleTemplate, signal: AbortSignal) => {
 		index ??= fetch(new URL('gallery.json', directory)).then(async response => {
 			if (!response.ok) throw new Error('Gallery unavailable');
-			return response.json();
+			const entries: Record<string, GalleryPdfEntry> = await response.json();
+			onAvailable?.(new Set(Object.values(entries).map(entry => entry.templateId ?? '')));
+			return entries;
 		}).catch(error => {
 			index = undefined;
 			throw error;
 		});
-		const [entries, key] = await Promise.all([index, gallerySourceKey(source)]);
+		const entries = await index;
+		const key = typeof source === 'string'
+			? Object.keys(entries).find(key => entries[key]?.templateId === source)
+			: await gallerySourceKey(source);
+		if (!key) return null;
 		signal.throwIfAborted();
 		const entry = entries[key];
 		if (!entry || !/^[a-f0-9]{64}$/.test(entry.sha256) || !Number.isSafeInteger(entry.bytes)

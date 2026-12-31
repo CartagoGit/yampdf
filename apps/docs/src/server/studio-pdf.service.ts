@@ -31,7 +31,7 @@ export async function buildStudioPdfs(directory: string, templates = BUILTIN_TEM
       throw new Error("Invalid studio PDF for " + template.id);
     }
     const sha256 = createHash("sha256").update(pdf).digest("hex");
-    index[await gallerySourceKey(source)] = { sha256, bytes: pdf.byteLength, pages, boxesMm };
+    index[await gallerySourceKey(source)] = { templateId: template.id, sha256, bytes: pdf.byteLength, pages, boxesMm };
     await writeFile(join(directory, sha256 + ".pdf"), pdf);
   }
   await writeFile(join(directory, "gallery.json"), JSON.stringify(index));
