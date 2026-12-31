@@ -2,12 +2,27 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { readLocalPdf } from "../../preview/src/browser/local-pdf-file.service.ts";
+import { BROWSER_PDF_OPERATION_LIMITS } from "../../preview/src/browser/pdf-operations.service.ts";
 import { docsBrowser } from "./browser-fixture.helper.ts";
 import { syntheticPdf } from "../../../libs/benchmark-contract/pdf-corpus.service.ts";
 import { openOwnedPreviewBrowser } from "../../preview/tests/devtools-browser.helper.ts";
 import { languageIconHref } from "../../../libs/app-shell/language-icons.constant.ts";
 import { distribution } from "../src/data/distribution.service.ts";
 import { buildDocs } from "../src/server/build.script.ts";
+
+test("local readers share the per-PDF browser budget and reject changed file lengths", async () => {
+  const file = new File(["x"], "input.pdf");
+  let reads = 0;
+  file.arrayBuffer = async () => { reads++; return new ArrayBuffer(1); };
+  const declared = (size: number) => Object.defineProperty(file, "size", { value: size, configurable: true });
+  for (const size of [0, -1, 0.5, Number.MAX_SAFE_INTEGER + 1, BROWSER_PDF_OPERATION_LIMITS.inputBytes + 1]) {
+    await expect(readLocalPdf(declared(size))).rejects.toThrow(RangeError);
+  }
+  expect(reads).toBe(0);
+  await expect(readLocalPdf(declared(BROWSER_PDF_OPERATION_LIMITS.inputBytes))).rejects.toThrow("size changed");
+  expect(reads).toBe(1);
+});
 
 // Emulate the size without allocating a large fixture in the test browser.
 const checkFileBudget = `async (input, status) => {
