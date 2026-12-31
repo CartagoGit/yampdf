@@ -2,7 +2,7 @@
 id: f-e99c9b81
 title: "Execute additional SDK playground examples and verify the actual files for each selection"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-31
@@ -29,13 +29,16 @@ The site has many examples that show no saved result even though the same offlin
 - global_gate: none
 
 ### S1 — Extend verified offline outputs for SDK source examples
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/docs/src/data/playground-output.service.ts`, `tools/scripts/docs/playground-output.script.ts`, `tools/scripts/docs/playground-output.spec.ts`, `apps/docs/src/server/build.script.ts`, `.github/actions/build-docs/action.yml`, `tools/scripts/ci/workflows.script.ts`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/tests/playground.spec.ts`, `apps/docs/src/components/playground-page.component.tsx`, `apps/docs/src/styles/base.scss`, `apps/docs/tests/site-shell.spec.ts`
 - **Gate**: type
 - **Decisions**: Reuse the checksum-verified corpus and existing native worker. Verify the SDK source, component version, produced bytes and thumbnail of each record.
 - acceptance:
   - "Run `bun test tools/scripts/docs/playground-output.spec.ts` and produce real SDK output in the offline toolbox."
   - "Run `bun run typecheck` and `bun run validate`."
+- shipped-in: `f25f79f4cc3e`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -45,4 +48,4 @@ The site has many examples that show no saved result even though the same offlin
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-31T03:36:02.211Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/f-e99c9b81-all/sdk-artifacts"}
+- ledger: {"activeMs":1142829,"agent":"gpt-6.3-astra","at":"2026-12-31T03:36:02.211Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"},{"model":"gpt-6.2-sol","role":"subagent"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/f-e99c9b81-all/sdk-artifacts","wallMs":1142829}
