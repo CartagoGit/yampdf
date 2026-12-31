@@ -30,7 +30,7 @@ The public comparison currently shows only a ten-input trial for each language e
 
 ### S1 — Drive Java and PHP benchmark admission, measurement, and verification from the ordered memory workload registry
 - **Status**: pending
-- **Files**: `libs/benchmark-contract/workload.registry.ts`, `libs/benchmark-contract/artifacts/verify.service.ts`, `tools/scripts/benchmark-artifacts/refresh.script.ts`, `tools/scripts/benchmark-artifacts/tests/refresh.spec.ts`, `tools/scripts/benchmark/run.script.ts`, `tools/scripts/benchmark/java-pdfbox-lane.script.ts`, `tools/scripts/benchmark/java-participant-helper.script.java`, `tools/scripts/benchmark/php-participant-helper.script.php`, `tools/scripts/benchmark/tests/runner.spec.ts`, `tools/scripts/benchmark/README.md`
+- **Files**: `libs/benchmark-contract/workload.registry.ts`, `libs/benchmark-contract/artifacts/verify.service.ts`, `tools/scripts/benchmark-artifacts/refresh.script.ts`, `tools/scripts/benchmark-artifacts/tests/refresh.spec.ts`, `tools/scripts/benchmark/run.script.ts`, `tools/scripts/benchmark/java-pdfbox-lane.script.ts`, `tools/scripts/benchmark/java-participant-helper.script.java`, `tools/scripts/benchmark/php-participant-helper.script.php`, `tools/scripts/benchmark/tests/runner.spec.ts`, `tools/scripts/benchmark/README.md`, `tools/scripts/benchmark-artifacts/tests/render-verification.spec.ts`
 - **Gate**: type
 - **Decisions**: Stage each public comparator once and isolate each trial. Require matching workload IDs, source cardinalities, source order, oracles and participant receipts. Retain prior verified results if a refresh fails.
 - acceptance:
