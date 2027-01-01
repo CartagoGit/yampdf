@@ -22,7 +22,7 @@ runs:
         echo "Verified Docs source revision: $DOCS_PLAYGROUND_REVISION"
     - uses: oven-sh/setup-bun@v2
       with:
-        bun-version: 1.4.3
+        bun-version-file: docker/toolbox/.bun-version
     - shell: bash
       run: bun install --frozen-lockfile
     - name: Match the offline Rust example compiler

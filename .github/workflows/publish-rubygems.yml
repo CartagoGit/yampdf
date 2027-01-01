@@ -62,7 +62,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.5
+          bun-version-file: docker/toolbox/.bun-version
       - name: Require authorized publication before rehearsing for a push
         if: inputs.publish
         env:
@@ -193,7 +193,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.5
+          bun-version-file: docker/toolbox/.bun-version
       - uses: actions/download-artifact@v8
         with:
           name: ${{ needs.rehearse.outputs.artifact_name }}

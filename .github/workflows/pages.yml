@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0, persist-credentials: false }
       - uses: oven-sh/setup-bun@v2
-        with: { bun-version: 1.4.3 }
+        with: { bun-version-file: docker/toolbox/.bun-version }
       - name: Verify release and docs artifact identity
         id: identity
         env:

@@ -54,7 +54,7 @@ jobs:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0, persist-credentials: false }
       - uses: oven-sh/setup-bun@v2
-        with: { bun-version: 1.4.3 }
+        with: { bun-version-file: docker/toolbox/.bun-version }
       - id: stage
         name: Verify primary archive hashes and check GitHub for this version
         env:
