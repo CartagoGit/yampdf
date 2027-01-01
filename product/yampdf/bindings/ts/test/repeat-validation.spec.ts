@@ -52,8 +52,11 @@ test('repeat rejects invalid callback results at the failing item before dispatc
 				seen.push(index);
 				return index === 1 ? value as never : { html: '<p>valid</p>' };
 			} } }));
-			expect(result).toMatchObject({ code: 'INVALID_INPUT', operation: 'repeat', message: expect.stringContaining('item 1') });
-			expect(result.message).not.toContain('private');
+			// Check the message first: Bun 1.4.3 mutates it when matching an asymmetric object field.
+			expect(typeof result.message).toBe('string');
+			expect(result.message).toContain('item 1');
+			expect(result.message.includes('private')).toBe(false);
+			expect(result).toMatchObject({ code: 'INVALID_INPUT', operation: 'repeat' });
 			expect(seen).toEqual([0, 1]);
 		}
 	});
