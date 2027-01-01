@@ -37,6 +37,7 @@ The pinned Bun 1.4.3 matcher rejects the negative string toContain assertion alt
 - acceptance:
   - "Run `bun test product/yampdf/bindings/ts/test/repeat-validation.spec.ts` with pinned Bun 1.4.3 and assert 4/4 pass."
   - "Run `bun run validate` and `bun run typecheck`; the diagnostic remains a string and cannot expose private callback data."
+- criterion-evidence: 1 pass product/yampdf/bindings/ts/test/repeat-validation.spec.ts @3f06374
 
 ## acceptance
 
