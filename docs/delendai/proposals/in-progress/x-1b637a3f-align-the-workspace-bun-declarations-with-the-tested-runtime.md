@@ -2,7 +2,7 @@
 id: x-1b637a3f
 title: "Align the workspace Bun declarations with the tested runtime"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2027-01-01
