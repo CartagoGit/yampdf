@@ -2,7 +2,7 @@
 id: x-6ffe0bfd
 title: "Exercise trusted and custom projection paths in Preview browser acceptance"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-31
@@ -29,7 +29,7 @@ GitHub Preview suite 52936069745 expects a custom callback to run automatically 
 - global_gate: none
 
 ### S1 — Separate trusted browser drafts from untrusted callback acceptance
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-c7ffd20a, x-0878c5c9]
 - **Files**: `apps/preview/tests/design.spec.ts`
 - **Gate**: type
@@ -37,6 +37,9 @@ GitHub Preview suite 52936069745 expects a custom callback to run automatically 
 - acceptance:
   - "Run the template/data studio viewport cases in `bun test apps/preview/tests/design.spec.ts` at 1440, 1280 and 390 pixels with the pinned browser."
   - "Run `bun run typecheck`, `bun run validate` and `git diff --check`."
+- shipped-in: `894ec4e7238d`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -46,4 +49,4 @@ GitHub Preview suite 52936069745 expects a custom callback to run automatically 
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2026-12-31T09:18:13.826Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-6ffe0bfd-all/draft-consent-acceptance"}
+- ledger: {"activeMs":45015,"agent":"gpt-6.3-astra","at":"2026-12-31T09:18:13.826Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-6ffe0bfd-all/draft-consent-acceptance","wallMs":134154189}
