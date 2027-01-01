@@ -172,14 +172,16 @@ RUN set -eu; \
     && rm /tmp/maven.tar.gz
 
 # Bun matches the product CI pin. It runs the existing packaging entrypoints.
-ARG BUN_VERSION=1.4.3
-ARG BUN_SHA256=3e730528d89775f03f87f05c06787c4df4099d0a37f3f252e7b829cb23816e18
-RUN curl -fsSL --retry 4 --connect-timeout 15 --max-time 90 \
+COPY .bun-version /tmp/yampdf-bun-version
+ARG BUN_SHA256=a88270d43012c3dd0bf41f1977af753851c383b179c889ae1dba822c43533b8e
+RUN BUN_VERSION="$(cat /tmp/yampdf-bun-version)" \
+    && curl -fsSL --retry 4 --connect-timeout 15 --max-time 90 \
       "https://github.com/oven-sh/bun/releases/download/bun-v${BUN_VERSION}/bun-linux-x64.zip" -o /tmp/bun.zip \
     && printf '%s  /tmp/bun.zip\n' "${BUN_SHA256}" | sha256sum --check - \
     && unzip -q /tmp/bun.zip -d /tmp \
     && install -m 0755 /tmp/bun-linux-x64/bun /usr/local/bin/bun \
-    && rm -rf /tmp/bun.zip /tmp/bun-linux-x64
+    && test "$(bun --version)" = "$BUN_VERSION" \
+    && rm -rf /tmp/bun.zip /tmp/bun-linux-x64 /tmp/yampdf-bun-version
 
 # Minimal native toolchain for Cargo packaging and clean-consumer checks.
 ARG RUST_VERSION=1.99.0
