@@ -2,7 +2,7 @@
 id: x-514b4f4b
 title: "Produce identical image fixtures across Bun compression backends"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2027-01-01
@@ -29,7 +29,7 @@ Review of v-e9664c41 found that Bun 1.4.2 passes fixtures:images while Bun 1.5.0
 - global_gate: none
 
 ### S1 — Pin the fixture DEFLATE implementation and verify the full corpus
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [v-e9664c41]
 - **Files**: `tools/scripts/fixtures/image-corpus.script.ts`, `fixtures/image-corpus/manifest.json`, `package.json`, `bun.lock`, `apps/preview/package.json`
 - **Gate**: type
@@ -37,6 +37,9 @@ Review of v-e9664c41 found that Bun 1.4.2 passes fixtures:images while Bun 1.5.0
 - acceptance:
   - "Run `bun run fixtures:images` on Bun 1.4 and 1.5 with byte-identical results. Verify unchanged decoded payloads and validate all three PDFs with `qpdf --check`."
   - "Run `bun test tools/scripts/fixtures/jpeg-source.spec.ts`, `bun run validate` and `git diff --check`."
+- shipped-in: `4ad64a850c99`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -46,4 +49,4 @@ Review of v-e9664c41 found that Bun 1.4.2 passes fixtures:images while Bun 1.5.0
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2027-01-01T23:04:49.240Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-514b4f4b-all/fixture-deflate"}
+- ledger: {"activeMs":186572,"agent":"gpt-6.3-astra","at":"2027-01-01T23:04:49.240Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-514b4f4b-all/fixture-deflate","wallMs":866572}
