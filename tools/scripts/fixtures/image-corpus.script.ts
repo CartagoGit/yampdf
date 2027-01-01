@@ -8,7 +8,8 @@ import { runLocalCargo } from '../rust/cargo-cache.service.ts';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { deflateSync } from 'node:zlib';
+// Fixture hashes cover compressed bytes. Runtime zlib implementations differ across Bun releases.
+import { zlibSync } from 'fflate';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const MANIFEST_PATH = join(ROOT, 'fixtures/image-corpus/manifest.json');
@@ -45,7 +46,7 @@ function makePng(width: number, height: number, channels: 1 | 3 | 4, pixels: Uin
 	const ihdr = Buffer.alloc(13);
 	ihdr.writeUInt32BE(width, 0); ihdr.writeUInt32BE(height, 4);
 	ihdr[8] = 8; ihdr[9] = colorType;
-	return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), pngChunk('IHDR', ihdr), pngChunk('IDAT', deflateSync(rows, { level: 9 })), pngChunk('IEND', Buffer.alloc(0))]);
+	return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), pngChunk('IHDR', ihdr), pngChunk('IDAT', zlibSync(rows, { level: 9 })), pngChunk('IEND', Buffer.alloc(0))]);
 }
 
 function bits(value: number, length: number): number[] {
@@ -210,16 +211,16 @@ function makePdf(version: '1.4' | '1.7', specs: ImageSpec[]): Buffer {
 	const positions: string[] = [];
 	for (const spec of specs) {
 		let profileId: number | undefined;
-		if (spec.profile) profileId = add(streamObject(`/N 3 /Alternate /DeviceRGB /Filter /FlateDecode`, deflateSync(spec.profile)));
+		if (spec.profile) profileId = add(streamObject(`/N 3 /Alternate /DeviceRGB /Filter /FlateDecode`, zlibSync(spec.profile)));
 		let maskId: number | undefined;
 		if (spec.maskRaw) {
-			maskId = add(streamObject(`/Type /XObject /Subtype /Image /Width ${spec.width} /Height ${spec.height} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode`, deflateSync(spec.maskRaw)));
+			maskId = add(streamObject(`/Type /XObject /Subtype /Image /Width ${spec.width} /Height ${spec.height} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode`, zlibSync(spec.maskRaw)));
 		}
-		let encoded = spec.raw;
+		let encoded: Uint8Array = spec.raw;
 		let filter = spec.filter ?? 'flate';
 		let filterText = '/FlateDecode';
 		if (filter === 'flate' || filter === 'flate-ascii85') {
-			encoded = deflateSync(encoded);
+			encoded = zlibSync(encoded);
 			if (filter === 'flate-ascii85') { encoded = ascii85(encoded); filterText = '[/ASCII85Decode /FlateDecode]'; }
 		} else {
 			if (filter === 'dct-ascii85') { encoded = ascii85(encoded); filterText = '[/ASCII85Decode /DCTDecode]'; }

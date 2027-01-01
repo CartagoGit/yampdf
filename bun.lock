@@ -6,6 +6,7 @@
       "name": "yampdf",
       "devDependencies": {
         "@types/bun": "1.4.5",
+        "fflate": "catalog:",
         "typescript": "catalog:",
       },
     },
@@ -46,7 +47,7 @@
     "apps/preview": {
       "name": "@yampdf/preview",
       "dependencies": {
-        "fflate": "0.8.4",
+        "fflate": "catalog:",
         "less": "4.9.1",
         "pdfjs-dist": "6.5.438",
         "preact": "catalog:",
@@ -72,6 +73,7 @@
     },
   },
   "catalog": {
+    "fflate": "0.8.4",
     "preact": "11.3.0",
     "sass": "1.108.2",
     "typescript": "5.9.3",
