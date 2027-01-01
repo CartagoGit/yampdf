@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { createHash } from 'node:crypto';
+import { isCertifiedSize, readCertifiedArchive } from './certified-download.service.ts';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -33,15 +33,9 @@ export function artifacts(channel: Channel, receipt: Receipt, published: string)
 	return names.map(name => {
 		const archive = channel === 'java' ? receipt.archives?.find(entry => entry.name === name) : publicArchive;
 		if (!archive || (archive.name && archive.name !== name) || !/^[0-9a-f]{64}$/u.test(archive.sha256)
-			|| !Number.isSafeInteger(archive.bytes) || archive.bytes < 1) throw new Error('Invalid archive receipt for ' + name);
+			|| !isCertifiedSize(archive.bytes)) throw new Error('Invalid archive receipt for ' + name);
 		return { ...archive, name, url: origin + '/' + name };
 	});
-}
-
-export function checkBytes(bytes: Uint8Array, archive: Archive) {
-	if (bytes.length !== archive.bytes || createHash('sha256').update(bytes).digest('hex') !== archive.sha256) {
-		throw new Error('Public archive differs from the verified receipt');
-	}
 }
 
 export function assertPublicMirror(metadata: { repository?: { full_name: string } | null; visibility?: string }) {
@@ -88,10 +82,8 @@ async function run(channel: Channel, directory: string, mode: string) {
 	}
 	for (const entry of entries) {
 		const response = await fetch(entry.url, { signal: AbortSignal.timeout(30000) });
-		if (!response.ok) throw new Error(entry.name + ' returned ' + response.status);
-		const bytes = new Uint8Array(await response.arrayBuffer());
-		checkBytes(bytes, entry);
-		if (mode === 'stage') writeFileSync(join(directory, entry.name), bytes, { flag: 'wx' });
+		const bytes = await readCertifiedArchive(response, entry, mode === 'stage');
+		if (bytes) writeFileSync(join(directory, entry.name), bytes, { flag: 'wx' });
 		console.log(entry.name, entry.sha256);
 	}
 	if (mode === 'stage') writeFileSync(process.env.GITHUB_OUTPUT!, 'version=' + receipt.version + '\n', { flag: 'a' });
