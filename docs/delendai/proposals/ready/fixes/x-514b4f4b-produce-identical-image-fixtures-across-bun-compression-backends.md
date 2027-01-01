@@ -31,7 +31,7 @@ Review of v-e9664c41 found that Bun 1.4.2 passes fixtures:images while Bun 1.5.0
 ### S1 — Pin the fixture DEFLATE implementation and verify the full corpus
 - **Status**: pending
 - **DependsOn**: [v-e9664c41]
-- **Files**: `tools/scripts/fixtures/image-corpus.script.ts`, `fixtures/image-corpus/manifest.json`, `package.json`, `bun.lock`
+- **Files**: `tools/scripts/fixtures/image-corpus.script.ts`, `fixtures/image-corpus/manifest.json`, `package.json`, `bun.lock`, `apps/preview/package.json`
 - **Gate**: type
 - **Decisions**: Reuse the existing pinned fflate version as a direct tooling dependency. Compare decoded streams and raster data before changing the canonical digests. Preserve the verified JPEG and independent PDF checks.
 - acceptance:
