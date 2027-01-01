@@ -58,7 +58,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.3
+          bun-version-file: docker/toolbox/.bun-version
       - uses: actions/download-artifact@v8
         with:
           name: ${{ needs.candidate.outputs.artifact_name }}
@@ -115,7 +115,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.3
+          bun-version-file: docker/toolbox/.bun-version
       - uses: actions/download-artifact@v8
         with:
           name: ${{ needs.candidate.outputs.artifact_name }}
@@ -179,7 +179,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.3
+          bun-version-file: docker/toolbox/.bun-version
       - uses: actions/download-artifact@v8
         with:
           name: ${{ needs.candidate.outputs.artifact_name }}

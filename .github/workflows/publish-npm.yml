@@ -65,7 +65,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.3
+          bun-version-file: docker/toolbox/.bun-version
       - uses: actions/setup-node@v7
         with:
           node-version: 26.5.1
@@ -135,7 +135,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.3
+          bun-version-file: docker/toolbox/.bun-version
       - uses: actions/download-artifact@v8
         with:
           name: ${{ needs.build-worker-artifacts.outputs.artifact_name }}
@@ -182,7 +182,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.3
+          bun-version-file: docker/toolbox/.bun-version
       - name: Admit the exact historical npm candidate without registry or release writes
         id: recovery
         env:
@@ -269,7 +269,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.3
+          bun-version-file: docker/toolbox/.bun-version
       - uses: actions/download-artifact@v8
         with:
           name: ${{ needs.admitted-candidate.outputs.artifact_name }}
@@ -340,7 +340,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.3
+          bun-version-file: docker/toolbox/.bun-version
       - uses: actions/setup-node@v7
         with:
           node-version: 26.5.1
@@ -411,7 +411,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.3
+          bun-version-file: docker/toolbox/.bun-version
       - uses: actions/download-artifact@v8
         with:
           name: ${{ needs.admitted-candidate.outputs.artifact_name }}
