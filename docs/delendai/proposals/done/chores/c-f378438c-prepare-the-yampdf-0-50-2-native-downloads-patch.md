@@ -2,12 +2,14 @@
 id: c-f378438c
 title: "Prepare the YamPdf 0.50.2 native Downloads patch"
 kind: chore
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-28
 delendai-version: 0.4.51
 createdAt: 2026-12-28T11:33:33.370Z
+shipped-in:
+  - "7c05ac0f60903ea003854dab3ebcc2aa061f4419"
 ---
 
 # c-f378438c — Prepare the YamPdf 0.50.2 native Downloads patch
@@ -29,7 +31,7 @@ The exact v0.50.1 Docs artifact proves that the previous catalog showed the veri
 - global_gate: none
 
 ### S1 — Generate and certify the pre-alpha patch candidate
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [c-851ff09f]
 - **Files**: `CHANGELOG.md`, `package.json`, `releases/state.json`, `releases/compatibility.json`, `apps/downloads/CHANGELOG.md`
 - **Gate**: type
@@ -39,8 +41,10 @@ The exact v0.50.1 Docs artifact proves that the previous catalog showed the veri
   - "Run `bun run validate` and observe the exact hosted PR workflow certification before any main promotion."
 - shipped-in: `7c05ac0f6090`
 - ledger: {"activeMs":46132,"agent":"gpt-6.2-sol","at":"2026-12-28T11:36:26.132Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-f378438c-S1/prepare-the-yampdf-0-50-2-native-downloads-patch","wallMs":46132}
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6.3-astra
+- review-log: approved by gpt-6.3-astra — verified at 7c05ac0f6090, validate exit 0 and tests 32/32 claimed, no recorded run cited; acceptance 2/2: (1) Both 0.50.2 preparation digest manifests match each other and the shipped bytes, repeat clean. Compared release state with v0.50.1, only downloads changed to 0… (2) prepare-validate.log PASS. Confirmed GitHub pr.yml 52286852030 succeeded at fea8021c81c4, exact second parent of v0.50.2. — Independent review against recorded original preparation, validate logs, git tags and live Actions records. See release-0.77.0/g14-check.log. Validated retained exact-candidate-downloads-tests-shared.log digest and receipt for 32 tests on fea8021c81c4.
 
 ## acceptance
 
