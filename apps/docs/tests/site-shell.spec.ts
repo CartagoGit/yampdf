@@ -72,9 +72,17 @@ test("the mobile drawer keeps its footer at the bottom and scrolls independently
         readyExpression: 'Boolean(document.querySelector("#site-drawer #theme + .dd-btn") && !document.querySelector("#preview-content")?.inert)',
       });
       try {
-        await browser.client.send("Emulation.setEmulatedMedia", {
-          features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+        const setMotion = (value: "reduce" | "no-preference") => browser.client.send("Emulation.setEmulatedMedia", {
+          features: [{ name: "prefers-reduced-motion", value }],
         });
+        const drawerMotion = () => browser.client.evaluate(`(() => {
+          const drawer = document.querySelector('#site-drawer');
+          return [null, '::backdrop'].map(pseudo => {
+            const style = getComputedStyle(drawer, pseudo);
+            return { anim: style.animationName, moves: style.transitionDuration.split(',').some(time => parseFloat(time) > 0) };
+          });
+        })()`);
+        await setMotion("reduce");
         const tall = await browser.client.evaluate(`(() => {
           window.scrollTo({ top: 120, behavior: 'instant' });
           const before = scrollY;
@@ -91,6 +99,10 @@ test("the mobile drawer keeps its footer at the bottom and scrolls independently
           };
         })()`);
         expect(tall, route).toEqual({ anchored: true, separated: true, fits: true, locked: true });
+        expect(await drawerMotion(), route).toEqual([{ anim: "none", moves: false }, { anim: "none", moves: false }]);
+        await setMotion("no-preference");
+        expect(await drawerMotion(), route).toEqual([{ anim: "none", moves: true }, { anim: "none", moves: true }]);
+        await setMotion("reduce");
 
         await browser.client.send("Emulation.setDeviceMetricsOverride", {
           width: 366, height: 440, deviceScaleFactor: 1, mobile: true,
