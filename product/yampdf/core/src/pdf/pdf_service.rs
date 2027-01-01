@@ -969,11 +969,7 @@ impl MergeGraphBudget {
         }
         let previous_charge = self.estimated_graph_bytes;
         for object in src.objects.values() {
-            let mut cost = Self::OBJECT_INDEX_BYTES.saturating_add(estimated_object_bytes(object));
-            if matches!(object, Object::Stream(_)) {
-                cost = cost.saturating_add(Self::STREAM_INDEX_BYTES);
-            }
-            self.charge_bytes(cost, index, op)?;
+            self.charge_bytes(indexed_object_bytes(object), index, op)?;
         }
         let mut pages = Vec::new();
         for page in src.page_iter() {
@@ -991,6 +987,24 @@ impl MergeGraphBudget {
     }
 }
 
+fn dictionary_entry_bytes(key: &[u8], value: &Object) -> usize {
+    32usize.saturating_add(key.len()).saturating_add(estimated_object_bytes(value))
+}
+
+fn indexed_object_bytes(object: &Object) -> usize {
+    let cost = MergeGraphBudget::OBJECT_INDEX_BYTES.saturating_add(estimated_object_bytes(object));
+    if matches!(object, Object::Stream(_)) {
+        cost.saturating_add(MergeGraphBudget::STREAM_INDEX_BYTES)
+    } else {
+        cost
+    }
+}
+
+fn graph_overhead_bytes(page_count: usize) -> usize {
+    MergeGraphBudget::OUTPUT_ROOT_BYTES
+        .saturating_add(page_count.saturating_mul(MergeGraphBudget::PAGE_INDEX_AND_KID_BYTES))
+}
+
 /// Platform-independent accounting weights for retained object nodes, map entries,
 /// PDF byte strings, stream bodies, and copied inherited dictionaries. This is a
 /// graph estimate. Input bytes, PDF parser scratch, serialized output and allocator
@@ -998,7 +1012,7 @@ impl MergeGraphBudget {
 fn estimated_object_bytes(object: &Object) -> usize {
     fn dictionary_bytes(dict: &Dictionary) -> usize {
         dict.iter().fold(0usize, |cost, (key, value)| {
-            cost.saturating_add(32).saturating_add(key.len()).saturating_add(estimated_object_bytes(value))
+            cost.saturating_add(dictionary_entry_bytes(key, value))
         })
     }
 
@@ -1015,16 +1029,8 @@ fn estimated_object_bytes(object: &Object) -> usize {
 /// Estimate the source graph retained while a regular-file merge imports one
 /// parsed document. Keep weights aligned with inline merge accounting.
 pub(super) fn estimated_document_graph_bytes(doc: &Document, page_count: usize) -> usize {
-    let objects = doc.objects.values().fold(0usize, |total, object| {
-        let mut cost = MergeGraphBudget::OBJECT_INDEX_BYTES.saturating_add(estimated_object_bytes(object));
-        if matches!(object, Object::Stream(_)) {
-            cost = cost.saturating_add(MergeGraphBudget::STREAM_INDEX_BYTES);
-        }
-        total.saturating_add(cost)
-    });
-    objects
-        .saturating_add(page_count.saturating_mul(MergeGraphBudget::PAGE_INDEX_AND_KID_BYTES))
-        .saturating_add(MergeGraphBudget::OUTPUT_ROOT_BYTES)
+    doc.objects.values().map(indexed_object_bytes)
+        .fold(graph_overhead_bytes(page_count), usize::saturating_add)
 }
 
 fn merge_document<T: AsRef<[u8]>>(
@@ -1080,10 +1086,7 @@ fn merge_document<T: AsRef<[u8]>>(
             |source_id, object| source_fonts.allocate(source_id, object, || Ok(out.new_object_id())),
             |key, value| {
                 if let Some(budget) = &mut budget {
-                    let cost = 32usize
-                        .saturating_add(key.len())
-                        .saturating_add(estimated_object_bytes(value));
-                    budget.charge_bytes(cost, input_index, op)?;
+                    budget.charge_bytes(dictionary_entry_bytes(key, value), input_index, op)?;
                 }
                 Ok(())
             },
@@ -1347,42 +1350,10 @@ pub fn arrange_pages_in_order<T: AsRef<[u8]>>(
             )));
         }
 
-        let mut staged = Document::with_version(effective_pdf_version(&document));
-        for source_id in &selected_ids {
-            let object = document.objects.get(source_id).ok_or_else(|| YamPdfError::new(
-                PDF_INVALID, op, format!("input {source_index} selected missing object {source_id:?}"),
-            ))?;
-            staged.objects.insert(*source_id, object.clone());
-        }
-        for page_id in &selected_page_ids {
-            let page = staged.objects.get_mut(page_id).and_then(|object| object.as_dict_mut().ok())
-                .ok_or_else(|| YamPdfError::new(PDF_INVALID, op, "selected page is not a dictionary"))?;
-            for key in MERGE_INHERITED_PAGE_KEYS {
-                if key == b"Rotate" {
-                    if let Some(value) = inherited_value(&document, *page_id, key) {
-                        let resolved = document.dereference(value).map_err(|_| YamPdfError::new(
-                            PDF_INVALID, op, "selected page has invalid inherited rotation",
-                        ))?.1;
-                        page.set(key, resolved.clone());
-                    }
-                } else if page.get(key).is_err() {
-                    if let Some(value) = inherited_value(&document, *page_id, key) {
-                        page.set(key, value.clone());
-                    }
-                }
-            }
-        }
-        staged.max_id = staged.objects.keys().map(|(id, _)| *id).max().unwrap_or(0);
-        let staged_graph_bytes = estimated_document_graph_bytes(&staged, selected_page_ids.len());
-        total_staged_graph_bytes = total_staged_graph_bytes.checked_add(staged_graph_bytes).ok_or_else(|| {
-            YamPdfError::new(INVALID_INPUT, op, "selected graph estimate overflow")
-        })?;
-        if total_staged_graph_bytes > merge_limits.max_source_graph_bytes {
-            return Err(YamPdfError::new(INVALID_INPUT, op, format!(
-                "selected staged graph estimate {total_staged_graph_bytes} exceeds configured limit {}",
-                merge_limits.max_source_graph_bytes
-            )));
-        }
+        let staged = stage_arrangement_source(
+            document, &selected_ids, &selected_page_ids, &mut total_staged_graph_bytes,
+            merge_limits.max_source_graph_bytes, source_index, op,
+        )?;
         prepared_sources.push(PreparedArrangementSource {
             document: staged,
             page_ids,
@@ -1469,6 +1440,69 @@ pub fn arrange_pages_in_order<T: AsRef<[u8]>>(
         )));
     }
     Ok(buffer)
+}
+
+/// Charge the selected closure and inherited entries while they are still
+/// borrowed. Moving the object map preserves the original stream allocations.
+fn stage_arrangement_source(
+    document: Document,
+    selected: &std::collections::BTreeSet<ObjectId>,
+    pages: &[ObjectId],
+    retained: &mut usize,
+    limit: usize,
+    source_index: usize,
+    op: &str,
+) -> Result<Document, YamPdfError> {
+    let mut total = *retained;
+    let mut charge = |bytes| {
+        total = total.checked_add(bytes)
+            .ok_or_else(|| YamPdfError::new(INVALID_INPUT, op, "selected graph estimate overflow"))?;
+        if total > limit {
+            return Err(YamPdfError::new(INVALID_INPUT, op, format!(
+                "selected staged graph estimate {total} exceeds configured limit {limit}"
+            )));
+        }
+        Ok(())
+    };
+    charge(graph_overhead_bytes(pages.len()))?;
+    for id in selected {
+        let object = document.objects.get(id).ok_or_else(|| YamPdfError::new(
+            PDF_INVALID, op, format!("input {source_index} selected missing object {id:?}"),
+        ))?;
+        charge(indexed_object_bytes(object))?;
+    }
+
+    let mut patches = Vec::new();
+    for &id in pages {
+        let page = document.get_dictionary(id)
+            .map_err(|_| YamPdfError::new(PDF_INVALID, op, "selected page is not a dictionary"))?;
+        for key in MERGE_INHERITED_PAGE_KEYS {
+            let present = page.has(key);
+            if present && key != b"Rotate" { continue; }
+            let Some(mut value) = inherited_value(&document, id, key) else { continue };
+            if key == b"Rotate" {
+                // Both the existing reference and its numeric replacement cost one node.
+                value = document.dereference(value).map_err(|_| YamPdfError::new(
+                    PDF_INVALID, op, "selected page has invalid inherited rotation",
+                ))?.1;
+            }
+            if !present { charge(dictionary_entry_bytes(key, value))?; }
+            patches.push((id, key, value));
+        }
+    }
+
+    let mut staged = Document::with_version(effective_pdf_version(&document));
+    let owned: Vec<_> = patches.into_iter().map(|(id, key, value)| (id, key, value.clone())).collect();
+    staged.objects = document.objects;
+    staged.objects.retain(|id, _| selected.contains(id));
+    for (id, key, value) in owned {
+        staged.get_dictionary_mut(id)
+            .map_err(|_| YamPdfError::new(PDF_INVALID, op, "selected page is not a dictionary"))?
+            .set(key, value);
+    }
+    staged.max_id = staged.objects.keys().map(|(id, _)| *id).max().unwrap_or(0);
+    *retained = total;
+    Ok(staged)
 }
 
 fn validate_arrangement_catalog(
@@ -1968,6 +2002,31 @@ pub fn split(bytes: &[u8], ranges: &[String], op: &str) -> Result<Vec<Vec<u8>>, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn arrangement_transfers_streams_and_charges_the_exact_flattened_graph() {
+        use lopdf::{dictionary, Stream};
+        let mut document = Document::with_version("1.7");
+        let parent = document.add_object(dictionary! {
+            "Type" => "Pages", "Resources" => dictionary! { "ProcSet" => vec![Object::Name(b"PDF".to_vec())] },
+            "Rotate" => 90,
+        });
+        let stream = document.add_object(Stream::new(Dictionary::new(), vec![7; 4096]));
+        let page = document.add_object(dictionary! { "Type" => "Page", "Parent" => parent, "Contents" => stream });
+        let selected = [page, stream].into_iter().collect();
+        let pointer = document.objects[&stream].as_stream().unwrap().content.as_ptr();
+        let mut retained = 17;
+        let staged = stage_arrangement_source(document, &selected, &[page], &mut retained, usize::MAX, 0, "arrangePages").unwrap();
+        assert_eq!(staged.objects[&stream].as_stream().unwrap().content.as_ptr(), pointer);
+        assert_eq!(retained, 17 + estimated_document_graph_bytes(&staged, 1));
+        assert!(!staged.objects.contains_key(&parent));
+        let mut prior = 17;
+        let err = stage_arrangement_source(staged.clone(), &selected, &[page], &mut prior, retained - 1, 1, "arrangePages").unwrap_err();
+        assert_eq!(err.code, INVALID_INPUT);
+        assert_eq!(prior, 17);
+        stage_arrangement_source(staged, &selected, &[page], &mut prior, retained, 1, "arrangePages").unwrap();
+        assert_eq!(prior, retained);
+    }
 
     fn duplicate_image_pdf() -> Vec<u8> {
         use lopdf::{dictionary, Stream};
