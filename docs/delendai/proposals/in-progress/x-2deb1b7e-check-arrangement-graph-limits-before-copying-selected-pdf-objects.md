@@ -2,7 +2,7 @@
 id: x-2deb1b7e
 title: "Check arrangement graph limits before copying selected PDF objects"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2027-01-01
