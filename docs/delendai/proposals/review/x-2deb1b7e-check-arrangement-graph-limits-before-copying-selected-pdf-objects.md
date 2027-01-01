@@ -2,7 +2,7 @@
 id: x-2deb1b7e
 title: "Check arrangement graph limits before copying selected PDF objects"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2027-01-01
@@ -29,13 +29,16 @@ December 31 audit Y11. Selection builds an entire clone and expands inherited di
 - global_gate: none
 
 ### S1 — Preflight inherited entries and transfer selected object ownership
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/tests/page_arrangement_spec.rs`
 - **Gate**: type
 - **Decisions**: Share the graph estimator with the existing merge policy, account for the inherited key and value cost before materializing any patch, move the selected objects, and retain final output validation.
 - acceptance:
   - "Run `cargo test --locked --test page_arrangement_spec` from Core including inherited resources, cumulative graph limits, duplicate selections and rotations."
   - "Run `cargo test --locked --lib pdf::pdf_service`, `bun run validate` and `git diff --check`."
+- shipped-in: `b9105663a88b`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -45,4 +48,4 @@ December 31 audit Y11. Selection builds an entire clone and expands inherited di
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2027-01-01T22:35:46.884Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-2deb1b7e-all/arrange-preflight"}
+- ledger: {"activeMs":323926,"agent":"gpt-6.3-astra","at":"2027-01-01T22:35:46.884Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"},{"model":"gpt-6.2-sol","role":"subagent"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-2deb1b7e-all/arrange-preflight","wallMs":323926}
