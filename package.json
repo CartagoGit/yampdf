@@ -50,12 +50,15 @@
     "cache:prune": "bun tools/scripts/cache/repository-cache.script.ts --prune"
   },
   "catalog": {
+    "@types/bun": "1.5.0",
+    "fflate": "0.8.4",
     "typescript": "5.9.3",
     "preact": "11.3.0",
     "sass": "1.108.2"
   },
   "devDependencies": {
-    "@types/bun": "1.4.5",
+    "@types/bun": "catalog:",
+    "fflate": "catalog:",
     "typescript": "catalog:"
   },
   "license": "BSD-3-Clause"

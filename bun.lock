@@ -5,7 +5,8 @@
     "": {
       "name": "yampdf",
       "devDependencies": {
-        "@types/bun": "1.4.5",
+        "@types/bun": "catalog:",
+        "fflate": "catalog:",
         "typescript": "catalog:",
       },
     },
@@ -24,8 +25,8 @@
         "sass": "catalog:",
       },
       "devDependencies": {
-        "@types/bun": "1.4.5",
-        "typescript": "5.9.3",
+        "@types/bun": "catalog:",
+        "typescript": "catalog:",
       },
     },
     "apps/downloads": {
@@ -46,7 +47,7 @@
     "apps/preview": {
       "name": "@yampdf/preview",
       "dependencies": {
-        "fflate": "0.8.4",
+        "fflate": "catalog:",
         "less": "4.9.1",
         "pdfjs-dist": "6.5.438",
         "preact": "catalog:",
@@ -72,6 +73,8 @@
     },
   },
   "catalog": {
+    "@types/bun": "1.5.0",
+    "fflate": "0.8.4",
     "preact": "11.3.0",
     "sass": "1.108.2",
     "typescript": "5.9.3",
@@ -135,7 +138,7 @@
 
     "@parcel/watcher-win32-x64": ["@parcel/watcher-win32-x64@2.6.0", "", { "os": "win32", "cpu": "x64" }, "sha512-cA+/pXV2YkfxlIcXOQ5fSWqAzzPyD78/x5qbK/I0vUkrlYHA8TIz+MXjAbGouguKVSI4bOmkTSJ1/poVSsgt+A=="],
 
-    "@types/bun": ["@types/bun@1.4.5", "", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
+    "@types/bun": ["@types/bun@1.5.0", "", { "dependencies": { "bun-types": "1.5.0" } }, "sha512-0M9ZFP/obsQnRCvch2JAtu4i4NOCs3Joij6C/vIeAnAql2Af90NZbgrFIOY/5KCZPQ0ModYyEfF6iCD95zsawQ=="],
 
     "@types/less": ["@types/less@3.0.8", "", {}, "sha512-Gjm4+H9noDJgu5EdT3rUw5MhPBag46fiOy27BefvWkNL8mlZnKnCaVVVTLKj6RYXed9b62CPKnPav9govyQDzA=="],
 
@@ -155,7 +158,7 @@
 
     "@yampdf/runner": ["@yampdf/runner@workspace:apps/runner"],
 
-    "bun-types": ["bun-types@1.4.5", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
+    "bun-types": ["bun-types@1.5.0", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-HRxf3tNMrtEtkN0nxmBQYyMGxXufB67mFDxuDqxjvBsPsl7w1sdegPZbB7m8I57YhK+wMCNQt3yaKI4NFATr6w=="],
 
     "chokidar": ["chokidar@5.0.0", "", { "dependencies": { "readdirp": "^5.0.0" } }, "sha512-TQMmc3w+5AxjpL8iIiwebF73dRDF4fBIieAqGn9RGCWaEVwQ6Fb2cGe31Yns0RRIzii5goJ1Y7xbMwo1TxMplw=="],
 

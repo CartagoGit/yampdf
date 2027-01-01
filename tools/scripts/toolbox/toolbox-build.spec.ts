@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { toolboxBuildArgs } from './toolbox.script.ts';
@@ -197,4 +197,44 @@ test.each([
 	} finally {
 		rmSync(scratch, { recursive: true, force: true });
 	}
+});
+
+test('CI setup steps and the toolbox use one exact Bun version after checkout', () => {
+	const pin = 'docker/toolbox/.bun-version';
+	const read = (file: string) => readFileSync(join(root, file), 'utf8');
+	const version = read(pin).trim();
+	expect(version).toMatch(/^\d+\.\d+\.\d+$/u);
+	expect(read('docker/toolbox/README.md')).toContain('bun-v' + version + '/LICENSE.md');
+	const dockerfile = read('docker/toolbox/Dockerfile');
+	expect(dockerfile).toContain('COPY .bun-version /tmp/yampdf-bun-version');
+	expect(dockerfile).toContain('BUN_VERSION="$(cat /tmp/yampdf-bun-version)"');
+	expect(dockerfile).toMatch(/^ARG BUN_SHA256=[a-f0-9]{64}$/mu);
+	expect(dockerfile).toContain('test "$(bun --version)" = "$BUN_VERSION"');
+
+	type Step = { uses?: string; with?: Record<string, string> };
+	type Job = { steps?: Step[] };
+	const files = readdirSync(join(root, '.github'), { recursive: true, encoding: 'utf8' })
+		.filter(file => /\.ya?ml$/u.test(file));
+	const checked = new Set<string>();
+	for (const file of files) {
+		const yaml = read(join('.github', file));
+		if (!yaml.includes('oven-sh/setup-bun@')) continue;
+		const workflow = Bun.YAML.parse(yaml) as { jobs?: Record<string, Job>; runs?: Job };
+		const jobs = workflow.runs ? [workflow.runs] : Object.values(workflow.jobs ?? {});
+		for (const { steps = [] } of jobs) {
+			let checkout: Step | undefined;
+			for (const step of steps) {
+				if (step.uses?.startsWith('actions/checkout@')) checkout = step;
+				if (!step.uses?.startsWith('oven-sh/setup-bun@')) continue;
+				expect(step.with?.['bun-version-file']).toBe(pin);
+				expect(step.with?.['bun-version']).toBeUndefined();
+				if (!workflow.runs) expect(checkout).toBeDefined();
+				const sparse = checkout?.with?.['sparse-checkout'];
+				if (sparse) expect(sparse.split(/\s+/u)).toContain('docker/toolbox');
+				checked.add(file.replaceAll('\\', '/'));
+			}
+		}
+	}
+	expect(checked.has('workflows/pr.yml')).toBe(true);
+	expect(checked.has('actions/build-docs/action.yml')).toBe(true);
 });

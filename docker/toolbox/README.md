@@ -24,7 +24,7 @@ image, never install invasively on the host.
 | Composer | PHP validation and clean consumer installation | `COMPOSER_VERSION` in Dockerfile |
 | Maven | Java package and clean consumer validation | `MAVEN_VERSION` in Dockerfile |
 | GnuPG | Disposable OpenPGP signatures for the Maven Central rehearsal | Exact Debian package versions in Dockerfile |
-| Bun | Repository packaging commands | `BUN_VERSION` in Dockerfile |
+| Bun | Repository packaging commands | [Shared CI version](.bun-version), Linux x64 SHA-256 pinned in Dockerfile |
 | ZIP and unzip | Package proof archive fixtures and verification | Debian bookworm; ZIP writer version pinned in Dockerfile |
 | Rust and Cargo | Crate packaging and Linux consumer compilation | `RUST_VERSION` in Dockerfile |
 | Python Build and Twine | Python archive creation and metadata validation | Exact Debian package versions in Dockerfile |
@@ -83,6 +83,6 @@ and relinkable materials.
 | Composer | [MIT license](https://github.com/composer/composer/blob/2.11.4/LICENSE) |
 | Maven | [Apache License 2.0 and notices](https://maven.apache.org/ref/3.9.16/licenses.html), retained in the upstream distribution under `/opt` |
 | GnuPG | Debian license records for `gpg`, `gpg-agent`, `gpgconf` and `gpgv` under `/usr/share/doc` |
-| Bun | [MIT, JavaScriptCore LGPL-2.0 and linked-library terms](https://github.com/oven-sh/bun/blob/bun-v1.4.3/LICENSE.md), including the matching upstream relink instructions |
+| Bun | [MIT, JavaScriptCore LGPL-2.0 and linked-library terms](https://github.com/oven-sh/bun/blob/bun-v1.5.0/LICENSE.md), including the matching upstream relink instructions |
 | Rust and Cargo | [Rust distribution license inventory](https://github.com/rust-lang/rust/blob/1.99.0/COPYRIGHT.html), including the compiler and bundled components |
 | Debian packaging tools | Per-package license records for `git`, `python3-build`, `python3-venv` and `twine` in the image |

@@ -43,7 +43,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.3
+          bun-version-file: docker/toolbox/.bun-version
       - name: Verify the exact independent release event
         env:
           GH_TOKEN: ${{ github.token }}
@@ -88,7 +88,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.3
+          bun-version-file: docker/toolbox/.bun-version
       - uses: actions/download-artifact@v8
         with:
           name: ${{ needs.build-workers.outputs.artifact_name }}
