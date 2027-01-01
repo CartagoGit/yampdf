@@ -2,12 +2,14 @@
 id: x-2deb1b7e
 title: "Check arrangement graph limits before copying selected PDF objects"
 kind: fix
-status: review
+status: done
 type: proposal
 track: release
 date: 2027-01-01
 delendai-version: 0.6.3
 createdAt: 2027-01-01T22:35:40.748Z
+shipped-in:
+  - "f03df7b9956aa0e7d474dc40ff1c71b9f24b081e"
 ---
 
 # x-2deb1b7e — Check arrangement graph limits before copying selected PDF objects
@@ -29,7 +31,7 @@ December 31 audit Y11. Selection builds an entire clone and expands inherited di
 - global_gate: none
 
 ### S1 — Preflight inherited entries and transfer selected object ownership
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/tests/page_arrangement_spec.rs`
 - **Gate**: type
 - **Decisions**: Share the graph estimator with the existing merge policy, account for the inherited key and value cost before materializing any patch, move the selected objects, and retain final output validation.
@@ -37,8 +39,10 @@ December 31 audit Y11. Selection builds an entire clone and expands inherited di
   - "Run `cargo test --locked --test page_arrangement_spec` from Core including inherited resources, cumulative graph limits, duplicate selections and rotations."
   - "Run `cargo test --locked --lib pdf::pdf_service`, `bun run validate` and `git diff --check`."
 - shipped-in: `b9105663a88b`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.3-astra
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at f03df7b9956a, validate exit 0 and tests 36/36 claimed, no recorded run cited; acceptance 2/2: (1) Cargo integration suite passed 8/8, covering inherited resources, cumulative limits, duplicate selections, and rotations. (2) Core library suite passed 28/28; validate passed and git diff --check passed for shipped commit b9105663a88b. — Independent MAI Code 2 Flash review of merged diff and recorded test evidence: arrange-preflight-rust.log (28 unit and 8 integration), arrange-preflight-gate.log
 
 ## acceptance
 

@@ -1,3 +1,4 @@
+import { isCertifiedSize, readCertifiedArchive } from './certified-download.service.ts';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { lstatSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -12,7 +13,6 @@ const shaPattern = /^[a-f0-9]{64}$/u;
 const fingerprintPattern = /^(?:[A-F0-9]{40}|[A-F0-9]{64})$/u;
 const deploymentPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 const deploymentStates = ['PENDING', 'VALIDATING', 'VALIDATED', 'PUBLISHING', 'PUBLISHED', 'FAILED'] as const;
-const maxArtifactBytes = 64 * 1024 * 1024;
 type Archive = { name: string; bytes: number; sha256: string };
 export type MavenCandidate = { package: string; version: string; commit: string; coordinate: string; archives: Archive[] };
 export type MavenSigningIdentity = { fingerprint: string; privateKey: string; passphrase: string };
@@ -56,7 +56,7 @@ export function prepareMavenCandidate(directory: string, packageName: string, ve
 		const matches = archives.filter(item => item.name === name);
 		if (matches.length !== 1) throw new Error('Missing or duplicated Maven artifact');
 		const item = matches[0]!;
-		if (!Number.isSafeInteger(item.bytes) || item.bytes < 1 || item.bytes > maxArtifactBytes || !shaPattern.test(item.sha256))
+		if (!isCertifiedSize(item.bytes) || !shaPattern.test(item.sha256))
 			throw new Error('Invalid Maven archive identity');
 		readAdmittedArchive(directory, item);
 		return item;
@@ -84,19 +84,7 @@ export async function inspectPublicMaven(candidate: MavenCandidate, request: typ
 		const response = await request(`${registry}${candidate.coordinate}/${item.name}`, { redirect: 'error', signal: AbortSignal.timeout(30_000) });
 		if (response.status === 404) continue;
 		if (!response.ok || !response.body) throw new Error('Maven Central public repository unavailable');
-		const reader = response.body.getReader();
-		const hash = createHash('sha256');
-		let count = 0;
-		try {
-			while (true) {
-				const chunk = await reader.read();
-				if (chunk.done) break;
-				count += chunk.value.length;
-				if (count > item.bytes) throw new Error('Public Maven artifact conflicts with certified bytes');
-				hash.update(chunk.value);
-			}
-		} finally { await reader.cancel().catch(() => undefined); }
-		if (count !== item.bytes || hash.digest('hex') !== item.sha256) throw new Error('Public Maven artifact conflicts with certified bytes');
+		await readCertifiedArchive(response, item);
 		present++;
 	}
 	if (present === 0) return 'missing';
