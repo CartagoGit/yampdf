@@ -76,9 +76,10 @@ jobs:
           sparse-checkout: |
             releases
             tools/scripts/ci
+            docker/toolbox
       - uses: oven-sh/setup-bun@v2
         if: steps.ledger.outcome == 'success'
-        with: { bun-version: 1.4.3 }
+        with: { bun-version-file: docker/toolbox/.bun-version }
       - name: Check whether Pages owns this refresh
         id: handoff
         if: steps.ledger.outcome == 'success'
