@@ -2,12 +2,14 @@
 id: x-80fdb9db
 title: "Preserve Preview command timing and stylesheet contracts"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-30
 delendai-version: 0.5.0
 createdAt: 2026-12-30T12:22:31.677Z
+shipped-in:
+  - "3e4c63ddabe0"
 ---
 
 # x-80fdb9db — Preserve Preview command timing and stylesheet contracts
@@ -29,7 +31,7 @@ Certification failed four Preview tests on the shared build.
 - global_gate: none
 
 ### S1 — Restore command and Sass compatibility
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [f-46a5815c]
 - **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/client/styles/style.scss`
 - **Gate**: type
@@ -37,8 +39,10 @@ Certification failed four Preview tests on the shared build.
 - acceptance:
   - "Run `bun test apps/preview/tests/preview-command-timing.spec.ts apps/preview/tests/editor.spec.ts` with all cases passing."
 - shipped-in: `3e4c63ddabe0`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.3-astra
+- review-reviewer: gpt-6.1-sol
+- review-log: approved by gpt-6.1-sol — verified at 3e4c63ddabe0, validate exit 0 and tests 107/107 claimed, no recorded run cited; acceptance 1/1: (1) Independently executed requested preview-command-timing.spec.ts and editor.spec.ts together with reader/distribution regressions: all107 tests passed, 2025 ass… — Inspected complete shipped dataset.staticStudio and Sass import delta. Root test source and review-unit files match. Existing independent typecheck exit0/current certified gate apply to unchanged relevant source; earlier full validate PASS. Log /tmp/preview-jan02-unit.log. No product modifications.
 
 ## acceptance
 
