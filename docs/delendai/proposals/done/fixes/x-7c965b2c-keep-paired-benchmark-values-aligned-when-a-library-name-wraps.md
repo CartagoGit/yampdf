@@ -2,12 +2,14 @@
 id: x-7c965b2c
 title: "Keep paired benchmark values aligned when a library name wraps"
 kind: fix
-status: review
+status: done
 type: proposal
 track: quality
 date: 2026-12-30
 delendai-version: 0.4.55
 createdAt: 2026-12-30T04:27:55.429Z
+shipped-in:
+  - "2e167fff0a51"
 ---
 
 # x-7c965b2c — Keep paired benchmark values aligned when a library name wraps
@@ -29,7 +31,7 @@ Independent stacks can drift by a full line when individual library names or mea
 - global_gate: none
 
 ### S1 — Share row tracks across paired measurements
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [x-01ce3a8b]
 - **Files**: `apps/benchmarks/src/styles/studio.scss`, `apps/docs/tests/benchmarks.spec.ts`, `apps/benchmarks/src/components/studio-view.component.tsx`
 - **Gate**: type
@@ -37,8 +39,10 @@ Independent stacks can drift by a full line when individual library names or mea
 - acceptance:
   - "Run bun test apps/docs/tests/benchmarks.spec.ts with the pinned engine and verify wrapped data stays aligned without overflow."
 - shipped-in: `2e167fff0a51`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.3-astra
+- review-reviewer: gpt-6.1-sol
+- review-log: approved by gpt-6.1-sol — verified at 2e167fff0a51, validate exit 0 and tests 30/30 claimed, no recorded run cited; acceptance 1/1: (1) Independently executed pinned-engine Docs browser suite against verified paired-final artifact. Desktop long-label and large-value mutation asserts every per-l… — Inspected delivered subgrid shared-track implementation and explicit table accessibility roles. Source matches review unit; typecheck and validate exit 0. Logs /tmp/bench-jan01-tests.log /tmp/bench-jan01-typecheck.log /tmp/bench-jan01-validate.log.
 
 ## acceptance
 
