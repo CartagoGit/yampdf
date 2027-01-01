@@ -39,19 +39,35 @@ html:has(.site-drawer[open]) { overflow: hidden; }
   overflow-y: auto;
   overscroll-behavior: contain;
   translate: 100% 0;
-  transition: translate var(--speed-slow) var(--motion-emphasized),
-    display var(--speed-slow) allow-discrete, overlay var(--speed-slow) allow-discrete;
   &::backdrop {
     background: rgb(3 12 33 / 55%);
     opacity: 0;
-    transition: opacity var(--speed-slow), display var(--speed-slow) allow-discrete, overlay var(--speed-slow) allow-discrete;
   }
   &[open] {
+    // The Studio dialog entrance must not compete with the drawer slide.
+    animation: none;
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
     translate: 0 0;
     &::backdrop { opacity: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    // Override the Studio-wide minimum transition duration as well.
+    &, &::backdrop { transition: none !important; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    transition: translate var(--speed-slow) var(--motion-emphasized),
+      display var(--speed-slow) allow-discrete, overlay var(--speed-slow) allow-discrete;
+
+    &::backdrop {
+      transition: opacity var(--speed-slow), display var(--speed-slow) allow-discrete, overlay var(--speed-slow) allow-discrete;
+    }
+
+    @starting-style {
+      &[open] { translate: 100% 0; }
+      &[open]::backdrop { opacity: 0; }
+    }
   }
   &__heading {
     display: flex;
@@ -79,11 +95,6 @@ html:has(.site-drawer[open]) { overflow: hidden; }
     flex: none;
     gap: 0;
   }
-}
-
-@starting-style {
-  .site-drawer[open] { translate: 100% 0; }
-  .site-drawer[open]::backdrop { opacity: 0; }
 }
 
 .site-footer {
