@@ -2,12 +2,14 @@
 id: c-f24c4b07
 title: "Prepare the YamPdf 0.49.0 pre-alpha candidate"
 kind: chore
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-28
 delendai-version: 0.4.49
 createdAt: 2026-12-28T05:24:50.408Z
+shipped-in:
+  - "aa65a25f9fb5394d5c9ea6a16a39d53a10361891"
 ---
 
 # c-f24c4b07 — Prepare the YamPdf 0.49.0 pre-alpha candidate
@@ -29,7 +31,7 @@ Publishable SDK changes pin exact package documentation and Python now has two t
 - global_gate: none
 
 ### S1 — Prepare and validate the mechanically versioned pre-alpha release candidate
-- **Status**: review
+- **Status**: done
 - **Files**: `CHANGELOG.md`, `package.json`, `releases/state.json`, `releases/compatibility.json`, `product/yampdf/core/CHANGELOG.md`, `product/yampdf/core/Cargo.toml`, `product/yampdf/bindings/ts/CHANGELOG.md`, `product/yampdf/bindings/ts/package.json`, `product/yampdf/bindings/python/CHANGELOG.md`, `product/yampdf/bindings/python/pyproject.toml`, `product/yampdf/bindings/java/CHANGELOG.md`, `product/yampdf/bindings/ruby/CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `apps/runner/CHANGELOG.md`, `apps/downloads/CHANGELOG.md`, `product/yampdf/core/Cargo.lock`, `apps/preview/src/server/version.constant.ts`, `product/yampdf/bindings/python/src/yampdf/version_constant.py`, `product/yampdf/bindings/ts/src/version.constant.ts`
 - **Gate**: type
 - **Decisions**: Wait for the independent Python packaging verdict before preparing from develop. Keep the pre-alpha stage, previous public distribution evidence and RubyGems staged publisher policy. Let the Release Engine compute every version.
@@ -38,8 +40,10 @@ Publishable SDK changes pin exact package documentation and Python now has two t
   - "Run `bun run validate` and prepare the exact hosted PR workflow certification before any main promotion."
 - shipped-in: `aa65a25f9fb5`
 - ledger: {"activeMs":202552,"agent":"gpt-6.2-sol","at":"2026-12-28T05:30:49.552Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-f24c4b07-S1/prepare-the-yampdf-0-49-0-pre-alpha-candidate","wallMs":202552}
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6.3-astra
+- review-log: approved by gpt-6.3-astra — verified at aa65a25f9fb5, validate exit 0 and tests 332/332 claimed, no recorded run cited; acceptance 2/2: (1) 0.49.0 first and replay diffs both SHA256 340ec61d8972631429a10c1ee9dc04bd570bcb913416c4b17c1e32b5c7dfda64. Replay non-dry and zero changes. (2) validate.log PASS, pr.yml 52234540051 succeeded on 7fbfe0fae6e9 matching v0.49.0 second parent. — Independent review against recorded original preparation, validate logs, git tags and live Actions records. See release-0.77.0/g14-check.log. Retained preparation-engine-tests.log 332 passing.
 
 ## acceptance
 
