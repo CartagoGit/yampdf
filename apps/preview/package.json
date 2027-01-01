@@ -7,7 +7,7 @@
 		"test": "bun test tests/*.spec.ts --bail"
 	},
 	"dependencies": {
-		"fflate": "0.8.4",
+		"fflate": "catalog:",
 		"less": "4.9.1",
 		"pdfjs-dist": "6.5.438",
 		"preact": "catalog:",
