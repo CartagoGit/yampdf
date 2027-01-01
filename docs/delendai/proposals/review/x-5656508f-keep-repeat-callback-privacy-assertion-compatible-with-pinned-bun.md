@@ -41,7 +41,7 @@ The pinned Bun 1.4.3 matcher rejects the negative string toContain assertion alt
 - ledger: {"activeMs":77829,"agent":"gpt-6-sol","at":"2027-01-01T23:08:39.829Z","generation":1,"models":[{"model":"gpt-6-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-sol/x-5656508f-S1/keep-repeat-callback-privacy-assertion","wallMs":77829}
 - review-state: in_review
 - review-implementer: gpt-6-sol
-- criterion-evidence: 1 pass product/yampdf/bindings/ts/test/repeat-validation.spec.ts @3f06374
+- criterion-evidence: 1 pass product/yampdf/bindings/ts/test/repeat-validation.spec.ts @8baf3b5
 
 ## acceptance
 
