@@ -2,7 +2,7 @@
 id: x-88a8f191
 title: "Honor reduced motion on the mobile drawer backdrop"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2027-01-01
