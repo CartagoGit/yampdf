@@ -372,3 +372,30 @@ fn arrangement_rejects_empty_selection_bad_bounds_and_document_features() {
     let arranged_page = arranged.get_object(arranged.get_pages()[&1]).unwrap().as_dict().unwrap();
     assert!(arranged_page.get(b"StructParents").is_err());
 }
+
+#[test]
+fn arrangement_bounds_inherited_resources_across_pages_and_sources() {
+    let mut document = source_document(&[100, 200], 90);
+    let pages = document.get_pages();
+    for id in pages.values() {
+        document.get_dictionary_mut(*id).unwrap().remove(b"Resources");
+    }
+    let parent = document.get_dictionary(pages[&1]).unwrap().get(b"Parent").unwrap().as_reference().unwrap();
+    document.get_dictionary_mut(parent).unwrap().set("Resources", dictionary! {
+        "Properties" => dictionary! { "Example" => Object::string_literal(vec![b'x'; 32 * 1024]) },
+    });
+    let mut bytes = Vec::new();
+    document.save_to(&mut bytes).unwrap();
+    let mut bounded = limits();
+    bounded.max_source_graph_bytes = 48 * 1024;
+    let first = PageSelection { source_index: 0, from: 1, to: Some(1), parity: PageParity::All, reverse: false, rotation_degrees: 0 };
+    let second = PageSelection { source_index: 1, ..first.clone() };
+    let both = PageSelection { to: None, ..first.clone() };
+    for (sources, selections) in [(vec![&bytes], vec![both]), (vec![&bytes, &bytes], vec![first, second])] {
+        let error = arrange_pages(&sources, &selections, bounded, false, "arrangePages").unwrap_err();
+        assert_eq!(error.code, "INVALID_INPUT");
+        assert!(error.message.contains("selected staged graph estimate"), "{}", error.message);
+        let output = arrange_pages(&sources, &selections, limits(), false, "arrangePages").unwrap();
+        assert_eq!(inspect(&output, "inspect").unwrap().pages, 2);
+    }
+}

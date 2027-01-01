@@ -1222,18 +1222,26 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const browserDraftBefore = byId('pages').dataset.pdfPublicationId || '';
 		const draftCallsBeforeValidProjection = draftProjectionCalls;
 		setValue('repeatData', validDataJson);
+		await waitFor(() => byId('projectionValidation').classList.contains('valid')
+			&& !byId('projectionConsentControl').hidden, 15000, 'custom-browser-projection-validation');
+		const customBrowserDraftBlocked = !byId('projectionConsent').checked
+			&& draftProjectionCalls === draftCallsBeforeValidProjection
+			&& (byId('pages').dataset.pdfPublicationId || '') === browserDraftBefore;
+		setSelect('repeatPreset', 'product-label');
 		await waitFor(() => {
 			const pages = byId('pages');
 			const publicationId = pages.dataset.pdfPublicationId || '';
 			return draftProjectionCalls > draftCallsBeforeValidProjection
+				&& byId('projectionConsentControl').hidden
 				&& byId('projectionValidation').classList.contains('valid')
 				&& publicationId.startsWith('draft:')
 				&& publicationId !== browserDraftBefore
 				&& pages.dataset.renderedPublicationId === publicationId
 				&& Boolean(pages.querySelector('canvas'));
 		}, 15000, 'browser-draft-publication');
-		const browserProjectionAutoRuns = draftProjectionCalls > draftCallsBeforeValidProjection;
+		const bundledBrowserProjectionAutoRuns = draftProjectionCalls > draftCallsBeforeValidProjection;
 		setSelect('sdkLang', 'ts');
+		setValue('repeatData', validDataJson);
 		setValue('repeatTemplate', validProjectionSource);
 		click('projectionConsent');
 		await waitFor(() => !byId('runProjection').hidden && byId('projectionValidation').classList.contains('valid'), 15000, 'server-projection-validation');
@@ -2086,7 +2094,8 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			runtimeControlVisible,
 			projectionEditorsVisible,
 			invalidProjectionBlocksDraft,
-			browserProjectionAutoRuns,
+			customBrowserDraftBlocked,
+			bundledBrowserProjectionAutoRuns,
 			serverProjectionExplicit,
 			sdkLanguageMenusReady,
 			styleLanguageMenuReady,
@@ -2787,7 +2796,8 @@ describe('browser acceptance at 1440px and 390px', () => {
 				runtimeControlVisible: true,
 				projectionEditorsVisible: true,
 				invalidProjectionBlocksDraft: true,
-				browserProjectionAutoRuns: true,
+				customBrowserDraftBlocked: true,
+				bundledBrowserProjectionAutoRuns: true,
 				serverProjectionExplicit: true,
 				sdkLanguageMenusReady: true,
 				styleLanguageMenuReady: true,
