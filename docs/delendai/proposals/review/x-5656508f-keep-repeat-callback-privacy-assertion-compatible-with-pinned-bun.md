@@ -2,7 +2,7 @@
 id: x-5656508f
 title: "Keep repeat callback privacy assertion compatible with pinned Bun"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: quality
 date: 2027-01-01
@@ -30,13 +30,17 @@ The pinned Bun 1.4.3 matcher rejects the negative string toContain assertion alt
 - global_gate: none
 
 ### S1 — Use a portable explicit string privacy assertion
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/bindings/ts/test/repeat-validation.spec.ts`
 - **Gate**: type
 - **Decisions**: none
 - acceptance:
   - "Run `bun test product/yampdf/bindings/ts/test/repeat-validation.spec.ts` with pinned Bun 1.4.3 and assert 4/4 pass."
   - "Run `bun run validate` and `bun run typecheck`; the diagnostic remains a string and cannot expose private callback data."
+- shipped-in: `ad61f75f393e`
+- ledger: {"activeMs":77829,"agent":"gpt-6-sol","at":"2027-01-01T23:08:39.829Z","generation":1,"models":[{"model":"gpt-6-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-sol/x-5656508f-S1/keep-repeat-callback-privacy-assertion","wallMs":77829}
+- review-state: in_review
+- review-implementer: gpt-6-sol
 - criterion-evidence: 1 pass product/yampdf/bindings/ts/test/repeat-validation.spec.ts @3f06374
 
 ## acceptance
