@@ -2,7 +2,7 @@
 id: x-5656508f
 title: "Keep repeat callback privacy assertion compatible with pinned Bun"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2027-01-01
