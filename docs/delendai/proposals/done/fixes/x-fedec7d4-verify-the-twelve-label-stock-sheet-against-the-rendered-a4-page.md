@@ -2,12 +2,14 @@
 id: x-fedec7d4
 title: "Verify the twelve-label stock sheet against the rendered A4 page"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-30
 delendai-version: 0.5.0
 createdAt: 2026-12-30T15:20:44.973Z
+shipped-in:
+  - "8298971b7b72"
 ---
 
 # x-fedec7d4 — Verify the twelve-label stock sheet against the rendered A4 page
@@ -29,7 +31,7 @@ Preview CI still assumes an obsolete fractional grid spanning two pages, so it r
 - global_gate: none
 
 ### S1 — Validate the physical sheet and guard its page count
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [f-fc33d192]
 - **Files**: `apps/preview/tests/reader.spec.ts`, `apps/preview/tests/preview.spec.ts`
 - **Gate**: type
@@ -37,8 +39,10 @@ Preview CI still assumes an obsolete fractional grid spanning two pages, so it r
 - acceptance:
   - "Run `bun test apps/preview/tests/reader.spec.ts` and check label geometry through the real PDF engine."
 - shipped-in: `8298971b7b72`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.3-astra
+- review-reviewer: gpt-6.1-sol
+- review-log: approved by gpt-6.1-sol — verified at 8298971b7b72, validate exit 0 and tests 107/107 claimed, no recorded run cited; acceptance 1/1: (1) Independently executed reader.spec.ts with timing/editor/distribution:107/107 tests,2025 assertions PASS including twelve labels,3x62mm columns,4x64mm rows,A4 … — Inspected shipped reader and real-core page-count/box regression patch. Reproduced label-only real-engine assertion without all-template builds; explicit existing native+worker binaries,offline managed engine. Tested source matches review unit. Logs /tmp/preview-jan02-unit.log /tmp/preview-jan02-label-render.log. Existing typecheck and full validate proof applies to unchanged slice source.
 
 ## acceptance
 
