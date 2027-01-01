@@ -30,9 +30,9 @@ The runtime update would otherwise keep two copies of the old type pin, and Docs
 
 ### S1 — Share Bun and TypeScript declarations in the workspace
 - **Status**: pending
-- **Files**: `package.json`, `apps/docs/package.json`, `bun.lock`
+- **Files**: `package.json`, `apps/docs/package.json`, `bun.lock`, `tools/scripts/ci/rust-all-targets.script.ts`, `tools/scripts/ci/workflows.script.ts`
 - **Gate**: type
-- **Decisions**: Keep the toolchain for application development independent of consumer packages.
+- **Decisions**: Centralize the development declarations. A process terminated without an exit code must fail the Rust and workflow checks.
 - acceptance:
   - "Run `bun install --frozen-lockfile`, `bun run typecheck` and `bun run validate`."
   - "Run `bun test tools/scripts/toolbox/toolbox-build.spec.ts` and confirm both consumers resolve the same Bun types."
