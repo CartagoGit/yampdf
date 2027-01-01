@@ -54,7 +54,7 @@ export function rustTargetIdentity(checkout: string, coreDirectory: string): str
 function cargoCheck(root: string, coreManifest: string, target: string): number {
 	return Bun.spawnSync([
 		'cargo', 'check', '--locked', '--all-targets', '--manifest-path', coreManifest, '--target-dir', target,
-	], { cwd: root, stdout: 'inherit', stderr: 'inherit' }).exitCode;
+	], { cwd: root, stdout: 'inherit', stderr: 'inherit' }).exitCode ?? 1;
 }
 
 function run(): number {
@@ -76,7 +76,7 @@ function run(): number {
         try {
             return Bun.spawnSync([process.execPath, lifecycle, '--run-target', sharedRoot, identity, '--',
                 'cargo', 'check', '--locked', '--all-targets', '--manifest-path', coreManifest, '--target-dir', target],
-                { cwd: root, stdout: 'inherit', stderr: 'inherit' }).exitCode;
+                { cwd: root, stdout: 'inherit', stderr: 'inherit' }).exitCode ?? 1;
         } finally {
             // Failures to reclaim space must never invalidate a successful compiler check.
             try { pruneRepositoryCaches(sharedRoot, lifecycle, identity); }

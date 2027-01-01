@@ -104,7 +104,7 @@ function scenario(name: Scenario, runnerResult: 'success' | 'skipped' = 'success
 			: null;
 		const outputs = existsSync(outputFile) ? readFileSync(outputFile, 'utf8') : '';
 		return {
-			code: result.exitCode,
+			code: result.exitCode ?? 1,
 			output: result.stdout.toString() + result.stderr.toString(),
 			auditUpload: outputs.includes('audit_upload=true'),
 			audit: evidence,
