@@ -2,7 +2,7 @@
 id: x-6ffe0bfd
 title: "Exercise trusted and custom projection paths in Preview browser acceptance"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-31
