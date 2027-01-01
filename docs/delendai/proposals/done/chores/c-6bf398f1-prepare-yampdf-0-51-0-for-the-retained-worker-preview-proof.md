@@ -2,12 +2,14 @@
 id: c-6bf398f1
 title: "Prepare YamPdf 0.51.0 for the retained-worker Preview proof"
 kind: chore
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-28
 delendai-version: 0.4.51
 createdAt: 2026-12-28T12:50:13.748Z
+shipped-in:
+  - "8e109377076c7bc88e85d9a97625a1a7746035d2"
 ---
 
 # c-6bf398f1 — Prepare YamPdf 0.51.0 for the retained-worker Preview proof
@@ -29,7 +31,7 @@ The worker admission and Preview workflow integration landed in 2e6e43333. The e
 - global_gate: none
 
 ### S1 — Prepare and certify the Git-only pre-alpha candidate
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [c-4acf44b3, c-83b59137]
 - **Files**: `CHANGELOG.md`, `package.json`, `releases/state.json`, `releases/compatibility.json`
 - **Gate**: type
@@ -40,8 +42,10 @@ The worker admission and Preview workflow integration landed in 2e6e43333. The e
   - "Run `bun run release:plan --baseline=v0.50.2 --json` and verify that no independent SDK or app version changes."
 - shipped-in: `8e109377076c`
 - ledger: {"activeMs":70689,"agent":"gpt-6.2-sol","at":"2026-12-28T12:54:02.689Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-6bf398f1-S1/prepare-yampdf-0-51-0-for-the-retained-worker","wallMs":70689}
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6.3-astra
+- review-log: approved by gpt-6.3-astra — verified at 8e109377076c, validate exit 0 and tests 341/341 claimed, no recorded run cited; acceptance 3/3: (1) 0.51.0 prepare-first.patch and prepare-second.patch identical, SHA256 d205b6466651..., second run non-dry with no changes. (2) validate.log PASS. Reviewed pr.yml success 52299261773 on 44a388af1c93 matching v0.51.0 second parent. (3) 0.50.2/next-exact-release-plan.json selects no component. All component versions at v0.51.0 match v0.50.2. — Independent review against recorded original preparation, validate logs, git tags and live Actions records. See release-0.77.0/g14-check.log. Retained release-tests.log 341 passing.
 
 ## acceptance
 
