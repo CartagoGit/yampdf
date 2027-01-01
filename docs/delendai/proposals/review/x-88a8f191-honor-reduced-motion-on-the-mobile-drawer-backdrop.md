@@ -2,7 +2,7 @@
 id: x-88a8f191
 title: "Honor reduced motion on the mobile drawer backdrop"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2027-01-01
@@ -29,7 +29,7 @@ Independent review of x-758e8ad8 and a Chromium probe confirmed zero drawer moti
 - global_gate: none
 
 ### S1 — Scope the slide and backdrop transitions to the normal motion preference
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-758e8ad8, x-58c0a533]
 - **Files**: `libs/app-shell/_workspace-navigation.scss`, `apps/docs/tests/site-shell.spec.ts`
 - **Gate**: type
@@ -37,6 +37,9 @@ Independent review of x-758e8ad8 and a Chromium probe confirmed zero drawer moti
 - acceptance:
   - "Run `bun test apps/docs/tests/site-shell.spec.ts` with reduced motion and default motion on the drawer and its backdrop."
   - "Run `bun run validate` and `git diff --check`."
+- shipped-in: `c1435fb9ce42`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -46,4 +49,4 @@ Independent review of x-758e8ad8 and a Chromium probe confirmed zero drawer moti
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2027-01-01T22:57:26.624Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-88a8f191-all/drawer-motion"}
+- ledger: {"activeMs":187297,"agent":"gpt-6.3-astra","at":"2027-01-01T22:57:26.624Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"},{"model":"gpt-6.2-sol","role":"subagent"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-88a8f191-all/drawer-motion","wallMs":187297}
