@@ -2,7 +2,7 @@
 id: x-ec2f4e89
 title: "Pin CI and the build toolbox to one stable Bun release"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2027-01-01
