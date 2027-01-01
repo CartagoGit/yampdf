@@ -2,7 +2,7 @@
 id: x-514b4f4b
 title: "Produce identical image fixtures across Bun compression backends"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2027-01-01
