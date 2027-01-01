@@ -2,7 +2,7 @@
 id: x-33789547
 title: "Enforce certified archive sizes while streaming package downloads"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2027-01-01
