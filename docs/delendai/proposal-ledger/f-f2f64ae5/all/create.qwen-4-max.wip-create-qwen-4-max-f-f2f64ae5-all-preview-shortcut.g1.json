@@ -1,0 +1,15 @@
+{
+	"proposalId": "f-f2f64ae5",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/f-f2f64ae5-all/preview-shortcut",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-03T22:13:33.747Z"
+}
