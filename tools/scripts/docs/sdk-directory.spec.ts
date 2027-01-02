@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import { ROOT } from '../release/engine/registry.helper.ts';
 import { renderDirectory, updateDirectory } from './sdk-directory.script.ts';
 
@@ -19,5 +19,25 @@ test('the repository lists public SDKs with their own guides and accessible Page
 test('missing, reversed and duplicate boundaries are rejected', () => {
 	for (const text of ['', '<!-- sdk-directory:end --><!-- sdk-directory:start -->', renderDirectory().repeat(2)]) {
 		expect(() => updateDirectory(text)).toThrow('exactly one SDK directory');
+	}
+});
+
+test('both integration plans route readers to the generated SDK directory and compatibility evidence', () => {
+	const directory = renderDirectory();
+	const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
+	expect(readme).toContain('## Install YamPdf\n\n' + directory);
+	for (const guide of ['java', 'ruby']) {
+		const path = 'product/yampdf/bindings/' + guide + '/README.md';
+		expect(directory).toContain('](' + path + ')');
+		expect(readFileSync(join(ROOT, path), 'utf8')).toContain('# YamPdf');
+	}
+	for (const file of ['04-integrations.md', 'es/04-integraciones.md']) {
+		const path = join(ROOT, 'docs/planning', file);
+		const plan = readFileSync(path, 'utf8');
+		const prefix = relative(dirname(path), ROOT).split(sep).join('/') + '/';
+		for (const target of ['README.md#install-yampdf', 'docs/planning/support-matrix.json', 'releases/distribution.json']) {
+			expect(plan).toContain('](' + prefix + target + ')');
+			expect(readFileSync(join(ROOT, target.split('#')[0]!), 'utf8').length).toBeGreaterThan(0);
+		}
 	}
 });
