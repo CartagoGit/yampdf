@@ -2,7 +2,7 @@
 id: x-1d9c021e
 title: "Honor explicit print margins when author page rules are important"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2027-01-02
