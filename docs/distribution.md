@@ -261,7 +261,9 @@ Add its release identity and path to the component catalog, then declare its arc
 
 ## Independent PHP versions in the same repository
 
-When a newly certified core release supplies its public worker assets, run `bun run release:adopt-php-worker --tag=vPROJECT_VERSION` to verify the exact GitHub release manifest, checksums and build receipts. Add `--apply` inside the owned Delendai worktree to adopt a newer core. A project release carrying the same core leaves the PHP worker pin untouched. The release engine then computes the PHP version and generated core compatibility before its installed-default qualification.
+Run `bun run release:adopt-worker --tag=vPROJECT_VERSION` to compare each managed source SDK with a certified worker release. The read-only plan verifies the GitHub asset digests, build receipts, checksums and annotated release tag once. It reports the current and target Rust core versions for PHP and every SDK with a registered worker manifest.
+
+To update one SDK in an owned Delendai worktree, add `--component=java --apply`, replacing `java` with the component ID. The command refuses downgrades and local edits. Project releases carrying the same core leave the existing pin untouched. The release engine computes the independent SDK version and compatibility before qualification. The existing `bun run release:adopt-php-worker --tag=vPROJECT_VERSION` command still selects PHP.
 
 For corrected future PHP releases the root `composer.json` version is generated
 from the PHP component by the Release Engine. Consumers use the ordinary

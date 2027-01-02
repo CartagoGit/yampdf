@@ -27,6 +27,7 @@
     "release:record:maven": "bun tools/scripts/release/engine/record-maven.script.ts",
     "release:publisher-plan": "bun tools/scripts/package/registry-publication-plan.script.ts",
     "release:plan": "bun tools/scripts/release/engine/plan.script.ts",
+    "release:adopt-worker": "bun tools/scripts/release/engine/adopt-worker.script.ts",
     "release:adopt-php-worker": "bun tools/scripts/release/engine/adopt-php-worker.script.ts",
     "release:plan:delendai": "delendai release plan",
     "release": "bun tools/scripts/release/release.script.ts",
