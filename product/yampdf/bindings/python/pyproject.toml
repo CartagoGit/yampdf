@@ -1,0 +1,23 @@
+[build-system]
+requires = ["flit_core==4.2.0"]
+build-backend = "flit_core.buildapi"
+
+[project]
+name = "yampdf"
+version = "0.18.8"
+description = "Generate PDFs from HTML and CSS in Python with the native YamPdf worker. Uses only the standard library and downloads nothing on import."
+readme = "README.md"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+requires-python = ">=3.8"
+dependencies = []
+
+[project.urls]
+Homepage = "https://cartagogit.github.io/yampdf/downloads/python/"
+Documentation = "https://cartagogit.github.io/yampdf/distribution/"
+Repository = "https://github.com/CartagoGit/yampdf"
+"SDK source" = "https://github.com/CartagoGit/yampdf/tree/main/product/yampdf/bindings/python"
+
+[tool.yampdf]
+# The core version range this binding is certified against.
+core = ">=0.19.0,<0.20.0"
