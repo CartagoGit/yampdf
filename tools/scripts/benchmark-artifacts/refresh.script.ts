@@ -108,6 +108,7 @@ export const BENCHMARK_RUNNER_INPUT_FILES = [
 	'libs/benchmark-contract/artifacts/refresh.service.ts',
 	'libs/benchmark-contract/artifacts/verify.service.ts',
 	'libs/benchmark-contract/artifacts/render-verification.service.ts',
+	'libs/benchmark-contract/artifacts/sampler-verification.helper.ts',
 	'tools/scripts/benchmark-artifacts/render-plan.service.ts',
 	'libs/native/native.helper.ts',
 	'tools/scripts/benchmark/run.script.ts',
