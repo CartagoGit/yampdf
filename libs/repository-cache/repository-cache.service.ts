@@ -187,11 +187,17 @@ function processSnapshot(root: string): ProcessSnapshot {
 			if (!userIds) throw new Error('Cannot determine process ownership');
 			if (/^State:\s+[ZX]\b/m.test(status)) continue;
 			if (!userIds.slice(1).some(value => Number(value) === uid())) continue;
+			// A relative Cargo path is meaningful only in a stable working directory.
+			const cwdPath = `/proc/${pid}/cwd`;
+			let cwd: string | undefined;
+			try { cwd = readlinkSync(cwdPath); } catch { /* Absolute paths do not require cwd access. */ }
 			const command = boundedProcessRecord(`/proc/${pid}/cmdline`, COMMAND_RECORD_BYTES);
 			const arguments_ = command.toString().split('\0');
 			const resolveProcessTarget = (value: string) => {
 				if (!value) throw new Error('Empty compiler target argument');
-				return value.startsWith('/') ? value : resolve(readlinkSync(`/proc/${pid}/cwd`), value);
+				if (value.startsWith('/')) return value;
+				if (!cwd || cwd !== readlinkSync(cwdPath)) throw new Error('Unstable compiler working directory');
+				return resolve(cwd, value);
 			};
 			for (let index = 0; index < arguments_.length; index++) {
 				const argument = arguments_[index]!;
@@ -220,10 +226,7 @@ function processSnapshot(root: string): ProcessSnapshot {
 				const record = environment.subarray(offset, end === -1 ? environment.length : end);
 				if (record.subarray(0, key.length).equals(key)) {
 					const value = record.subarray(key.length).toString();
-					if (value) {
-						const target = value.startsWith('/') ? value : resolve(readlinkSync(`/proc/${pid}/cwd`), value);
-						rememberTarget(target);
-					}
+					if (value) rememberTarget(resolveProcessTarget(value));
 					break;
 				}
 				if (end === -1) break;

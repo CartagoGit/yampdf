@@ -271,7 +271,9 @@ linuxTest('long command lines protect late targets and preserve all caches on ov
     expect(ready.done).toBe(false);
     const entries = inventoryRepositoryCaches(root);
     expect(entries.find(entry => entry.key === key(1))?.state).toBe('active');
-    expect(entries.find(entry => entry.key === key(2))?.state).toBe(count === 1 ? 'eligible' : 'active');
+    expect(entries.map(entry => entry.state)).toEqual(count === 1
+     ? ['active', 'eligible', 'retained', 'retained']
+     : ['active', 'active', 'active', 'active']);
     expect(JSON.stringify(entries)).not.toContain('private-argument-');
    } finally {
     child.kill();
