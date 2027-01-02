@@ -105,7 +105,7 @@ test('native monitor returns the child payload through both request clients', as
 	expect(asynchronous.stdout.toString('utf8')).toBe(payload);
 }, 15_000);
 
-test.skipIf(process.platform !== 'linux')('native cleanup isolates an existing sibling from a new detached child without a marker', async () => {
+async function checkSiblingIsolation(churn: boolean): Promise<void> {
 	const ownerMarker = crypto.randomUUID();
 	const directory = mkdtempSync(join(tmpdir(), 'yampdf-monitor-'));
 	// Inject a marker collision. A process alive before spawn is never part of the new tree.
@@ -117,9 +117,28 @@ test.skipIf(process.platform !== 'linux')('native cleanup isolates an existing s
 			program: '/bin/sh', args: ['-c', 'setsid env -i /bin/sleep 15 & echo $! > "$1"; wait', 'monitor-test', marker],
 			ownerMarker, inputBase64: '', cwd: directory, timeoutMs: 2_000, outputBytes: NATIVE_AUX_OUTPUT_BYTES,
 		};
-		const result = spawnSync(process.execPath, [join(import.meta.dir, 'native-auxiliary-monitor.script.ts'), NATIVE_AUX_MONITOR_FLAG],
+		const preload = join(directory, 'procfs-churn.ts');
+		const observed = join(directory, 'churn-observed');
+		if (churn) {
+			// Only the monitor sees a changed inode. Keep the PID and birth time real.
+			writeFileSync(preload, `
+				import { mock } from 'bun:test';
+				import * as fs from 'node:fs';
+				const stat = fs.statSync;
+				let reads = 0;
+				mock.module('node:fs', () => ({ ...fs, statSync(path, ...args) {
+					const info = stat(path, ...args);
+					if (path !== '/proc/${sibling.pid}' || ++reads === 1) return info;
+					if (reads === 2) fs.writeFileSync(${JSON.stringify(observed)}, 'changed');
+					return { ...info, ino: info.ino + 1 };
+				} }));
+			`);
+		}
+		const result = spawnSync(process.execPath, [...(churn ? ['--preload', preload] : []),
+			join(import.meta.dir, 'native-auxiliary-monitor.script.ts'), NATIVE_AUX_MONITOR_FLAG],
 			{ input: JSON.stringify(request), encoding: 'utf8', timeout: 5_000 });
 		expect(result.status).toBe(0);
+		if (churn) expect(existsSync(observed)).toBe(true);
 		expect(JSON.parse(result.stdout)).toMatchObject({ timedOut: true, cleanupFailed: false });
 		const pid = Number(readFileSync(marker, 'utf8').trim());
 		expect(Number.isSafeInteger(pid) && pid > 0).toBe(true);
@@ -129,13 +148,20 @@ test.skipIf(process.platform !== 'linux')('native cleanup isolates an existing s
 			return null;
 		});
 		if (state !== null) expect(state).toMatch(/^State:\s+Z/m);
-		expect(readFileSync(`/proc/${sibling.pid}/status`, 'utf8')).not.toMatch(/^State:\s+Z/m);
+		const siblingState = /^State:\s+(\w)/m.exec(readFileSync(`/proc/${sibling.pid}/status`, 'utf8'))?.[1];
+		expect(siblingState).toBeDefined();
+		expect(siblingState).not.toBe('Z');
 	} finally {
 		sibling.kill();
 		await sibling.exited;
 		rmSync(directory, { recursive: true, force: true });
 	}
-}, 8_000);
+}
+
+test.skipIf(process.platform !== 'linux')('native cleanup isolates an existing sibling from a new detached child without a marker',
+	() => checkSiblingIsolation(false), 8_000);
+test.skipIf(process.platform !== 'linux')('native cleanup preserves an existing sibling after a procfs inode change',
+	() => checkSiblingIsolation(true), 8_000);
 
 test('inspection capture carries page geometry beyond the generic limit and stops either oversized stream', async () => {
 	const options = {

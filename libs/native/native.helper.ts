@@ -115,19 +115,23 @@ interface NativeProcIdentity {
 class NativeOwnedProcessTree {
 	private readonly processes = new Map<number, string>();
 	private readonly escapedSessions = new Map<number, string>();
+	private readonly rootStartTicks?: bigint;
 
 	constructor(
 		private readonly rootPid: number,
 		private readonly ownerMarker: string,
-		private readonly preexisting?: ReadonlyMap<number, number>,
+		private readonly preexisting?: ReadonlyMap<number, number | undefined>,
 	) {
 		const root = nativeProcIdentity(rootPid);
-		if (root) this.remember(root);
+		if (root) {
+			this.rootStartTicks = BigInt(root.startTicks);
+			this.remember(root);
+		}
 	}
 
 	refresh(): void {
 		if (process.platform !== 'linux') return;
-		const table = nativeProcTable(this.preexisting);
+		const table = nativeProcTable(this.preexisting, this.rootStartTicks);
 		for (const [pid, startTicks] of this.processes) {
 			if (table.get(pid)?.startTicks !== startTicks) this.processes.delete(pid);
 		}
@@ -224,28 +228,28 @@ function procDirectoryInode(pid: number): number | undefined {
 	} catch { return undefined; }
 }
 
-// Processes already alive before spawn cannot descend from this child. Match the
-// procfs directory too, so a reused PID is inspected as a new candidate.
-function snapshotLinuxProcesses(): ReadonlyMap<number, number> | undefined {
+// Keep the PID even if procfs temporarily denies the directory lookup.
+function snapshotLinuxProcesses(): ReadonlyMap<number, number | undefined> | undefined {
 	if (process.platform !== 'linux') return undefined;
-	const snapshot = new Map<number, number>();
+	const snapshot = new Map<number, number | undefined>();
 	try {
-		for (const pid of linuxProcessIds()) {
-			const inode = procDirectoryInode(pid);
-			if (inode !== undefined) snapshot.set(pid, inode);
-		}
+		for (const pid of linuxProcessIds()) snapshot.set(pid, procDirectoryInode(pid));
 	} catch { return undefined; }
 	return snapshot;
 }
 
-function nativeProcTable(preexisting?: ReadonlyMap<number, number>): Map<number, NativeProcIdentity> {
+function nativeProcTable(preexisting?: ReadonlyMap<number, number | undefined>, rootStartTicks?: bigint): Map<number, NativeProcIdentity> {
 	const table = new Map<number, NativeProcIdentity>();
 	try {
 		for (const pid of linuxProcessIds()) {
 			const inode = preexisting?.get(pid);
 			if (inode !== undefined && inode === procDirectoryInode(pid)) continue;
 			const identity = nativeProcIdentity(pid);
-			if (identity) table.set(pid, identity);
+			if (!identity) continue;
+			// A changed inode alone cannot establish PID reuse. A previously seen
+			// PID must be provably newer than the root before we read its marker.
+			if (preexisting?.has(pid) && (rootStartTicks === undefined || BigInt(identity.startTicks) <= rootStartTicks)) continue;
+			table.set(pid, identity);
 		}
 	} catch {}
 	return table;
