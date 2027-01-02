@@ -1270,8 +1270,27 @@ fn find_element_end(lower: &str, from: usize) -> Option<usize> {
     None
 }
 
-/// Preserve explicit document structure. With an implicit head, styles and
-/// links can precede the body, so insert before the earliest of those tags.
+/// Leave a leading BOM, comments and doctype ahead of any generated tags.
+/// Stop at the first content, including text before a stylesheet.
+fn document_prologue(src: &str) -> (&str, &str, bool) {
+    let mut rest = src.strip_prefix('\u{feff}').unwrap_or(src);
+    let mut has_doctype = false;
+    loop {
+        rest = rest.trim_start_matches(|c: char| c.is_ascii_whitespace());
+        if let Some(comment) = rest.strip_prefix("<!--") {
+            let Some((_, tail)) = comment.split_once("-->") else { break };
+            rest = tail;
+        } else if rest.get(..9).is_some_and(|s| s.eq_ignore_ascii_case("<!doctype")) {
+            let Some(end) = find_tag_end(rest, 9) else { break };
+            rest = &rest[end..];
+            has_doctype = true;
+        } else {
+            break;
+        }
+    }
+    (&src[..src.len() - rest.len()], rest, has_doctype)
+}
+
 fn inject_head_markup(src: &str, prefix: &str, styles: &str) -> String {
     if let Some((_, end)) = opening_tag(src, &["head"]) {
         return format!("{}{prefix}{styles}{}", &src[..end], &src[end..]);
@@ -1279,14 +1298,11 @@ fn inject_head_markup(src: &str, prefix: &str, styles: &str) -> String {
     if let Some((_, end)) = opening_tag(src, &["html"]) {
         return format!("{}<head>{prefix}{styles}</head>{}", &src[..end], &src[end..]);
     }
-    if let Some((start, _)) = opening_tag(src, &["body", "style", "link"]) {
-        return format!("{}<head>{prefix}{styles}</head>{}", &src[..start], &src[start..]);
+    let (prologue, content, has_doctype) = document_prologue(src);
+    if styles.is_empty() || has_doctype || opening_tag(content, &["body", "style", "link"]).is_some() {
+        return format!("{prologue}<head>{prefix}{styles}</head>{content}");
     }
-    if !styles.is_empty() {
-        format!("<!DOCTYPE html><html><head><meta charset=\"utf-8\">{prefix}{styles}</head><body>{src}</body></html>")
-    } else {
-        format!("{prefix}\n{src}")
-    }
+    format!("{prologue}<!DOCTYPE html><html><head><meta charset=\"utf-8\">{prefix}{styles}</head><body>{content}</body></html>")
 }
 
 fn flush_inline_styles(markup: &mut String, inline: &mut String) {
