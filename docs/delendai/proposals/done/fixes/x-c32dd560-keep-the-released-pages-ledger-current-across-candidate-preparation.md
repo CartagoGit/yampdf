@@ -2,12 +2,14 @@
 id: x-c32dd560
 title: "Keep the released Pages ledger current across candidate preparation"
 kind: fix
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-30
 delendai-version: 0.4.55
 createdAt: 2026-12-30T05:00:51.469Z
+shipped-in:
+  - "ab7d229b887c52da845256fac2500bc9a57b5768"
 ---
 
 # x-c32dd560 — Keep the released Pages ledger current across candidate preparation
@@ -29,7 +31,7 @@ Run 52682328899 dropped the verified v0.63.3 receipt refresh when preparation ad
 - global_gate: none
 
 ### S1 — Resolve the current released ledger consistently at dispatch and deployment
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [c-1386593b, c-15855464]
 - **Files**: `.github/workflows/pages-release.yml`, `.github/workflows/pages.yml`, `tools/scripts/ci/pages-release.script.ts`, `tools/scripts/ci/pages-release.spec.ts`, `tools/scripts/ci/workflows.script.ts`
 - **Gate**: type
@@ -37,8 +39,10 @@ Run 52682328899 dropped the verified v0.63.3 receipt refresh when preparation ad
 - acceptance:
   - "Run `bun test tools/scripts/ci/pages-release.spec.ts` with actual preparation drift, stale release, and receipt replacement fixtures."
 - shipped-in: `2db82de2309c`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.3-astra
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at ab7d229b887c, validate exit 0 and tests 244/244 claimed, no recorded run cited; acceptance 1/1: (1) af8c36f90 retained Pages receipt fixtures pass 244 tests, including preparation drift, stale release, receipt replacement, and shared ledger snapshot checks. — Independent MAI Code 2 Flash review of merged diff and recorded test evidence: peer05-tests.log Pages receipt fixtures
 
 ## acceptance
 

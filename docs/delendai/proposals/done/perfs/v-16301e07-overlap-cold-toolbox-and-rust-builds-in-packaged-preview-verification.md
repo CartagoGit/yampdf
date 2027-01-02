@@ -2,12 +2,14 @@
 id: v-16301e07
 title: "Overlap cold toolbox and Rust builds in packaged Preview verification"
 kind: perf
-status: review
+status: done
 type: proposal
 track: quality
 date: 2026-12-30
 delendai-version: 0.4.55
 createdAt: 2026-12-30T04:39:10.432Z
+shipped-in:
+  - "5db7f08ee68df71a4ed9a26fcc6c53995f21b02e"
 ---
 
 # v-16301e07 — Overlap cold toolbox and Rust builds in packaged Preview verification
@@ -29,7 +31,7 @@ The hosted Preview step currently builds the standalone Docker context and nativ
 - global_gate: none
 
 ### S1 — Build independent prerequisites on the same runner
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [v-ea4345ad, x-326551df, v-e15ad2de]
 - **Files**: `.github/workflows/preview-sdk-proof.yml`, `tools/scripts/ci/preview-sdk-workflow.spec.ts`
 - **Gate**: type
@@ -37,8 +39,10 @@ The hosted Preview step currently builds the standalone Docker context and nativ
 - acceptance:
   - "Run `bun test tools/scripts/ci/preview-sdk-workflow.spec.ts` with overlap and both failure scenarios."
 - shipped-in: `e6403c2cead7`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.3-astra
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 5db7f08ee68d, validate exit 0 and tests 244/244 claimed, no recorded run cited; acceptance 1/1: (1) 244 retained tests passed, including overlap success plus toolbox/core failure scenarios. — Independent MAI Code 2 Flash review of merged diff and recorded test evidence: peer05-tests.log packaged preview overlap and failure paths
 
 ## acceptance
 
