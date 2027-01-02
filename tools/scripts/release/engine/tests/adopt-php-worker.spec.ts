@@ -2,12 +2,14 @@ import { expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { nativePlatformTargets } from '../../../../../libs/native/platform-package.service.ts';
 import { workerAssetFilename, type WorkerAssetManifest } from '../../../../../libs/native/worker-assets.service.ts';
 import { adoptPhpWorker, planPhpWorkerAdoption } from '../adopt-php-worker.script.ts';
 import { git, ROOT } from '../git.helper.ts';
 import { phpManifestPath } from '../php-worker-adoption.service.ts';
+import { adoptWorker } from '../adopt-worker.script.ts';
+import { loadRegistry } from '../registry.helper.ts';
 
 const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 const json = (value: unknown) => Buffer.from(`${JSON.stringify(value, null, 2)}\n`);
@@ -34,7 +36,7 @@ function releaseFixture(manifest: WorkerAssetManifest) {
 	];
 	const checksums = Buffer.from(assets.map(asset => `${asset.digest.slice(7)}  ${asset.name}`).join('\n') + '\n');
 	assets.push({ name: 'SHA256SUMS', size: checksums.length, digest: `sha256:${hash(checksums)}` });
-	return { release: { tag_name: manifest.releaseTag, draft: false, assets }, files: { manifest: manifestBytes, builds, checksums } };
+	return { release: { tag_name: manifest.releaseTag, draft: false, assets }, files: { manifest: manifestBytes, builds, checksums, notices } };
 }
 function fixture() {
 	const root = mkdtempSync(join(tmpdir(), 'yampdf-adopt-php-worker-'));
@@ -77,6 +79,7 @@ test('adopts exact newer core once and skips later project-only release', () => 
 		const { release, files } = releaseFixture(f.second);
 		const before = readFileSync(f.path);
 		const dry = adoptPhpWorker(f.second.releaseTag, release, files, false, f.root);
+		expect(dry).not.toHaveProperty('component');
 		expect(dry).toMatchObject({ status: 'adopt', applied: false, target: { coreVersion: '0.2.0' } });
 		expect(readFileSync(f.path).equals(before)).toBeTrue();
 		process.env.DELENDAI_AGENT_ID = 'fixture';
@@ -117,4 +120,50 @@ test('refuses mismatched published asset checksums, receipts and tag without mod
 		expect(() => planPhpWorkerAdoption(f.second.releaseTag, badReceipts.release, badReceipts.files, f.root)).toThrow('does not cover');
 		expect(readFileSync(f.path).equals(before)).toBeTrue();
 	} finally { f.cleanup(); }
+});
+
+test('plans the registry pins once and updates only the selected SDK', () => {
+	const f = fixture();
+	const previousAgent = process.env.DELENDAI_AGENT_ID;
+	try {
+		const filesById = new Map([['php', f.path]]);
+		for (const [id, definition] of Object.entries(loadRegistry(f.root).components)) {
+			if (!definition.workerManifest) continue;
+			const file = join(f.root, definition.workerManifest);
+			mkdirSync(dirname(file), { recursive: true });
+			writeFileSync(file, json(f.first));
+			filesById.set(id, file);
+		}
+		f.run('add', '.');
+		f.run('commit', '-qm', 'pinned SDK fixtures');
+		const { release, files } = releaseFixture(f.second);
+		expect(() => adoptWorker('php', f.second.releaseTag, { ...release, draft: true }, files, true, f.root)).toThrow('exact published');
+		expect(() => adoptWorker('php', f.second.releaseTag, { ...release, tag_name: f.first.releaseTag }, files, true, f.root)).toThrow('exact published');
+		const tampered = { ...files, notices: Buffer.alloc(files.notices.length) };
+		expect(() => adoptWorker('php', f.second.releaseTag, release, tampered, true, f.root)).toThrow('worker-notices');
+		const plan = adoptWorker('all', f.second.releaseTag, release, files, false, f.root);
+		expect(plan.map(item => item.component)).toEqual([...filesById.keys()]);
+		expect(plan.every(item => item.status === 'adopt' && !item.applied)).toBeTrue();
+		expect(f.run('status', '--porcelain')).toBe('');
+		expect(() => adoptWorker('all', f.second.releaseTag, release, files, true, f.root)).toThrow('one');
+		expect(() => adoptWorker('core', f.second.releaseTag, release, files, true, f.root)).toThrow('managed');
+		process.env.DELENDAI_AGENT_ID = 'fixture';
+		for (const [id, file] of filesById) {
+			const dirty = json({ ...f.first, assets: f.first.assets.map(asset => ({ ...asset, bytes: asset.bytes + 1 })) });
+			writeFileSync(file, dirty);
+			expect(() => adoptWorker(id, f.second.releaseTag, release, files, true, f.root)).toThrow('uncommitted');
+			expect(readFileSync(file).equals(dirty)).toBeTrue();
+			writeFileSync(file, json(f.first));
+			expect(adoptWorker(id, f.second.releaseTag, release, files, true, f.root)[0]?.applied).toBeTrue();
+			expect(readFileSync(file).equals(files.manifest)).toBeTrue();
+			expect(f.run('diff', '--name-only')).toBe(relative(f.root, file));
+			f.run('commit', '-qam', 'adopt ' + id);
+			expect(adoptWorker(id, f.second.releaseTag, release, files, true, f.root)[0]?.applied).toBeFalse();
+		}
+		expect(adoptWorker('all', f.second.releaseTag, release, files, false, f.root).every(item => item.status === 'unchanged')).toBeTrue();
+	} finally {
+		if (previousAgent === undefined) delete process.env.DELENDAI_AGENT_ID;
+		else process.env.DELENDAI_AGENT_ID = previousAgent;
+		f.cleanup();
+	}
 });
