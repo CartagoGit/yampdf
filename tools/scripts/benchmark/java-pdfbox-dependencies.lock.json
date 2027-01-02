@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "comparator": "org.apache.pdfbox:pdfbox",
+  "version": "3.0.8",
+  "registry": "https://repo.maven.apache.org/maven2",
+  "source": "https://pdfbox.apache.org/3.0/dependencies.html",
+  "packages": [
+    {
+      "groupId": "org.apache.pdfbox",
+      "artifactId": "pdfbox",
+      "version": "3.0.8",
+      "filename": "pdfbox-3.0.8.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/apache/pdfbox/pdfbox/3.0.8/pdfbox-3.0.8.jar",
+      "bytes": 2070583,
+      "sha256": "97647cfbde61ebcfc06b4cf8c9b0ffcaaee073396eceb4a7f6836a9b9128903c",
+      "sha1": "c5d8c0b56aa156d64283f07729215a9938be2e69",
+      "license": "Apache-2.0",
+      "licenseFile": "META-INF/LICENSE",
+      "licenseBytes": 60319,
+      "licenseSha256": "0e03b5901cca6833627e6cd8c74e8a6614b2677664bf4f15f15d455808d8c373",
+      "noticeFile": "META-INF/NOTICE",
+      "noticeBytes": 855,
+      "noticeSha256": "229829a0ea844dee29ce02015f3675f0fc443256f393778d6d8ba7340d71dc03",
+      "role": "comparator"
+    },
+    {
+      "groupId": "org.apache.pdfbox",
+      "artifactId": "fontbox",
+      "version": "3.0.8",
+      "filename": "fontbox-3.0.8.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/apache/pdfbox/fontbox/3.0.8/fontbox-3.0.8.jar",
+      "bytes": 1647000,
+      "sha256": "a1915c24e3edbe0ecec93896dfbf6d41427810b663ade97bd4e8bae86ec3fdab",
+      "sha1": "e9f4225dc564b212ecdc31d1574f2d0c1dc3ad30",
+      "license": "Apache-2.0",
+      "licenseFile": "META-INF/LICENSE",
+      "licenseBytes": 18147,
+      "licenseSha256": "f01ba19b3ca5d948d28e8d504c94ad4867ef2946153c6531d10874712e9d510c",
+      "noticeFile": "META-INF/NOTICE",
+      "noticeBytes": 356,
+      "noticeSha256": "51fd9b39da2a58365fd34637b3aeeb5d403a7c63a4d38cb8ec29b8035296e9e0",
+      "role": "required-runtime-dependency"
+    },
+    {
+      "groupId": "org.apache.pdfbox",
+      "artifactId": "pdfbox-io",
+      "version": "3.0.8",
+      "filename": "pdfbox-io-3.0.8.jar",
+      "url": "https://repo.maven.apache.org/maven2/org/apache/pdfbox/pdfbox-io/3.0.8/pdfbox-io-3.0.8.jar",
+      "bytes": 51906,
+      "sha256": "36a0e04001010b4c764857817412b96339930b19755e728959805cc0352061b2",
+      "sha1": "0953f459ebc08048b75afc3e823aea2e0466a01b",
+      "license": "Apache-2.0",
+      "licenseFile": "META-INF/LICENSE",
+      "licenseBytes": 11358,
+      "licenseSha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "noticeFile": "META-INF/NOTICE",
+      "noticeBytes": 171,
+      "noticeSha256": "cf428ffdb6d269bc864244b5ccf5f4c8e386df65e3131e4120663d383a84226d",
+      "role": "required-runtime-dependency"
+    },
+    {
+      "groupId": "commons-logging",
+      "artifactId": "commons-logging",
+      "version": "1.3.5",
+      "filename": "commons-logging-1.3.5.jar",
+      "url": "https://repo.maven.apache.org/maven2/commons-logging/commons-logging/1.3.5/commons-logging-1.3.5.jar",
+      "bytes": 73737,
+      "sha256": "6d7a744e4027649fbb50895df9497d109f98c766a637062fe8d2eabbb3140ba4",
+      "sha1": "a3fcc5d3c29b2b03433aa2d2f2d2c1b1638924a1",
+      "license": "Apache-2.0",
+      "licenseFile": "META-INF/LICENSE.txt",
+      "licenseBytes": 11358,
+      "licenseSha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "noticeFile": "META-INF/NOTICE.txt",
+      "noticeBytes": 177,
+      "noticeSha256": "382465304e6c735306d536ffdf31e42e798526f73c2c980a2f61291b2f975cc8",
+      "role": "required-runtime-dependency"
+    }
+  ],
+  "excludedOptionalDependencies": [
+    {
+      "groupId": "org.bouncycastle",
+      "artifactIds": ["bcprov-jdk18on", "bcpkix-jdk18on"],
+      "reason": "The synthetic merge corpus contains no encrypted PDFs."
+    }
+  ]
+}
