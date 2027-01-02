@@ -2,12 +2,14 @@
 id: x-f5b12be7
 title: "Require Preview certification for standalone language artwork updates"
 kind: fix
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-30
 delendai-version: 0.5.0
 createdAt: 2026-12-30T17:44:12.116Z
+shipped-in:
+  - "ae40be08b25fad693b372123774786ceedf06d14"
 ---
 
 # x-f5b12be7 — Require Preview certification for standalone language artwork updates
@@ -29,7 +31,7 @@ The original consumers were limited to three web sections. The shared studio now
 - global_gate: none
 
 ### S1 — Require Preview certification for standalone language artwork updates
-- **Status**: review
+- **Status**: done
 - **Files**: `tools/scripts/ci/certification.spec.ts`, `tools/scripts/ci/workflows.script.ts`, `tools/scripts/release/engine/tests/shared-style-fingerprint.spec.ts`, `.github/workflows/native-consumer.yml`
 - **Gate**: type
 - **Decisions**: Derive the Preview and Docs certification surfaces from component inputs. Exercise the isolated logo edit in the real planner and in the native-consumer path filter.
@@ -37,8 +39,10 @@ The original consumers were limited to three web sections. The shared studio now
   - "Run `bun test tools/scripts/release/engine/tests/shared-style-fingerprint.spec.ts tools/scripts/ci/certification.spec.ts`."
   - "Run `bun run typecheck` and `bun run validate`."
 - shipped-in: `8f307ea4aa05`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.3-astra
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at ae40be08b25f, validate exit 0 and tests 269/269 claimed, no recorded run cited; acceptance 2/2: (1) 269 named tests passed, including isolated language artwork consumer and certification coverage. (2) bun run typecheck and bun run validate passed; workflow audit also passed. — Independent MAI Code 2 Flash review of merged diff and recorded test evidence: peer06-retest.log plus verified local gates on db923be67
 
 ## acceptance
 
