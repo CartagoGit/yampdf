@@ -38,12 +38,14 @@ describe('benchmark runner input fingerprint', () => {
 			expect(BENCHMARK_RUNNER_INPUT_FILES).toContain('tools/scripts/benchmark-artifacts/render-plan.service.ts');
 			expect(BENCHMARK_RUNNER_INPUT_FILES).toContain('libs/benchmark-contract/render-geometry.service.ts');
 			expect(BENCHMARK_RUNNER_INPUT_FILES).toContain('libs/benchmark-contract/artifacts/render-verification.service.ts');
+			expect(BENCHMARK_RUNNER_INPUT_FILES).toContain('libs/benchmark-contract/artifacts/sampler-verification.helper.ts');
 
 			const initialDigest = await benchmarkRunnerInputDigest(root);
 			const initialPlanKey = benchmarkPlanKey(plan(initialDigest));
 			expect(await benchmarkRunnerInputDigest(root)).toBe(initialDigest);
 
-			for (const file of ['tools/scripts/benchmark/participant_helper.py', 'tools/scripts/benchmark/raster_oracle_helper.py']) {
+			for (const file of ['tools/scripts/benchmark/participant_helper.py', 'tools/scripts/benchmark/raster_oracle_helper.py',
+				'libs/benchmark-contract/artifacts/sampler-verification.helper.ts']) {
 				const path = join(root, file);
 				const original = await Bun.file(path).text();
 				await writeFile(path, `${original}# behavior change\n`);
