@@ -2,12 +2,14 @@
 id: c-d70eadb7
 title: "Record the verified npm 0.16.1 publication and durable public consumer evidence"
 kind: chore
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-20
 delendai-version: 0.4.35
 createdAt: 2026-12-20T19:28:10.919Z
+shipped-in:
+  - "659dbfea5ec52159d7524f70465853f396b401de"
 ---
 
 # c-d70eadb7 — Record the verified npm 0.16.1 publication and durable public consumer evidence
@@ -31,7 +33,7 @@ Workflow50663690281 attempt1 published yampdf0.16.1 at exact mainfeec4a1eaaaf559
 - global_gate: none
 
 ### S1 — Use existing exact workflow recorder and document distinct empirical public proof
-- **Status**: review
+- **Status**: done
 - **Files**: `releases/state.json`, `new:docs/delendai/evidence/npm-0.16.1-publication.md`
 - **Gate**: type
 - **Decisions**: Run the existing record-npm command for exact projectv0.38.0, componentts/v0.16.1, run50663690281 attempt1 inside this isolated held unit. Existing recorder verifies annotated same-commit main tags, protected successful publisher/attachment jobs, exact candidateZIP and checksums/provenance, certified archive receipt and actual public tarball bytes/integrity plus lifecycle tags. Independently confirm both current latest and prealpha equal0.16.1 and archived GitHub TypeScript release asset digest matches the actual recorded tarball SHA. Preserve all prior npm receipt versions and PHP/public inventory facts. The current record schema has no consumer-proof admission option, so do not mutate its trusted format or inject arbitrary evidence; keep actual durable public default proof separately and document its exact protocol/source/fileSHA and physical cold/warm qpdf/A5/text/version/engine/worker/cleanup results. Consumer proof file is immutable and must retain SHA0c118210885679e599910afbc866c5e976bd0210a9e991d7c8da4b17ca0dcced. Commit and officially deliver, then verify owned integrated refs/worktree retired.
@@ -40,8 +42,10 @@ Workflow50663690281 attempt1 published yampdf0.16.1 at exact mainfeec4a1eaaaf559
   - "Run `bun test tools/scripts/release/engine/tests/record-npm.spec.ts --bail`, `bun run typecheck`, `bun run validate` and `git diff --check`; retain fail-closed recorder behavior."
   - "Run `git diff -- releases/state.json` and assert prior npm versions, PHP receipt/qualification/history/reservations and Git release unchanged; document actual public latest/prealpha and exact release asset/archive digest separately from durable consumer receipt SHA."
 - shipped-in: `d272cbd56a08`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.1-sol
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 659dbfea5ec5, validate exit 0 and tests 72/72 claimed, no recorded run cited; acceptance 3/3: (1) OIDC workflow 50663690281 attempt 1 at commit feec4a1eaaaf559400cea4782e4422b7b7a8d599 published yampdf 0.16.1 and public tarball SHA256 is 83394d9ea131ec6b6b6… (2) The record-npm bail tests, typecheck, validate and git diff check passed while prior npm and unrelated receipt data remained unchanged (3) Public latest and prealpha were 0.16.1 and durable consumer receipt SHA256 0c118210885679e599910afbc866c5e976bd0210a9e991d7c8da4b17ca0dcced documented cold and… — Independent MAI Code 2 Flash review of merged diff and recorded test evidence: peer28-public.log and peer28-tests.log: 8 exact historical receipt and live archive checks, 64 recorder and matrix tests, typecheck and validate on 605b58f65. No registry writes.
 
 ## acceptance
 
