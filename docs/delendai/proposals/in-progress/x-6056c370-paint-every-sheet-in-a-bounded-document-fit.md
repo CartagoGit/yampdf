@@ -2,7 +2,7 @@
 id: x-6056c370
 title: "Paint every sheet in a bounded document fit"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-29
