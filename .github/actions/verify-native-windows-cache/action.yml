@@ -1,0 +1,11 @@
+name: Verify the native Windows engine cache ACL
+description: Run the exact private-cache ACL test and require that it executes once.
+runs:
+  using: composite
+  steps:
+    - name: Run the private cache ACL test
+      shell: pwsh
+      run: |
+        cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib io::user_cache_service::tests::native_windows_acl_refuses_other_user_write_access -- --exact --test-threads=1 --nocapture 2>&1 | Tee-Object -Variable testOutput
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        if (($testOutput | Out-String) -notmatch '1 passed; 0 failed') { throw 'Expected the Windows cache ACL test to run' }

@@ -1,0 +1,7 @@
+if(NOT VCPKG_TARGET_IS_LINUX OR NOT VCPKG_TARGET_ARCHITECTURE STREQUAL "x64"
+    OR NOT VCPKG_LIBRARY_LINKAGE STREQUAL "dynamic")
+  message(FATAL_ERROR "YamPdf requires a dynamic Linux x64 glibc triplet")
+endif()
+set(YAMPDF_PREFIX "${CURRENT_PACKAGES_DIR}")
+set(YAMPDF_VERSION "${VERSION}")
+include("${CURRENT_PORT_DIR}/install.cmake")
