@@ -22,6 +22,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { CACHE_FIXTURE_SOURCES } from '../../../cache/repository-cache-fixture.helper.ts';
 import { loadRegistry, ROOT, type Registry } from '../registry.helper.ts';
 
 /** Use the real classification rules with a lifecycle controlled by the fixture. */
@@ -50,8 +51,7 @@ export function copyReleaseEngineFixture(root: string): void {
 		'tools/scripts/release/engine',
 		'libs/native/platform-package.service.ts',
 		'libs/native/worker-assets.service.ts',
-		'libs/repository-cache/repository-cache.service.ts',
-		'tools/scripts/cache/repository-cache.service.ts',
+		...CACHE_FIXTURE_SOURCES,
 		'tools/scripts/cache/release-candidate-cache.service.ts',
 	]) {
 		const destination = join(root, path);
