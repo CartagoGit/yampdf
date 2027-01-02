@@ -1,0 +1,8 @@
+{
+  "docs": "docs",
+  "distribution": "docs",
+  "playground": "preview",
+  "preview": "preview",
+  "downloads": "downloads",
+  "benchmarks": "benchmarks"
+}
