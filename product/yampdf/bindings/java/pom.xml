@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>io.github.cartagogit</groupId>
+  <artifactId>yampdf-java</artifactId>
+  <version>0.1.0-SNAPSHOT</version>
+  <name>YamPdf Java SDK</name>
+  <description>Java SDK for local HTML/CSS PDF generation, repeated documents, merging and inspection through the certified YamPdf Rust core and native worker.</description>
+  <url>https://cartagogit.github.io/yampdf/downloads/java/</url>
+  <licenses>
+    <license><name>BSD 3-Clause</name><url>https://opensource.org/license/bsd-3-clause/</url></license>
+  </licenses>
+  <developers>
+    <developer>
+      <id>CartagoGit</id>
+      <name>Cartago</name>
+      <url>https://github.com/CartagoGit</url>
+    </developer>
+  </developers>
+  <scm>
+    <connection>scm:git:https://github.com/CartagoGit/yampdf.git</connection>
+    <developerConnection>scm:git:ssh://git@github.com/CartagoGit/yampdf.git</developerConnection>
+    <url>https://github.com/CartagoGit/yampdf/tree/main/product/yampdf/bindings/java</url>
+    <tag>HEAD</tag>
+  </scm>
+  <properties>
+    <maven.compiler.release>17</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <project.build.outputTimestamp>2026-12-01T00:00:00Z</project.build.outputTimestamp>
+    <jackson-core.version>3.1.10</jackson-core.version>
+    <jackson-core.sha256>c1afc3d8d6407af45b1c94d251f3f2f5fa5e84326be3e51f920bdad90e9be9b0</jackson-core.sha256>
+  </properties>
+  <dependencies>
+    <dependency>
+      <groupId>tools.jackson.core</groupId>
+      <artifactId>jackson-core</artifactId>
+      <version>${jackson-core.version}</version>
+    </dependency>
+  </dependencies>
+  <build>
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+      </resource>
+      <resource>
+        <directory>${project.basedir}</directory>
+        <targetPath>META-INF</targetPath>
+        <includes><include>README.md</include></includes>
+      </resource>
+    </resources>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.16.0</version>
+        <configuration><release>17</release></configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

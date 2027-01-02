@@ -1,0 +1,15 @@
+{
+	"proposalId": "x-3311ebfa",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/x-3311ebfa-all-G2/release-idem",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-05T04:48:16.450Z"
+}
