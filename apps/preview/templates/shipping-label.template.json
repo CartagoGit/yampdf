@@ -1,0 +1,39 @@
+{
+  "format": "yampdf-templates",
+  "version": 3,
+  "exportedAt": "2026-12-07T00:00:00.000Z",
+  "templates": [
+    {
+      "id": "shipping-label",
+      "builtin": true,
+      "name": {
+        "en": "Express shipping label",
+        "es": "Etiqueta de envío urgente",
+        "fr": "Étiquette express",
+        "pt": "Etiqueta de envio expresso"
+      },
+      "html": "<main>\n  <header>\n    ↗ PACT / EXPRESS\n    <b>PRIORITY</b>\n  </header>\n  <small>FROM · MADRID 28005</small>\n  <p>Alba Press · 24 Calle del Río</p>\n  <article>\n    <small>DELIVER TO</small>\n    <h1><span data-copy=\"true\">Alex Rivera</span></h1>\n    <p>\n      <span data-print-field=\"street\">25 Carrer de la Fusina</span>\n      <br />\n      <span data-print-field=\"postalCode\">08003</span> Barcelona · ES\n    </p>\n  </article>\n  <section>\n    <strong>BCN</strong>\n    <p>\n      1.4 kg · BOX 1/1\n      <br />\n      Route 03 / AM\n    </p>\n  </section>\n  <footer>\n    <img src=\"asset:shipping-label-symbol\" alt=\"Code 128 YM-204-26\" />\n    YM-204-26\n  </footer>\n</main>\n",
+      "css": "* {\n  box-sizing: border-box;\n}\nbody,\nh1,\nh2,\nh3,\np {\n  margin: 0;\n}\nbody {\n  font:\n    11pt/1.5 Ubuntu,\n    Arial,\n    sans-serif;\n  color: #142e39;\n}\nimg {\n  display: block;\n  width: 100%;\n  object-fit: cover;\n}\n@page {\n  size: 100mm 150mm;\n  margin: 0;\n}\nmain {\n  width: 100mm;\n  height: 150mm;\n  padding: 7mm;\n  color: #152132;\n}\nheader,\nsection {\n  display: flex;\n  justify-content: space-between;\n  align-items: center;\n  margin-bottom: 6mm;\n}\nheader {\n  font-weight: bold;\n}\nheader b {\n  background: #152132;\n  color: white;\n  padding: 2mm;\n  font: 8pt monospace;\n}\np {\n  font-size: 10pt;\n}\narticle {\n  margin: 5mm 0;\n  padding: 5mm 0;\n  border-block: 1mm solid;\n}\nsmall {\n  font: 7pt monospace;\n}\nh1 {\n  font-size: 18pt;\n}\nstrong {\n  font-size: 24pt;\n}\nfooter {\n  text-align: center;\n  font: 9pt monospace;\n  letter-spacing: 1mm;\n}\nimg {\n  height: 18mm;\n  object-fit: fill;\n}\n",
+      "styleType": "css",
+      "size": [
+        "100mm",
+        "150mm"
+      ],
+      "dataJson": "[]",
+      "projection": "",
+      "projectionRuntime": "web-ts",
+      "repeatEnabled": false,
+      "repeatOrder": "sequential",
+      "repeatCount": 1,
+      "mediaArchive": "{\"format\":\"yampdf-media\",\"version\":1,\"assets\":[{\"id\":\"media-5900b9acbd62e707b9829534\",\"name\":\"shipping-label-symbol.webp\",\"alias\":\"shipping-label-symbol\",\"mimeType\":\"image/webp\",\"size\":154,\"dataUrl\":\"data:image/webp;base64,UklGRpIAAABXRUJQVlA4TIYAAAAvA8Z8AA8w//M///MfeGDQyG2YlwqgkEa9kAqg0rFYIvofALDLuvRgVVZHD71dvV34YpdVsYtdPV/WpTrqUpeer7pf7LIq9lEdVVkV+7A66n71UPerh+ro7QKAPf6P/+P/+D/+j//j//g//o//4//4P/6P/+P/+D/+j//j//g//o//4/+fBA==\"}]}",
+      "dataVariants": {
+        "registry": "data-variants.registry.json",
+        "ids": [
+          "shipping-label-priority",
+          "shipping-label-sample",
+          "shipping-label-international"
+        ]
+      }
+    }
+  ]
+}
