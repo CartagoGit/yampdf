@@ -46,6 +46,27 @@ check_document(client, 'render.pdf', client.render(document), expected.fetch('pa
 check_document(client, 'repeat.pdf', client.repeat(source: document, count: 3), 3, 100)
 check_document(client, 'batch.pdf', client.render_batch([document, document]), 2, 100)
 check_document(client, 'merge.pdf', client.merge(%w[render.pdf repeat.pdf]), 4, 100)
+split_source = [100, 110, 120, 130].map do |width|
+  { html: "<p>PART#{width}</p>", size: ["#{width}mm", '50mm'],
+    styles: [{ type: 'css', content: "@page{size:#{width}mm 50mm;margin:0}*{margin:0}" }] }
+end
+File.binwrite('split-source.pdf', client.render_batch(split_source))
+[['1', '2-4'], ['3-4', '1-2'], ['2', '2']].each_with_index do |ranges, index|
+  parts = client.execute(contractVersion: 0, operation: 'split', inputs: ['split-source.pdf'], ranges: ranges)
+  assert(parts.is_a?(Array) && parts.length == ranges.length, 'Split did not return one PDF per range')
+  parts.each_with_index do |bytes, part|
+    name = "split-#{index}-#{part}.pdf"
+    assert(bytes.encoding == Encoding::BINARY && bytes.start_with?('%PDF-'), 'Split result is not binary PDF data')
+    File.binwrite(name, bytes)
+    widths = client.inspect_pdf(name).fetch('boxesMm').map { |box| box.fetch('w').round }
+    expected_widths = ranges[part].split('-').map(&:to_i)
+    expected_widths = expected_widths.length == 1 ? expected_widths : (expected_widths.first..expected_widths.last).to_a
+    assert(widths == expected_widths.map { |page| 90 + page * 10 }, 'Split changed the range or page order')
+  end
+end
+single = client.execute('contractVersion' => 0, 'operation' => 'split', 'inputs' => ['split-source.pdf'], 'ranges' => ['2'])
+check_document(client, 'split-single.pdf', single, 1, 110)
+expect_error('INVALID_INPUT') { client.execute(contractVersion: 0, operation: 'split', inputs: ['split-source.pdf'], ranges: []) }
 invalid = JSON.parse(File.read(File.join(fixture_root, 'product/yampdf/core/contract/fixtures/render-job-operations.json')))
 invalid.fetch('invalid').each do |job|
   code = job['operation'] == 'signPdf' ? 'UNSUPPORTED_CAPABILITY' : 'INVALID_INPUT'
@@ -91,4 +112,4 @@ if RUBY_PLATFORM.include?('linux')
   end
 end
 
-puts "Installed YamPdf #{YamPdf::VERSION} passed render, repeat, renderBatch, merge, inspect, malformed jobs and timeout checks on Ruby #{RUBY_VERSION}"
+puts "Installed YamPdf #{YamPdf::VERSION} passed render, repeat, renderBatch, merge, ordered multi-range and single-range split, inspect, malformed jobs and timeout checks on Ruby #{RUBY_VERSION}"
