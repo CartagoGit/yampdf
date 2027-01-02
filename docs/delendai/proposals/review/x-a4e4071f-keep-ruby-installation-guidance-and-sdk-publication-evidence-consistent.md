@@ -2,7 +2,7 @@
 id: x-a4e4071f
 title: "Keep Ruby installation guidance and SDK publication evidence consistent"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: docs
 date: 2027-01-02
@@ -29,7 +29,7 @@ RubyGems and the release ledger confirm a published gem but its guide still desc
 - global_gate: none
 
 ### S1 — Use the verified distribution catalog for SDK availability
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-a3c25772]
 - **Files**: `product/yampdf/bindings/ruby/README.md`, `docs/planning/support-matrix.json`, `tools/scripts/docs/sdk-directory.spec.ts`, `apps/docs/src/data/distribution.service.ts`
 - **Gate**: type
@@ -37,6 +37,9 @@ RubyGems and the release ledger confirm a published gem but its guide still desc
 - acceptance:
   - "Run `bun test tools/scripts/docs/sdk-directory.spec.ts` and check published SDKs are free of obsolete local-candidate claims, with a working RubyGems link. Run `bun run typecheck` after removing the unused site type field."
   - "Run `bun run validate` and verify the checksum of the public Ruby gem and page counts from the guide example using the offline toolbox."
+- shipped-in: `45d429b6f25c`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -46,4 +49,4 @@ RubyGems and the release ledger confirm a published gem but its guide still desc
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2027-01-02T03:43:20.783Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-a4e4071f-all/ruby-guide"}
+- ledger: {"activeMs":156217,"agent":"gpt-6.3-astra","at":"2027-01-02T03:43:20.783Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-a4e4071f-all/ruby-guide","wallMs":1843217}
