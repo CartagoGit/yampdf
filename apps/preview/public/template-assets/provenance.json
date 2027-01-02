@@ -1,0 +1,509 @@
+{
+  "version": 1,
+  "retrievedAt": "2026-12-08",
+  "assets": [
+    {
+      "file": "architecture.webp",
+      "category": "architecture",
+      "title": "Architecture should speak of its time and place, but yearn for timelessness (explored)",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/59768604@N03/8306808291",
+      "imageUrl": "https://live.staticflickr.com/8077/8306808291_950713460e_b.jpg",
+      "creator": "Navaneeth K N",
+      "rightsHolder": "Navaneeth K N",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Architecture should speak of its time and place, but yearn for timelessness (explored)\" by Navaneeth K N, licensed under CC BY 2.0, https://www.flickr.com/photos/59768604@N03/8306808291",
+      "retrievedAt": "2026-12-08",
+      "sourceDimensions": {
+        "width": 1024,
+        "height": 683
+      },
+      "transformation": "Auto-oriented, center cover-cropped and resized to 720x480, converted to sRGB WebP, metadata stripped, quality 68.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 22890,
+      "sha256": "59fed7c3716f7a6040361666dd6205d76ee03e3b6a3855f57931285af737e8a3"
+    },
+    {
+      "file": "botanical.webp",
+      "category": "botanical",
+      "title": "Red",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/49460206@N03/5364061519",
+      "imageUrl": "https://live.staticflickr.com/5208/5364061519_c4a0105577_b.jpg",
+      "creator": "Francesca Cappa",
+      "rightsHolder": "Francesca Cappa",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Red\" by Francesca Cappa, licensed under CC BY 2.0, https://www.flickr.com/photos/49460206@N03/5364061519",
+      "retrievedAt": "2026-12-08",
+      "sourceDimensions": {
+        "width": 1024,
+        "height": 683
+      },
+      "transformation": "Auto-oriented, center cover-cropped and resized to 720x480, converted to sRGB WebP, metadata stripped, quality 68.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 12654,
+      "sha256": "6e25f325d06a449b24f26f6400050397c5f05a501fba9aaa79412b1aef1a1c5d"
+    },
+    {
+      "file": "objects.webp",
+      "category": "objects",
+      "title": "Golf Ball and Tees on White Background",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/42183150@N00/6994905691",
+      "imageUrl": "https://live.staticflickr.com/7123/6994905691_7daef7d4ee_b.jpg",
+      "creator": "Trostle",
+      "rightsHolder": "Trostle",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Golf Ball and Tees on White Background\" by Trostle, licensed under CC BY 2.0, https://www.flickr.com/photos/42183150@N00/6994905691",
+      "retrievedAt": "2026-12-08",
+      "sourceDimensions": {
+        "width": 1024,
+        "height": 683
+      },
+      "transformation": "Auto-oriented, center cover-cropped and resized to 720x480, converted to sRGB WebP, metadata stripped, quality 68.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 3340,
+      "sha256": "bc6756d58361f457dad5e0fd807279052aabb77f858b277927953697a8634d2d"
+    },
+    {
+      "file": "people.webp",
+      "category": "people",
+      "title": "people - portrait",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/9643247@N08/1812606875",
+      "imageUrl": "https://live.staticflickr.com/2045/1812606875_98dbb6ab43_b.jpg",
+      "creator": "utpal.",
+      "rightsHolder": "utpal.",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"people - portrait\" by utpal., licensed under CC BY 2.0, https://www.flickr.com/photos/9643247@N08/1812606875",
+      "retrievedAt": "2026-12-08",
+      "sourceDimensions": {
+        "width": 1024,
+        "height": 683
+      },
+      "transformation": "Auto-oriented, center cover-cropped and resized to 720x480, converted to sRGB WebP, metadata stripped, quality 68.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 32406,
+      "sha256": "4115479eb7154baecc29c79e2b193697c3d03526ac4d956e7d23ba9f87ae4538"
+    },
+    {
+      "file": "product.webp",
+      "category": "product",
+      "title": "Chair product shoot",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/76983781@N07/35422899194",
+      "imageUrl": "https://live.staticflickr.com/4322/35422899194_6b2d97596d_b.jpg",
+      "creator": "minhquanfoto",
+      "rightsHolder": "minhquanfoto",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Chair product shoot\" by minhquanfoto, licensed under CC BY 2.0, https://www.flickr.com/photos/76983781@N07/35422899194",
+      "retrievedAt": "2026-12-08",
+      "sourceDimensions": {
+        "width": 940,
+        "height": 627
+      },
+      "transformation": "Auto-oriented, center cover-cropped and resized to 720x480, converted to sRGB WebP, metadata stripped, quality 68.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 23026,
+      "sha256": "ef092532133fdc59884bbfe84c0f6736674de52a66b52a4db0b4c296f36512b0"
+    },
+    {
+      "file": "workspace.webp",
+      "category": "workspace",
+      "title": "Desk | San Francisco",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/43007543@N00/1011455612",
+      "imageUrl": "https://live.staticflickr.com/1093/1011455612_f3e723deda_b.jpg",
+      "creator": "blupics",
+      "rightsHolder": "blupics",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Desk | San Francisco\" by blupics, licensed under CC BY 2.0, https://www.flickr.com/photos/43007543@N00/1011455612",
+      "retrievedAt": "2026-12-08",
+      "sourceDimensions": {
+        "width": 972,
+        "height": 648
+      },
+      "transformation": "Auto-oriented, center cover-cropped and resized to 720x480, converted to sRGB WebP, metadata stripped, quality 68.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 27938,
+      "sha256": "2766996cc8e17f0590f701c5aa8665ef198ca4c644fdf9f8fe5d4be6044242ae"
+    },
+    {
+      "file": "badge-view-01.webp",
+      "storage": "template-archive",
+      "category": "photograph",
+      "templateId": "badge",
+      "alias": "badge-view-01",
+      "creator": "OpenAI ImageGen",
+      "sourceCatalogue": "Synthetic editorial photography for YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/badge.template.json",
+      "transformation": "WebP, quality 71, metadata stripped",
+      "dimensions": {
+        "width": 881,
+        "height": 1320
+      },
+      "bytes": 44578,
+      "sha256": "ec362e1f3d7c9c6f48202d524ff334a81bfc1b15a9dc9654de2f7c76035dbf12"
+    },
+    {
+      "file": "badge-symbol.webp",
+      "storage": "template-archive",
+      "category": "symbol",
+      "templateId": "badge",
+      "alias": "badge-symbol",
+      "creator": "YamPdf contributors",
+      "license": {
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
+      },
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/badge.template.json",
+      "transformation": "ZXing WASM 3.1.3, lossless WebP",
+      "symbology": "QR",
+      "payload": "FIELD-26-A014",
+      "dimensions": {
+        "width": 696,
+        "height": 696
+      },
+      "bytes": 232,
+      "sha256": "f900a6045d88e87f1a7f294a45a33646a06c43567291239f0e0bc00832fdbde3"
+    },
+    {
+      "file": "case-study-view-01.webp",
+      "storage": "template-archive",
+      "category": "photograph",
+      "templateId": "case-study",
+      "alias": "case-study-view-01",
+      "creator": "OpenAI ImageGen",
+      "sourceCatalogue": "Synthetic editorial photography for YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/case-study.template.json",
+      "transformation": "WebP, quality 71, metadata stripped",
+      "dimensions": {
+        "width": 1320,
+        "height": 880
+      },
+      "bytes": 111478,
+      "sha256": "ea4ef5f0f46ae917c2a805354c2aa0d66e50ea304de679e9fb05f7a337a7c031"
+    },
+    {
+      "file": "catalog-view-01.webp",
+      "storage": "template-archive",
+      "category": "photograph",
+      "templateId": "catalog",
+      "alias": "catalog-view-01",
+      "creator": "OpenAI ImageGen",
+      "sourceCatalogue": "Synthetic editorial photography for YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/catalog.template.json",
+      "transformation": "WebP, quality 71, metadata stripped",
+      "dimensions": {
+        "width": 1320,
+        "height": 743
+      },
+      "bytes": 43576,
+      "sha256": "c56d7d3cf2d03ee92e07e6fd47ca42e1d1e5fbe478e80b10a6da63a68e3f077b"
+    },
+    {
+      "file": "certificate-view-01.webp",
+      "storage": "template-archive",
+      "category": "photograph",
+      "templateId": "certificate",
+      "alias": "certificate-view-01",
+      "creator": "OpenAI ImageGen",
+      "sourceCatalogue": "Synthetic editorial photography for YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/certificate.template.json",
+      "transformation": "WebP, quality 71, metadata stripped",
+      "dimensions": {
+        "width": 587,
+        "height": 880
+      },
+      "bytes": 22470,
+      "sha256": "6bffb62ade9f97e5b9bc5552537388985d0b1be8667e4308aff0b40d26ef02e9"
+    },
+    {
+      "file": "delivery-note-view-01.webp",
+      "storage": "template-archive",
+      "category": "photograph",
+      "templateId": "delivery-note",
+      "alias": "delivery-note-view-01",
+      "creator": "OpenAI ImageGen",
+      "sourceCatalogue": "Synthetic editorial photography for YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/delivery-note.template.json",
+      "transformation": "WebP, quality 71, metadata stripped",
+      "dimensions": {
+        "width": 880,
+        "height": 587
+      },
+      "bytes": 82892,
+      "sha256": "92c0a403966c12c7478349c3b398be09d74293786cd8920347f1de03f97137cb"
+    },
+    {
+      "file": "event-ticket-view-01.webp",
+      "storage": "template-archive",
+      "category": "photograph",
+      "templateId": "event-ticket",
+      "alias": "event-ticket-view-01",
+      "creator": "OpenAI ImageGen",
+      "sourceCatalogue": "Synthetic editorial photography for YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/event-ticket.template.json",
+      "transformation": "WebP, quality 71, metadata stripped",
+      "dimensions": {
+        "width": 880,
+        "height": 588
+      },
+      "bytes": 63480,
+      "sha256": "d20ff2b67561501e2780470075831bd2cb86d624292e93184defe58b7b369a78"
+    },
+    {
+      "file": "label-symbol.webp",
+      "storage": "template-archive",
+      "category": "symbol",
+      "templateId": "label",
+      "alias": "label-symbol",
+      "creator": "YamPdf contributors",
+      "license": {
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
+      },
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/label.template.json",
+      "transformation": "ZXing WASM 3.1.3, lossless WebP",
+      "symbology": "Code 128",
+      "payload": "PL-0001",
+      "dimensions": {
+        "width": 1210,
+        "height": 500
+      },
+      "bytes": 134,
+      "sha256": "fcb8e7239e451639fb0699e41383fe3e54b7567a93c005a6734e2bd0308992dc"
+    },
+    {
+      "file": "lookbook-view-01.webp",
+      "storage": "template-archive",
+      "category": "photograph",
+      "templateId": "lookbook",
+      "alias": "lookbook-view-01",
+      "creator": "OpenAI ImageGen",
+      "sourceCatalogue": "Synthetic editorial photography for YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/lookbook.template.json",
+      "transformation": "WebP, quality 71, metadata stripped",
+      "dimensions": {
+        "width": 1320,
+        "height": 880
+      },
+      "bytes": 74078,
+      "sha256": "18201ebf74ec09a50ecf64f77fc75a12f68499700750424583571b9b6f4c0fb8"
+    },
+    {
+      "file": "magazine-view-01.webp",
+      "storage": "template-archive",
+      "category": "photograph",
+      "templateId": "magazine",
+      "alias": "magazine-view-01",
+      "creator": "OpenAI ImageGen",
+      "sourceCatalogue": "Synthetic editorial photography for YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/magazine.template.json",
+      "transformation": "WebP, quality 71, metadata stripped",
+      "dimensions": {
+        "width": 946,
+        "height": 1320
+      },
+      "bytes": 80826,
+      "sha256": "b289e71618247c95748cc6b1d0ba26c9faf4c5ccf5717c45945c9231a2cbb2f3"
+    },
+    {
+      "file": "menu-view-01.webp",
+      "storage": "template-archive",
+      "category": "photograph",
+      "templateId": "menu",
+      "alias": "menu-view-01",
+      "creator": "OpenAI ImageGen",
+      "sourceCatalogue": "Synthetic editorial photography for YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/menu.template.json",
+      "transformation": "WebP, quality 71, metadata stripped",
+      "dimensions": {
+        "width": 1000,
+        "height": 563
+      },
+      "bytes": 74180,
+      "sha256": "ad056855dc727cd869677a4cb5dde111bdebbfb0a8923a519ac610256a2a10f4"
+    },
+    {
+      "file": "mixed-view-01.webp",
+      "storage": "template-archive",
+      "category": "photograph",
+      "templateId": "mixed",
+      "alias": "mixed-view-01",
+      "creator": "OpenAI ImageGen",
+      "sourceCatalogue": "Synthetic editorial photography for YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/mixed.template.json",
+      "transformation": "WebP, quality 71, metadata stripped",
+      "dimensions": {
+        "width": 880,
+        "height": 1320
+      },
+      "bytes": 108116,
+      "sha256": "16778105f3219f665283d14707fd306b9e5dff96fbe0b17e25650b6b5982396d"
+    },
+    {
+      "file": "photo-resume-view-01.webp",
+      "storage": "template-archive",
+      "category": "photograph",
+      "templateId": "photo-resume",
+      "alias": "photo-resume-view-01",
+      "creator": "OpenAI ImageGen",
+      "sourceCatalogue": "Synthetic editorial photography for YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/photo-resume.template.json",
+      "transformation": "WebP, quality 71, metadata stripped",
+      "dimensions": {
+        "width": 880,
+        "height": 880
+      },
+      "bytes": 28236,
+      "sha256": "fa39933f3769ee6a6ecf2fb13001531af6c7723817186fc4a8cac6305f1ddd05"
+    },
+    {
+      "file": "portfolio-view-01.webp",
+      "storage": "template-archive",
+      "category": "photograph",
+      "templateId": "portfolio",
+      "alias": "portfolio-view-01",
+      "creator": "OpenAI ImageGen",
+      "sourceCatalogue": "Synthetic editorial photography for YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/portfolio.template.json",
+      "transformation": "WebP, quality 71, metadata stripped",
+      "dimensions": {
+        "width": 880,
+        "height": 1320
+      },
+      "bytes": 49068,
+      "sha256": "3e0c24f4357893cb70e8b7d0349280102d271bb2402fd90a208e5ec4e85986c6"
+    },
+    {
+      "file": "recipe-view-01.webp",
+      "storage": "template-archive",
+      "category": "photograph",
+      "templateId": "recipe",
+      "alias": "recipe-view-01",
+      "creator": "OpenAI ImageGen",
+      "sourceCatalogue": "Synthetic editorial photography for YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/recipe.template.json",
+      "transformation": "WebP, quality 71, metadata stripped",
+      "dimensions": {
+        "width": 1000,
+        "height": 667
+      },
+      "bytes": 108894,
+      "sha256": "e5e042cbf3c4d262bae85c012cdd8a6a2ef055c984e882d346d5edbe29178f6a"
+    },
+    {
+      "file": "report-view-01.webp",
+      "storage": "template-archive",
+      "category": "photograph",
+      "templateId": "report",
+      "alias": "report-view-01",
+      "creator": "OpenAI ImageGen",
+      "sourceCatalogue": "Synthetic editorial photography for YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/report.template.json",
+      "transformation": "WebP, quality 71, metadata stripped",
+      "dimensions": {
+        "width": 1440,
+        "height": 480
+      },
+      "bytes": 19386,
+      "sha256": "0b16baf15e7373b1f2e2cc3fdea15a2b17b95c39ee8e08fddb158c194c8d5574"
+    },
+    {
+      "file": "service-agreement-view-01.webp",
+      "storage": "template-archive",
+      "category": "photograph",
+      "templateId": "service-agreement",
+      "alias": "service-agreement-view-01",
+      "creator": "OpenAI ImageGen",
+      "sourceCatalogue": "Synthetic editorial photography for YamPdf",
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/service-agreement.template.json",
+      "transformation": "WebP, quality 71, metadata stripped",
+      "dimensions": {
+        "width": 880,
+        "height": 587
+      },
+      "bytes": 53098,
+      "sha256": "928b0916dd08f163f926252e7b2bac3411429b9df35b19f73b0b1eb70da0a345"
+    },
+    {
+      "file": "shipping-label-symbol.webp",
+      "storage": "template-archive",
+      "category": "symbol",
+      "templateId": "shipping-label",
+      "alias": "shipping-label-symbol",
+      "creator": "YamPdf contributors",
+      "license": {
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
+      },
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/shipping-label.template.json",
+      "transformation": "ZXing WASM 3.1.3, lossless WebP",
+      "symbology": "Code 128",
+      "payload": "YM-204-26",
+      "dimensions": {
+        "width": 1540,
+        "height": 500
+      },
+      "bytes": 154,
+      "sha256": "10bf890666991fba3f821879c82d940f7b7bb37860853cc41b41dec400da582b"
+    },
+    {
+      "file": "folio-mark.webp",
+      "storage": "template-archive",
+      "category": "wordmark",
+      "templateId": "invoice",
+      "alias": "folio-mark",
+      "creator": "YamPdf contributors",
+      "license": {
+        "identifier": "BSD-3-Clause",
+        "url": "https://github.com/CartagoGit/yampdf/blob/main/LICENSE"
+      },
+      "sourceUrl": "https://github.com/CartagoGit/yampdf/blob/main/apps/preview/templates/invoice.template.json",
+      "transformation": "Original folded paper monogram, lossless WebP",
+      "dimensions": {
+        "width": 900,
+        "height": 900
+      },
+      "bytes": 3908,
+      "sha256": "513b3b9ee794628b56e39a80e4c159b384781df4fe9e1a2db9128a6995cf2429"
+    }
+  ]
+}

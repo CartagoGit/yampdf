@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "releaseTag": "v0.45.0",
+  "revision": "c862e0576b63af9409e3904d8f2c87fba92885e7",
+  "coreVersion": "0.17.0",
+  "assets": [
+    {
+      "target": "linux-x64-glibc",
+      "filename": "yampdf-worker-linux-x64-glibc",
+      "bytes": 6465944,
+      "sha256": "2c0f832dba9c30f2bdf284a1edc947a9b5a7eed94addd41ac93fa49e89522a13"
+    },
+    {
+      "target": "linux-arm64-glibc",
+      "filename": "yampdf-worker-linux-arm64-glibc",
+      "bytes": 5637680,
+      "sha256": "1d20369fcd904ce8353fa21cd1fec43b4d48d4761fd14812aea3d94c3c4465b0"
+    },
+    {
+      "target": "linux-x64-musl",
+      "filename": "yampdf-worker-linux-x64-musl",
+      "bytes": 6510128,
+      "sha256": "3d54302ae1ef670f031b48e5a762e17df19238e5899ae40241d700ae000205ca"
+    },
+    {
+      "target": "linux-arm64-musl",
+      "filename": "yampdf-worker-linux-arm64-musl",
+      "bytes": 5567432,
+      "sha256": "ae1d2521a7861d113c6b9f8eea6b375e0ad7e73d9feb8bc9ab1215a3dd75f58d"
+    },
+    {
+      "target": "macos-x64",
+      "filename": "yampdf-worker-macos-x64",
+      "bytes": 5993112,
+      "sha256": "1796fb78e82d379508576b2dc0d065138735d3d7f739ebc26352601b0bcf401c"
+    },
+    {
+      "target": "macos-arm64",
+      "filename": "yampdf-worker-macos-arm64",
+      "bytes": 5539568,
+      "sha256": "5ef8f1e02c2b7ca146680f9231c7e3ca651245ff13c3b32545761f31bdc10572"
+    },
+    {
+      "target": "windows-x64",
+      "filename": "yampdf-worker-windows-x64.exe",
+      "bytes": 6390784,
+      "sha256": "c3a7e7bf4b8bf4cedcfd5b1ecb779c2a83c952179dcfdda716ec998bbe59359a"
+    },
+    {
+      "target": "windows-arm64",
+      "filename": "yampdf-worker-windows-arm64.exe",
+      "bytes": 5443072,
+      "sha256": "035df594c155bee134d0e7bf6ee2970901c315320af9a8ed01c748869a935b3d"
+    }
+  ]
+}
