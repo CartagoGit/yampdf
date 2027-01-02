@@ -1,0 +1,26 @@
+// Keep the outer viewport stationary and let long articles scroll inside it.
+main {
+  position: relative;
+  flex: 1 0 auto;
+  min-width: 0;
+
+  @media screen and (min-width: 961px) and (min-height: 560px) {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-gutter: stable;
+    scrollbar-color: var(--thumb) transparent;
+    scroll-padding-block-start: calc(var(--space-3) + var(--article-fade-top, 0px));
+    scroll-padding-block-end: calc(var(--space-3) + var(--article-fade-bottom, 0px));
+  }
+}
+
+// Only articles scroll behind the bars. The fixed editor has its own scroll panes.
+@media screen and (min-width: 961px) and (min-height: 560px) {
+  .app-shell:has(> main:not(.workspace)) {
+    --article-fade-top: var(--space-4);
+    --article-header-overlap: calc(var(--bar-gap) + var(--article-fade-top));
+    --article-fade-bottom: var(--space-3);
+  }
+}

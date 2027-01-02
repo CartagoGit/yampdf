@@ -1,0 +1,322 @@
+@media screen and (max-width: 960px) {
+  :root:has(.site-header) { scrollbar-width: thin; scrollbar-gutter: stable; overflow-y: scroll; }
+}
+
+.app-shell .app-footer {
+  margin-top: 0;
+  padding-block: .2rem;
+  row-gap: .15rem;
+}
+
+.site-menu {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--ink);
+  background: var(--panel-soft);
+  border: 0;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: color var(--speed), background-color var(--speed);
+  &:hover { color: var(--accent-text); background: var(--panel); }
+}
+
+html:has(.site-drawer[open]) { overflow: hidden; }
+
+.site-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(23rem, 92vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
+  border: 0;
+  background: linear-gradient(215deg, color-mix(in srgb, var(--accent) 15%, transparent), transparent 60%), var(--surface);
+  color: var(--ink);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  translate: 100% 0;
+  &::backdrop {
+    background: rgb(3 12 33 / 55%);
+    opacity: 0;
+  }
+  &[open] {
+    // The Studio dialog entrance must not compete with the drawer slide.
+    animation: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    translate: 0 0;
+    &::backdrop { opacity: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    // Override the Studio-wide minimum transition duration as well.
+    &, &::backdrop { transition: none !important; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    transition: translate var(--speed-slow) var(--motion-emphasized),
+      display var(--speed-slow) allow-discrete, overlay var(--speed-slow) allow-discrete;
+
+    &::backdrop {
+      transition: opacity var(--speed-slow), display var(--speed-slow) allow-discrete, overlay var(--speed-slow) allow-discrete;
+    }
+
+    @starting-style {
+      &[open] { translate: 100% 0; }
+      &[open]::backdrop { opacity: 0; }
+    }
+  }
+  &__heading {
+    display: flex;
+    flex: none;
+    justify-content: space-between;
+    align-items: center;
+    font: 1.25rem/1.2 Georgia, serif;
+  }
+  .app-shell__navigation {
+    order: 0;
+    grid-template-columns: 1fr;
+    flex: none;
+    a { min-height: 46px; justify-content: start; gap: .85rem; }
+  }
+  .app-shell__tools { flex: none; }
+  .app-shell__controls {
+    gap: var(--space-3);
+    grid-template-columns: minmax(0, 1fr);
+    .dd-btn { min-height: 44px; }
+    .dd-menu { max-height: min(15rem, 32dvh); }
+  }
+  .site-footer {
+    margin-top: auto;
+    padding: .25rem 0 0;
+    flex: none;
+    gap: 0;
+  }
+}
+
+.site-footer {
+  padding: .2rem 0;
+  margin-top: 0;
+  border: 0;
+  gap: .15rem;
+  grid-template-columns: auto auto 1fr;
+  font-size: .79rem;
+  color: var(--muted);
+  container-type: inline-size;
+
+  &__identity, &__version, &__links, &__owner, .f-links {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+  }
+  &__identity, &__owner { flex-wrap: wrap; column-gap: .5rem; }
+  &__owner {
+    justify-self: end;
+    small { font-size: inherit; text-align: center; }
+  }
+  &__version { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .f-link {
+    color: inherit;
+    border: 0;
+    background: transparent;
+    width: 2.45rem;
+    height: 2rem;
+    &:hover, &:focus-visible { color: var(--ink); background: var(--panel-soft); box-shadow: none; }
+    &:focus-visible { outline: 2px solid var(--focus); }
+  }
+  .profile-icon--cartago {
+    display: block;
+    background: currentColor;
+    mask: url("./branding/cartago-current.svg") center / contain no-repeat;
+  }
+  @container (width < 57rem) {
+    &__owner { grid-column: 1 / -1; justify-self: center; }
+    &__links { grid-column: 2 / -1; }
+  }
+  @container (width < 36rem) {
+    &__identity, &__links { grid-column: 1 / -1; }
+    &__owner { gap: 0 .35rem; }
+    &__version { font-size: .74rem; }
+    .f-link { width: min(44px, 16cqi); }
+    &__version .f-link { width: 1.8rem; }
+  }
+}
+
+.site-header.app-shell__bar,
+.app-footer.site-footer:not(:where(.site-drawer *)) {
+  --fade-direction: to bottom;
+  --fade-extension: var(--article-header-overlap, 0px);
+  --fade-tail: var(--article-fade-top, 18%);
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+
+  // Fade the surface and its blur together, beneath the interactive content.
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--surface);
+    // The solid part is two thirds of the bar itself, excluding the scroll overlap.
+    mask-image: linear-gradient(var(--fade-direction),
+      black calc(66.667% - var(--fade-extension) * 2 / 3),
+      rgb(0 0 0 / 92%) calc(100% - var(--fade-tail)), transparent 100%);
+    @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+      background: color-mix(in srgb, var(--surface) 96%, transparent);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+  }
+}
+
+.site-header.app-shell__bar {
+  align-items: center;
+  &::after { inset-block-end: calc(-1 * var(--fade-extension)); }
+
+  .app-shell__navigation {
+    border: 0;
+    grid-auto-columns: minmax(0, 8.75rem);
+    justify-content: center;
+    gap: var(--space-1);
+  }
+  .app-shell__navigation a {
+    padding: .375rem;
+    white-space: nowrap;
+    isolation: isolate;
+    border-radius: 100vmax;
+    &[aria-current] {
+      background: transparent;
+      &::before {
+        content: "";
+        position: absolute;
+        inset: .15rem 0;
+        z-index: -1;
+        border-radius: inherit;
+        background: color-mix(in srgb, var(--accent) 16%, transparent);
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+      }
+    }
+  }
+  @media (min-width: 701px) and (max-width: 1200px) {
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+    .app-shell__navigation {
+      order: 1;
+      flex: 1 1 100%;
+    }
+  }
+  @media (min-width: 1201px) {
+    flex-wrap: nowrap;
+    .app-shell__navigation { order: 0; flex: 1 1 0; }
+    .app-shell__identity, .app-shell__controls { flex: 0 0 17rem; }
+    .app-shell__controls {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      .dd-btn { gap: var(--space-1); }
+    }
+  }
+  @media (min-width: 701px) and (max-width: 760px), (min-width: 1201px) and (max-width: 1379px) {
+    .app-shell__navigation {
+      grid-auto-columns: minmax(0, 7.5rem);
+      a { flex-direction: column; font-size: .78rem; gap: .15rem; }
+    }
+  }
+  @media (min-width: 961px) and (max-width: 1240px) { .sub { display: none; } }
+  .site-menu[hidden] { display: none; }
+  @media (max-width: 700px) {
+    &::after { bottom: calc(-1 * var(--space-2)); }
+    .app-shell__navigation {
+      gap: var(--space-2);
+      a { padding-inline: .625rem; }
+    }
+    .app-shell__identity, .app-shell__brand { flex: 1; }
+    .app-shell__brand-copy {
+      .app-shell__name {
+        flex-flow: column nowrap;
+        align-items: flex-start;
+        gap: 2px;
+      }
+
+      .brand-mode {
+        padding-inline-start: 0;
+        border-inline-start: 0;
+      }
+    }
+    .sub { display: none; }
+  }
+}
+
+.site-header, .site-footer {
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.app-shell .app-footer.site-footer:not(:where(.site-drawer *)) {
+  padding-block-start: var(--space-2);
+  --fade-direction: to top;
+  --fade-extension: var(--article-fade-bottom, 0px);
+  --fade-tail: var(--article-fade-bottom, 18%);
+  &::after { inset-block-start: calc(-1 * var(--fade-extension)); }
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+}
+
+@media (min-width: 701px) and (max-width: 960px) {
+  :root:has(.site-footer) { scroll-padding-block-end: 6rem; }
+}
+
+@media (min-width: 961px) {
+  .site-header .app-shell__identity { flex: 0 0 260px; }
+  .site-header .app-shell__brand { width: 100%; }
+  .site-footer { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+  .site-footer__identity { justify-content: start; }
+  .site-footer__version:first-child { min-width: 11rem; justify-content: space-between; }
+  .site-footer .f-link { width: min(2.45rem, 3.4vw); }
+  .site-footer__owner small { font-size: min(.79rem, 1.12vw); }
+}
+
+.site-header.app-shell__bar, .site-footer { animation: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+
+  // Naming a whole bar isolates its backdrop filter from the scrolling document.
+  .site-header .app-shell__identity { view-transition-name: masthead; }
+  .site-header .app-shell__tools { view-transition-name: preferences; }
+  .site-header > .app-shell__navigation { view-transition-name: destinations; }
+  .site-header .app-shell__navigation a[aria-current]::before { view-transition-name: destination-bubble; }
+  ::view-transition-old(destination-bubble) { animation: none; opacity: 0; }
+  ::view-transition-new(destination-bubble) { animation: none; height: 100%; }
+  .site-footer:not(:where(.site-drawer *)) {
+    .site-footer__identity { view-transition-name: versions; }
+    .site-footer__links { view-transition-name: shortcuts; }
+    .site-footer__owner { view-transition-name: colophon; }
+  }
+
+  ::view-transition-group(*) {
+    animation-duration: var(--speed-slow);
+    animation-timing-function: var(--motion-emphasized);
+  }
+
+  // The root captures only the viewport, including on long comparison pages.
+  ::view-transition-old(root) { animation: sheet-out var(--speed) ease-in both; }
+  ::view-transition-new(root) { animation: sheet-in var(--speed-slow) var(--motion-emphasized) both; }
+  // A browser can skip the snapshot even when it supports document transitions.
+  @supports not (view-transition-name: page) { :where(#site-content, [data-static-studio] main) { animation: sheet-settle var(--speed) var(--motion-standard); } }
+}
+
+@keyframes sheet-out {
+  to { transform: translateY(-.45rem); }
+}
+@keyframes sheet-in {
+  from { opacity: 0; transform: translateY(.45rem); }
+}
+@keyframes sheet-settle {
+  from { opacity: .9; translate: 0 .45rem; }
+}
