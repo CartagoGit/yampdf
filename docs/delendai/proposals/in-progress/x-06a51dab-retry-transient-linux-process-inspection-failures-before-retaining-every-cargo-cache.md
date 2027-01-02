@@ -2,7 +2,7 @@
 id: x-06a51dab
 title: "Retry transient Linux process inspection failures before retaining every Cargo cache"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2027-01-02
