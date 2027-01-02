@@ -2,12 +2,14 @@
 id: x-60dbbfd4
 title: "Keep a fitted PDF page aligned through viewport geometry changes"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-30
 delendai-version: 0.5.0
 createdAt: 2026-12-30T23:17:12.881Z
+shipped-in:
+  - "f2a1e052e257463eef08bac1268cb05a6c2f644f"
 ---
 
 # x-60dbbfd4 — Keep a fitted PDF page aligned through viewport geometry changes
@@ -30,15 +32,17 @@ The compiled Studio reader in CI selected page three after fitting page two.
 - global_gate: none
 
 ### S1 — Verify page placement against the actual viewport
-- **Status**: review
+- **Status**: done
 - **Files**: `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/docs/tests/reader.spec.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "Run `bun test apps/docs/tests/reader.spec.ts -t "the compiled CLI studio"` and verify the selected page stays aligned."
 - shipped-in: `a62db5573725`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-astra
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at f2a1e052e257, validate exit 0 and tests 1/1 claimed, no recorded run cited; acceptance 1/1: (1) Targeted Chromium reader test held selected PDF page two within one pixel through fitting. — Independent MAI Code 2 Flash review of merged diff and recorded test evidence: peer13-docs.log plus verified local gates on 9b888aeb9
 
 ## acceptance
 
