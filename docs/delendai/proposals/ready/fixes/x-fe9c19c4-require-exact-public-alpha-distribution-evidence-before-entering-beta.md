@@ -36,6 +36,7 @@ The release tool and tag writer invoke distribution admission for alpha and prod
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/alpha-distribution-gate.spec.ts tools/scripts/release/engine/tests/record-alpha-distribution.spec.ts tools/scripts/release/engine/tests/release_gates.spec.ts tools/scripts/package/public-distribution-matrix.spec.ts`; prove exact alpha-to-beta evidence, rejection of missing or changed proof, independent ledger keys and guarded promotion and tagging."
   - "Run `bun run typecheck` and `bun run validate`; preserve pre-alpha and production release behavior."
+- shipped-in: `e211e13a2738`
 
 ## acceptance
 
