@@ -1,0 +1,72 @@
+name: package downloads
+
+on:
+  push:
+    branches: [develop]
+    paths: [releases/state.json]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-downloads-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  versions:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0, persist-credentials: false }
+      - id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          changed=true
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            git show "$BEFORE:releases/state.json" > "$RUNNER_TEMP/previous.json"
+            changed=$(jq -r --slurpfile previous "$RUNNER_TEMP/previous.json" '
+              .published != $previous[0].published or .lastRelease.tag != $previous[0].lastRelease.tag' releases/state.json)
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+  collect:
+    needs: versions
+    if: needs.versions.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: docker/toolbox/.bun-version
+      - run: bun install --frozen-lockfile
+      - name: Restore the last verified snapshot
+        uses: actions/cache/restore@v6
+        with:
+          path: data/package-downloads/latest.json
+          key: package-downloads-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: package-downloads-${{ github.ref_name }}-
+      - name: Collect bounded public provider statistics
+        run: bun tools/scripts/package/downloads-collect.script.ts --days 90 --output data/package-downloads/latest.json --previous data/package-downloads/latest.json
+      - name: Verify the collector and offline CLI
+        run: |
+          bun test tools/scripts/package/downloads-collect.spec.ts --bail
+          bun test libs/package-downloads/tests/downloads-cli.spec.ts --bail
+          bun run validate
+      - name: Retain the latest verified snapshot for the next run
+        uses: actions/cache/save@v6
+        with:
+          path: data/package-downloads/latest.json
+          key: package-downloads-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-downloads-${{ github.run_id }}-${{ github.run_attempt }}
+          path: data/package-downloads/latest.json
+          if-no-files-found: error
+          retention-days: 30
