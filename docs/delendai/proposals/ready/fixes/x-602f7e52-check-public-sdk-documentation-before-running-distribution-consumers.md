@@ -36,6 +36,7 @@ Lifecycle qualification currently completes the full installed consumer matrix b
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/record-alpha-distribution.spec.ts`; prove that a documentation defect prevents any install, successful observations are not repeated when native evidence is deferred, and missing exact candidates fail before any live network work."
   - "Run `bun run typecheck` and `bun run validate`; retain current alpha and production gates."
+- shipped-in: `52b8824b6fcd`
 
 ## acceptance
 
