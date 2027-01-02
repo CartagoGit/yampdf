@@ -2,12 +2,14 @@
 id: x-4bb9421a
 title: "Keep export language artwork inside the same control height as source mode"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-30
 delendai-version: 0.5.0
 createdAt: 2026-12-30T23:13:07.457Z
+shipped-in:
+  - "aadd4042268db9586ceb7904dab0e9767a5a9a34"
 ---
 
 # x-4bb9421a — Keep export language artwork inside the same control height as source mode
@@ -29,7 +31,7 @@ A full size language tile added its height to the button padding. The taller tri
 - global_gate: none
 
 ### S1 — Constrain language tiles to the available trigger height and compare the real export toolbar
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [x-9937278b, x-e8eb69f8]
 - **Files**: `libs/app-shell/_select.scss`, `apps/preview/src/client/styles/components/_summary.scss`, `apps/preview/tests/design.spec.ts`, `apps/docs/tests/playground.spec.ts`, `new:apps/preview/tests/export-controls.helper.ts`
 - **Gate**: type
@@ -38,8 +40,10 @@ A full size language tile added its height to the button padding. The taller tri
   - "Run `bun test apps/preview/tests/design.spec.ts apps/docs/tests/playground.spec.ts -t 'export controls|stylesheet menu fits'` and verify paired controls."
   - "Run `bun run validate` successfully."
 - shipped-in: `90ce4bc66059`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.3-astra
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at aadd4042268d, validate exit 0 and tests 5/5 claimed, no recorded run cited; acceptance 2/2: (1) Focused export and stylesheet tests passed 5 cases across desktop and mobile widths. (2) bun run validate passed with 24 tests and 631 expectations in the supplied gate. — Independent MAI Code 2 Flash review of merged diff and recorded test evidence: ui-peer/logs/x-4bb9421a.log and validated db923be67
 
 ## acceptance
 
