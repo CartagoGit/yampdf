@@ -2,7 +2,7 @@
 id: x-602f7e52
 title: "Check public SDK documentation before running distribution consumers"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-29
@@ -29,7 +29,7 @@ Lifecycle qualification currently completes the full installed consumer matrix b
 - global_gate: none
 
 ### S1 — Preflight exact package documentation and preserve successful live observations
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/release/engine/record-alpha-distribution.script.ts`, `tools/scripts/release/engine/tests/record-alpha-distribution.spec.ts`, `docs/versioning.md`
 - **Gate**: type
 - **Decisions**: Use the real existing public documentation observer before installing. Preserve observation identity on the same ledger commit, retain native fallback only from verified live consumer evidence, and never write the ledger on partial evidence.
@@ -37,6 +37,8 @@ Lifecycle qualification currently completes the full installed consumer matrix b
   - "Run `bun test tools/scripts/release/engine/tests/record-alpha-distribution.spec.ts`; prove that a documentation defect prevents any install, successful observations are not repeated when native evidence is deferred, and missing exact candidates fail before any live network work."
   - "Run `bun run typecheck` and `bun run validate`; retain current alpha and production gates."
 - shipped-in: `52b8824b6fcd`
+- review-state: in_review
+- review-implementer: gpt-6.1-sol
 - criterion-evidence: 1 pass tools/scripts/release/engine/tests/record-alpha-distribution.spec.ts @a9df6a9
 
 ## acceptance
