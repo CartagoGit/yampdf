@@ -44,7 +44,7 @@ all targets. Only relevant cache identities are retained. Inventories, diagnosti
 and evidence exclude arguments, environments and secret values. Unreadable
 same-user compiler records preserve targets. When Linux temporarily denies
 access, each scan retries only the affected processes, including the ownership
-check. Up to four delays (2, 8, 24 and 64 ms) are shared across the entire scan.
+check. Up to four delays (2, 8, 24 and 64 ms) are shared by the initial scan and its fallback together.
 Observed target usage survives every retry. Persistent uncertainty still prevents
 removal.
 Known noncompiler services denying environment access do not veto every cache;

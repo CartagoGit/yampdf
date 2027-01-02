@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { closeSync, existsSync, lstatSync, openSync, mkdirSync, readFileSync, readSync, readlinkSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { inspectProcessList } from './process-inspection.helper.ts';
+import { createProcessInspector } from './process-inspection.helper.ts';
 
 export const CACHE_OWNER_FILE = '.yampdf-cache-owner.json';
 export const CACHE_POLICY = { keepTargets: 2, graceMs: 24 * 60 * 60 * 1000, maximumEntries: 100_000 } as const;
@@ -155,7 +155,7 @@ function boundedProcessRecord(path: string, limit = PROCESS_RECORD_BYTES): Buffe
 }
 
 /** Retain only cache identities, never process environments or unrelated arguments. */
-function processSnapshot(root: string): ProcessSnapshot {
+function processSnapshot(root: string, inspectProcessList: ReturnType<typeof createProcessInspector>): ProcessSnapshot {
 	const snapshot: ProcessSnapshot = { activeTargets: new Set(), uncertain: false };
 	if (process.platform !== 'linux') {
 		snapshot.uncertain = true;
@@ -241,11 +241,12 @@ function targetProcessActive(path: string, snapshot: ProcessSnapshot): boolean {
 }
 
 function currentProcessSnapshot(root: string): ProcessSnapshot {
-	const initial = processSnapshot(root);
+	const inspect = createProcessInspector();
+	const initial = processSnapshot(root, inspect);
 	if (!initial.uncertain || process.platform !== 'linux') return initial;
 	// A process may disappear or change image between reading status and
 	// environ. Use a fresh complete scan, preserving any already observed use.
-	const refreshed = processSnapshot(root);
+	const refreshed = processSnapshot(root, inspect);
 	for (const target of initial.activeTargets) refreshed.activeTargets.add(target);
 	return refreshed;
 }
