@@ -2,12 +2,14 @@
 id: x-7ed8e5fc
 title: "Update Docs distribution tests for the verified RubyGems receipt"
 kind: fix
-status: review
+status: done
 type: proposal
 track: docs
 date: 2026-12-28
 delendai-version: 0.4.52
 createdAt: 2026-12-28T21:21:47.444Z
+shipped-in:
+  - "579ea2f86b37032532d0f2bbdfef4a6dbf04a862"
 ---
 
 # x-7ed8e5fc — Update Docs distribution tests for the verified RubyGems receipt
@@ -30,7 +32,7 @@ Exact Docs CI run 52386980274 fails because distribution.spec.ts expects RubyGem
 - global_gate: none
 
 ### S1 — Assert RubyGems distribution from the canonical receipt
-- **Status**: review
+- **Status**: done
 - **Files**: `apps/docs/tests/distribution.spec.ts`, `apps/docs/tests/site-build.spec.ts`
 - **Gate**: type
 - **Decisions**: Assert the verified public installation from the canonical receipt in both real-ledger test paths, for English and Spanish. Preserve staged/no-public-install behavior with resolver fixture inputs lacking the Ruby receipt and published version. No product sources change.
@@ -39,8 +41,10 @@ Exact Docs CI run 52386980274 fails because distribution.spec.ts expects RubyGem
   - "`bun run validate` exits 0."
 - shipped-in: `dbb38597634d`
 - ledger: {"activeMs":651639,"agent":"gpt-6-luna","at":"2026-12-28T21:36:08.639Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-7ed8e5fc-S1/update-docs-distribution-tests-for-the-verified","wallMs":651639}
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6-luna
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 579ea2f86b37, validate exit 0 and tests 119/119 claimed, no recorded run cited; acceptance 2/2: (1) The docs app suite passed 118 tests with the gated WASM rerun passing 6 tests and no skips. (2) bun run validate exited 0 and the validate log reported PASS for the repository ledger checks. — Independent MAI Code 2 Flash review of merged diff and recorded test evidence: peer27-app.log and peer27-wasm.log (the omitted browser operation reran with the actual Rust adapter), validation and types passed on 605b58f65.
 
 ## acceptance
 

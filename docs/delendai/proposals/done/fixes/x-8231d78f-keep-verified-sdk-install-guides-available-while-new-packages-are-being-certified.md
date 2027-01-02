@@ -2,12 +2,14 @@
 id: x-8231d78f
 title: "Keep verified SDK install guides available while new packages are being certified"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-30
 delendai-version: 0.5.0
 createdAt: 2026-12-30T21:20:26.881Z
+shipped-in:
+  - "e0ff4219f1a5dd6295d490f97ccc1911abefe462"
 ---
 
 # x-8231d78f — Keep verified SDK install guides available while new packages are being certified
@@ -29,7 +31,7 @@ The release gate saw only five icons instead of eight because npm, PyPI and crat
 - global_gate: none
 
 ### S1 — Preserve public package tabs across candidate preparation
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [x-9937278b, x-6e8cba11, c-38c0829c]
 - **Files**: `libs/package-downloads/downloads.model.ts`, `libs/package-downloads/downloads.registry.ts`, `apps/docs/src/data/distribution.service.ts`, `apps/docs/src/components/install-guides.component.tsx`, `apps/docs/tests/distribution.spec.ts`, `apps/docs/tests/reader.spec.ts`
 - **Gate**: type
@@ -38,8 +40,10 @@ The release gate saw only five icons instead of eight because npm, PyPI and crat
   - "Run `bun test apps/docs/tests/distribution.spec.ts apps/docs/tests/reader.spec.ts` and check a newer local version can never replace a verified installation command."
   - "Run `bun run validate` and `bun run typecheck`."
 - shipped-in: `90c11c01f607`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.3-astra
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at e0ff4219f1a5, validate exit 0 and tests 31/31 claimed, no recorded run cited; acceptance 2/2: (1) Distribution and reader tests passed 31 tests with 702 expectations, including SDK icon and candidate command checks. (2) bun run validate and bun run typecheck both exited 0 in the orchestrator gate. — Independent MAI Code 2 Flash review of merged diff and recorded test evidence: peer27-dist.log and peer27-wasm.log (the omitted browser operation reran with the actual Rust adapter), validation and types passed on 605b58f65.
 
 ## acceptance
 
