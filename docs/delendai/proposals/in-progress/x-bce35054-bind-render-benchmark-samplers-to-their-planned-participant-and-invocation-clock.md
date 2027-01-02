@@ -2,7 +2,7 @@
 id: x-bce35054
 title: "Bind render benchmark samplers to their planned participant and invocation clock"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: benchmarks
 date: 2027-01-02
