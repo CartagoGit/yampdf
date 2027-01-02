@@ -2,7 +2,7 @@
 id: x-a4e4071f
 title: "Keep Ruby installation guidance and SDK publication evidence consistent"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: docs
 date: 2027-01-02
