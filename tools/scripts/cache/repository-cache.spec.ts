@@ -254,3 +254,33 @@ linuxTest('registry candidate ownership is commit-scoped and does not adopt exis
  mkdirSync(join(cacheRoot(root, 'registry-candidates'), unknown));
  expect(() => markRepositoryCache(root, 'registry-candidates', unknown, false)).toThrow('unmarked');
 }));
+
+linuxTest('long command lines protect late targets and preserve all caches on overflow', async () => {
+ const root = mkdtempSync(join(tmpdir(), 'yampdf-cache-long-command-'));
+ try {
+  for (const n of [1, 2, 3, 4]) markRepositoryCache(root, 'all-targets', key(n), false, n);
+  const target = join(cacheRoot(root, 'all-targets'), key(1));
+  const padding = 'private-argument-' + 'x'.repeat(96 * 1024);
+  for (const count of [1, 3]) {
+   const child = Bun.spawn([process.execPath, '-e', "console.log('ready'); await Bun.sleep(30000)", '--',
+    ...Array<string>(count).fill(padding), '--target-dir', target], { stdout: 'pipe' });
+   try {
+    const reader = child.stdout.getReader();
+    const ready = await reader.read();
+    reader.releaseLock();
+    expect(ready.done).toBe(false);
+    const entries = inventoryRepositoryCaches(root);
+    expect(entries.find(entry => entry.key === key(1))?.state).toBe('active');
+    expect(entries.find(entry => entry.key === key(2))?.state).toBe(count === 1 ? 'eligible' : 'active');
+    expect(JSON.stringify(entries)).not.toContain('private-argument-');
+   } finally {
+    child.kill();
+    await child.exited;
+   }
+   expect(inventoryRepositoryCaches(root).find(entry => entry.key === key(1))?.state).toBe('eligible');
+  }
+  expect(pruneRepositoryCaches(root, script).filter(entry => entry.removed).map(entry => entry.key)).toEqual([key(1), key(2)]);
+ } finally {
+  rmSync(root, { recursive: true, force: true });
+ }
+});

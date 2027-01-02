@@ -128,19 +128,25 @@ interface ProcessSnapshot {
 
 const PROCESS_LIMIT = 32768;
 const PROCESS_RECORD_BYTES = 64 * 1024;
+const COMMAND_RECORD_BYTES = 256 * 1024;
 
 /** Never read more than the bound, including procfs records reporting size zero. */
-function boundedProcessRecord(path: string): Buffer {
+function boundedProcessRecord(path: string, limit = PROCESS_RECORD_BYTES): Buffer {
 	const descriptor = openSync(path, 'r');
 	try {
-		const bytes = Buffer.alloc(PROCESS_RECORD_BYTES + 1);
+		let bytes = Buffer.alloc(Math.min(4096, limit + 1));
 		let length = 0;
-		while (length < bytes.length) {
+		while (length <= limit) {
+			if (length === bytes.length) {
+				const larger = Buffer.alloc(Math.min(bytes.length * 2, limit + 1));
+				bytes.copy(larger);
+				bytes = larger;
+			}
 			const count = readSync(descriptor, bytes, length, bytes.length - length, null);
 			if (count === 0) break;
 			length += count;
 		}
-		if (length > PROCESS_RECORD_BYTES) throw new Error('Process record exceeds inspection bound');
+		if (length > limit) throw new Error('Process record exceeds inspection bound');
 		return bytes.subarray(0, length);
 	} finally {
 		closeSync(descriptor);
@@ -181,7 +187,7 @@ function processSnapshot(root: string): ProcessSnapshot {
 			if (!userIds) throw new Error('Cannot determine process ownership');
 			if (/^State:\s+[ZX]\b/m.test(status)) continue;
 			if (!userIds.slice(1).some(value => Number(value) === uid())) continue;
-			const command = boundedProcessRecord(`/proc/${pid}/cmdline`);
+			const command = boundedProcessRecord(`/proc/${pid}/cmdline`, COMMAND_RECORD_BYTES);
 			const arguments_ = command.toString().split('\0');
 			const resolveProcessTarget = (value: string) => {
 				if (!value) throw new Error('Empty compiler target argument');
