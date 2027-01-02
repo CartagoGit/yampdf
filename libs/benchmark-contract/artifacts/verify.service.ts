@@ -6,6 +6,7 @@ import type { BenchmarkFileReceipt, BenchmarkManifest, BenchmarkPlan, Sha256, Ve
 import { benchmarkPlanKey, parseBenchmarkManifest, sha256 } from './refresh.service.ts';
 import { verifyRenderRunSummary } from './render-verification.service.ts';
 import { BENCHMARK_WORKLOADS, orderedMemoryMerge } from '../workload.registry.ts';
+import { verifiedInvocationSampler } from './sampler-verification.helper.ts';
 
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const MAX_RUN_BYTES = 64 * 1024 * 1024;
@@ -91,12 +92,11 @@ function nonnegative(value: unknown): value is number {
 }
 
 function sampleFor(attempt: Record<string, unknown>, pair: number, version: string): Record<string, unknown> | null {
-	const sampler = object(attempt.sampler);
+	const verified = verifiedInvocationSampler(attempt, version);
 	const digest = normalizedDigest(attempt.outputDigest);
-	const wallMs = sampler?.wallMs ?? sampler?.apiWallMs;
-	if (!sampler || sampler.participant !== attempt.participant || sampler.version !== version || !digest
-		|| !nonnegative(wallMs) || (sampler.wallMs !== undefined && sampler.apiWallMs !== undefined && sampler.wallMs !== sampler.apiWallMs) || wallMs !== attempt.wallMs
-		|| !nonnegative(attempt.outputBytes) || !Number.isSafeInteger(attempt.outputBytes) || attempt.outputBytes !== sampler.outputBytes) return null;
+	if (!verified || !digest || !nonnegative(attempt.outputBytes) || !Number.isSafeInteger(attempt.outputBytes)
+		|| attempt.outputBytes !== verified.sampler.outputBytes) return null;
+	const { sampler, wallMs } = verified;
 	return {
 		wallMs, cpuMs: nonnegative(sampler.processTreeCpuMs) ? sampler.processTreeCpuMs : null,
 		peakProcessTreeBytes: nonnegative(sampler.peakProcessTreeBytes) ? sampler.peakProcessTreeBytes : null,
