@@ -2,7 +2,7 @@
 id: x-baf45912
 title: "Accept the exact ordered PDF frames from Ruby multi-range split jobs"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: ruby
 date: 2027-01-02
