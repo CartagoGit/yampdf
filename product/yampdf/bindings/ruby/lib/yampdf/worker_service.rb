@@ -30,7 +30,10 @@ module YamPdf
       environment = keys.each_with_object({}) { |key, result| result[key] = ENV[key] if ENV.key?(key) }
       environment['YAMPDF_ENGINE'] = File.expand_path(engine) if engine
       path = worker_path(worker)
-      run(path, environment, payload, Float(timeout))
+      ranges = job.fetch('ranges') { job[:ranges] }
+      count = operation == 'split' && ranges.is_a?(Array) && !ranges.empty? ? ranges.length : 1
+      expected_kinds = Array.new(count, operation == 'split' ? 'pdf' : nil)
+      run(path, environment, payload, Float(timeout), expected_kinds)
     rescue JSON::GeneratorError => error
       raise Error.new('INVALID_INPUT', 'worker', 'Worker request cannot be serialized as JSON'), cause: error
     end
@@ -49,7 +52,7 @@ module YamPdf
       WorkerAssetsService.provision
     end
 
-    def run(path, environment, payload, timeout)
+    def run(path, environment, payload, timeout, expected_kinds = [nil])
       pipes = []
       input, writer = IO.pipe
       pipes.push(input, writer)
@@ -77,7 +80,9 @@ module YamPdf
         raise Error.new('IO_ERROR', 'worker', "Native worker exited with failure: #{diagnostic}")
       end
 
-      parse_frame(stdout)
+      frames = parse_frames(stdout, expected_kinds)
+      # Keep the existing single-result wrapper; only split requests expect multiple PDFs.
+      frames.length == 1 ? frames.first : Frame.new('pdf', frames.map(&:value))
     rescue Errno::ECHILD => error
       pid = nil
       raise Error.new('IO_ERROR', 'worker', 'Native worker exit status is unavailable'), cause: error
@@ -152,20 +157,34 @@ module YamPdf
     end
 
     def parse_frame(bytes)
-      size = bytes.unpack1('N')
-      invalid_frame unless size && size.between?(1, HEADER_LIMIT) && bytes.bytesize >= size + 4
-      header = JSON.parse(bytes.byteslice(4, size))
-      invalid_frame unless header.is_a?(Hash)
-      if header['ok'] == false
-        diagnostic = header.values_at('code', 'operation', 'message')
-        invalid_frame unless bytes.bytesize == size + 4 && diagnostic.all? { |part| part.is_a?(String) }
-        raise Error.new(*diagnostic)
+      parse_frames(bytes, [nil]).first
+    end
+
+    def parse_frames(bytes, expected_kinds)
+      invalid_frame if expected_kinds.empty?
+      offset = 0
+      frames = expected_kinds.map do |expected_kind|
+        invalid_frame if bytes.bytesize - offset < 4
+        size = bytes.byteslice(offset, 4).unpack1('N')
+        offset += 4
+        invalid_frame unless size.between?(1, HEADER_LIMIT) && bytes.bytesize - offset >= size
+        header = JSON.parse(bytes.byteslice(offset, size))
+        offset += size
+        invalid_frame unless header.is_a?(Hash)
+        if header['ok'] == false
+          diagnostic = header.values_at('code', 'operation', 'message')
+          invalid_frame unless offset == size + 4 && offset == bytes.bytesize && diagnostic.all? { |part| part.is_a?(String) }
+          raise Error.new(*diagnostic)
+        end
+        kind, length = header.values_at('kind', 'payloadLength')
+        invalid_frame unless header['ok'] == true && %w[pdf json].include?(kind) && (!expected_kind || kind == expected_kind)
+        invalid_frame unless length.is_a?(Integer) && length.between?(0, bytes.bytesize - offset)
+        payload = bytes.byteslice(offset, length)
+        offset += length
+        Frame.new(kind, kind == 'json' ? JSON.parse(payload) : payload)
       end
-      kind, length = header.values_at('kind', 'payloadLength')
-      invalid_frame unless header['ok'] == true && %w[pdf json].include?(kind) && length == bytes.bytesize - size - 4
-      invalid_frame unless length.is_a?(Integer)
-      payload = bytes.byteslice(size + 4, length)
-      Frame.new(kind, kind == 'json' ? JSON.parse(payload) : payload)
+      invalid_frame unless offset == bytes.bytesize
+      frames
     rescue JSON::ParserError
       invalid_frame
     end

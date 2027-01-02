@@ -1,38 +1,43 @@
 # 04 — Integraciones y publicación
 
-## Estrategia
-Un repositorio y una versión de contrato. Compilar core/worker/FFI por target OS/arquitectura/libc, no por lenguaje. Los adaptadores pueden exigir compilación adicional para sus ABI. El coste real no es solo CPU: empaquetado, soporte, compatibilidad de runtimes, seguridad y políticas de registros. Agnóstico significa contrato interoperable, no soporte certificado de todo.
+## Elegir un SDK
 
-| Ecosistema | Distribución prevista | Adaptador candidato / notas |
+En [Instalar YamPdf](../../../README.md#install-yampdf) encontrarás el directorio generado con enlaces al registro y a la guía de cada paquete verificado. Por ejemplo, para Java puedes consultar Maven Central y para Ruby puedes instalar la gema desde RubyGems. La guía de cada lenguaje describe las operaciones disponibles.
+
+Antes de elegir una versión del entorno de ejecución, consulta la [matriz de compatibilidad](../../../docs/planning/support-matrix.json). Distingue los requisitos mínimos de las combinaciones probadas. Una instalación con Java no acredita todos los lenguajes de la JVM y una prueba en Linux solo cubre la plataforma comprobada.
+
+## Compromisos de mantenimiento
+
+- **Nivel 1** para TypeScript/JavaScript, PHP, Python y Rust, incluidos la cabecera de la ABI de C y el paquete nativo. Requiere pruebas de contrato, instalación y ensayo de publicación.
+- **Nivel 2** para el soporte progresivo de C/C++, Go, Java y .NET. Cada plataforma necesita responsable y pruebas de contrato e instalación.
+- **Nivel 3** para integraciones comunitarias basadas en el contrato y los ejemplos públicos.
+
+El SDK de Ruby publicado dispone de pruebas de instalación propias. Publicarlo no asigna automáticamente un nivel de mantenimiento. Cada cambio de nivel requiere pruebas de instalación, importación, generación, inspección del PDF y limpieza.
+
+## Cómo funcionan las integraciones
+
+Compilamos el núcleo de Rust una vez por combinación de sistema operativo, arquitectura y biblioteca de C. Cada adaptador puede usar el proceso nativo o llamar a la ABI de C. El proceso intercambia solicitudes y resultados por la entrada y salida estándar, se inicia bajo demanda y no abre puertos. La aplicación resuelve las plantillas y entrega el HTML y los estilos finales.
+
+La guía de cada SDK debe explicar la instalación, la primera descarga, cómo verificarla y cómo reutilizar la caché sin conexión. El motor y el visor se prueban por separado de las operaciones PDF que funcionan sin navegador.
+
+## Publicación y soporte
+
+La [configuración de distribución](../../../releases/distribution.json) define los publicadores, archivos y canales candidatos. Un canal candidato puede existir antes de que haya un paquete público. El [registro de versiones](../../../releases/state.json) identifica la versión de cada componente. Para instalar un SDK, utiliza la versión de su paquete.
+
+En cada entrega se prueban los archivos exactos del paquete, se publican mediante el flujo autorizado y se instalan desde el registro en un entorno limpio. Se registra el entorno de ejecución, se verifica un PDF real y se comprueba la limpieza. Si falla un canal, hay que comprobar su recibo antes de reintentar. Las solicitudes de cambio no deben recibir credenciales de firma.
+
+## Posibles integraciones futuras
+
+Cada opción necesita responsable, pruebas de contrato, límites de recursos, gestión de errores y cancelación, además de una prueba de instalación y un ensayo de publicación.
+
+| Ecosistema | Canal candidato | Enfoque para evaluar |
 |---|---|---|
-| JS/TS | npm; Bun, pnpm, Yarn consumen npm | ESM/CJS si se valida, worker privado inicialmente; Node-API opcional, comprobar Bun por separado |
-| PHP | Packagist/Composer | wrapper puro con proc_open seguro o FFI optativa; no depender de scripts de dependencias ni extensión PHP propia |
-| Python | PyPI | wheel por plataforma con worker, o PyO3/maturin abi3 si aporta valor; verificar instalación sin compilador |
-| Rust | crates.io | API directa; separar dependencias nativas y distribución de runtimes |
-| C / C++ | TAR/ZIP y posteriormente Conan/vcpkg | header C ABI, biblioteca, ejemplo CMake y ownership documentado |
-| C#/F#/VB.NET | NuGet | P/Invoke, native runtime assets por RID |
-| Java/Kotlin/Scala | Maven Central | JVM FFM o JNI; validar versiones JDK y carga nativa |
-| Go | Go Modules | worker o cgo; comprobar cross-compilation |
-| Ruby | RubyGems | FFI o gems por plataforma |
-| Dart | pub.dev | dart:ffi; escritorio primero |
-| Swift/Obj-C | SwiftPM; CocoaPods si demanda | C ABI, macOS primero, iOS no prometido |
+| Dart | pub.dev | dart:ffi, escritorio primero |
+| Swift/Obj-C | SwiftPM, CocoaPods si demanda | C ABI, macOS primero, iOS no prometido |
 | Elixir/Erlang | Hex | worker/Port o NIF con scheduler seguro |
 | Lua | LuaRocks | C module / FFI según runtime |
 | Julia | General/JLL | ccall y distribución binaria |
-| R | CRAN | .Call; revisar restricciones de descargas durante tests/ejecución |
+| R | CRAN | .Call, revisar restricciones de descargas durante tests/ejecución |
 | Perl | CPAN | FFI |
 | Haskell | Hackage | FFI |
-| OCaml | opam | C stubs / ctypes |
-
-Las filas posteriores a JS/PHP/Python/Rust/C son guía de expansión, no implementaciones comprometidas. Para cada nuevo lenguaje exigir maintainer, pruebas de contrato, instalación, recursos, límites, error/cancelación y release dry-run. No anunciar plataforma solo porque compila.
-
-## Empaquetado
-Paquetes ligeros incluyen wrapper, selector de plataforma y, si políticas/tamaño lo permiten, core nativo. Componentes pesados se descargan con política configurada o se proporcionan en paquete full. Sin scripts postinstall obligatorios, especialmente Composer. No usar downloads no verificadas; no exigir compilador al instalar en targets oficialmente soportados. Disponibilidad offline tras aprovisionamiento o full; error claro si el motor no existe. No descargar nada al importar. Permitir ruta de motor explícita aprobada, no ejecutar cualquier binario encontrado en PATH.
-
-Distribución independiente `yampdf-{target}-{version}.{tar.gz,zip}`: lib, include, worker privado opcional, CLI de desarrollo opcional, ejemplos, licencia, licencias terceros, SBOM, checksums y firma/metadatos. Slim sin runtime HTML; full con runtime permitido por licencia, fuentes redistribuibles y dependencias declaradas. Source TAR separado. Paquetes y nombres son propuestas: comprobar disponibilidad y permisos, firmas y límites de cada registro. No afirmar que Chrome for Testing se puede redistribuir sin revisar licencia aplicable y términos.
-
-## Plataformas
-Primer spike Linux x64 glibc. Añadir macOS ARM64, Windows x64 y Linux ARM64 con binarios reales verificados. Linux musl/Alpine, macOS x64 y Windows ARM64 son posteriores. Docker Linux no prueba Windows/macOS. Distinguir soporte del núcleo PDF del soporte de Chromium y del visor. Hosting compartido, serverless, móvil, web y edge requieren capacidades específicas. Navegador normal: print DOM o WASM PDF limitado, no exportación universal de HTML a PDF binario.
-
-## Automatización y versionado
-SemVer del core y wrappers; ABI/protocolo y motor tienen versiones independientes. Manifest de compatibilidad declara qué core soporta qué motores y plataformas. Construir artefactos una vez por target, reutilizarlos en paquetes, firmar y publicar mismos hashes probados. Release en fases: staging, smoke de paquete final, aprobación, publicar, verificar instalación desde registro, reconciliar fallos parciales (no fingir rollback de versiones inmutables). Credenciales/identidad de publicación por registro, OIDC cuando se admita; PR sin secretos. No publicar nada automáticamente mientras se desarrolla el prototipo.
+| OCaml | opam | Adaptadores de C o ctypes |
