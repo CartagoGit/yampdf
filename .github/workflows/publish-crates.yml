@@ -1,0 +1,148 @@
+name: crates.io certified publisher
+run-name: crates.io ${{ inputs.tag }} (${{ inputs.mode }})
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Exact certified core component tag
+        required: true
+        type: string
+      promotion:
+        description: Merged develop-to-main promotion PR
+        required: true
+        type: string
+      expected_main:
+        description: Exact main commit of the automatic independent release event
+        required: false
+        type: string
+      mode:
+        description: First package bootstrap or subsequent trusted publication
+        required: true
+        type: choice
+        options: [bootstrap, oidc]
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+  pull-requests: read
+
+concurrency:
+  group: crates-yampdf
+  cancel-in-progress: false
+
+jobs:
+  candidate:
+    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/registry-candidate.yml
+    with:
+      component: core
+      tag: ${{ inputs.tag }}
+      promotion: ${{ inputs.promotion }}
+      expected_main: ${{ inputs.expected_main }}
+      release_orchestrated: true
+
+  publish:
+    needs: [candidate]
+    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: publish-crates
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      pull-requests: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: docker/toolbox/.bun-version
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.candidate.outputs.artifact_name }}
+          path: ${{ runner.temp }}/registry-publication-candidate
+      - name: Admit exact crate before authentication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CRATE_TAG: ${{ inputs.tag }}
+          CRATE_PR: ${{ inputs.promotion }}
+          CRATE_MODE: ${{ inputs.mode }}
+        run: |
+          directory="$RUNNER_TEMP/registry-publication-candidate"
+          (cd "$directory" && sha256sum --strict --check SHA256SUMS)
+          bun tools/scripts/package/crates-publication.script.ts "--candidate=$directory" "--tag=$CRATE_TAG" "--promotion=$CRATE_PR" "--mode=$CRATE_MODE"
+          jq -e '.publishers.core.registryWriteAuthorized == true' releases/distribution.json > /dev/null
+      - name: Bootstrap new crate with restricted token
+        if: inputs.mode == 'bootstrap'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          CRATE_TAG: ${{ inputs.tag }}
+          CRATE_PR: ${{ inputs.promotion }}
+        run: bun tools/scripts/package/crates-publication.script.ts "--candidate=$RUNNER_TEMP/registry-publication-candidate" "--tag=$CRATE_TAG" "--promotion=$CRATE_PR" --mode=bootstrap --publish > "$RUNNER_TEMP/crates-publication.json"
+      - name: Exchange trusted publisher identity
+        id: crates-auth
+        if: inputs.mode == 'oidc'
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+      - name: Publish with trusted identity
+        if: inputs.mode == 'oidc'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CARGO_REGISTRY_TOKEN: ${{ steps.crates-auth.outputs.token }}
+          CRATE_TAG: ${{ inputs.tag }}
+          CRATE_PR: ${{ inputs.promotion }}
+        run: bun tools/scripts/package/crates-publication.script.ts "--candidate=$RUNNER_TEMP/registry-publication-candidate" "--tag=$CRATE_TAG" "--promotion=$CRATE_PR" --mode=oidc --publish > "$RUNNER_TEMP/crates-publication.json"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: crates-publication-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/crates-publication.json
+          if-no-files-found: error
+          retention-days: 30
+
+  public-consumer:
+    needs: [candidate, publish]
+    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout released core history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: docker/toolbox/.bun-version
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.candidate.outputs.artifact_name }}
+          path: ${{ runner.temp }}/registry-publication-candidate
+      - name: Build current canonical toolbox
+        run: bun run toolbox build
+      - name: Resolve public Rust dependency and render in clean containers
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/registry-publication-candidate"
+          (cd "$directory" && sha256sum --strict --check SHA256SUMS)
+          version=$(jq -er '.version' "$directory/provenance.json")
+          commit=$(jq -er '.commit' "$directory/provenance.json")
+          expected=$(jq -er '.artifacts | select(length == 1) | .[0].sha256' "$directory/receipt.json")
+          promotion=$(jq -er '.pullRequest' "$directory/provenance.json")
+          certified=$(jq -er '.certifiedCandidate' "$directory/provenance.json")
+          bun tools/scripts/package/crates-public-consumer-proof.script.ts \
+            "--version=$version" "--commit=$commit" "--sha256=$expected" --live \
+            | jq --argjson promotion "$promotion" --arg certified "$certified" \
+                --arg workflowCommit "$GITHUB_SHA" --argjson run "$GITHUB_RUN_ID" --argjson attempt "$GITHUB_RUN_ATTEMPT" \
+                '. + {promotion:$promotion,certifiedCandidate:$certified,workflowCommit:$workflowCommit,run:$run,attempt:$attempt}' \
+                > "$RUNNER_TEMP/crates-public-consumer.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: crates-public-consumer-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/crates-public-consumer.json
+          if-no-files-found: error
+          retention-days: 30
