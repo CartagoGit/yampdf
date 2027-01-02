@@ -1,0 +1,15 @@
+{
+	"proposalId": "f-3f11647b",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/f-3f11647b-all/s8-hardening-ci",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-03T07:35:50.892Z"
+}
