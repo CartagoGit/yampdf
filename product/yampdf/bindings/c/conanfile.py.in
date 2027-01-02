@@ -1,0 +1,35 @@
+"""Local Conan 2 recipe for the verified Linux x64 glibc SDK."""
+
+from pathlib import Path
+import subprocess
+
+from conan import ConanFile
+from conan.errors import ConanInvalidConfiguration
+
+
+class YamPdfConan(ConanFile):
+    name = "yampdf"
+    version = "@VERSION@"
+    package_type = "shared-library"
+    license = "BSD-3-Clause"
+    homepage = "https://github.com/CartagoGit/yampdf"
+    description = "YamPdf shared C ABI for C99 and C++11"
+    settings = "os", "arch"
+    exports_sources = "install.cmake", "@SDK@.tar.gz"
+
+    def validate(self):
+        if self.settings.os != "Linux" or self.settings.arch != "x86_64":
+            raise ConanInvalidConfiguration("Expected Linux x86-64 glibc")
+
+    def package(self):
+        subprocess.run([
+            "cmake", f"-DYAMPDF_PREFIX={self.package_folder}",
+            f"-DYAMPDF_VERSION={self.version}", "-P", str(Path(self.source_folder) / "install.cmake")
+        ], check=True)
+
+    def package_info(self):
+        self.cpp_info.set_property("cmake_find_mode", "none")
+        self.cpp_info.builddirs = ["share/yampdf"]
+        self.cpp_info.libdirs = ["share/yampdf/@SDK@"]
+        self.cpp_info.libs = ["yampdf"]
+        self.cpp_info.bindirs = []
