@@ -2,7 +2,7 @@
 id: x-b80a4dd1
 title: "Decode requested PDF and JSON evidence together in Ruby"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: bindings
 date: 2027-01-02
