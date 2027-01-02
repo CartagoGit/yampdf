@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { inspectProcessList } from '../../../libs/repository-cache/process-inspection.helper.ts';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -285,4 +286,44 @@ linuxTest('long command lines protect late targets and preserve all caches on ov
  } finally {
   rmSync(root, { recursive: true, force: true });
  }
+});
+
+test('process inspection retries only denied reads and shares one bounded delay per round', () => {
+ const visits: string[] = [];
+ const waits: number[] = [];
+ const targets = new Set<string>();
+ const complete = inspectProcessList(['1', '2', '3', '4'], pid => {
+  visits.push(pid);
+  if (pid === '1') return;
+  if (pid === '4') throw Object.assign(new Error(), { code: 'ESRCH' });
+  targets.add(pid + '-' + waits.length);
+  if (waits.length < Number(pid) - 1) throw Object.assign(new Error(), { code: 'EACCES' });
+ }, ms => { waits.push(ms); });
+ expect(complete).toBe(true);
+ expect(visits).toEqual(['1', '2', '3', '4', '2', '3', '3']);
+ expect(waits).toHaveLength(2);
+ expect([...targets]).toEqual(['2-0', '3-0', '2-1', '3-1', '3-2']);
+});
+
+test('process inspection fails closed on persistent denial, invalid input and exhausted inspection bounds', () => {
+ for (const code of ['EACCES', 'EIO', undefined]) {
+  const waits: number[] = [];
+  let calls = 0;
+  const complete = inspectProcessList(['1', '2'], () => {
+   calls++;
+   throw Object.assign(new Error(), { code });
+  }, ms => { waits.push(ms); });
+  expect(complete).toBe(false);
+  expect(waits.length).toBe(code === 'EACCES' ? 4 : 0);
+  expect(waits.reduce((sum, ms) => sum + ms, 0)).toBeLessThanOrEqual(100);
+  expect(calls).toBe(2 * (1 + waits.length));
+ }
+});
+
+test('a process that exits during the bounded retry no longer blocks inspection', () => {
+ let calls = 0;
+ expect(inspectProcessList(['9'], () => {
+  throw Object.assign(new Error(), { code: ++calls === 1 ? 'EACCES' : 'ENOENT' });
+ }, () => {})).toBe(true);
+ expect(calls).toBe(2);
 });

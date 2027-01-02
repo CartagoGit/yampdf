@@ -42,7 +42,11 @@ path. Inspection reads up to 256 KiB for arguments and 64 KiB each for status
 and environment, with one extra byte to detect overflow. Any overflow preserves
 all targets. Only relevant cache identities are retained. Inventories, diagnostics
 and evidence exclude arguments, environments and secret values. Unreadable
-same-user compiler records preserve targets.
+same-user compiler records preserve targets. When Linux temporarily denies
+access, each scan retries only the affected processes, including the ownership
+check. Up to four delays (2, 8, 24 and 64 ms) are shared across the entire scan.
+Observed target usage survives every retry. Persistent uncertainty still prevents
+removal.
 Known noncompiler services denying environment access do not veto every cache;
 zombie processes are ignored. Unknown command identity remains conservative.
 

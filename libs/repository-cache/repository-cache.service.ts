@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { closeSync, existsSync, lstatSync, openSync, mkdirSync, readFileSync, readSync, readlinkSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
+import { inspectProcessList } from './process-inspection.helper.ts';
 
 export const CACHE_OWNER_FILE = '.yampdf-cache-owner.json';
 export const CACHE_POLICY = { keepTargets: 2, graceMs: 24 * 60 * 60 * 1000, maximumEntries: 100_000 } as const;
@@ -178,67 +179,60 @@ function processSnapshot(root: string): ProcessSnapshot {
 		snapshot.uncertain = true;
 		return snapshot;
 	}
-	for (const pid of processes) {
-		try {
-			// Private owned entries cannot be shared with another unprivileged UID.
-			// Never inspect or expose another user's environment.
-			const status = boundedProcessRecord(`/proc/${pid}/status`).toString();
-			const userIds = /^Uid:\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)/m.exec(status);
-			if (!userIds) throw new Error('Cannot determine process ownership');
-			if (/^State:\s+[ZX]\b/m.test(status)) continue;
-			if (!userIds.slice(1).some(value => Number(value) === uid())) continue;
-			// A relative Cargo path is meaningful only in a stable working directory.
-			const cwdPath = `/proc/${pid}/cwd`;
-			let cwd: string | undefined;
-			try { cwd = readlinkSync(cwdPath); } catch { /* Absolute paths do not require cwd access. */ }
-			const command = boundedProcessRecord(`/proc/${pid}/cmdline`, COMMAND_RECORD_BYTES);
-			const arguments_ = command.toString().split('\0');
-			const resolveProcessTarget = (value: string) => {
-				if (!value) throw new Error('Empty compiler target argument');
-				if (value.startsWith('/')) return value;
-				if (!cwd || cwd !== readlinkSync(cwdPath)) throw new Error('Unstable compiler working directory');
-				return resolve(cwd, value);
-			};
-			for (let index = 0; index < arguments_.length; index++) {
-				const argument = arguments_[index]!;
-				if (argument.startsWith('/')) rememberTarget(argument);
-				else if (argument === '--target-dir') {
-					rememberTarget(resolveProcessTarget(arguments_[++index] ?? ''));
-				} else if (argument.startsWith('--target-dir=')) {
-					rememberTarget(resolveProcessTarget(argument.slice('--target-dir='.length)));
-				}
+	snapshot.uncertain = !inspectProcessList(processes, pid => {
+		// Private owned entries cannot be shared with another unprivileged UID.
+		// Never inspect or expose another user's environment.
+		const status = boundedProcessRecord(`/proc/${pid}/status`).toString();
+		const userIds = /^Uid:\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)/m.exec(status);
+		if (!userIds) throw new Error('Cannot determine process ownership');
+		if (/^State:\s+[ZX]\b/m.test(status)) return;
+		if (!userIds.slice(1).some(value => Number(value) === uid())) return;
+		// A relative Cargo path is meaningful only in a stable working directory.
+		const cwdPath = `/proc/${pid}/cwd`;
+		let cwd: string | undefined;
+		try { cwd = readlinkSync(cwdPath); } catch { /* Absolute paths do not require cwd access. */ }
+		const command = boundedProcessRecord(`/proc/${pid}/cmdline`, COMMAND_RECORD_BYTES);
+		const arguments_ = command.toString().split('\0');
+		const resolveProcessTarget = (value: string) => {
+			if (!value) throw new Error('Empty compiler target argument');
+			if (value.startsWith('/')) return value;
+			if (!cwd || cwd !== readlinkSync(cwdPath)) throw new Error('Unstable compiler working directory');
+			return resolve(cwd, value);
+		};
+		for (let index = 0; index < arguments_.length; index++) {
+			const argument = arguments_[index]!;
+			if (argument.startsWith('/')) rememberTarget(argument);
+			else if (argument === '--target-dir') {
+				rememberTarget(resolveProcessTarget(arguments_[++index] ?? ''));
+			} else if (argument.startsWith('--target-dir=')) {
+				rememberTarget(resolveProcessTarget(argument.slice('--target-dir='.length)));
 			}
-			let environment: Buffer;
-			try {
-				environment = boundedProcessRecord(`/proc/${pid}/environ`);
-			} catch (error) {
-				const executable = basename(command.toString().split('\0')[0] ?? '');
-				const compiler = /^(?:cargo(?:-[a-zA-Z0-9_-]+)?|rustc|rustdoc|clippy-driver|sccache)(?:\.exe)?$/.test(executable);
-				// Nondumpable unrelated user services (for example sd-pam) do
-				// not veto every cache. Unreadable compiler environments do.
-				if ((error as NodeJS.ErrnoException).code === 'EACCES' && executable && !compiler) continue;
-				throw error;
-			}
-			const key = Buffer.from('CARGO_TARGET_DIR=');
-			let offset = 0;
-			while (offset < environment.length) {
-				const end = environment.indexOf(0, offset);
-				const record = environment.subarray(offset, end === -1 ? environment.length : end);
-				if (record.subarray(0, key.length).equals(key)) {
-					const value = record.subarray(key.length).toString();
-					if (value) rememberTarget(resolveProcessTarget(value));
-					break;
-				}
-				if (end === -1) break;
-				offset = end + 1;
-			}
-		} catch (error) {
-			// Processes may disappear during inspection. Permission failures and any
-			// other unavailable proof are not evidence that a target is idle.
-			const code = (error as NodeJS.ErrnoException).code;
-			if (code !== 'ENOENT' && code !== 'ESRCH') snapshot.uncertain = true;
 		}
-	}
+		let environment: Buffer;
+		try {
+			environment = boundedProcessRecord(`/proc/${pid}/environ`);
+		} catch (error) {
+			const executable = basename(command.toString().split('\0')[0] ?? '');
+			const compiler = /^(?:cargo(?:-[a-zA-Z0-9_-]+)?|rustc|rustdoc|clippy-driver|sccache)(?:\.exe)?$/.test(executable);
+			// Nondumpable unrelated user services (for example sd-pam) do
+			// not veto every cache. Unreadable compiler environments do.
+			if ((error as NodeJS.ErrnoException).code === 'EACCES' && executable && !compiler) return;
+			throw error;
+		}
+		const key = Buffer.from('CARGO_TARGET_DIR=');
+		let offset = 0;
+		while (offset < environment.length) {
+			const end = environment.indexOf(0, offset);
+			const record = environment.subarray(offset, end === -1 ? environment.length : end);
+			if (record.subarray(0, key.length).equals(key)) {
+				const value = record.subarray(key.length).toString();
+				if (value) rememberTarget(resolveProcessTarget(value));
+				break;
+			}
+			if (end === -1) break;
+			offset = end + 1;
+		}
+	});
 	return snapshot;
 }
 
