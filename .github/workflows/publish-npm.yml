@@ -1,0 +1,432 @@
+name: Publish certified npm SDK
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_tag:
+        description: Exact project release tag on the certified promotion
+        required: true
+        type: string
+      ts_tag:
+        description: Exact TypeScript component tag on the certified promotion
+        required: true
+        type: string
+      promotion:
+        description: Merged develop-to-main promotion PR number
+        required: true
+        type: string
+
+      recover_unpublished:
+        description: Recover an exact older npm archive after a certified workflow repair
+        type: boolean
+        default: false
+
+      recovery_workflow:
+        description: Expected exact protected main commit for historical recovery
+        type: string
+
+      retire_legacy_alpha:
+        description: Remove the exact historical alpha alias from a certified pre-alpha project
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+  pull-requests: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: publish-npm-${{ github.ref }}-${{ inputs.ts_tag }}
+  cancel-in-progress: false
+
+jobs:
+  retire-legacy-alpha:
+    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main' && inputs.retire_legacy_alpha && !inputs.recover_unpublished
+    runs-on: ubuntu-24.04
+    environment: publish-npm
+    concurrency:
+      group: yampdf-npm-registry-write
+      queue: max
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      pull-requests: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: docker/toolbox/.bun-version
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.5.1
+          package-manager-cache: false
+          registry-url: https://registry.npmjs.org
+      - name: Install npm with trusted dist-tag support
+        run: npm install --global npm@11.21.0 --ignore-scripts
+      - name: Retire and verify the historical alpha alias
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROJECT_TAG: ${{ inputs.project_tag }}
+          TS_TAG: ${{ inputs.ts_tag }}
+          PROMOTION: ${{ inputs.promotion }}
+        run: |
+          check_alias() {
+            bun tools/scripts/package/npm-release.script.ts legacy-alpha-action "$PROJECT_TAG" "$GITHUB_SHA" "$PROMOTION" "$TS_TAG"
+          }
+          action=$(check_alias)
+          case "$action" in
+            absent) exit 0 ;;
+            remove) npm dist-tag rm yampdf alpha ;;
+            *) exit 1 ;;
+          esac
+          for retry in 1 2 3 4 5; do
+            action=$(check_alias)
+            if [[ "$action" == absent ]]; then exit 0; fi
+            sleep 10
+          done
+          echo 'The public npm registry still reports the historical alpha alias' >&2
+          exit 1
+
+  build-worker-artifacts:
+    if: github.ref == 'refs/heads/main' && !inputs.retire_legacy_alpha && !inputs.recover_unpublished
+    uses: ./.github/workflows/worker-artifacts.yml
+    with:
+      project_tag: ${{ inputs.project_tag }}
+      ts_tag: ${{ inputs.ts_tag }}
+      promotion: ${{ inputs.promotion }}
+      release_orchestrated: true
+      prepare_npm_engine: true
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      pull-requests: read
+
+  attach-worker-assets:
+    needs: build-worker-artifacts
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Require the workflow revision to match the certified source
+        env:
+          CERTIFIED_COMMIT: ${{ needs.build-worker-artifacts.outputs.certified_commit }}
+        run: |
+          if [[ "$GITHUB_SHA" != "$CERTIFIED_COMMIT" ]]; then
+            echo 'Run this workflow at the certified main revision' >&2
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.build-worker-artifacts.outputs.certified_commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: docker/toolbox/.bun-version
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.build-worker-artifacts.outputs.artifact_name }}
+          path: ${{ runner.temp }}/certified-workers
+      - name: Attach the certified worker assets to the existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROJECT_TAG: ${{ inputs.project_tag }}
+          CERTIFIED_COMMIT: ${{ needs.build-worker-artifacts.outputs.certified_commit }}
+          WORKER_DIRECTORY: ${{ runner.temp }}/certified-workers
+        run: bun tools/scripts/package/npm-release.script.ts attach "$PROJECT_TAG" "$CERTIFIED_COMMIT" "$WORKER_DIRECTORY"
+
+  registry-candidate:
+    needs: [build-worker-artifacts, attach-worker-assets]
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/registry-candidate.yml
+    with:
+      component: ts
+      tag: ${{ inputs.ts_tag }}
+      promotion: ${{ inputs.promotion }}
+      release_orchestrated: true
+      npm_engine_artifact: ${{ needs.build-worker-artifacts.outputs.npm_engine_artifact }}
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      pull-requests: read
+
+  recover-candidate:
+    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main' && inputs.recover_unpublished && !inputs.retire_legacy_alpha
+    runs-on: ubuntu-24.04
+    outputs:
+      certified_commit: ${{ steps.recovery.outputs.commit }}
+      artifact_name: ${{ steps.recovery.outputs.artifact_name }}
+    steps:
+      - name: Require the authorized protected workflow revision
+        env:
+          EXPECTED_WORKFLOW: ${{ inputs.recovery_workflow }}
+        run: |
+          [[ $EXPECTED_WORKFLOW =~ ^[a-f0-9]{40}$ && "$EXPECTED_WORKFLOW" == "$GITHUB_SHA" ]]
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: docker/toolbox/.bun-version
+      - name: Admit the exact historical npm candidate without registry or release writes
+        id: recovery
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROJECT_TAG: ${{ inputs.project_tag }}
+          TS_TAG: ${{ inputs.ts_tag }}
+          PROMOTION: ${{ inputs.promotion }}
+        run: |
+          plan="$RUNNER_TEMP/npm-recovery-plan.json"
+          staged="$RUNNER_TEMP/npm-recovery-candidate"
+          bun run release npm-recovery-plan "${PROJECT_TAG#v}" "$GITHUB_SHA" > "$plan"
+          commit=$(jq -er --arg project "$PROJECT_TAG" --arg ts "$TS_TAG" --arg promotion "$PROMOTION" '
+            select(.projectTag == $project and .componentTag == $ts and (.promotion | tostring) == $promotion)
+            | .source | select(test("^[a-f0-9]{40}$"))' "$plan")
+          attempt=$(jq -er '.confirmed | map(select(.candidateReady)) | sort_by(.run, .attempt) | last | [.run, .attempt] | @tsv' "$plan")
+          read -r run attempt <<< "$attempt"
+          bun tools/scripts/package/npm-release.script.ts stage-recovery "$TS_TAG" "$commit" "$staged" "$run" "$attempt" "$GITHUB_SHA"
+          printf 'commit=%s\nartifact_name=npm-recovered-candidate-%s-%s\n' "$commit" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.recovery.outputs.artifact_name }}
+          path: ${{ runner.temp }}/npm-recovery-candidate/
+          if-no-files-found: error
+          retention-days: 7
+
+  admitted-candidate:
+    needs: [registry-candidate, recover-candidate]
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' &&
+          ((!inputs.recover_unpublished && needs.registry-candidate.result == 'success' && needs.recover-candidate.result == 'skipped') ||
+           (inputs.recover_unpublished && needs.recover-candidate.result == 'success' && needs.registry-candidate.result == 'skipped')) }}
+    runs-on: ubuntu-24.04
+    permissions: {}
+    outputs:
+      certified_commit: ${{ steps.select.outputs.commit }}
+      artifact_name: ${{ steps.select.outputs.artifact_name }}
+    steps:
+      - name: Select a single exact candidate
+        id: select
+        env:
+          CANDIDATE_COMMIT: ${{ needs.registry-candidate.outputs.certified_commit || needs.recover-candidate.outputs.certified_commit }}
+          CANDIDATE_ARTIFACT: ${{ needs.registry-candidate.outputs.artifact_name || needs.recover-candidate.outputs.artifact_name }}
+          RECOVERY: ${{ inputs.recover_unpublished }}
+        run: |
+          [[ $CANDIDATE_COMMIT =~ ^[a-f0-9]{40}$ ]]
+          if [[ $RECOVERY == true ]]; then
+            [[ "$CANDIDATE_COMMIT" != "$GITHUB_SHA" ]]
+            [[ "$CANDIDATE_ARTIFACT" == "npm-recovered-candidate-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" ]]
+          else
+            [[ "$CANDIDATE_COMMIT" == "$GITHUB_SHA" ]]
+            [[ "$CANDIDATE_ARTIFACT" == "registry-candidate-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" ]]
+          fi
+          printf 'commit=%s\nartifact_name=%s\n' "$CANDIDATE_COMMIT" "$CANDIDATE_ARTIFACT" >> "$GITHUB_OUTPUT"
+
+  packaged-preview-proof:
+    needs: admitted-candidate
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.admitted-candidate.result == 'success' }}
+    uses: ./.github/workflows/preview-sdk-proof.yml
+    with:
+      project_tag: ${{ inputs.project_tag }}
+      promotion: ${{ inputs.promotion }}
+      npm_candidate_artifact: ${{ needs.admitted-candidate.outputs.artifact_name }}
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      pull-requests: read
+
+  plan-npm-release:
+    needs: admitted-candidate
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.admitted-candidate.result == 'success' }}
+    runs-on: ubuntu-24.04
+    outputs:
+      action: ${{ steps.plan.outputs.action }}
+      filename: ${{ steps.plan.outputs.filename }}
+      channel: ${{ steps.plan.outputs.channel }}
+      version: ${{ steps.plan.outputs.version }}
+      integrity: ${{ steps.plan.outputs.integrity }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: docker/toolbox/.bun-version
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.admitted-candidate.outputs.artifact_name }}
+          path: ${{ runner.temp }}/npm-candidate
+      - name: Plan npm registry action without credentials
+        id: plan
+        env:
+          TS_TAG: ${{ inputs.ts_tag }}
+          CERTIFIED_COMMIT: ${{ needs.admitted-candidate.outputs.certified_commit }}
+          CANDIDATE_DIRECTORY: ${{ runner.temp }}/npm-candidate
+          CANDIDATE_ARTIFACT: ${{ needs.admitted-candidate.outputs.artifact_name }}
+          RECOVERY: ${{ inputs.recover_unpublished }}
+        run: |
+          if [[ $RECOVERY == true ]]; then
+            bun tools/scripts/package/npm-release.script.ts recovery-plan "$TS_TAG" "$CERTIFIED_COMMIT" "$CANDIDATE_DIRECTORY" "$GITHUB_SHA" > "$RUNNER_TEMP/npm-plan.json"
+          else
+            bun tools/scripts/package/npm-release.script.ts plan "$TS_TAG" "$CERTIFIED_COMMIT" "$CANDIDATE_DIRECTORY" > "$RUNNER_TEMP/npm-plan.json"
+          fi
+          action=$(jq -er '.action | select(. == "bootstrap" or . == "publish" or . == "existing")' "$RUNNER_TEMP/npm-plan.json")
+          filename=$(jq -er '.filename | select(type == "string" and test("^[^/\\\\]+\\.tgz$"))' "$RUNNER_TEMP/npm-plan.json")
+          channel=$(jq -er '.channel | select(type == "string" and test("^(prealpha|alpha|beta|stable)$"))' "$RUNNER_TEMP/npm-plan.json")
+          version=$(jq -er '.version | select(type == "string" and test("^[0-9]+\\.[0-9]+\\.[0-9]+"))' "$RUNNER_TEMP/npm-plan.json")
+          integrity=$(jq -er '.integrity | select(type == "string" and test("^sha512-[A-Za-z0-9+/]{86}==$"))' "$RUNNER_TEMP/npm-plan.json")
+          printf 'action=%s\nfilename=%s\nchannel=%s\nversion=%s\nintegrity=%s\n' "$action" "$filename" "$channel" "$version" "$integrity" >> "$GITHUB_OUTPUT"
+          if [[ "$action" == bootstrap ]]; then
+            {
+              echo '## npm bootstrap required'
+              echo
+              echo "The certified candidate is available as Actions artifact \`$CANDIDATE_ARTIFACT\` ($filename, version $version). No OIDC token was requested and no package was published."
+              echo 'Complete the one-time package bootstrap manually, then rerun this workflow to publish through trusted publishing.'
+            } >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$action" == existing ]]; then
+            {
+              echo '## npm version already exists'
+              echo
+              echo "Plan identified YamPdf $version as already published; no package was published."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo '## npm publication planned'
+              echo
+              echo "YamPdf $version is ready for the protected publish-npm environment on channel \`$channel\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  publish-npm:
+    needs: [admitted-candidate, packaged-preview-proof, plan-npm-release]
+    if: >-
+      ${{ !cancelled() && github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main' &&
+          needs.admitted-candidate.result == 'success' && needs.packaged-preview-proof.result == 'success' &&
+          needs.plan-npm-release.result == 'success' && needs.plan-npm-release.outputs.action != 'bootstrap' &&
+          (github.sha == needs.admitted-candidate.outputs.certified_commit ||
+           (inputs.recover_unpublished && needs.plan-npm-release.outputs.action == 'publish')) }}
+    runs-on: ubuntu-24.04
+    environment: publish-npm
+    concurrency:
+      group: yampdf-npm-registry-write
+      queue: max
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: docker/toolbox/.bun-version
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.5.1
+          package-manager-cache: false
+          registry-url: https://registry.npmjs.org
+      - name: Install npm with trusted dist-tag support
+        run: npm install --global npm@11.21.0 --ignore-scripts
+      - uses: actions/download-artifact@v8
+        if: needs.plan-npm-release.outputs.action == 'publish'
+        with:
+          name: ${{ needs.admitted-candidate.outputs.artifact_name }}
+          path: ${{ runner.temp }}/npm-candidate
+      - name: Recheck the protected revision and recovery publication plan
+        if: inputs.recover_unpublished
+        env:
+          TS_TAG: ${{ inputs.ts_tag }}
+          CERTIFIED_COMMIT: ${{ needs.admitted-candidate.outputs.certified_commit }}
+          EXPECTED_INTEGRITY: ${{ needs.plan-npm-release.outputs.integrity }}
+        run: |
+          test "$(git ls-remote --heads origin refs/heads/main)" = "$(printf '%s\trefs/heads/main' "$GITHUB_SHA")"
+          bun tools/scripts/package/npm-release.script.ts recovery-plan "$TS_TAG" "$CERTIFIED_COMMIT" "$RUNNER_TEMP/npm-candidate" "$GITHUB_SHA" \
+            | jq -e --arg integrity "$EXPECTED_INTEGRITY" '.action == "publish" and .integrity == $integrity' > /dev/null
+      - name: Publish the exact certified archive through npm trusted publishing
+        if: needs.plan-npm-release.outputs.action == 'publish'
+        env:
+          PUBLISH_FILENAME: ${{ needs.plan-npm-release.outputs.filename }}
+          PUBLISH_CHANNEL: ${{ needs.plan-npm-release.outputs.channel }}
+          EXPECTED_INTEGRITY: ${{ needs.plan-npm-release.outputs.integrity }}
+        run: |
+          node --input-type=commonjs -e '
+            const { createHash } = require("node:crypto");
+            const { readFileSync } = require("node:fs");
+            const { basename, join } = require("node:path");
+            const filename = process.env.PUBLISH_FILENAME;
+            if (basename(filename) !== filename) throw new Error("Invalid certified npm archive filename");
+            const actual = `sha512-${createHash("sha512").update(readFileSync(join(process.env.RUNNER_TEMP, "npm-candidate", filename))).digest("base64")}`;
+            if (actual !== process.env.EXPECTED_INTEGRITY) throw new Error("Certified npm archive integrity mismatch");
+          '
+          npm publish "$RUNNER_TEMP/npm-candidate/$PUBLISH_FILENAME" --tag "$PUBLISH_CHANNEL" --ignore-scripts
+      - name: Reconcile the default npm install with the published lifecycle channels
+        env:
+          PUBLISH_VERSION: ${{ needs.plan-npm-release.outputs.version }}
+          PUBLISH_CHANNEL: ${{ needs.plan-npm-release.outputs.channel }}
+          CERTIFIED_COMMIT: ${{ needs.admitted-candidate.outputs.certified_commit }}
+        run: |
+          next=$(bun tools/scripts/package/npm-release.script.ts latest "$PUBLISH_VERSION" "$PUBLISH_CHANNEL" "$CERTIFIED_COMMIT")
+          if [[ -n "$next" ]]; then
+            npm dist-tag add "yampdf@$next" latest
+          fi
+
+  attach-npm-assets:
+    needs: [admitted-candidate, plan-npm-release, publish-npm]
+    if: >-
+      ${{ !cancelled() && github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main' &&
+          needs.admitted-candidate.result == 'success' && needs.plan-npm-release.result == 'success' &&
+          needs.publish-npm.result == 'success' && needs.plan-npm-release.outputs.action != 'bootstrap' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+      checks: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: docker/toolbox/.bun-version
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.admitted-candidate.outputs.artifact_name }}
+          path: ${{ runner.temp }}/npm-candidate
+      - name: Archive the exact public npm tarball on the TypeScript release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TS_TAG: ${{ inputs.ts_tag }}
+          CERTIFIED_COMMIT: ${{ needs.admitted-candidate.outputs.certified_commit }}
+          CANDIDATE_DIRECTORY: ${{ runner.temp }}/npm-candidate
+          EXPECTED_INTEGRITY: ${{ needs.plan-npm-release.outputs.integrity }}
+          RECOVERY: ${{ inputs.recover_unpublished }}
+        run: |
+          if [[ $RECOVERY == true ]]; then
+            bun tools/scripts/package/npm-release.script.ts attach-npm-recovery "$TS_TAG" "$CERTIFIED_COMMIT" "$CANDIDATE_DIRECTORY" "$EXPECTED_INTEGRITY" "$GITHUB_SHA"
+          else
+            bun tools/scripts/package/npm-release.script.ts attach-npm "$TS_TAG" "$CERTIFIED_COMMIT" "$CANDIDATE_DIRECTORY" "$EXPECTED_INTEGRITY"
+          fi
