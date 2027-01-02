@@ -1,0 +1,15 @@
+{
+	"proposalId": "x-f0319848",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/x-f0319848-all-G2/engine-trust-boundary",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-04T19:49:00.102Z"
+}
