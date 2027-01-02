@@ -2,7 +2,7 @@
 id: x-06a51dab
 title: "Retry transient Linux process inspection failures before retaining every Cargo cache"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: quality
 date: 2027-01-02
@@ -29,13 +29,14 @@ A live DelendAI criterion run failed one retention check. Two fresh JUnit runs p
 - global_gate: none
 
 ### S1 — Bound transient retries across a whole process sweep and test fail-closed behavior
-- **Status**: pending
+- **Status**: review
 - **Files**: `libs/repository-cache/repository-cache.service.ts`, `new:libs/repository-cache/process-inspection.helper.ts`, `tools/scripts/cache/repository-cache.spec.ts`, `docs/repository-cache-lifecycle.md`
 - **Gate**: type
 - **Decisions**: Re-read the affected processes from ownership through target discovery, retaining any observed use. Use one bounded backoff per round across all pending processes. Keep persistent errors conservative.
 - acceptance:
   - "Run `bun test tools/scripts/cache/repository-cache.spec.ts` with deterministic transient, persistent and disappeared process cases and verify real active targets remain protected."
   - "Run `bun run typecheck` and `bun run validate`. Repeat the live repository cache suite with the same JUnit reporter used by delivery."
+- shipped-in: `d8b48e55385f`
 
 ## acceptance
 
