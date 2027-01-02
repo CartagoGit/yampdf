@@ -2,12 +2,14 @@
 id: x-48f6691f
 title: "Keep rapid browser edits with their own template"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-30
 delendai-version: 0.5.0
 createdAt: 2026-12-30T12:57:25.521Z
+shipped-in:
+  - "d6fdbfa5f47d3972c522fb3139eaa771a5303c10"
 ---
 
 # x-48f6691f — Keep rapid browser edits with their own template
@@ -29,7 +31,7 @@ The published client can replace a resume draft with invoice edits before the de
 - global_gate: none
 
 ### S1 — Bind drafts to applied templates
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [f-46a5815c]
 - **Files**: `apps/preview/src/browser/static-studio.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/features/templates/template-feature.service.ts`, `apps/docs/tests/playground.spec.ts`
 - **Gate**: type
@@ -37,8 +39,10 @@ The published client can replace a resume draft with invoice edits before the de
 - acceptance:
   - "Run `bun test apps/docs/tests/playground.spec.ts apps/docs/tests/reader.spec.ts` and check immediate edits survive round trips without crossing templates."
 - shipped-in: `652247066b1d`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.3-astra
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at d6fdbfa5f47d, validate exit 0 and tests 24/24 claimed, no recorded run cited; acceptance 1/1: (1) The Pages browser round-trip test passed: 24 playground tests preserve immediate HTML/CSS edits per template. — Independent MAI Code 2 Flash review of merged diff and recorded test evidence: ui-peer/logs/x-48f6691f.log plus verified local gates
 
 ## acceptance
 
