@@ -1101,24 +1101,14 @@ impl Drop for RenderSession {
     fn drop(&mut self) { self.close(); }
 }
 
-/// The CSS rule that applies the contract's margin to the DOCUMENT.
-///
-/// Chromium's printToPDF margin parameters are IGNORED when the document
-/// declares its own `@page` margin: measured with the engine itself, a
-/// document that declares a zero page margin and a printToPDF margin of
-/// 5mm produced a content shift of 0.000mm. The contract's margin was
-/// therefore a silent lie for every document that styles its own page.
-///
-/// The rule is injected into the staged document, after the document's own
-/// styles, and carries `!important`: the contract's margin is the last
-/// word. The document's page SIZE is untouched — the CSS cascade merges the
-/// two properties independently — so a document that declares its own page
-/// size keeps it.
-fn margin_rule(job: &RenderJob) -> Option<String> {
-    let mm = margin_mm(job).ok().flatten()?;
-    Some(format!(
-        "\n<style>@page{{margin:{mm:.4}mm !important}}</style>\n"
-    ))
+/// Chromium ignores printToPDF margins when CSS sets a page margin.
+/// Between important declarations in separate sheets the pinned engine
+/// gives the first sheet precedence. Keep this rule separate and ahead
+/// of both inline and supplied styles, without setting a CSS page size.
+fn margin_rule(job: &RenderJob) -> Result<Option<String>, YamPdfError> {
+    Ok(margin_mm(job)?.map(|mm| {
+        format!("<style>@page{{margin:{mm:.4}mm !important}}</style>")
+    }))
 }
 
 fn inject_last_style(src: &str, css: &str) -> String {
@@ -1178,7 +1168,7 @@ fn base_tag(base: &str) -> String {
 /// text of a `<script>` or a `<style>` element. The end of a tag is found by
 /// its QUOTES, so an attribute that holds a `>` does not end the tag in the
 /// middle of its value.
-fn opening_tag(html: &str, name: &str) -> Option<(usize, usize)> {
+fn opening_tag(html: &str, names: &[&str]) -> Option<(usize, usize)> {
     let lower = html.to_ascii_lowercase();
     let bytes = lower.as_bytes();
     let mut at = 0usize;
@@ -1214,6 +1204,11 @@ fn opening_tag(html: &str, name: &str) -> Option<(usize, usize)> {
         let name_end = after + lower[after..].find(|c: char| !c.is_ascii_alphanumeric())
             .unwrap_or(lower.len() - after);
         let tag_name = &lower[after..name_end];
+        if names.contains(&tag_name) {
+            // The tag ends at the '>' that is NOT inside a quoted value.
+            let end = find_tag_end(&lower, name_end)?;
+            return Some((start, end));
+        }
         // The text of a script or a style element is not markup.
         if tag_name == "script" || tag_name == "style" {
             if let Some(end) = find_element_end(&lower, name_end) {
@@ -1221,11 +1216,6 @@ fn opening_tag(html: &str, name: &str) -> Option<(usize, usize)> {
                 continue;
             }
             return None;
-        }
-        if tag_name == name {
-            // The tag ends at the '>' that is NOT inside a quoted value.
-            let end = find_tag_end(&lower, name_end)?;
-            return Some((start, end));
         }
         // Another element: skip it whole, so its attributes are not read
         // as the name of this one.
@@ -1280,43 +1270,23 @@ fn find_element_end(lower: &str, from: usize) -> Option<usize> {
     None
 }
 
-/// Insert the styles into the document's head, wherever the head is.
-///
-/// A document that declares its own structure KEEPS it: a head in capitals,
-/// a head with attributes and a head with a space before the bracket all get
-/// the styles, and a document that declares its html is never wrapped in
-/// another one.
-fn inject_styles(src: &str, styles: &str) -> String {
-    if let Some((_, end)) = opening_tag(src, "head") {
-        return format!("{}{styles}{}", &src[..end], &src[end..]);
+/// Preserve explicit document structure. With an implicit head, styles and
+/// links can precede the body, so insert before the earliest of those tags.
+fn inject_head_markup(src: &str, prefix: &str, styles: &str) -> String {
+    if let Some((_, end)) = opening_tag(src, &["head"]) {
+        return format!("{}{prefix}{styles}{}", &src[..end], &src[end..]);
     }
-    if let Some((_, end)) = opening_tag(src, "html") {
-        return format!("{}<head>{styles}</head>{}", &src[..end], &src[end..]);
+    if let Some((_, end)) = opening_tag(src, &["html"]) {
+        return format!("{}<head>{prefix}{styles}</head>{}", &src[..end], &src[end..]);
     }
-    if let Some((start, _)) = opening_tag(src, "body") {
-        // The document declares its own body: the head goes BEFORE it, so
-        // the structure the caller wrote is kept.
-        return format!("{}<head>{styles}</head>{}", &src[..start], &src[start..]);
+    if let Some((start, _)) = opening_tag(src, &["body", "style", "link"]) {
+        return format!("{}<head>{prefix}{styles}</head>{}", &src[..start], &src[start..]);
     }
-    // No structure at all: the document is wrapped in one.
-    format!("<!DOCTYPE html><html><head><meta charset=\"utf-8\">{styles}</head><body>{src}</body></html>")
-}
-
-/// Insert the base tag as the FIRST thing in the document's head, so it
-/// governs every relative reference that follows.
-fn inject_base(html: &str, base: &str) -> String {
-    let tag = base_tag(base);
-    if let Some((_, end)) = opening_tag(html, "head") {
-        return format!("{}{}{}", &html[..end], tag, &html[end..]);
+    if !styles.is_empty() {
+        format!("<!DOCTYPE html><html><head><meta charset=\"utf-8\">{prefix}{styles}</head><body>{src}</body></html>")
+    } else {
+        format!("{prefix}\n{src}")
     }
-    if let Some((_, end)) = opening_tag(html, "html") {
-        return format!("{}<head>{tag}</head>{}", &html[..end], &html[end..]);
-    }
-    if let Some((start, _)) = opening_tag(html, "body") {
-        return format!("{}<head>{tag}</head>{}", &html[..start], &html[start..]);
-    }
-    // No structure at all: the tag goes first, which is still early enough.
-    format!("{tag}\n{html}")
 }
 
 fn flush_inline_styles(markup: &mut String, inline: &mut String) {
@@ -1432,32 +1402,22 @@ fn stage_document(job: &RenderJob, staging: &Path, preserve_stylesheet_origins: 
     let styles = stage_styles(job, staging, preserve_stylesheet_origins)?;
     // The document's own directory, so its relative resources resolve
     // against it and not against the temporary directory it is staged in.
-    let base = document_base_url(job, source_path.as_ref());
-    let html = if styles.markup.is_empty() {
+    let mut markup = document_base_url(job, source_path.as_ref())
+        .map(|base| base_tag(&base))
+        .unwrap_or_default();
+    if let Some(rule) = margin_rule(job)? {
+        markup.push_str(&rule);
+    }
+    let html = if markup.is_empty() && styles.markup.is_empty() {
         src
     } else {
-        // The styles reach the document wherever its head is: a head in
-        // capitals, a head with attributes and a head with a space before
-        // the bracket are all heads. A document that declares its own
-        // structure keeps it: it is never wrapped in another one.
-        inject_styles(&src, &styles.markup)
-    };
-    let html = match &base {
-        Some(base) => inject_base(&html, base),
-        None => html,
+        inject_head_markup(&src, &markup, &styles.markup)
     };
     // Explicit geometry overrides ordinary @page size declarations without
     // changing their margins. The planner checks the emitted size in case
     // a more specific or layered rule still wins.
     let html = match page_size_rule(job)? {
         Some(rule) => inject_last_style(&html, &rule),
-        None => html,
-    };
-    // The contract's margin, applied to the DOCUMENT: it must survive a
-    // document that styles its own page, and it must apply when the page
-    // size comes from the document's CSS.
-    let html = match margin_rule(job) {
-        Some(rule) => format!("{html}{rule}"),
         None => html,
     };
     let path = write_staged_document(staging, html.as_bytes())
