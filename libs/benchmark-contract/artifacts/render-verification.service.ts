@@ -3,6 +3,7 @@ import { classifyRasterOutcome, matchesRenderBox, readRenderBoxes, renderBox } f
 import { createHash } from 'node:crypto';
 import { evidenceDigest } from '../corpus.service.ts';
 import type { BenchmarkPlan, Sha256 } from './benchmark-artifacts.model.ts';
+import { verifiedInvocationSampler } from './sampler-verification.helper.ts';
 
 const PAIRS = 3;
 const PARTICIPANTS = ['yampdf', 'weasyprint'] as const;
@@ -233,6 +234,7 @@ export function verifyRenderRunSummary(summary: Record<string, unknown>, plan: B
 		|| [...pairs.values()].some((participants) => PARTICIPANTS.some((id) => !participants.has(id)))) fail('does not contain all six paired invocations');
 	const participants = object(summary.participants);
 	for (const id of PARTICIPANTS) {
+		const participant = plan.participants.find((entry) => entry.id === id)!;
 		const result = object(object(object(object(participants?.[id])?.evidence)?.result));
 		const observations = result?.observations;
 		if (result?.status !== 'measured' || result.failedAttempts !== 0 || !Array.isArray(observations) || observations.length !== PAIRS) {
@@ -246,11 +248,11 @@ export function verifyRenderRunSummary(summary: Record<string, unknown>, plan: B
 			if (typeof pair !== 'number' || !pairs.has(pair) || observedPairs.has(pair)) fail(`has invalid or duplicate observation for ${id}`);
 			observedPairs.add(pair);
 			const attempt = attempts.find((entry) => entry.participant === id && entry.pair === pair);
-			const sampler = object(attempt?.sampler);
+			const verified = attempt && verifiedInvocationSampler(attempt, participant.version);
+			const sampler = verified?.sampler;
 			const oracle = object(attempt?.pairOracle);
-			if (!observation || !sample || !attempt || !sampler || !oracle || !finite(sample.wallMs)
-				|| sample.wallMs < 0 || sample.wallMs !== (sampler.wallMs ?? sampler.apiWallMs)
-				|| (sampler.wallMs !== undefined && sampler.apiWallMs !== undefined && sampler.wallMs !== sampler.apiWallMs)
+			if (!observation || !sample || !attempt || !verified || !sampler || !oracle || !finite(sample.wallMs)
+				|| sample.wallMs < 0 || sample.wallMs !== verified.wallMs
 				|| sample.cpuMs !== (sampler.processTreeCpuMs ?? null)
 				|| (sample.cpuMs !== null && (!finite(sample.cpuMs) || sample.cpuMs < 0))
 				|| sample.peakProcessTreeBytes !== (sampler.peakProcessTreeBytes ?? null)

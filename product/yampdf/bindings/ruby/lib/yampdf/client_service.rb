@@ -19,6 +19,9 @@ module YamPdf
     end
 
     # Execute a versioned neutral job using the shared Rust worker.
+    # A split with multiple ranges returns PDFs in range order. For render,
+    # repeat or renderBatch with includeImageEvidence, or an inputsBase64
+    # merge with includeInspection, unpack the result as pdf, metadata.
     def execute(job)
       require_relative 'worker_service'
       WorkerService.call(job, worker: @worker, engine: @engine, timeout: @timeout).value
@@ -61,6 +64,10 @@ module YamPdf
     end
 
     def pdf(job)
+      sources = job['operation'] == 'renderBatch' ? job.fetch('documents') : [job]
+      if sources.any? { |source| source['includeImageEvidence'] == true }
+        raise Error.new('INVALID_INPUT', job['operation'], 'Use execute for image evidence')
+      end
       if job.key?('outputPath')
         raise Error.new('INVALID_INPUT', job['operation'], 'Use execute for file-backed results')
       end
