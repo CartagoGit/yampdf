@@ -37,10 +37,12 @@ orphaned Cargo/compiler processes through either arguments or `CARGO_TARGET_DIR`
 including split/joined `--target-dir` arguments and relative paths resolved
 against that process’s working directory. The under-lock policy check takes a
 fresh snapshot; a final fresh process snapshot follows tree preflight immediately
-before deletion. Only relevant
-cache identities are retained; environments, other keys and secret values are
-never included in inventory, diagnostics or evidence. Unreadable or oversized
-same-user compiler records preserve targets rather than implying inactivity.
+before deletion. Command lines can contain long build arguments before a target
+path. Inspection reads up to 256 KiB for arguments and 64 KiB each for status
+and environment, with one extra byte to detect overflow. Any overflow preserves
+all targets. Only relevant cache identities are retained. Inventories, diagnostics
+and evidence exclude arguments, environments and secret values. Unreadable
+same-user compiler records preserve targets.
 Known noncompiler services denying environment access do not veto every cache;
 zombie processes are ignored. Unknown command identity remains conservative.
 
@@ -59,8 +61,7 @@ eligible for later cleanup. No automatic adoption of pre-existing caches occurs.
 The all-target check invokes safe cleanup after its locked compiler command.
 Cleanup failures are reported without changing a successful compiler result.
 All ownership, path and retention policy is defined in
-`tools/scripts/cache/repository-cache.service.ts`, rather than duplicated in
-release scripts. Explicit pruning and automatic post-check pruning share that
+`libs/repository-cache/repository-cache.service.ts`. Explicit pruning and automatic post-check pruning share that
 service. Unsupported platforms preserve cache entries; shared Cargo locking is
 used only when Linux `flock` is available. Other platforms retain the existing
 OS temporary directory fallback and its immediate `finally` cleanup. This is repository maintenance, not a
