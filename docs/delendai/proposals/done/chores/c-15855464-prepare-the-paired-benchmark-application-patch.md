@@ -2,12 +2,14 @@
 id: c-15855464
 title: "Prepare the paired benchmark application patch"
 kind: chore
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-30
 delendai-version: 0.4.55
 createdAt: 2026-12-30T03:09:36.469Z
+shipped-in:
+  - "7f8939742fba013f172a5575ab4489c62f1a0a44"
 ---
 
 # c-15855464 — Prepare the paired benchmark application patch
@@ -29,15 +31,17 @@ The published benchmark UI still includes unmatched observations in its metric p
 - global_gate: none
 
 ### S1 — Generate and verify component changelogs, manifests and compatibility ledger
-- **Status**: review
+- **Status**: done
 - **Files**: `CHANGELOG.md`, `apps/benchmarks/CHANGELOG.md`, `apps/docs/CHANGELOG.md`, `package.json`, `releases/compatibility.json`, `releases/state.json`
 - **Gate**: type
 - **Decisions**: Use Release Engine outputs and verify the exact version deltas and unchanged publication receipts. Certify the candidate before promotion.
 - acceptance:
   - "Run `bun run validate` and verify a second Release Engine preparation produces no changes."
 - shipped-in: `a21e9bb3d162`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.3-astra
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 7f8939742fba, validate exit 0 and tests 1/1 claimed, no recorded run cited; acceptance 1/1: (1) Alpha 0.63.2 produced 2 changes, validate PASS, and retry produced zero changes. Hosted run 52668942030 passed gate and the source, merge, release tag chain wa… — Independent MAI Code 2 Flash review of merged diff and recorded test evidence: peer21-evidence-c-15855464.json and peer21-result.log, verified GitHub gate 52668942030
 
 ## acceptance
 

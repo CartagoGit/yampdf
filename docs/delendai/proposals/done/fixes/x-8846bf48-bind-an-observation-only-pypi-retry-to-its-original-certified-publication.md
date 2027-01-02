@@ -2,12 +2,14 @@
 id: x-8846bf48
 title: "Bind an observation-only PyPI retry to its original certified publication"
 kind: fix
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-30
 delendai-version: 0.5.0
 createdAt: 2026-12-30T22:31:30.789Z
+shipped-in:
+  - "9b9bea5f168189325722c95bb924e92c24fb2690"
 ---
 
 # x-8846bf48 — Bind an observation-only PyPI retry to its original certified publication
@@ -29,7 +31,7 @@ After pip initially saw a stale index the observer could rerun without another u
 - global_gate: none
 
 ### S1 — Admit exact Python observer retries and record component release evidence
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [c-54c5b3ff]
 - **Files**: `tools/scripts/release/engine/record-pypi.script.ts`, `tools/scripts/release/engine/tests/record-pypi.spec.ts`, `releases/state.json`
 - **Gate**: type
@@ -38,8 +40,10 @@ After pip initially saw a stale index the observer could rerun without another u
   - "Run `bun test tools/scripts/release/engine/tests/record-pypi.spec.ts` with both valid and mismatched retry evidence."
   - "Run `bun run validate` and verify the component ledger against public downloads."
 - shipped-in: `549808ff37a3`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.3-astra
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 9b9bea5f1681, validate exit 0 and tests 6/6 claimed, no recorded run cited; acceptance 2/2: (1) The six focused release tests passed, including exact valid and mismatched observation retry evidence. (2) CI 53238365815 passed validate and public downloads verified the component ledger against exact PyPI receipts. — Independent MAI Code 2 Flash review of merged diff and recorded test evidence: Verified using peer23-pypi.log and public file hashes in peer23-pypi-archives.log, validation in peer11-validate.log and successful GitHub gate 53238365815
 
 ## acceptance
 

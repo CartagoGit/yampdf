@@ -7,7 +7,6 @@ import { renderDirectory, updateDirectory } from './sdk-directory.script.ts';
 test('the repository lists public SDKs with their own guides and accessible Pages routes', () => {
 	const directory = renderDirectory();
 	expect(directory).toContain('https://central.sonatype.com/artifact/io.github.cartagogit/yampdf-java');
-	expect(directory).toContain('https://rubygems.org/gems/yampdf');
 	expect(directory).toContain('product/yampdf/bindings/c/README.md');
 	expect(directory).toContain('https://cartagogit.github.io/yampdf/playground/');
 	expect(directory).not.toContain('127.0.0.1');
@@ -40,4 +39,16 @@ test('both integration plans route readers to the generated SDK directory and co
 			expect(readFileSync(join(ROOT, target.split('#')[0]!), 'utf8').length).toBeGreaterThan(0);
 		}
 	}
+});
+
+test('runtime support does not duplicate package status and the Ruby guide links its public gem', () => {
+	const matrix = JSON.parse(readFileSync(join(ROOT, 'docs/planning/support-matrix.json'), 'utf8'));
+	for (const binding of matrix.bindings) expect(binding).not.toHaveProperty('stage');
+
+	const guide = readFileSync(join(ROOT, 'product/yampdf/bindings/ruby/README.md'), 'utf8');
+	const gem = 'https://rubygems.org/gems/yampdf';
+	expect(renderDirectory()).toContain('](' + gem + ')');
+	expect(guide).toContain('](' + gem + ')');
+	expect(guide).toContain('gem install yampdf');
+	expect(guide).not.toContain('being qualified for its first release');
 });
