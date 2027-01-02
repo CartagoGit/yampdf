@@ -2,7 +2,7 @@
 id: x-359d0529
 title: "Verify managed SDK worker adoption from one certified release"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: release
 date: 2027-01-02
@@ -29,13 +29,14 @@ Live download and receipt verification found Java using core 0.15.0, Ruby 0.17.0
 - global_gate: none
 
 ### S1 — Expose a verified adoption plan for all source manifests and safe single-SDK application
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:tools/scripts/release/engine/adopt-worker.script.ts`, `tools/scripts/release/engine/adopt-php-worker.script.ts`, `tools/scripts/release/engine/tests/adopt-php-worker.spec.ts`, `package.json`, `docs/distribution.md`
 - **Gate**: type
 - **Decisions**: Reuse the protected release checks and configured workerManifest fields. Keep the existing PHP command compatible. Refuse aggregate writes, unsupported SDKs and dirty manifests.
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/adopt-php-worker.spec.ts` to cover every managed SDK, repeated application, untrusted releases, unsupported components and local changes."
   - "Run `bun run typecheck` and `bun run validate`. Execute the all-SDK plan against a published worker release without changing the source checkout."
+- shipped-in: `1825d05dca66`
 
 ## acceptance
 
