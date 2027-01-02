@@ -1,0 +1,337 @@
+name: Registry candidate
+
+on:
+  workflow_call:
+    inputs:
+      component:
+        required: true
+        type: string
+      tag:
+        required: true
+        type: string
+      promotion:
+        required: true
+        type: string
+      expected_main:
+        required: false
+        type: string
+      release_orchestrated:
+        description: Permit the certified main-branch call from the release flow
+        required: true
+        type: boolean
+      qualify_maven:
+        description: Run the private Maven consumer in the read-only candidate job
+        type: boolean
+        default: false
+      npm_engine_artifact:
+        description: Exact same-attempt engine manager artifact produced by the canonical npm worker build
+        type: string
+    outputs:
+      certified_commit:
+        description: Certified source revision for the candidate archive
+        value: ${{ jobs.stage-candidate.outputs.commit }}
+      artifact_name:
+        description: Exact same-run Actions artifact containing candidate archives and receipt
+        value: ${{ jobs.stage-candidate.outputs.artifact_name }}
+      maven_authorized:
+        description: Exact Maven candidate and private consumer passed admission
+        value: ${{ jobs.stage-candidate.outputs.maven_authorized }}
+  workflow_dispatch:
+    inputs:
+      rehearse_maven:
+        description: Prove a certified Java archive using the candidate toolbox without publication admission
+        type: boolean
+        default: false
+      component:
+        description: Component ID from releases/distribution.json
+        required: true
+        type: string
+      tag:
+        description: Exact component tag on the certified main promotion
+        required: true
+        type: string
+      promotion:
+        description: Merged develop-to-main promotion PR number
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+  pull-requests: read
+
+jobs:
+  stage-candidate:
+    if: (inputs.release_orchestrated == true && github.ref == 'refs/heads/main') || (inputs.release_orchestrated != true && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.provenance.outputs.commit }}
+      artifact_name: ${{ steps.artifact-name.outputs.value }}
+      maven_authorized: ${{ steps.maven-admission.outputs.authorized }}
+    steps:
+      - name: Require the expected main revision
+        id: release-event
+        env:
+          EXPECTED_MAIN: ${{ inputs.expected_main }}
+          NPM_ENGINE_ARTIFACT: ${{ inputs.npm_engine_artifact }}
+          NPM_ENGINE_CALLER: ${{ github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.workflow_ref == 'CartagoGit/yampdf/.github/workflows/publish-npm.yml@refs/heads/main' && github.event.inputs.recover_unpublished != 'true' && github.event.inputs.retire_legacy_alpha != 'true' && inputs.release_orchestrated == true && inputs.component == 'ts' }}
+          QUALIFY_MAVEN: ${{ inputs.qualify_maven == true }}
+          MAVEN_CALLER: ${{ github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.workflow_ref == 'CartagoGit/yampdf/.github/workflows/publish-maven.yml@refs/heads/main' && github.event.inputs.mode == 'publish' && inputs.release_orchestrated == true && inputs.component == 'java' }}
+          REHEARSE_MAVEN: ${{ inputs.rehearse_maven == true }}
+          MAVEN_REHEARSAL_CALLER: ${{ github.repository == 'CartagoGit/yampdf' && github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.workflow_ref == format('CartagoGit/yampdf/.github/workflows/registry-candidate.yml@{0}', github.ref) && inputs.release_orchestrated != true && inputs.component == 'java' }}
+        run: |
+          if [[ "${NPM_ENGINE_CALLER:-false}" == true ]]; then
+            if [[ "$NPM_ENGINE_ARTIFACT" != "npm-engine-manager-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" ]]; then
+              echo 'The npm engine artifact does not belong to this exact run attempt.' >&2
+              exit 1
+            fi
+          elif [[ -n "${NPM_ENGINE_ARTIFACT:-}" ]]; then
+            echo 'The npm engine artifact requires the canonical npm candidate caller.' >&2
+            exit 1
+          fi
+          if [[ "$QUALIFY_MAVEN" == true && "$MAVEN_CALLER" != true ]]; then
+            echo 'Private Maven qualification requires the canonical Maven publisher.' >&2
+            exit 1
+          fi
+          if [[ "$REHEARSE_MAVEN" == true && "$MAVEN_REHEARSAL_CALLER" != true ]]; then
+            echo 'Maven rehearsal requires a direct Java candidate dispatch on the default branch.' >&2
+            exit 1
+          fi
+          if [[ -n "$EXPECTED_MAIN" && "$EXPECTED_MAIN" != "$GITHUB_SHA" ]]; then
+            echo 'The workflow revision differs from the certified release event.' >&2
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: docker/toolbox/.bun-version
+      - name: Verify the release promotion
+        id: provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_COMPONENT: ${{ inputs.component }}
+          CANDIDATE_TAG: ${{ inputs.tag }}
+          CANDIDATE_PR: ${{ inputs.promotion }}
+          EXPECTED_MAIN: ${{ inputs.expected_main }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/yampdf-registry-artifact"
+          bun tools/scripts/package/registry-candidate-provenance.script.ts \
+            "$CANDIDATE_COMPONENT" "$CANDIDATE_TAG" "$CANDIDATE_PR" \
+            > "$RUNNER_TEMP/yampdf-registry-artifact/provenance.json"
+          commit=$(jq -er '.commit' "$RUNNER_TEMP/yampdf-registry-artifact/provenance.json")
+          if [[ -n "$EXPECTED_MAIN" && "$EXPECTED_MAIN" != "$commit" ]]; then
+            echo 'The component tag differs from the certified release event.' >&2
+            exit 1
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+      - name: Require build entry points at the certified commit
+        id: tooling
+        env:
+          NPM_ENGINE_ARTIFACT: ${{ inputs.npm_engine_artifact }}
+        run: |
+          provenance="$RUNNER_TEMP/yampdf-registry-artifact/provenance.json"
+          commit=$(jq -er '.commit' "$provenance")
+          component=$(jq -er '.component' "$provenance")
+          required=(package.json bun.lock tools/scripts/package/registry-candidate.script.ts)
+          python_worker_release=false
+          if [[ "$component" == python ]] && git cat-file -e "$commit:product/yampdf/bindings/python/src/yampdf/worker_assets.py" 2>/dev/null; then
+            python_worker_release=true
+          fi
+          if [[ "$python_worker_release" != true ]]; then
+            required+=(product/yampdf/core/Cargo.toml)
+          fi
+          case "$component" in
+            ts) required+=(tools/scripts/package/prepare-npm-candidate.script.ts) ;;
+            java) required+=(product/yampdf/bindings/java/pom.xml) ;;
+          esac
+          if [[ -n "$NPM_ENGINE_ARTIFACT" ]]; then
+            required+=(tools/scripts/package/prepare-preview-npm-candidate.script.ts)
+          fi
+          for path in "${required[@]}"; do
+            if ! git cat-file -e "$commit:$path" 2>/dev/null || [[ "$(git cat-file -t "$commit:$path")" != blob ]]; then
+              echo "Certified candidate $commit lacks required build entry point: $path" >&2
+              exit 1
+            fi
+          done
+          echo "python_worker_release=$python_worker_release" >> "$GITHUB_OUTPUT"
+          # Preserve the original polling budget while the native producer runs independently.
+          echo "worker_wait_started_ms=$(date +%s%3N)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v7
+        if: inputs.component == 'ts'
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - uses: dtolnay/rust-toolchain@1.99.0
+        if: inputs.component == 'ts'
+      - name: Check out the exact certified candidate
+        id: source
+        env:
+          CANDIDATE_COMMIT: ${{ steps.provenance.outputs.commit }}
+          MANUAL_CACHE: ${{ github.event_name == 'workflow_dispatch' && inputs.release_orchestrated != true && github.workflow_ref == format('{0}/.github/workflows/registry-candidate.yml@{1}', github.repository, github.ref) }}
+        run: |
+          candidate="$RUNNER_TEMP/yampdf-registry-source"
+          if [[ "$MANUAL_CACHE" == true ]]; then
+            candidate="$GITHUB_WORKSPACE/.cache/yampdf/registry-source"
+            mkdir -p "$(dirname "$candidate")"
+          fi
+          git clone --no-hardlinks --no-checkout . "$candidate"
+          git -C "$candidate" checkout --detach "$CANDIDATE_COMMIT"
+          echo "path=$candidate" >> "$GITHUB_OUTPUT"
+          echo "manual_cache=$MANUAL_CACHE" >> "$GITHUB_OUTPUT"
+      - name: Build the exact toolbox for manual preparation
+        if: steps.source.outputs.manual_cache == 'true'
+        uses: ./.github/actions/build-toolbox
+        with:
+          cache-mode: read
+          source-prefix: .cache/yampdf/registry-source/
+      - name: Build the exact toolbox for release orchestration
+        if: steps.source.outputs.manual_cache != 'true'
+        working-directory: ${{ steps.source.outputs.path }}
+        run: bun run toolbox build
+      - uses: actions/download-artifact@v8
+        if: inputs.npm_engine_artifact != ''
+        with:
+          name: ${{ inputs.npm_engine_artifact }}
+          path: ${{ runner.temp }}/npm-engine-manager
+      - name: Wait for the certified Python worker bundle
+        id: python-worker-release
+        if: steps.tooling.outputs.python_worker_release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKER_WAIT_STARTED_MS: ${{ steps.tooling.outputs.worker_wait_started_ms }}
+          CERTIFIED_COMMIT: ${{ steps.provenance.outputs.commit }}
+        run: |
+          worker_tag=$(bun tools/scripts/package/worker-release-readiness.service.ts "$CERTIFIED_COMMIT")
+          echo "tag=$worker_tag" >> "$GITHUB_OUTPUT"
+      - name: Build and verify the exact registry candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_PATH: ${{ steps.source.outputs.path }}
+          PYTHON_WORKER_RELEASE: ${{ steps.tooling.outputs.python_worker_release }}
+          PYTHON_WORKER_TAG: ${{ steps.python-worker-release.outputs.tag }}
+          NPM_ENGINE_ARTIFACT: ${{ inputs.npm_engine_artifact }}
+          NPM_PROJECT_TAG: ${{ github.event.inputs.project_tag }}
+          NPM_TS_TAG: ${{ inputs.tag }}
+          NPM_PROMOTION: ${{ inputs.promotion }}
+        run: |
+          staged="$RUNNER_TEMP/yampdf-registry-artifact"
+          commit=$(jq -er '.commit' "$staged/provenance.json")
+          component=$(jq -er '.component' "$staged/provenance.json")
+          version=$(jq -er '.version' "$staged/provenance.json")
+          candidate="$CANDIDATE_PATH"
+          seed="$RUNNER_TEMP/yampdf-registry-dependencies"
+          mkdir -p "$seed/cargo" "$seed/maven"
+          python_worker_release="$PYTHON_WORKER_RELEASE"
+
+          docker_args=(--rm --user "$(id -u):$(id -g)" -e HOME=/tmp
+            -e CARGO_HOME=/dependency-seed/cargo -e YAMPDF_MAVEN_LOCAL_REPOSITORY=/dependency-seed/maven
+            -v "$candidate:/work" -v "$seed:/dependency-seed" -w /work)
+          docker run "${docker_args[@]}" yampdf-toolbox bash -euc '
+            if [[ "$1" != ts ]]; then
+              bun install --frozen-lockfile
+            fi
+            if [[ "$2" != true ]]; then
+              cargo fetch --locked --manifest-path product/yampdf/core/Cargo.toml
+              if [[ "$1" == java ]]; then
+                mvn --batch-mode --strict-checksums --no-transfer-progress \
+                  "-Dmaven.repo.local=$YAMPDF_MAVEN_LOCAL_REPOSITORY" -DskipTests \
+                  --file product/yampdf/bindings/java/pom.xml install
+              fi
+            fi
+          ' seed "$component" "$python_worker_release"
+          git -C "$candidate" diff --quiet HEAD --
+          if [[ "$python_worker_release" == true ]]; then
+            tag="${PYTHON_WORKER_TAG:?Missing certified Python worker tag}"
+            worker_inputs="$RUNNER_TEMP/yampdf-release-worker-assets"
+            mkdir -p "$worker_inputs"
+          elif [[ "$component" == ts ]]; then
+            mapfile -t project_tags < <(git tag --points-at "$commit" --list 'v[0-9]*')
+            if [[ "${#project_tags[@]}" != 1 ]]; then
+              echo 'Expected exactly one project release tag on the certified promotion' >&2
+              exit 1
+            fi
+            tag="${project_tags[0]}"
+            gh release view "$tag" --json isDraft --jq '.isDraft' | grep -Fx false
+            worker_inputs="$RUNNER_TEMP/yampdf-release-worker-assets"
+            mkdir -p "$worker_inputs"
+          fi
+          if [[ "$component" == ts ]]; then
+            gh release download "$tag" --dir "$worker_inputs" --pattern 'worker-assets.json' --pattern 'yampdf-worker-*'
+            if [[ -n "$NPM_ENGINE_ARTIFACT" ]]; then
+              test "$commit" = "$GITHUB_SHA"
+              test "$tag" = "$NPM_PROJECT_TAG"
+              (cd "$candidate" && env -u GH_TOKEN YAMPDF_RELEASE_WORKER_DIR="$worker_inputs" YAMPDF_NO_SANDBOX=1 \
+                bun tools/scripts/package/prepare-preview-npm-candidate.script.ts \
+                  "--worker-engine-artifact=$RUNNER_TEMP/npm-engine-manager" "$commit" "$tag" "$NPM_TS_TAG" "$NPM_PROMOTION")
+            else
+              (cd "$candidate" && env -u GH_TOKEN YAMPDF_RELEASE_WORKER_DIR="$worker_inputs" YAMPDF_NO_SANDBOX=1 \
+                bun tools/scripts/package/prepare-npm-candidate.script.ts)
+            fi
+          else
+            if [[ "$python_worker_release" == true ]]; then
+              gh release download "$tag" --repo CartagoGit/yampdf --dir "$worker_inputs" --pattern 'worker-assets.json' \
+                --pattern 'worker-builds.json' --pattern 'yampdf-worker-linux-x64-glibc'
+              docker_args+=(-e YAMPDF_RELEASE_WORKER_DIR=/release-workers -v "$worker_inputs:/release-workers:ro")
+              docker run "${docker_args[@]}" --network none yampdf-toolbox python3 -B -m unittest discover \
+                -s product/yampdf/bindings/python/tests -p test_worker_assets.py
+            fi
+            docker run "${docker_args[@]}" --network none yampdf-toolbox \
+              bun tools/scripts/package/registry-candidate.script.ts "--prepare-component=$component"
+          fi
+          docker run "${docker_args[@]}" --network none yampdf-toolbox \
+            bun tools/scripts/package/registry-candidate.script.ts "--verify-component=$component" > "$staged/receipt.json"
+          jq -e --arg commit "$commit" --arg component "$component" --arg version "$version" \
+            '.commit == $commit and .component == $component and .version == $version' "$staged/receipt.json" > /dev/null
+
+          archive_root="$candidate/.cache/yampdf/registry-candidates/$commit/$component"
+          jq -r '.artifacts[] | [.sha256, .file] | @tsv' "$staged/receipt.json" | while IFS=$'\t' read -r digest archive; do
+            cp -- "$archive_root/$archive" "$staged/"
+            (cd "$staged" && printf '%s  %s\n' "$digest" "$archive" | sha256sum --check -)
+          done
+          (cd "$staged" && sha256sum -- * > SHA256SUMS)
+      - name: Set exact candidate artifact name
+        id: artifact-name
+        run: echo "value=registry-candidate-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.artifact-name.outputs.value }}
+          path: ${{ runner.temp }}/yampdf-registry-artifact/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Build current canonical toolbox for historical Maven qualification
+        if: inputs.qualify_maven == true && (inputs.expected_main == '' || steps.provenance.outputs.commit != github.sha)
+        run: bun run toolbox build
+      - name: Prove installed private candidate with isolated managed runtime
+        if: inputs.qualify_maven == true || inputs.rehearse_maven == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAVEN_TAG: ${{ inputs.tag }}
+          MAVEN_PR: ${{ inputs.promotion }}
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/yampdf-registry-artifact"
+          (cd "$directory" && sha256sum --strict --check SHA256SUMS)
+          bun tools/scripts/package/maven-public-consumer-proof.script.ts "--candidate=$directory" "--tag=$MAVEN_TAG" "--promotion=$MAVEN_PR" --origin=candidate --allow-downloads > "$RUNNER_TEMP/maven-candidate-proof.json"
+      - name: Admit exact candidate and same-run proof
+        id: maven-admission
+        if: inputs.qualify_maven == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAVEN_TAG: ${{ inputs.tag }}
+          MAVEN_PR: ${{ inputs.promotion }}
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/yampdf-registry-artifact"
+          bun tools/scripts/package/maven-publication.script.ts "--candidate=$directory" "--tag=$MAVEN_TAG" "--promotion=$MAVEN_PR" "--proof=$RUNNER_TEMP/maven-candidate-proof.json" > "$RUNNER_TEMP/maven-admission.json"
+          jq -er '"authorized=" + (.authorized | tostring)' "$RUNNER_TEMP/maven-admission.json" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: inputs.qualify_maven == true || inputs.rehearse_maven == true
+        with:
+          name: ${{ format('{0}-{1}-{2}', inputs.qualify_maven == true && 'maven-candidate-proof' || 'maven-candidate-rehearsal', github.run_id, github.run_attempt) }}
+          path: ${{ runner.temp }}/maven-candidate-proof.json
+          if-no-files-found: error
+          retention-days: 30
