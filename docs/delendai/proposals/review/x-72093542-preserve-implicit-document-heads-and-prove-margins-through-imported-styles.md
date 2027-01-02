@@ -2,7 +2,7 @@
 id: x-72093542
 title: "Preserve implicit document heads and prove margins through imported styles"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: core
 date: 2027-01-02
@@ -29,7 +29,7 @@ Independent review of x-1d9c021e flagged a fragment containing leading text and 
 - global_gate: none
 
 ### S1 — Keep structure and verify margin precedence for fragments and imports
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-1d9c021e]
 - **Files**: `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/tests/render_stage_spec.rs`, `product/yampdf/core/tests/render_margin_spec.rs`
 - **Gate**: type
@@ -37,6 +37,9 @@ Independent review of x-1d9c021e flagged a fragment containing leading text and 
 - acceptance:
   - "Run `cargo test --locked --offline --manifest-path product/yampdf/core/Cargo.toml --test render_stage_spec --test render_resources_spec --test render_margin_spec -- --test-threads=1` with the verified engine. Check a text fragment, implicit-head styles, linked imports, and real placement."
   - "Run `bun run validate` and `git diff --check`."
+- shipped-in: `9020d6a6724d`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -46,4 +49,4 @@ Independent review of x-1d9c021e flagged a fragment containing leading text and 
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2027-01-02T01:09:30.710Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-72093542-all/margin-fragments"}
+- ledger: {"activeMs":350179,"agent":"gpt-6.3-astra","at":"2027-01-02T01:09:30.710Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-72093542-all/margin-fragments","wallMs":350179}
