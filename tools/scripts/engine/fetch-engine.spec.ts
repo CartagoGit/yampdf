@@ -4,6 +4,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
+import { CACHE_FIXTURE_SOURCES } from '../cache/repository-cache-fixture.helper.ts';
 
 const script = 'tools/scripts/engine/fetch-engine.script.ts';
 const root = resolve(import.meta.dir, '../../..');
@@ -12,7 +13,7 @@ test.skipIf(process.platform === 'win32')('engine verification rejects a foreign
 	const fixture = mkdtempSync(join(tmpdir(), 'yampdf-engine-host-'));
 	try {
 		for (const path of [script, 'releases/components.json', 'libs/native/product-path.helper.ts',
-			'libs/repository-cache/repository-cache.service.ts', 'tools/scripts/cache/repository-cache.service.ts',
+			...CACHE_FIXTURE_SOURCES,
 			'tools/scripts/ci/rust-all-targets.script.ts', 'tools/scripts/rust/cargo-cache.service.ts',
 			'tools/scripts/rust/cargo-route.service.ts', 'tools/scripts/toolbox/toolbox.script.ts',
 			'libs/native/platform-package.service.ts', 'libs/native/java-toolchain.helper.ts']) {

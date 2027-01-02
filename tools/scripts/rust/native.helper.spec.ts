@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { CACHE_FIXTURE_SOURCES } from '../cache/repository-cache-fixture.helper.ts';
 import {
 	decodeNativeImageEvidenceResult, NativeError, NATIVE_AUX_MONITOR_FLAG, NATIVE_AUX_OUTPUT_BYTES, NATIVE_WORKER_INSPECTION_OUTPUT_BYTES,
 	runNativeAuxiliary, runNativeAuxiliaryAsync,
@@ -172,7 +173,7 @@ function previewArtifactFixture() {
 		'product/yampdf/core/toolchain/chrome-headless-shell.json', 'libs/native/native.helper.ts',
 		'libs/native/image-evidence.model.ts', 'libs/native/product-path.helper.ts', 'libs/native/chrome-toolchain.helper.ts',
 		'libs/native/platform-package.service.ts', 'libs/native/java-toolchain.helper.ts',
-		'libs/repository-cache/repository-cache.service.ts', 'tools/scripts/cache/repository-cache.service.ts',
+		...CACHE_FIXTURE_SOURCES,
 		'tools/scripts/ci/rust-all-targets.script.ts', 'tools/scripts/toolbox/toolbox.script.ts',
 		'tools/scripts/rust/native-auxiliary-monitor.script.ts', 'tools/scripts/rust/cargo-cache.service.ts',
 		'tools/scripts/rust/cargo-route.service.ts',
