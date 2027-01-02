@@ -2,7 +2,7 @@
 id: x-fe9c19c4
 title: "Require exact public alpha distribution evidence before entering beta"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-29
@@ -29,13 +29,17 @@ The release tool and tag writer invoke distribution admission for alpha and prod
 - global_gate: none
 
 ### S1 — Require and record the distinct beta public distribution receipt
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tag.script.ts`, `tools/scripts/release/engine/alpha-distribution-gate.service.ts`, `tools/scripts/release/engine/record-alpha-distribution.script.ts`, `tools/scripts/release/engine/tests/alpha-distribution-gate.spec.ts`, `tools/scripts/release/engine/tests/record-alpha-distribution.spec.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/package/public-distribution-matrix.spec.ts`, `docs/versioning.md`
 - **Gate**: type
 - **Decisions**: Reuse the existing exact public receipt validator and live recorder. Require betaDistributionEvidence for the latest recorded alpha, keep existing alpha/production receipts independent, and do not requalify routine beta patches against a different predecessor.
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/alpha-distribution-gate.spec.ts tools/scripts/release/engine/tests/record-alpha-distribution.spec.ts tools/scripts/release/engine/tests/release_gates.spec.ts tools/scripts/package/public-distribution-matrix.spec.ts`; prove exact alpha-to-beta evidence, rejection of missing or changed proof, independent ledger keys and guarded promotion and tagging."
   - "Run `bun run typecheck` and `bun run validate`; preserve pre-alpha and production release behavior."
+- shipped-in: `e211e13a2738`
+- review-state: in_review
+- review-implementer: gpt-6.1-sol
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/alpha-distribution-gate.spec.ts,tools/scripts/release/engine/tests/record-alpha-distribution.spec.ts,tools/scripts/release/engine/tests/release_gates.spec.ts,tools/scripts/package/public-distribution-matrix.spec.ts @208dab6
 
 ## acceptance
 
