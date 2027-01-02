@@ -1,0 +1,67 @@
+a[data-json-action]::after {
+  content: attr(data-json-action);
+  margin-inline-start: .5em;
+  font-weight: 600;
+}
+
+html:has(.json-panel[open]) { overflow: hidden; }
+
+.json-panel {
+  width: min(52rem, calc(100vw - 2rem));
+  max-width: none;
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: var(--panel-padding);
+  color: var(--ink);
+  background: var(--panel);
+  border: 0;
+  border-radius: var(--radius-lg);
+  box-shadow: 0 1.5rem 5rem var(--shadow);
+  &::backdrop { background: rgb(3 12 33 / 62%); }
+  &[open] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: var(--space-3);
+    @media (prefers-reduced-motion: no-preference) {
+      animation: rise var(--speed-slow) var(--motion-emphasized);
+      &::backdrop { animation: fade-in var(--speed) var(--motion-standard); }
+    }
+  }
+  &__header, &__actions { display: flex; align-items: center; gap: var(--space-3); }
+  &__heading { margin: 0; font-size: 1.1rem; letter-spacing: 0; overflow-wrap: anywhere; }
+  &__copy { margin-inline-start: auto; }
+  &__close {
+    width: 44px;
+    height: 44px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--panel-soft);
+    color: var(--ink);
+    border: 0;
+    font-size: 1.5rem;
+    cursor: pointer;
+  }
+  &__source {
+    margin: 0;
+    max-height: 65dvh;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: var(--space-4);
+    background: var(--surface);
+    border-radius: var(--radius-md);
+    code { font: .9rem/1.6 var(--font-code); white-space: pre; }
+    @each $token in st, nm, kw, pn {
+      .tk-#{$token} { color: var(--tk-#{$token}); }
+    }
+  }
+  &__status {
+    margin: 0;
+    font-size: .9rem;
+    color: var(--muted);
+    &:empty { display: none; }
+  }
+  &__actions { justify-content: space-between; }
+  &__download { margin-inline-start: auto; color: var(--accent-text); text-underline-offset: .2em; padding: .8rem; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+}
