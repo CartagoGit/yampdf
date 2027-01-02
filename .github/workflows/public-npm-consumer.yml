@@ -1,0 +1,111 @@
+name: Public npm native consumer
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Annotated project release recorded on develop
+        required: true
+        type: string
+      linux_runner_release:
+        description: Ubuntu runner release for both Linux targets
+        required: true
+        type: choice
+        default: '22.04'
+        options: ['22.04', '24.04']
+  push:
+    branches: [develop]
+    paths: [releases/state.json]
+permissions:
+  contents: read
+concurrency:
+  group: public-npm-consumer-${{ github.ref }}-${{ github.event_name }}-${{ inputs.release_tag || github.sha }}
+  cancel-in-progress: false
+jobs:
+  admit-public-receipt:
+    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      release_tag: ${{ steps.admit.outputs.release_tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: docker/toolbox/.bun-version
+      - name: Admit the exact public npm receipt
+        id: admit
+        env:
+          REQUESTED_RELEASE: ${{ inputs.release_tag }}
+          PREVIOUS_REVISION: ${{ github.event.before }}
+        run: |
+          release_tag=$(bun tools/scripts/package/public-npm-native-admission.service.ts)
+          echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
+  public-consumer:
+    needs: admit-public-receipt
+    if: needs.admit-public-receipt.outputs.release_tag != ''
+    name: ${{ matrix.target }} ordinary npm consumer
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x64-glibc
+            runner: ${{ inputs.linux_runner_release == '24.04' && 'ubuntu-24.04' || 'ubuntu-22.04' }}
+          - target: linux-arm64-glibc
+            runner: ${{ inputs.linux_runner_release == '24.04' && 'ubuntu-24.04-arm' || 'ubuntu-22.04-arm' }}
+          - target: macos-x64
+            runner: macos-15-intel
+          - target: macos-arm64
+            runner: macos-15
+          - target: windows-x64
+            runner: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .github/.node-version
+          package-manager-cache: false
+      - name: Record the consumer Node and npm executables
+        shell: bash
+        run: |
+          node --input-type=module -e '
+            import { appendFileSync, realpathSync } from "node:fs";
+            import { dirname, join } from "node:path";
+            const bundled = process.platform === "win32" ? "node_modules" : "../lib/node_modules";
+            const npm = realpathSync(join(dirname(process.execPath), bundled, "npm", "bin", "npm-cli.js"));
+            appendFileSync(process.env.GITHUB_ENV, `YAMPDF_NODE_RUNTIME=${process.execPath}\nYAMPDF_NPM_CLI=${npm}\n`);
+          '
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .github/.node-lts-version
+          package-manager-cache: false
+      - name: Require Linux user namespaces for the Chromium sandbox
+        if: runner.os == 'Linux'
+        # Still observe the real sandboxed launch on the alternate host.
+        continue-on-error: ${{ inputs.linux_runner_release == '24.04' }}
+        shell: bash
+        run: unshare --user --map-root-user true
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: docker/toolbox/.bun-version
+      - run: bun install --frozen-lockfile
+      - name: Install and render with the exact publicly distributed package
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.admit-public-receipt.outputs.release_tag }}
+          RUNTIME_TARGET: ${{ matrix.target }}
+        run: |
+          bun tools/scripts/package/public-npm-native-proof.script.ts "$RELEASE_TAG" "$RUNTIME_TARGET" --live > "$RUNNER_TEMP/public-npm-native.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: npm-public-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/public-npm-native.json
+          if-no-files-found: error
+          retention-days: 14
