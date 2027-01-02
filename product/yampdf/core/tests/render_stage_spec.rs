@@ -61,6 +61,20 @@ fn staged(html: &str, css: &str) -> String {
 }
 
 #[test]
+fn implicit_head_markup_precedes_fragment_text_without_relocating_the_doctype() {
+    for late_style in ["<style>p{margin:0}</style>", "<link rel=stylesheet href=page.css>"] {
+        let prologue = "<!-- cover --><!DoCtYpE html>";
+        let content = format!("Lead text{late_style}<p>More</p>");
+        let out = staged(&format!("{prologue}{content}"), "p{color:red}");
+        assert!(out.starts_with(prologue), "{out}");
+        assert_eq!(out.to_ascii_lowercase().matches("<!doctype").count(), 1);
+        assert_eq!(head_tags(&out), 1);
+        assert!(out.find("</head>").unwrap() < out.find("Lead text").unwrap(), "{out}");
+        assert!(out.contains(&content), "{out}");
+    }
+}
+
+#[test]
 fn the_styles_reach_a_head_in_capitals() {
     let out = staged("<!DOCTYPE html><HTML><HEAD><title>t</title></HEAD><BODY><p>x</p></BODY></HTML>", "p{color:red}");
     assert!(out.contains("p{color:red}"), "the styles must reach the document: {out}");

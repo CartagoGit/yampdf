@@ -282,6 +282,10 @@ fn explicit_size_preserves_or_overrides_the_template_margin_on_each_page() {
 
 #[test]
 fn explicit_margins_win_over_important_page_rules_on_the_printed_pdf() {
+    if yampdf::engine_service::resolve_engine().is_none() {
+        eprintln!("SKIP: no engine provisioned");
+        return;
+    }
     let mut documents = Vec::new();
     for (selector, layer, separate) in [
         ("", false, false),
@@ -308,12 +312,29 @@ fn explicit_margins_win_over_important_page_rules_on_the_printed_pdf() {
     let mut inherited = documents[0].clone();
     inherited.as_object_mut().unwrap().remove("margin");
     documents.push(inherited);
+    let root = yampdf::io::process_guard::TempDir::create(
+        &std::env::temp_dir(), "yampdf-margin-import-",
+    ).unwrap();
+    std::fs::write(root.path().join("entry.css"), "@import './paper.css';").unwrap();
+    std::fs::write(
+        root.path().join("paper.css"),
+        "body,p{margin:0}@page{size:100mm 60mm;margin:12mm!important}",
+    ).unwrap();
+    for margin in [None, Some("5mm")] {
+        let mut job = template_job(margin);
+        job["baseDir"] = serde_json::json!(root.path());
+        job["html"] = serde_json::json!(
+            "<!doctype html><link rel=stylesheet href=entry.css><p>linked stylesheet</p>"
+        );
+        job["size"] = serde_json::json!("css");
+        documents.push(job);
+    }
     let pdf = render(serde_json::json!({
         "contractVersion": 0, "operation": "renderBatch",
         "enginePolicy": "offline", "documents": documents,
     }));
-    if pdf.is_empty() { return; }
-    assert_page_geometry(&pdf, &[5.0, 5.0, 5.0, 5.0, 5.0, 12.0]);
+    assert!(!pdf.is_empty(), "the provisioned engine must produce a PDF");
+    assert_page_geometry(&pdf, &[5.0, 5.0, 5.0, 5.0, 5.0, 12.0, 12.0, 5.0]);
 }
 
 #[test]
