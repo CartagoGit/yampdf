@@ -21,21 +21,31 @@ module YamPdf
       end
       raise Error.new('INVALID_INPUT', 'worker', 'Expected a job hash') unless job.is_a?(Hash)
 
+      job = job.transform_keys(&:to_s)
       payload = JSON.generate(job)
       raise Error.new('INVALID_INPUT', 'worker', 'Worker request exceeds the byte limit') if payload.bytesize > OUTPUT_LIMIT
 
       keys = WORKER_KEYS
-      operation = job.fetch('operation') { job[:operation] }
-      keys = keys + [SIGNING_KEY] if operation == SIGNING_OPERATION
+      keys = keys + [SIGNING_KEY] if job['operation'] == SIGNING_OPERATION
       environment = keys.each_with_object({}) { |key, result| result[key] = ENV[key] if ENV.key?(key) }
       environment['YAMPDF_ENGINE'] = File.expand_path(engine) if engine
       path = worker_path(worker)
-      ranges = job.fetch('ranges') { job[:ranges] }
-      count = operation == 'split' && ranges.is_a?(Array) && !ranges.empty? ? ranges.length : 1
-      expected_kinds = Array.new(count, operation == 'split' ? 'pdf' : nil)
-      run(path, environment, payload, Float(timeout), expected_kinds)
+      run(path, environment, payload, Float(timeout), response_kinds(job))
     rescue JSON::GeneratorError => error
       raise Error.new('INVALID_INPUT', 'worker', 'Worker request cannot be serialized as JSON'), cause: error
+    end
+
+    def response_kinds(job)
+      case job['operation']
+      when 'split'
+        ranges = job['ranges']
+        return Array.new(ranges.is_a?(Array) && !ranges.empty? ? ranges.length : 1, 'pdf')
+      when 'render', 'renderBatch', 'repeat'
+        return %w[pdf json] if job['includeImageEvidence'] == true
+      when 'merge'
+        return %w[pdf json] if job.key?('inputsBase64') && job['includeInspection'] == true
+      end
+      [nil]
     end
 
     def worker_path(override)
@@ -81,8 +91,7 @@ module YamPdf
       end
 
       frames = parse_frames(stdout, expected_kinds)
-      # Keep the existing single-result wrapper; only split requests expect multiple PDFs.
-      frames.length == 1 ? frames.first : Frame.new('pdf', frames.map(&:value))
+      frames.length == 1 ? frames.first : Frame.new('sequence', frames.map(&:value))
     rescue Errno::ECHILD => error
       pid = nil
       raise Error.new('IO_ERROR', 'worker', 'Native worker exit status is unavailable'), cause: error
@@ -181,7 +190,10 @@ module YamPdf
         invalid_frame unless length.is_a?(Integer) && length.between?(0, bytes.bytesize - offset)
         payload = bytes.byteslice(offset, length)
         offset += length
-        Frame.new(kind, kind == 'json' ? JSON.parse(payload) : payload)
+        value = kind == 'json' ? JSON.parse(payload) : payload
+        invalid_frame if expected_kind == 'json' && !value.is_a?(Hash)
+        invalid_frame if expected_kind == 'pdf' && !value.start_with?('%PDF-')
+        Frame.new(kind, value)
       end
       invalid_frame unless offset == bytes.bytesize
       frames

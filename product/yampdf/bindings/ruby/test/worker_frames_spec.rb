@@ -37,8 +37,16 @@ assert.call(YamPdf::WorkerService.parse_frame(json).value == { 'pages' => 2 })
 parts = parse.call(pdf + other, %w[pdf pdf])
 assert.call(parts.map(&:value) == ["%PDF-first\x00\xff".b, '%PDF-second'.b])
 assert.call(parts.all? { |part| part.kind == 'pdf' && part.value.encoding == Encoding::BINARY })
-# The internal decoder requires an explicit sequence, permitting future mixed contracts.
-assert.call(parse.call(pdf + json, %w[pdf json]).map(&:kind) == %w[pdf json])
+mixed = %w[pdf json]
+assert.call(parse.call(pdf + json, mixed).map(&:value) == [single.value, { 'pages' => 2 }])
+bad.call(pdf, mixed)
+bad.call(json + pdf, mixed)
+bad.call(pdf + json + pdf, mixed)
+bad.call(pdf + other, mixed)
+bad.call(pdf + frame.call('json', 'null'), mixed)
+bad.call(pdf + frame.call('json', '[1]'), mixed)
+bad.call(frame.call('pdf', 'wrong') + json, mixed)
+bad.call(pdf + json, [nil])
 
 [''.b, "\x00".b, [65_537].pack('N'), [3].pack('N') + '{}',
  [1].pack('N') + '{', header_frame.call([]), header_frame.call(ok: true),

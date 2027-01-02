@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'base64'
 require 'json'
 require 'rbconfig'
 require 'tmpdir'
@@ -46,6 +47,20 @@ check_document(client, 'render.pdf', client.render(document), expected.fetch('pa
 check_document(client, 'repeat.pdf', client.repeat(source: document, count: 3), 3, 100)
 check_document(client, 'batch.pdf', client.render_batch([document, document]), 2, 100)
 check_document(client, 'merge.pdf', client.merge(%w[render.pdf repeat.pdf]), 4, 100)
+render_job = document.merge('contractVersion' => 0, 'operation' => 'render')
+rendered, evidence = client.execute(render_job.merge('includeImageEvidence' => true))
+check_document(client, 'with-evidence.pdf', rendered, 1, 100)
+assert(evidence.fetch('schemaVersion') == 1, 'Expected versioned image evidence')
+merged, inspection = client.execute(contractVersion: 0, operation: 'merge', inputsBase64: [Base64.strict_encode64(rendered)] * 2,
+                                    includeInspection: true, includeMergeMetrics: true)
+check_document(client, 'with-inspection.pdf', merged, 2, 100)
+assert(inspection.fetch('pages') == 2 && inspection.fetch('mergeMetrics').is_a?(Hash), 'Expected merge inspection and metrics')
+offline = YamPdf::Client.new(worker: File.expand_path('missing-worker'))
+expect_error('INVALID_INPUT') { offline.render(document.merge(includeImageEvidence: true)) }
+expect_error('INVALID_INPUT') { offline.render_batch([document, document.merge('includeImageEvidence' => true)]) }
+expect_error('INVALID_INPUT') { offline.repeat(source: document.merge(includeImageEvidence: true), count: 2) }
+expect_error('INVALID_INPUT') { client.execute(render_job.merge('includeImageEvidence' => 'true')) }
+
 split_source = [100, 110, 120, 130].map do |width|
   { html: "<p>PART#{width}</p>", size: ["#{width}mm", '50mm'],
     styles: [{ type: 'css', content: "@page{size:#{width}mm 50mm;margin:0}*{margin:0}" }] }
