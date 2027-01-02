@@ -30,7 +30,7 @@ The official render fixture and retained raw map currently admit swapped sampler
 
 ### S1 — Share invocation sampler identity and clock validation across merge and render evidence
 - **Status**: pending
-- **Files**: `libs/benchmark-contract/artifacts/verify.service.ts`, `libs/benchmark-contract/artifacts/render-verification.service.ts`, `new:libs/benchmark-contract/artifacts/sampler-verification.helper.ts`, `tools/scripts/benchmark-artifacts/tests/render-verification.spec.ts`
+- **Files**: `libs/benchmark-contract/artifacts/verify.service.ts`, `libs/benchmark-contract/artifacts/render-verification.service.ts`, `new:libs/benchmark-contract/artifacts/sampler-verification.helper.ts`, `tools/scripts/benchmark-artifacts/tests/render-verification.spec.ts`, `tools/scripts/benchmark-artifacts/refresh.script.ts`, `tools/scripts/benchmark-artifacts/tests/runner-fingerprint.spec.ts`
 - **Gate**: type
 - **Decisions**: Extract merge sampler identity and clock checks into one helper, reuse it for render, and preserve the existing metrics and oracle checks. Match real Python apiWallMs-only sampler receipts and explicit invocation wallMs; test both participants with independently retained raw and consistently substituted raw/summary evidence.
 - acceptance:
