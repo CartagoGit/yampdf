@@ -38,6 +38,8 @@ The retired implementation contains a useful skip link, but it does not follow i
   - "Run `bun test --timeout 60000 apps/preview/tests/browser.spec.ts -t "Preview skip link"` in an isolated checkout with the pinned browser. Check visible keyboard focus, locale changes, activation and navigation into workspace controls."
   - "Run `bun run typecheck` and `git diff --check` on the recovered source."
 - shipped-in: `f0d37ddef8b2`
+- criterion-evidence: 1 pass apps/preview/tests/preview-ui.unit.spec.ts @ed52255
+- criterion-evidence: 2 pass apps/preview/tests/browser.spec.ts @ed52255
 
 ## acceptance
 
