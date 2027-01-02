@@ -2,7 +2,7 @@
 id: x-6056c370
 title: "Paint every sheet in a bounded document fit"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-29
@@ -29,7 +29,7 @@ The PDF viewer lays out every page when the document fits, but still rasterizes 
 - global_gate: none
 
 ### S1 — Render the bounded fitted document rather than the ordinary scroll window
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/src/client/pdfview.ui.ts`, `apps/preview/tests/performance.spec.ts`
 - **Gate**: type
 - **Decisions**: Use the existing mounted sheet bound and pixel ceilings for a document that fits within the viewport. Keep the existing render and retention limits outside the fit state; keep the exact publish and cancellation guards.
@@ -38,6 +38,8 @@ The PDF viewer lays out every page when the document fits, but still rasterizes 
   - "Run `bun test apps/preview/tests/performance.spec.ts --test-name-pattern=2000-page`; keep deep navigation and bounded canvas/DOM windows."
   - "Run `bun run typecheck` and `bun run validate`."
 - shipped-in: `90ae438cb2dc`
+- review-state: in_review
+- review-implementer: gpt-6.1-sol
 - criterion-evidence: 1 pass apps/preview/tests/performance.spec.ts @79d9f5b
 - criterion-evidence: 2 pass apps/preview/tests/performance.spec.ts @79d9f5b
 
