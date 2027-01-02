@@ -1,0 +1,21 @@
+{
+  "invalid": [
+    { "contractVersion": 0 },
+    { "contractVersion": 0, "operation": null },
+    { "contractVersion": 0, "operation": 1 },
+    { "contractVersion": 0, "operation": "" },
+    { "contractVersion": 0, "operation": "Render" },
+    { "contractVersion": 0, "operation": "merge" },
+    { "contractVersion": 0, "operation": "signPdf" }
+  ],
+  "valid": [
+    { "contractVersion": 0, "operation": "render", "html": "<p>Example</p>", "network": false },
+    {
+      "contractVersion": 0,
+      "operation": "renderBatch",
+      "repeatOrder": "interleaved",
+      "documents": [{ "contractVersion": 0, "operation": "render", "html": "<p>Example</p>" }]
+    },
+    { "contractVersion": 0, "operation": "repeat", "html": "<p>Example</p>", "repeat": { "count": 2 } }
+  ]
+}
