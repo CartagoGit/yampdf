@@ -37,6 +37,7 @@ Engine, planner and PDF parity call process.exit inside a try/finally. A parity 
   - "Run `bun tools/scripts/rust/engine-parity.script.ts --status-only` against a synthetic engine that fails after the temp home is created. Reproduce the baseline orphan and confirm the revised command exits nonzero and leaves no workspace. Also verify the actual native status contract in normal mode."
   - "Run `bun test tools/scripts/cache/repository-cache.spec.ts`, `bun run typecheck` and `bun run validate`."
 - shipped-in: `d861b7b1337a`
+- criterion-evidence: 2 pass tools/scripts/cache/repository-cache.spec.ts @dccc3b2
 
 ## acceptance
 
