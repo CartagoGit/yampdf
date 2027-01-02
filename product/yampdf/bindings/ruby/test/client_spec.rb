@@ -51,6 +51,17 @@ render_job = document.merge('contractVersion' => 0, 'operation' => 'render')
 rendered, evidence = client.execute(render_job.merge('includeImageEvidence' => true))
 check_document(client, 'with-evidence.pdf', rendered, 1, 100)
 assert(evidence.fetch('schemaVersion') == 1, 'Expected versioned image evidence')
+batch = { contractVersion: 0, operation: 'renderBatch', documents: [render_job, render_job] }
+repeated = render_job.merge('operation' => 'repeat', 'repeat' => { 'count' => 2 })
+[[batch, 2], [repeated, 1]].each do |job, sources|
+  bytes, metadata = client.execute(job.merge(includeImageEvidence: true))
+  check_document(client, "evidence-#{sources}.pdf", bytes, 2, 100)
+  assert(metadata.fetch('documents').length == sources, 'Wrong image evidence source count')
+end
+
+# The Rust worker reads transport flags on the outer job only.
+nested = batch.merge(documents: [render_job.merge(includeImageEvidence: true)])
+check_document(client, 'nested-flag.pdf', client.execute(nested), 1, 100)
 merged, inspection = client.execute(contractVersion: 0, operation: 'merge', inputsBase64: [Base64.strict_encode64(rendered)] * 2,
                                     includeInspection: true, includeMergeMetrics: true)
 check_document(client, 'with-inspection.pdf', merged, 2, 100)
