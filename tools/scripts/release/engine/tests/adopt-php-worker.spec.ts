@@ -79,6 +79,7 @@ test('adopts exact newer core once and skips later project-only release', () => 
 		const { release, files } = releaseFixture(f.second);
 		const before = readFileSync(f.path);
 		const dry = adoptPhpWorker(f.second.releaseTag, release, files, false, f.root);
+		expect(dry).not.toHaveProperty('component');
 		expect(dry).toMatchObject({ status: 'adopt', applied: false, target: { coreVersion: '0.2.0' } });
 		expect(readFileSync(f.path).equals(before)).toBeTrue();
 		process.env.DELENDAI_AGENT_ID = 'fixture';

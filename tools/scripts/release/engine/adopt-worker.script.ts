@@ -160,13 +160,17 @@ function readOfficialRelease(tag: string): { release: Release; files: ReleaseFil
 			const path = join(scratch, name);
 			const info = lstatSync(path);
 			if (!info.isFile() || info.size > assetLimit(name)) throw new Error(`Invalid downloaded ${name}`);
-			const data = readFileSync(path);
-			return data;
+			return readFileSync(path);
 		};
 		return { release, files: { manifest: read('worker-assets.json'), builds: read('worker-builds.json'), checksums: read('SHA256SUMS'), notices: read('worker-notices.tar.gz') } };
 	} finally {
 		rmSync(scratch, { recursive: true, force: true });
 	}
+}
+
+export function phpResult(plans: ReturnType<typeof adoptWorker>) {
+	const { component: _component, ...plan } = plans[0]!;
+	return plan;
 }
 
 export function runAdoption(phpOnly = false): void {
@@ -182,7 +186,7 @@ export function runAdoption(phpOnly = false): void {
 		if (phpOnly && values.component) throw new Error('Use release:adopt-worker to select an SDK');
 		const { release, files } = readOfficialRelease(values.tag);
 		const plans = adoptWorker(phpOnly ? 'php' : values.component ?? 'all', values.tag, release, files, values.apply === true);
-		console.log(JSON.stringify(phpOnly ? plans[0] : plans, null, 2));
+		console.log(JSON.stringify(phpOnly ? phpResult(plans) : plans, null, 2));
 	} catch (error) {
 		console.error(error instanceof Error ? error.message : String(error));
 		process.exitCode = 1;
