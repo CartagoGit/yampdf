@@ -2,7 +2,7 @@
 id: x-b80a4dd1
 title: "Decode requested PDF and JSON evidence together in Ruby"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: bindings
 date: 2027-01-02
@@ -29,7 +29,7 @@ A clean installation of the public Ruby gem with the release-profile worker retu
 - global_gate: none
 
 ### S1 — Match mixed frame sequences to explicit evidence requests
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-baf45912]
 - **Files**: `product/yampdf/bindings/ruby/lib/yampdf/worker_service.rb`, `product/yampdf/bindings/ruby/test/worker_frames_spec.rb`, `product/yampdf/bindings/ruby/lib/yampdf/client_service.rb`, `product/yampdf/bindings/ruby/test/client_spec.rb`
 - **Gate**: type
@@ -37,6 +37,9 @@ A clean installation of the public Ruby gem with the release-profile worker retu
 - acceptance:
   - "Run `ruby -I product/yampdf/bindings/ruby/lib product/yampdf/bindings/ruby/test/worker_frames_spec.rb` in the offline toolbox. Exercise mixed replies, wrong ordering, missing or surplus frames, and typed errors."
   - "Run `bun run validate` and verify real merge inspection and image evidence with the explicit release worker and pinned browser in the offline toolbox."
+- shipped-in: `59b22f2be300`
+- review-state: in_review
+- review-implementer: gpt-6.3-astra
 
 ## acceptance
 
@@ -46,4 +49,4 @@ A clean installation of the public Ruby gem with the release-profile worker retu
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.3-astra","at":"2027-01-02T04:00:05.799Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.3-astra/x-b80a4dd1-all/ruby-mixed"}
+- ledger: {"activeMs":840000,"agent":"gpt-6.3-astra","at":"2027-01-02T04:00:05.799Z","generation":1,"models":[{"model":"gpt-6.3-astra","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.3-astra/x-b80a4dd1-all/ruby-mixed","wallMs":840000}
