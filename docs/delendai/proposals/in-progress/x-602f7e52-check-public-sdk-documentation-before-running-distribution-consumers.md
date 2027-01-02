@@ -2,7 +2,7 @@
 id: x-602f7e52
 title: "Check public SDK documentation before running distribution consumers"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-29
