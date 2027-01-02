@@ -1,0 +1,15 @@
+{
+	"proposalId": "x-d49a1657",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/x-d49a1657-all-G2/unified-save",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-04T20:22:21.554Z"
+}
