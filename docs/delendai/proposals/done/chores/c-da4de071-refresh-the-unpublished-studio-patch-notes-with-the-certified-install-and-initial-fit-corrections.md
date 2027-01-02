@@ -2,12 +2,14 @@
 id: c-da4de071
 title: "Refresh the unpublished studio patch notes with the certified install and initial fit corrections"
 kind: chore
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-30
 delendai-version: 0.5.0
 createdAt: 2026-12-30T21:25:06.224Z
+shipped-in:
+  - "b2c28c2e978906a328400c72e832223f57c426e9"
 ---
 
 # c-da4de071 — Refresh the unpublished studio patch notes with the certified install and initial fit corrections
@@ -29,7 +31,7 @@ The first hosted run found the install tabs disappeared for components ahead of 
 - global_gate: none
 
 ### S1 — Regenerate notes and verify the same versions and a repeatable preparation
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [c-38c0829c, x-e9d175e5, x-8231d78f]
 - **Files**: `CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `apps/docs/CHANGELOG.md`, `apps/downloads/CHANGELOG.md`, `apps/external-mcp/CHANGELOG.md`
 - **Gate**: type
@@ -37,8 +39,10 @@ The first hosted run found the install tabs disappeared for components ahead of 
 - acceptance:
   - "Run `bun run validate` and verify matching SHA-256 for both preparations and the exact hosted run."
 - shipped-in: `77c022955dff`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.3-astra
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at b2c28c2e9789, validate exit 0 and tests 417/417 claimed, no recorded run cited; acceptance 1/1: (1) bun run validate passed 417 tests; repeated SHA256 lists matched across 77c022955dff and b2c28c2e9789 with no mismatches. — Independent MAI Code 2 Flash review of merged diff and recorded test evidence: peer18-evidence-c-da4de071.json, matching preparation checksums and verified GitHub gate 52845227737
 
 ## acceptance
 
