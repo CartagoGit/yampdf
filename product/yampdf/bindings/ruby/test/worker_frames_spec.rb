@@ -47,6 +47,9 @@ bad.call(pdf + frame.call('json', 'null'), mixed)
 bad.call(pdf + frame.call('json', '[1]'), mixed)
 bad.call(frame.call('pdf', 'wrong') + json, mixed)
 bad.call(pdf + json, [nil])
+bad.call(frame.call('json', 'null'), [nil])
+bad.call(frame.call('json', '[1]'), [nil])
+bad.call(frame.call('pdf', 'wrong'), [nil])
 
 [''.b, "\x00".b, [65_537].pack('N'), [3].pack('N') + '{}',
  [1].pack('N') + '{', header_frame.call([]), header_frame.call(ok: true),

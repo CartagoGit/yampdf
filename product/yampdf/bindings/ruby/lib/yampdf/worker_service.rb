@@ -191,8 +191,8 @@ module YamPdf
         payload = bytes.byteslice(offset, length)
         offset += length
         value = kind == 'json' ? JSON.parse(payload) : payload
-        invalid_frame if expected_kind == 'json' && !value.is_a?(Hash)
-        invalid_frame if expected_kind == 'pdf' && !value.start_with?('%PDF-')
+        invalid_frame if kind == 'json' && !value.is_a?(Hash)
+        invalid_frame if kind == 'pdf' && !value.start_with?('%PDF-')
         Frame.new(kind, value)
       end
       invalid_frame unless offset == bytes.bytesize
