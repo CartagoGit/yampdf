@@ -2,12 +2,14 @@
 id: x-bed3357e
 title: "Benchmark the exact Python publisher artifact recorded in the release ledger"
 kind: fix
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-29
 delendai-version: 0.4.55
 createdAt: 2026-12-29T23:01:02.230Z
+shipped-in:
+  - "94b1d8d498e9a41be67fea518f74fd6d786195f6"
 ---
 
 # x-bed3357e — Benchmark the exact Python publisher artifact recorded in the release ledger
@@ -29,15 +31,17 @@ A search restricted to standalone registry candidates missed the reusable publis
 - global_gate: none
 
 ### S1 — Select the Python benchmark source by receipt
-- **Status**: review
+- **Status**: done
 - **Files**: `.github/workflows/benchmarks.yml`, `new:tools/scripts/benchmark-artifacts/tests/python-release-source.spec.ts`
 - **Gate**: type
 - **Decisions**: Read the admitted release directly, bind the wheel to its public hash and show unavailable when unavailable.
 - acceptance:
   - "Run `bun test tools/scripts/benchmark-artifacts/tests/python-release-source.spec.ts` against valid and mismatched ledger inputs."
 - shipped-in: `8399208e1278`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.3-astra
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 94b1d8d498e9, validate exit 0 and tests 269/269 claimed, no recorded run cited; acceptance 1/1: (1) bun test passed 2 Python release-source cases, including valid ledger and mismatch/fallback rejection. — Independent MAI Code 2 Flash review of merged diff and recorded test evidence: peer06-retest.log plus verified local gates on db923be67
 
 ## acceptance
 
