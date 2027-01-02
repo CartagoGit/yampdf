@@ -1,0 +1,15 @@
+{
+	"proposalId": "f-e085b12e",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/f-e085b12e-all/rust-core-full",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-03T15:10:05.070Z"
+}

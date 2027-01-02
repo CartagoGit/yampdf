@@ -1,0 +1,4 @@
+{
+  "canonical": "../support-matrix.json",
+  "notes": "La matriz canónica reúne las versiones, plataformas, artefactos y pruebas verificadas. Cada entrada enlaza o identifica la evidencia que respalda su alcance."
+}

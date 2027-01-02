@@ -1,0 +1,15 @@
+{
+	"proposalId": "x-16c6f6a4",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/x-16c6f6a4-all-G2/php-runtime",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-05T10:05:39.953Z"
+}
