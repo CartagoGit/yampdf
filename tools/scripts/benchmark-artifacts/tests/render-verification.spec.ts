@@ -64,9 +64,9 @@ function renderEvidence(reportedBox = [0, 0, 595.276, 841.89], rawBox: unknown =
 		const pdf = output(participant, pair);
 		const oracle = makeSemantic(participant, pair);
 		const pairOracle = makeRaster(pair);
-		return { participant, pair, order: index + 1, workloadId: plan.workload.id, valid: true, exitCode: 0, timedOut: false,
+		return { participant, pair, order: index + 1, workloadId: plan.workload.id, wallMs: 1, valid: true, exitCode: 0, timedOut: false,
 			outputPath: pdf.path, outputBytes: pdf.bytes, outputDigest: pdf.sha256,
-			sampler: { participant, version: participant === 'yampdf' ? '0.18.0' : '70.0', wallMs: 1, processTreeCpuMs: 1, peakProcessTreeBytes: 1, outputBytes: pdf.bytes },
+			sampler: { participant, version: participant === 'yampdf' ? '0.18.0' : '70.0', apiWallMs: 1, processTreeCpuMs: 1, peakProcessTreeBytes: 1, outputBytes: pdf.bytes },
 			containerCleanup: { ok: true }, oracle, pairOracle, pairOracleStatus: 'validated' };
 	});
 	const participantRecord = (id: 'yampdf' | 'weasyprint') => ({ evidence: { identity: { profile: BENCHMARK_PROFILES.coldMemory }, participant: { language: 'python', library: id, version: id === 'yampdf' ? '0.18.0' : '70.0',
@@ -103,6 +103,31 @@ describe('render evidence verification', () => {
 			expect(() => verifyRunSummary(summary, renderPlan, raw)).toThrow('duplicate observation');
 		});
 
+		for (const retainRaw of [false, true]) {
+			for (const change of ['participant', 'version', 'missing-version', 'attempt-clock', 'missing-attempt-clock'] as const) {
+				test(`rejects ${id} sampler ${change} substitution ${retainRaw ? 'with matching raw' : 'without raw'}`, () => {
+					const { summary, raw, renderPlan } = renderEvidence();
+					const retained = new Map([...raw].map(([path, value]) => [path, structuredClone(value)]));
+					const attempt = summary.attempts.find(entry => entry.participant === id)!;
+					if (change === 'participant') attempt.sampler.participant = id === 'yampdf' ? 'weasyprint' : 'yampdf';
+					if (change === 'version') attempt.sampler.version = '999.99.99';
+					if (change === 'missing-version') Reflect.deleteProperty(attempt.sampler, 'version');
+					if (change === 'attempt-clock') attempt.wallMs = 9000;
+					if (change === 'missing-attempt-clock') Reflect.deleteProperty(attempt, 'wallMs');
+					const path = `attempts/${String(attempt.order).padStart(2, '0')}-${renderPlan.workload.id}-${id}-${String(attempt.pair).padStart(2, '0')}.json`;
+					retained.set(path, structuredClone(attempt));
+					expect(() => verifyRunSummary(summary, renderPlan, retainRaw ? retained : undefined)).toThrow('sample does not match');
+				});
+			}
+		}
+
+		test(`rejects changed ${id} summary invocations against independently retained raw`, () => {
+			const { summary, raw, renderPlan } = renderEvidence();
+			const retained = new Map([...raw].map(([path, value]) => [path, structuredClone(value)]));
+			summary.attempts.find(entry => entry.participant === id)!.sampler.version = '999.99.99';
+			expect(() => verifyRunSummary(summary, renderPlan, retained)).toThrow('differs from raw invocation');
+		});
+
 		for (const field of ['wallMs', 'cpuMs', 'peakProcessTreeBytes', 'scratchBytes'] as const) {
 			test(`rejects an unsubstantiated ${id} ${field} value`, () => {
 				const { summary, raw, renderPlan } = renderEvidence();
@@ -118,15 +143,26 @@ describe('render evidence verification', () => {
 		const sampler = summary.attempts[0]!.sampler;
 		const sample = summary.participants.yampdf.evidence.result.observations[0]!.sample;
 		const verify = () => verifyRunSummary(summary, renderPlan, raw);
-		Object.assign(sampler, { apiWallMs: 2 });
+		Object.assign(sampler, { wallMs: 2 });
 		expect(verify).toThrow('sample does not match');
-		Reflect.deleteProperty(sampler, 'apiWallMs');
+		Reflect.deleteProperty(sampler, 'wallMs');
 		expect(verify).not.toThrow();
 		sample.pair = 4;
 		expect(verify).toThrow('invalid or duplicate observation');
 		sample.pair = 1;
 		Reflect.deleteProperty(sample, 'cpuMs');
 		expect(verify).toThrow('sample does not match');
+	});
+
+	test('accepts the runner apiWallMs clock and equivalent explicit wallMs samplers', () => {
+		const { summary, renderPlan, raw } = renderEvidence();
+		expect(() => verifyRunSummary(summary, renderPlan, raw)).not.toThrow();
+		for (const attempt of summary.attempts) {
+			Object.assign(attempt.sampler, { wallMs: attempt.sampler.apiWallMs });
+		}
+		expect(() => verifyRunSummary(summary, renderPlan, raw)).not.toThrow();
+		for (const attempt of summary.attempts) Reflect.deleteProperty(attempt.sampler, 'apiWallMs');
+		expect(() => verifyRunSummary(summary, renderPlan, raw)).not.toThrow();
 	});
 
 	test('rejects inconsistent pixel comparisons even when every linked receipt is regenerated', () => {

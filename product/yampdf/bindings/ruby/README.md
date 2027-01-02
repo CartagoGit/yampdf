@@ -2,7 +2,7 @@
 
 Generate PDFs on demand from resolved HTML and CSS using the native YamPdf worker. The Ruby client returns binary strings for PDFs and ordinary hashes for inspection data. It has no runtime gem dependencies.
 
-The Ruby package is being qualified for its first release. A certified gem will use this installation:
+Install [yampdf from RubyGems](https://rubygems.org/gems/yampdf) in your Ruby environment.
 
 ```sh
 gem install yampdf

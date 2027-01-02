@@ -42,7 +42,6 @@ type Support = {
   bindings: {
     id: string;
     registry: string;
-    stage?: string;
     runtimes?: string[];
   }[];
 };
