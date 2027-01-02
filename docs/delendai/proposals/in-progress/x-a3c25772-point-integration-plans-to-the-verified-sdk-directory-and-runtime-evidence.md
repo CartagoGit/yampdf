@@ -2,7 +2,7 @@
 id: x-a3c25772
 title: "Point integration plans to the verified SDK directory and runtime evidence"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: docs
 date: 2027-01-02
