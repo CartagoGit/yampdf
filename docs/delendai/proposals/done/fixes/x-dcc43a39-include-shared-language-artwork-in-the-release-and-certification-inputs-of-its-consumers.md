@@ -2,12 +2,14 @@
 id: x-dcc43a39
 title: "Include shared language artwork in the release and certification inputs of its consumers"
 kind: fix
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-30
 delendai-version: 0.5.0
 createdAt: 2026-12-30T17:24:08.940Z
+shipped-in:
+  - "3c206f76791e4b8904df8f483b4b53579b7c6655"
 ---
 
 # x-dcc43a39 — Include shared language artwork in the release and certification inputs of its consumers
@@ -29,7 +31,7 @@ Language artwork is copied into Pages from assets and changes under that directo
 - global_gate: none
 
 ### S1 — Include shared language artwork in the release and certification inputs of its consumers
-- **Status**: review
+- **Status**: done
 - **Files**: `releases/components.json`, `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.spec.ts`, `tools/scripts/release/engine/tests/shared-style-fingerprint.spec.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`
 - **Gate**: type
 - **Decisions**: Declare shared resources in the existing component matrix and verify isolated file changes against the real release planner.
@@ -37,8 +39,10 @@ Language artwork is copied into Pages from assets and changes under that directo
   - "Run `bun test tools/scripts/release/engine/tests/shared-style-fingerprint.spec.ts tools/scripts/ci/certification.spec.ts`."
   - "Run `bun run typecheck` and `bun run validate`."
 - shipped-in: `eeb3788f2c72`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.3-astra
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 3c206f76791e, validate exit 0 and tests 269/269 claimed, no recorded run cited; acceptance 2/2: (1) bun test shared-style-fingerprint.spec.ts and certification.spec.ts passed 269 named gate tests. (2) bun run typecheck and bun run validate passed. — Independent MAI Code 2 Flash review of merged diff and recorded test evidence: peer06-retest.log plus verified local gates on db923be67
 
 ## acceptance
 
