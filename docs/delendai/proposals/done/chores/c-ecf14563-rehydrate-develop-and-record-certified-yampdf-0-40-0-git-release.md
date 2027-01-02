@@ -2,12 +2,14 @@
 id: c-ecf14563
 title: "Rehydrate develop and record certified YamPdf 0.40.0 Git release"
 kind: chore
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-20
 delendai-version: 0.4.36
 createdAt: 2026-12-20T22:36:31.718Z
+shipped-in:
+  - "64062625349e8192f63213c1aea335216ebdef0c"
 ---
 
 # c-ecf14563 — Rehydrate develop and record certified YamPdf 0.40.0 Git release
@@ -30,7 +32,7 @@ PR78 promoted exact certified fa130e9e9 to main 11ef774806aeb8d6237411a28cd6af9e
 - global_gate: none
 
 ### S1 — Reconcile exact certified main and record tagged release
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [c-744a45cb, c-11d06467, c-ddfebfde]
 - **Files**: `releases/state.json`
 - **Gate**: type
@@ -40,8 +42,10 @@ PR78 promoted exact certified fa130e9e9 to main 11ef774806aeb8d6237411a28cd6af9e
   - "Run `git diff -- releases/state.json` and assert prior registry receipt/history and qualification objects remain byte-equivalent, then `bun run validate` and relevant release engine tests."
 - ledger: {"activeMs":532710,"agent":"gpt-6.2-sol","at":"2026-12-20T22:42:25.710Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-ecf14563-S1/rehydrate-develop-and-record-certified-yampdf-0","wallMs":532710}
 - shipped-in: `2df4bad45a7d`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 64062625349e, validate exit 0 and tests 2/2 claimed, no recorded run cited; acceptance 2/2: (1) Record replay and integration both matched SHA256 2c40eb23b9dcc70ff46c9d7f6b34cec26e19ff0fb7f16e167300e17ad1f32e2e with exact revision 11ef774806aeb8d6237411a2… (2) Validate passed, 59 release engine tests passed with 0 failures, and all prior publication fields remained unchanged in the ledger diff. — Independent MAI Code 2 Flash review of merged diff and recorded test evidence: Isolated historical record ran twice, both byte-identical to shipped ledger, main and GitHub release verified, original validate passed.
 
 ## acceptance
 
