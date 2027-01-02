@@ -1,0 +1,15 @@
+{
+	"proposalId": "r-107ad390",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/r-107ad390-all/naming-convention",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-03T12:06:21.684Z"
+}

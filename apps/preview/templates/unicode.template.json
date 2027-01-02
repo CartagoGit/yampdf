@@ -1,0 +1,36 @@
+{
+  "format": "yampdf-templates",
+  "version": 3,
+  "exportedAt": "2026-12-07T00:00:00.000Z",
+  "templates": [
+    {
+      "id": "unicode",
+      "builtin": true,
+      "name": {
+        "en": "Museum visitor guide",
+        "es": "Guía multilingüe del museo",
+        "fr": "Guide du musée",
+        "pt": "Guia do museu"
+      },
+      "html": "<main>\n  <header>\n    LEXICON /\n    <span data-copy=\"true\">Visitor services</span>\n  </header>\n  <h1>\n    Welcome to\n    <br />\n    the museum.\n  </h1>\n  <p>Open today · 10:00 – 18:00</p>\n  <article>\n    <h2>ES</h2>\n    <p>\n      La exposición está en la primera planta. La última entrada es a las 17:30.\n    </p>\n    <h2>FR</h2>\n    <p>Les œuvres sont au premier étage. Dernière admission à 17 h 30.</p>\n    <h2>EL</h2>\n    <p>Η έκθεση βρίσκεται στον πρώτο όροφο. Τελευταία είσοδος στις 17:30.</p>\n    <h2>UK</h2>\n    <p>Виставка на другому поверсі. Останній вхід о 17:30.</p>\n  </article>\n  <footer>Tickets · €8 / €5 reduced · Under 12 free</footer>\n</main>\n",
+      "css": "* {\n  box-sizing: border-box;\n}\nbody,\nh1,\nh2,\nh3,\np {\n  margin: 0;\n}\nbody {\n  font:\n    11pt/1.5 Ubuntu,\n    Arial,\n    sans-serif;\n  color: #142e39;\n}\nimg {\n  display: block;\n  width: 100%;\n  object-fit: cover;\n}\n@page {\n  size: A5;\n  margin: 0;\n}\nmain {\n  background: #f7ecd9;\n  padding: 14mm;\n  width: 148mm;\n  height: 210mm;\n  color: #26363b;\n}\nheader,\nfooter,\nh2 {\n  font: 9pt monospace;\n  color: #863527;\n}\nh1 {\n  font:\n    34pt/1 Georgia,\n    serif;\n  margin: 11mm 0 5mm;\n}\narticle {\n  display: grid;\n  grid-template-columns: 13mm auto;\n  gap: 6mm 2mm;\n  margin: 11mm 0;\n  font-size: 10pt;\n}\nh2 {\n  font-weight: bold;\n}\n",
+      "styleType": "css",
+      "size": "A5",
+      "dataJson": "[]",
+      "projection": "",
+      "projectionRuntime": "web-ts",
+      "repeatEnabled": false,
+      "repeatOrder": "sequential",
+      "repeatCount": 1,
+      "mediaArchive": "{\"format\":\"yampdf-media\",\"version\":1,\"assets\":[]}",
+      "dataVariants": {
+        "registry": "data-variants.registry.json",
+        "ids": [
+          "unicode-global",
+          "unicode-type",
+          "unicode-access"
+        ]
+      }
+    }
+  ]
+}
