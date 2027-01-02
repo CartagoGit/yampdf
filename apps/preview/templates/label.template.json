@@ -1,0 +1,39 @@
+{
+  "format": "yampdf-templates",
+  "version": 3,
+  "exportedAt": "2026-12-07T00:00:00.000Z",
+  "templates": [
+    {
+      "id": "label",
+      "builtin": true,
+      "name": {
+        "en": "Product passport label",
+        "es": "Etiqueta de pasaporte de producto",
+        "fr": "Étiquette passeport produit",
+        "pt": "Etiqueta de passaporte do produto"
+      },
+      "html": "<main>\n  <header>\n    <b>N°47</b>\n    <p>\n      FORM\n      <br />\n      LIGHTING\n    </p>\n  </header>\n  <section>\n    <h1>Pulse Desk Light</h1>\n    <p>\n      <span data-copy=\"true\">Graphite</span>\n      · 8 W · 2700 K\n    </p>\n    <strong>€ 72.00</strong>\n    <img src=\"asset:label-symbol\" alt=\"Code 128 PL-0001\" />\n    <small>PL-0001</small>\n  </section>\n</main>\n",
+      "css": "* {\n  box-sizing: border-box;\n}\nbody,\nh1,\nh2,\nh3,\np {\n  margin: 0;\n}\nbody {\n  font:\n    11pt/1.5 Ubuntu,\n    Arial,\n    sans-serif;\n  color: #142e39;\n}\nimg {\n  display: block;\n  width: 100%;\n  object-fit: cover;\n}\n@page {\n  size: 100mm 50mm;\n  margin: 0;\n}\nmain {\n  width: 100mm;\n  height: 50mm;\n  display: grid;\n  grid-template-columns: 34mm 1fr;\n}\nheader {\n  background: #272722;\n  color: #f6eece;\n  padding: 5mm;\n}\nb {\n  font:\n    21pt Georgia,\n    serif;\n}\nheader p {\n  font: 8pt monospace;\n  margin-top: 13mm;\n}\nsection {\n  padding: 4mm 6mm;\n}\nh1 {\n  font:\n    15pt Georgia,\n    serif;\n}\np,\nsmall {\n  font: 8pt monospace;\n  margin-top: 1mm;\n}\nstrong {\n  display: block;\n  margin: 2mm 0;\n  font-size: 12pt;\n}\nimg {\n  height: 11mm;\n  object-fit: fill;\n}\nsmall {\n  display: block;\n  text-align: center;\n}\n",
+      "styleType": "css",
+      "size": [
+        "100mm",
+        "50mm"
+      ],
+      "dataJson": "[]",
+      "projection": "",
+      "projectionRuntime": "web-ts",
+      "repeatEnabled": false,
+      "repeatOrder": "sequential",
+      "repeatCount": 1,
+      "mediaArchive": "{\"format\":\"yampdf-media\",\"version\":1,\"assets\":[{\"id\":\"media-4d8fc405d6691b99031dfd9e\",\"name\":\"label-symbol.webp\",\"alias\":\"label-symbol\",\"mimeType\":\"image/webp\",\"size\":134,\"dataUrl\":\"data:image/webp;base64,UklGRn4AAABXRUJQVlA4THEAAAAvucR8AA8w//M///MfeHDQyG0grVQAB6nUCykAXhoWn4j+BwB85Qz94FRO5fT0Q82t5sZXTsX3VE9VTk8NNdRQc+vn5gw18BVuNTenBwBn/V//1//1f/1f/9f/9X/9X//X//V//V//1//1f/1f//9ZAAA=\"}]}",
+      "dataVariants": {
+        "registry": "data-variants.registry.json",
+        "ids": [
+          "label-reserve",
+          "label-blend",
+          "label-edition"
+        ]
+      }
+    }
+  ]
+}
