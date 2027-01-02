@@ -2,12 +2,14 @@
 id: f-69270abd
 title: "Share branded owner links and visible release identities across every Pages route"
 kind: feat
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-29
 delendai-version: 0.4.55
 createdAt: 2026-12-29T22:28:29.248Z
+shipped-in:
+  - "127ead46126800e60067f7057cd743f9980d0b7d"
 ---
 
 # f-69270abd — Share branded owner links and visible release identities across every Pages route
@@ -29,15 +31,17 @@ Users cannot tell which site build they are reading and the public footer lacks 
 - global_gate: none
 
 ### S1 — Reuse owner links and icon styles and derive current application from the build manifest
-- **Status**: review
+- **Status**: done
 - **Files**: `new:libs/app-shell/owner-profiles.ui.ts`, `libs/app-shell/_chrome.scss`, `libs/app-shell/brand-assets.constant.ts`, `apps/preview/src/client/footer.ui.ts`, `apps/preview/src/client/icons.ui.ts`, `apps/preview/src/client/styles/components/_footer.scss`, `apps/docs/src/components/site-layout.component.tsx`, `apps/docs/src/server/build.script.ts`, `apps/docs/src/styles/base.scss`, `apps/docs/tests/app-versions.spec.ts`
 - **Gate**: type
 - **Decisions**: Share static links and icon markup with the local Preview. Render the owning app version and separate project version for every locale and detail route.
 - acceptance:
   - "Run `bun test apps/docs/tests/app-versions.spec.ts` and check visible versions and owner links in every locale."
 - shipped-in: `cf6d2e67f64f`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.3-astra
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 127ead461268, validate exit 0 and tests 65/65 claimed, no recorded run cited; acceptance 1/1: (1) Built-route test and live Chromium proof show app/project versions and owner links in every locale — Independent MAI Code 2 Flash review of merged diff and recorded test evidence: peer11-docs.log and peer12-browser.log verified mounted public Preview, SDK and shared version manifest in all four locales
 
 ## acceptance
 
