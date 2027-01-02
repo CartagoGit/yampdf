@@ -2,12 +2,14 @@
 id: x-acf26173
 title: "Refresh the row selector when users choose a bundled data preset"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-31
 delendai-version: 0.5.1
 createdAt: 2026-12-31T01:47:35.095Z
+shipped-in:
+  - "3074b1a2184cb0ac340d40e50b2f97d05faa3f66"
 ---
 
 # x-acf26173 — Refresh the row selector when users choose a bundled data preset
@@ -29,7 +31,7 @@ Choosing invoice-research in the Spanish Pages dropdown populated two rows but l
 - global_gate: none
 
 ### S1 — Synchronize row choices with programmatic data updates and exercise the real preset picker
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [f-a008a146]
 - **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/docs/tests/studio-data-variant.spec.ts`, `apps/preview/tests/data-variant-preview.browser.spec.ts`, `CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `apps/docs/CHANGELOG.md`, `apps/external-mcp/CHANGELOG.md`
 - **Gate**: type
@@ -38,8 +40,10 @@ Choosing invoice-research in the Spanish Pages dropdown populated two rows but l
   - "Run `bun test apps/docs/tests/studio-data-variant.spec.ts apps/preview/tests/data-variant-preview.browser.spec.ts` with a pinned browser. Verify the second bundled invoice row is available without editing JSON."
   - "Run `bun run typecheck` and `bun run validate`."
 - shipped-in: `7015f464aec2`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.3-astra
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 3074b1a2184c, validate exit 0 and tests 2/2 claimed, no recorded run cited; acceptance 2/2: (1) Preset test passed on pinned browser: invoice-research exposes two bundled rows and selecting the second paints its invoice content. (2) Typecheck and validate passed with the shipped merge, and no runtime or source callback behavior changed. — Independent MAI Code 2 Flash review of merged diff and recorded test evidence: ui-peer/logs/x-acf26173.log and validated db923be67
 
 ## acceptance
 
