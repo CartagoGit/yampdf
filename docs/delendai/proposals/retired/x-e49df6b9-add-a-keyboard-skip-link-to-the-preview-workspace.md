@@ -2,7 +2,7 @@
 id: x-e49df6b9
 title: "Add a keyboard skip link to the Preview workspace"
 kind: fix
-status: ready
+status: retired
 type: proposal
 track: preview
 date: 2026-12-20
