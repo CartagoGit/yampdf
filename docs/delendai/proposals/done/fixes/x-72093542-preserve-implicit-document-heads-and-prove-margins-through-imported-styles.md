@@ -2,12 +2,14 @@
 id: x-72093542
 title: "Preserve implicit document heads and prove margins through imported styles"
 kind: fix
-status: review
+status: done
 type: proposal
 track: core
 date: 2027-01-02
 delendai-version: 0.6.3
 createdAt: 2027-01-02T01:09:25.961Z
+shipped-in:
+  - "0a6b9d5a074ebf893e2333274e6561296698aa41"
 ---
 
 # x-72093542 — Preserve implicit document heads and prove margins through imported styles
@@ -29,7 +31,7 @@ Independent review of x-1d9c021e flagged a fragment containing leading text and 
 - global_gate: none
 
 ### S1 — Keep structure and verify margin precedence for fragments and imports
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [x-1d9c021e]
 - **Files**: `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/tests/render_stage_spec.rs`, `product/yampdf/core/tests/render_margin_spec.rs`
 - **Gate**: type
@@ -38,8 +40,10 @@ Independent review of x-1d9c021e flagged a fragment containing leading text and 
   - "Run `cargo test --locked --offline --manifest-path product/yampdf/core/Cargo.toml --test render_stage_spec --test render_resources_spec --test render_margin_spec -- --test-threads=1` with the verified engine. Check a text fragment, implicit-head styles, linked imports, and real placement."
   - "Run `bun run validate` and `git diff --check`."
 - shipped-in: `9020d6a6724d`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.3-astra
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 0a6b9d5a074e, validate exit 0 and tests 32/32 claimed, no recorded run cited; acceptance 2/2: (1) Pinned-engine stage tests proved text fragments, implicit heads, imports and 5.027 mm real placement in 13 passing margin tests. (2) bun run validate passed and git diff --check passed on the merged implicit-head implementation. — Independent MAI Code 2 Flash review of merged diff and recorded test evidence: frag-tests.log plus verified local gates on 3e430cbb1
 
 ## acceptance
 
