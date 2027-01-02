@@ -1,0 +1,36 @@
+{
+  "format": "yampdf-templates",
+  "version": 3,
+  "exportedAt": "2026-12-07T00:00:00.000Z",
+  "templates": [
+    {
+      "id": "proposal",
+      "builtin": true,
+      "name": {
+        "en": "Restoration quotation",
+        "es": "Presupuesto de restauración",
+        "fr": "Devis de restauration",
+        "pt": "Orçamento de restauração"
+      },
+      "html": "<main>\n  <header>\n    HAYMARKET / CONSERVATION\n    <b>QUOTATION 204</b>\n  </header>\n  <h1>\n    Restoration of the\n    <br />\n    west reading room\n  </h1>\n  <p>\n    Prepared for\n    <span data-copy=\"true\">Linden Library Trust</span>\n    · 12 March 2027\n  </p>\n  <article>\n    <h2>Scope of work</h2>\n    <p>\n      Restore the original oak shelving, clean the brass fittings and replace\n      damaged backing panels in twelve bays. The east entrance will remain open\n      throughout the work.\n    </p>\n    <h2>Programme and fees</h2>\n    <table>\n      <tr>\n        <th>Activity</th>\n        <th>Time on site</th>\n        <th>Fee (EUR)</th>\n      </tr>\n      <tr>\n        <td>Condition survey and finish samples</td>\n        <td>Week 1</td>\n        <td>1,250</td>\n      </tr>\n      <tr>\n        <td>Bench repairs and refinishing</td>\n        <td>Weeks 2 – 4</td>\n        <td>8,400</td>\n      </tr>\n      <tr>\n        <td>Installation and inspection</td>\n        <td>Week 5</td>\n        <td>2,350</td>\n      </tr>\n      <tr>\n        <th>Total before tax</th>\n        <th>5 weeks</th>\n        <th>12,000</th>\n      </tr>\n    </table>\n    <h2>Before we begin</h2>\n    <p>\n      Approve one finish sample and confirm loading access. A 30% deposit\n      secures the workshop dates. This estimate is valid until 12 April 2027.\n    </p>\n  </article>\n  <footer>Rory Hall · Project lead · rory@haymarket.example</footer>\n</main>\n",
+      "css": "* {\n  box-sizing: border-box;\n}\nbody,\nh1,\nh2,\nh3,\np {\n  margin: 0;\n}\nbody {\n  font:\n    11pt/1.5 Ubuntu,\n    Arial,\n    sans-serif;\n  color: #142e39;\n}\nimg {\n  display: block;\n  width: 100%;\n  object-fit: cover;\n}\n@page {\n  size: A4;\n  margin: 0;\n}\nmain {\n  width: 210mm;\n  height: 297mm;\n  padding: 20mm;\n}\nmain {\n  background: #f8f2e8;\n  color: #39362c;\n}\nheader,\nfooter {\n  font: 9pt monospace;\n}\nheader {\n  display: flex;\n  justify-content: space-between;\n}\nh1 {\n  font:\n    33pt/1.1 Georgia,\n    serif;\n  margin: 16mm 0 4mm;\n  color: #79422e;\n}\narticle {\n  margin: 12mm 0 14mm;\n}\nh2 {\n  font:\n    17pt Georgia,\n    serif;\n  color: #79422e;\n  margin: 9mm 0 3mm;\n}\ntable {\n  width: 100%;\n  border-collapse: collapse;\n  font-size: 10pt;\n}\nth,\ntd {\n  text-align: left;\n  padding: 3mm;\n  border-bottom: 1px solid #c5b7a4;\n}\nth:last-child,\ntd:last-child {\n  text-align: right;\n}\nth {\n  background: #e8dfd1;\n}\n",
+      "styleType": "css",
+      "size": "A4",
+      "dataJson": "[]",
+      "projection": "",
+      "projectionRuntime": "web-ts",
+      "repeatEnabled": false,
+      "repeatOrder": "sequential",
+      "repeatCount": 1,
+      "mediaArchive": "{\"format\":\"yampdf-media\",\"version\":1,\"assets\":[]}",
+      "dataVariants": {
+        "registry": "data-variants.registry.json",
+        "ids": [
+          "proposal-community",
+          "proposal-research",
+          "proposal-retail"
+        ]
+      }
+    }
+  ]
+}
