@@ -1,61 +1,43 @@
 # 04 — Integrations and publishing
 
-## Strategy
-One repository and one contract version. **One Rust core compiled once per target OS/architecture/libc — never per language** (the architecture from day one, ADR-004/005; the crate lives at `product/yampdf/core/`). Adapters are thin consumers of the C ABI or the native worker binary and may require additional compilation only for their own ABI layer.
+## Choose an SDK
 
-**Language- and version-agnostic by construction.** The universal transport is
-the native worker binary: one short-lived process per call batch, framed JSON
-on stdin/stdout, no server, no daemon, no port, no FFI requirement. Any runtime
-that can spawn a process and pipe bytes can use YamPdf — the adapter's minimum
-version is only its own syntax floor, never the engine's. Declared and tested
-minimums (support-matrix.json): Python >=3.8 (stdlib only), PHP >=8.0
-(proc_open argv array), Node >=18 / Bun (worker transport needs zero
-dependencies; `tools/scripts/bindings/node-smoke.script.mjs` proves plain-Node
-operation), Rust edition 2021 (the core itself). The optional bun:ffi native
-client is an accelerator, never a requirement. The real cost is not only CPU: packaging, support, runtime compatibility, security and registry policies. Agnostic means an interoperable contract, not certified support for everything.
+Start with [Install YamPdf](../../README.md#install-yampdf). The generated directory pairs each verified package with its registry and consumer guide. For example, Java users can follow the Maven Central link and Ruby users can install the gem from RubyGems. Use the guide for the selected language to check which operations it exposes.
 
-## Support tiers (owner commitment — do not over-promise)
-- **Tier 1 — full official support**: TypeScript/JavaScript, PHP, Python, Rust (+ C ABI header and native TAR/ZIP distribution). Mandatory contract tests, install smokes and automated release dry-runs. These are the ecosystems we publish and maintain first (npm, Packagist, PyPI, crates.io — publication itself always owner-gated).
-- **Tier 2 — progressive official support**: C/C++, Go, Java, .NET. Added as the native core stabilizes; each requires a maintainer, contract tests and install evidence before being announced.
-- **Tier 3 — community integrations**: Ruby, Dart, Lua, Perl, Julia, Elixir, etc. We ship the public contract, neutral fixtures, C header and docs so anyone can build an adapter; we do not personally maintain these SDKs.
-A language moves tier only with recorded evidence (installation → import → render → real PDF → cleanup), never because it compiles.
+Check the [support matrix](../../docs/planning/support-matrix.json) before choosing a runtime. It separates minimum versions from tested environments. A Java SDK installation does not certify every JVM language, and a Linux test only covers the tested target.
 
-The Linux x64 slim archive includes the experimental Java SDK, compiled for
-Java 17 in the pinned Eclipse Temurin JDK 21 toolbox. Its extracted-archive
-smoke compiles an external Java consumer and verifies ordered merge and
-inspection through the local worker. The SDK and its JSON dependency are
-bundled as local JARs. Maven Central is a planned distribution channel.
+## Maintenance commitments
 
-| Ecosystem | Planned distribution | Candidate adapter / notes |
+- **Tier 1** covers TypeScript/JavaScript, PHP, Python and Rust, including the C ABI header and native distribution. Require contract tests, installation checks and release rehearsals.
+- **Tier 2** covers progressive support for C/C++, Go, Java and .NET. Require a maintainer and contract and installation evidence for each target.
+- **Tier 3** covers community integrations built against the public contract and fixtures.
+
+The published Ruby SDK has its own installation evidence. Publication alone does not assign a maintenance tier. A change of tier requires recorded installation, import, rendering, PDF inspection and cleanup.
+
+## How integrations work
+
+We build the Rust core once per operating system, CPU architecture and C library. A binding can use the native worker or call the C ABI. The worker exchanges framed jobs and results through standard input and output. It runs on demand without a listening port. The host resolves templates and passes the finished HTML and styles.
+
+Keep installation instructions in the SDK guide. Document the first download, how to verify it and how to reuse the local cache offline. Test the engine and viewer separately from PDF operations that run without a browser.
+
+## Publishing and support
+
+The [distribution configuration](../../releases/distribution.json) defines publishers, release assets and candidate channels. A candidate channel can exist before a public package is available. The [release ledger](../../releases/state.json) tracks component versions independently. Use the package version when installing an SDK.
+
+For each release, test the exact packaged bytes, publish through the authorized workflow, then install from the registry in a clean consumer. Record the runtime, verify a real PDF and confirm cleanup. If a channel fails, reconcile its receipt before retrying. Keep signing credentials outside pull requests.
+
+## Possible future integrations
+
+These are options for evaluation. Each needs a maintainer, contract tests, resource limits, cancellation and error handling, plus an installation test and release rehearsal.
+
+| Ecosystem | Candidate channel | Approach to evaluate |
 |---|---|---|
-| JS/TS | npm; Bun, pnpm, Yarn consume npm | ESM/CJS if validated, private worker initially; Node-API optional, check Bun separately |
-| PHP | Packagist/Composer | pure wrapper with safe proc_open or optional FFI; do not depend on dependency scripts or an own PHP extension |
-| Python | PyPI | per-platform wheel with worker, or PyO3/maturin abi3 if it adds value; verify installation without a compiler |
-| Rust | crates.io | direct API; separate native dependencies from runtime distribution |
-| C / C++ | TAR/ZIP and later Conan/vcpkg | C ABI header, library, CMake example and documented ownership |
-| C#/F#/VB.NET | NuGet | P/Invoke, native runtime assets per RID |
-| Java/Kotlin/Scala | Maven Central | Local worker verified for Java on Linux x64; Kotlin, Scala and additional platforms require their own evidence |
-| Go | Go Modules | worker or cgo; check cross-compilation |
-| Ruby | RubyGems | FFI or per-platform gems |
-| Dart | pub.dev | dart:ffi; desktop first |
-| Swift/Obj-C | SwiftPM; CocoaPods if demand | C ABI, macOS first, iOS not promised |
+| Dart | pub.dev | dart:ffi, desktop first |
+| Swift/Obj-C | SwiftPM, CocoaPods if demand | C ABI, macOS first, iOS not promised |
 | Elixir/Erlang | Hex | worker/Port or NIF with safe scheduler |
 | Lua | LuaRocks | C module / FFI depending on runtime |
 | Julia | General/JLL | ccall and binary distribution |
-| R | CRAN | .Call; review download restrictions during tests/execution |
+| R | CRAN | .Call, review download restrictions during tests/execution |
 | Perl | CPAN | FFI |
 | Haskell | Hackage | FFI |
 | OCaml | opam | C stubs / ctypes |
-
-Rows after JS/PHP/Python/Rust/C are an expansion guide, not committed implementations. For each new language require a maintainer, contract tests, installation, resources, limits, error/cancellation and release dry-run. Do not announce a platform just because it compiles.
-
-## Packaging
-Lightweight packages include the wrapper, platform selector and, if policies/size allow, the native core. Heavy components are downloaded with a configured policy or provided in a full package. No mandatory postinstall scripts, especially Composer. No unverified downloads; do not require a compiler when installing on officially supported targets. Offline availability after provisioning or full; clear error if the engine does not exist. Do not download anything on import. Allow an explicit approved engine path, do not execute any binary found on PATH.
-
-Standalone distribution `yampdf-{target}-{version}.{tar.gz,zip}`: lib, include, optional private worker, optional development CLI, examples, license, third-party licenses, SBOM, checksums and signature/metadata. Slim without HTML runtime; full with a license-permitted runtime, redistributable fonts and declared dependencies. Separate source TAR. Package and names are proposals: check availability and permissions, signatures and limits of each registry. Do not claim Chrome for Testing can be redistributed without reviewing the applicable license and terms.
-
-## Platforms
-First spike Linux x64 glibc. Add macOS ARM64, Windows x64 and Linux ARM64 with real verified binaries. Linux musl/Alpine, macOS x64 and Windows ARM64 come later. Linux Docker does not prove Windows/macOS. Distinguish PDF core support from Chromium support and from the viewer. Shared hosting, serverless, mobile, web and edge require specific capabilities. Normal browser: print DOM or limited WASM PDF, not universal export of HTML to binary PDF.
-
-## Automation and versioning
-SemVer for the core and wrappers; ABI/protocol and engine have independent versions. A compatibility manifest declares which core supports which engines and platforms. Build artifacts once per target, reuse them in packages, sign and publish the same tested hashes. Release in phases: staging, final-package smoke, approval, publish, verify installation from the registry, reconcile partial failures (do not pretend to roll back immutable versions). Publishing credentials/identity per registry, OIDC when supported; PRs without secrets. Do not publish anything automatically while the prototype is being developed.
