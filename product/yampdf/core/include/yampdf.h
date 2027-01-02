@@ -23,10 +23,14 @@ extern "C" {
  * For merge, split, inspect, and save, use the framed worker API.
  * chrome_override: NULL to resolve the pinned provisioned engine, or an
  *                  explicit approved binary path (never a PATH search).
+ * Pass three distinct, writable output slots. If any slot pointer is NULL,
+ * the call returns YAMPDF_ERR without reading the job or writing ANY slot.
+ * No diagnostic or other allocation is returned in that case.
+ * With all three slots supplied, the following rules apply.
  * On YAMPDF_OK:  *out_pdf and *out_len describe PDF bytes (free: yampdf_free(p, len)),
  *                *out_json = NULL.
  * On YAMPDF_ERR: *out_json = diagnostic JSON {"ok":false,"code","operation",
- *                "message"} (free: yampdf_free(p, 0)), *out_pdf = NULL.
+ *                "message"} (free: yampdf_free(p, 0)), *out_pdf = NULL, *out_len = 0.
  * Stable codes: INVALID_INPUT, RESOURCE_MISSING, ENGINE_UNAVAILABLE,
  * ENGINE_VERSION_MISMATCH, RENDER_TIMEOUT, IO_ERROR, PDF_INVALID, OVERFLOW,
  * CANCELLED, COMPILE_FAILED, SECURITY_POLICY, UNSUPPORTED_CAPABILITY,
