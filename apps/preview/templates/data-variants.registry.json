@@ -1,0 +1,5142 @@
+{
+  "format": "yampdf-data-variants",
+  "version": 1,
+  "capabilityOperationId": "repeat",
+  "projection": "const escapeText = (value) => String(value).replace(/[&<>\"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' })[character]);\nconst source = typeof base.html === 'string' ? base.html : '';\nif (source.includes('data-yampdf-resume=\"true\"') && (item?.language === 'en' || item?.language === 'es')) {\n  const language = item.language;\n  const localized = source\n    .replace(/(<html lang=\")(?:en|es)(\">)/u, (_, start, end) => start + language + end)\n    .replace(/(<main lang=\")(?:en|es)(\" data-yampdf-resume=\"true\">)/u, (_, start, end) => start + language + end)\n    .replace(/(<p data-resume-field=\"contact\">)(?:<a href=\"mailto:[^\"]*\">[^<]*<\\/a>|[^<]*)(<\\/p>)/u, (original, start, end) => {\n      if (typeof item.contact !== 'string') return original;\n      const text = escapeText(item.contact);\n      const email = /^[a-z0-9._+-]+@[a-z0-9.-]+\\.[a-z]{2,}$/iu.test(item.contact)\n        ? encodeURIComponent(item.contact).replace('%40', '@')\n        : null;\n      return start + (email === null ? text : '<a href=\"mailto:' + email + '\">' + text + '</a>') + end;\n    })\n    .replace(/(<(?:title|h[1-3]|p|li) data-resume-field=\"([a-z][a-zA-Z]*)\">)[^<]*(<\\/(?:title|h[1-3]|p|li)>)/gu, (original, start, field, end) =>\n      Object.hasOwn(item, field) && typeof item[field] === 'string' ? start + escapeText(item[field]) + end : original);\n  return item.size === undefined ? { html: localized } : { html: localized, size: item.size };\n}\nconst documentHtml = source.replace(/(<span data-print-field=\"([a-z][a-zA-Z]*)\">)[^<]*(<\\/span>)/gu, (original, start, field, end) =>\n  item != null && Object.hasOwn(item, field) && typeof item[field] === 'string' ? start + escapeText(item[field]) + end : original);\nconst html = typeof item?.copy === 'string'\n  ? documentHtml.replace(/(<span data-copy=\"true\">)[^<]*(<\\/span>)/u, (_, start, end) => start + escapeText(item.copy) + end)\n  : documentHtml;\nreturn item?.size === undefined ? { html } : { html, size: item.size };",
+  "variants": [
+    {
+      "id": "badge-keynote",
+      "templateId": "badge",
+      "name": {
+        "en": "Main stage",
+        "es": "Escenario principal",
+        "fr": "Scène principale",
+        "pt": "Palco principal"
+      },
+      "suggestedFor": [
+        "badge"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "KEYNOTE",
+          "size": "A5"
+        },
+        {
+          "copy": "PANELIST"
+        }
+      ]
+    },
+    {
+      "id": "badge-workshop",
+      "templateId": "badge",
+      "name": {
+        "en": "Workshop team",
+        "es": "Equipo del taller",
+        "fr": "Équipe atelier",
+        "pt": "Equipa da oficina"
+      },
+      "suggestedFor": [
+        "badge"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "TUTOR",
+          "size": "A5"
+        },
+        {
+          "copy": "MENTOR"
+        }
+      ]
+    },
+    {
+      "id": "badge-guest",
+      "templateId": "badge",
+      "name": {
+        "en": "Guest passes",
+        "es": "Pases de invitados",
+        "fr": "Badges invités",
+        "pt": "Credenciais de convidados"
+      },
+      "suggestedFor": [
+        "badge"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "GUEST",
+          "size": "A5"
+        },
+        {
+          "copy": "JUROR"
+        }
+      ]
+    },
+    {
+      "id": "case-study-courtyard",
+      "templateId": "case-study",
+      "name": {
+        "en": "Raval Library Trust",
+        "es": "Raval Library Trust",
+        "fr": "Raval Library Trust",
+        "pt": "Raval Library Trust"
+      },
+      "suggestedFor": [
+        "case-study"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Raval Library Trust",
+          "size": "A4"
+        },
+        {
+          "copy": "Council of Arts"
+        }
+      ]
+    },
+    {
+      "id": "case-study-studio",
+      "templateId": "case-study",
+      "name": {
+        "en": "Council of Arts",
+        "es": "Council of Arts",
+        "fr": "Council of Arts",
+        "pt": "Council of Arts"
+      },
+      "suggestedFor": [
+        "case-study"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Council of Arts",
+          "size": "A4"
+        },
+        {
+          "copy": "City Library Board"
+        }
+      ]
+    },
+    {
+      "id": "case-study-civic",
+      "templateId": "case-study",
+      "name": {
+        "en": "City Library Board",
+        "es": "City Library Board",
+        "fr": "City Library Board",
+        "pt": "City Library Board"
+      },
+      "suggestedFor": [
+        "case-study"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "City Library Board",
+          "size": "A4"
+        },
+        {
+          "copy": "Raval Library Trust"
+        }
+      ]
+    },
+    {
+      "id": "catalog-lighting",
+      "templateId": "catalog",
+      "name": {
+        "en": "shop@mero.example",
+        "es": "shop@mero.example",
+        "fr": "shop@mero.example",
+        "pt": "shop@mero.example"
+      },
+      "suggestedFor": [
+        "catalog"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "shop@mero.example",
+          "size": "A4"
+        },
+        {
+          "copy": "trade@mero.example"
+        }
+      ]
+    },
+    {
+      "id": "catalog-objects",
+      "templateId": "catalog",
+      "name": {
+        "en": "trade@mero.example",
+        "es": "trade@mero.example",
+        "fr": "trade@mero.example",
+        "pt": "trade@mero.example"
+      },
+      "suggestedFor": [
+        "catalog"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "trade@mero.example",
+          "size": "A4"
+        },
+        {
+          "copy": "sales@mero.example"
+        }
+      ]
+    },
+    {
+      "id": "catalog-field-kit",
+      "templateId": "catalog",
+      "name": {
+        "en": "sales@mero.example",
+        "es": "sales@mero.example",
+        "fr": "sales@mero.example",
+        "pt": "sales@mero.example"
+      },
+      "suggestedFor": [
+        "catalog"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "sales@mero.example",
+          "size": "A4"
+        },
+        {
+          "copy": "shop@mero.example"
+        }
+      ]
+    },
+    {
+      "id": "certificate-ecology",
+      "templateId": "certificate",
+      "name": {
+        "en": "Elsa Ferrer",
+        "es": "Elsa Ferrer",
+        "fr": "Elsa Ferrer",
+        "pt": "Elsa Ferrer"
+      },
+      "suggestedFor": [
+        "certificate"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Elsa Ferrer",
+          "size": [
+            "297mm",
+            "210mm"
+          ]
+        },
+        {
+          "copy": "Leo Cruz"
+        }
+      ]
+    },
+    {
+      "id": "certificate-garden",
+      "templateId": "certificate",
+      "name": {
+        "en": "Leo Cruz",
+        "es": "Leo Cruz",
+        "fr": "Leo Cruz",
+        "pt": "Leo Cruz"
+      },
+      "suggestedFor": [
+        "certificate"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Leo Cruz",
+          "size": [
+            "297mm",
+            "210mm"
+          ]
+        },
+        {
+          "copy": "Naomi Lee"
+        }
+      ]
+    },
+    {
+      "id": "certificate-climate",
+      "templateId": "certificate",
+      "name": {
+        "en": "Naomi Lee",
+        "es": "Naomi Lee",
+        "fr": "Naomi Lee",
+        "pt": "Naomi Lee"
+      },
+      "suggestedFor": [
+        "certificate"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Naomi Lee",
+          "size": [
+            "297mm",
+            "210mm"
+          ]
+        },
+        {
+          "copy": "Elsa Ferrer"
+        }
+      ]
+    },
+    {
+      "id": "delivery-note-1",
+      "templateId": "delivery-note",
+      "name": {
+        "en": "South dock 2",
+        "es": "South dock 2",
+        "fr": "South dock 2",
+        "pt": "South dock 2"
+      },
+      "suggestedFor": [
+        "delivery-note"
+      ],
+      "help": {
+        "en": "Match each delivery to its order and unloading point. The case counts stay the same.",
+        "es": "Asocia cada entrega con su pedido y punto de descarga. El número de cajas se mantiene.",
+        "fr": "Associez chaque livraison à sa commande et à son point de déchargement. Le nombre de caisses reste identique.",
+        "pt": "Associe cada entrega à encomenda e ao local de descarga. O número de caixas mantém-se."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Unloading point",
+            "es": "Punto de descarga",
+            "fr": "Point de déchargement",
+            "pt": "Local de descarga"
+          },
+          "help": {
+            "en": "Entrance or dock for the driver.",
+            "es": "Entrada o muelle para el conductor.",
+            "fr": "Entrée ou quai pour le conducteur.",
+            "pt": "Entrada ou cais para o motorista."
+          }
+        },
+        {
+          "field": "deliveryNumber",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Delivery note number",
+            "es": "Número de albarán",
+            "fr": "Numéro du bon de livraison",
+            "pt": "Número da guia de entrega"
+          },
+          "help": {
+            "en": "Dispatch reference for the signed receipt.",
+            "es": "Referencia de expedición para el justificante firmado.",
+            "fr": "Référence d’expédition pour le reçu signé.",
+            "pt": "Referência de expedição para o recibo assinado."
+          }
+        },
+        {
+          "field": "purchaseOrder",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Purchase order",
+            "es": "Pedido de compra",
+            "fr": "Bon de commande",
+            "pt": "Pedido de compra"
+          },
+          "help": {
+            "en": "Customer’s order reference.",
+            "es": "Referencia del pedido del cliente.",
+            "fr": "Référence de commande du client.",
+            "pt": "Referência da encomenda do cliente."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "South dock 2",
+          "deliveryNumber": "DN-261018-05",
+          "purchaseOrder": "PO 5173",
+          "size": "Letter"
+        },
+        {
+          "copy": "West loading bay",
+          "deliveryNumber": "DN-261018-06",
+          "purchaseOrder": "PO 5174"
+        }
+      ]
+    },
+    {
+      "id": "delivery-note-2",
+      "templateId": "delivery-note",
+      "name": {
+        "en": "West loading bay",
+        "es": "West loading bay",
+        "fr": "West loading bay",
+        "pt": "West loading bay"
+      },
+      "suggestedFor": [
+        "delivery-note"
+      ],
+      "help": {
+        "en": "Match each delivery to its order and unloading point. The case counts stay the same.",
+        "es": "Asocia cada entrega con su pedido y punto de descarga. El número de cajas se mantiene.",
+        "fr": "Associez chaque livraison à sa commande et à son point de déchargement. Le nombre de caisses reste identique.",
+        "pt": "Associe cada entrega à encomenda e ao local de descarga. O número de caixas mantém-se."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Unloading point",
+            "es": "Punto de descarga",
+            "fr": "Point de déchargement",
+            "pt": "Local de descarga"
+          },
+          "help": {
+            "en": "Entrance or dock for the driver.",
+            "es": "Entrada o muelle para el conductor.",
+            "fr": "Entrée ou quai pour le conducteur.",
+            "pt": "Entrada ou cais para o motorista."
+          }
+        },
+        {
+          "field": "deliveryNumber",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Delivery note number",
+            "es": "Número de albarán",
+            "fr": "Numéro du bon de livraison",
+            "pt": "Número da guia de entrega"
+          },
+          "help": {
+            "en": "Dispatch reference for the signed receipt.",
+            "es": "Referencia de expedición para el justificante firmado.",
+            "fr": "Référence d’expédition pour le reçu signé.",
+            "pt": "Referência de expedição para o recibo assinado."
+          }
+        },
+        {
+          "field": "purchaseOrder",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Purchase order",
+            "es": "Pedido de compra",
+            "fr": "Bon de commande",
+            "pt": "Pedido de compra"
+          },
+          "help": {
+            "en": "Customer’s order reference.",
+            "es": "Referencia del pedido del cliente.",
+            "fr": "Référence de commande du client.",
+            "pt": "Referência da encomenda do cliente."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "West loading bay",
+          "deliveryNumber": "DN-261018-06",
+          "purchaseOrder": "PO 5174",
+          "size": "Letter"
+        },
+        {
+          "copy": "Market stall 7",
+          "deliveryNumber": "DN-261018-07",
+          "purchaseOrder": "PO 5175"
+        }
+      ]
+    },
+    {
+      "id": "delivery-note-3",
+      "templateId": "delivery-note",
+      "name": {
+        "en": "Market stall 7",
+        "es": "Market stall 7",
+        "fr": "Market stall 7",
+        "pt": "Market stall 7"
+      },
+      "suggestedFor": [
+        "delivery-note"
+      ],
+      "help": {
+        "en": "Match each delivery to its order and unloading point. The case counts stay the same.",
+        "es": "Asocia cada entrega con su pedido y punto de descarga. El número de cajas se mantiene.",
+        "fr": "Associez chaque livraison à sa commande et à son point de déchargement. Le nombre de caisses reste identique.",
+        "pt": "Associe cada entrega à encomenda e ao local de descarga. O número de caixas mantém-se."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Unloading point",
+            "es": "Punto de descarga",
+            "fr": "Point de déchargement",
+            "pt": "Local de descarga"
+          },
+          "help": {
+            "en": "Entrance or dock for the driver.",
+            "es": "Entrada o muelle para el conductor.",
+            "fr": "Entrée ou quai pour le conducteur.",
+            "pt": "Entrada ou cais para o motorista."
+          }
+        },
+        {
+          "field": "deliveryNumber",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Delivery note number",
+            "es": "Número de albarán",
+            "fr": "Numéro du bon de livraison",
+            "pt": "Número da guia de entrega"
+          },
+          "help": {
+            "en": "Dispatch reference for the signed receipt.",
+            "es": "Referencia de expedición para el justificante firmado.",
+            "fr": "Référence d’expédition pour le reçu signé.",
+            "pt": "Referência de expedição para o recibo assinado."
+          }
+        },
+        {
+          "field": "purchaseOrder",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Purchase order",
+            "es": "Pedido de compra",
+            "fr": "Bon de commande",
+            "pt": "Pedido de compra"
+          },
+          "help": {
+            "en": "Customer’s order reference.",
+            "es": "Referencia del pedido del cliente.",
+            "fr": "Référence de commande du client.",
+            "pt": "Referência da encomenda do cliente."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Market stall 7",
+          "deliveryNumber": "DN-261018-07",
+          "purchaseOrder": "PO 5175",
+          "size": "Letter"
+        },
+        {
+          "copy": "South dock 2",
+          "deliveryNumber": "DN-261018-05",
+          "purchaseOrder": "PO 5173"
+        }
+      ]
+    },
+    {
+      "id": "event-ticket-opening",
+      "templateId": "event-ticket",
+      "name": {
+        "en": "B—108",
+        "es": "B—108",
+        "fr": "B—108",
+        "pt": "B—108"
+      },
+      "suggestedFor": [
+        "event-ticket"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "B—108",
+          "size": [
+            "180mm",
+            "70mm"
+          ]
+        },
+        {
+          "copy": "A—039"
+        }
+      ]
+    },
+    {
+      "id": "event-ticket-weekend",
+      "templateId": "event-ticket",
+      "name": {
+        "en": "A—039",
+        "es": "A—039",
+        "fr": "A—039",
+        "pt": "A—039"
+      },
+      "suggestedFor": [
+        "event-ticket"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "A—039",
+          "size": [
+            "180mm",
+            "70mm"
+          ]
+        },
+        {
+          "copy": "C—042"
+        }
+      ]
+    },
+    {
+      "id": "event-ticket-studio",
+      "templateId": "event-ticket",
+      "name": {
+        "en": "C—042",
+        "es": "C—042",
+        "fr": "C—042",
+        "pt": "C—042"
+      },
+      "suggestedFor": [
+        "event-ticket"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "C—042",
+          "size": [
+            "180mm",
+            "70mm"
+          ]
+        },
+        {
+          "copy": "B—108"
+        }
+      ]
+    },
+    {
+      "id": "invoice-research",
+      "templateId": "invoice",
+      "name": {
+        "en": "Autumn trail map",
+        "es": "Autumn trail map",
+        "fr": "Autumn trail map",
+        "pt": "Autumn trail map"
+      },
+      "suggestedFor": [
+        "invoice"
+      ],
+      "help": {
+        "en": "Each invoice uses its own payment reference and the same print rates and quantities.",
+        "es": "Cada factura usa su propia referencia de pago y las mismas tarifas y cantidades de impresión.",
+        "fr": "Chaque facture a sa référence de paiement, avec les mêmes tarifs et quantités d’impression.",
+        "pt": "Cada fatura usa a sua referência de pagamento e os mesmos preços e quantidades de impressão."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Print project",
+            "es": "Proyecto de impresión",
+            "fr": "Projet d’impression",
+            "pt": "Projeto de impressão"
+          },
+          "help": {
+            "en": "Title of the publication.",
+            "es": "Título de la publicación.",
+            "fr": "Titre de la publication.",
+            "pt": "Título da publicação."
+          }
+        },
+        {
+          "field": "invoiceNumber",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Invoice number",
+            "es": "Número de factura",
+            "fr": "Numéro de facture",
+            "pt": "Número da fatura"
+          },
+          "help": {
+            "en": "Also used as the bank transfer reference.",
+            "es": "También se usa como referencia de la transferencia.",
+            "fr": "Sert aussi de référence du virement.",
+            "pt": "Também usado como referência da transferência."
+          }
+        },
+        {
+          "field": "purchaseOrder",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Purchase order",
+            "es": "Pedido de compra",
+            "fr": "Bon de commande",
+            "pt": "Pedido de compra"
+          },
+          "help": {
+            "en": "Customer’s order reference.",
+            "es": "Referencia del pedido del cliente.",
+            "fr": "Référence de commande du client.",
+            "pt": "Referência da encomenda do cliente."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Autumn trail map",
+          "invoiceNumber": "FF-2026-185",
+          "purchaseOrder": "PO-6092",
+          "size": "A4"
+        },
+        {
+          "copy": "Orchard guide",
+          "invoiceNumber": "FF-2026-186",
+          "purchaseOrder": "PO-6105"
+        }
+      ]
+    },
+    {
+      "id": "invoice-print",
+      "templateId": "invoice",
+      "name": {
+        "en": "Orchard guide",
+        "es": "Orchard guide",
+        "fr": "Orchard guide",
+        "pt": "Orchard guide"
+      },
+      "suggestedFor": [
+        "invoice"
+      ],
+      "help": {
+        "en": "Each invoice uses its own payment reference and the same print rates and quantities.",
+        "es": "Cada factura usa su propia referencia de pago y las mismas tarifas y cantidades de impresión.",
+        "fr": "Chaque facture a sa référence de paiement, avec les mêmes tarifs et quantités d’impression.",
+        "pt": "Cada fatura usa a sua referência de pagamento e os mesmos preços e quantidades de impressão."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Print project",
+            "es": "Proyecto de impresión",
+            "fr": "Projet d’impression",
+            "pt": "Projeto de impressão"
+          },
+          "help": {
+            "en": "Title of the publication.",
+            "es": "Título de la publicación.",
+            "fr": "Titre de la publication.",
+            "pt": "Título da publicação."
+          }
+        },
+        {
+          "field": "invoiceNumber",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Invoice number",
+            "es": "Número de factura",
+            "fr": "Numéro de facture",
+            "pt": "Número da fatura"
+          },
+          "help": {
+            "en": "Also used as the bank transfer reference.",
+            "es": "También se usa como referencia de la transferencia.",
+            "fr": "Sert aussi de référence du virement.",
+            "pt": "Também usado como referência da transferência."
+          }
+        },
+        {
+          "field": "purchaseOrder",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Purchase order",
+            "es": "Pedido de compra",
+            "fr": "Bon de commande",
+            "pt": "Pedido de compra"
+          },
+          "help": {
+            "en": "Customer’s order reference.",
+            "es": "Referencia del pedido del cliente.",
+            "fr": "Référence de commande du client.",
+            "pt": "Referência da encomenda do cliente."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Orchard guide",
+          "invoiceNumber": "FF-2026-186",
+          "purchaseOrder": "PO-6105",
+          "size": "A4"
+        },
+        {
+          "copy": "Coastal atlas",
+          "invoiceNumber": "FF-2026-187",
+          "purchaseOrder": "PO-6112"
+        }
+      ]
+    },
+    {
+      "id": "invoice-audit",
+      "templateId": "invoice",
+      "name": {
+        "en": "Coastal atlas",
+        "es": "Coastal atlas",
+        "fr": "Coastal atlas",
+        "pt": "Coastal atlas"
+      },
+      "suggestedFor": [
+        "invoice"
+      ],
+      "help": {
+        "en": "Each invoice uses its own payment reference and the same print rates and quantities.",
+        "es": "Cada factura usa su propia referencia de pago y las mismas tarifas y cantidades de impresión.",
+        "fr": "Chaque facture a sa référence de paiement, avec les mêmes tarifs et quantités d’impression.",
+        "pt": "Cada fatura usa a sua referência de pagamento e os mesmos preços e quantidades de impressão."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Print project",
+            "es": "Proyecto de impresión",
+            "fr": "Projet d’impression",
+            "pt": "Projeto de impressão"
+          },
+          "help": {
+            "en": "Title of the publication.",
+            "es": "Título de la publicación.",
+            "fr": "Titre de la publication.",
+            "pt": "Título da publicação."
+          }
+        },
+        {
+          "field": "invoiceNumber",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Invoice number",
+            "es": "Número de factura",
+            "fr": "Numéro de facture",
+            "pt": "Número da fatura"
+          },
+          "help": {
+            "en": "Also used as the bank transfer reference.",
+            "es": "También se usa como referencia de la transferencia.",
+            "fr": "Sert aussi de référence du virement.",
+            "pt": "Também usado como referência da transferência."
+          }
+        },
+        {
+          "field": "purchaseOrder",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Purchase order",
+            "es": "Pedido de compra",
+            "fr": "Bon de commande",
+            "pt": "Pedido de compra"
+          },
+          "help": {
+            "en": "Customer’s order reference.",
+            "es": "Referencia del pedido del cliente.",
+            "fr": "Référence de commande du client.",
+            "pt": "Referência da encomenda do cliente."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Coastal atlas",
+          "invoiceNumber": "FF-2026-187",
+          "purchaseOrder": "PO-6112",
+          "size": "A4"
+        },
+        {
+          "copy": "Autumn trail map",
+          "invoiceNumber": "FF-2026-185",
+          "purchaseOrder": "PO-6092"
+        }
+      ]
+    },
+    {
+      "id": "label-reserve",
+      "templateId": "label",
+      "name": {
+        "en": "Sand",
+        "es": "Sand",
+        "fr": "Sand",
+        "pt": "Sand"
+      },
+      "suggestedFor": [
+        "label"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Sand",
+          "size": [
+            "100mm",
+            "50mm"
+          ]
+        },
+        {
+          "copy": "Olive"
+        }
+      ]
+    },
+    {
+      "id": "label-blend",
+      "templateId": "label",
+      "name": {
+        "en": "Olive",
+        "es": "Olive",
+        "fr": "Olive",
+        "pt": "Olive"
+      },
+      "suggestedFor": [
+        "label"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Olive",
+          "size": [
+            "100mm",
+            "50mm"
+          ]
+        },
+        {
+          "copy": "Slate"
+        }
+      ]
+    },
+    {
+      "id": "label-edition",
+      "templateId": "label",
+      "name": {
+        "en": "Slate",
+        "es": "Slate",
+        "fr": "Slate",
+        "pt": "Slate"
+      },
+      "suggestedFor": [
+        "label"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Slate",
+          "size": [
+            "100mm",
+            "50mm"
+          ]
+        },
+        {
+          "copy": "Sand"
+        }
+      ]
+    },
+    {
+      "id": "labels-dispatch",
+      "templateId": "labels",
+      "name": {
+        "en": "Hillside shop",
+        "es": "Hillside shop",
+        "fr": "Hillside shop",
+        "pt": "Hillside shop"
+      },
+      "suggestedFor": [
+        "labels"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Hillside shop",
+          "size": "A4"
+        },
+        {
+          "copy": "Old Town shop"
+        }
+      ]
+    },
+    {
+      "id": "labels-samples",
+      "templateId": "labels",
+      "name": {
+        "en": "Old Town shop",
+        "es": "Old Town shop",
+        "fr": "Old Town shop",
+        "pt": "Old Town shop"
+      },
+      "suggestedFor": [
+        "labels"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Old Town shop",
+          "size": "A4"
+        },
+        {
+          "copy": "Riverside shop"
+        }
+      ]
+    },
+    {
+      "id": "labels-archive",
+      "templateId": "labels",
+      "name": {
+        "en": "Riverside shop",
+        "es": "Riverside shop",
+        "fr": "Riverside shop",
+        "pt": "Riverside shop"
+      },
+      "suggestedFor": [
+        "labels"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Riverside shop",
+          "size": "A4"
+        },
+        {
+          "copy": "Hillside shop"
+        }
+      ]
+    },
+    {
+      "id": "lookbook-spring",
+      "templateId": "lookbook",
+      "name": {
+        "en": "Spring capsule",
+        "es": "Spring capsule",
+        "fr": "Spring capsule",
+        "pt": "Spring capsule"
+      },
+      "suggestedFor": [
+        "lookbook"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Spring capsule",
+          "size": [
+            "297mm",
+            "210mm"
+          ]
+        },
+        {
+          "copy": "Seaside collection"
+        }
+      ]
+    },
+    {
+      "id": "lookbook-material",
+      "templateId": "lookbook",
+      "name": {
+        "en": "Seaside collection",
+        "es": "Seaside collection",
+        "fr": "Seaside collection",
+        "pt": "Seaside collection"
+      },
+      "suggestedFor": [
+        "lookbook"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Seaside collection",
+          "size": [
+            "297mm",
+            "210mm"
+          ]
+        },
+        {
+          "copy": "Summer line"
+        }
+      ]
+    },
+    {
+      "id": "lookbook-night",
+      "templateId": "lookbook",
+      "name": {
+        "en": "Summer line",
+        "es": "Summer line",
+        "fr": "Summer line",
+        "pt": "Summer line"
+      },
+      "suggestedFor": [
+        "lookbook"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Summer line",
+          "size": [
+            "297mm",
+            "210mm"
+          ]
+        },
+        {
+          "copy": "Spring capsule"
+        }
+      ]
+    },
+    {
+      "id": "magazine-city",
+      "templateId": "magazine",
+      "name": {
+        "en": "Spring 2026",
+        "es": "Spring 2026",
+        "fr": "Spring 2026",
+        "pt": "Spring 2026"
+      },
+      "suggestedFor": [
+        "magazine"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Spring 2026",
+          "size": "A4"
+        },
+        {
+          "copy": "Summer 2026"
+        }
+      ]
+    },
+    {
+      "id": "magazine-garden",
+      "templateId": "magazine",
+      "name": {
+        "en": "Summer 2026",
+        "es": "Summer 2026",
+        "fr": "Summer 2026",
+        "pt": "Summer 2026"
+      },
+      "suggestedFor": [
+        "magazine"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Summer 2026",
+          "size": "A4"
+        },
+        {
+          "copy": "Winter 2026"
+        }
+      ]
+    },
+    {
+      "id": "magazine-makers",
+      "templateId": "magazine",
+      "name": {
+        "en": "Winter 2026",
+        "es": "Winter 2026",
+        "fr": "Winter 2026",
+        "pt": "Winter 2026"
+      },
+      "suggestedFor": [
+        "magazine"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Winter 2026",
+          "size": "A4"
+        },
+        {
+          "copy": "Spring 2026"
+        }
+      ]
+    },
+    {
+      "id": "menu-seasonal",
+      "templateId": "menu",
+      "name": {
+        "en": "Tuesday dinner",
+        "es": "Tuesday dinner",
+        "fr": "Tuesday dinner",
+        "pt": "Tuesday dinner"
+      },
+      "suggestedFor": [
+        "menu"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Tuesday dinner",
+          "size": "A4"
+        },
+        {
+          "copy": "Friday lunch"
+        }
+      ]
+    },
+    {
+      "id": "menu-garden",
+      "templateId": "menu",
+      "name": {
+        "en": "Friday lunch",
+        "es": "Friday lunch",
+        "fr": "Friday lunch",
+        "pt": "Friday lunch"
+      },
+      "suggestedFor": [
+        "menu"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Friday lunch",
+          "size": "A4"
+        },
+        {
+          "copy": "Weekend supper"
+        }
+      ]
+    },
+    {
+      "id": "menu-tasting",
+      "templateId": "menu",
+      "name": {
+        "en": "Weekend supper",
+        "es": "Weekend supper",
+        "fr": "Weekend supper",
+        "pt": "Weekend supper"
+      },
+      "suggestedFor": [
+        "menu"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Weekend supper",
+          "size": "A4"
+        },
+        {
+          "copy": "Tuesday dinner"
+        }
+      ]
+    },
+    {
+      "id": "mixed-practice",
+      "templateId": "mixed",
+      "name": {
+        "en": "Pine shelter",
+        "es": "Pine shelter",
+        "fr": "Pine shelter",
+        "pt": "Pine shelter"
+      },
+      "suggestedFor": [
+        "mixed"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Pine shelter",
+          "size": "css"
+        },
+        {
+          "copy": "West gate"
+        }
+      ]
+    },
+    {
+      "id": "mixed-renewal",
+      "templateId": "mixed",
+      "name": {
+        "en": "West gate",
+        "es": "West gate",
+        "fr": "West gate",
+        "pt": "West gate"
+      },
+      "suggestedFor": [
+        "mixed"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "West gate",
+          "size": "css"
+        },
+        {
+          "copy": "Summit lodge"
+        }
+      ]
+    },
+    {
+      "id": "mixed-digest",
+      "templateId": "mixed",
+      "name": {
+        "en": "Summit lodge",
+        "es": "Summit lodge",
+        "fr": "Summit lodge",
+        "pt": "Summit lodge"
+      },
+      "suggestedFor": [
+        "mixed"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Summit lodge",
+          "size": "css"
+        },
+        {
+          "copy": "Pine shelter"
+        }
+      ]
+    },
+    {
+      "id": "photo-resume-1",
+      "templateId": "photo-resume",
+      "name": {
+        "en": "Lead architect",
+        "es": "Lead architect",
+        "fr": "Lead architect",
+        "pt": "Lead architect"
+      },
+      "suggestedFor": [
+        "photo-resume"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Lead architect",
+          "size": "A4"
+        },
+        {
+          "copy": "Project lead"
+        }
+      ]
+    },
+    {
+      "id": "photo-resume-2",
+      "templateId": "photo-resume",
+      "name": {
+        "en": "Project lead",
+        "es": "Project lead",
+        "fr": "Project lead",
+        "pt": "Project lead"
+      },
+      "suggestedFor": [
+        "photo-resume"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Project lead",
+          "size": "A4"
+        },
+        {
+          "copy": "Design architect"
+        }
+      ]
+    },
+    {
+      "id": "photo-resume-3",
+      "templateId": "photo-resume",
+      "name": {
+        "en": "Design architect",
+        "es": "Design architect",
+        "fr": "Design architect",
+        "pt": "Design architect"
+      },
+      "suggestedFor": [
+        "photo-resume"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Design architect",
+          "size": "A4"
+        },
+        {
+          "copy": "Lead architect"
+        }
+      ]
+    },
+    {
+      "id": "portfolio-civic",
+      "templateId": "portfolio",
+      "name": {
+        "en": "Still life",
+        "es": "Still life",
+        "fr": "Still life",
+        "pt": "Still life"
+      },
+      "suggestedFor": [
+        "portfolio"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Still life",
+          "size": "A4"
+        },
+        {
+          "copy": "Harvest collection"
+        }
+      ]
+    },
+    {
+      "id": "portfolio-interiors",
+      "templateId": "portfolio",
+      "name": {
+        "en": "Harvest collection",
+        "es": "Harvest collection",
+        "fr": "Harvest collection",
+        "pt": "Harvest collection"
+      },
+      "suggestedFor": [
+        "portfolio"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Harvest collection",
+          "size": "A4"
+        },
+        {
+          "copy": "Art direction"
+        }
+      ]
+    },
+    {
+      "id": "portfolio-product",
+      "templateId": "portfolio",
+      "name": {
+        "en": "Art direction",
+        "es": "Art direction",
+        "fr": "Art direction",
+        "pt": "Art direction"
+      },
+      "suggestedFor": [
+        "portfolio"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Art direction",
+          "size": "A4"
+        },
+        {
+          "copy": "Still life"
+        }
+      ]
+    },
+    {
+      "id": "presentation-1",
+      "templateId": "presentation",
+      "name": {
+        "en": "the council",
+        "es": "the council",
+        "fr": "the council",
+        "pt": "the council"
+      },
+      "suggestedFor": [
+        "presentation"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "the council",
+          "size": [
+            "256mm",
+            "144mm"
+          ]
+        },
+        {
+          "copy": "the operator"
+        }
+      ]
+    },
+    {
+      "id": "presentation-2",
+      "templateId": "presentation",
+      "name": {
+        "en": "the operator",
+        "es": "the operator",
+        "fr": "the operator",
+        "pt": "the operator"
+      },
+      "suggestedFor": [
+        "presentation"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "the operator",
+          "size": [
+            "256mm",
+            "144mm"
+          ]
+        },
+        {
+          "copy": "local residents"
+        }
+      ]
+    },
+    {
+      "id": "presentation-3",
+      "templateId": "presentation",
+      "name": {
+        "en": "local residents",
+        "es": "local residents",
+        "fr": "local residents",
+        "pt": "local residents"
+      },
+      "suggestedFor": [
+        "presentation"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "local residents",
+          "size": [
+            "256mm",
+            "144mm"
+          ]
+        },
+        {
+          "copy": "the council"
+        }
+      ]
+    },
+    {
+      "id": "proposal-community",
+      "templateId": "proposal",
+      "name": {
+        "en": "Civic Hall",
+        "es": "Civic Hall",
+        "fr": "Civic Hall",
+        "pt": "Civic Hall"
+      },
+      "suggestedFor": [
+        "proposal"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Civic Hall",
+          "size": "A4"
+        },
+        {
+          "copy": "Library Board"
+        }
+      ]
+    },
+    {
+      "id": "proposal-research",
+      "templateId": "proposal",
+      "name": {
+        "en": "Library Board",
+        "es": "Library Board",
+        "fr": "Library Board",
+        "pt": "Library Board"
+      },
+      "suggestedFor": [
+        "proposal"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Library Board",
+          "size": "A4"
+        },
+        {
+          "copy": "Linden College"
+        }
+      ]
+    },
+    {
+      "id": "proposal-retail",
+      "templateId": "proposal",
+      "name": {
+        "en": "Linden College",
+        "es": "Linden College",
+        "fr": "Linden College",
+        "pt": "Linden College"
+      },
+      "suggestedFor": [
+        "proposal"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Linden College",
+          "size": "A4"
+        },
+        {
+          "copy": "Civic Hall"
+        }
+      ]
+    },
+    {
+      "id": "recipe-flatbread",
+      "templateId": "recipe",
+      "name": {
+        "en": "4 servings",
+        "es": "4 servings",
+        "fr": "4 servings",
+        "pt": "4 servings"
+      },
+      "suggestedFor": [
+        "recipe"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "4 servings",
+          "size": "A5"
+        },
+        {
+          "copy": "4 portions"
+        }
+      ]
+    },
+    {
+      "id": "recipe-garden-bowl",
+      "templateId": "recipe",
+      "name": {
+        "en": "4 portions",
+        "es": "4 portions",
+        "fr": "4 portions",
+        "pt": "4 portions"
+      },
+      "suggestedFor": [
+        "recipe"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "4 portions",
+          "size": "A5"
+        },
+        {
+          "copy": "Serves four"
+        }
+      ]
+    },
+    {
+      "id": "recipe-citrus-cake",
+      "templateId": "recipe",
+      "name": {
+        "en": "Serves four",
+        "es": "Serves four",
+        "fr": "Serves four",
+        "pt": "Serves four"
+      },
+      "suggestedFor": [
+        "recipe"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Serves four",
+          "size": "A5"
+        },
+        {
+          "copy": "4 servings"
+        }
+      ]
+    },
+    {
+      "id": "report-quarter",
+      "templateId": "report",
+      "name": {
+        "en": "Finance committee",
+        "es": "Finance committee",
+        "fr": "Finance committee",
+        "pt": "Finance committee"
+      },
+      "suggestedFor": [
+        "report"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Finance committee",
+          "size": "A4"
+        },
+        {
+          "copy": "Members"
+        }
+      ]
+    },
+    {
+      "id": "report-impact",
+      "templateId": "report",
+      "name": {
+        "en": "Members",
+        "es": "Members",
+        "fr": "Members",
+        "pt": "Members"
+      },
+      "suggestedFor": [
+        "report"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Members",
+          "size": "A4"
+        },
+        {
+          "copy": "Supervisory board"
+        }
+      ]
+    },
+    {
+      "id": "report-research",
+      "templateId": "report",
+      "name": {
+        "en": "Supervisory board",
+        "es": "Supervisory board",
+        "fr": "Supervisory board",
+        "pt": "Supervisory board"
+      },
+      "suggestedFor": [
+        "report"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Supervisory board",
+          "size": "A4"
+        },
+        {
+          "copy": "Finance committee"
+        }
+      ]
+    },
+    {
+      "id": "resume-operations",
+      "templateId": "resume",
+      "name": {
+        "en": "Operations coordinator",
+        "es": "Coordinación de operaciones",
+        "fr": "Coordinateur des opérations",
+        "pt": "Coordenador de operações"
+      },
+      "suggestedFor": [
+        "resume"
+      ],
+      "help": {
+        "en": "Uses editable synthetic resume details in English and Spanish.",
+        "es": "Usa datos ficticios y editables de un currículum en inglés y español.",
+        "fr": "Utilise des informations fictives modifiables de CV en anglais et en espagnol.",
+        "pt": "Usa dados fictícios e editáveis de currículo em inglês e espanhol."
+      },
+      "schema": [
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
+          }
+        },
+        {
+          "field": "name",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Name",
+            "es": "Nombre",
+            "fr": "Nom",
+            "pt": "Nome"
+          }
+        },
+        {
+          "field": "contact",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Contact",
+            "es": "Contacto",
+            "fr": "Coordonnées",
+            "pt": "Contacto"
+          }
+        },
+        {
+          "field": "experienceHeading",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Experience heading",
+            "es": "Título de experiencia",
+            "fr": "Titre de l’expérience",
+            "pt": "Título da experiência"
+          }
+        },
+        {
+          "field": "role",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Role",
+            "es": "Puesto",
+            "fr": "Poste",
+            "pt": "Função"
+          }
+        },
+        {
+          "field": "employerAndDates",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Organization and dates",
+            "es": "Organización y fechas",
+            "fr": "Organisation et dates",
+            "pt": "Organização e datas"
+          }
+        },
+        {
+          "field": "achievement",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "First achievement",
+            "es": "Primer logro",
+            "fr": "Premier accomplissement",
+            "pt": "Primeira conquista"
+          }
+        },
+        {
+          "field": "contribution",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Second achievement",
+            "es": "Segundo logro",
+            "fr": "Deuxième accomplissement",
+            "pt": "Segunda conquista"
+          }
+        },
+        {
+          "field": "educationHeading",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Education heading",
+            "es": "Título de formación",
+            "fr": "Titre de la formation",
+            "pt": "Título da formação"
+          }
+        },
+        {
+          "field": "education",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Studies and graduation date",
+            "es": "Estudios y fecha de graduación",
+            "fr": "Études et date d’obtention du diplôme",
+            "pt": "Estudos e data de conclusão"
+          }
+        },
+        {
+          "field": "skillsHeading",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Skills heading",
+            "es": "Título de competencias",
+            "fr": "Titre des compétences",
+            "pt": "Título das competências"
+          }
+        },
+        {
+          "field": "skills",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Skills",
+            "es": "Competencias",
+            "fr": "Compétences",
+            "pt": "Competências"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          }
+        }
+      ],
+      "data": [
+        {
+          "language": "en",
+          "name": "Mara Soler",
+          "contact": "mara@example.com",
+          "experienceHeading": "Experience",
+          "role": "Service Operations Coordinator",
+          "employerAndDates": "Turia Civic Lab · 2022–2026",
+          "achievement": "Coordinated weekly service requests and tracked delivery dates.",
+          "contribution": "Published clear handover notes for operations and support teams.",
+          "educationHeading": "Education",
+          "education": "Diploma in Business Administration · Vela Training Centre · 2021",
+          "skillsHeading": "Skills",
+          "skills": "Documentation, scheduling and issue tracking",
+          "size": "A4"
+        },
+        {
+          "language": "es",
+          "name": "Mara Soler",
+          "contact": "mara@example.com",
+          "experienceHeading": "Experiencia",
+          "role": "Coordinadora de operaciones",
+          "employerAndDates": "Laboratorio Cívico Turia · 2022–2026",
+          "achievement": "Coordinó las solicitudes semanales y registró las fechas de entrega.",
+          "contribution": "Publicó guías de traspaso para los equipos de operaciones y atención.",
+          "educationHeading": "Formación",
+          "education": "Diploma en Administración de Empresas · Centro de Formación Vela · 2021",
+          "skillsHeading": "Competencias",
+          "skills": "Documentación, planificación y seguimiento de incidencias"
+        }
+      ]
+    },
+    {
+      "id": "resume-design",
+      "templateId": "resume",
+      "name": {
+        "en": "Product designer",
+        "es": "Diseño de producto",
+        "fr": "Designer produit",
+        "pt": "Designer de produto"
+      },
+      "suggestedFor": [
+        "resume"
+      ],
+      "help": {
+        "en": "Uses editable synthetic resume details in English and Spanish.",
+        "es": "Usa datos ficticios y editables de un currículum en inglés y español.",
+        "fr": "Utilise des informations fictives modifiables de CV en anglais et en espagnol.",
+        "pt": "Usa dados fictícios e editáveis de currículo em inglês e espanhol."
+      },
+      "schema": [
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
+          }
+        },
+        {
+          "field": "name",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Name",
+            "es": "Nombre",
+            "fr": "Nom",
+            "pt": "Nome"
+          }
+        },
+        {
+          "field": "contact",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Contact",
+            "es": "Contacto",
+            "fr": "Coordonnées",
+            "pt": "Contacto"
+          }
+        },
+        {
+          "field": "experienceHeading",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Experience heading",
+            "es": "Título de experiencia",
+            "fr": "Titre de l’expérience",
+            "pt": "Título da experiência"
+          }
+        },
+        {
+          "field": "role",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Role",
+            "es": "Puesto",
+            "fr": "Poste",
+            "pt": "Função"
+          }
+        },
+        {
+          "field": "employerAndDates",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Organization and dates",
+            "es": "Organización y fechas",
+            "fr": "Organisation et dates",
+            "pt": "Organização e datas"
+          }
+        },
+        {
+          "field": "achievement",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "First achievement",
+            "es": "Primer logro",
+            "fr": "Premier accomplissement",
+            "pt": "Primeira conquista"
+          }
+        },
+        {
+          "field": "contribution",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Second achievement",
+            "es": "Segundo logro",
+            "fr": "Deuxième accomplissement",
+            "pt": "Segunda conquista"
+          }
+        },
+        {
+          "field": "educationHeading",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Education heading",
+            "es": "Título de formación",
+            "fr": "Titre de la formation",
+            "pt": "Título da formação"
+          }
+        },
+        {
+          "field": "education",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Studies and graduation date",
+            "es": "Estudios y fecha de graduación",
+            "fr": "Études et date d’obtention du diplôme",
+            "pt": "Estudos e data de conclusão"
+          }
+        },
+        {
+          "field": "skillsHeading",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Skills heading",
+            "es": "Título de competencias",
+            "fr": "Titre des compétences",
+            "pt": "Título das competências"
+          }
+        },
+        {
+          "field": "skills",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Skills",
+            "es": "Competencias",
+            "fr": "Compétences",
+            "pt": "Competências"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          }
+        }
+      ],
+      "data": [
+        {
+          "language": "en",
+          "name": "Iris Serra",
+          "contact": "iris@example.com",
+          "experienceHeading": "Experience",
+          "role": "Product Designer",
+          "employerAndDates": "Nacre Design Studio · 2021–2025",
+          "achievement": "Tested service prototypes with volunteers and summarized findings.",
+          "contribution": "Documented reusable interface patterns and accessibility decisions.",
+          "educationHeading": "Education",
+          "education": "Certificate in Interaction Design · Arco Design School · 2020",
+          "skillsHeading": "Skills",
+          "skills": "Prototyping, usability testing and accessible design"
+        },
+        {
+          "language": "es",
+          "name": "Iris Serra",
+          "contact": "iris@example.com",
+          "experienceHeading": "Experiencia",
+          "role": "Diseñadora de producto",
+          "employerAndDates": "Estudio de Diseño Nacre · 2021–2025",
+          "achievement": "Probó prototipos de servicio con voluntarios y resumió los resultados.",
+          "contribution": "Documentó patrones de interfaz reutilizables y decisiones de accesibilidad.",
+          "educationHeading": "Formación",
+          "education": "Certificado en Diseño de Interacción · Escuela de Diseño Arco · 2020",
+          "skillsHeading": "Competencias",
+          "skills": "Prototipado, pruebas de usabilidad y diseño accesible"
+        }
+      ]
+    },
+    {
+      "id": "resume-support",
+      "templateId": "resume",
+      "name": {
+        "en": "Technical support specialist",
+        "es": "Soporte técnico",
+        "fr": "Spécialiste du support technique",
+        "pt": "Especialista de suporte técnico"
+      },
+      "suggestedFor": [
+        "resume"
+      ],
+      "help": {
+        "en": "Uses editable synthetic resume details in English and Spanish.",
+        "es": "Usa datos ficticios y editables de un currículum en inglés y español.",
+        "fr": "Utilise des informations fictives modifiables de CV en anglais et en espagnol.",
+        "pt": "Usa dados fictícios e editáveis de currículo em inglês e espanhol."
+      },
+      "schema": [
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma",
+            "fr": "Langue",
+            "pt": "Idioma"
+          }
+        },
+        {
+          "field": "name",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Name",
+            "es": "Nombre",
+            "fr": "Nom",
+            "pt": "Nome"
+          }
+        },
+        {
+          "field": "contact",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Contact",
+            "es": "Contacto",
+            "fr": "Coordonnées",
+            "pt": "Contacto"
+          }
+        },
+        {
+          "field": "experienceHeading",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Experience heading",
+            "es": "Título de experiencia",
+            "fr": "Titre de l’expérience",
+            "pt": "Título da experiência"
+          }
+        },
+        {
+          "field": "role",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Role",
+            "es": "Puesto",
+            "fr": "Poste",
+            "pt": "Função"
+          }
+        },
+        {
+          "field": "employerAndDates",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Organization and dates",
+            "es": "Organización y fechas",
+            "fr": "Organisation et dates",
+            "pt": "Organização e datas"
+          }
+        },
+        {
+          "field": "achievement",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "First achievement",
+            "es": "Primer logro",
+            "fr": "Premier accomplissement",
+            "pt": "Primeira conquista"
+          }
+        },
+        {
+          "field": "contribution",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Second achievement",
+            "es": "Segundo logro",
+            "fr": "Deuxième accomplissement",
+            "pt": "Segunda conquista"
+          }
+        },
+        {
+          "field": "educationHeading",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Education heading",
+            "es": "Título de formación",
+            "fr": "Titre de la formation",
+            "pt": "Título da formação"
+          }
+        },
+        {
+          "field": "education",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Studies and graduation date",
+            "es": "Estudios y fecha de graduación",
+            "fr": "Études et date d’obtention du diplôme",
+            "pt": "Estudos e data de conclusão"
+          }
+        },
+        {
+          "field": "skillsHeading",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Skills heading",
+            "es": "Título de competencias",
+            "fr": "Titre des compétences",
+            "pt": "Título das competências"
+          }
+        },
+        {
+          "field": "skills",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Skills",
+            "es": "Competencias",
+            "fr": "Compétences",
+            "pt": "Competências"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          }
+        }
+      ],
+      "data": [
+        {
+          "language": "en",
+          "name": "Leo Acosta",
+          "contact": "leo@example.com",
+          "experienceHeading": "Experience",
+          "role": "Technical Support Specialist",
+          "employerAndDates": "Delta Support Desk · 2020–2025",
+          "achievement": "Investigated incoming requests and recorded clear troubleshooting steps.",
+          "contribution": "Maintained setup guides and checked instructions against new releases.",
+          "educationHeading": "Education",
+          "education": "Diploma in Information Systems · Llevant Technical School · 2019",
+          "skillsHeading": "Skills",
+          "skills": "Troubleshooting, technical writing and incident triage"
+        },
+        {
+          "language": "es",
+          "name": "Leo Acosta",
+          "contact": "leo@example.com",
+          "experienceHeading": "Experiencia",
+          "role": "Especialista en soporte técnico",
+          "employerAndDates": "Servicio de Soporte Delta · 2020–2025",
+          "achievement": "Investigó las solicitudes y registró pasos claros de diagnóstico.",
+          "contribution": "Mantuvo las guías de instalación y las comprobó en cada versión.",
+          "educationHeading": "Formación",
+          "education": "Diploma en Sistemas de Información · Escuela Técnica Llevant · 2019",
+          "skillsHeading": "Competencias",
+          "skills": "Diagnóstico, redacción técnica y clasificación de incidencias"
+        }
+      ]
+    },
+    {
+      "id": "service-agreement-1",
+      "templateId": "service-agreement",
+      "name": {
+        "en": "Harbour atlas",
+        "es": "Harbour atlas",
+        "fr": "Harbour atlas",
+        "pt": "Harbour atlas"
+      },
+      "suggestedFor": [
+        "service-agreement"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Harbour atlas",
+          "size": "A4"
+        },
+        {
+          "copy": "The Island guide"
+        }
+      ]
+    },
+    {
+      "id": "service-agreement-2",
+      "templateId": "service-agreement",
+      "name": {
+        "en": "The Island guide",
+        "es": "The Island guide",
+        "fr": "The Island guide",
+        "pt": "The Island guide"
+      },
+      "suggestedFor": [
+        "service-agreement"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "The Island guide",
+          "size": "A4"
+        },
+        {
+          "copy": "North Bay booklet"
+        }
+      ]
+    },
+    {
+      "id": "service-agreement-3",
+      "templateId": "service-agreement",
+      "name": {
+        "en": "North Bay booklet",
+        "es": "North Bay booklet",
+        "fr": "North Bay booklet",
+        "pt": "North Bay booklet"
+      },
+      "suggestedFor": [
+        "service-agreement"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "North Bay booklet",
+          "size": "A4"
+        },
+        {
+          "copy": "Harbour atlas"
+        }
+      ]
+    },
+    {
+      "id": "shipping-label-priority",
+      "templateId": "shipping-label",
+      "name": {
+        "en": "Rita Torres",
+        "es": "Rita Torres",
+        "fr": "Rita Torres",
+        "pt": "Rita Torres"
+      },
+      "suggestedFor": [
+        "shipping-label"
+      ],
+      "help": {
+        "en": "Compare Barcelona addresses on sample labels. All share one demo barcode.",
+        "es": "Compara direcciones de Barcelona en etiquetas de muestra. Todas comparten un código de barras de prueba.",
+        "fr": "Comparez des adresses à Barcelone sur des étiquettes avec un même code-barres de démonstration.",
+        "pt": "Compare moradas de Barcelona em etiquetas de exemplo com o mesmo código de barras de demonstração."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Recipient",
+            "es": "Destinatario",
+            "fr": "Destinataire",
+            "pt": "Destinatário"
+          },
+          "help": {
+            "en": "Full name on the parcel.",
+            "es": "Nombre completo en el paquete.",
+            "fr": "Nom complet sur le colis.",
+            "pt": "Nome completo na encomenda."
+          }
+        },
+        {
+          "field": "street",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Street address",
+            "es": "Dirección",
+            "fr": "Adresse",
+            "pt": "Morada"
+          },
+          "help": {
+            "en": "Include the building number.",
+            "es": "Incluye el número del edificio.",
+            "fr": "Indiquez le numéro de l’immeuble.",
+            "pt": "Inclua o número do edifício."
+          }
+        },
+        {
+          "field": "postalCode",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Postal code",
+            "es": "Código postal",
+            "fr": "Code postal",
+            "pt": "Código postal"
+          },
+          "help": {
+            "en": "Keep the initial zero.",
+            "es": "Conserva el cero inicial.",
+            "fr": "Conservez le zéro initial.",
+            "pt": "Mantenha o zero inicial."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Rita Torres",
+          "street": "18 Carrer del Rec",
+          "postalCode": "08003",
+          "size": [
+            "100mm",
+            "150mm"
+          ]
+        },
+        {
+          "copy": "Max Miller",
+          "street": "72 Carrer de Sants",
+          "postalCode": "08014"
+        }
+      ]
+    },
+    {
+      "id": "shipping-label-sample",
+      "templateId": "shipping-label",
+      "name": {
+        "en": "Max Miller",
+        "es": "Max Miller",
+        "fr": "Max Miller",
+        "pt": "Max Miller"
+      },
+      "suggestedFor": [
+        "shipping-label"
+      ],
+      "help": {
+        "en": "Compare Barcelona addresses on sample labels. All share one demo barcode.",
+        "es": "Compara direcciones de Barcelona en etiquetas de muestra. Todas comparten un código de barras de prueba.",
+        "fr": "Comparez des adresses à Barcelone sur des étiquettes avec un même code-barres de démonstration.",
+        "pt": "Compare moradas de Barcelona em etiquetas de exemplo com o mesmo código de barras de demonstração."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Recipient",
+            "es": "Destinatario",
+            "fr": "Destinataire",
+            "pt": "Destinatário"
+          },
+          "help": {
+            "en": "Full name on the parcel.",
+            "es": "Nombre completo en el paquete.",
+            "fr": "Nom complet sur le colis.",
+            "pt": "Nome completo na encomenda."
+          }
+        },
+        {
+          "field": "street",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Street address",
+            "es": "Dirección",
+            "fr": "Adresse",
+            "pt": "Morada"
+          },
+          "help": {
+            "en": "Include the building number.",
+            "es": "Incluye el número del edificio.",
+            "fr": "Indiquez le numéro de l’immeuble.",
+            "pt": "Inclua o número do edifício."
+          }
+        },
+        {
+          "field": "postalCode",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Postal code",
+            "es": "Código postal",
+            "fr": "Code postal",
+            "pt": "Código postal"
+          },
+          "help": {
+            "en": "Keep the initial zero.",
+            "es": "Conserva el cero inicial.",
+            "fr": "Conservez le zéro initial.",
+            "pt": "Mantenha o zero inicial."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Max Miller",
+          "street": "72 Carrer de Sants",
+          "postalCode": "08014",
+          "size": [
+            "100mm",
+            "150mm"
+          ]
+        },
+        {
+          "copy": "Eva Costa",
+          "street": "31 Carrer de Verdi",
+          "postalCode": "08012"
+        }
+      ]
+    },
+    {
+      "id": "shipping-label-international",
+      "templateId": "shipping-label",
+      "name": {
+        "en": "Eva Costa",
+        "es": "Eva Costa",
+        "fr": "Eva Costa",
+        "pt": "Eva Costa"
+      },
+      "suggestedFor": [
+        "shipping-label"
+      ],
+      "help": {
+        "en": "Compare Barcelona addresses on sample labels. All share one demo barcode.",
+        "es": "Compara direcciones de Barcelona en etiquetas de muestra. Todas comparten un código de barras de prueba.",
+        "fr": "Comparez des adresses à Barcelone sur des étiquettes avec un même code-barres de démonstration.",
+        "pt": "Compare moradas de Barcelona em etiquetas de exemplo com o mesmo código de barras de demonstração."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Recipient",
+            "es": "Destinatario",
+            "fr": "Destinataire",
+            "pt": "Destinatário"
+          },
+          "help": {
+            "en": "Full name on the parcel.",
+            "es": "Nombre completo en el paquete.",
+            "fr": "Nom complet sur le colis.",
+            "pt": "Nome completo na encomenda."
+          }
+        },
+        {
+          "field": "street",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Street address",
+            "es": "Dirección",
+            "fr": "Adresse",
+            "pt": "Morada"
+          },
+          "help": {
+            "en": "Include the building number.",
+            "es": "Incluye el número del edificio.",
+            "fr": "Indiquez le numéro de l’immeuble.",
+            "pt": "Inclua o número do edifício."
+          }
+        },
+        {
+          "field": "postalCode",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Postal code",
+            "es": "Código postal",
+            "fr": "Code postal",
+            "pt": "Código postal"
+          },
+          "help": {
+            "en": "Keep the initial zero.",
+            "es": "Conserva el cero inicial.",
+            "fr": "Conservez le zéro initial.",
+            "pt": "Mantenha o zero inicial."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Eva Costa",
+          "street": "31 Carrer de Verdi",
+          "postalCode": "08012",
+          "size": [
+            "100mm",
+            "150mm"
+          ]
+        },
+        {
+          "copy": "Rita Torres",
+          "street": "18 Carrer del Rec",
+          "postalCode": "08003"
+        }
+      ]
+    },
+    {
+      "id": "unicode-global",
+      "templateId": "unicode",
+      "name": {
+        "en": "Information",
+        "es": "Information",
+        "fr": "Information",
+        "pt": "Information"
+      },
+      "suggestedFor": [
+        "unicode"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Information",
+          "size": "A5"
+        },
+        {
+          "copy": "Reception"
+        }
+      ]
+    },
+    {
+      "id": "unicode-type",
+      "templateId": "unicode",
+      "name": {
+        "en": "Reception",
+        "es": "Reception",
+        "fr": "Reception",
+        "pt": "Reception"
+      },
+      "suggestedFor": [
+        "unicode"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Reception",
+          "size": "A5"
+        },
+        {
+          "copy": "Tickets"
+        }
+      ]
+    },
+    {
+      "id": "unicode-access",
+      "templateId": "unicode",
+      "name": {
+        "en": "Tickets",
+        "es": "Tickets",
+        "fr": "Tickets",
+        "pt": "Tickets"
+      },
+      "suggestedFor": [
+        "unicode"
+      ],
+      "help": {
+        "en": "Replace the editable text with each row of data.",
+        "es": "Sustituye el campo editable por cada fila de datos.",
+        "fr": "Remplace le champ modifiable pour chaque ligne.",
+        "pt": "Substitui o campo editável a cada linha."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante",
+            "fr": "Texte de la variante",
+            "pt": "Texto da variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante.",
+            "fr": "Texte traduit affiché pour cette variante.",
+            "pt": "Texto traduzido apresentado nesta variante."
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página",
+            "fr": "Format de page",
+            "pt": "Tamanho da página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila.",
+            "fr": "Valeur facultative pour cet élément.",
+            "pt": "Valor opcional para este item."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Tickets",
+          "size": "A5"
+        },
+        {
+          "copy": "Information"
+        }
+      ]
+    }
+  ]
+}
