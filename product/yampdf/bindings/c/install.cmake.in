@@ -1,0 +1,23 @@
+# The Conan recipe and vcpkg overlay both install this exact release archive.
+cmake_minimum_required(VERSION 3.19)
+if(NOT IS_ABSOLUTE "${YAMPDF_PREFIX}" OR NOT YAMPDF_VERSION STREQUAL "@VERSION@")
+  message(FATAL_ERROR "Expected an absolute install prefix and the staged YamPdf version")
+endif()
+set(archive "${CMAKE_CURRENT_LIST_DIR}/@SDK@.tar.gz")
+file(SHA256 "${archive}" actual)
+if(NOT actual STREQUAL "@SHA256@")
+  message(FATAL_ERROR "YamPdf native SDK digest mismatch")
+endif()
+
+# Keep the signed layout intact. Forward CMake discovery to its own config files.
+set(share "${YAMPDF_PREFIX}/share/yampdf")
+set(sdk "${share}/@SDK@")
+if(EXISTS "${sdk}")
+  message(FATAL_ERROR "Refusing to overwrite an existing SDK")
+endif()
+file(ARCHIVE_EXTRACT INPUT "${archive}" DESTINATION "${share}")
+foreach(config YamPdfConfig.cmake YamPdfConfigVersion.cmake)
+  file(WRITE "${share}/${config}" "include(\"\${CMAKE_CURRENT_LIST_DIR}/@SDK@/lib/cmake/YamPdf/${config}\")\n")
+endforeach()
+file(COPY "${sdk}/include/yampdf.h" DESTINATION "${YAMPDF_PREFIX}/include")
+configure_file("${sdk}/LICENSE" "${share}/copyright" COPYONLY)
