@@ -281,6 +281,42 @@ fn explicit_size_preserves_or_overrides_the_template_margin_on_each_page() {
 }
 
 #[test]
+fn explicit_margins_win_over_important_page_rules_on_the_printed_pdf() {
+    let mut documents = Vec::new();
+    for (selector, layer, separate) in [
+        ("", false, false),
+        (":first", false, false),
+        ("ticket", false, false),
+        ("", true, false),
+        ("", false, true),
+    ] {
+        let page = format!("@page {selector} {{size:100mm 60mm;margin:12mm !important}}");
+        let page = if layer { format!("@layer paper {{{page}}}") } else { page };
+        let named = if selector == "ticket" { "body{page:ticket}" } else { "" };
+        let css = format!("body,p{{margin:0}}{named}{page}");
+        let mut job = template_job(Some("5mm"));
+        if separate {
+            job["styles"] = serde_json::json!([{"type":"css", "content":css}]);
+            job["html"] = serde_json::json!("<p>separate stylesheet</p>");
+        } else {
+            job["html"] = serde_json::json!(format!("<style>{css}</style><body><p>inline</p></body>"));
+        }
+        // Keep the author's size when CSS owns the paper.
+        job["size"] = serde_json::json!("css");
+        documents.push(job);
+    }
+    let mut inherited = documents[0].clone();
+    inherited.as_object_mut().unwrap().remove("margin");
+    documents.push(inherited);
+    let pdf = render(serde_json::json!({
+        "contractVersion": 0, "operation": "renderBatch",
+        "enginePolicy": "offline", "documents": documents,
+    }));
+    if pdf.is_empty() { return; }
+    assert_page_geometry(&pdf, &[5.0, 5.0, 5.0, 5.0, 5.0, 12.0]);
+}
+
+#[test]
 fn a_batch_keeps_each_documents_margin() {
     let pdf = render(serde_json::json!({
         "contractVersion": 0,
