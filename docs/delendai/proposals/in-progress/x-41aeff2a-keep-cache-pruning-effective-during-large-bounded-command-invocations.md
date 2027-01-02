@@ -2,7 +2,7 @@
 id: x-41aeff2a
 title: "Keep cache pruning effective during large bounded command invocations"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2027-01-02
