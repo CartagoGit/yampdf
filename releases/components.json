@@ -1,0 +1,403 @@
+{
+  "$comment": "Component registry \u2014 the single source of truth for what YamPdf releases, where it lives, what it depends on and how it is versioned. Consumed by the deterministic Release Engine (tools/scripts/release/engine/). Nothing here is advisory: the engine reads it, the CI audit checks it, and the owner never edits versions by hand.",
+  "schemaVersion": 1,
+  "components": {
+    "core": {
+      "title": "YamPdf Rust core",
+      "path": "product/yampdf/core",
+      "packageReadme": "product/yampdf/core/README.md",
+      "kind": "rust",
+      "registry": "crates.io",
+      "manifest": "product/yampdf/core/Cargo.toml",
+      "versionField": "package.version",
+      "tagPrefix": "core/v",
+      "dependsOn": [],
+      "productionInputs": [
+        "tools/scripts/package/native-sdk-readme.service.ts",
+        "tools/scripts/package/package-source-link.service.ts"
+      ],
+      "publishable": true,
+      "publicApi": [
+        "product/yampdf/core/src/lib.rs",
+        "product/yampdf/core/include/yampdf.h"
+      ],
+      "contract": [
+        "product/yampdf/core/contract/job.schema.json",
+        "product/yampdf/core/src/transport"
+      ],
+      "validations": [
+        "cargo-test",
+        "fixtures",
+        "pdf-parity",
+        "planner-parity",
+        "styles-package",
+        "slim-package-smoke"
+      ]
+    },
+    "ts": {
+      "title": "YamPdf TypeScript/JavaScript binding",
+      "path": "product/yampdf/bindings/ts",
+      "packageReadme": "product/yampdf/bindings/ts/README.md",
+      "kind": "typescript",
+      "registry": "npm",
+      "manifest": "product/yampdf/bindings/ts/package.json",
+      "versionField": "version",
+      "tagPrefix": "ts/v",
+      "dependsOn": [
+        "core"
+      ],
+      "publishable": true,
+      "publicApi": [
+        "product/yampdf/bindings/ts/src/index.ts",
+        "product/yampdf/bindings/ts/src/version.service.ts"
+      ],
+      "productionInputs": [
+        "libs/native/platform-package.service.ts",
+        "product/yampdf/core/contract/job.schema.json",
+        "tools/scripts/package/prepare-npm-candidate.script.ts",
+        "tools/scripts/package/npm-package-readme.service.ts",
+        "tools/scripts/package/package-source-link.service.ts"
+      ],
+      "validations": [
+        "ts-suite",
+        "node-smoke",
+        "node18-offline-smoke",
+        "slim-package-smoke",
+        "worker-parity"
+      ],
+      "contract": [
+        "product/yampdf/core/src/transport"
+      ]
+    },
+    "python": {
+      "title": "YamPdf Python binding",
+      "path": "product/yampdf/bindings/python",
+      "packageReadme": "product/yampdf/bindings/python/README.md",
+      "kind": "python",
+      "registry": "pypi",
+      "manifest": "product/yampdf/bindings/python/pyproject.toml",
+      "versionField": "project.version",
+      "tagPrefix": "python/v",
+      "dependsOn": [
+        "core"
+      ],
+      "publishable": true,
+      "publicApi": [
+        "product/yampdf/bindings/python/src/yampdf/client.py"
+      ],
+      "productionInputs": [
+        "tools/scripts/package/package-source-link.service.ts"
+      ],
+      "validations": [
+        "python-suite",
+        "worker-parity"
+      ],
+      "contract": [
+        "product/yampdf/core/src/transport"
+      ]
+    },
+    "php": {
+      "title": "YamPdf PHP binding",
+      "path": "product/yampdf/bindings/php",
+      "packageReadme": "product/yampdf/bindings/php/README.md",
+      "kind": "php",
+      "registry": "packagist",
+      "manifest": "product/yampdf/bindings/php/composer.json",
+      "versionField": "version",
+      "tagPrefix": "php/v",
+      "dependsOn": [
+        "core"
+      ],
+      "publishable": true,
+      "publicApi": [
+        "product/yampdf/bindings/php/src/Client.php",
+        "product/yampdf/bindings/php/src/functions.php",
+        "product/yampdf/bindings/php/src/VersionConstant.php"
+      ],
+      "validations": [
+        "php-suite",
+        "worker-parity"
+      ],
+      "contract": [
+        "product/yampdf/core/src/transport"
+      ],
+      "composerVersionAlias": true,
+      "productionInputs": [
+        "composer.json"
+      ],
+      "composerAliasQualification": "installed-default-render-v1"
+    },
+    "go": {
+      "title": "YamPdf Go SDK",
+      "path": "product/yampdf/bindings/go",
+      "packageReadme": "product/yampdf/bindings/go/README.md",
+      "kind": "go",
+      "versionSource": "ledger",
+      "workerManifest": "product/yampdf/bindings/go/worker-assets.json",
+      "registry": "go-modules",
+      "manifest": null,
+      "versionField": null,
+      "tagPrefix": "go/v",
+      "goModuleRepository": "github.com/CartagoGit/yampdf",
+      "dependsOn": [
+        "core"
+      ],
+      "publishable": true,
+      "publicApi": [
+        "product/yampdf/bindings/go/api.snapshot.json"
+      ],
+      "validations": [
+        "slim-package-smoke"
+      ]
+    },
+    "dotnet": {
+      "title": "YamPdf .NET SDK",
+      "path": "product/yampdf/bindings/dotnet",
+      "packageReadme": "product/yampdf/bindings/dotnet/src/README.md",
+      "kind": "dotnet",
+      "versionSource": "ledger",
+      "workerManifest": "product/yampdf/bindings/dotnet/src/worker-assets.json",
+      "registry": "nuget.org",
+      "manifest": null,
+      "versionField": null,
+      "tagPrefix": "dotnet/v",
+      "dependsOn": [
+        "core"
+      ],
+      "publishable": true,
+      "publicApi": [
+        "product/yampdf/bindings/dotnet/api.snapshot.json"
+      ],
+      "validations": [
+        "slim-package-smoke"
+      ]
+    },
+    "java": {
+      "title": "YamPdf Java SDK",
+      "path": "product/yampdf/bindings/java",
+      "packageReadme": "product/yampdf/bindings/java/README.md",
+      "kind": "java",
+      "versionSource": "ledger",
+      "workerManifest": "product/yampdf/bindings/java/src/main/resources/io/yampdf/worker-assets.json",
+      "registry": "maven-central",
+      "manifest": null,
+      "versionField": null,
+      "tagPrefix": "java/v",
+      "dependsOn": [
+        "core"
+      ],
+      "publishable": true,
+      "publicApi": [
+        "product/yampdf/bindings/java/api.snapshot.json"
+      ],
+      "validations": [
+        "slim-package-smoke"
+      ]
+    },
+    "ruby": {
+      "title": "YamPdf Ruby SDK",
+      "path": "product/yampdf/bindings/ruby",
+      "packageReadme": "product/yampdf/bindings/ruby/README.md",
+      "kind": "ruby",
+      "versionSource": "ledger",
+      "workerManifest": "product/yampdf/bindings/ruby/lib/yampdf/worker-assets.json",
+      "registry": "rubygems",
+      "manifest": null,
+      "versionField": null,
+      "tagPrefix": "ruby/v",
+      "dependsOn": [
+        "core"
+      ],
+      "publishable": true,
+      "publicApi": [
+        "product/yampdf/bindings/ruby/api.snapshot.json"
+      ],
+      "productionInputs": [
+        "tools/scripts/package/ruby-registry-candidate.script.ts"
+      ],
+      "validations": [
+        "ruby-candidate-rehearsal"
+      ]
+    },
+    "preview": {
+      "title": "YamPdf Preview",
+      "path": "apps/preview",
+      "kind": "typescript",
+      "registry": null,
+      "manifest": null,
+      "versionField": null,
+      "tagPrefix": "preview/v",
+      "dependsOn": [
+        "core"
+      ],
+      "publishable": false,
+      "publicApi": [],
+      "productionInputs": [
+        "assets/languages",
+        "libs/app-shell",
+        "libs/capabilities",
+        "libs/native/image-evidence.model.ts",
+        "libs/native/platform-package.service.ts",
+        "libs/native/product-path.helper.ts",
+        "product/yampdf/bindings/c/capability.json",
+        "product/yampdf/bindings/dotnet/capability.json",
+        "product/yampdf/bindings/go/capability.json",
+        "product/yampdf/bindings/java/capability.json",
+        "product/yampdf/bindings/php/capability.json",
+        "product/yampdf/bindings/python/capability.json",
+        "product/yampdf/bindings/ts/capability.json",
+        "product/yampdf/bindings/ts/src/client.service.ts",
+        "product/yampdf/bindings/ts/src/index.ts",
+        "product/yampdf/bindings/ts/src/worker-frame.service.ts",
+        "product/yampdf/core/contract/capability.registry.json",
+        "product/yampdf/core/contract/job.schema.json",
+        "libs/native/chrome-toolchain.helper.ts",
+        "libs/native/native.helper.ts",
+        "tools/scripts/rust/native-auxiliary-monitor.script.ts"
+      ],
+      "validations": [
+        "preview-suite"
+      ],
+      "contract": [
+        "product/yampdf/core/src/transport"
+      ]
+    },
+    "runner": {
+      "title": "YamPdf local script runner",
+      "path": "apps/runner",
+      "kind": "typescript",
+      "registry": null,
+      "manifest": null,
+      "versionField": null,
+      "tagPrefix": "runner/v",
+      "dependsOn": [
+        "ts"
+      ],
+      "publishable": false,
+      "publicApi": [],
+      "validations": [
+        "bindings-tier1"
+      ]
+    },
+    "benchmarks": {
+      "title": "YamPdf Benchmarks Studio",
+      "path": "apps/benchmarks",
+      "kind": "typescript",
+      "registry": null,
+      "manifest": null,
+      "versionField": null,
+      "tagPrefix": "benchmarks/v",
+      "dependsOn": [],
+      "publishable": false,
+      "publicApi": [],
+      "productionInputs": [
+        "assets/languages",
+        "libs/app-shell",
+        "libs/benchmark-contract",
+        "apps/docs/src/server/build.script.ts"
+      ],
+      "validations": [
+        "docs-suite"
+      ]
+    },
+    "downloads": {
+      "title": "YamPdf package downloads",
+      "path": "apps/downloads",
+      "kind": "typescript",
+      "registry": null,
+      "manifest": null,
+      "versionField": null,
+      "tagPrefix": "downloads/v",
+      "dependsOn": [],
+      "publishable": false,
+      "publicApi": [],
+      "productionInputs": [
+        "assets/languages",
+        "libs/app-shell",
+        "libs/package-downloads",
+        "apps/docs/src"
+      ],
+      "validations": [
+        "docs"
+      ]
+    },
+    "docs": {
+      "title": "YamPdf Documentation dashboard",
+      "path": "apps/docs",
+      "kind": "typescript",
+      "registry": null,
+      "manifest": null,
+      "versionField": null,
+      "tagPrefix": "docs/v",
+      "dependsOn": [
+        "preview",
+        "benchmarks",
+        "downloads"
+      ],
+      "publishable": false,
+      "publicApi": [],
+      "productionInputs": [
+        "assets/languages",
+        "libs/app-shell",
+        "libs/benchmark-contract",
+        "libs/capabilities",
+        "libs/package-downloads",
+        "apps/benchmarks/src",
+        "apps/downloads/src",
+        "product/yampdf/bindings/c/capability.json",
+        "product/yampdf/bindings/dotnet/capability.json",
+        "product/yampdf/bindings/go/capability.json",
+        "product/yampdf/bindings/java/capability.json",
+        "product/yampdf/bindings/php/capability.json",
+        "product/yampdf/bindings/python/capability.json",
+        "product/yampdf/bindings/ts/capability.json",
+        "product/yampdf/core/contract/capability.registry.json"
+      ],
+      "validations": [
+        "docs-suite"
+      ]
+    },
+    "external-mcp": {
+      "title": "YamPdf external MCP server",
+      "path": "apps/external-mcp",
+      "kind": "typescript",
+      "registry": null,
+      "manifest": null,
+      "versionField": null,
+      "tagPrefix": "external-mcp/v",
+      "dependsOn": [
+        "ts",
+        "core"
+      ],
+      "publishable": false,
+      "publicApi": [],
+      "productionInputs": [
+        "libs/capabilities/capability-compiler.service.ts",
+        "libs/capabilities/capability.model.ts",
+        "libs/capabilities/sdk-c-source.service.ts",
+        "libs/capabilities/sdk-execution.model.ts",
+        "libs/capabilities/sdk-operation-examples.service.ts",
+        "libs/capabilities/sdk-source.registry.ts",
+        "libs/native/java-toolchain.helper.ts",
+        "libs/native/product-path.helper.ts",
+        "libs/package-downloads/downloads.model.ts",
+        "libs/package-downloads/downloads.registry.ts",
+        "libs/package-downloads/native-distribution.service.ts",
+        "libs/package-downloads/ruby-public-evidence.service.ts",
+        "product/yampdf/bindings/ts/src/worker-frame.service.ts",
+        "product/yampdf/bindings/ts/src/version.constant.ts",
+        "product/yampdf/bindings/c/capability.json",
+        "product/yampdf/bindings/dotnet/capability.json",
+        "product/yampdf/bindings/go/capability.json",
+        "product/yampdf/bindings/java/capability.json",
+        "product/yampdf/bindings/php/capability.json",
+        "product/yampdf/bindings/python/capability.json",
+        "product/yampdf/bindings/ts/capability.json",
+        "product/yampdf/core/contract/capability.registry.json"
+      ],
+      "validations": [
+        "mcp-suite"
+      ]
+    }
+  }
+}

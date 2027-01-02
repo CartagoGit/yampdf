@@ -1,0 +1,415 @@
+@use './theme';
+@use './select';
+@use './primitives' as primitives;
+
+.app-action {
+	@include primitives.action-control;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-2);
+	text-decoration: none;
+
+	&:hover:not(:disabled) { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+	&:active:not(:disabled) { transform: translateY(1px); }
+	&:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+}
+
+.app-shell {
+	&__skip {
+		position: fixed;
+		inset: var(--space-3) auto auto var(--space-3);
+		z-index: 80;
+		box-sizing: border-box;
+		max-inline-size: calc(100% - 2 * var(--space-3));
+		padding: var(--space-2) var(--space-3);
+		color: var(--accent-ink);
+		background: var(--accent);
+		border-radius: var(--radius-md);
+		transform: translateY(calc(-100% - var(--space-3)));
+
+		&:focus { transform: none; outline: 2px solid var(--focus); outline-offset: 3px; }
+	}
+
+	&__workspace {
+		// Leave room for the sticky header when its controls wrap on narrow screens.
+		scroll-margin-block-start: 50vh;
+
+		&:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+	}
+
+	&__bar {
+		top: 0;
+		z-index: 40;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-4);
+		min-height: 74px;
+		padding: var(--space-3) 0;
+		margin: 0 0 var(--bar-gap);
+		// Start opaque so text never shows through on browsers without backdrop blur.
+		background: var(--surface);
+		@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+			background: color-mix(in srgb, var(--surface) 88%, transparent);
+			-webkit-backdrop-filter: blur(18px);
+			backdrop-filter: blur(18px);
+		}
+		animation: rise var(--speed-slow) var(--motion-emphasized) both;
+
+		&--sticky { position: sticky; }
+	}
+
+	&__identity {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		min-width: 0;
+	}
+
+	&__brand {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		min-width: 260px;
+		color: var(--ink);
+		text-decoration: none;
+	}
+
+	&__home {
+		min-width: 0;
+		color: inherit;
+		text-decoration: none;
+	}
+
+	&__banner-disclosure {
+		position: relative;
+		flex: 0 0 auto;
+	}
+
+	&__mark {
+		position: relative;
+		display: block;
+		width: 52px;
+		height: 52px;
+		list-style: none;
+		border-radius: var(--radius-md);
+		cursor: pointer;
+
+		&::-webkit-details-marker { display: none; }
+		&:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+
+		&::after {
+			position: absolute;
+			inset: auto 0 0 auto;
+			width: 8px;
+			height: 8px;
+			border-inline-end: 2px solid var(--accent-text);
+			border-block-end: 2px solid var(--accent-text);
+			content: '';
+		}
+	}
+
+	&__banner-preview {
+		position: absolute;
+		inset: calc(100% + var(--space-2)) auto auto 0;
+		z-index: 60;
+		width: min(36rem, calc(100vw - 3 * var(--space-4)));
+		padding: var(--space-2);
+		border: 1px solid var(--line);
+		border-radius: var(--radius-lg);
+		background: var(--panel);
+		box-shadow: 0 12px 28px var(--shadow);
+		animation: rise var(--speed) var(--motion-standard) both;
+	}
+
+	&__banner-image {
+		display: block;
+		width: 100%;
+		height: auto;
+		border-radius: var(--radius-md);
+	}
+
+	&__logo {
+		display: block;
+		width: 52px;
+		height: 52px;
+		filter: drop-shadow(0 5px 10px color-mix(in srgb, var(--surface-deep) 72%, transparent));
+		transition: transform var(--speed-slow) var(--motion-emphasized), filter var(--speed-theme) var(--motion-standard);
+	}
+
+	&__brand:hover &__logo { transform: translateY(-1px) rotate(-2deg); }
+
+	&__brand-copy {
+		display: block;
+		min-width: 0;
+
+		.app-shell__name {
+			margin: 0;
+			font-family: var(--font-display);
+			font-weight: 700;
+			display: flex;
+			align-items: center;
+			gap: var(--space-2);
+			font-size: 1.45rem;
+			letter-spacing: 0;
+			line-height: 1.15;
+		}
+
+		.brand-wordmark { white-space: nowrap; }
+		.brand-wordmark strong { font-weight: 700; color: var(--accent); }
+
+		.brand-mode {
+			padding-left: var(--space-2);
+			border-left: 1px solid var(--line);
+			font-family: var(--font-ui);
+			font-size: .8rem;
+			font-weight: 600;
+			color: var(--muted);
+			overflow-wrap: anywhere;
+		}
+
+		.sub {
+			display: block;
+			margin: 3px 0 0;
+			font-size: .875rem;
+			color: var(--muted);
+			overflow-wrap: anywhere;
+		}
+	}
+
+	&__tools {
+		display: flex;
+		align-items: flex-end;
+		justify-content: flex-end;
+		gap: var(--space-4);
+		min-width: 0;
+	}
+
+	&__controls {
+		display: grid;
+		width: auto;
+		gap: var(--space-2);
+		align-items: end;
+		padding: var(--space-1);
+		border: 0;
+		border-radius: 0;
+		background: transparent;
+
+		.field-label { min-height: 14px; font-size: .72rem; }
+
+		.dd-btn {
+			min-height: var(--control-height);
+			font-size: .9rem;
+			padding: 5px 8px;
+		}
+
+		&--compact { grid-template-columns: repeat(2, minmax(0, 144px)); }
+	}
+
+	&__destination-icon { flex: none; }
+	&__navigation {
+		display: grid;
+		grid-auto-flow: column;
+		grid-auto-columns: minmax(0, auto);
+		flex: 1;
+		align-items: stretch;
+		justify-content: center;
+		gap: var(--space-1);
+		min-width: 0;
+
+		a {
+			position: relative;
+			gap: .35rem;
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			text-align: center;
+			min-height: 44px;
+			padding: var(--space-1);
+			border-radius: var(--radius-md);
+			font-size: .875rem;
+			font-weight: 600;
+			color: var(--ink);
+			text-decoration: none;
+			transition: background-color var(--speed) var(--motion-standard), color var(--speed) var(--motion-standard);
+
+			&:hover, &[aria-current] {
+				color: var(--accent-text);
+				background: var(--panel-soft);
+			}
+
+			@media (prefers-reduced-motion: no-preference) {
+				.app-shell__destination-icon { transition: transform var(--speed) var(--motion-emphasized); }
+				&:is(:hover, :focus-visible) .app-shell__destination-icon { transform: translateY(-2px) rotate(-6deg); }
+				&:active .app-shell__destination-icon { transform: scale(.9); }
+			}
+		}
+	}
+}
+
+/* ---------- application footer ---------- */
+.app-footer {
+	display: grid;
+	grid-template-columns: minmax(220px, 1fr) auto minmax(220px, 1fr);
+	align-items: center;
+	gap: var(--space-3);
+	padding: var(--space-3) 0 var(--space-5);
+	margin-top: var(--space-5);
+	color: var(--muted);
+	font-size: .72rem;
+	animation: rise var(--speed-slow) var(--motion-emphasized) both;
+	animation-delay: 130ms;
+}
+.f-links {
+	justify-self: end;
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+}
+.f-link {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 40px;
+	height: 40px;
+	color: var(--icon-idle);
+	border: 1px solid var(--line);
+	border-radius: var(--radius-md);
+	background: color-mix(in srgb, var(--panel) 86%, transparent);
+	transition: color var(--speed) var(--motion-standard),
+		border-color var(--speed) var(--motion-standard),
+		transform var(--speed-fast) var(--motion-standard),
+		background-color var(--speed) var(--motion-standard),
+		box-shadow var(--speed) var(--motion-standard);
+}
+.f-link .profile-icon { width: 19px; height: 19px; flex: 0 0 19px; aspect-ratio: 1; }
+.f-link:hover,
+.f-link:focus-visible { color: var(--icon-active); }
+.f-link:hover { border-color: var(--accent); transform: translateY(-2px); background: color-mix(in srgb, var(--panel) 78%, var(--accent) 10%); box-shadow: 0 6px 14px var(--shadow-soft); }
+.f-link:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 35%, transparent); }
+
+
+.app-panel {
+	@include primitives.panel-surface($background: var(--panel), $border: 1px solid var(--line), $radius: var(--radius-lg), $shadow: none);
+	min-width: 0;
+	margin: 0;
+	padding: var(--panel-padding);
+	color: var(--ink);
+	transition: color var(--speed) var(--motion-standard),
+		background-color var(--speed-theme) var(--motion-standard),
+		border-color var(--speed) var(--motion-standard),
+		transform var(--speed) var(--motion-standard);
+
+	&:is(a) {
+		text-decoration: none;
+
+		&:hover, &:focus-visible {
+			border-color: var(--focus);
+			background-color: var(--panel-soft);
+			transform: translateY(-2px);
+		}
+	}
+}
+
+@media (width <= 1240px) {
+	.app-shell {
+		&__bar--with-navigation { flex-wrap: wrap; row-gap: var(--space-2); }
+		&__navigation {
+			flex-basis: 100%;
+			order: 1;
+			grid-auto-columns: minmax(0, 1fr);
+			border-block: 1px solid var(--line-soft);
+		}
+	}
+}
+
+@media (width <= 700px) {
+	.app-shell {
+		&__navigation { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); }
+		&__bar { flex-wrap: wrap; gap: var(--space-2); }
+		&__brand { min-width: 0; }
+		&__logo, &__mark { width: 40px; height: 40px; }
+		&__name { flex-wrap: wrap; }
+		&__tools { flex: 1 1 100%; }
+		&__controls {
+			width: 100%;
+			padding: 0;
+			&--compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+			.dd-btn { gap: var(--space-1); }
+		}
+	}
+}
+
+@media (width <= 540px) {
+	.app-shell__navigation {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+
+		a { overflow-wrap: anywhere; }
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.app-action,
+	.app-shell__bar,
+	.app-shell__banner-preview,
+	.app-footer,
+	.app-shell__logo,
+	.app-shell__navigation a,
+	.app-panel {
+		animation: none !important;
+		transition: none !important;
+	}
+}
+
+/* ---------- app shell ---------- */
+.app-shell {
+	--bar-gap: var(--space-4);
+	display: flex;
+	flex-direction: column;
+	min-height: 100vh;
+	width: calc(100% - clamp(24px, 2vw, 64px));
+	margin: 0 auto;
+}
+
+@media screen and (min-width: 961px) and (max-height: 800px) {
+	.app-shell {
+		--bar-gap: 0px;
+		.app-bar { min-height: 0; padding-block: var(--space-1); }
+		.app-footer { margin-top: 0; padding-block: var(--space-1); }
+	}
+}
+
+@media screen and (min-width: 961px) {
+	html, body { height: 100%; overflow: hidden; }
+	.app-shell { height: 100dvh; min-height: 0; overflow: hidden; }
+	.app-bar, .app-footer { flex: 0 0 auto; }
+	.app-footer { margin-top: var(--space-3); padding-bottom: var(--space-2); }
+}
+@media screen and (min-width: 961px) and (max-height: 559px) {
+	html, body { height: auto; overflow-x: hidden; overflow-y: auto; }
+	.app-shell { height: auto; min-height: 100dvh; overflow: visible; }
+	// Leave room for the local editor on very short landscape screens.
+	.app-bar:not(.site-header) { position: relative; top: 0; }
+}
+@media screen and (max-width: 960px), screen and (max-height: 559px) {
+	// A body with overflow-x: hidden would become the sticky bar's scroll container.
+	body:has(.site-header) { overflow-x: clip; overflow-y: visible; }
+	html:has(.site-header) { scroll-padding-block-start: 10rem; }
+}
+@media (max-width: 640px) {
+	html:has(.site-header) { scroll-padding-block-start: 5rem; }
+	.app-shell { width: calc(100% - 16px); }
+	.app-bar {
+		top: var(--space-2);
+		&::before {
+			content: "";
+			position: absolute;
+			inset: calc(-1 * var(--space-2)) 0 100%;
+			background: var(--surface);
+		}
+		min-height: 0;
+		margin: var(--space-2) 0 var(--space-3);
+		padding: var(--space-2) var(--space-3);
+	}
+}
