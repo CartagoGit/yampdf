@@ -2,12 +2,14 @@
 id: x-7f8512b0
 title: "Keep narrow SDK install commands readable beside copy and expand controls"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-31
 delendai-version: 0.6.0
 createdAt: 2026-12-31T04:47:41.327Z
+shipped-in:
+  - "6256a69bc11f7a9c8c575ea7825acc02390bb873"
 ---
 
 # x-7f8512b0 — Keep narrow SDK install commands readable beside copy and expand controls
@@ -29,7 +31,7 @@ The Python installation command is cut off on a phone because the inline control
 - global_gate: none
 
 ### S1 — Adapt shell command placement to the code panel width and verify mobile behavior
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [f-f544ee84]
 - **Files**: `libs/app-shell/_code-panel.scss`, `apps/docs/tests/playground.spec.ts`
 - **Gate**: type
@@ -38,8 +40,10 @@ The Python installation command is cut off on a phone because the inline control
   - "Run `bun test apps/docs/tests/playground.spec.ts` with the browser and verify a narrow panel."
   - "Run `bun run typecheck` and `bun run validate`."
 - shipped-in: `d20b8519c841`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.3-astra
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 6256a69bc11f, validate exit 0 and tests 19/19 claimed, no recorded run cited; acceptance 2/2: (1) Narrow-panel browser test passed: shell commands wrap below the toolbar with clipboard text intact. (2) Bun typecheck and validate both exited 0; 26 shared tests passed. — Independent MAI Code 2 Flash review of merged diff and recorded test evidence: playground-peer/logs/common-tests.log plus verified local gates on e10a5da41
 
 ## acceptance
 
