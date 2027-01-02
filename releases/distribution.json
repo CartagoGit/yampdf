@@ -1,0 +1,174 @@
+{
+  "schemaVersion": 1,
+  "secondaryChannels": {
+    "jsr": {
+      "component": "ts",
+      "title": "JSR",
+      "packageName": "@cartagogit/yampdf",
+      "setup": "pending",
+      "authorized": false,
+      "nextStep": "Confirm scope ownership, create the package and link CartagoGit/yampdf before configuring GitHub Actions OIDC."
+    },
+    "github-packages": {
+      "component": "ts",
+      "title": "GitHub Packages",
+      "packageName": "@cartagogit/yampdf",
+      "setup": "deferred",
+      "authorized": false,
+      "nextStep": "Keep npm as the public default. Reconsider authenticated installation only for an enterprise deployment."
+    },
+    "conda-forge": {
+      "component": "python",
+      "title": "conda-forge",
+      "packageName": "yampdf",
+      "build": 0,
+      "setup": "pending",
+      "authorized": false,
+      "nextStep": "Confirm maintainers and obtain consent for a staged-recipes submission and community feedstock review."
+    },
+    "symfony": {
+      "component": "php",
+      "title": "Symfony Flex",
+      "packageName": "yampdf/yampdf",
+      "setup": "pending",
+      "authorized": false,
+      "nextStep": "Test the optional bundle in a clean Symfony app and obtain consent before submitting a Flex recipe."
+    },
+    "laravel": {
+      "component": "php",
+      "title": "Laravel",
+      "packageName": "yampdf/yampdf",
+      "setup": "pending",
+      "authorized": false,
+      "nextStep": "Qualify provider discovery in a clean Laravel app and verify plain Composer compatibility in the same PHP package."
+    }
+  },
+  "candidateFormats": {
+    "core": {
+      "format": "crate"
+    },
+    "ts": {
+      "format": "npm-archive"
+    },
+    "python": {
+      "format": "python-distributions"
+    },
+    "php": {
+      "format": "composer-source"
+    },
+    "go": {
+      "format": "go-module",
+      "plannedRegistry": "go-modules"
+    },
+    "dotnet": {
+      "format": "nuget-package",
+      "plannedRegistry": "nuget.org"
+    },
+    "java": {
+      "format": "maven-bundle",
+      "plannedRegistry": "maven-central"
+    }
+  },
+  "releaseAssets": {
+    "nativeSdk": {
+      "repository": "CartagoGit/yampdf",
+      "workflow": "publish-native-sdk.yml",
+      "target": "linux-x64-glibc",
+      "maximumArchiveBytes": 8388608
+    }
+  },
+  "stagedPublishers": {
+    "ruby": {
+      "format": "rubygems-gem",
+      "packageManifest": "product/yampdf/bindings/ruby/yampdf.gemspec",
+      "registry": "rubygems",
+      "package": "yampdf",
+      "workflow": "publish-rubygems.yml",
+      "environment": "publish-rubygems",
+      "firstPushRequiresOwnerClaim": true,
+      "registryWriteAuthorized": false
+    }
+  },
+  "publishers": {
+    "ruby": {
+      "mode": "trusted-publisher",
+      "workflow": "publish-rubygems.yml",
+      "environment": "publish-rubygems",
+      "environmentVariables": [
+        "YAMPDF_RUBYGEMS_OWNER_ID"
+      ],
+      "registryWriteAuthorized": true,
+      "bootstrap": {
+        "componentTag": "ruby/v0.1.3",
+        "promotion": 97,
+        "workerTag": "v0.45.0",
+        "gemSha256": "420d03ecb5e37632362e8d2237231ef91ad0fd0a6258904842ac732e062c93d3"
+      },
+      "updates": {
+        "ruby/v0.1.4": {
+          "componentTag": "ruby/v0.1.4",
+          "promotion": 102,
+          "workerTag": "v0.45.0",
+          "gemSha256": "74bd6da2e60cad77a9addb85af9f06fcd24a18c71ce32c7cab43cc7bd16041f8"
+        }
+      }
+    },
+    "core": {
+      "mode": "trusted-publisher-after-bootstrap",
+      "workflow": "publish-crates.yml",
+      "environment": "publish-crates",
+      "environmentSecrets": [
+        "CARGO_REGISTRY_TOKEN"
+      ],
+      "registryWriteAuthorized": true
+    },
+    "ts": {
+      "mode": "trusted-publisher",
+      "workflow": "publish-npm.yml",
+      "environment": "publish-npm",
+      "registryWriteAuthorized": true
+    },
+    "python": {
+      "mode": "trusted-publisher",
+      "workflow": "publish-pypi.yml",
+      "environment": "publish-pypi",
+      "registryWriteAuthorized": true
+    },
+    "php": {
+      "mode": "repository-index",
+      "packageManifest": "composer.json",
+      "workflow": null,
+      "environment": null,
+      "registryWriteAuthorized": false
+    },
+    "go": {
+      "mode": "git-module",
+      "packageManifest": "product/yampdf/bindings/go/go.mod",
+      "workflow": null,
+      "environment": null,
+      "registryWriteAuthorized": false
+    },
+    "dotnet": {
+      "mode": "trusted-publisher",
+      "packageManifest": "product/yampdf/bindings/dotnet/src/YamPdf.csproj",
+      "workflow": "publish-nuget.yml",
+      "environment": "publish-nuget",
+      "environmentVariables": [
+        "NUGET_USER"
+      ],
+      "registryWriteAuthorized": true
+    },
+    "java": {
+      "mode": "portal-token-pgp",
+      "packageManifest": "product/yampdf/bindings/java/pom.xml",
+      "workflow": "publish-maven.yml",
+      "environment": "publish-maven",
+      "environmentSecrets": ["MAVEN_CENTRAL_USERNAME", "MAVEN_CENTRAL_PASSWORD", "MAVEN_GPG_PRIVATE_KEY", "MAVEN_GPG_PASSPHRASE"],
+      "verifiedNamespace": "io.github.cartagogit",
+      "signingFingerprint": "1A9846B4EC6F0B3733136FD16C1A98D4F927F1ED",
+      "signingKeyVerified": true,
+      "environmentVariables": ["MAVEN_GPG_FINGERPRINT"],
+      "registryWriteAuthorized": true
+    }
+  }
+}
