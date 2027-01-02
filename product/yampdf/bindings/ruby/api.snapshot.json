@@ -1,0 +1,72 @@
+[
+  {
+    "name": "constant:YamPdf::CONTRACT_VERSION",
+    "signature": "YamPdf::CONTRACT_VERSION: Integer",
+    "deprecated": false
+  },
+  {
+    "name": "constant:YamPdf::VERSION",
+    "signature": "YamPdf::VERSION: String",
+    "deprecated": false
+  },
+  {
+    "name": "constant:YamPdf::WORKER_PROTOCOL_VERSION",
+    "signature": "YamPdf::WORKER_PROTOCOL_VERSION: Integer",
+    "deprecated": false
+  },
+  {
+    "name": "constructor:YamPdf::Client.new",
+    "signature": "YamPdf::Client.new(key worker, key engine, key timeout)",
+    "deprecated": false
+  },
+  {
+    "name": "constructor:YamPdf::Error.new",
+    "signature": "YamPdf::Error.new(req code, req operation, req message)",
+    "deprecated": false
+  },
+  {
+    "name": "function:YamPdf.render",
+    "signature": "YamPdf.render(req document)",
+    "deprecated": false
+  },
+  {
+    "name": "method:YamPdf::Client#execute",
+    "signature": "YamPdf::Client#execute(req job)",
+    "deprecated": false
+  },
+  {
+    "name": "method:YamPdf::Client#inspect_pdf",
+    "signature": "YamPdf::Client#inspect_pdf(req path, key include_catalog)",
+    "deprecated": false
+  },
+  {
+    "name": "method:YamPdf::Client#merge",
+    "signature": "YamPdf::Client#merge(req inputs)",
+    "deprecated": false
+  },
+  {
+    "name": "method:YamPdf::Client#render",
+    "signature": "YamPdf::Client#render(req document)",
+    "deprecated": false
+  },
+  {
+    "name": "method:YamPdf::Client#render_batch",
+    "signature": "YamPdf::Client#render_batch(req documents)",
+    "deprecated": false
+  },
+  {
+    "name": "method:YamPdf::Client#repeat",
+    "signature": "YamPdf::Client#repeat(keyreq source, keyreq count)",
+    "deprecated": false
+  },
+  {
+    "name": "method:YamPdf::Error#code",
+    "signature": "YamPdf::Error#code()",
+    "deprecated": false
+  },
+  {
+    "name": "method:YamPdf::Error#operation",
+    "signature": "YamPdf::Error#operation()",
+    "deprecated": false
+  }
+]
