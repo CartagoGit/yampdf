@@ -2,12 +2,14 @@
 id: v-b5e675b2
 title: "Reuse functional evidence when only core release notes change"
 kind: perf
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-30
 delendai-version: 0.4.55
 createdAt: 2026-12-30T07:22:45.514Z
+shipped-in:
+  - "8f5a2cfacccc25e778c1d9653227b062c9292385"
 ---
 
 # v-b5e675b2 — Reuse functional evidence when only core release notes change
@@ -29,7 +31,7 @@ Run 52700834441 selected five suites after 52700381781 certified identical produ
 - global_gate: none
 
 ### S1 — Separate the core changelog from runtime inputs
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [x-6193847d]
 - **Files**: `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.spec.ts`
 - **Gate**: type
@@ -37,8 +39,10 @@ Run 52700834441 selected five suites after 52700381781 certified identical produ
 - acceptance:
   - "Run `bun test tools/scripts/ci/certification.spec.ts` with notes-only, changed code, and missing evidence cases."
 - shipped-in: `d3d953f3b44f`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.3-astra
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 8f5a2cfacccc, validate exit 0 and tests 244/244 claimed, no recorded run cited; acceptance 1/1: (1) af8c36f90: 244 tests passed, including notes-only reuse, changed-core invalidation, and missing-evidence rejection. — Independent MAI Code 2 Flash review of merged diff and recorded test evidence: peer05-tests.log core notes-only reuse and strict invalidation
 
 ## acceptance
 
