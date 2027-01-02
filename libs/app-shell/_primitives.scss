@@ -1,0 +1,82 @@
+// Shared, selector-free panel and action rules. Applications keep their own
+// layout selectors and opt into these declarations inside those selectors.
+@mixin panel-surface(
+	$background: var(--panel),
+	$border: 1px solid var(--line),
+	$radius: var(--radius-lg),
+	$shadow: 0 8px 24px var(--shadow)
+) {
+	background: $background;
+	border: $border;
+	border-radius: $radius;
+	box-shadow: $shadow;
+}
+
+@mixin page-title {
+	font-family: var(--font-display);
+	font-size: clamp(2rem, 4vw, 3.25rem);
+	line-height: 1.08;
+	font-weight: 850;
+	letter-spacing: 0;
+	overflow-wrap: anywhere;
+	text-wrap: balance;
+}
+
+@mixin page-content {
+	min-width: 0;
+	padding: var(--section-gap) var(--page-gutter);
+}
+
+@mixin page-intro {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-2);
+
+	> h1 {
+		@include page-title;
+		margin: 0;
+	}
+
+	> p {
+		margin: 0;
+		color: var(--muted);
+		line-height: 1.5;
+		text-wrap: pretty;
+
+		// At tablet widths the adjacent tools leave room for two lines of copy.
+		@media (850px < width <= 1200px) {
+			&:first-of-type { min-block-size: 2lh; }
+		}
+	}
+}
+
+@mixin page-mast {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: start;
+	gap: var(--space-3) var(--space-6);
+	margin-bottom: var(--section-gap);
+
+	@media (max-width: 850px) {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+@mixin action-control {
+	font: inherit;
+	font-size: .84rem;
+	font-weight: 700;
+	min-height: var(--control-height);
+	padding: 8px 14px;
+	border-radius: var(--radius-md);
+	border: 1px solid transparent;
+	background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 78%, #000));
+	box-shadow: inset 0 -2px color-mix(in srgb, var(--accent-ink) 18%, transparent);
+	color: var(--accent-ink);
+	cursor: pointer;
+	transition: transform var(--speed-fast) var(--motion-standard),
+		box-shadow var(--speed) var(--motion-standard),
+		background-color var(--speed-theme) var(--motion-standard),
+		border-color var(--speed) var(--motion-standard),
+		opacity var(--speed) var(--motion-standard);
+}
