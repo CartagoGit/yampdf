@@ -37,6 +37,7 @@ The PDF viewer lays out every page when the document fits, but still rasterizes 
   - "Run `bun test apps/preview/tests/performance.spec.ts --test-name-pattern=Fit`; check twelve nonblank fitted pages, bounded pixels, and return to the ordinary raster limit when zooming."
   - "Run `bun test apps/preview/tests/performance.spec.ts --test-name-pattern=2000-page`; keep deep navigation and bounded canvas/DOM windows."
   - "Run `bun run typecheck` and `bun run validate`."
+- shipped-in: `90ae438cb2dc`
 
 ## acceptance
 
