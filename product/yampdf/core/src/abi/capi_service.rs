@@ -26,10 +26,13 @@ fn c_string_lossy(s: &str) -> CString {
 
 /// Render a neutral contract-v0 job (JSON, UTF-8, NUL-terminated).
 ///
-/// On success: *out_pdf / *out_len receive the PDF bytes (free with
+/// If any output pointer is null, returns `YAMPDF_ERR` without reading the
+/// inputs or writing to any output slot. No ownership changes hands.
+///
+/// With all outputs supplied, on success: *out_pdf / *out_len receive the PDF bytes (free with
 /// yampdf_free), *out_json is NULL, returns YAMPDF_OK.
 /// On failure: *out_json receives the stable diagnostic JSON (free with
-/// yampdf_free), *out_pdf is NULL, returns YAMPDF_ERR.
+/// yampdf_free), *out_pdf is NULL, *out_len is zero, returns YAMPDF_ERR.
 ///
 /// `chrome_override` may be NULL (resolve the pinned engine) or an explicit
 /// approved binary path. The planner accepts render, renderBatch, repeat
@@ -37,8 +40,9 @@ fn c_string_lossy(s: &str) -> CString {
 /// in-process. The framed worker handles merge, split, inspect, and save.
 ///
 /// # Safety
-/// `job_json` must be a valid NUL-terminated UTF-8 string; out pointers must
-/// be valid for writes or NULL. Returned buffers must be freed exactly once.
+/// Non-null input pointers must reference readable NUL-terminated strings.
+/// Non-null output pointers must be aligned, writable, and disjoint from one
+/// another and from the inputs. Free returned buffers exactly once.
 #[no_mangle]
 pub unsafe extern "C" fn yampdf_render_json(
     job_json: *const c_char,
@@ -47,9 +51,6 @@ pub unsafe extern "C" fn yampdf_render_json(
     out_len: *mut usize,
     out_json: *mut *mut c_char,
 ) -> i32 {
-    // The out pointers are written on EVERY exit path, so a null one must be
-    // rejected before anything is written: the error path must never
-    // dereference the very pointer it is complaining about.
     if out_pdf.is_null() || out_len.is_null() || out_json.is_null() {
         return YAMPDF_ERR;
     }
