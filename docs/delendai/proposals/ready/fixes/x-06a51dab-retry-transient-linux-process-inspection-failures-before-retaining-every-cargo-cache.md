@@ -37,6 +37,7 @@ A live DelendAI criterion run failed one retention check. Two fresh JUnit runs p
   - "Run `bun test tools/scripts/cache/repository-cache.spec.ts` with deterministic transient, persistent and disappeared process cases and verify real active targets remain protected."
   - "Run `bun run typecheck` and `bun run validate`. Repeat the live repository cache suite with the same JUnit reporter used by delivery."
 - shipped-in: `d8b48e55385f`
+- criterion-evidence: 1 pass tools/scripts/cache/repository-cache.spec.ts @65da44b
 
 ## acceptance
 
